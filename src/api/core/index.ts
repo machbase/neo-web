@@ -5,6 +5,7 @@ import { Toast } from '@/design-system/components';
 import { parseArrayJsonLosslessly } from '@/utils/arrayValue';
 import { RASTER_IMAGE_EXTENSIONS } from '@/utils/fileName';
 import { getRequestSession } from './requestSession';
+import { decodeJwtPayload } from '@/utils/jwt';
 
 declare module 'axios' {
     interface AxiosRequestConfig<D = any> {
@@ -175,17 +176,76 @@ export const showSessionExpiredToast = (message: string) => {
     }, 3000);
 };
 
+const getTokenSession = (token: string | null): string | null => {
+    if (!token) return null;
+    const audience = decodeJwtPayload(token)?.aud;
+    if (!Array.isArray(audience)) return null;
+    const value = audience.find((item: unknown) => typeof item === 'string' && item.startsWith('machbase-neo:session:'));
+    return typeof value === 'string' ? value : null;
+};
+
 export const executeReLogin = async (): Promise<any> => {
     const session = getRequestSession();
     if (reLoginPromise?.session === session) return reLoginPromise.promise;
 
-    const promise = reLogin()
-        .then((res: any) => {
-            assertCurrentSession(session);
-            if (res?.success) {
-                localStorage.setItem('accessToken', res.accessToken);
-                localStorage.setItem('refreshToken', res.refreshToken);
+    const refreshToken = localStorage.getItem('refreshToken');
+    const readRotatedTokens = () => {
+        assertCurrentSession(session);
+        const currentRefresh = localStorage.getItem('refreshToken');
+        if (currentRefresh === refreshToken) return null;
+        const accessToken = localStorage.getItem('accessToken');
+        const tokenSession = getTokenSession(refreshToken);
+        if (!tokenSession || tokenSession !== getTokenSession(currentRefresh) || tokenSession !== getTokenSession(accessToken)) {
+            throw new axios.CanceledError('Login session changed.');
+        }
+        return { success: true, accessToken, refreshToken: currentRefresh };
+    };
+    const refresh = async () => {
+        assertCurrentSession(session);
+        const rotated = readRotatedTokens();
+        if (rotated) return rotated;
+        const res: { success?: boolean; accessToken?: string; refreshToken?: string; status?: number } = await reLogin();
+        assertCurrentSession(session);
+        const changed = readRotatedTokens();
+        if (changed) return changed;
+        if (res?.success) {
+            if (typeof res.accessToken !== 'string' || typeof res.refreshToken !== 'string') {
+                throw new Error('Invalid refresh response.');
             }
+            localStorage.setItem('accessToken', res.accessToken);
+            localStorage.setItem('refreshToken', res.refreshToken);
+        } else if (!navigator.locks && res?.status === 401 && getTokenSession(refreshToken)) {
+            // A competing tab may still be saving the winning rotation.
+            const otherTab = await new Promise<ReturnType<typeof readRotatedTokens>>((resolve, reject) => {
+                const finish = () => {
+                    try {
+                        const next = readRotatedTokens();
+                        if (!next) return;
+                        cleanup();
+                        resolve(next);
+                    } catch (err) {
+                        cleanup();
+                        reject(err);
+                    }
+                };
+                const timer = setTimeout(() => {
+                    cleanup();
+                    resolve(null);
+                }, 3000);
+                const cleanup = () => {
+                    clearTimeout(timer);
+                    window.removeEventListener('storage', finish);
+                };
+                window.addEventListener('storage', finish);
+                finish();
+            });
+            if (otherTab) return otherTab;
+        }
+        return res;
+    };
+    const promise = (navigator.locks ? navigator.locks.request('machbase-neo:refresh', refresh) : refresh())
+        .then((res) => {
+            assertCurrentSession(session);
             return res;
         })
         .finally(() => {

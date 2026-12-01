@@ -94,3 +94,68 @@ it('starts a new-login refresh without joining the previous login refresh', asyn
         expect(localStorage.getItem('refreshToken')).toBe('B_NEW_REFRESH');
     } finally { oldGate.resolve(); newGate.resolve(); await Promise.allSettled([old, newer, joined]); }
 });
+
+it.each([true, false])('uses another tab rotation from the same login (web locks: %s)', async useLocks => {
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks');
+    const entered = deferred(), gate = deferred();
+    const token = (purpose: string, id: string, family = 'family-a') =>
+        `header.${btoa(JSON.stringify({ aud: [`machbase-neo:${purpose}`, `machbase-neo:session:${family}`], id }))}.signature`;
+    const initial = { accessToken: token('access', 'old'), refreshToken: token('refresh', 'old') };
+    const rotated = { accessToken: token('access', 'new'), refreshToken: token('refresh', 'new') };
+    setTokens(initial);
+    let refreshes = 0;
+    Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: useLocks ? { request: async (_name: string, callback: () => Promise<any>) => {
+            entered.resolve(); await gate.promise; return callback();
+        } } : undefined,
+    });
+    request.defaults.adapter = async config => {
+        refreshes++;
+        entered.resolve();
+        await gate.promise;
+        throw { isAxiosError: true, config, response: { status: 401, config, data: {} } };
+    };
+    try {
+        const pending = executeReLogin();
+        await entered.promise;
+        if (!useLocks) {
+            gate.resolve();
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        setTokens(rotated);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'refreshToken' }));
+        gate.resolve();
+        expect(await pending).toMatchObject({ success: true, ...rotated });
+        expect(refreshes).toBe(useLocks ? 0 : 1);
+    } finally {
+        gate.resolve();
+        if (originalLocks) Object.defineProperty(navigator, 'locks', originalLocks);
+        else Reflect.deleteProperty(navigator, 'locks');
+    }
+});
+
+it('does not adopt tokens from a different login while waiting for a refresh lock', async () => {
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks');
+    const entered = deferred(), gate = deferred();
+    const token = (family: string) =>
+        `header.${btoa(JSON.stringify({ aud: ['machbase-neo:refresh', `machbase-neo:session:${family}`] }))}.signature`;
+    setTokens({ accessToken: token('a'), refreshToken: token('a') });
+    Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: { request: async (_name: string, callback: () => Promise<any>) => {
+            entered.resolve(); await gate.promise; return callback();
+        } },
+    });
+    try {
+        const pending = executeReLogin().then(() => false, error => axios.isCancel(error));
+        await entered.promise;
+        setTokens({ accessToken: token('b'), refreshToken: token('b') });
+        gate.resolve();
+        expect(await pending).toBe(true);
+    } finally {
+        gate.resolve();
+        if (originalLocks) Object.defineProperty(navigator, 'locks', originalLocks);
+        else Reflect.deleteProperty(navigator, 'locks');
+    }
+});
