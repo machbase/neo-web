@@ -1,4 +1,5 @@
 import { isNeoInternalTable } from '@/utils/internalTable';
+import { VECTOR_COLUMN_TYPE, VECTOR_ELEMENT_BYTES } from '@/utils/constants';
 import { getColumnType } from '@/utils/dashboardUtil';
 import { formatDistanceReadout } from '@/utils/distanceRange';
 import { DATETIME_COLUMN_TYPE } from '@/utils/timeFieldColumns';
@@ -234,8 +235,12 @@ export const getTableTypeColor = (aTableType: string) => {
     }
 };
 
-export const CheckIndexFlag = (aIndexFlag: number) => {
-    switch (aIndexFlag) {
+// Composite indexes have one catalog row per column. Encode both names before joining them.
+export const getIndexRowKey = (indexName: string | number, columnName: string | number) =>
+    `${encodeURIComponent(indexName)}:${encodeURIComponent(columnName)}`;
+
+export const CheckIndexFlag = (aIndexFlag: number, aTableType?: number) => {
+    switch (Number(aIndexFlag)) {
         case 1:
             return 'BITMAP';
         case 2:
@@ -245,11 +250,17 @@ export const CheckIndexFlag = (aIndexFlag: number) => {
         case 6:
             return 'LSM';
         case 8:
-            return 'REDBLACK';
+            return CheckTableFlag(Number(aTableType)) === E_TABLE_TYPE.TRANSACTION ? 'BTREE' : 'REDBLACK';
         case 9:
-            return 'KETWORD_LSM';
+            return 'KEYWORD_LSM';
         case 11:
             return 'TAG';
+        case 13:
+            return 'HNSW';
+        case 14:
+            return 'BM25';
+        case 15:
+            return 'IVF';
         default:
             return '';
     }
@@ -349,47 +360,40 @@ const getColumnIndexByAliases = (columns: string[], targets: string[]) => {
     return columns.findIndex((column) => normalizedTargets.includes(column.toUpperCase()));
 };
 
-const getCellValue = (row: (string | number)[], index: number) => (index >= 0 ? row[index] : '');
+type CatalogCell = string | number | null | undefined;
+type CatalogColumnInfo = Omit<FetchCommonType, 'rows'> & { rows: CatalogCell[][] };
 
-const formatColumnType = (typeValue: string | number) => {
-    if (typeof typeValue === 'number' && !Number.isNaN(typeValue)) {
-        return getColumnType(typeValue);
-    }
+const getCellValue = (row: CatalogCell[], index: number) => row[index] ?? '';
 
-    return `${typeValue ?? ''}`.toLowerCase();
-};
-
-const toColumnTypeCode = (typeValue: string | number): number | undefined => {
-    if (typeof typeValue === 'number') return Number.isNaN(typeValue) ? undefined : typeValue;
-
-    const parsed = Number(typeValue);
-    return Number.isNaN(parsed) ? undefined : parsed;
-};
-
-const formatColumnDesc = (descValue: string | number, typeValue: string | number) => {
-    if (typeof descValue === 'number' && !Number.isNaN(descValue)) {
-        return GettColumnFlag(descValue, toColumnTypeCode(typeValue));
-    }
-
-    return `${descValue ?? ''}`;
-};
-
-const toNumericValue = (value: string | number) => {
-    if (typeof value === 'number') return value;
-
+const toNumericValue = (value: CatalogCell) => {
+    if (value == null || (typeof value === 'string' && value.trim() === '')) return '';
     const parsed = Number(value);
     return Number.isNaN(parsed) ? value : parsed;
 };
 
-const toNumber = (value: string | number) => {
-    if (typeof value === 'number') {
-        return Number.isNaN(value) ? undefined : value;
+const toNumber = (value: CatalogCell) => {
+    const numeric = toNumericValue(value);
+    return typeof numeric === 'number' && !Number.isNaN(numeric) ? numeric : undefined;
+};
+
+const isVectorDimension = (length: unknown): length is number =>
+    typeof length === 'number' && Number.isInteger(length) && length > 0;
+
+export const formatDisplayColumnType = (typeValue: string | number, lengthValue: string | number) => {
+    const code = toNumber(typeValue);
+    if (code === undefined) return String(typeValue ?? '').toLowerCase();
+
+    const type = getColumnType(code);
+    const length = Number(lengthValue);
+    return code === VECTOR_COLUMN_TYPE && isVectorDimension(length) ? `${type}[${length}]` : type;
+};
+
+const formatColumnDesc = (descValue: string | number, typeValue: string | number) => {
+    if (typeof descValue === 'number' && !Number.isNaN(descValue)) {
+        return GettColumnFlag(descValue, toNumber(typeValue));
     }
 
-    if (value.trim() === '') return undefined;
-
-    const parsed = Number(value);
-    return Number.isNaN(parsed) ? undefined : parsed;
+    return `${descValue ?? ''}`;
 };
 
 export const normalizeLogicalLengthInfo = (columnInfo?: FetchCommonType): FetchCommonType | undefined => {
@@ -507,7 +511,7 @@ export const resolveLogicalLengthInfo = (
 };
 
 export const resolveDisplayColumnInfo = (
-    rawColumnInfo: FetchCommonType,
+    rawColumnInfo: CatalogColumnInfo,
     logicalLengthCandidates: Array<FetchCommonType | undefined>,
     opt: { includeMeta: boolean; hideHidden: boolean }
 ): { columnInfo: FetchCommonType; status: 'missing' | 'partial' | 'complete' } => {
@@ -528,7 +532,7 @@ export const resolveDisplayColumnInfo = (
     };
 };
 
-export const buildDisplayColumnInfo = (rawColumnInfo: FetchCommonType, descColumnInfo?: FetchCommonType): FetchCommonType => {
+export const buildDisplayColumnInfo = (rawColumnInfo: CatalogColumnInfo, descColumnInfo?: CatalogColumnInfo): FetchCommonType => {
     const rawNameIdx = getColumnIndex(rawColumnInfo.columns, 'NAME');
     const rawTypeIdx = getColumnIndex(rawColumnInfo.columns, 'TYPE');
     const rawLengthIdx = getColumnIndex(rawColumnInfo.columns, 'LENGTH');
@@ -543,7 +547,7 @@ export const buildDisplayColumnInfo = (rawColumnInfo: FetchCommonType, descColum
         const length = getCellValue(row, descLengthIdx);
 
         if (name !== '') {
-            descLengthMap.set(String(name), length);
+            descLengthMap.set(String(name), toNumericValue(length));
         }
     });
 
@@ -551,15 +555,25 @@ export const buildDisplayColumnInfo = (rawColumnInfo: FetchCommonType, descColum
         columns: ['NAME', 'TYPE', 'LENGTH', 'BYTE', 'DESC'],
         rows: rawColumnInfo.rows.map((row) => {
             const columnName = getCellValue(row, rawNameIdx);
-            const byteLength = toNumericValue(getCellValue(row, rawLengthIdx));
-            const logicalLength = toNumericValue(descLengthMap.get(String(columnName)) ?? byteLength);
+            const typeValue = getCellValue(row, rawTypeIdx);
+            const isVector = Number(typeValue) === VECTOR_COLUMN_TYPE;
+            let rawLength = toNumericValue(getCellValue(row, rawLengthIdx));
+            const descLength = descLengthMap.get(String(columnName));
+            let vectorDim: number | undefined;
+            let byteLength = rawLength;
+            if (isVector) {
+                if (typeof rawLength === 'number' && !Number.isFinite(rawLength)) rawLength = '';
+                // Each dimension contributes one FLOAT32 to the payload.
+                vectorDim = [rawLength, descLength].find(isVectorDimension);
+                byteLength = vectorDim === undefined ? '' : vectorDim * VECTOR_ELEMENT_BYTES;
+            }
 
             return [
                 columnName,
-                formatColumnType(getCellValue(row, rawTypeIdx)),
-                logicalLength,
+                formatDisplayColumnType(typeValue, vectorDim ?? rawLength),
+                descLength ?? rawLength,
                 byteLength,
-                formatColumnDesc(getCellValue(row, rawDescIdx), getCellValue(row, rawTypeIdx)),
+                formatColumnDesc(getCellValue(row, rawDescIdx), typeValue),
             ];
         }),
         types: ['string', 'string', 'number', 'number', 'string'],

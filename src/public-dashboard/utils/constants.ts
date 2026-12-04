@@ -453,6 +453,7 @@ export const TABLE_COLUMN_TYPE = [
     { key: 161, value: 'FLOAT[]' },
     { key: 165, value: 'DOUBLE[]' },
     { key: 169, value: 'DECIMAL[]' },
+    { key: 173, value: 'VECTOR' },
 ];
 export const DB_NUMBER_TYPE = ['SHORT', 'INTEGER', 'LONG', 'FLOAT', 'DOUBLE', 'USHORT', 'UINTEGER', 'ULONG'];
 

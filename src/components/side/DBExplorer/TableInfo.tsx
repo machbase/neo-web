@@ -14,8 +14,10 @@ import { LuDatabaseBackup } from 'react-icons/lu';
 import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { normalizeBackupStatus } from '@/components/database/backup/backupPayload';
 import { useRecoilState, useSetRecoilState } from 'recoil';
-import { CheckTableFlag, E_TABLE_INFO, E_TABLE_TYPE, TableTypeOrderList, buildDataViewerColumnConfigFromColumnRows, buildQualifiedTableName, describeTablePrivilege, getTableTypeIconColor } from './utils';
-import { getColumnType } from '@/utils/dashboardUtil';
+import {
+    CheckIndexFlag, CheckTableFlag, E_TABLE_INFO, E_TABLE_TYPE, TableTypeOrderList,
+    buildDataViewerColumnConfigFromColumnRows, buildQualifiedTableName, describeTablePrivilege, formatDisplayColumnType, getIndexRowKey, getTableTypeIconColor,
+} from './utils';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { Tooltip } from 'react-tooltip';
 import { Virtuoso } from 'react-virtuoso';
@@ -567,7 +569,9 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
     // whole explorer down with it. The label is derived from the mask instead.
     const sPriv = describeTablePrivilege(props?.pPriv);
     const sIsDisabled = DISABLED_TABLE_TYPES.includes(props.pTableType);
-    const sIsTagTable = CheckTableFlag(Number(props.pTable[E_TABLE_INFO.TB_TYPE])) === E_TABLE_TYPE.TAG;
+    const sTableType = Number(props.pTable[E_TABLE_INFO.TB_TYPE]);
+    const sTableKey = [props.pTable[E_TABLE_INFO.DB_NM], props.pTable[E_TABLE_INFO.USER_NM], props.pTable[E_TABLE_INFO.TB_NM]].join('.');
+    const sIsTagTable = CheckTableFlag(sTableType) === E_TABLE_TYPE.TAG;
 
     const handleTableDetail = () => {
         if (sIsDisabled) return;
@@ -615,7 +619,7 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
     return (
         <>
             <Side.Item
-                data-testid={`db-table-${encodeURIComponent([props.pTable[E_TABLE_INFO.DB_NM], props.pTable[E_TABLE_INFO.USER_NM], props.pTable[E_TABLE_INFO.TB_NM]].join("."))}`}
+                data-testid={`db-table-${encodeURIComponent(sTableKey)}`}
                 className="db-explorer-row"
                 paddingLeft={40}
                 onClick={handleTableDetail}
@@ -654,7 +658,8 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
             </Side.Item>
             {!sIsDisabled && sIsOpen && (
                 <ColumnDiv
-                    pKey={props.pTable[E_TABLE_INFO.DB_NM] as string}
+                    pTableKey={sTableKey}
+                    pTableType={sTableType}
                     pShowHiddenObj={props.pShowHiddenObj}
                     pDatabaseId={props.pTable[E_TABLE_INFO.DB_ID].toString()}
                     pTableId={props.pTable[E_TABLE_INFO.TB_ID].toString()}
@@ -665,7 +670,8 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
 };
 
 interface ColumnDivPropsType {
-    pKey: string;
+    pTableKey: string;
+    pTableType: number;
     pShowHiddenObj: boolean;
     pDatabaseId: string;
     pTableId: string;
@@ -695,42 +701,21 @@ const ColumnNameText = ({ columnName }: { columnName: string }) => {
     );
 };
 
-const getIndexType = (aType: number): string => {
-    switch (aType) {
-        case 1:
-            return 'BITMAP';
-        case 2:
-            return 'KEYWORD';
-        case 3:
-            return 'REDBLACK';
-        case 6:
-            return 'LSM';
-        case 8:
-            return 'REDBLACK';
-        case 9:
-            return 'KETWORD_LSM';
-        case 11:
-            return 'TAG';
-        default:
-            return '';
-    }
-};
-
 // Columns / index rows follow the table row layout: the trailing meta text (data type,
 // index type) is swapped for the copy button while the row is hovered.
 const ColumnRow = ({ pColumn, pIsLast }: { pColumn: (string | number)[]; pIsLast: boolean }): JSX.Element => {
     const sColumnName = pColumn[0].toString();
 
     return (
-        <Side.Item className="db-explorer-row" paddingLeft={71}>
+        <Side.Item data-testid={`column-${encodeURIComponent(sColumnName)}`} className="db-explorer-row" paddingLeft={71}>
             <Side.ItemContent>
                 <Side.ItemIcon>{pIsLast ? '└' : '├'}</Side.ItemIcon>
                 <ColumnNameText columnName={sColumnName} />
             </Side.ItemContent>
             <div className="db-explorer-row-tail">
-                <span className="r-txt">
-                    {getColumnType(pColumn[1] as number) + ' '}
-                    {pColumn[1] === 5 && `(${pColumn[2]})`}
+                <span className="r-txt" data-testid="column-type">
+                    {formatDisplayColumnType(pColumn[1], pColumn[2])}
+                    {Number(pColumn[1]) === 5 && ` (${pColumn[2]})`}
                 </span>
                 <div className="db-explorer-row-actions">
                     <Button.Copy size="side" variant="ghost" isToolTip toolTipContent="Copy column name" onClick={() => ClipboardCopy(sColumnName)} />
@@ -740,19 +725,18 @@ const ColumnRow = ({ pColumn, pIsLast }: { pColumn: (string | number)[]; pIsLast
     );
 };
 
-const IndexRow = ({ pIndex, pIsLast }: { pIndex: (string | number)[]; pIsLast: boolean }): JSX.Element => {
+const IndexRow = ({ pIndex, pTableType, pIsLast }: { pIndex: (string | number)[]; pTableType: number; pIsLast: boolean }): JSX.Element => {
     const sIndexName = pIndex[1].toString();
 
     return (
-        <Side.Item className="db-explorer-row" paddingLeft={71}>
+        <Side.Item data-testid={`index-${getIndexRowKey(sIndexName, pIndex[0])}`} className="db-explorer-row" paddingLeft={71}>
             <Side.ItemContent>
                 <Side.ItemIcon>{pIsLast ? '└' : '├'}</Side.ItemIcon>
                 <ColumnNameText columnName={sIndexName} />
             </Side.ItemContent>
             <div className="db-explorer-row-tail">
-                <span className="r-txt">
-                    <span>{getIndexType(pIndex[2] as number)}</span>
-                    <span style={{ marginLeft: '3px' }}>({pIndex[0]})</span>
+                <span className="r-txt" data-testid="index-type">
+                    {CheckIndexFlag(Number(pIndex[2]), pTableType)} ({pIndex[0]})
                 </span>
                 <div className="db-explorer-row-actions">
                     <Button.Copy size="side" variant="ghost" isToolTip toolTipContent="Copy index name" onClick={() => ClipboardCopy(sIndexName)} />
@@ -864,13 +848,13 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
     const visibleIndexes = sIndexList.filter(() => checkDisplay('index'));
 
     return (
-        <>
+        <div data-testid={`db-table-tree-${encodeURIComponent(props.pTableKey)}`}>
             {sIndexLoading ? (
                 <LabelSkeleton />
             ) : (
                 <>
                     {/* Columns Section */}
-                    <Side.Item paddingLeft={52} onClick={handleColumnsToggle}>
+                    <Side.Item data-testid="columns-toggle" paddingLeft={52} onClick={handleColumnsToggle}>
                         <Side.ItemArrow isOpen={sColOpen} />
                         <Side.ItemText>columns</Side.ItemText>
                     </Side.Item>
@@ -888,7 +872,7 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                             ) : (
                                 <div style={{ backgroundColor: 'var(--neo-menu-bg, #2d2d2d)' }}>
                                     {visibleColumns.map((bColumn, index) => (
-                                        <ColumnRow key={`${props.pKey}-col-${index}`} pColumn={bColumn} pIsLast={index === visibleColumns.length - 1} />
+                                        <ColumnRow key={`${props.pTableKey}-col-${index}`} pColumn={bColumn} pIsLast={index === visibleColumns.length - 1} />
                                     ))}
                                 </div>
                             )}
@@ -898,7 +882,7 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                     {/* Index Section */}
                     {sIndexFetched && visibleIndexes.length > 0 && (
                         <>
-                            <Side.Item paddingLeft={52} onClick={handleIndexToggle}>
+                            <Side.Item data-testid="indexes-toggle" paddingLeft={52} onClick={handleIndexToggle}>
                                 <Side.ItemArrow isOpen={sIndexOpen} />
                                 <Side.ItemText>index</Side.ItemText>
                             </Side.Item>
@@ -909,12 +893,12 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                                             className="scrollbar-dark"
                                             style={{ height: '40vh', backgroundColor: 'var(--neo-menu-bg, #2d2d2d)' }}
                                             data={visibleIndexes}
-                                            itemContent={(index, aIndex) => <IndexRow pIndex={aIndex} pIsLast={index === visibleIndexes.length - 1} />}
+                                            itemContent={(index, aIndex) => <IndexRow pIndex={aIndex} pTableType={props.pTableType} pIsLast={index === visibleIndexes.length - 1} />}
                                         />
                                     ) : (
                                         <div style={{ backgroundColor: 'var(--neo-menu-bg, #2d2d2d)' }}>
                                             {visibleIndexes.map((aIndex, index) => (
-                                                <IndexRow key={`${props.pKey}-idx-${index}`} pIndex={aIndex} pIsLast={index === visibleIndexes.length - 1} />
+                                                <IndexRow key={`${props.pTableKey}-idx-${index}`} pIndex={aIndex} pTableType={props.pTableType} pIsLast={index === visibleIndexes.length - 1} />
                                             ))}
                                         </div>
                                     )}
@@ -924,6 +908,6 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                     )}
                 </>
             )}
-        </>
+        </div>
     );
 };
