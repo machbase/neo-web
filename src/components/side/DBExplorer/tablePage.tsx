@@ -17,6 +17,7 @@ import {
     buildQualifiedTableName,
     buildRetentionQuery,
     CheckIndexFlag,
+    getIndexRowKey,
     CheckTableFlag,
     E_TABLE_INFO,
     E_TABLE_TYPE,
@@ -392,16 +393,16 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
     const mMetaColList = mMetaColumnSection?.columnInfo;
     const mColErrMsg = useMemo(() => {
         if (mMainColumnSection?.status === 'missing')
-            return 'logical LENGTH lookup failed. showing BYTE values in LENGTH.';
+            return 'logical LENGTH lookup failed. showing catalog lengths.';
         if (mMainColumnSection?.status === 'partial')
-            return 'some logical LENGTH values are unavailable. showing BYTE values for missing columns.';
+            return 'some logical LENGTH values are unavailable. showing catalog lengths for those columns.';
         return '';
     }, [mMainColumnSection]);
     const mMetaColErrMsg = useMemo(() => {
         if (mMetaColumnSection?.status === 'missing')
-            return 'logical LENGTH lookup failed. showing BYTE values in LENGTH.';
+            return 'logical LENGTH lookup failed. showing catalog lengths.';
         if (mMetaColumnSection?.status === 'partial')
-            return 'some logical LENGTH values are unavailable. showing BYTE values for missing columns.';
+            return 'some logical LENGTH values are unavailable. showing catalog lengths for those columns.';
         return '';
     }, [mMetaColumnSection]);
 
@@ -567,7 +568,8 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                     return row;
                 else
                     return (row[svrData.columns.indexOf('TYPE')] = CheckIndexFlag(
-                        typeValue as number,
+                        Number(typeValue),
+                        Number(mTableInfo[E_TABLE_INFO.TB_TYPE]),
                     ));
             });
             svrData.rows.map((row: (string | number)[]) => {
@@ -950,6 +952,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                             Record: {sRecordInfo?.cnt?.toLocaleString() ?? '0'}
                                         </Page.ContentDesc>
                                         <Button
+                                            data-testid="refresh"
                                             size="xsm"
                                             variant="ghost"
                                             isToolTip
@@ -996,7 +999,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                     >
                         {/* COLUMN */}
                         {mColList?.rows && mColList?.rows?.length > 0 && (
-                            <Page.ContentBlock>
+                            <Page.ContentBlock data-testid="columns-section">
                                 <Page.DpRowBetween>
                                     <Page.ContentTitle>Column</Page.ContentTitle>
                                     <Button
@@ -1019,6 +1022,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                     scrollX={false}
                                     cellWidthFix
                                     copyableColumns={['NAME']}
+                                    getRowTestId={(row: (string | number)[]) => `row-${encodeURIComponent(String(row[0] ?? ''))}`}
                                     data={{ columns: mColList?.columns, rows: mColList.rows }}
                                 />
                                 {mColErrMsg ? <Page.TextResErr pText={mColErrMsg} /> : null}
@@ -1075,12 +1079,19 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                         )}
                         {/* INDEX */}
                         {sIndexInfo?.rows && sIndexInfo?.rows?.length > 0 && (
-                            <Page.ContentBlock>
+                            <Page.ContentBlock data-testid="indexes-section">
                                 <Page.ContentTitle>indexes</Page.ContentTitle>
                                 <CommonTable
                                     scrollX={false}
                                     cellWidthFix
                                     textWrap
+                                    getRowTestId={(row: (string | number)[]) => {
+                                        const nameIdx = sIndexInfo.columns.indexOf('NAME');
+                                        const columnIdx = sIndexInfo.columns.indexOf('COLUMN');
+                                        const name = row[nameIdx >= 0 ? nameIdx : 0] ?? '';
+                                        const column = row[columnIdx >= 0 ? columnIdx : 2] ?? '';
+                                        return `row-${getIndexRowKey(name, column)}`;
+                                    }}
                                     data={{ columns: sIndexInfo?.columns, rows: sIndexInfo.rows }}
                                 />
                             </Page.ContentBlock>
