@@ -148,7 +148,7 @@ export function useExtensionPanelDraft(panel: any, board: any, saved: any, setPa
                 messages.push(message);
             }
         }
-        setErrors(next);
+        setErrors(previous => (messages.length ? next : Object.keys(previous).length ? next : previous));
         if (messages.length) { notify(messages.join('\n')); return false; }
         return true;
     }

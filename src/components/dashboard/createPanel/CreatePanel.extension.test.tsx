@@ -9,7 +9,7 @@ import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { loadExtensionModule } from '@/extensions/moduleLoader';
 import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
 import { getBoardSaveData } from '@/utils/boardSaveResult';
-import { usePanel, usePanelTime } from '@machbase/neo-web';
+import { useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
 import { BoardTimeGroups } from '../extensions/BoardTimeGroups';
 import type { ExtensionEditorProps, ExtensionPanelProps } from '@/extensions/types';
 
@@ -32,6 +32,7 @@ const raw = JSON.stringify({ id: 'board', name: 'Board.DSH', path: '/test/', typ
 
 function Editor({ settings, onChange, errors }: ExtensionEditorProps) {
     const context = usePanel();
+    expect(useBoardTime()).toEqual({ start: 150, end: 350 });
     expect(usePanelTime()).toBeNull();
     expect(context.panel.id).toBeTruthy();
     expect(context.board.id).toBe('board');
@@ -39,6 +40,7 @@ function Editor({ settings, onChange, errors }: ExtensionEditorProps) {
         onChange={event => onChange({ ...settings, text: event.target.value })} /><span>{errors.text}</span></label>;
 }
 function Options({ settings, onChange, errors }: ExtensionEditorProps) {
+    expect(useBoardTime()).toEqual({ start: 150, end: 350 });
     expect(usePanelTime()).toBeNull();
     const context = usePanel();
     expect(context.surface).toBe('main');
@@ -68,8 +70,8 @@ beforeEach(() => {
 function editor(id?: string) {
     const board = CheckDataCompatibility(raw, 'dsh');
     const edited = jest.fn();
-    const props: any = { pBoardInfo: board, pPanelId: id, pType: id ? 'edit' : 'create', pModifyState: { state: false },
-        pSetModifyState: jest.fn(), pSetBoardTimeMinMax: jest.fn(), pSetType: jest.fn(), pSetCreateModal: jest.fn(), onPanelEdited: edited };
+    const props: any = { pBoardInfo: board, pBoardTimeMinMax: { min: 150, max: 350 }, pPanelId: id, pType: id ? 'edit' : 'create', pModifyState: { state: false },
+        pSetModifyState: jest.fn(), pOnAddTimeSource: jest.fn(), pSetType: jest.fn(), pSetCreateModal: jest.fn(), onPanelEdited: edited };
     let commands!: ReturnType<typeof useTabRuntimeCommands>;
     let read!: ReturnType<typeof useReadTabsTransaction>;
     function Draft() {

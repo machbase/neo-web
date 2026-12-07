@@ -77,11 +77,16 @@ export interface ExtensionPanelContext {
 }
 export type ExtensionSettings = Readonly<Record<string, unknown>>;
 
+export interface ExtensionTimeRange {
+    readonly start: number;
+    readonly end: number;
+}
+
 export interface ExtensionPanelTime {
-    readonly range: { readonly start: number; readonly end: number } | null;
-    setRange(range: { start: number; end: number }): void;
-    seek(ms: number): void;
-    onSeek(listener: (ms: number) => void): () => void;
+    readonly range: ExtensionTimeRange | null;
+    setRange(range: ExtensionTimeRange): void;
+    seek(ms: number | null): void;
+    onSeek(listener: (ms: number | null) => void): () => void;
 }
 
 export interface ExtensionPanelProps {

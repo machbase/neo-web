@@ -9,7 +9,7 @@ import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGrou
 import { getExtensions } from '@/extensions/registry';
 import { getRegistryStore } from '@/extensions/registryStore';
 import GridLayout from 'react-grid-layout';
-import { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import '/node_modules/react-grid-layout/css/styles.css';
 import '/node_modules/react-resizable/css/styles.css';
 import './index.scss';
@@ -32,7 +32,7 @@ import { getId, isEmpty } from '@/utils';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '@/utils/constants';
 import { resolvePanelMinSize } from '@/utils/dashboardPanelMinSize';
 import { useOverlapTimeout } from '@/hooks/useOverlapTimeout';
-import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
+import { useDashboardTimeBounds } from '@/components/dashboard/useDashboardTimeBounds';
 import { isBoardQueryPanel, pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { Toast } from '@/design-system/components';
@@ -55,7 +55,7 @@ const idleRegistry = () => IDLE_REGISTRY_STATE;
 const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveModal, pIsSave }: any) => {
     const { t } = useTranslation();
     const [panelRevisions, setPanelRevisions] = useState(new Map<string, number>());
-    const onPanelEdited = (id: string) => setPanelRevisions(previous => new Map(previous).set(id, (previous.get(id) ?? 0) + 1));
+    const onPanelEdited = useCallback((id: string) => setPanelRevisions(previous => new Map(previous).set(id, (previous.get(id) ?? 0) + 1)), []);
     const [showTimeGroups, setShowTimeGroups] = useState(false);
     const hasExtensionPanel = Boolean(pInfo?.dashboard?.panels?.some((panel: any) => panel?.type === 'Extension'));
     const mainRegistryStore = getRegistryStore('main');
@@ -94,7 +94,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     const [sModifyState, setModifyState] = useState<any>({ id: '', state: false });
     const [sIsPanelHeader, setIsPanelHeader] = useState<boolean>(true);
     const [sChartVariableId, setChartVariableId] = useState<string>('');
-    const [sBoardTimeMinMax, setBoardTimeMinMax] = useState<any>(undefined);
+    const [sBoardTimeMinMax, resolveBoardTime] = useDashboardTimeBounds();
     const sActiveTabId = useSelectedTabId();
     const [sVariableModal, setVariableModal] = useState<boolean>(false);
     const [sVariableCollapse, setVariableCollapse] = useState<boolean>(false);
@@ -105,8 +105,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     const [sRingCycleId, setRingCycleId] = useState<number>(0);
 
     const moveTimeRange = (aItem: string) => {
-        // A board opened with no panels never loads data bounds; "last" and unset ranges then
-        // resolve against the last hour, as the board does elsewhere without data.
+        // A shift before the first data bounds arrive uses the same fallback as the picker.
         const sMinMax = sBoardTimeMinMax ?? getNowMinMax();
         let sStartTimeBeforeStart = pInfo.dashboard.timeRange.start;
         let sStartTimeBeforeEnd = pInfo.dashboard.timeRange.end;
@@ -163,13 +162,13 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     const removePanel = (aPanelId: string) => {
         owner.update(board => ({ ...board, dashboard: removeDashboardPanel(board.dashboard, aPanelId) }), true);
     };
-    const showEditPanel = (aType: 'create' | 'edit' | undefined, aId?: string) => {
+    const showEditPanel = useCallback((aType: 'create' | 'edit' | undefined, aId?: string) => {
         setThisPanelStatus(aType);
         if (aId) {
             setPanelId(aId);
         }
-        setCreateModal(!sCreateModal);
-    };
+        setCreateModal(open => !open);
+    }, []);
     const draging = (aValue: any, aEvent: any, aOldItem?: any, aNewItem?: any) => {
         if (!aValue) changeLayout(aEvent, aOldItem, aNewItem);
     };
@@ -198,33 +197,22 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
             ...board, dashboard: { ...board.dashboard, timeRange: { ...board.dashboard.timeRange, refresh: aRefresh } },
         }));
     };
-    const HandleRefresh = async (aTimeRange: any) => {
-        if (pInfo.dashboard.panels.length < 1) return;
-        const sSvrRes: { min: number; max: number } = await fetchTableTimeMinMax();
-        const sTimeMinMax = timeMinMaxConverter(aTimeRange.start, aTimeRange.end, sSvrRes) ?? { min: setUnitTime(aTimeRange.start), max: setUnitTime(aTimeRange.end) };
-        sTimeMinMax.refresh = true;
-        setBoardTimeMinMax(() => sTimeMinMax);
-        GenChartVariableId();
+    const HandleRefresh = async (timeRange: any) => {
+        if (await resolveBoardTime(timeRange.start, timeRange.end, fetchTableTimeMinMax(), 'refresh')) GenChartVariableId();
     };
-    const handleDashboardTimeRange = async (sStart: any, sEnd: any, aIsAutoRefresh?: boolean) => {
-        // if (pInfo.dashboard.panels.length < 1) return;
-        const sSvrRes: { min: number; max: number } = await fetchTableTimeMinMax();
-        const sTimeMinMax = timeMinMaxConverter(sStart, sEnd, sSvrRes) ?? { min: setUnitTime(sStart), max: setUnitTime(sEnd) };
-        // Tell panels this is an auto-refresh tick: markdown/text/csv sink TQL panels ignore it. The
-        // Refresh button is unaffected (it bumps chartVariableId), and time-arrows / TimeRangeModal
-        // Save carry no flag at all.
-        setBoardTimeMinMax(() => (aIsAutoRefresh ? { ...sTimeMinMax, autoRefresh: true } : sTimeMinMax));
-    };
+    const handleDashboardTimeRange = (start: any, end: any, autoRefresh = false, panels = pInfo.dashboard.panels) =>
+        resolveBoardTime(start, end, fetchTableTimeMinMax(panels), autoRefresh ? 'autoRefresh' : undefined);
+
     const handleSaveTimeRange = (sStart: any, sEnd: any) => {
         const notice = tqlRangeNotice(pInfo.dashboard.panels, sStart, sEnd, t);
         if (notice) showTranslatedToast(Toast.info, t => t('dashboard-range.tql-last.label'));
 
         handleDashboardTimeRange(sStart, sEnd);
     };
-    const fetchTableTimeMinMax = async (): Promise<{ min: number; max: number }> => {
+    const fetchTableTimeMinMax = async (panels = pInfo.dashboard.panels): Promise<{ min: number; max: number }> => {
         // Board-level time min/max must come from a TIME (non-distance) panel; distance panels self-resolve
         // from distanceRange, so a distance-first mixed board would otherwise leak distance bounds here.
-        const sTargetPanel = pickBoardTimeMinMaxPanel(pInfo.dashboard.panels);
+        const sTargetPanel = pickBoardTimeMinMaxPanel(panels);
         const sTargetTag = sTargetPanel?.blockList?.[0] ?? { tag: '', filter: [] };
         const sIsTagName = sTargetTag.tag && sTargetTag.tag !== '';
         const sCustomTag = sIsTagName && pickBlockNameFilterValue(sTargetTag);
@@ -249,7 +237,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     };
     // Set initial value
     const initDashboard = useLatest(async () => {
-        if (pInfo.dashboard.panels.length > 0) await handleDashboardTimeRange(pInfo.dashboard.timeRange.start, pInfo.dashboard.timeRange.end);
+        await handleDashboardTimeRange(pInfo.dashboard.timeRange.start, pInfo.dashboard.timeRange.end);
         setVariableCollapse(false);
         GenChartVariableId();
         GetRollupTables();
@@ -369,7 +357,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                     </Page.Header>
                     {pWidth && (
                         <Page.Body>
-                            <BoardTimeGroups key={pInfo?.id} groups={pInfo?.dashboard.syncGroups}>
+                            <BoardTimeGroups boardRange={sBoardTimeMinMax} key={pInfo?.id} groups={pInfo?.dashboard.syncGroups}>
                             <GridLayout
                                 className="layout"
                                 useCSSTransforms={false}
@@ -498,11 +486,11 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                         pSetModifyState={setModifyState}
                         pMoveTimeRange={moveTimeRange}
                         pMoveDistanceRange={moveDistanceRange}
-                        pSetTimeRangeModal={setTimeRangeModal}
+                        pOnSaveTimeRange={handleSaveTimeRange}
                         pSetIsSaveModal={pSetIsSaveModal}
                         pBoardTimeMinMax={sBoardTimeMinMax}
                         pChartVariableId={sChartVariableId}
-                        pSetBoardTimeMinMax={setBoardTimeMinMax}
+                        pOnAddTimeSource={(panels) => handleDashboardTimeRange(pInfo.dashboard.timeRange.start, pInfo.dashboard.timeRange.end, false, panels)}
                     />
                 )}
                 {sVariableModal && <Variable pBoardInfo={pInfo} pSetModal={setVariableModal} />}

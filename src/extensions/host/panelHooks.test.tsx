@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { StrictMode, useEffect, useLayoutEffect } from 'react';
-import { usePanel, usePanelTime } from '@machbase/neo-web';
+import { useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
 import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGroups';
 import { ErrorBoundary } from '@/design-system/components/ErrorBoundary';
 import type { ExtensionPanelTime } from '../types';
@@ -29,16 +29,19 @@ test('seek skips the entire sending panel and each child retains its own subscri
     const view = render(tree(true));
     const first = endpoints.get('first')!;
     const other = endpoints.get('other')!;
+    first.seek(null);
+    first.seek(null);
     act(() => first.setRange({ start: 0, end: 10 }));
     first.seek(1);
     expect(received.first).not.toHaveBeenCalled();
     expect(received.second).not.toHaveBeenCalled();
-    expect(received.other.mock.calls).toEqual([[1]]);
+    expect(received.other.mock.calls).toEqual([[null], [null], [1]]);
+    other.seek(null);
     other.seek(2);
     view.rerender(tree(false));
     other.seek(3);
-    expect(received.first.mock.calls).toEqual([[2]]);
-    expect(received.second.mock.calls).toEqual([[2], [3]]);
+    expect(received.first.mock.calls).toEqual([[null], [2]]);
+    expect(received.second.mock.calls).toEqual([[null], [2], [3]]);
 });
 
 test('usePanel outside its provider reports the missing panel inside the nearest error boundary', () => {
@@ -72,4 +75,39 @@ test('a child layout effect can subscribe with its parent handle during Strict M
     act(() => sender.setRange({ start: 0, end: 10 }));
     sender.seek(5);
     expect(received.mock.calls).toEqual([[5]]);
+});
+
+test('board snapshots are scoped to their mounted board and only change with valid numeric bounds', () => {
+    const first = jest.fn();
+    const second = jest.fn();
+    const outside = jest.fn();
+    function Read({ record }: { record: jest.Mock }) {
+        record(useBoardTime());
+        return null;
+    }
+    const a = <Read record={first} />;
+    const b = <Read record={second} />;
+    const tree = (boardRange?: { min: unknown; max: unknown; refresh?: boolean; autoRefresh?: boolean }) => <StrictMode>
+        <Read record={outside} />
+        <BoardTimeGroups boardRange={boardRange}>{a}</BoardTimeGroups>
+        <BoardTimeGroups boardRange={{ min: 10, max: 20 }}>{b}</BoardTimeGroups>
+    </StrictMode>;
+    const view = render(tree());
+    expect(outside).toHaveBeenLastCalledWith(null);
+    expect(first).toHaveBeenLastCalledWith(null);
+    const otherCalls = second.mock.calls.length;
+    view.rerender(tree({ min: 0, max: 2.5 }));
+    const snapshot = first.mock.lastCall![0];
+    expect(snapshot).toEqual({ start: 0, end: 2.5 });
+    expect(Object.isFrozen(snapshot)).toBe(true);
+    const calls = first.mock.calls.length;
+    view.rerender(tree({ min: 0, max: 2.5, refresh: true }));
+    view.rerender(tree({ min: 0, max: 2.5, autoRefresh: true }));
+    expect(first).toHaveBeenCalledTimes(calls);
+    expect(first.mock.lastCall![0]).toBe(snapshot);
+    for (const invalid of [undefined, NaN, Infinity, '1', new Date(1), 3, 4]) {
+        view.rerender(tree({ min: invalid, max: 3 }));
+        expect(first).toHaveBeenLastCalledWith(null);
+    }
+    expect(second).toHaveBeenCalledTimes(otherCalls);
 });

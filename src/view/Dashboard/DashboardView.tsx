@@ -17,7 +17,7 @@ import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '@/utils/constants';
 import { generateUUID, getId, isMobile } from '@/utils';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
 import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
-import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
+import { useDashboardTimeBounds } from '@/components/dashboard/useDashboardTimeBounds';
 import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import { pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
@@ -44,7 +44,7 @@ const BoardView = ({ path }: { path?: string }) => {
     const [sUnreadable, setUnreadable] = useState<boolean>(false);
     const [sIsTimeRangeModal, setIsTimeRangeModal] = useState<boolean>(false);
     const sIsMobile = isMobile();
-    const [sBoardTimeMinMax, setBoardTimeMinMax] = useState<any>(undefined);
+    const [sBoardTimeMinMax, resolveBoardTime] = useDashboardTimeBounds();
     const sBoardRef = useRef<any>(undefined);
     // Bumped on every refresh tick so the countdown ring restarts with the fetch rather than free-running.
     const [sRingCycleId, setRingCycleId] = useState<number>(0);
@@ -54,7 +54,7 @@ const BoardView = ({ path }: { path?: string }) => {
     const variableRef = useRef<HTMLDivElement>(null);
     const variableButtonRef = useRef<HTMLDivElement>(null);
 
-    const getDshFile = async (aFileName: string | undefined) => {
+    const getDshFile = useLatest(async (aFileName: string | undefined) => {
         if (!aFileName) return;
         const sResult: any = await getFiles('/' + toDshPath(aFileName));
         if (typeof sResult === 'string') {
@@ -71,7 +71,7 @@ const BoardView = ({ path }: { path?: string }) => {
         } else {
             setNotFound(true);
         }
-    };
+    });
     const handleUpdateVariable = (updateVarList: VARIABLE_TYPE[]) => {
         const updateBoardInfo = {
             ...sBoardInformation,
@@ -81,16 +81,8 @@ const BoardView = ({ path }: { path?: string }) => {
         handleRefresh();
         setVariableCollapse(false);
     };
-    const handleDashboardTimeRange = async (sStart: any, sEnd: any, aBoardInfo?: any, aIsAutoRefresh?: boolean) => {
-        const sBoard: any = aBoardInfo ?? sBoardInformation;
-        const sSvrRes: { min: number; max: number } = await fetchTableTimeMinMax(sBoard);
-        // timeMinMaxConverter returns undefined for a mixed time range (only one side is now/last).
-        // Without the same fallback the main dashboard has, every consumer downstream throws.
-        const sTimeMinMax = timeMinMaxConverter(sStart, sEnd, sSvrRes) ?? { min: setUnitTime(sStart), max: setUnitTime(sEnd) };
-        // Tell panels this is an auto-refresh tick: markdown/text/csv sink TQL panels ignore it.
-        setBoardTimeMinMax(() => (aIsAutoRefresh ? { ...sTimeMinMax, autoRefresh: true } : sTimeMinMax));
-        return;
-    };
+    const handleDashboardTimeRange = (start: any, end: any, board = sBoardInformation, autoRefresh = false) =>
+        resolveBoardTime(start, end, fetchTableTimeMinMax(board), autoRefresh ? 'autoRefresh' : undefined);
     const defaultMinMax = () => {
         const sNowTime = moment().unix() * 1000;
         const sNowTimeMinMax = { min: moment(sNowTime).subtract(1, 'h').unix() * 1000, max: sNowTime };
@@ -112,6 +104,7 @@ const BoardView = ({ path }: { path?: string }) => {
         } else return defaultMinMax();
     };
     const moveTimeRange = (aItem: string) => {
+        if (!sBoardInformation || !sBoardTimeMinMax) return;
         let sStartTimeBeforeStart = sBoardInformation?.dashboard.timeRange.start;
         let sStartTimeBeforeEnd = sBoardInformation?.dashboard.timeRange.end;
 
@@ -147,19 +140,9 @@ const BoardView = ({ path }: { path?: string }) => {
         handleDashboardTimeRange(sStartTime, sEndTime);
     };
     const handleRefresh = async () => {
-        const sTimeRange = sBoardInformation?.dashboard.timeRange;
-        const sSvrRes: { min: number; max: number } = await fetchTableTimeMinMax(sBoardInformation);
-        // Without the fallback, a mixed time range makes timeMinMaxConverter return undefined and the
-        // .min below throws, so GenChartVariableId() never runs and the Refresh button goes silently dead.
-        const sTimeMinMax = timeMinMaxConverter(sTimeRange.start, sTimeRange.end, sSvrRes) ?? {
-            min: setUnitTime(sTimeRange.start),
-            max: setUnitTime(sTimeRange.end),
-        };
-        setBoardTimeMinMax(() => {
-            return { min: sTimeMinMax.min, max: sTimeMinMax.max, refresh: true };
-        });
-        GenChartVariableId();
-        return;
+        if (!sBoardInformation) return;
+        const { start, end } = sBoardInformation.dashboard.timeRange;
+        if (await resolveBoardTime(start, end, fetchTableTimeMinMax(sBoardInformation), 'refresh')) GenChartVariableId();
     };
     // Board-wide auto refresh — updating timeRange.refresh re-runs the interval effect below ([sBoardInformation]).
     const changeAutoRefresh = (aRefresh: string) => {
@@ -170,7 +153,7 @@ const BoardView = ({ path }: { path?: string }) => {
     const setIntervalTime = (aTimeRange: any): number | null => {
         return calcRefreshTime(aTimeRange.refresh);
     };
-    const ctrBoardInterval = (aTimeRange: any) => {
+    const ctrBoardInterval = useLatest((aTimeRange: any) => {
         clearInterval(sBoardRef.current);
         const sDelay = setIntervalTime(aTimeRange);
         // No usable period ('' or an unreadable value) means no timer — a 0 ms interval re-queried nonstop (#1561).
@@ -182,7 +165,7 @@ const BoardView = ({ path }: { path?: string }) => {
             setRingCycleId((aId) => aId + 1);
             handleDashboardTimeRange(aTimeRange.start, aTimeRange.end, undefined, true);
         }, sDelay);
-    };
+    });
     const handleSplitPaneSize = (varId: string = 'ALL') => {
         setSelectVariable(varId);
         if (varId !== sSelectVariable && sVariableCollapse) return;
@@ -192,16 +175,14 @@ const BoardView = ({ path }: { path?: string }) => {
         setChartVariableId(getId());
     };
 
-    const startInterval = useLatest(ctrBoardInterval);
-    const loadBoard = useLatest(getDshFile);
     useEffect(() => {
         if (sBoardInformation && sBoardInformation.dashboard.timeRange && sBoardInformation.dashboard.timeRange.refresh !== 'Off')
-            startInterval.current(sBoardInformation.dashboard.timeRange);
+            ctrBoardInterval.current(sBoardInformation.dashboard.timeRange);
         else sBoardRef && clearInterval(sBoardRef.current);
         // Leaving the board has to stop its timer too. Without this every visit left one behind,
         // still querying the server after the page was gone (#1561).
         return () => clearInterval(sBoardRef.current);
-    }, [sBoardInformation, startInterval]);
+    }, [sBoardInformation, ctrBoardInterval]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -234,9 +215,9 @@ const BoardView = ({ path }: { path?: string }) => {
     useEffect(() => {
         const sIsLogin = localStorage.getItem('accessToken');
         if (!sIsLogin) localStorage.setItem('view', JSON.stringify({ path: '/view/' + path }));
-        void loadBoard.current(path);
+        void getDshFile.current(path);
         GenChartVariableId();
-    }, [loadBoard, path]);
+    }, [path, getDshFile]);
 
 
     // A dialog sits outside the page's regions; one that fails closes and says so rather than
@@ -298,7 +279,7 @@ const BoardView = ({ path }: { path?: string }) => {
                 </Page.Header>
                 <Page.Body ref={sBodyRef}>
                     <ErrorBoundary name="view:board" variant="region">
-                        <BoardTimeGroups groups={sBoardInformation?.dashboard.syncGroups}>
+                        <BoardTimeGroups boardRange={sBoardTimeMinMax} groups={sBoardInformation?.dashboard.syncGroups}>
                         <GridLayout
                             className="layout"
                             useCSSTransforms={false}

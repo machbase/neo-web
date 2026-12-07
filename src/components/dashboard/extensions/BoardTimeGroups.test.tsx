@@ -40,8 +40,8 @@ test('range belongs to the group, seek commands reach only siblings, and remappi
 
     const listeners = ['a', 'b', 'c', 'd'].map(() => jest.fn());
     const cleanups = ['a', 'b', 'c', 'd'].map((id, index) => time(id).onSeek(listeners[index]));
-    for (const ms of [NaN, Infinity, -1, 21]) original.seek(ms);
-    expect(toast).toHaveBeenCalledTimes(10);
+    for (const ms of [undefined, NaN, Infinity, '123', {}, -1, 21]) original.seek(ms as number);
+    expect(toast).toHaveBeenCalledTimes(13);
     [0, 20, 20].forEach(ms => original.seek(ms));
     expect(listeners.map(listener => listener.mock.calls.flat())).toEqual([[], [0, 20, 20], [], []]);
     cleanups[1]();
@@ -60,7 +60,8 @@ test('range belongs to the group, seek commands reach only siblings, and remappi
     unmount();
     last.setRange({ start: 1, end: 2 });
     last.seek(50);
-    expect(toast).toHaveBeenCalledTimes(14);
+    last.seek(null);
+    expect(toast).toHaveBeenCalledTimes(18);
 });
 
 test('file schema retains only membership and gives each panel one group', () => {

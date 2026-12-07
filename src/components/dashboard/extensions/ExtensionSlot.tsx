@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ExtensionPanelDefinition, ExtensionSettings } from '@/extensions/types';
 
 interface Props {
@@ -20,5 +20,8 @@ export function ExtensionSlot({ Component, settings, onChange, errors }: Props) 
         if (!alive.current) return;
         latestOnChange.current(value);
     }, []);
-    return <Component settings={settings} onChange={guardedOnChange} errors={errors} />;
+    return useMemo(
+        () => <Component settings={settings} onChange={guardedOnChange} errors={errors} />,
+        [Component, settings, guardedOnChange, errors],
+    );
 }

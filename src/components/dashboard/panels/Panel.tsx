@@ -55,14 +55,15 @@ const Panel = ({
         <div className={`panel-wrap${sResolvedTheme && DARK_CHART_THEMES.has(sResolvedTheme) ? ' neo-dark-island' : ''}`} data-testid="wrap" style={{ backgroundColor: sResolvedTheme ? ChartThemeBackgroundColor[sResolvedTheme as ChartTheme] : 'var(--neo-bg-secondary, #252525)' }}>
             <PanelHeader
                 zoomEnabled={zoomEnabled ?? pPanelInfo.chartOptions?.useZoomControl}
-                onToggleZoom={toggleZoom}
+                onToggleZoom={pPanelInfo.type === 'Geomap' ? toggleZoom : undefined}
                 pRefreshCycleId={sRefreshCycleId}
                 pRefreshCount={sRefreshCount}
                 pSetRefreshCount={setRefreshCount}
                 onPanelEdited={onPanelEdited}
                 pShowEditPanel={pShowEditPanel}
                 pType={pType}
-                pBoardInfo={pBoardInfo}
+                pBoardId={pBoardInfo?.id}
+                pBoardInfo={pPanelInfo.type === 'Extension' ? undefined : pBoardInfo}
                 pPanelInfo={pPanelInfo}
                 pIsView={pIsView}
                 pIsHeader={pIsHeader}

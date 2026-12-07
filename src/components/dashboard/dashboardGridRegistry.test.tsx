@@ -1,15 +1,20 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import Dashboard from './index';
+import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import { useTabBoards } from '@/features/tabs/runtime';
 import { requestRegistry } from '@/extensions/registryQuery';
 import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { notifyRegistryChange } from '@/extensions/registryChanges';
 
-jest.mock('./panels/Panel', () => () => null);
+jest.mock('./panels/Panel', () => ({ pPanelInfo }: any) => {
+    const { useBoardTime } = jest.requireActual('@machbase/neo-web');
+    const range = useBoardTime();
+    return pPanelInfo.id === 'clock' ? <output>{JSON.stringify(range)}</output> : null;
+});
 jest.mock('./createPanel/CreatePanel', () => () => null);
 jest.mock('@/hooks/useShareAvailability', () => ({ useShareAvailability: () => false }));
-jest.mock('@/api/repository/machiot', () => ({ getRollupTableList: jest.fn(async () => []) }));
+jest.mock('@/api/repository/machiot', () => ({ getRollupTableList: jest.fn(async () => []), fetchBlockTimeMinMax: jest.fn() }));
 jest.mock('@/extensions/registryQuery', () => ({ requestRegistry: jest.fn() }));
 jest.mock('react-grid-layout', () => ({ __esModule: true, default: ({ children, layout, onDragStop, onResizeStop }: any) => {
     const move = (id: string, stop: typeof onDragStop) => {
@@ -51,4 +56,27 @@ test('pending and initially failed reads lock neighbors, and a failed re-fetch r
     await act(async () => notifyRegistryChange('publish'));
     fireEvent.click(screen.getByText('Resize published panel'));
     expect(panels().slice(1)).toEqual([{ ...unplaced, x: 5, y: 0, w: 8, h: 7 }, withdrawn]);
+});
+
+test('a slow previous picker request cannot replace a newer selection', async () => {
+    const board = { id: 'race', type: 'dsh', name: 'race.dsh', path: '', dashboard: {
+        panels: [{ id: 'clock', type: 'Line', blockList: [{ tag: 'sensor', filter: [] }] }],
+        timeRange: { start: 1000, end: 3000, refresh: 'Off' }, variables: [],
+    } };
+    const data = [[1000000000, 3000000000]];
+    const fetchBounds = jest.mocked(fetchBlockTimeMinMax);
+    fetchBounds.mockResolvedValueOnce(data);
+    function Board() {
+        const current = useTabBoards()[0];
+        return <Dashboard pInfo={current} pWidth={900} />;
+    }
+    render(<TabsTestRoot initialBoards={[board] as any}><Board /></TabsTestRoot>);
+    await screen.findByText('{"start":1000,"end":3000}');
+    let finishFirst!: (value: typeof data) => void;
+    fetchBounds.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; })).mockResolvedValueOnce(data);
+    fireEvent.click(screen.getByRole('button', { name: 'TIME next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'TIME next' }));
+    await screen.findByText('{"start":3000,"end":5000}');
+    await act(async () => finishFirst(data));
+    expect(screen.getByText('{"start":3000,"end":5000}')).toBeVisible();
 });

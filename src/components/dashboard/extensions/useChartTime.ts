@@ -14,8 +14,12 @@ function attachCursor(element: HTMLElement, chart: any) {
     let timestamp: number | null = null;
 
     function project() {
+        if (timestamp === null) {
+            marker.style.display = 'none';
+            return;
+        }
         const grid = !chart.isDisposed?.() && chart.getModel()?.getComponent('grid')?.coordinateSystem?.getRect();
-        const x = grid && timestamp !== null ? chart.convertToPixel({ xAxisIndex: 0 }, timestamp) : NaN;
+        const x = grid ? chart.convertToPixel({ xAxisIndex: 0 }, timestamp) : NaN;
         if (!grid || !Number.isFinite(x) || x < grid.x || x > grid.x + grid.width) {
             marker.style.display = 'none';
             return;

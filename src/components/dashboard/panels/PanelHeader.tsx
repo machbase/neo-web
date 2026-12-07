@@ -12,7 +12,7 @@ import './PanelHeader.scss';
 import { Tooltip } from 'react-tooltip';
 import { generateRandomString, generateUUID } from '@/utils';
 import { Button, Menu, Toast } from '@/design-system/components';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { ChartThemeTextColor } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
 import { MuiTagAnalyzerGray } from '@/assets/icons/Mui';
@@ -40,14 +40,14 @@ import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 import { tqlString } from '@/utils/queryText';
 import { literalReplacement } from '@/utils/dashboardVariableText';
 
-const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, onPanelEdited, pResolvedTheme, pRefreshCycleId, zoomEnabled, onToggleZoom }: any) => {
+const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pBoardId = pBoardInfo?.id, onPanelEdited, pResolvedTheme, pRefreshCycleId, zoomEnabled, onToggleZoom }: any) => {
     const { t } = useTranslation();
-    const owner = useTabOwner(pBoardInfo.id);
+    const owner = useTabOwner(pBoardId);
     const { appendAndSelectTab, allocateTabId, updateTabs } = useTabRuntimeCommands();
     const saveBoard = useBoardFileSave({ onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')) });
     const numericAxis = isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]);
     const groupRange = usePanelTime(pPanelInfo.id, !!pType || numericAxis || pPanelInfo.type === 'Extension')?.range;
-    const activeTimeRange = groupRange ?? (pPanelInfo.useCustomTime ? pPanelInfo.timeRange : pBoardInfo.dashboard.timeRange);
+    const activeTimeRange = groupRange ?? (pPanelInfo.useCustomTime ? pPanelInfo.timeRange : pBoardInfo?.dashboard?.timeRange);
     const hasChartDataActions = !['Tql chart', 'Geomap', 'Text', 'Extension'].includes(pPanelInfo.type);
     const active = useSelectedTabId() === owner.ownerTabId;
     const sRollupTableList = useRecoilValue(gRollupTableList);
@@ -446,4 +446,4 @@ const PanelHeader = (props: any) => {
         </>
     );
 };
-export default PanelHeader;
+export default memo(PanelHeader);

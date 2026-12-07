@@ -60,6 +60,10 @@ test.each([['main/standalone', MainChart], ['public', PublicChart]] as const)('%
     expect(mockChart.convertToPixel).toHaveBeenCalledTimes(2);
     const marker = screen.getByTestId('visual').querySelector('[data-time-cursor]')!;
     expect(marker).toHaveStyle({ left: '4px', top: '3px', height: '30px', display: 'block' });
+    time.seek(null);
+    expect(marker).toHaveStyle({ display: 'none' });
+    time.seek(5000);
+    expect(marker).toHaveStyle({ display: 'block', left: '5px' });
     const zoom = mockChart.on.mock.calls.find(([event]) => event === 'datazoom')![1];
     mockChart.convertToPixel.mockReturnValueOnce(40);
     zoom();

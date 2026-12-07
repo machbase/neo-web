@@ -46,7 +46,7 @@ Neo Web exposes a single shared Host SDK module (`@machbase/neo-web`) via `<scri
 import { notify } from '@machbase/neo-web';
 ```
 
-- **Named exports only**: `@machbase/neo-web` exports named `notify`, `usePanel`, and `usePanelTime` (there is no default export). `react/jsx-dev-runtime` and `react-dom` are **not** exposed in the import map—always build bundles in production JSX mode.
+- **Named exports only**: `@machbase/neo-web` exports named `notify`, `usePanel`, `usePanelTime`, and `useBoardTime` (there is no default export). `react/jsx-dev-runtime` and `react-dom` are **not** exposed in the import map—always build bundles in production JSX mode.
 - **App-wide shared APIs**: Defined once in Neo Web (`src/extensions/host/`) and imported directly by any extension point. Currently provides `notify(message: string): void` (Neo Web toast notification); future cross-feature capabilities (dialogs, theme hooks, shared helpers) will be added to `@machbase/neo-web` under `apiVersion: 1`.
 - **Feature-scoped React hooks**: Instance-specific metadata and controls (such as a dashboard panel's board/panel info and time-group connection) are provided by Neo Web via React Context around each mounted extension UI and read through hooks exported by `@machbase/neo-web` (for example, `usePanel()` and `usePanelTime()`). Components therefore keep minimal props without passing a `host` object down the tree. See [Dashboard Hooks & Runtime Binding](api/dashboard.md#host-sdk-and-panel-hooks).
 - **Standalone TypeScript projects**: `@machbase/neo-web` is resolved at runtime via the browser import map rather than an npm package. Add a local ambient declaration file (e.g., `src/neo-web.d.ts`) to your extension project to type-check cleanly; see the copy-pasteable declaration in [Dashboard TypeScript Declarations](api/dashboard.md#standalone-typescript-declarations).
@@ -57,7 +57,7 @@ Each Neo Web feature owns a namespace under `neoExtensions.features` and documen
 
 | Extension Point | `neoExtensions.features` Path | Detailed Specification |
 | --- | --- | --- |
-| Dashboard Panels | `dashboard.panels` | [Dashboard Extension API](api/dashboard.md) — `View({ settings })`, `Editor`/`Options({ settings, onChange, errors })`, `notify` / `usePanel()` / `usePanelTime()`, bundling, and `.dsh` persistence. |
+| Dashboard Panels | `dashboard.panels` | [Dashboard Extension API](api/dashboard.md) — `View({ settings })`, `Editor`/`Options({ settings, onChange, errors })`, `notify`, panel metadata, board time (`useBoardTime()`), time groups (`usePanelTime()`, including `seek(null)` to clear the cursor), bundling, and `.dsh` persistence. |
 
 ### Declaring Other Extension Points
 

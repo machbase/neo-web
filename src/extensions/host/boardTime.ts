@@ -3,7 +3,9 @@ import toast from 'react-hot-toast';
 import type { ExtensionPanelTime } from '@/extensions/types';
 
 type Range = NonNullable<ExtensionPanelTime['range']>;
-type Listener = (ms: number) => void;
+export const BoardRangeContext = createContext<Range | null>(null);
+
+type Listener = (ms: number | null) => void;
 const noop = () => {};
 const noSubscription = () => noop;
 const noRange = () => null;
@@ -43,9 +45,9 @@ function connect(group: TimeGroup, panelId: string) {
             }
             group.setRange(value);
         },
-        seek(ms: number) {
+        seek(ms: number | null) {
             if (!attached()) return;
-            if (!Number.isFinite(ms) || !group.range || ms < group.range.start || ms > group.range.end) {
+            if (ms !== null && (!Number.isFinite(ms) || !group.range || ms < group.range.start || ms > group.range.end)) {
                 toast('Choose a timestamp within the current time range.');
                 return;
             }
@@ -58,7 +60,7 @@ function connect(group: TimeGroup, panelId: string) {
         onSeek(listener: Listener) {
             if (!attached()) return noop;
             if (typeof listener !== 'function') { toast('A seek listener must be a function.'); return noop; }
-            const deliver = (ms: number) => listener(ms);
+            const deliver = (ms: number | null) => listener(ms);
             subscriptions.add(deliver);
             group.seekListeners.set(deliver, panelId);
             return () => { subscriptions.delete(deliver); group.seekListeners.delete(deliver); };

@@ -2,8 +2,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { IoArrowBackOutline } from '@/assets/icons/Icon';
 import { SplitPane, Pane, Page, Button, ErrorBoundary } from '@/design-system/components';
-import { useLatest } from '../useLatest';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import CreatePanelBody from './CreatePanelBody';
 import CreatePanelFooter from './CreatePanelFooter';
 import CreatePanelRight from './CreatePanelRight';
@@ -18,7 +17,7 @@ import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
 import moment from 'moment';
 import { VARIABLE_REGEX } from '@/utils/CheckDataCompatibility';
-import { isBoardQueryPanel, getPanelTimeMinMaxTarget, isTableScanTimeMinMaxTarget, pickBlockNameFilterValue, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
+import { isBoardQueryPanel, getPanelTimeMinMaxTarget, pickBoardTimeMinMaxPanel, isTableScanTimeMinMaxTarget, pickBlockNameFilterValue, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { isDashboardSelectableTable } from '@/utils/dashboardTableKind';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
@@ -28,7 +27,9 @@ import { useExtensionPanelDraft } from '../extensions/useExtensionPanelDraft';
 import type en from '@/i18n/locales/en.json';
 import { getFirstMissingTagSelectionBlockId, getPanelEditorIssue, type PanelEditorIssue } from './validation';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
+import { useLatest } from '../useLatest';
 import RangeChips from '../RangeChips';
+import { BoardRangeProvider } from '../extensions/BoardTimeGroups';
 
 type EditorSection = 'panel-block' | 'panel-editor-ui' | 'range-editor';
 type EditorKey = { [S in EditorSection]: `${S}.${keyof (typeof en)[S] & string}.error` }[EditorSection];
@@ -48,12 +49,13 @@ const CreatePanel = ({
     pSetType,
     pModifyState,
     pSetModifyState,
+    pOnSaveTimeRange,
     pMoveTimeRange,
     pMoveDistanceRange,
     pSetIsSaveModal,
     pBoardTimeMinMax,
     pChartVariableId,
-    pSetBoardTimeMinMax,
+    pOnAddTimeSource,
     onPanelEdited,
 }: {
     onPanelEdited(id: string): void;
@@ -67,11 +69,11 @@ const CreatePanel = ({
     pSetModifyState: any;
     pMoveTimeRange: any;
     pMoveDistanceRange: any;
-    pSetTimeRangeModal: (aValue: boolean) => void;
+    pOnSaveTimeRange: (start: number | string, end: number | string) => void;
     pSetIsSaveModal: any;
     pBoardTimeMinMax: any;
     pChartVariableId: string;
-    pSetBoardTimeMinMax: (aTimeRange: { min: number; max: number }) => void;
+    pOnAddTimeSource: (panels: any[]) => Promise<boolean>;
 }) => {
     const { t } = useTranslation();
     const [sSideSizes, setSideSizes] = useState<any>(['75%', '25%']);
@@ -88,6 +90,7 @@ const CreatePanel = ({
     const [sBoardTimeRange, setBoardTimeRange] = useState<any>(undefined);
     const [sMissingTagBlockId, setMissingTagBlockId] = useState<string | number | null>(null);
     const [sRangeModal, setRangeModal] = useState(false);
+    const savingRef = useRef(false);
 
     const savedPanel = pType === 'edit' ? pBoardInfo.dashboard.panels.find((item: any) => item?.id === pPanelId) : undefined;
     const extension = useExtensionPanelDraft(sPanelOption, pBoardInfo, savedPanel, setPanelOption);
@@ -114,6 +117,7 @@ const CreatePanel = ({
     }
 
     const addPanel = async () => {
+        if (savingRef.current) return;
         if (!validateDraft()) return;
         if (isExtension) {
             if (savePanel(extension.panel)) handleClose();
@@ -142,24 +146,23 @@ const CreatePanel = ({
                 }
             }
         }
-        const width = getChartDefaultWidthSize(sPanelOption.type, !!sPanelOption.chartOptions?.isPolar);
-        const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval({ ...sPanelOption, w: width }));
-        const current = savePanel(sTmpPanelInfo);
-        if (!current) return;
+        savingRef.current = true;
+        try {
+            const width = getChartDefaultWidthSize(sPanelOption.type, !!sPanelOption.chartOptions?.isPolar);
+            const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval({ ...sPanelOption, w: width }));
+            const current = savePanel(sTmpPanelInfo);
+            if (!current) return;
 
-        const charts = current.dashboard.panels.filter(isBoardQueryPanel);
-        const firstTimePanel = charts.every((panel: any) => isNumericBaseTimeBlock(panel.blockList?.[0])) &&
-            !isNumericBaseTimeBlock(sTmpPanelInfo.blockList?.[0]);
-        if (!charts.length || firstTimePanel) {
-            const range = sTmpPanelInfo.useCustomTime ? sTmpPanelInfo.timeRange : current.dashboard.timeRange;
-            const bounds = await getTimeMinMax(range, sTmpPanelInfo);
+            // Only a new board time source can change the top picker. A panel's custom
+            // or preview range stays with the panel that requested it.
+            const panels = [...current.dashboard.panels, sTmpPanelInfo];
+            if (pickBoardTimeMinMaxPanel(panels) === sTmpPanelInfo) await pOnAddTimeSource(panels);
             if (!dialog.current()) return;
-            pSetBoardTimeMinMax(bounds);
-        } else if (sCreateModeTimeMinMax) pSetBoardTimeMinMax(sCreateModeTimeMinMax);
-        if (!charts.length || (!firstTimePanel && !sCreateModeTimeMinMax)) {
             pSetModifyState({ id: PanelIdParser(pChartVariableId + '-' + sTmpPanelInfo.id), state: true });
+            handleClose();
+        } finally {
+            savingRef.current = false;
         }
-        handleClose();
     };
     // Edit
     const editPanel = () => {
@@ -375,7 +378,6 @@ const CreatePanel = ({
         }
         await getTables(pType === 'create');
     });
-    const applyBoardRange = useLatest(applyPanel);
     const handlePreviewText = () => {
         if (JSON.stringify(sPanelOption) !== JSON.stringify(sAppliedPanelOption)) return t('panel-editor-ui.apply.label');
         return t('panel-editor-ui.refresh.label');
@@ -384,19 +386,22 @@ const CreatePanel = ({
     useEffect(() => {
         void init.current();
     }, [init]);
-    useEffect(() => {
+    const applyBoardTime = useLatest(() => {
         if (sTableList.length > 0 && JSON.stringify(sBoardTimeRange) !== JSON.stringify(pBoardInfo?.dashboard?.timeRange)) {
             setBoardTimeRange(() => pBoardInfo?.dashboard?.timeRange);
-            void applyBoardRange.current(pBoardInfo?.dashboard?.timeRange);
+            void applyPanel(pBoardInfo?.dashboard?.timeRange);
         }
-    }, [applyBoardRange, pBoardInfo?.dashboard?.timeRange, sBoardTimeRange, sTableList.length]);
+    });
+    useEffect(() => {
+        applyBoardTime.current();
+    }, [pBoardInfo?.dashboard?.timeRange, applyBoardTime]);
 
     // The edited panel has a single base x-axis: distance (numeric) or time. The header range chip
     // and the range modal both follow that kind, so a distance panel shows/edits the distance range.
     const sIsDistancePanel = isNumericBaseTimeBlock(sPanelOption?.blockList?.[0]);
 
     return (
-        <>
+        <BoardRangeProvider boardRange={pBoardTimeMinMax}>
         <Page style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 9999 }} data-testid="dashboard-panel-editor">
             <Page.Header>
                 <Page.DpRow>
@@ -485,11 +490,12 @@ const CreatePanel = ({
                 pLockTab={sIsDistancePanel ? 'distance' : 'time'}
                 // The panel being edited is the extent the slider has to span — it may not be the
                 // board's first distance panel, and a panel being created is not on the board yet.
+                pSaveCallback={pOnSaveTimeRange}
                 pBoundsBlock={sPanelOption?.blockList?.[0]}
                 pSetTimeRangeModal={setRangeModal}
             />
         )}
-        </>
+        </BoardRangeProvider>
     );
 };
 export default CreatePanel;

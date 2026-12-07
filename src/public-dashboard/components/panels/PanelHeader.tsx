@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { VscRecord } from '../../assets/icons/Icon';
 import './PanelHeader.scss';
 import { Tooltip } from 'react-tooltip';
@@ -38,4 +39,4 @@ const PanelHeader = ({ pPanelInfo, pIsHeader, pResolvedTheme }: any) => {
     );
 };
 
-export default PanelHeader;
+export default memo(PanelHeader);

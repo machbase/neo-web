@@ -23,14 +23,18 @@ export const isBoardQueryPanel = (panel: any) => panel != null && panel.type !==
 /**
  * Pick the panel that seeds the board-level time min/max. Distance (numeric-base) panels self-resolve
  * their range from dashboard.distanceRange inside LineChart, so the single board-level time min/max
- * must come from a TIME (datetime-base) panel — otherwise a distance-first mixed board leaks the
- * distance column's numeric extent into every time panel's WHERE. Picks the first non-Tql panel that
- * has a blockList and whose base is NOT distance; falls back to the first non-Tql panel with a
- * blockList (pure-distance / tql-only boards, where the returned value is unused).
+ * must come from a TIME (datetime-base) panel. When only distance panels exist, the board uses
+ * its usual wall-clock fallback. Distance coordinates are not Unix milliseconds.
  */
 export const pickBoardTimeMinMaxPanel = (aPanels: any[] = []): any => {
-    const sCandidates = (aPanels ?? []).filter((aPanel: any) => isBoardQueryPanel(aPanel) && aPanel.blockList?.length);
-    return sCandidates.find((aPanel: any) => !isNumericBaseTimeBlock(aPanel.blockList?.[0])) ?? sCandidates[0];
+    return (aPanels ?? []).find(
+        panel =>
+            isBoardQueryPanel(panel) &&
+            panel.blockList?.length &&
+            !panel.blockList[0]?.customTable &&
+            !panel.blockList[0]?.customFullTyping?.use &&
+            !isNumericBaseTimeBlock(panel.blockList[0]),
+    );
 };
 
 /**

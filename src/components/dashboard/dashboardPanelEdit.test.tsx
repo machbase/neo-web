@@ -1,7 +1,14 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import Dashboard from './index';
-import { useTabBoards } from '@/features/tabs/runtime';
+import { REGISTRY_COMPLETION } from '@/extensions/registry';
+import { requestRegistry } from '@/extensions/registryQuery';
+import { loadExtensionModule } from '@/extensions/moduleLoader';
+import type { ExtensionPanelProps } from '@/extensions/types';
+import { useBoardTime } from '@machbase/neo-web';
+
+jest.mock('@/extensions/moduleLoader', () => ({ loadExtensionModule: jest.fn() }));
+import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
 import { getTqlScripts } from '@/api/repository/machiot';
 import toast from 'react-hot-toast';
@@ -58,4 +65,46 @@ test('confirming Delete on an unreadable panel removes its group membership', as
     fireEvent.click(screen.getByTestId('confirm'));
     expect(data().panels.map((panel: any) => panel.id)).toEqual(['chart', 'sibling']);
     expect(data().syncGroups[0].panelIds).toEqual(['chart']);
+});
+
+test('the first extension on an empty board receives board time without redrawing its static sibling or header', async () => {
+    const board = CheckDataCompatibility(JSON.stringify({ id: 'board', name: 'empty.dsh', path: '/', type: 'dsh',
+        dashboard: { panels: [], timeRange: { start: 1000, end: 3000, refresh: 'Off' } } }), 'dsh');
+    const modulePath = './probe.mjs';
+    const url = '/public/.neo-extensions-assets/probe/probe.' + 'a'.repeat(64) + '.mjs';
+    const record = { apiVersion: 1, published: true, assets: { [modulePath]: url }, previousAssets: [],
+        features: { dashboard: { panels: [{ panelType: 'probe', module: modulePath, label: 'Probe' }] } } };
+    jest.mocked(requestRegistry).mockResolvedValue({ success: true, data: { rows: [JSON.stringify({
+        marker: REGISTRY_COMPLETION, ok: true, entries: [{ installName: 'probe', record }], diagnostics: [],
+    })] } });
+    const readStatic = jest.fn();
+    function Clock() {
+        return <output>{JSON.stringify(useBoardTime())}</output>;
+    }
+    function View({ settings }: ExtensionPanelProps) {
+        if (settings.static) { readStatic(); return <span>Static</span>; }
+        return <Clock />;
+    }
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: { View } });
+    function Workbench() {
+        const boards = useTabBoards();
+        const { updateBoards } = useTabRuntimeCommands();
+        const add = () => updateBoards(boards => [{ ...boards[0], dashboard: { ...boards[0].dashboard, panels: ['clock', 'static'].map(id => ({
+            id, type: 'Extension', extension: { installName: 'probe', typeId: 'probe', settings: { static: id === 'static' } },
+        })) } }]);
+        return <><button onClick={add}>Insert panels</button><Dashboard pInfo={boards[0]} pWidth={900} /></>;
+    }
+    render(<TabsTestRoot initialBoards={[board]}><Workbench /></TabsTestRoot>);
+    await screen.findByTestId('create-first-panel');
+    fireEvent.click(screen.getByText('Insert panels'));
+    await screen.findByText('{"start":1000,"end":3000}');
+    const calls = readStatic.mock.calls.length;
+    const header = within(screen.getByTestId('panel-static')).getByTestId('custom-range-dot');
+    const id = header.id; // PanelHeader generates a fresh DOM id on each render.
+    fireEvent.click(screen.getByRole('button', { name: 'TIME next' }));
+    await screen.findByText('{"start":2000,"end":4000}');
+    fireEvent.click(screen.getByTestId('refresh'));
+    await act(async () => {});
+    expect(header.id).toBe(id);
+    expect(readStatic).toHaveBeenCalledTimes(calls);
 });

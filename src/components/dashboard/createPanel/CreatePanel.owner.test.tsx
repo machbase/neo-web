@@ -17,14 +17,14 @@ jest.mock('./CreatePanelBody', () => () => null);
 jest.mock('../RangeChips', () => () => null);
 jest.mock('./CreatePanelRight', () => ({pPanelOption, pSetPanelOption}: any) => (
     <input aria-label="draft" value={pPanelOption.title} onChange={e =>
-        pSetPanelOption({...pPanelOption, type: 'Tql chart', title: e.target.value, useCustomTime: false})} />
+        pSetPanelOption({...pPanelOption, type: 'Line', blockList: [{ id: 'b', type: 'tag', tag: 'sensor', time: 'TIME', value: 'VALUE' }], title: e.target.value, useCustomTime: false})} />
 ));
 
 function setup() {
     const initial = { id: 'd', type: 'dsh', name: 'New', path: '', dashboard: { timeRange: { start: 'now-1h', end: 'now' }, panels: [] } };
     const props = { pLoopMode: false, pPanelId: '', pSetCreateModal: jest.fn(), pSetType: jest.fn(), pModifyState: {id: '', state: false},
         pSetModifyState: jest.fn(), pMoveTimeRange: jest.fn(), pMoveDistanceRange: jest.fn(), pSetTimeRangeModal: jest.fn(),
-        pSetIsSaveModal: jest.fn(), pBoardTimeMinMax: undefined, pChartVariableId: 'chart', pSetBoardTimeMinMax: jest.fn() };
+        pSetIsSaveModal: jest.fn(), pBoardTimeMinMax: undefined, pChartVariableId: 'chart', pOnAddTimeSource: jest.fn(async () => true), pOnSaveTimeRange: jest.fn() };
     let commands!: ReturnType<typeof useTabRuntimeCommands>;
     let read!: ReturnType<typeof useReadTabsTransaction>;
     let release!: () => void;
@@ -63,7 +63,7 @@ it('keeps the initial query and panel draft across first save and move, then add
     expect(mockSave).toHaveBeenCalledTimes(1);
     expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({path:'/moved/', name:'report.dsh'}));
     expect(read.getBoards()[0].dashboard.panels).toEqual([expect.objectContaining({ title: 'first panel' })]);
-    expect(props.pSetBoardTimeMinMax).toHaveBeenCalledTimes(1);
+    expect(props.pOnAddTimeSource).toHaveBeenCalledTimes(1);
     expect(props.pSetIsSaveModal).not.toHaveBeenCalled();
     expect(props.pSetCreateModal).toHaveBeenCalledWith(false);
 });
@@ -86,7 +86,7 @@ it.each(['close', 'replace', 'session exit'])('rejects a stale panel callback af
     expect(mockSave).not.toHaveBeenCalled();
     expect(props.pSetCreateModal).not.toHaveBeenCalled();
     expect(props.pSetIsSaveModal).not.toHaveBeenCalled();
-    expect(props.pSetBoardTimeMinMax).not.toHaveBeenCalled();
+    expect(props.pOnAddTimeSource).not.toHaveBeenCalled();
 });
 
 it('adds only one panel and writes once when Save is clicked twice before the time query settles', async () => {

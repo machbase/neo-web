@@ -29,9 +29,9 @@ describe('pickBoardTimeMinMaxPanel', () => {
         expect(pickBoardTimeMinMaxPanel(panels)).toBe(panels[0]);
     });
 
-    test('pure-distance board falls back to the first (distance) panel', () => {
-        const panels = [distancePanel('d1'), distancePanel('d2')];
-        expect(pickBoardTimeMinMaxPanel(panels)).toBe(panels[0]);
+    test('distance coordinates cannot seed the board clock on a distance and extension board', () => {
+        const panels = [distancePanel('d1'), { id: 'note', type: 'Extension' }, distancePanel('d2')];
+        expect(pickBoardTimeMinMaxPanel(panels)).toBeUndefined();
     });
 
     test('skips Tql and blockList-less panels', () => {
@@ -151,4 +151,20 @@ test('extension panels with leftover query blocks cannot seed the board window',
     const chart = timePanel('chart');
     expect(pickBoardTimeMinMaxPanel([stray, chart])).toBe(chart);
     expect(getPanelTimeMinMaxTarget(stray, [stray, chart])).toBe(chart);
+});
+
+test('custom SQL panels cannot leak stale distance table/column fields into board time', () => {
+    const customWithLeftoverDistance = {
+        id: 'custom-sql',
+        type: 'Line',
+        blockList: [{ customTable: true, table: 'DIST_TABLE', time: 'ODOMETER_M', timeType: 'double' }],
+    };
+    const fullTypingWithLeftoverDistance = {
+        id: 'full-typing-sql',
+        type: 'Line',
+        blockList: [{ customFullTyping: { use: true, query: 'SELECT TIME, VALUE FROM T' }, table: 'DIST_TABLE', time: 'ODOMETER_M', timeType: 'double' }],
+    };
+    const chart = timePanel('chart');
+    expect(pickBoardTimeMinMaxPanel([customWithLeftoverDistance, fullTypingWithLeftoverDistance])).toBeUndefined();
+    expect(pickBoardTimeMinMaxPanel([customWithLeftoverDistance, fullTypingWithLeftoverDistance, chart])).toBe(chart);
 });
