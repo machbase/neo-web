@@ -1,5 +1,6 @@
 import { getId } from '.';
 import { tqlString } from '@/utils/queryText';
+import { parseEpochMilliseconds } from '@/components/tagAnalyzer/rangeExpression/expressionSyntax';
 import {
     DefaultBarChartOption,
     DefaultLineChartOption,
@@ -44,6 +45,8 @@ export const formatTimeValue = (timeValue: string | number | undefined | null, f
     if (!timeValue && timeValue !== 0) return '';
     if (isSpecialTimeValue(timeValue)) return timeValue as string;
     if (typeof timeValue === 'number') return moment(timeValue).format(format);
+    const epochMs = parseEpochMilliseconds(timeValue);
+    if (epochMs !== undefined) return moment(epochMs).format(format);
     const numericTimeValue = Number(timeValue);
     if (timeValue.trim() !== '' && Number.isFinite(numericTimeValue)) {
         return moment(numericTimeValue).format(format);
@@ -112,6 +115,7 @@ export const setUnitTime = (aTime: any) => {
     }
 
     if (aTime === 'now') return new Date().getTime();
+    else if (typeof aTime === 'string' && parseEpochMilliseconds(aTime) !== undefined) return parseEpochMilliseconds(aTime) as number;
     else if (!isNaN(Number(aTime))) return Number(aTime);
     else if (moment(aTime, sMomentValid, true).isValid()) return moment(aTime).unix() * 1000;
     else if (typeof aTime === 'string') {
@@ -169,6 +173,15 @@ export const isTimeRangeOutOfOrder = (aStart: unknown, aEnd: unknown, { allowEqu
     const sIsComparable = (aEdge: unknown) => (typeof aEdge === 'number' && Number.isFinite(aEdge)) || (typeof aEdge === 'string' && /^now(-\d+(\.\d+)?[smhdMy])?$/.test(aEdge));
     if (!sIsComparable(aStart) || !sIsComparable(aEnd)) return false;
     return allowEqual ? setUnitTime(aStart) > setUnitTime(aEnd) : setUnitTime(aStart) >= setUnitTime(aEnd);
+};
+
+export const shiftTimeRangeBounds = (aStart: unknown, aEnd: unknown, aDirection: string): { start: number; end: number } => {
+    const sStartNum = typeof aStart === 'number' ? aStart : setUnitTime(aStart);
+    const sEndNum = typeof aEnd === 'number' ? aEnd : setUnitTime(aEnd);
+    const sHalfSpan = (sEndNum - sStartNum) / 2;
+    return aDirection === 'l'
+        ? { start: sStartNum - sHalfSpan, end: sEndNum - sHalfSpan }
+        : { start: sStartNum + sHalfSpan, end: sEndNum + sHalfSpan };
 };
 
 export const tagTableValue = () => {
@@ -595,7 +608,7 @@ export const isStringTypeColumn = (aType: number) => {
     else return false;
 };
 
-export const useXAxis = (aType: ChartType) => {
+export const useXAxis = (aType?: ChartType) => {
     switch (aType) {
         case 'line':
         case 'bar':
@@ -606,7 +619,7 @@ export const useXAxis = (aType: ChartType) => {
             return false;
     }
 };
-export const useYAxis = (aType: ChartType) => {
+export const useYAxis = (aType?: ChartType) => {
     switch (aType) {
         case 'line':
         case 'bar':

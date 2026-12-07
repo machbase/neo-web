@@ -73,7 +73,7 @@ export const checkValueBracket = (value: string) => {
 };
 
 // The editor's setUnitTime: an unset (null/'') or malformed time resolves to now instead of 0/NaN (#1558).
-export { setUnitTime } from '@/utils/dashboardUtil';
+export { setUnitTime, shiftTimeRangeBounds } from '@/utils/dashboardUtil';
 
 export const tagTableValue = () => {
     return {

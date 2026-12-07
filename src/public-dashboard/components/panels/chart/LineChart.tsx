@@ -1,5 +1,8 @@
 import { chartMessage, type ChartMessage } from '@/components/dashboard/panels/chart/chartMessage';
 import { useTranslation } from 'react-i18next';
+import { chartRequestOptions, geomapRequestId, useChartAssets, useChartRequest } from '@/components/dashboard/extensions/useChartRequest';
+import { useLatest } from '@/components/dashboard/useLatest';
+import { useChartTime } from '@/components/dashboard/extensions/useChartTime';
 import './LineChart.scss';
 import { fetchBlockTimeMinMax, getTqlChart, getTqlScripts } from '../../../api/repository/machiot';
 import { useOverlapTimeout } from '../../../hooks/useOverlapTimeout';
@@ -38,12 +41,13 @@ const PARENT_WIDTH_DEBOUNCE_MS = 150;
 const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, pPanelInfo, pParentWidth, pIsHeader, pBoardTimeMinMax, pBoardInfo, pOnResolveTheme, pOnRefreshTick }: any) => {
     const { t } = useTranslation();
     const ChartRef = useRef<HTMLDivElement>(null);
-    const [sChartData, setChartData] = useState<any>(undefined);
     const [sMessage, setMessage] = useState<ChartMessage>();
     const sIsMessage = chartMessage(sMessage, t);
+    const { range: groupRange, onChartReady } = useChartTime(pPanelInfo.id, ChartRef, pPanelInfo.type !== 'Tql chart' && isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]));
+    const { visual, setChartData } = useChartAssets(ChartRef);
+    const sChartData = visual?.data;
     const [sIsError, setIsError] = useState<boolean>(false);
-    const [sIsLoading, setIsLoading] = useState<boolean>(false);
-    const [sIsMounted, setIsMounted] = useState<boolean>(false);
+    const mounted = useRef(false);
     const [sIsChartData, setIsChartData] = useState<boolean>(false);
     const sRollupTableList = useRecoilValue(gRollupTableList);
     const [sTqlResultType, setTqlResultType] = useState<'html' | TqlResType>(TqlResType.VISUAL);
@@ -92,9 +96,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
      * between board ticks `pBoardTimeMinMax` is a frozen snapshot, so a relative board range would be
      * re-queried as the same seconds every time.
      */
-    const executeTqlChart = async (aWidth?: number, aSelfRefresh?: boolean) => {
-        if (!pIsActiveTab) return;
-        setIsLoading(true);
+    const fetchChart = async (isCurrent: () => boolean, request: number, aWidth?: number, aSelfRefresh?: boolean) => {
         if (ChartRef.current && ChartRef.current.clientWidth !== 0 && !aWidth) {
             sRefClientWidth = ChartRef.current.clientWidth;
         }
@@ -107,7 +109,10 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
 
         let sStartTime = undefined;
         let sEndTime = undefined;
-        if (isNumericBaseTimeBlock(pPanelInfo.blockList?.[0])) {
+        if (groupRange) {
+            sStartTime = groupRange.start;
+            sEndTime = groupRange.end;
+        } else if (isNumericBaseTimeBlock(pPanelInfo.blockList?.[0])) {
             // Distance (numeric base) panel — resolve from the kind-separated distanceRange: the
             // panel's own window when it has one, otherwise the board's. Numeric start/end are used
             // as-is; '' means the full [first, last] data extent.
@@ -148,6 +153,8 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
             }
         }
 
+        if (!isCurrent()) return;
+
         // A distance axis buckets in the base column's own unit, so a *time* unit left over from
         // before the panel's base column was switched ('min' on an odometer) would bucket metres by
         // milliseconds. Only those are rejected — any other interval kind is passed through.
@@ -169,13 +176,12 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                 IntervalValue: pPanelInfo.chartOptions.intervalValue,
             };
         if (pPanelInfo.type === 'Tql chart') {
-            !pLoopMode && setChartData(undefined);
-            setIsLoading(false);
-
             // On a self refresh the window above was resolved for *this* query; calculateTimeRange()
             // would read the board's frozen snapshot again and hand the TQL file stale $from_/$to_.
-            const sTqlTimeRange = aSelfRefresh ? { start: sStartTime, end: sEndTime } : calculateTimeRange();
+            const sTqlTimeRange = groupRange ? { ...groupRange, exactMilliseconds: true }
+                : aSelfRefresh ? { start: sStartTime, end: sEndTime } : calculateTimeRange();
             const sResult: any = await getTqlScripts(TqlChartParser(pPanelInfo.tqlInfo, sTqlTimeRange, sIntervalInfo, pBoardInfo.dashboard.variables));
+            if (!isCurrent()) return;
             const { parsedStatus, parsedType, parsedData } = DetermineTqlResultType(E_TQL_SCR.DSH, { status: sResult?.status, headers: sResult?.headers, data: sResult?.data, text: sResult?.request?.response });
 
             setTqlResultType(parsedType);
@@ -187,9 +193,10 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                 return;
             }
             if (parsedType === TqlResType.VISUAL) {
-                setChartData(parsedData);
+                setChartData(parsedData, request);
                 setIsChartData(parsedStatus);
             } else {
+                setChartData(undefined);
                 if (parsedType === TqlResType.CSV) {
                     const [sParsedCsvBody] = TqlCsvParser(parsedData);
                     setTqlData(sParsedCsvBody);
@@ -200,7 +207,6 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
         } else {
             setTqlResultType(TqlResType.VISUAL);
             if (!hasResolvedTimeRange(sStartTime, sEndTime)) {
-                setIsLoading(false);
                 return;
             }
             // Building the queries can throw on a board the parser does not expect. Uncaught, it left the
@@ -215,6 +221,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                     sRollupTableList,
                     pPanelInfo.xAxisOptions,
                     {
+                        ...(groupRange && { exactMilliseconds: true }),
                         interval: sIntervalInfo,
                         start: sStartTime,
                         end: sEndTime,
@@ -230,6 +237,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                         sRollupTableList,
                         pPanelInfo.xAxisOptions,
                         {
+                            ...(groupRange && { exactMilliseconds: true }),
                             interval: sIntervalInfo,
                             start: sStartTime,
                             end: sEndTime,
@@ -271,7 +279,6 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                 setMessage({ kind: 'query', reason: aError instanceof Error ? aError.message : String(aError) });
                 setIsError(true);
                 setIsChartData(false);
-                setIsLoading(false);
                 return;
             }
 
@@ -292,13 +299,13 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                     pPanelInfo.version,
                     false,
                     PanelIdParser(pChartVariableId + '-' + pPanelInfo.id),
-                    pPanelInfo.yAxisOptions
+                    pPanelInfo.yAxisOptions,
+                    request
                 );
             } catch (aError) {
                 setMessage({ kind: 'options', reason: aError instanceof Error ? aError.message : String(aError) });
                 setIsError(true);
                 setIsChartData(false);
-                setIsLoading(false);
                 return;
             }
 
@@ -329,11 +336,12 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                         ${sParsedChartCode}
                     })
                     GEOMAP(
-                        geomapID('${PanelIdParser(pChartVariableId + '-' + pPanelInfo.id)}'),
+                        geomapID('${geomapRequestId(request)}'),
                         size('${sRefClientWidth}px','${sRefClientHeight}px')
                     )`;
 
                 const sTimeContext = {
+                    ...(groupRange && { exactMilliseconds: true }),
                     interval: sIntervalInfo,
                     start: sStartTime,
                     end: sEndTime,
@@ -344,7 +352,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
             } else {
                 const tql = `${sInjectionSrc}
                      CHART(
-                        ${`chartID('${PanelIdParser(pChartVariableId + '-' + pPanelInfo.id)}'),`}
+                        ${chartRequestOptions(request)},
                         ${pPanelInfo.plg ? `plugins('${pPanelInfo.plg}'),` : ''}
                         theme('${pPanelInfo.theme}'),
                         size('${sRefClientWidth}px','${sRefClientHeight}px'),
@@ -353,6 +361,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                     )`;
 
                 const sTimeContext = {
+                    ...(groupRange && { exactMilliseconds: true }),
                     interval: sIntervalInfo,
                     start: sStartTime,
                     end: sEndTime,
@@ -363,9 +372,10 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                 sResult = await getTqlChart(sFinalTql, 'dsh');
             }
 
+            if (!isCurrent()) return;
             const sFailure = getChartRequestFailureDetails(sResult);
             if (!sFailure) {
-                setChartData(sResult.data);
+                setChartData(sResult.data, request);
                 setIsError(false);
                 setIsChartData(true);
             } else {
@@ -374,8 +384,14 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                 setIsChartData(false);
             }
         }
-        setIsLoading(false);
     };
+    const onChartError = (error: unknown) => {
+        setChartData(undefined);
+        setIsError(true);
+        setIsChartData(false);
+        setMessage({ reason: error instanceof Error ? error.message : String(error) });
+    };
+    const { loading: sIsLoading, latestFetch, periodicFetch } = useChartRequest(ChartRef, groupRange, pIsActiveTab, fetchChart, onChartError);
     const sSetIntervalTime = () => {
         if (pPanelInfo.type === 'Geomap' && !pPanelInfo.chartOptions?.useAutoRefresh) return null;
         // markdown/text/csv sink TQL panels opt out of auto refresh (the sink kind is only known from
@@ -391,7 +407,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
     };
     const fetchTableTimeMinMax = async (): Promise<{ min: number; max: number }> => {
         const sTargetPanel = pPanelInfo;
-        // TQL/Video panels can carry an empty blockList (same guard as the main LineChart).
+        // TQL panels can carry an empty blockList (same guard as the main LineChart).
         if (!sTargetPanel.blockList?.length) return defaultMinMax();
         const sTargetTag = sTargetPanel.blockList[0];
         const sCustomTag = pickBlockNameFilterValue(sTargetTag);
@@ -411,8 +427,17 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
     // The board window object itself, to tell which dependency moved: `autoRefresh` is a property of
     // that object and stays set until the board publishes a new one, so a run caused by a distance
     // range change would otherwise read as an auto-refresh tick.
+    const prevGroupRange = useRef(groupRange);
+    const deferredGroupQuery = useRef(false);
     const prevBoardTimeMinMaxRef = useRef<any>(undefined);
-    useEffect(() => {
+    const onBoardRangeChange = useLatest(() => {
+        if (prevGroupRange.current !== groupRange) {
+            prevGroupRange.current = groupRange;
+            deferredGroupQuery.current = !pIsActiveTab;
+            if (pIsActiveTab) latestFetch.current();
+            return;
+        }
+
         const sBoardWindowChanged = prevBoardTimeMinMaxRef.current !== pBoardTimeMinMax;
         prevBoardTimeMinMaxRef.current = pBoardTimeMinMax;
         // Dashboard auto-refresh ticks are not applied to markdown/text/csv sink TQL panels. The
@@ -425,41 +450,45 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
             // does not actually run still follows the board.
             if (sSetIntervalTime() !== null) return;
         }
-        if ((sIsMounted || sIsError) && (!pPanelInfo.useCustomTime || pBoardTimeMinMax?.refresh || pBoardInfo.dashboard?.variables?.length > 0)) {
-            executeTqlChart();
+        if ((mounted.current || sIsError) && (!pPanelInfo.useCustomTime || pBoardTimeMinMax?.refresh || pBoardInfo.dashboard?.variables?.length > 0)) {
+            if (sBoardWindowChanged && pBoardTimeMinMax?.autoRefresh) periodicFetch.current();
+            else latestFetch.current();
         }
         // distanceRange is board-level (not carried by pBoardTimeMinMax), so re-query when it changes.
-    }, [pBoardTimeMinMax, pBoardInfo?.dashboard?.distanceRange?.start, pBoardInfo?.dashboard?.distanceRange?.end]);
+    });
+    useEffect(() => onBoardRangeChange.current(), [onBoardRangeChange, groupRange, pBoardTimeMinMax, pBoardInfo?.dashboard?.distanceRange?.start, pBoardInfo?.dashboard?.distanceRange?.end]);
     useEffect(() => {
-        if (sIsMounted) {
-            executeTqlChart();
+        if (mounted.current) {
+            latestFetch.current();
         }
-    }, [pPanelInfo.w, pPanelInfo.h, pIsHeader]);
+    }, [pPanelInfo.w, pPanelInfo.h, pIsHeader, latestFetch]);
     // Parent width arrives from a ResizeObserver, once per frame. Re-querying every frame floods the
     // server and makes sink panels rebuild their shadow DOM repeatedly, so redraw once after the width
     // settles (same as the main dashboard).
     useEffect(() => {
-        if (!sIsMounted) return;
-        const sResizeTimer = setTimeout(() => executeTqlChart(pParentWidth), PARENT_WIDTH_DEBOUNCE_MS);
+        if (!mounted.current) return;
+        const sResizeTimer = setTimeout(() => latestFetch.current(pParentWidth), PARENT_WIDTH_DEBOUNCE_MS);
         return () => clearTimeout(sResizeTimer);
-    }, [pParentWidth]);
-    useEffect(() => {
-        setIsMounted(true);
-        executeTqlChart();
-    }, []);
+    }, [pParentWidth, latestFetch]);
 
     useEffect(() => {
         if (!(ChartRef && ChartRef?.current)) return;
-        if (pIsActiveTab && sIsMounted && ChartRef.current.dataset && !ChartRef.current.dataset.processed) {
-            executeTqlChart();
+        if (pIsActiveTab && mounted.current && ChartRef.current.dataset && (!ChartRef.current.dataset.processed || deferredGroupQuery.current)) {
+            deferredGroupQuery.current = false;
+            latestFetch.current();
         }
-    }, [pIsActiveTab]);
+    }, [pIsActiveTab, latestFetch]);
+    useEffect(() => {
+        mounted.current = true;
+        latestFetch.current();
+        return () => { mounted.current = false; };
+    }, [latestFetch]);
 
     useOverlapTimeout(() => {
         // Announced before the (possibly skipped) query: the next tick is scheduled from this moment
         // either way, so this is what the header's countdown ring has to be anchored to.
         pOnRefreshTick?.();
-        !sIsLoading && executeTqlChart(undefined, true);
+        periodicFetch.current(undefined, true);
     }, sSetIntervalTime());
 
     return (
@@ -470,6 +499,10 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
             {!sIsError && sChartData && sIsChartData && sTqlResultType === TqlResType.VISUAL ? (
                 <ShowVisualization
                     pLoopMode={pLoopMode}
+                    pOnChartReady={onChartReady}
+                    pChartRequest={visual?.request}
+                    pOnAssetsSettled={visual?.finish}
+                    pOnAssetsError={onChartError}
                     pData={sChartData}
                     pPanelType={pPanelInfo.type}
                     pPanelId={pChartVariableId + '-' + pPanelInfo.id}
@@ -477,12 +510,6 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                     pTheme={pPanelInfo.theme}
                     pChartOpt={pPanelInfo.chartOptions}
                     pTitle={{ title: pPanelInfo?.title, color: pPanelInfo?.titleColor }}
-                    // Refresh button is the only path that flags refresh=true on the board
-                    // time min/max object — that's an explicit user reset of the chart, so we
-                    // discard the captured legend selection. Time-arrows and TimeRangeModal
-                    // Save go through the same useEffect but without this flag, which means
-                    // the user-toggled tag visibility survives those re-renders.
-                    pResetLegendSelection={pBoardTimeMinMax?.refresh === true}
                 />
             ) : null}
             {sTqlResultType !== TqlResType.VISUAL && sTqlData ? (

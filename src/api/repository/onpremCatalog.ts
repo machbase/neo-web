@@ -1,3 +1,4 @@
+import { packageSession } from '@/extensions/packageSession';
 // issue #1452 — App Store offline (air-gapped) support: the LOCAL ARCHIVE leg.
 //
 // The catalog is the name-keyed merge of
@@ -264,8 +265,8 @@ export const SCAN_SCRIPT = `${ARCHIVE_SCRIPT_PRELUDE}
 // find the zip to open, so "exactly one match" means the same thing on both
 // sides — a version row exists here only if the installer would find that one
 // file and no other.
-function scanReport() {
-    var records = scanArchives();
+function scanReport(listing) {
+    var records = scanArchives(undefined, undefined, listing);
     var out = [];
 
     for (var i = 0; i < records.length; i++) {
@@ -332,9 +333,10 @@ function scanReport() {
 // catalog failure this module exists to prevent. \`failScript\` turns it into a
 // reason instead.
 try {
-    var installed = scanInstalled();
+    var listing = publicEntries();
+    var installed = scanInstalled(listing);
     $.yield(JSON.stringify({
-        archives: scanReport(),
+        archives: scanReport(listing),
         installedIcons: installed.icons,
         installedNames: installed.names,
         installedDirs: installed.dirs
@@ -610,7 +612,7 @@ const scanFailure = (): LocalArchiveScanError => ({ archive: '', error: 'archive
  */
 export const scanLocalArchives = async (): Promise<LocalArchiveScan> => {
     try {
-        const res = await runScript(SCAN_SCRIPT, {});
+        const res = await runScript(SCAN_SCRIPT, {}, packageSession());
         // A whole-scan failure is reported with an empty `archive` so a caller
         // can tell "nothing is archived here" from "the scan itself broke".
         if (!res.ok) return { archives: [], errors: [{ archive: '', error: res.reason, issue: res.issue }], installedDirs: {} };
@@ -769,6 +771,15 @@ const NOT_SCANNED: LocalCatalog = { pkgs: [], errors: [], installedIcons: undefi
 let cachedCatalog: Promise<LocalCatalog> | null = null;
 /** What `cachedCatalog` came to, for the callers that cannot wait for it. */
 let landed: LocalCatalog = NOT_SCANNED;
+let archiveSession: string | undefined;
+function currentScan(): LocalCatalog {
+    const session = packageSession();
+    if (archiveSession !== session) {
+        archiveSession = session;
+        invalidateLocalArchiveCache();
+    }
+    return landed;
+}
 
 const scanAndBuild = async (): Promise<LocalCatalog> => {
     const scan = await scanLocalArchives();
@@ -791,6 +802,7 @@ const scanAndBuild = async (): Promise<LocalCatalog> => {
  * leaving the hub leg to answer on its own.
  */
 export const fetchLocalCatalog = (): Promise<LocalCatalog> => {
+    currentScan();
     if (cachedCatalog) return cachedCatalog;
     // A scan forgotten while it ran answers whoever waits for it, and nobody else.
     const scan: Promise<LocalCatalog> = scanAndBuild().then(
@@ -844,7 +856,7 @@ export const refreshLocalArchives = (): Promise<LocalCatalog> => {
  * each, so the user is told which files collided instead of silently getting
  * whichever one the scan happened to read first.
  */
-export const getLastArchiveScanErrors = (): LocalArchiveScanError[] => landed.errors;
+export const getLastArchiveScanErrors = (): LocalArchiveScanError[] => currentScan().errors;
 
 /**
  * Icon FILE NAMES of the installed packages, as of the last scan (issue #1452).
@@ -859,7 +871,7 @@ export const getLastArchiveScanErrors = (): LocalArchiveScanError[] => landed.er
  * the icon chain falls back to its historical `icon.png` guess. An EMPTY OBJECT is
  * the opposite: the scan looked and no installed package ships an icon.
  */
-export const getInstalledIcons = (): Record<string, string> | undefined => landed.installedIcons;
+export const getInstalledIcons = (): Record<string, string> | undefined => currentScan().installedIcons;
 
 /**
  * What each `/public/` directory's own package.json claimed at the last scan, plus
@@ -874,7 +886,7 @@ export const getInstalledIcons = (): Record<string, string> | undefined => lande
  * `buildCatalog` feeds it to `classifyInstalledDir`, which decides which directories
  * become stray cards and which one is merely somebody else's.
  */
-export const getInstalledDirs = (): Record<string, InstalledDirInfo> => landed.installedDirs;
+export const getInstalledDirs = (): Record<string, InstalledDirInfo> => currentScan().installedDirs;
 
 /**
  * Read `/public/{appName}/README.md` — the README that shipped with the copy that

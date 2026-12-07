@@ -145,3 +145,10 @@ describe('table-scan time extent (view and transaction)', () => {
         });
     });
 });
+
+test('extension panels with leftover query blocks cannot seed the board window', () => {
+    const stray = { ...timePanel('extension'), type: 'Extension' };
+    const chart = timePanel('chart');
+    expect(pickBoardTimeMinMaxPanel([stray, chart])).toBe(chart);
+    expect(getPanelTimeMinMaxTarget(stray, [stray, chart])).toBe(chart);
+});

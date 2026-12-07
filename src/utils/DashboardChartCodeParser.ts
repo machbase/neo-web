@@ -357,7 +357,8 @@ export const DashboardChartCodeParser = (
     aPanelVersion: string,
     isSave: boolean = false,
     aPanelId?: string,
-    aYAxisOptions?: any
+    aYAxisOptions?: any,
+    request?: number
 ) => {
     const sDataType = aParsedQuery[0]?.dataType ?? 'TIME_VALUE';
     const sAccToken = localStorage.getItem('accessToken');
@@ -382,9 +383,14 @@ export const DashboardChartCodeParser = (
         };
     });
 
+    // Saved TQL runs independently. Live panels share their request ID with this script
+    // through the chart container so an old series cannot update a reused ECharts instance.
+    const fenced = request !== undefined && !isSave;
+    const guard = fenced ? `const root = _chart.getDom()?.closest('[data-chart-request]');
+        const isCurrent = () => root?.isConnected && root.dataset.chartRequest === "${request}";` : '';
     // GEN func
     const sFunction = `function getData(aTql, aIdx) {
-        \tfetch("${window.location.origin}${dashboardTqlPath(isSave)}", {
+        \treturn fetch("${window.location.origin}${dashboardTqlPath(isSave)}", {
             \tmethod: "POST",
             \theaders: {"Accept": "application/json, text/plain, */*", "Content-Type": "text/plain" ${
                 isSave ? '' : `, "Authorization": "Bearer ${sAccToken}", "X-Console-Id": "${sXConsoleId}, console-log-level=NONE"`
@@ -392,11 +398,16 @@ export const DashboardChartCodeParser = (
             \tbody: aTql
         \t})
         \t.then((rsp) => rsp.json())
-        \t.then(${sInjectFunc})
+        \t.then(${fenced ? `obj => { if (isCurrent()) (${sInjectFunc})(obj); }` : sInjectFunc})
         \t.catch((err) => { sCount += 1; })
         };`;
     // GEN loop
-    const sLoop = `sQuery.forEach((aData, idx) => {\n` + `\t\t\tgetData(aData.query, idx);\n` + `\t\t});`;
+    const sLoop = fenced ? `if (isCurrent()) {
+            root.dataset.chartSeriesPending = "${request}";
+            Promise.all(sQuery.map((entry, idx) => getData(entry.query, idx))).finally(() => {
+                if (root.dataset.chartSeriesPending === "${request}") delete root.dataset.chartSeriesPending;
+            });
+        }` : 'sQuery.forEach((entry, idx) => getData(entry.query, idx));';
 
     return `{
         let sQuery = ${JSON.stringify(sDynamicVariable)};
@@ -405,6 +416,7 @@ export const DashboardChartCodeParser = (
         let sCount = 0;
         let sEmptyFlags = [];
         let sEmptyCount = 0;
+        ${guard}
         ${sFunction}
         ${sLoop}
     }`;

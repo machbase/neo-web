@@ -1,15 +1,17 @@
+import { usePanelTime } from '../extensions/usePanelTime';
+import { removeDashboardPanel } from '@/utils/dashboardSyncGroups';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { refreshTimeLabel } from '@/i18n/refreshOptions';
 import moment from 'moment';
-import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, VscSync, Duplicate, ZoomPan, Checkmark, VscMultipleWindows, VscScreenFull } from '@/assets/icons/Icon';
+import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, Duplicate, ZoomPan, Checkmark } from '@/assets/icons/Icon';
 import { gRollupTableList } from '@/recoil/recoil';
 import { type GBoardListType, useSelectedTabId, useTabOwner, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { useRecoilValue } from 'recoil';
 import './PanelHeader.scss';
 import { Tooltip } from 'react-tooltip';
 import { generateRandomString, generateUUID } from '@/utils';
-import { Button, Menu, Page, Toast } from '@/design-system/components';
+import { Button, Menu, Toast } from '@/design-system/components';
 import { useEffect, useMemo, useState } from 'react';
 import { ChartThemeTextColor } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
@@ -29,7 +31,6 @@ import { DashboardQueryParser, SqlResDataType } from '@/utils/DashboardQueryPars
 import { chartTypeConverter } from '@/utils/eChartHelper';
 import { sqlOriginDataDownloader, DOWNLOADER_EXTENSION } from '@/utils/sqlOriginDataDownloader';
 import { fixedEncodeURIComponent } from '@/utils/utils';
-import { toDshUrlPath } from '@/utils/filePath';
 import { replaceVariablesInTql } from '@/utils/TqlVariableReplacer';
 import { createTagAnalyzerColumnInfoFromDashboardBlock, hasTagAnalyzerEligibleBlock, isTagAnalyzerEligibleBlock } from '@/utils/tagAnalyzerFields';
 import { createTagAnalyzerBoardFromDashboard } from '@/components/tagAnalyzer/application/adapters';
@@ -39,11 +40,15 @@ import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 import { tqlString } from '@/utils/queryText';
 import { literalReplacement } from '@/utils/dashboardVariableText';
 
-const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscreen, pResolvedTheme, pRefreshCycleId, zoomEnabled, onToggleZoom }: any) => {
+const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, onPanelEdited, pResolvedTheme, pRefreshCycleId, zoomEnabled, onToggleZoom }: any) => {
     const { t } = useTranslation();
     const owner = useTabOwner(pBoardInfo.id);
     const { appendAndSelectTab, allocateTabId, updateTabs } = useTabRuntimeCommands();
     const saveBoard = useBoardFileSave({ onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')) });
+    const numericAxis = isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]);
+    const groupRange = usePanelTime(pPanelInfo.id, !!pType || numericAxis)?.range;
+    const activeTimeRange = groupRange ?? (pPanelInfo.useCustomTime ? pPanelInfo.timeRange : pBoardInfo.dashboard.timeRange);
+    const hasChartDataActions = !['Tql chart', 'Geomap', 'Text', 'Extension'].includes(pPanelInfo.type);
     const active = useSelectedTabId() === owner.ownerTabId;
     const sRollupTableList = useRecoilValue(gRollupTableList);
     const [sDownloadModal, setDownloadModal] = useState<boolean>(false);
@@ -76,7 +81,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
     // the interval can be changed or switched off.
     const sPanelRefresh = pPanelInfo?.timeRange?.refresh ?? 'Off';
     const sHonorsPanelRefresh = pPanelInfo?.type !== 'Geomap' || !!pPanelInfo?.chartOptions?.useAutoRefresh;
-    const sShowPanelRefresh = sPanelRefresh !== 'Off' && sHonorsPanelRefresh && pType === undefined;
+    const sShowPanelRefresh = pPanelInfo.type !== 'Extension' && sPanelRefresh !== 'Off' && sHonorsPanelRefresh && pType === undefined;
 
     // The Tag Analyzer charts one series per tag name, so a panel with nothing it can name has no
     // door to walk through. The v8.7 tagless types are the case that made this visible: a view or
@@ -93,7 +98,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
         ));
     };
 
-    const removePanel = () => updatePanels(panels => panels.filter(panel => panel.id !== pPanelInfo.id));
+    const removePanel = () => owner.update(board => ({ ...board, dashboard: removeDashboardPanel(board.dashboard, pPanelInfo.id) }), true);
     const handleDeleteOnMenu = () => {
         removePanel();
     };
@@ -120,10 +125,10 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
             }));
 
         if (sTags.length > 0) {
-            const sTime = pPanelInfo.useCustomTime ? pPanelInfo.timeRange : sBoard.dashboard.timeRange;
+            const sTime = activeTimeRange;
             let sSeriesList = sTags;
 
-            if (sBoard.dashboard.variables.length > 0) {
+            if (sBoard.dashboard.variables?.length > 0) {
                 const sParsedVar = VariableParserForTql(sBoard.dashboard.variables);
                 sSeriesList = sTags.map((aTag) => {
                     if (aTag.sourceTagName.match(VARIABLE_REGEX)) {
@@ -172,10 +177,8 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
     };
 
     const resolveTimeRange = async () => {
-        // Determine which time strings to use (panel custom vs dashboard)
-        const pDashboardTime = pBoardInfo.dashboard.timeRange;
-        const startRaw = pPanelInfo.useCustomTime ? pPanelInfo.timeRange.start ?? '' : pDashboardTime.start;
-        const endRaw = pPanelInfo.useCustomTime ? pPanelInfo.timeRange.end ?? '' : pDashboardTime.end;
+        const startRaw = activeTimeRange?.start ?? '';
+        const endRaw = activeTimeRange?.end ?? '';
 
         // If both are numeric, return directly
         if (!isNaN(Number(startRaw)) && !isNaN(Number(endRaw))) return { min: Number(startRaw), max: Number(endRaw) };
@@ -189,45 +192,21 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
     const GetQuery = async () => {
         const { min, max } = await resolveTimeRange();
         const sIntervalInfo = pPanelInfo.isAxisInterval ? pPanelInfo.axisInterval : calcInterval(min, max, pPanelInfo.w * 50, isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]));
-        const [sParsedQuery, sAliasList, sInjectionSrc] = DashboardQueryParser(
-            chartTypeConverter(pPanelInfo.type),
-            SqlResDataType(pPanelInfo.type),
-            pPanelInfo.blockList,
-            pPanelInfo.transformBlockList,
-            sRollupTableList,
-            pPanelInfo.xAxisOptions,
-            {
-                interval: sIntervalInfo,
-                start: min,
-                end: max,
-            },
-            undefined,
-            true
+        const time = { interval: sIntervalInfo, start: min, end: max, exactMilliseconds: !!groupRange };
+        const [queries, aliases] = DashboardQueryParser(
+            chartTypeConverter(pPanelInfo.type), SqlResDataType(pPanelInfo.type), pPanelInfo.blockList,
+            pPanelInfo.transformBlockList, sRollupTableList, pPanelInfo.xAxisOptions, time, undefined, true
         );
-
-        return [sParsedQuery, sAliasList, sInjectionSrc];
+        return { queries, aliases, time };
     };
 
-    const GetSaveDataText = async (blockIndex: number) => {
-        const [sParsedQuery, sAliasList] = await GetQuery();
-        if (!owner.read(true)) return;
-        const { min, max } = await resolveTimeRange();
-        const sIntervalInfo = pPanelInfo.isAxisInterval ? pPanelInfo.axisInterval : calcInterval(min, max, pPanelInfo.w * 50, isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]));
-
+    const GetSaveDataText = (blockIndex: number, query: Awaited<ReturnType<typeof GetQuery>>) => {
+        const { queries: sParsedQuery, aliases: sAliasList, time } = query;
         const sTargetItem = sParsedQuery[blockIndex];
         const sBlockInfo = sAliasList[blockIndex];
         let sResult = '';
 
-        // Apply variables replacement if board info and variables are available
-        let processedSql = sTargetItem.sql;
-        if (pBoardInfo?.dashboard?.variables && pBoardInfo.dashboard.variables.length > 0) {
-            const sTimeContext = {
-                interval: sIntervalInfo,
-                start: min,
-                end: max,
-            };
-            processedSql = replaceVariablesInTql(sTargetItem.sql, pBoardInfo.dashboard.variables, sTimeContext);
-        }
+        const processedSql = replaceVariablesInTql(sTargetItem.sql, pBoardInfo?.dashboard?.variables ?? [], time);
 
         // Get actual tag name from block info (alias name or original name)
         const tagName = sBlockInfo?.name || 'UNKNOWN';
@@ -247,9 +226,9 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
     const HandleDataDownload = async () => {
         if (!owner.read(true)) return;
         try {
-            const [, sAliasList] = await GetQuery();
+            const query = await GetQuery();
             if (!owner.read(true)) return;
-            const sBlockList = sAliasList as any[];
+            const sBlockList = query.aliases as any[];
 
             if (sBlockList.length === 0) {
                 showTranslatedToast(Toast.error, t => t('panel-menu.no-blocks.label'), { testId: 'dashboard-panel-toast' });
@@ -269,7 +248,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
             // Single block - direct download
             if (blocksToDownload.length === 1) {
                 const blockIndex = blocksToDownload[0];
-                const tqlQuery = await GetSaveDataText(blockIndex);
+                const tqlQuery = GetSaveDataText(blockIndex, query);
                 if (!tqlQuery || !owner.read(true)) return;
                 const blockInfo = sBlockList[blockIndex];
                 const encodedQuery = fixedEncodeURIComponent(tqlQuery);
@@ -282,7 +261,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
             // Multiple blocks - merge via SCRIPT + $.request()
             const subQueries: { tql: string; name: string }[] = [];
             for (const blockIndex of blocksToDownload) {
-                const tql = await GetSaveDataText(blockIndex);
+                const tql = GetSaveDataText(blockIndex, query);
                 if (!tql || !owner.read(true)) return;
                 const blockInfo = sBlockList[blockIndex];
                 subQueries.push({ tql, name: blockInfo.name || `block_${blockIndex + 1}` });
@@ -331,29 +310,12 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
         savePanelList((aPanels) => insertPanelAfterSource(aPanels, aPanelInfo.id, sTmpPanel));
     };
     const handleGeomapZoom = () => {
-        if (owner.read(true)) onToggleZoom?.();
-    };
-    const handleVideoSyncOpt = () => {
-        const sTmpPanel = JSON.parse(JSON.stringify(pPanelInfo));
-        sTmpPanel.chartOptions.source.enableSync = !sTmpPanel.chartOptions.source.enableSync;
-        savePanelList((aPanels) => aPanels.map((aPanel: any) => (aPanel.id === pPanelInfo.id ? sTmpPanel : aPanel)));
-    };
-    // Opens a new window only for panels that have dependency with video panel
-    // const handleDetailBoard = () => {
-    //     const currentUrl = `${window.location.origin + '/web/ui/board' + pBoardInfo?.path + pBoardInfo!.name.split('.')[0]}`;
-    //     const queryString = `?video=${encodeURIComponent(pPanelInfo.id)}`;
-    //     window.open(currentUrl + queryString, '_blank', 'width=1200,height=800');
-    // };
-    const handleChildBoard = () => {
-        // the share-link rule (r13): the child board's real file name, not split('.')[0] (cut `v1.2.dsh`, broke `X.DSH`)
-        const sChildBoard: string = pPanelInfo?.chartOptions?.childBoard ?? '';
-        // r15: no child board set → no link (was '.../board/undefined', would become '.../board/.dsh')
-        if (!sChildBoard.trim()) return;
-        // Opened in the logged-in view, not as a shared link: only an editor offers this menu, and a shared link
-        // does not open on a server with HTTP token auth on (#1576). The view works with it on or off.
-        const currentUrl = `${window.location.origin + '/web/ui/view' + toDshUrlPath(sChildBoard)}`;
-        // window.open(currentUrl, '_blank', 'width=1200,height=800');
-        window.open(currentUrl);
+        if (!owner.read(true)) return;
+        if (onToggleZoom) return onToggleZoom();
+        const target = updatePanels(panels => panels.map(panel => panel.id === pPanelInfo.id
+            ? { ...panel, chartOptions: { ...panel.chartOptions, useZoomControl: !panel.chartOptions.useZoomControl } }
+            : panel));
+        if (target) onPanelEdited?.(pPanelInfo.id);
     };
 
     return (
@@ -401,27 +363,6 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                             <Menu.Item data-testid="setting" onClick={() => handleMoveEditOnMenu(pPanelInfo.id)} icon={<GearFill />}>
                                 {t('panel-menu.setting.label')}
                             </Menu.Item>
-                            {pPanelInfo.type === 'Video' ? (
-                                <>
-                                    <Menu.Item
-                                        data-testid="sync"
-                                        onClick={handleVideoSyncOpt}
-                                        icon={<VscSync size={16} />}
-                                        rightIcon={<Page.Switch pState={pPanelInfo?.chartOptions?.source?.enableSync ?? false} pCallback={() => {}} />}
-                                    >
-                                        {t('panel-menu.synchronization.label')}
-                                    </Menu.Item>
-                                    {/* <Menu.Item onClick={handleDetailBoard} icon={<VscMultipleWindows size={16} />}>
-                                        Detail board
-                                    </Menu.Item> */}
-                                    <Menu.Item data-testid="child-board" onClick={handleChildBoard} icon={<VscMultipleWindows size={16} />}>
-                                        {t('panel-menu.child-board.label')}
-                                    </Menu.Item>
-                                    <Menu.Item data-testid="fullscreen" onClick={pOnFullscreen} icon={<VscScreenFull />}>
-                                        {t('panel-menu.fullscreen.label')}
-                                    </Menu.Item>
-                                </>
-                            ) : null}
                             {pPanelInfo.type === 'Geomap' && (
                                 <Menu.Item data-testid="geomap-zoom" onClick={handleGeomapZoom} icon={<ZoomPan />} rightIcon={zoomEnabled ? <Checkmark /> : undefined}>
                                     {t('panel-menu.zoom-control.label')}
@@ -430,12 +371,12 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                             <Menu.Item data-testid="duplicate" onClick={() => handleCopyPanel(pPanelInfo)} icon={<Duplicate />}>
                                 {t('panel-menu.duplicate.label')}
                             </Menu.Item>
-                            {sCanShowTagAnalyzer && pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
+                            {sCanShowTagAnalyzer && hasChartDataActions && (
                                 <Menu.Item data-testid="tag-analyzer" onClick={handleMoveTagz} icon={<MuiTagAnalyzerGray className="mui-svg-hover" width={13} />}>
                                     {t('panel-menu.tag-analyzer.label')}
                                 </Menu.Item>
                             )}
-                            {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
+                            {hasChartDataActions && (
                                 <Menu.Item data-testid="download-data" onClick={HandleDataDownload} icon={<Download />}>
                                     {t('panel-menu.download.label')}
                                 </Menu.Item>
@@ -443,7 +384,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                             <Menu.Item data-testid="delete" onClick={handleDelete} icon={<Delete />}>
                                 {t('panel-menu.delete.label')}
                             </Menu.Item>
-                            {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
+                            {hasChartDataActions && (
                                 <Menu.Item data-testid="save-to-tql" onClick={HandleDownload} icon={<VscGraphScatter />}>
                                     {t('panel-menu.save-tql.label')}
                                 </Menu.Item>
@@ -452,7 +393,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                     </Menu.Root>
                 </div>
             </div>
-            {sDownloadModal && <SaveDashboardModal ownerTabId={owner.ownerTabId} pDashboardTime={pBoardInfo.dashboard.timeRange} setIsOpen={setDownloadModal} pPanelInfo={pPanelInfo} />}
+            {sDownloadModal && <SaveDashboardModal ownerTabId={owner.ownerTabId} pDashboardTime={groupRange ? { ...groupRange, exactMilliseconds: true } : activeTimeRange} setIsOpen={setDownloadModal} pPanelInfo={pPanelInfo} />}
             {sIsDeleteModal && active && (
                 <ConfirmModal
                     pIsDarkMode
@@ -495,8 +436,8 @@ const PanelHeader = (props: any) => {
                             anchorSelect={'#' + sHeaderId}
                             content={
                                 pPanelInfo.useCustomDistance
-                                    ? `${pPanelInfo.distanceRange?.start ?? ''} ~ ${pPanelInfo.distanceRange?.end ?? ''} , ${pPanelInfo.timeRange.refresh}`
-                                    : `${pPanelInfo.timeRange.start} ~ ${pPanelInfo.timeRange.end} , ${pPanelInfo.timeRange.refresh}`
+                                    ? `${pPanelInfo.distanceRange?.start ?? ''} ~ ${pPanelInfo.distanceRange?.end ?? ''} , ${pPanelInfo.timeRange?.refresh ?? 'Off'}`
+                                    : `${pPanelInfo.timeRange?.start ?? ''} ~ ${pPanelInfo.timeRange?.end ?? ''} , ${pPanelInfo.timeRange?.refresh ?? 'Off'}`
                             }
                         />
                     </a>

@@ -1,3 +1,5 @@
+import { invalidateRequestSession } from '@/api/core/requestSession';
+jest.mock('@/extensions/discovery', () => ({ discoverManagedPackages: jest.fn(async () => new Map()) }));
 import { showPkgPlanNotice } from '../pkgPlanNotice';
 // A SUCCESSFUL UNINSTALL TAKES THE PILL WITH IT (spec §2).
 //
@@ -117,13 +119,13 @@ test.each(['uninstall', 'files'])('a login made before the %s answer keeps its o
         await started;
     });
     (Toast.success as jest.Mock).mockClear(); // (at `files` the run itself was over, and said so)
-    expect(result.current.busy.demo).toBe('uninstall');
+    expect(result.current.busy.demo?.command).toBe('uninstall');
     act(() => exitTabSession(SessionExitReason.Logout));
     expect(result.current.busy.demo).toBeFalsy();
     act(() => {
         result.current.openAppViewTab('demo');
         result.current.openView('demo');
-        result.current.setBusy({ demo: 'start' });
+        result.current.setBusy({ demo: { command: 'start', owner: Symbol() } });
     });
     const next = result.current.boards;
     expect(next[1]).toMatchObject({ type: 'appView', code: { appName: 'demo' } });
@@ -135,7 +137,7 @@ test.each(['uninstall', 'files'])('a login made before the %s answer keeps its o
     expect(result.current.boards).toBe(next);
     expect(result.current.openViews).toEqual(['demo']);
     expect(result.current.activeView).toBe('demo');
-    expect(result.current.busy).toEqual({ demo: 'start' });
+    expect(result.current.busy).toMatchObject({ demo: { command: 'start' } });
     expect(Toast.success).not.toHaveBeenCalled();
 });
 
@@ -319,4 +321,15 @@ test.each(['uninstall', 'list'])('the tab picked during the %s stays picked, wit
     expect(result.current.selected).toBe(draft.id);
     expect(result.current.boards).toEqual([neighbor, draft]);
     expect(result.current.boards[1]).toBe(draft);
+});
+
+test('an account change during the file tree read preserves the new account’s package view', async () => {
+    (getFiles as jest.Mock).mockImplementationOnce(async () => {
+        invalidateRequestSession();
+        return { data: { children: [] } };
+    });
+    const { result } = renderCommand(['neo-pkg-b'], 'neo-pkg-b');
+    await act(async () => { await result.current.run(uninstall('neo-pkg-b')); });
+    expect(result.current.openViews).toEqual(['neo-pkg-b']);
+    expect(result.current.activeView).toBe('neo-pkg-b');
 });

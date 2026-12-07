@@ -164,7 +164,7 @@ export type PkgCommand = 'install' | 'uninstall' | 'update' | 'start' | 'stop';
 
 /** Per-package in-flight command. Shared between catalog inline buttons and
  * the detail view so a single package can only have one operation at a time. */
-export const gPkgBusy = atom<Record<string, PkgCommand | null>>({
+export const gPkgBusy = atom<Record<string, { command: PkgCommand; owner: symbol } | null>>({
     key: 'gPkgBusy',
     default: {},
 });

@@ -11,9 +11,6 @@ import { TabContentRendererMap, tabContentKind, type TabContentRenderer } from '
 import MainContent from './MainContent';
 
 jest.mock('../imageBox/ImageBox', () => ({ ImageBox: () => null }));
-jest.mock('../side/Camera/cameraPage', () => ({ CameraPage: () => null }));
-jest.mock('../side/Camera/Event', () => ({ EventPage: () => null }));
-jest.mock('../side/Camera/serverPage', () => ({ ServerPage: () => null }));
 jest.mock('@/design-system/components/Tabs/Tab', () => () => null);
 jest.mock('../dashboard', () => () => null);
 jest.mock('../newBoard', () => () => null);
@@ -26,7 +23,7 @@ jest.mock('../worksheet/Markdown', () => ({ Markdown: () => null }));
 jest.mock('../chart', () => () => null);
 jest.mock('../dataViewer/DataViewerPage', () => () => null);
 jest.mock('../appView/AppView', () => ({ AppView: () => null }));
-const mockAppInfo = jest.fn((_props: any) => null);
+const mockAppInfo = jest.fn<null, [unknown]>(() => null);
 jest.mock('../side/AppStore/info', () => ({ AppInfo: (props: any) => mockAppInfo(props) }));
 jest.mock('../side/DBExplorer/tablePage', () => ({ DBTablePage: () => null }));
 jest.mock('../tagAnalyzer/api/tableMetadataApi', () => ({ tableMetadataApi: { fetchRollupMetadata: jest.fn() } }));

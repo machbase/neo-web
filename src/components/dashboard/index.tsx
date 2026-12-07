@@ -2,8 +2,14 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { tqlRangeNotice } from './tqlRangeNotice';
 import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
 import { useTranslation } from 'react-i18next';
+import { useLatest } from './useLatest';
+import { removeDashboardPanel } from '@/utils/dashboardSyncGroups';
+import { TimeGroupEditor } from './extensions/TimeGroupEditor';
+import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGroups';
+import { getExtensions } from '@/extensions/registry';
+import { getRegistryStore } from '@/extensions/registryStore';
 import GridLayout from 'react-grid-layout';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
 import '/node_modules/react-grid-layout/css/styles.css';
 import '/node_modules/react-resizable/css/styles.css';
 import './index.scss';
@@ -20,14 +26,14 @@ import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
 import { fetchBlockBaseMinMax } from '@/utils/dashboardBaseMinMax';
 import { isDistanceAnchorEdge, isDistanceEdgeSet, resolveDistanceEdge } from '@/utils/distanceRange';
 import moment from 'moment';
-import { calcRefreshTime, setUnitTime } from '@/utils/dashboardUtil';
+import { calcRefreshTime, setUnitTime, shiftTimeRangeBounds } from '@/utils/dashboardUtil';
 import { fetchBlockTimeMinMax, getRollupTableList } from '@/api/repository/machiot';
 import { getId, isEmpty } from '@/utils';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '@/utils/constants';
 import { resolvePanelMinSize } from '@/utils/dashboardPanelMinSize';
 import { useOverlapTimeout } from '@/hooks/useOverlapTimeout';
 import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
-import { pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
+import { isBoardQueryPanel, pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { Toast } from '@/design-system/components';
 import { Variable } from './variable';
@@ -38,14 +44,41 @@ import { IoMdOptions } from 'react-icons/io';
 import ShareModal from './ShareModal';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import { Button, Input, Page, Drawer, ErrorBoundary, ErrorCard } from '@/design-system/components';
-import { getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGridPosition';
+import { applyGridLayout, getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGridPosition';
 import { getPanelLoadError } from '@/utils/CheckDataCompatibility';
-import { clearBoardVideoStore } from '@/hooks/useVideoSync';
 import { useShareAvailability } from '@/hooks/useShareAvailability';
+
+const noopSubscribe = () => () => {};
+const IDLE_REGISTRY_STATE = { status: 'idle' as const, snapshot: { installs: new Map(), diagnostics: [] } };
+const idleRegistry = () => IDLE_REGISTRY_STATE;
 
 const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveModal, pIsSave }: any) => {
     const { t } = useTranslation();
-    const boardIdRef = useRef<string>(pInfo?.id);
+    const [panelRevisions, setPanelRevisions] = useState(new Map<string, number>());
+    const onPanelEdited = (id: string) => setPanelRevisions(previous => new Map(previous).set(id, (previous.get(id) ?? 0) + 1));
+    const [showTimeGroups, setShowTimeGroups] = useState(false);
+    const hasExtensionPanel = Boolean(pInfo?.dashboard?.panels?.some((panel: any) => panel?.type === 'Extension'));
+    const mainRegistryStore = getRegistryStore('main');
+    const registryState = useSyncExternalStore(
+        hasExtensionPanel ? mainRegistryStore.subscribe : noopSubscribe,
+        hasExtensionPanel ? mainRegistryStore.getSnapshot : idleRegistry,
+    );
+    const lockedPanelIds = useMemo(() => {
+        const locked = new Set<string>();
+        if (!hasExtensionPanel) return locked;
+        const published = new Set(
+            getExtensions('dashboard.panels', registryState.snapshot).map((item) => JSON.stringify([item.installName, item.entry.panelType])),
+        );
+        for (const panel of pInfo?.dashboard?.panels ?? []) {
+            if (panel?.type !== 'Extension' || typeof panel.id !== 'string') continue;
+            const installName = panel.extension?.installName;
+            const typeId = panel.extension?.typeId;
+            if (!installName || !typeId || !published.has(JSON.stringify([installName, typeId]))) {
+                locked.add(panel.id);
+            }
+        }
+        return locked;
+    }, [hasExtensionPanel, pInfo?.dashboard?.panels, registryState]);
     const [sTimeRangeModal, setTimeRangeModal] = useState<boolean>(false);
     const [sInitialRangeTab, setInitialRangeTab] = useState<'time' | 'distance'>('time');
     const owner = useTabOwner(pInfo.id);
@@ -91,9 +124,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
             sStartTimeBeforeEnd = sMinMax.max;
         }
 
-        const sCalcTime = (Number(sStartTimeBeforeEnd) - Number(sStartTimeBeforeStart)) / 2;
-        const sStartTime = aItem === 'l' ? Math.round(sStartTimeBeforeStart - sCalcTime) : Math.round(sStartTimeBeforeStart + sCalcTime);
-        const sEndTime = aItem === 'l' ? Math.round(sStartTimeBeforeEnd - sCalcTime) : Math.round(sStartTimeBeforeEnd + sCalcTime);
+        const { start: sStartTime, end: sEndTime } = shiftTimeRangeBounds(sStartTimeBeforeStart, sStartTimeBeforeEnd, aItem);
         owner.update(board => ({
             ...board, dashboard: { ...board.dashboard, timeRange: { ...board.dashboard.timeRange, start: sStartTime, end: sEndTime } },
         }));
@@ -108,13 +139,13 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         let sFrom = Number(sDR.start);
         let sTo = Number(sDR.end);
         if (sAnchored) {
-            const sDistancePanel = pInfo.dashboard.panels.find((aPanel: any) => aPanel.type !== 'Tql chart' && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
+            const sDistancePanel = pInfo.dashboard.panels.find((aPanel: any) => isBoardQueryPanel(aPanel) && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
             const sBounds = await fetchBlockBaseMinMax(sDistancePanel?.blockList?.[0]);
             sFrom = resolveDistanceEdge(sDR.start, sBounds) ?? NaN;
             sTo = resolveDistanceEdge(sDR.end, sBounds) ?? NaN;
         }
         if (!isDistanceEdgeSet(sDR.start) || !isDistanceEdgeSet(sDR.end) || !Number.isFinite(sFrom) || !Number.isFinite(sTo)) {
-            const sDistancePanel = pInfo.dashboard.panels.find((aPanel: any) => aPanel.type !== 'Tql chart' && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
+            const sDistancePanel = pInfo.dashboard.panels.find((aPanel: any) => isBoardQueryPanel(aPanel) && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
             const sBounds = await fetchBlockBaseMinMax(sDistancePanel?.blockList?.[0]);
             if (!sBounds) return;
             sFrom = sBounds.min;
@@ -130,9 +161,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     // Way out of a panel that keeps failing to render: its header (and the delete button in it) is
     // gone along with the rest of the panel, so the error card offers this instead.
     const removePanel = (aPanelId: string) => {
-        owner.update(board => ({
-            ...board, dashboard: { ...board.dashboard, panels: board.dashboard.panels.filter((panel: any) => panel.id !== aPanelId) },
-        }), true);
+        owner.update(board => ({ ...board, dashboard: removeDashboardPanel(board.dashboard, aPanelId) }), true);
     };
     const showEditPanel = (aType: 'create' | 'edit' | undefined, aId?: string) => {
         setThisPanelStatus(aType);
@@ -141,19 +170,16 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         }
         setCreateModal(!sCreateModal);
     };
-    const draging = (aValue: any, aEvent: any) => {
-        !aValue && changeLayout(aEvent);
+    const draging = (aValue: any, aEvent: any, aOldItem?: any, aNewItem?: any) => {
+        if (!aValue) changeLayout(aEvent, aOldItem, aNewItem);
     };
-    const changeLayout = (aLayout: any) => {
-        owner.update(board => {
-            const panels = board.dashboard.panels.map((panel: any) => {
-                const layout = aLayout.find((item: any) => item.i === panel.id);
-                if (!layout) return panel;
-                const { h, w, x, y } = layout;
-                return { ...panel, h, w, x, y };
-            });
-            return { ...board, dashboard: { ...board.dashboard, panels } };
-        });
+    const changeLayout = (aLayout: any, aOldItem?: any, aNewItem?: any) => {
+        if (aOldItem && aNewItem && aOldItem.x === aNewItem.x && aOldItem.y === aNewItem.y && aOldItem.w === aNewItem.w && aOldItem.h === aNewItem.h) {
+            return;
+        }
+        owner.update(board => ({
+            ...board, dashboard: { ...board.dashboard, panels: applyGridLayout(board.dashboard.panels, aLayout, lockedPanelIds, aNewItem?.i) },
+        }), true);
     };
     const GetRollupTables = async () => {
         const sResult: any = await getRollupTableList();
@@ -222,19 +248,17 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         return sNowTimeMinMax;
     };
     // Set initial value
-    const initDashboard = async () => {
+    const initDashboard = useLatest(async () => {
         if (pInfo.dashboard.panels.length > 0) await handleDashboardTimeRange(pInfo.dashboard.timeRange.start, pInfo.dashboard.timeRange.end);
         setVariableCollapse(false);
         GenChartVariableId();
         GetRollupTables();
         setIsPanelHeader(pInfo.panelHeader);
-    };
+    });
 
     useEffect(() => {
-        boardIdRef.current = pInfo?.id;
-        initDashboard();
-        return () => clearBoardVideoStore(boardIdRef.current);
-    }, []);
+        void initDashboard.current();
+    }, [initDashboard]);
 
     const handleSplitPaneSize = (varId: string = 'ALL') => {
         setSelectVariable(varId);
@@ -294,6 +318,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                             )}
                         </Button.Group>
                         <div style={{ display: 'flex', alignItems: 'center' }}>
+                            <Button variant="ghost" onClick={() => setShowTimeGroups(true)}>{t('extension-ui.groups.label')}</Button>
                             <Button size="icon" variant="ghost" icon={<TbSquarePlus size={16} />} isToolTip toolTipContent={t('dashboard-controls.new-panel.label')} data-testid="new-panel" onClick={() => showEditPanel('create')} />
                             <Button
                                 size="icon"
@@ -344,6 +369,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                     </Page.Header>
                     {pWidth && (
                         <Page.Body>
+                            <BoardTimeGroups key={pInfo?.id} groups={pInfo?.dashboard.syncGroups}>
                             <GridLayout
                                 className="layout"
                                 useCSSTransforms={false}
@@ -353,9 +379,10 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                 rowHeight={GRID_LAYOUT_ROW_HEIGHT}
                                 width={pWidth}
                                 onDragStart={(aEvent: any) => draging(true, aEvent)}
-                                onDragStop={(aEvent: any) => draging(false, aEvent)}
-                                onResizeStop={changeLayout}
+                                onDragStop={(aEvent: any, aOldItem: any, aNewItem: any) => draging(false, aEvent, aOldItem, aNewItem)}
+                                onResizeStop={(aEvent: any, aOldItem: any, aNewItem: any) => changeLayout(aEvent, aOldItem, aNewItem)}
                                 draggableHandle=".board-panel-header, .draggable-panel-header"
+                                draggableCancel=".draggable-panel-header-menu, .draggable-panel-header-refresh, .draggable-panel-header-menu-icon, button, [role='menu'], [role='menuitem']"
                             >
                                 {pInfo.dashboard &&
                                     getGridPanels(pInfo.dashboard.panels).map((aItem: any) => {
@@ -366,7 +393,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                             // `minW`/`minH` keep a panel from being dragged down to a size that has no room
                                             // left to grab it by — see `resolvePanelMinSize` for why the floor is capped at
                                             // the panel's own saved size.
-                                            <div key={aItem.id} data-grid={{ ...sPosition, ...resolvePanelMinSize({ ...aItem, ...sPosition }) }} data-testid={`panel-${encodeURIComponent(aItem.id)}`}>
+                                            <div key={aItem.id} data-grid={{ static: lockedPanelIds.has(aItem.id), ...sPosition, ...resolvePanelMinSize({ ...aItem, ...sPosition }) }} data-testid={`panel-${encodeURIComponent(aItem.id)}`}>
                                                 {sLoadError ? (
                                                     <ErrorCard
                                                         name={`dsh-panel:${aItem.id}`}
@@ -389,6 +416,8 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                                             pLoopMode={pInfo.dashboard.timeRange.refresh !== 'Off' || aItem.timeRange?.refresh !== 'Off' ? true : false}
                                                             pDragStat={pDragStat}
                                                             pType={sThisPanelStatus}
+                                                            key={panelRevisions.get(aItem.id) ?? 0}
+                                                            onPanelEdited={onPanelEdited}
                                                             pShowEditPanel={showEditPanel}
                                                             pBoardInfo={pInfo}
                                                             pPanelInfo={aItem}
@@ -406,6 +435,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                         );
                                     })}
                             </GridLayout>
+                            </BoardTimeGroups>
 
                             {isEmpty(pInfo.dashboard.panels) && (
                                 <div style={{ display: 'flex', width: '100%', height: 'calc(100% - 10px)', justifyContent: 'center', alignItems: 'center' }}>
@@ -428,13 +458,18 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                 </Drawer.Header>
                                 <Drawer.Body>
                                     <ErrorBoundary name="dsh-variables" variant="region">
-                                        <VariableHeader pBoardInfo={pInfo} callback={initDashboard} pSelectVariable={sSelectVariable} />
+                                        <VariableHeader pBoardInfo={pInfo} callback={() => initDashboard.current()} pSelectVariable={sSelectVariable} />
                                     </ErrorBoundary>
                                 </Drawer.Body>
                             </Drawer.Root>
                         </Page.Body>
                     )}
                 </Page>
+                {showTimeGroups && (
+                    <TimeGroupEditor groups={pInfo.dashboard.syncGroups} panels={pInfo.dashboard.panels}
+                        onClose={() => setShowTimeGroups(false)}
+                        onApply={syncGroups => owner.update(board => ({ ...board, dashboard: { ...board.dashboard, syncGroups } }), true)} />
+                )}
                 {sTimeRangeModal && (
                     <TimeRangeModal ownerTabId={owner.ownerTabId} pUseRecoil={true} pType={'dashboard'} pInitialTab={sInitialRangeTab} pSetTimeRangeModal={setTimeRangeModal} pSaveCallback={handleSaveTimeRange} />
                 )}
@@ -452,6 +487,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                 )}
                 {sCreateModal && (
                     <CreatePanel
+                        onPanelEdited={onPanelEdited}
                         pLoopMode={false}
                         pType={sThisPanelStatus}
                         pPanelId={sPanelId}

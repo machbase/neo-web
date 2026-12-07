@@ -98,7 +98,15 @@ it('keeps public dashboard map and chart TQL strictly English-invariant across l
         expect(request).toHaveBeenCalledTimes(1);
         view.rerender(<LineChart {...props} pIsActiveTab pPanelInfo={panel} pBoardTimeMinMax={{ ...props.pBoardTimeMinMax, refresh: true }} />);
         await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-        expect(request.mock.calls[1][0]).toBe(request.mock.calls[0][0]);
+        // Each request must have a fresh asset ID. Only its sequence may change.
+        const before: string = request.mock.calls[0][0];
+        const after: string = request.mock.calls[1][0];
+        const id = /geomapID\('(dashboard_[a-f0-9_]+_)(\d+)'\)/;
+        const [, prefix, first] = before.match(id)!;
+        const [, , second] = after.match(id)!;
+        expect(second).not.toBe(first);
+        const expected = before.replaceAll(prefix + first, prefix + second);
+        expect(after).toBe(expected);
         expect(DashboardChartOptionParser).toHaveBeenLastCalledWith(panel, [], expect.any(Object));
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

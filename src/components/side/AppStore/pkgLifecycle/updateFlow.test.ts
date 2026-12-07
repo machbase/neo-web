@@ -7,6 +7,7 @@
 // here and not merely implied. Everything around it (stop → copy → re-read →
 // install → start) must stay put.
 
+import { deleteAssets, deleteRegistration, unpublish } from '@/extensions/assetWriter';
 import { runUpdate } from './updateFlow';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
@@ -15,6 +16,9 @@ import { stepRunScript } from './steps/runPkgScript';
 import { checkPkgHealth } from './steps/pkgHealth';
 import type { LifecycleContext } from './types';
 
+jest.mock('@/extensions/assetWriter', () => ({
+    preparePublication: jest.fn(), publishAssets: jest.fn(), unpublish: jest.fn(), deleteRegistration: jest.fn(), deleteAssets: jest.fn(),
+}));
 jest.mock('./steps/archiveExtract', () => ({ stepArchiveExtract: jest.fn() }));
 jest.mock('./steps/pkgCopy', () => ({ stepPkgCopy: jest.fn() }));
 jest.mock('./steps/readManifest', () => ({ stepReadManifest: jest.fn() }));
@@ -133,6 +137,22 @@ describe('runUpdate — fetch step selection', () => {
         await runUpdate(ctx);
 
         expect(order).toEqual(['readManifest', 'run stop', 'archiveExtract', 'readManifest', 'run start']);
+    });
+
+    test.each(['declaration', 'registration'])('removing the prior %s skips an absent start and withdraws assets', async prior => {
+        withManifests({ scripts: { stop: 'stop.sh' }, ...(prior === 'declaration' && { neoExtensions: {} }) }, {});
+        (unpublish as jest.Mock).mockResolvedValue(prior === 'registration');
+        const ctx = makeCtx({ source: 'local', tag: '2.0.0' });
+        expect((await runUpdate(ctx)).ok).toBe(true);
+        expect(order).not.toContain('run start');
+        expect(deleteRegistration).toHaveBeenCalledWith(ctx);
+        expect(deleteAssets).toHaveBeenCalledWith(ctx);
+    });
+
+    test('a UI-only release with no start hook skips restart', async () => {
+        withManifests({ scripts: { stop: 'stop.sh' } }, { neoExtensions: { apiVersion: 1, features: {} } });
+        await runUpdate(makeCtx({ source: 'local', tag: '2.0.0' }));
+        expect(order).not.toContain('run start');
     });
 
     test('a failing archiveExtract aborts before the post-update manifest read', async () => {

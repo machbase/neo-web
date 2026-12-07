@@ -1,3 +1,4 @@
+import { invalidateRequestSession } from '@/api/core/requestSession';
 // issue #1587 — the plan window: the rows it lists, a refusal, an uninstall others
 // depend on, and the run (progress, done, failure and Retry). The runner is stubbed;
 // the plan itself is the real `planPackageChange` over a catalog in recoil.
@@ -728,4 +729,26 @@ test('a repair of a package that is gone: refused, under its own name', () => {
     );
     expect(screen.getByRole('button', { name: 'Repair' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument();
+});
+
+test('an unverified dependency requires manual recovery instead of offering to run it again', async () => {
+    const name = 'neo-pkg-media';
+    mockRun.mockImplementationOnce(async (_plan, report) => {
+        report([{ name, kind: 'update', state: 'failed', phase: 3, reason: 'missing receipt' }]);
+        return { ok: false, completed: 0, failed: { name, reason: 'missing receipt', needsRecovery: true }, log: '' };
+    });
+    renderDialog({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install' })); });
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Re-check status/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+    expect(mockRun).toHaveBeenCalledTimes(1);
+});
+
+test('a confirmation opened by a previous login cannot start a plan', async () => {
+    const { onClose } = renderDialog({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+    invalidateRequestSession();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install' })); });
+    expect(mockRun).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
 });

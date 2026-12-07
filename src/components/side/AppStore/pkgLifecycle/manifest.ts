@@ -1,3 +1,6 @@
+import { SERVER_FS } from '@/extensions/serverFs';
+import { isJsonObject, isPackageName } from '@/extensions/types';
+import { runScript } from './script';
 // Reads /public/{appName}/package.json via the same api the file explorer uses.
 // axios auto-parses JSON responses based on content-type, so the payload can
 // be either an already-parsed object or a raw string.
@@ -15,6 +18,15 @@ import type { PkgManifest } from './types';
  * `installed_*` fields. The one reader for both places that refresh a card from
  * `/public/{name}/package.json` (the catalog build and the post-command refresh), so
  * the list and the open detail tab cannot disagree about what is installed.
+ */
+export type ManifestResult =
+    | { status: 'ok'; manifest: PkgManifest }
+    | { status: 'missing' }
+    | { status: 'error'; reason: string };
+
+/**
+ * issue #1587 — the installed copy's server range and dependencies, in the card's
+ * `installed_*` fields. The catalog and the open detail tab share this result.
  */
 export function installedMeta(
     manifest: PkgManifest | null | undefined
@@ -47,6 +59,30 @@ export function manifestReadReason(error: unknown): ManifestReadReason {
  * the package's own uninstall script and nobody is told which packages need the one
  * being removed.
  */
+export async function readManifestResult(appName: string, session?: string): Promise<ManifestResult> {
+    if (!isPackageName(appName)) return { status: 'error', reason: 'Invalid package name.' };
+    const path = `/work/public/${appName}/package.json`;
+    try {
+        const response = await runScript(SERVER_FS + `
+            const path = String($.params.path);
+            let result;
+            try {
+                result = statPath(path) ? { status: "ok", manifest: fileJson(path) } : { status: "missing" };
+            } catch (error) { result = { status: "error", reason: String(error) }; }
+            $.yield(JSON.stringify({ path, result }));
+        `, { path }, session);
+        if (!response.ok) throw new Error(response.reason);
+        const record = JSON.parse(response.log);
+        if (record.path !== path) throw new Error('Incomplete manifest read.');
+        const result = record.result;
+        if (result?.status === 'missing' || (result?.status === 'error' && typeof result.reason === 'string')) return result;
+        if (result?.status !== 'ok' || !isJsonObject(result.manifest)) throw new Error('Invalid package.json.');
+        return { status: 'ok', manifest: result.manifest };
+    } catch (error) {
+        return { status: 'error', reason: error instanceof Error ? error.message : 'Manifest request failed.' };
+    }
+}
+
 export async function readManifest(appName: string): Promise<PkgManifest | null> {
     const res: any = await answerWithin(READ_TIMEOUT_MS, Promise.resolve(getFileList('', `/public/${appName}/`, 'package.json')));
     if (res?.status === 404) return null;

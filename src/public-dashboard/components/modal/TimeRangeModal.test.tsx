@@ -78,3 +78,63 @@ describe('public TimeRangeModal', () => {
         expect(save).not.toHaveBeenCalled();
     });
 });
+
+describe('public-dashboard TimeRangeModal millisecond preservation', () => {
+    test('preserves a same-second sub-second range on untouched Apply', () => {
+        const start = Date.parse('2026-12-04T12:00:01.163Z');
+        const end = Date.parse('2026-12-04T12:00:01.839Z');
+        const setTime = jest.fn();
+        const save = jest.fn();
+        render(
+
+                <TimeRangeModal
+                    pStartTime={start}
+                    pEndTime={end}
+                    pSetTime={setTime}
+                    pSetTimeRangeModal={() => undefined}
+                    pSaveCallback={save}
+                />
+            ,
+        );
+        fireEvent.click(screen.getByText('Apply'));
+        expect(save).toHaveBeenCalledWith(start, end);
+    });
+
+    test('preserves edited ISO milliseconds while keeping untouched start', () => {
+        const start = Date.parse('2026-12-04T12:00:01.163Z');
+        const end = Date.parse('2026-12-04T12:00:02.839Z');
+        const editedEnd = '2026-12-04T12:00:02.456Z';
+        const save = jest.fn();
+        render(
+
+                <TimeRangeModal
+                    pStartTime={start}
+                    pEndTime={end}
+                    pSetTime={() => undefined}
+                    pSetTimeRangeModal={() => undefined}
+                    pSaveCallback={save}
+                />
+            ,
+        );
+        fireEvent.change(screen.getByTestId('to-input'), { target: { value: editedEnd } });
+        fireEvent.click(screen.getByText('Apply'));
+        expect(save).toHaveBeenCalledWith(start, Date.parse(editedEnd));
+    });
+
+    test('normalizes ms-suffixed board timestamps to numeric milliseconds on Apply', () => {
+        const save = jest.fn();
+        render(
+
+                <TimeRangeModal
+                    pStartTime="1789992001163ms"
+                    pEndTime="1789992001839ms"
+                    pSetTime={() => undefined}
+                    pSetTimeRangeModal={() => undefined}
+                    pSaveCallback={save}
+                />
+            ,
+        );
+        fireEvent.click(screen.getByText('Apply'));
+        expect(save).toHaveBeenCalledWith(1789992001163, 1789992001839);
+    });
+});

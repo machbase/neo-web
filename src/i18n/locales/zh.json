@@ -7065,6 +7065,59 @@
             "message": "无法加载参考资料列表。"
         }
     },
+    "extension-ui": {
+        "groups": {
+            "label": "时间组"
+        },
+        "group-name": {
+            "label": "组名"
+        },
+        "add-group": {
+            "label": "添加时间组"
+        },
+        "new-group": {
+            "label": "新组"
+        },
+        "no-group": {
+            "label": "无组"
+        },
+        "remove-group": {
+            "label": "删除 {{name}}"
+        },
+        "loading": {
+            "label": "正在加载扩展…"
+        },
+        "unavailable": {
+            "label": "扩展面板不可用"
+        },
+        "recheck": {
+            "label": "重新检查状态"
+        },
+        "reset": {
+            "label": "重置任务"
+        },
+        "uninstall": {
+            "label": "完成卸载"
+        },
+        "pending": {
+            "label": "{{name}} 有未完成的包任务。"
+        },
+        "check-failed": {
+            "label": "无法检查包任务。请重试。"
+        },
+        "recover": {
+            "label": "请关闭此窗口，点击包卡片上的“重新检查状态”再继续。"
+        },
+        "installed": {
+            "label": "已完成的包将保持安装状态。"
+        },
+        "retry": {
+            "label": "重试"
+        },
+        "catalog": {
+            "title_other": "{{count}} 个目录问题"
+        }
+    },
     "archive-warnings": {
         "header": {
             "title_other": "归档中有 {{count}} 个问题"

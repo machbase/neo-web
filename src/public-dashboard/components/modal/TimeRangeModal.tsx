@@ -2,7 +2,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { Calendar } from '@/assets/icons/Icon';
 import { useState } from 'react';
-import moment from 'moment';
+import { initialTimeInput, displayTimeInput, resolveTimeInput } from '@/components/modal/timeRangeInput';
 import { Toast } from '@/design-system/components';
 import { isTimeRangeOutOfOrder } from '@/utils/dashboardUtil';
 import { useRefreshTimeOptions } from '@/i18n/refreshOptions';
@@ -19,13 +19,11 @@ interface TimeRangeModalProps {
     pSetTime: (update: (previous: any) => any) => void;
 }
 
-const formatInputTime = (value: string | number) => (typeof value === 'number' ? moment.unix(value / 1000).format('YYYY-MM-DD HH:mm:ss') : value);
-
 const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = false, pStartTime, pEndTime, pRefresh, pSetTime }: TimeRangeModalProps) => {
     const { t } = useTranslation();
     const refreshTimeOptions = useRefreshTimeOptions();
-    const [sStartTime, setStartTime] = useState(() => formatInputTime(pStartTime));
-    const [sEndTime, setEndTime] = useState(() => formatInputTime(pEndTime));
+    const [sStartTime, setStartTime] = useState(() => initialTimeInput(pStartTime, false));
+    const [sEndTime, setEndTime] = useState(() => initialTimeInput(pEndTime, false));
     const [sRefresh, setRefresh] = useState(pRefresh);
 
     const handleStartTime = (aEvent: any) => {
@@ -46,28 +44,12 @@ const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = fals
     };
 
     const setGlobalTime = () => {
-        let sStart: any;
-        let sEnd: any;
-
-        if (typeof sStartTime === 'string' && (sStartTime.includes('now') || sStartTime.includes('last') || sStartTime === '')) {
-            sStart = sStartTime;
-        } else {
-            sStart = moment(sStartTime).unix() * 1000;
-            if (sStart < 0 || isNaN(sStart)) {
-                showTranslatedToast(Toast.error, t => t('range-editor.invalid-time.label'));
-                return;
-            }
+        const sStart = resolveTimeInput(sStartTime);
+        const sEnd = resolveTimeInput(sEndTime);
+        if ([sStart, sEnd].some(edge => typeof edge === 'number' && (!Number.isFinite(edge) || edge < 0))) {
+            showTranslatedToast(Toast.error, t => t('range-editor.invalid-time.label'));
+            return;
         }
-        if (typeof sEndTime === 'string' && (sEndTime.includes('now') || sStartTime.includes('last') || sEndTime === '')) {
-            sEnd = sEndTime;
-        } else {
-            sEnd = moment(sEndTime).unix() * 1000;
-            if (sEnd < 0 || isNaN(sEnd)) {
-                showTranslatedToast(Toast.error, t => t('range-editor.invalid-time.label'));
-                return;
-            }
-        }
-
         if (isTimeRangeOutOfOrder(sStart, sEnd)) {
             showTranslatedToast(Toast.error, t => t('range-editor.start-before-end.error'));
             return;
@@ -97,8 +79,8 @@ const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = fals
             </Modal.Header>
 
             <Modal.Body>
-                <DatePicker pLabel={t('range-editor.from.label')} pTopPixel={32} pTimeValue={sStartTime} onChange={(date: any) => handleStartTime(date)} pSetApply={(date: any) => setStartTime(date)} />
-                <DatePicker pLabel={t('range-editor.to.label')} pTopPixel={32} pTimeValue={sEndTime} onChange={(date: any) => handleEndTime(date)} pSetApply={(date: any) => setEndTime(date)} />
+                <DatePicker pTestId="from-input" pLabel={t('range-editor.from.label')} pTopPixel={32} pTimeValue={displayTimeInput(sStartTime)} onChange={(date: any) => handleStartTime(date)} pSetApply={(date: any) => setStartTime(date)} />
+                <DatePicker pTestId="to-input" pLabel={t('range-editor.to.label')} pTopPixel={32} pTimeValue={displayTimeInput(sEndTime)} onChange={(date: any) => handleEndTime(date)} pSetApply={(date: any) => setEndTime(date)} />
                 {pShowRefresh && (
                     <Dropdown.Root
                         label={t('public-time-range.refresh.label')}

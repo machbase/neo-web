@@ -1,3 +1,5 @@
+import { packageSession } from '@/extensions/packageSession';
+import { discoverManagedPackages } from '@/extensions/discovery';
 // Shared lifecycle command runner for AppStore catalog inline buttons and the
 // detail view. Owns:
 //   - global per-package busy lock (gPkgBusy) to prevent concurrent ops
@@ -53,6 +55,7 @@ import { stillAsPlanned, type Redo } from './stillAsPlanned';
 const TAB_TYPE = 'appStore';
 
 export type PkgCommandNotice =
+    | { kind: 'pending' | 'check-failed'; name: string }
     | { kind: 'hub-blocked'; name: string }
     | { kind: 'running'; name: string; amount: number }
     | { kind: 'success'; command: PkgCommand; name: string }
@@ -74,6 +77,7 @@ type Set = <T>(state: RecoilState<T>, value: T | ((prev: T) => T)) => void;
  * logout on the server, and what it still has to say is not the next login's.
  */
 interface CommandSession {
+    session: string;
     here: () => boolean;
     get: <T>(state: RecoilState<T>) => T;
     /** Writes nothing once that login is over (an updater is still called, with the value there is). */
@@ -90,7 +94,8 @@ function useCommandSession(): () => CommandSession {
         () => () => {
             const revision = () => tabs((tx) => tx.getSessionRevision());
             const started = revision();
-            const here = () => revision() === started;
+            const session = packageSession();
+            const here = () => revision() === started && packageSession() === session;
             const get: CommandSession['get'] = (state) => transact(({ get }) => get(state));
             const set: Set = (state, value) =>
                 transact(({ get, set }) => {
@@ -98,18 +103,23 @@ function useCommandSession(): () => CommandSession {
                     else if (typeof value === 'function') (value as (prev: unknown) => unknown)(get(state));
                 });
             const lock: CommandSession['lock'] = (kinds) => {
-                transact(({ set }) => set(gPkgBusy, (prev) => ({ ...prev, ...kinds })));
-                const clear = () => transact(({ set }) => set(gPkgBusy, (prev) => ({ ...prev, ...Object.fromEntries(Object.keys(kinds).map((n) => [n, null])) })));
+                const owner = Symbol();
+                const locks = Object.fromEntries(Object.entries(kinds).map(([name, command]) => [name, { command, owner }]));
+                transact(({ set }) => set(gPkgBusy, (prev) => ({ ...prev, ...locks })));
+                const clear = () => transact(({ set }) => set(gPkgBusy, (prev) => {
+                    const ours = Object.keys(kinds).filter((name) => prev[name]?.owner === owner);
+                    return ours.length ? { ...prev, ...Object.fromEntries(ours.map((name) => [name, null])) } : prev;
+                }));
                 const unregister = registerTabSessionExit(() => {
                     unregister();
                     clear();
                 });
                 return () => {
                     unregister();
-                    if (here()) clear();
+                    clear();
                 };
             };
-            return { here, get, set, tabs, lock };
+            return { session, here, get, set, tabs, lock };
         },
         [tabs, transact]
     );
@@ -119,12 +129,12 @@ function useCommandSession(): () => CommandSession {
  * Run ONE lifecycle command against the server. Never throws: a thrown step becomes a
  * failed result.
  */
-async function executeCommand(command: PkgCommand, ctx: LifecycleContext): Promise<StepResult> {
+async function executeCommand(command: PkgCommand, ctx: LifecycleContext, preflight?: PkgHealthStatus): Promise<StepResult> {
     const localLogs = new Map<number, LocalLogLine>();
     ctx.localLogs = localLogs;
     const run = { install: runInstall, update: runUpdate, uninstall: runUninstall, start: runStart, stop: runStop }[command];
     try {
-        const result = await run(ctx);
+        const result = command === 'uninstall' ? await runUninstall(ctx, preflight) : await run(ctx);
         if (!localLogs.size) return result;
         return { ...result, entries: ctx.logs.map((line, index) => localLogs.get(index) ?? line) };
     } catch (e: any) {
@@ -138,22 +148,23 @@ async function executeCommand(command: PkgCommand, ctx: LifecycleContext): Promi
 const REFRESH_TIMEOUT_MS = 30_000;
 
 /** A command that was run, and whether it worked. */
-type Done = { app: APP_INFO; command: PkgCommand; ok: boolean };
+type Done = { app: Pick<APP_INFO, "name">; command: PkgCommand; ok: boolean };
 
 /**
  * What follows commands: health, the catalog, open detail tabs, the file tree and the
  * views of an uninstalled package. Shared by the single command and the plan runner
  * (issue #1587), which calls it ONCE for every package the plan touched.
  */
-async function refreshAfter({ here, set, tabs }: CommandSession, done: Done[]): Promise<void> {
+async function refreshAfter({ here, set, tabs, get }: CommandSession, done: Done[], recovery = false): Promise<void> {
     if (!here()) return;
-    for (const { app, command } of done) {
+    for (const { app, command, ok } of done) {
+        if (recovery) break;
         const appName = app.name;
         // Refresh health cache so the start/stop toggle reflects the new
         // running state without waiting for a polling/refresh cycle.
-        if (command === 'uninstall') {
+        if (command === 'uninstall' && ok) {
             set(gPkgHealth, (prev) => {
-                if (!(appName in prev)) return prev;
+                if (!Object.prototype.hasOwnProperty.call(prev, appName)) return prev;
                 const next = { ...prev };
                 delete next[appName];
                 return next;
@@ -172,10 +183,14 @@ async function refreshAfter({ here, set, tabs }: CommandSession, done: Done[]): 
     // (issue #1587) — on a closed network the hub leg only ends at its abort deadline.
     invalidateLocalArchiveCache();
     invalidatePkgHtmlCache();
-    await rebuildCatalog(set).local;
+    const local = await rebuildCatalog(set).local;
 
     if (!here()) return;
     const installedNames = await listPublicDirs();
+    if (!here()) return;
+    const current = local?.all ?? get(gCatalogAll);
+    if (recovery && (!installedNames || local?.serverError || done.some(({ app }) =>
+        installedNames.has(app.name) || current.some((c) => c.name === app.name && !c.stray && c.installed_frontend)))) return;
     for (const { app } of done) {
         const appName = app.name;
         // (not known: the open tab keeps what it says, as the list does)
@@ -188,7 +203,9 @@ async function refreshAfter({ here, set, tabs }: CommandSession, done: Done[]): 
             const manifest = isInstalled ? await readManifest(appName) : null;
             if (!here()) return;
             const installed_version = installedVersionOf(manifest);
+            const card = current.find((c) => !c.stray && c.name === appName);
             const installedNow = {
+                pendingJob: card?.pendingJob,
                 installed_frontend: isInstalled,
                 installed_version,
                 installed_packageService: isInstalled ? manifest?.packageService : undefined,
@@ -240,6 +257,12 @@ async function refreshAfter({ here, set, tabs }: CommandSession, done: Done[]): 
         const removed = command === 'uninstall' && (ok || installedNames?.has(appName) === false);
         // After uninstall, drop appView tab + side iframe pointing at the removed pkg.
         if (removed) {
+            set(gPkgHealth, (previous) => {
+                if (!Object.prototype.hasOwnProperty.call(previous, appName)) return previous;
+                const next = { ...previous };
+                delete next[appName];
+                return next;
+            });
             // the theme state it wrote, when it was the theme's owner, is no longer worn (an
             // uninstall cannot reach a browser's storage: the page looks for the owner instead)
             void checkThemeOwner(appName);
@@ -274,11 +297,16 @@ export function usePkgCommand(onNotice?: (notice: PkgCommandNotice) => void) {
 
                 const session = begin();
                 const appName = app.name;
-                if (session.get(gPkgBusy)[appName]) return null;
+                const busy = session.get(gPkgBusy);
+                if (Object.prototype.hasOwnProperty.call(busy, appName) && busy[appName]) return null;
+                if (app.pendingJob || session.get(gCatalogAll).some((entry) => entry.name === appName && !entry.stray && entry.pendingJob)) {
+                    onNotice?.({ kind: 'pending', name: appName });
+                    return { ok: false, log: '', reason: 'pending_verification', needsRecovery: true };
+                }
 
                 const release = session.lock({ [appName]: command });
 
-                const result = await executeCommand(command, { appName, fullName: app.github?.full_name ?? '', logs: [] });
+                const result = await executeCommand(command, { appName, session: session.session, fullName: app.github?.full_name ?? '', logs: [] });
                 await answerWithin(REFRESH_TIMEOUT_MS, refreshAfter(session, [{ app, command, ok: result.ok }])).catch(() => undefined);
 
                 release();
@@ -339,9 +367,26 @@ export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
                 const session = begin();
                 const { here, get, set } = session;
                 const busyMap = get(gPkgBusy);
-                if (plan.steps.some((s) => busyMap[s.name])) return null;
+                const required = new Set([plan.request.name, ...plan.steps.map(s => s.name), ...plan.keeps.map(k => k.name)]);
+                for (const name of required) if (Object.prototype.hasOwnProperty.call(busyMap, name) && busyMap[name]) return null;
 
                 const release = session.lock(Object.fromEntries(plan.steps.map((s) => [s.name, s.kind])));
+
+                const refuse = (name: string, reason: string, needsRecovery = false): PlanRunOutcome => {
+                    release();
+                    onNotice?.({ kind: needsRecovery ? 'pending' : 'check-failed', name });
+                    return { ok: false, completed: 0, failed: { name, reason, ...(needsRecovery && { needsRecovery }) }, log: '' };
+                };
+                const known = get(gCatalogAll).find((c) => !c.stray && c.pendingJob && required.has(c.name));
+                if (known) return refuse(known.name, 'pending_verification', true);
+                try {
+                    const managed = await answerWithin(REFRESH_TIMEOUT_MS, discoverManagedPackages());
+                    if (!here()) { release(); return null; }
+                    for (const name of required) if (managed.get(name)) return refuse(name, 'pending_verification', true);
+                } catch {
+                    if (!here()) { release(); return null; }
+                    return refuse(plan.request.name, 'Could not check package jobs.');
+                }
 
                 // issue #1452 — the last checkpoint before the wire: a download that cannot
                 // arrive must not stop a running package first. `offline` is what the hub
@@ -352,7 +397,7 @@ export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
                 if (hubStep) {
                     resetPkgHubBackoff();
                     const answered = await rebuildCatalog(set).done;
-                    if (!here()) return null;
+                    if (!here()) { release(); return null; }
                     if (!answered) {
                         onNotice?.({ kind: 'hub-blocked', name: hubStep.name });
                         release();
@@ -364,10 +409,12 @@ export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
                 // lag a `stop` from the command line). With a service still running nothing
                 // is removed; the cache is set to what the probe saw, so the chip and the
                 // run switch stay — the package is still installed.
+                const preflight = new Map<string, PkgHealthStatus>();
                 for (const step of plan.steps) {
                     if (step.kind !== 'uninstall') continue;
                     const fresh = await checkPkgHealth(step.name);
-                    if (!here()) return null;
+                    if (!here()) { release(); return null; }
+                    preflight.set(step.name, fresh);
                     if (servicesRunning(fresh)) {
                         onNotice?.(runningNotice(step.name, fresh));
                         set(gPkgHealth, (prev) => ({ ...prev, [step.name]: fresh }));
@@ -377,7 +424,7 @@ export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
                 }
 
                 const check = await stillAsPlanned(set, plan, about);
-                if (!here()) return null;
+                if (!here()) { release(); return null; }
                 if (check.now !== 'yes') {
                     release();
                     if (check.now === 'changed') return { ok: false, completed: 0, outdated: true, log: '' };
@@ -411,6 +458,7 @@ export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
                     emit();
                     const result = await executeCommand(step.kind, {
                         appName: app.name,
+                        session: session.session,
                         fullName: step.repo ?? '',
                         // what the source itself calls the version, and which source that is
                         tag: step.origin?.ref,
@@ -422,15 +470,15 @@ export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
                             progress[i] = { ...progress[i], phase };
                             emit();
                         },
-                    });
+                    }, preflight.get(step.name));
                     const name = step.to ? `${step.name} ${step.to}` : step.name;
                     logs.push(`== ${step.kind} ${name} ==`, result.log);
                     entries.push({ kind: step.kind, name }, ...(result.entries ?? [result.log]));
-                    done.push({ app, command: step.kind, ok: result.ok });
+                    done.push({ app, command: step.kind, ok: result.ok || !!result.gone });
                     if (!result.ok) {
                         progress[i] = { ...progress[i], state: 'failed', reason: result.reason, issue: result.issue, gone: result.gone };
                         emit();
-                        failed = { name: step.name, reason: result.reason, ...(result.issue && { issue: result.issue }), ...(result.gone ? { gone: true as const } : {}) };
+                        failed = { name: step.name, reason: result.reason, ...(result.needsRecovery && { needsRecovery: true }), ...(result.issue && { issue: result.issue }), ...(result.gone ? { gone: true as const } : {}) };
                         break;
                     }
                     progress[i] = { ...progress[i], state: 'done', phase: RUN_PHASES[step.kind].length - 1 };
@@ -438,7 +486,7 @@ export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
                 }
 
                 window.removeEventListener('beforeunload', askBeforeLeaving);
-                if (!here()) return null;
+                if (!here()) { release(); return null; }
                 void answerWithin(REFRESH_TIMEOUT_MS, refreshAfter(session, done))
                     .catch(() => undefined)
                     .finally(release);

@@ -2,6 +2,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { IoArrowBackOutline } from '@/assets/icons/Icon';
 import { SplitPane, Pane, Page, Button, ErrorBoundary } from '@/design-system/components';
+import { useLatest } from '../useLatest';
 import { useEffect, useState } from 'react';
 import CreatePanelBody from './CreatePanelBody';
 import CreatePanelFooter from './CreatePanelFooter';
@@ -17,13 +18,13 @@ import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
 import moment from 'moment';
 import { VARIABLE_REGEX } from '@/utils/CheckDataCompatibility';
-import { getPanelTimeMinMaxTarget, isTableScanTimeMinMaxTarget, pickBlockNameFilterValue, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
+import { isBoardQueryPanel, getPanelTimeMinMaxTarget, isTableScanTimeMinMaxTarget, pickBlockNameFilterValue, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { isDashboardSelectableTable } from '@/utils/dashboardTableKind';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
 import { Toast } from '@/design-system/components';
 import { upgradeDashboardPanel } from '@/utils/version/utils';
-import { handlePanelEdit } from '@/hooks/useVideoSync';
+import { useExtensionAuthoring } from '../extensions/useExtensionAuthoring';
 import type en from '@/i18n/locales/en.json';
 import { getFirstMissingTagSelectionBlockId, getPanelEditorIssue, type PanelEditorIssue } from './validation';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
@@ -53,7 +54,9 @@ const CreatePanel = ({
     pBoardTimeMinMax,
     pChartVariableId,
     pSetBoardTimeMinMax,
+    onPanelEdited,
 }: {
+    onPanelEdited(id: string): void;
     pLoopMode: boolean;
     pPanelId: string;
     pType: 'create' | 'edit' | undefined;
@@ -86,19 +89,36 @@ const CreatePanel = ({
     const [sMissingTagBlockId, setMissingTagBlockId] = useState<string | number | null>(null);
     const [sRangeModal, setRangeModal] = useState(false);
 
-    const updatePanels = (edit: (panels: any[]) => any[]) => {
-        if (!dialog.current()) return;
-        const target = dialog.update(board => ({
-            ...board, dashboard: { ...board.dashboard, panels: edit(board.dashboard.panels) },
-        }));
-        if (target?.path && dialog.current()) void saveBoard(target);
-        return target;
-    };
+    const savedPanel = pType === 'edit' ? pBoardInfo.dashboard.panels.find((item: any) => item?.id === pPanelId) : undefined;
+    const extension = useExtensionAuthoring(sPanelOption, pBoardInfo, savedPanel, setPanelOption);
+    const isExtension = sPanelOption.type === 'Extension';
 
-    // Create
+    function validateDraft() {
+        return dialog.isOpen() && !!dialog.read(true) && (isExtension ? extension.validate() : validatePanel(sPanelOption));
+    }
+
+    function savePanel(panel: any) {
+        const current = dialog.current();
+        if (!current) return;
+        const editing = pType === 'edit';
+        const id = editing ? pPanelId : panel.id;
+        if (current.dashboard.panels.some((item: any) => item?.id === id) !== editing) return;
+        const target = dialog.update(board => {
+            const panels = editing
+                ? board.dashboard.panels.map((item: any) => item?.id === id ? { ...panel, id } : item)
+                : [...board.dashboard.panels, panel];
+            return { ...board, dashboard: { ...board.dashboard, panels } };
+        }, true);
+        if (target?.path && dialog.current()) void saveBoard(target);
+        return target && current;
+    }
+
     const addPanel = async () => {
-        if (!dialog.current()) return;
-        if (!validatePanel(sPanelOption)) return;
+        if (!validateDraft()) return;
+        if (isExtension) {
+            if (savePanel(extension.panel)) handleClose();
+            return;
+        }
 
         if (sPanelOption.useCustomTime) {
             let sStart: any;
@@ -122,14 +142,12 @@ const CreatePanel = ({
                 }
             }
         }
-        sPanelOption.w = getChartDefaultWidthSize(sPanelOption.type, !!sPanelOption.chartOptions?.isPolar);
+        const width = getChartDefaultWidthSize(sPanelOption.type, !!sPanelOption.chartOptions?.isPolar);
+        const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval({ ...sPanelOption, w: width }));
+        const current = savePanel(sTmpPanelInfo);
+        if (!current) return;
 
-        const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval(sPanelOption));
-
-        const current = dialog.current();
-        if (!current || !updatePanels(panels => [...panels, sTmpPanelInfo])) return;
-
-        const charts = current.dashboard.panels.filter((panel: any) => panel.type !== 'Tql chart');
+        const charts = current.dashboard.panels.filter(isBoardQueryPanel);
         const firstTimePanel = charts.every((panel: any) => isNumericBaseTimeBlock(panel.blockList?.[0])) &&
             !isNumericBaseTimeBlock(sTmpPanelInfo.blockList?.[0]);
         if (!charts.length || firstTimePanel) {
@@ -145,42 +163,10 @@ const CreatePanel = ({
     };
     // Edit
     const editPanel = () => {
-        if (!dialog.current()) return;
-        if (!validatePanel(sPanelOption)) return;
-
-        const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval(sPanelOption));
-
-        const sNewPanelId = generateUUID();
-        const isNewTypeVideo = sTmpPanelInfo.type === 'Video';
-
-        // Update video sync store for panel id change
-        handlePanelEdit(pBoardInfo.id, pPanelId, sNewPanelId, isNewTypeVideo);
-
-        // Helper function to update panels including video dependent references
-        const updatePanelsForEdit = (panels: any[]) => {
-            return panels.map((panel: any) => {
-                // Update the edited panel with new ID
-                if (panel.id === pPanelId) {
-                    return { ...sTmpPanelInfo, id: sNewPanelId };
-                }
-                // Update video panels that have the old panel ID in their dependent.panels
-                if (panel.type === 'Video' && panel.chartOptions?.dependent?.panels?.includes(pPanelId)) {
-                    return {
-                        ...panel,
-                        chartOptions: {
-                            ...panel.chartOptions,
-                            dependent: {
-                                ...panel.chartOptions.dependent,
-                                panels: panel.chartOptions.dependent.panels.map((depId: string) => (depId === pPanelId ? sNewPanelId : depId)),
-                            },
-                        },
-                    };
-                }
-                return panel;
-            });
-        };
-
-        if (!updatePanels(updatePanelsForEdit)) return;
+        if (!validateDraft()) return;
+        if (!savePanel(isExtension ? extension.panel : upgradeDashboardPanel(checkXAxisInterval(sPanelOption)))) return;
+        pSetModifyState({ id: '', state: false });
+        onPanelEdited(pPanelId);
         handleClose();
     };
     const checkXAxisInterval = (aPanelInfo: any) => {
@@ -216,8 +202,11 @@ const CreatePanel = ({
     }, [sMissingTagBlockId, sPanelOption]);
     // Preview
     const applyPanel = async (aTime?: any) => {
-        if (!dialog.current()) return;
-        if (!validatePanel(sPanelOption)) return;
+        if (!validateDraft()) return;
+        if (isExtension) {
+            setAppliedPanelOption(extension.panel);
+            return;
+        }
 
         const sTmpPanelOption = upgradeDashboardPanel(checkXAxisInterval(sPanelOption));
 
@@ -284,7 +273,7 @@ const CreatePanel = ({
                     pSetModifyState({ id: PanelIdParser('undefined-' + sTmpPanelOption.id), state: true });
                 }
             } else {
-                const sChartPanelList = pBoardInfo.dashboard.panels.filter((panel: any) => panel.type !== 'Tql chart');
+                const sChartPanelList = pBoardInfo.dashboard.panels.filter(isBoardQueryPanel);
                 if (isValidJSON(JSON.stringify(sTmpPanelOption))) {
                     setAppliedPanelOption(sTmpPanelOption);
                 }
@@ -317,8 +306,8 @@ const CreatePanel = ({
         const sIsTagName = sTargetTag.tag && sTargetTag.tag !== '';
         const sIsCreateModeFirstPanel =
             pType === 'create' &&
-            pBoardInfo.dashboard.panels.filter((panel: any) => panel.type !== 'Tql chart').length === pBoardInfo?.dashboard?.panels?.length &&
-            pBoardInfo.dashboard.panels.filter((panel: any) => panel.type !== 'Tql chart').length <= 0;
+            pBoardInfo.dashboard.panels.filter(isBoardQueryPanel).length === pBoardInfo?.dashboard?.panels?.length &&
+            pBoardInfo.dashboard.panels.filter(isBoardQueryPanel).length <= 0;
         const sCustomTag = sIsTagName && pickBlockNameFilterValue(sTargetTag);
         if (shouldFetchBlockTimeMinMax(sTargetTag, sCustomTag) || sIsCreateModeFirstPanel) {
             const sIsTableScanTimeMinMax = isTableScanTimeMinMaxTarget(sTargetTag);
@@ -337,56 +326,29 @@ const CreatePanel = ({
     };
     const getTables = async (aStatus: boolean) => {
         if (!dialog.current()) return;
-        const sResult: any = await getTableList();
+        const sResult: any = await getTableList().catch(() => undefined);
         if (!dialog.current()) return;
-        if (sResult && sResult?.success) {
-            // Rows are still unqualified here — parseDashboardTables rewrites TABLE_NAME below —
-            // so index 3 is the bare object name the internal-table check wants.
-            const newTable = sResult.data.rows.filter((aItem: any) => isDashboardSelectableTable(getTableType(aItem[4]), aItem[3]));
-            const sParesdTable = parseDashboardTables({ columns: sResult.data.columns, rows: newTable });
-            setTableList(sParesdTable);
-            if (aStatus) {
-                if (pType === 'create') {
-                    const sToken = localStorage.getItem('accessToken');
-                    if (sToken) {
-                        // DefaultChartOption hands out its commonOptions/xAxisOptions/yAxisOptions by
-                        // reference, so a spread would seed every new panel with the same singletons.
-                        // Saving one panel then carries them into Recoil, which deep-freezes state in dev
-                        // — and the next panel that writes a field on them throws. Clone at the source.
-                        let sOption = structuredClone(DefaultChartOption);
-                        // no table
-                        if (newTable.length === 0) {
-                            sOption = {
-                                ...sOption,
-                                id: generateUUID(),
-                                blockList: createDefaultTagTableOption(decodeJwt(sToken).sub, newTable[0], 'none', ''),
-                            };
-                            setPanelOption(sOption);
-                            setAppliedPanelOption(JSON.parse(JSON.stringify(sOption)));
-                            return;
-                        }
-                        const sSortedTable = [...newTable].sort((aTable: any, bTable: any) => {
-                            const aType = getTableType(aTable[4]);
-                            const bType = getTableType(bTable[4]);
-                            return TableTypeOrderList.indexOf(aType) - TableTypeOrderList.indexOf(bType);
-                        });
-                        const sTableType = getTableType(sSortedTable[0][4]);
-                        sOption = {
-                            ...sOption,
-                            id: generateUUID(),
-                            blockList: createDefaultTagTableOption(decodeJwt(sToken).sub, sSortedTable[0], sTableType, ''),
-                        };
-                        // getDefaultSeriesOption also returns a shared constant — clone it for the same reason.
-                        sOption.chartOptions = structuredClone(getDefaultSeriesOption(sOption.type));
-                        setPanelOption(sOption);
-                        setAppliedPanelOption(JSON.parse(JSON.stringify(sOption)));
-                    }
-                } else {
-                    setPanelOption(pBoardInfo.dashboard.panels.find((aItem: any) => aItem.id === pPanelId));
-                    setAppliedPanelOption(JSON.parse(JSON.stringify(pBoardInfo.dashboard.panels.find((aItem: any) => aItem.id === pPanelId))));
-                }
-            }
+        let tables: any[] = [];
+        if (sResult?.success) {
+            // Filter bare names before parseDashboardTables qualifies them.
+            tables = sResult.data.rows.filter((row: any) => isDashboardSelectableTable(getTableType(row[4]), row[3]));
+            setTableList(parseDashboardTables({ columns: sResult.data.columns, rows: tables }));
         }
+        if (!aStatus || pType !== 'create') return;
+        const sorted = [...tables].sort((a, b) =>
+            TableTypeOrderList.indexOf(getTableType(a[4])) - TableTypeOrderList.indexOf(getTableType(b[4])));
+        const first = sorted[0];
+        const token = localStorage.getItem('accessToken');
+        const user = token ? decodeJwt(token).sub : '';
+        // Clone shared defaults before the draft can be frozen by Recoil on save.
+        const option = {
+            ...structuredClone(DefaultChartOption),
+            id: generateUUID(),
+            blockList: createDefaultTagTableOption(user, first, first ? getTableType(first[4]) : 'none', ''),
+            chartOptions: structuredClone(getDefaultSeriesOption(DefaultChartOption.type)),
+        };
+        setPanelOption(option);
+        setAppliedPanelOption(structuredClone(option));
     };
     const handleClose = () => {
         const current = dialog.current();
@@ -405,26 +367,29 @@ const CreatePanel = ({
     const handleTimeRange = () => {
         setRangeModal(true);
     };
-    const init = async () => {
-        if (pType === 'edit') void getTimeMinMax(pBoardInfo.dashboard.timeRange).then(bounds => {
-            if (dialog.current()) setCreateModeTimeMinMax(bounds);
-        });
-        await getTables(true);
-    };
+    const init = useLatest(async () => {
+        if (savedPanel) {
+            setPanelOption(JSON.parse(JSON.stringify(savedPanel)));
+            setAppliedPanelOption(JSON.parse(JSON.stringify(savedPanel)));
+            if (savedPanel.type !== 'Extension') setCreateModeTimeMinMax(await getTimeMinMax(pBoardInfo.dashboard.timeRange, savedPanel));
+        }
+        await getTables(pType === 'create');
+    });
+    const applyBoardRange = useLatest(applyPanel);
     const handlePreviewText = () => {
         if (JSON.stringify(sPanelOption) !== JSON.stringify(sAppliedPanelOption)) return t('panel-editor-ui.apply.label');
         return t('panel-editor-ui.refresh.label');
     };
 
     useEffect(() => {
-        init();
-    }, []);
+        void init.current();
+    }, [init]);
     useEffect(() => {
         if (sTableList.length > 0 && JSON.stringify(sBoardTimeRange) !== JSON.stringify(pBoardInfo?.dashboard?.timeRange)) {
             setBoardTimeRange(() => pBoardInfo?.dashboard?.timeRange);
-            applyPanel(pBoardInfo?.dashboard?.timeRange);
+            void applyBoardRange.current(pBoardInfo?.dashboard?.timeRange);
         }
-    }, [pBoardInfo?.dashboard?.timeRange]);
+    }, [applyBoardRange, pBoardInfo?.dashboard?.timeRange, sBoardTimeRange, sTableList.length]);
 
     // The edited panel has a single base x-axis: distance (numeric) or time. The header range chip
     // and the range modal both follow that kind, so a distance panel shows/edits the distance range.
@@ -494,7 +459,7 @@ const CreatePanel = ({
                                 )}
                             </Pane>
                             <Pane minSize="10%" boundaryName="panel-editor:series">
-                                {sPanelOption.id && (
+                                {isExtension ? extension.render('Editor') : sPanelOption.id && (
                                     <CreatePanelFooter
                                         pType={pType}
                                         pVariables={pBoardInfo?.dashboard?.variables ?? []}
@@ -508,7 +473,7 @@ const CreatePanel = ({
                             </Pane>
                         </SplitPane>
                     </Pane>
-                    <Pane boundaryName="panel-editor:options">{sPanelOption.id && <CreatePanelRight pType={pType} pPanelOption={sPanelOption} pSetPanelOption={setPanelOption} pBoardInfo={pBoardInfo} />}</Pane>
+                    <Pane boundaryName="panel-editor:options">{sPanelOption.id && <CreatePanelRight pType={pType} pPanelOption={sPanelOption} pSetPanelOption={setPanelOption} onSelectExtension={extension.select} extensionOptions={isExtension && extension.render('Options')} />}</Pane>
                 </SplitPane>
             </Page.Body>
         </Page>

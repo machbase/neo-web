@@ -1,8 +1,8 @@
 import LineChart from './chart/LineChart';
-import VideoPanel from './video/VideoPanel';
+import ExtensionPanel from './extension/ExtensionPanel';
 import PanelHeader from './PanelHeader';
 import './Panel.scss';
-import { useState, useRef, useEffect, useId } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { ChartThemeBackgroundColor, DARK_CHART_THEMES } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
 
@@ -11,11 +11,13 @@ const Panel = ({
     pChartVariableId,
     pBoardInfo,
     pShowEditPanel,
+    onPanelEdited,
     pType,
     pPanelInfo,
     pInsetDraging,
     pDragStat,
     pIsView,
+    pIsPreview,
     pModifyState,
     pSetModifyState,
     pParentWidth,
@@ -47,15 +49,6 @@ const Panel = ({
     useEffect(() => {
         if (!sIsTql) setResolvedTheme(pPanelInfo.theme);
     }, [pPanelInfo.theme, sIsTql]);
-    // Ref for VideoPanel to access fullscreen toggle
-    const videoPanelRef = useRef<any>(null);
-
-    const handleVideoFullscreen = () => {
-        if (videoPanelRef.current && videoPanelRef.current.toggleFullscreen) {
-            videoPanelRef.current.toggleFullscreen();
-        }
-    };
-
     // A panel in a chart theme is drawn in it; one without (a text or TQL result, a TQL chart not yet
     // resolved) is content on the board — not see-through to the dashboard's canvas behind the panels.
     return (
@@ -66,29 +59,28 @@ const Panel = ({
                 pRefreshCycleId={sRefreshCycleId}
                 pRefreshCount={sRefreshCount}
                 pSetRefreshCount={setRefreshCount}
+                onPanelEdited={onPanelEdited}
                 pShowEditPanel={pShowEditPanel}
                 pType={pType}
                 pBoardInfo={pBoardInfo}
                 pPanelInfo={pPanelInfo}
                 pIsView={pIsView}
                 pIsHeader={pIsHeader}
-                pOnFullscreen={handleVideoFullscreen}
                 pResolvedTheme={sResolvedTheme}
             />
             {pPanelInfo ? (
-                pPanelInfo?.type === 'Video' ? (
-                    <VideoPanel
-                        pLoopMode={pLoopMode}
-                        pType={pType}
-                        pIsActiveTab={pIsActiveTab}
-                        pChartVariableId={pChartVariableId}
-                        ref={videoPanelRef}
-                        pPanelInfo={pPanelInfo}
-                        pBoardInfo={pBoardInfo}
-                        pBoardTimeMinMax={pBoardTimeMinMax}
-                        pParentWidth={pParentWidth}
-                        pIsHeader={pIsHeader}
-                    />
+                pPanelInfo.type === 'Extension' ? (
+                    <div
+                        className={`extension-panel-body${
+                            pIsHeader
+                                ? ' extension-panel-body--below-header'
+                                : !pIsView && !pIsPreview && pType === undefined
+                                  ? ' extension-panel-body--with-toolbar'
+                                  : ''
+                        }`}
+                    >
+                        <ExtensionPanel board={pBoardInfo} panel={pPanelInfo} surface={pIsPreview ? 'preview' : pIsView ? 'standalone' : 'main'} />
+                    </div>
                 ) : (
                     <LineChart
                         key={zoomRenderSeq}

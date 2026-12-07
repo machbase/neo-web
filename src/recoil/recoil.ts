@@ -1,5 +1,4 @@
 import { atom, selector } from 'recoil';
-import { type CameraItem } from '@/components/dashboard/panels/video/utils/api';
 
 export const gConsoleList = atom<any>({
     key: 'gConsoleList',
@@ -49,11 +48,6 @@ export const gExtensionList = atom<any>({
             type: 'APPSTORE',
             label: 'APPSTORE',
         },
-        // {
-        //     id: 'CAMERA',
-        //     type: 'CAMERA',
-        //     label: 'BLACKBOX',
-        // },
         {
             id: 'REFERENCE',
             type: 'REFERENCE',
@@ -118,15 +112,6 @@ export const setBridgeTree = (aBridgeList: any, aSubrList: any) => {
 
     return sParedTree;
 };
-export const gCameraList = atom<Record<string, CameraItem[]>>({
-    key: 'gCameraList',
-    default: {},
-});
-export const gCameraHealthTrigger = atom<number>({
-    key: 'gCameraHealthTrigger',
-    default: 0,
-});
-
 export const gBridgeList = atom<any>({
     key: 'gBridgeList',
     default: [] as any,
@@ -167,20 +152,4 @@ export const gLicense = atom<any>({
         licenseStatus: BADGE_KEYWORD,
         eulaRequired: false,
     } as any,
-});
-
-// Media Server
-export interface MediaServerType {
-    ip: string;
-    port: number;
-    alias: string;
-}
-
-export const gMediaServer = atom<MediaServerType>({
-    key: 'gMediaServer',
-    default: {
-        ip: '',
-        port: 0,
-        alias: '',
-    },
 });

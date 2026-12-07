@@ -1,13 +1,15 @@
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
 import { useTranslation } from 'react-i18next';
+import { useLatest } from '@/components/dashboard/useLatest';
+import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGroups';
 import Panel from '../panels/Panel';
 import { useEffect, useRef, useState } from 'react';
 import GridLayout from 'react-grid-layout';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import moment from 'moment';
 import { MdRefresh } from '../../assets/icons/Icon';
-import { calcRefreshTime, setUnitTime } from '../../utils/dashboardUtil';
+import { calcRefreshTime, setUnitTime, shiftTimeRangeBounds } from '../../utils/dashboardUtil';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '../../utils/constants';
 import { generateUUID, getId, isMobile } from '../../utils';
 import TimeRangeModal from '../../components/modal/TimeRangeModal';
@@ -19,7 +21,7 @@ import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
 import { isDistanceAnchorEdge, isDistanceEdgeSet, resolveDistanceEdge } from '@/utils/distanceRange';
 import { timeMinMaxConverter } from '../../utils/bgnEndTimeRange';
 import { executeQuery, fetchBlockTimeMinMax } from '../../api/repository/machiot';
-import { pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
+import { isBoardQueryPanel, pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { CheckDataCompatibility, getPanelLoadError } from '../../utils/CheckDataCompatibility';
 import { toDshPath, toDshUrlPath } from '@/utils/filePath';
@@ -37,9 +39,12 @@ import { ErrorBoundary, ErrorCard, Toast } from '@/design-system/components';
 import { getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGridPosition';
 
 const DashboardView = () => {
+    const path = useParams()['*'];
+    return <BoardView key={path} path={path} />;
+};
+
+const BoardView = ({ path }: { path?: string }) => {
     const { t } = useTranslation();
-    const sParams = useParams();
-    const [sSearchParams] = useSearchParams();
     const sBodyRef = useRef<HTMLDivElement>(null);
     const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean; ownerBasePath: string }>();
     const [sNotfound, setNotFound] = useState<boolean>(false);
@@ -59,7 +64,7 @@ const DashboardView = () => {
     const [sIsShareModal, setIsShareModal] = useState<boolean>(false);
     const [sIsDistanceModal, setIsDistanceModal] = useState<boolean>(false);
 
-    const getDshFile = async (aFileName: string | undefined) => {
+    const getDshFile = useLatest(async (aFileName: string | undefined) => {
         if (!aFileName) return;
         try {
             const cleanFileName = aFileName.replace('board/', '');
@@ -76,16 +81,6 @@ const DashboardView = () => {
                 }
                 await handleDashboardTimeRange(sParsedRes.dashboard.timeRange.start, sParsedRes.dashboard.timeRange.end, sParsedRes);
 
-                // Filter panels by video query parameter
-                const videoId = sSearchParams.get('video');
-                if (videoId) {
-                    const videoPanel = sParsedRes.dashboard.panels.find((p: any) => p.id === videoId && p.type === 'Video');
-                    if (videoPanel) {
-                        const dependentPanelIds: string[] = videoPanel.chartOptions?.dependent?.panels ?? [];
-                        sParsedRes.dashboard.panels = sParsedRes.dashboard.panels.filter((p: any) => p.id === videoId || dependentPanelIds.includes(p.id));
-                    }
-                }
-
                 setBoardInformation({ ...sParsedRes, id: sParsedRes.id ?? generateUUID(), ownerBasePath: toDshPath(cleanFileName) });
                 setNotFound(false);
             } else {
@@ -94,7 +89,7 @@ const DashboardView = () => {
         } catch (error) {
             setNotFound(true);
         }
-    };
+    });
 
     const variableButtonRef = useRef<HTMLDivElement>(null);
     const handleUpdateVariable = (updateVarList: VARIABLE_TYPE[]) => {
@@ -124,7 +119,7 @@ const DashboardView = () => {
     const fetchTableTimeMinMax = async (aBoardInfo: any): Promise<{ min: number; max: number }> => {
         // Source the board time min/max from a TIME (non-distance) panel — distance panels self-resolve.
         const sTargetPanel = pickBoardTimeMinMaxPanel(aBoardInfo.dashboard.panels);
-        // No usable candidate (e.g. a TQL/Video-only board). Without this guard the TypeError below
+        // No usable candidate (e.g. a TQL-only board). Without this guard the TypeError below
         // stops handleRefresh before GenChartVariableId(), leaving Refresh silently dead.
         if (!sTargetPanel?.blockList?.length) return defaultMinMax();
         const sTargetTag = sTargetPanel.blockList[0];
@@ -162,7 +157,7 @@ const DashboardView = () => {
     // same resolution rule: an anchored edge is measured first, then written out as coordinates.
     const moveDistanceRange = async (aDir: 'l' | 'r') => {
         const sDR = sBoardInformation?.dashboard?.distanceRange ?? {};
-        const sDistancePanel = sBoardInformation?.dashboard?.panels?.find((aPanel: any) => aPanel.type !== 'Tql chart' && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
+        const sDistancePanel = sBoardInformation?.dashboard?.panels?.find((aPanel: any) => isBoardQueryPanel(aPanel) && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
         const sAnchored = isDistanceAnchorEdge(sDR.start) || isDistanceAnchorEdge(sDR.end);
         let sFrom = Number(sDR.start);
         let sTo = Number(sDR.end);
@@ -192,9 +187,7 @@ const DashboardView = () => {
             sStartTimeBeforeEnd = sBoardTimeMinMax.max;
         }
 
-        const sCalcTime = (Number(sStartTimeBeforeEnd) - Number(sStartTimeBeforeStart)) / 2;
-        const sStartTime = aItem === 'l' ? Math.round(sStartTimeBeforeStart - sCalcTime) : Math.round(sStartTimeBeforeStart + sCalcTime);
-        const sEndTime = aItem === 'l' ? Math.round(sStartTimeBeforeEnd - sCalcTime) : Math.round(sStartTimeBeforeEnd + sCalcTime);
+        const { start: sStartTime, end: sEndTime } = shiftTimeRangeBounds(sStartTimeBeforeStart, sStartTimeBeforeEnd, aItem);
 
         setBoardInformation((aPrev: any) => {
             return {
@@ -236,7 +229,7 @@ const DashboardView = () => {
     const setIntervalTime = (aTimeRange: any): number | null => {
         return calcRefreshTime(aTimeRange.refresh);
     };
-    const ctrBoardInterval = (aTimeRange: any) => {
+    const ctrBoardInterval = useLatest((aTimeRange: any) => {
         clearInterval(sBoardRef.current);
         const sDelay = setIntervalTime(aTimeRange);
         // No usable period ('' or an unreadable value) means no timer — a 0 ms interval re-queried nonstop (#1561).
@@ -248,7 +241,7 @@ const DashboardView = () => {
             setRingCycleId((aId) => aId + 1);
             handleDashboardTimeRange(aTimeRange.start, aTimeRange.end, undefined, true);
         }, sDelay);
-    };
+    });
     const handleSplitPaneSize = (varId: string = 'ALL') => {
         setSelectVariable(varId);
         if (varId !== sSelectVariable && sVariableCollapse) return;
@@ -260,12 +253,12 @@ const DashboardView = () => {
 
     useEffect(() => {
         if (sBoardInformation && sBoardInformation.dashboard.timeRange && sBoardInformation.dashboard.timeRange.refresh !== 'Off')
-            ctrBoardInterval(sBoardInformation.dashboard.timeRange);
+            ctrBoardInterval.current(sBoardInformation.dashboard.timeRange);
         else sBoardRef && clearInterval(sBoardRef.current);
         // Leaving the board has to stop its timer too. Without this every visit left one behind,
         // still querying the server after the page was gone (#1561).
         return () => clearInterval(sBoardRef.current);
-    }, [sBoardInformation]);
+    }, [sBoardInformation, ctrBoardInterval]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -347,10 +340,10 @@ const DashboardView = () => {
 
     useEffect(() => {
         const sIsLogin = localStorage.getItem('accessToken');
-        if (!sIsLogin) localStorage.setItem('view', JSON.stringify({ path: '/view/' + sParams['*'] }));
-        getDshFile(sParams['*']);
+        if (!sIsLogin) localStorage.setItem('view', JSON.stringify({ path: '/view/' + path }));
+        void getDshFile.current(path);
         GenChartVariableId();
-    }, []);
+    }, [path, getDshFile]);
 
 
     // A dialog sits outside the page's regions; one that fails closes and says so rather than
@@ -407,6 +400,7 @@ const DashboardView = () => {
                 </Page.Header>
                 <Page.Body ref={sBodyRef} footer>
                     <ErrorBoundary name="view:board" variant="region">
+                        <BoardTimeGroups groups={sBoardInformation?.dashboard.syncGroups}>
                         <GridLayout
                             className="layout"
                             useCSSTransforms={false}
@@ -462,6 +456,7 @@ const DashboardView = () => {
                                     );
                                 })}
                         </GridLayout>
+                        </BoardTimeGroups>
                     </ErrorBoundary>
 
                     <Drawer.Root isOpen={sVariableCollapse} onClose={() => setVariableCollapse(false)} position="left" width={300} overlay={false} usePortal={false}>

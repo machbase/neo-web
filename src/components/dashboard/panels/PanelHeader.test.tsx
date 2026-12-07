@@ -2,7 +2,7 @@ import i18n from '@/i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
-import { useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useTabBoards, useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { sqlOriginDataDownloader } from '@/utils/sqlOriginDataDownloader';
 import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import PanelHeader from './PanelHeader';
@@ -15,7 +15,7 @@ jest.mock('@/components/tagAnalyzer/application/adapters', () => ({
 }));
 
 jest.mock('@/components/modal/SaveDashboardModal', () => ({
-    SaveDashboardModal: ({ ownerTabId, pDashboardTime }: any) => <div data-testid="export-owner">{ownerTabId} {pDashboardTime.start}</div>,
+    SaveDashboardModal: ({ ownerTabId, pDashboardTime }: any) => <><div data-testid="export-owner">{ownerTabId} {pDashboardTime.start}</div><output data-testid="tql-range">{JSON.stringify(pDashboardTime)}</output></>,
 }));
 jest.mock('@/utils/sqlOriginDataDownloader', () => ({
     ...jest.requireActual('@/utils/sqlOriginDataDownloader'),
@@ -23,7 +23,7 @@ jest.mock('@/utils/sqlOriginDataDownloader', () => ({
 }));
 jest.mock('@/utils/DashboardQueryParser', () => ({
     ...jest.requireActual('@/utils/DashboardQueryParser'),
-    DashboardQueryParser: () => [[{ sql: 'SELECT * FROM EXAMPLE' }], [{ name: 'sensor-1', useQuery: true }], ''],
+    DashboardQueryParser: (...args: any[]) => args[6]?.exactMilliseconds ? jest.requireActual('@/utils/DashboardQueryParser').DashboardQueryParser(...args) : [[{ sql: 'SELECT * FROM EXAMPLE' }], [{ name: 'sensor-1', useQuery: true }], ''],
 }));
 jest.mock('@/api/repository/machiot', () => ({ fetchBlockTimeMinMax: jest.fn(async () => []) }));
 
@@ -41,6 +41,14 @@ class ResizeObserverStub {
 }
 
 const BOARD_ID = 'board-1';
+
+test('a minimal extension panel without chart fields or a time range has a usable header', () => {
+    const { container } = renderHeader({ id: 'p', type: 'Extension', extension: { installName: 'field-note', typeId: 'note', settings: {} } });
+    openPanelMenu(container);
+    expect(screen.getByTestId('duplicate')).toBeInTheDocument();
+    expect(screen.getByTestId('setting')).toBeInTheDocument();
+    expect(screen.queryByTestId('download-data')).toBeNull();
+});
 
 const createBlock = (overrides: Record<string, any> = {}) => ({
     id: 'block-1',
@@ -143,34 +151,86 @@ describe('PanelHeader Tag Analyzer entry', () => {
     });
 });
 
-// issue-1544 r13: the child board link goes through the one share-link rule (toDshPath), like ShareModal —
-// split('.')[0] cut `v1.2.dsh` to `v1` and rebuilt `X.DSH` as `X.dsh` in the view.
-// #1576: it opens the logged-in view (/web/ui/view), not the shared link (/web/ui/board), which a server with
-// HTTP token auth on answers with 401.
-describe('PanelHeader child board link (share-link rule)', () => {
-    test.each([
-        ['d/X.DSH', '/web/ui/view/d/X.DSH'],
-        ['v1.2.dsh', '/web/ui/view/v1.2.dsh'],
-        ['d/old', '/web/ui/view/d/old.dsh'],
-        ['/TEST/d#1.dsh', '/web/ui/view/TEST/d%231.dsh'],
-    ])('childBoard %s → %s', (childBoard, expected) => {
-        const sOpen = jest.spyOn(window, 'open').mockImplementation(() => null);
-        const { container } = renderHeader(createPanel([createBlock()], { type: 'Video', chartOptions: { childBoard, source: {} } }));
-        openPanelMenu(container);
-        fireEvent.click(screen.getByRole('button', { name: 'Child board' }));
-        expect(sOpen).toHaveBeenCalledWith(window.location.origin + expected);
-        sOpen.mockRestore();
-    });
+test('duplicating makes a fresh ID and deleting the source drops only its membership', () => {
+    const panel = { id: 'p', type: 'Extension', title: 'Source', extension: { installName: 'notes', typeId: 'note', settings: { count: 2 } } };
+    const board = { ...createBoard(panel), path: '', dashboard: { ...createBoard(panel).dashboard, panels: [panel], syncGroups: [{ id: 'A', name: 'First', panelIds: ['p'] }] } };
+    function Contents() {
+        const current = useTabBoards()[0];
+        return <><output data-testid="board-data">{JSON.stringify(current.dashboard)}</output>
+            {current.dashboard.panels.some((item: any) => item.id === panel.id) &&
+                <PanelHeader pPanelInfo={panel} pBoardInfo={current} pIsView={false} />}</>;
+    }
+    const { container } = render(<TabsTestRoot initialBoards={[board] as any}><Contents /></TabsTestRoot>);
+    const data = () => JSON.parse(screen.getByTestId('board-data').textContent!);
+    openPanelMenu(container);
+    fireEvent.click(screen.getByTestId('duplicate'));
+    const copy = data().panels[1];
+    expect(copy.id).not.toBe(panel.id);
+    expect(copy).toEqual({ ...panel, id: copy.id });
+    expect(data().syncGroups).toEqual(board.dashboard.syncGroups);
+    openPanelMenu(container);
+    fireEvent.click(screen.getByTestId('delete'));
+    fireEvent.click(screen.getByTestId('confirm'));
+    expect(data().syncGroups[0].panelIds).toEqual([]);
+    expect(data().panels).toEqual([copy]);
+});
 
-    // r15: an empty child board made '.../board/undefined' (before) / '.../board/.dsh' (toDshPath) — no link at all now
-    test.each([[''], ['  '], [undefined]])('childBoard %p → no window opened', (childBoard) => {
-        const sOpen = jest.spyOn(window, 'open').mockImplementation(() => null);
-        const { container } = renderHeader(createPanel([createBlock()], { type: 'Video', chartOptions: { childBoard, source: {} } }));
-        openPanelMenu(container);
-        fireEvent.click(screen.getByRole('button', { name: 'Child board' }));
-        expect(sOpen).not.toHaveBeenCalled();
-        sOpen.mockRestore();
-    });
+test('toggling Geomap zoom preserves the panel ID and its time group', () => {
+    const panel = createPanel([], { type: 'Geomap', chartOptions: { useZoomControl: false } });
+    const groups = [{ id: 'A', name: 'First', panelIds: [panel.id] }];
+    const board = { ...createBoard(panel), path: '', dashboard: { ...createBoard(panel).dashboard, panels: [panel], syncGroups: groups } };
+    const onPanelEdited = jest.fn();
+    function Contents() {
+        const current = useTabBoards()[0];
+        return <><output>{JSON.stringify(current.dashboard)}</output>
+            <PanelHeader pPanelInfo={current.dashboard.panels[0]} pBoardInfo={current} onPanelEdited={onPanelEdited} /></>;
+    }
+    const { container } = render(<TabsTestRoot initialBoards={[board] as any}><Contents /></TabsTestRoot>);
+    openPanelMenu(container);
+    fireEvent.click(screen.getByTestId('geomap-zoom'));
+    const updated = JSON.parse(screen.getByRole('status').textContent!);
+    expect(updated.panels).toEqual([{ ...panel, chartOptions: { useZoomControl: true } }]);
+    expect(updated.syncGroups).toEqual(groups);
+    expect(onPanelEdited).toHaveBeenCalledWith(panel.id);
+});
+
+import { BoardTimeGroups } from '../extensions/BoardTimeGroups';
+import { usePanelTime } from '../extensions/usePanelTime';
+import { DefaultTagTableOption } from '@/utils/eChartHelper';
+
+function renderGroupedPanel(panel: ReturnType<typeof createPanel>) {
+    const board = createBoard(panel);
+    function Sender() {
+        const time = usePanelTime('sender');
+        return <button onClick={() => time!.setRange({ start: 3123.5, end: 6456.5 })}>Set range</button>;
+    }
+    const groups = [{ id: 'g', name: 'g', panelIds: ['sender', panel.id] }];
+    const { container } = render(<TabsTestRoot initialBoards={[board] as any}>
+        <BoardTimeGroups groups={groups}><Sender /><PanelHeader pPanelInfo={panel} pBoardInfo={board} /></BoardTimeGroups>
+    </TabsTestRoot>);
+    fireEvent.click(screen.getByText('Set range'));
+    openPanelMenu(container);
+}
+
+test.each([false, true])('Download data exports the active fractional time-group range (custom SQL=%s)', async customSql => {
+    const block = { ...DefaultTagTableOption, ...createBlock(), aggregator: 'avg',
+        customFullTyping: { use: customSql, text: 'SELECT {{from_ns}}, {{to_ns}}' } };
+    renderGroupedPanel(createPanel([block], {
+        w: 4, xAxisOptions: [{ useBlockList: [0] }], transformBlockList: [], useCustomTime: true,
+        timeRange: { start: 1000, end: 2000, refresh: 'Off' },
+    }));
+    fireEvent.click(screen.getByTestId('download-data'));
+    await waitFor(() => expect(sqlOriginDataDownloader).toHaveBeenCalledTimes(1));
+    const query = new URL(jest.mocked(sqlOriginDataDownloader).mock.calls[0][0]).searchParams.get('$');
+    expect(query).toContain(customSql ? 'SELECT 3123500000, 6456500000' : 'BETWEEN 3123500000 AND 6456500000');
+});
+
+test.each(['tag-analyzer', 'save-to-tql'])('%s uses the group range before the saved custom range', action => {
+    renderGroupedPanel(createPanel([createBlock()], { useCustomTime: true }));
+    fireEvent.click(screen.getByTestId(action));
+    const range = action === 'tag-analyzer' ? openTagAnalyzerBoard.mock.calls[0][0].timeRange
+        : JSON.parse(screen.getByTestId('tql-range').textContent!);
+    expect(range).toMatchObject({ start: 3123.5, end: 6456.5 });
 });
 
 describe('panel menu ownership', () => {
@@ -252,20 +312,17 @@ describe('panel menu ownership', () => {
     });
 });
 
-test('translates the video panel menu while preserving the child board path', async () => {
+test('translates an extension panel menu while preserving its settings', async () => {
     await act(async () => { await i18n.changeLanguage('ko'); });
-    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
     try {
-        const panel = createPanel([createBlock()], { type: 'Video', chartOptions: { childBoard: 'd/X.DSH', source: {} } });
+        const panel = createPanel([createBlock()], { type: 'Extension', extension: { installName: 'notes', typeId: 'note', settings: { path: 'd/X.DSH' } } });
         const original = JSON.stringify(panel);
         const { container } = renderHeader(panel);
         openPanelMenu(container);
         expect(screen.getByRole('button', { name: '설정' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: '하위 Dashboard' }));
-        expect(open).toHaveBeenCalledWith(window.location.origin + '/web/ui/view/d/X.DSH');
+        expect(screen.queryByTestId('child-board')).toBeNull();
         expect(JSON.stringify(panel)).toBe(original);
     } finally {
-        open.mockRestore();
         await act(async () => { await i18n.changeLanguage('en'); });
     }
 });

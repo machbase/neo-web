@@ -24,9 +24,6 @@ import { AppView } from '../appView/AppView';
 import { DBTablePage } from '../side/DBExplorer/tablePage';
 import DataViewerPage from '../dataViewer/DataViewerPage';
 import { UnknownExtension } from '../unknownExtension';
-import { CameraPage } from '../side/Camera/cameraPage';
-import { EventPage } from '../side/Camera/Event';
-import { ServerPage } from '../side/Camera/serverPage';
 import { useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { boardKind } from '@/features/tabs/runtime/boardProjection';
 import type { TabKind } from '@/features/tabs/core/types';
@@ -55,22 +52,7 @@ export function tabContentKind(board: GBoardListType): TabKind {
     return boardKind(board);
 }
 
-const NewTab: TabContentRenderer = ({ board, pExtentionList, pGetInfo, setIsOpenModal, isActiveTab }) => {
-    const { getExperiment } = useExperiment();
-    const props = { ownerTabId: board.id, pExtentionList, pGetInfo, setIsOpenModal };
-    return getExperiment() ? <NewBoard {...props} pIsActiveTab={isActiveTab} /> : <LegacyNewBoard {...props} />;
-};
-
-const AnalyzerTab: TabContentRenderer = ({ board, isActiveTab }) => {
-    const [hasBeenActivated, setActivated] = useState(isActiveTab);
-    useLayoutEffect(() => {
-        if (isActiveTab) setActivated(true);
-    }, [isActiveTab]);
-    if (!hasBeenActivated && !isActiveTab) return null;
-    return <TagAnalyzer info={board as unknown as BoardInfo} />;
-};
-
-const TextTab: TabContentRenderer = ({ board, isActiveTab, onSave, setIsSaveModal }) => (
+const renderTextTab: TabContentRenderer = ({ board, isActiveTab, onSave, setIsSaveModal }) => (
     <TextExtension ownerTabId={board.id} pIsActiveTab={isActiveTab} pCode={board.code}
         pLang={textEditorLanguages[tabContentKind(board) as keyof typeof textEditorLanguages]}
         pHandleSaveModalOpen={onSave} setIsOpenModal={setIsSaveModal} />
@@ -79,7 +61,11 @@ const TextTab: TabContentRenderer = ({ board, isActiveTab, onSave, setIsSaveModa
 const management = (board: GBoardListType) => ({ ownerTabId: board.id, mode: board.mode, pCode: board.code });
 
 export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
-    new: NewTab,
+    new: function NewTab({ board, pExtentionList, pGetInfo, setIsOpenModal, isActiveTab }) {
+        const { getExperiment } = useExperiment();
+        const props = { ownerTabId: board.id, pExtentionList, pGetInfo, setIsOpenModal };
+        return getExperiment() ? <NewBoard {...props} pIsActiveTab={isActiveTab} /> : <LegacyNewBoard {...props} />;
+    },
     sql: ({ board, externalSyncRevision, isActiveTab, pSetDragStat, onSave, setIsSaveModal }) => (
         <Sql pInfo={board} externalSyncRevision={externalSyncRevision} pIsActiveTab={isActiveTab}
             pSetDragStat={pSetDragStat} pHandleSaveModalOpen={onSave} setIsSaveModal={setIsSaveModal} />
@@ -92,7 +78,14 @@ export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
         <WorkSheet pId={board.id} pSheet={board.sheet} pIsActiveTab={isActiveTab}
             pHandleSaveModalOpen={onSave} setIsSaveModal={setIsSaveModal} />
     ),
-    taz: AnalyzerTab,
+    taz: function AnalyzerTab({ board, isActiveTab }) {
+        const [hasBeenActivated, setActivated] = useState(isActiveTab);
+        useLayoutEffect(() => {
+            if (isActiveTab) setActivated(true);
+        }, [isActiveTab]);
+        if (!hasBeenActivated && !isActiveTab) return null;
+        return <TagAnalyzer info={board as unknown as BoardInfo} />;
+    },
     dsh: ({ board, pDragStat, width, onSave, setIsSaveModal, pDraged, pSideSizes }) => (
         <Dashboard pInfo={board} pId={board.id} pIsSave={board.path} pDragStat={pDragStat} pWidth={width}
             pHandleSaveModalOpen={onSave} pSetIsSaveModal={setIsSaveModal} pDraged={pDraged} pSideSizes={pSideSizes} />
@@ -101,7 +94,7 @@ export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
         const selectedTabId = useSelectedTabId();
         return <Shell pSelectedTab={selectedTabId} pInfo={board} pId={board.id} pWidth={width} />;
     },
-    json: TextTab, csv: TextTab, md: TextTab, txt: TextTab, html: TextTab, css: TextTab, js: TextTab,
+    json: renderTextTab, csv: renderTextTab, md: renderTextTab, txt: renderTextTab, html: renderTextTab, css: renderTextTab, js: renderTextTab,
     image: ({ board }) => <ImageBox pBase64Code={board.code} pType={board.type} />,
     unknown: ({ board, isActiveTab }) => <UnknownExtension pIsActiveTab={isActiveTab} pCode={board.code} />,
     key: ({ board }) => <SecurityKey {...management(board)} />,
@@ -110,7 +103,7 @@ export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
     'shell-manage': ({ board }) => <ShellManage {...management(board)} />,
     bridge: ({ board }) => <Bridge {...management(board)} />,
     subscriber: ({ board }) => <Subscriber {...management(board)} />,
-    camera: ({ board, isActiveTab }) => <CameraPage {...management(board)} isActiveTab={isActiveTab} />,
+    camera: () => null,
     'ssh-key': () => <SSHKey />,
     language: ({ isActiveTab }) => isActiveTab ? <LanguagePage /> : null,
     backupdb: ({ board }) => <BackupDatabase pCode={board} />,
@@ -118,6 +111,6 @@ export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
     appView: ({ board, isActiveTab }) => <AppView pAppName={board.code?.appName} pIsActiveTab={isActiveTab} />,
     DBTable: ({ board, isActiveTab }) => <DBTablePage pCode={board} pIsActiveTab={isActiveTab} />,
     DataViewer: ({ board }) => <DataViewerPage pCode={board.code} embedded />,
-    blackboxsvr: ({ board }) => <ServerPage pCode={board.code} />,
-    event: ({ board }) => <EventPage pServerConfig={board.code} />,
+    blackboxsvr: () => null,
+    event: () => null,
 };

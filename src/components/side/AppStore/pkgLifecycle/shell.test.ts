@@ -2,6 +2,8 @@
 // is a shell ARGUMENT: it must not split into more arguments, add a command, or
 // end the SHELL(`…`) literal it travels in.
 
+import { postPackageJob } from '@/api/repository/appStore';
+jest.mock('@/api/repository/appStore', () => ({ postPackageJob: jest.fn() }));
 import { getTqlChart } from '@/api/repository/machiot';
 import { runShell, shellQuote } from './shell';
 import { stepPkgCopy } from './steps/pkgCopy';
@@ -100,5 +102,21 @@ describe('stepPkgCopy', () => {
     test('no version keeps the HEAD checkout', async () => {
         await stepPkgCopy(ctx(undefined));
         expect(sentArgv()).toEqual(['pkg', 'copy', 'github.com/machbase/neo-pkg-demo', '/work/public/neo-pkg-demo']);
+    });
+});
+
+describe('Step 3 Hub release bindings', () => {
+    test.each(['1.0 extra', '1.0`id`', '1.0$(id)', '1.0.6-dev', undefined])('a version stays a data parameter: %s', async tag => {
+        const job = { installName: 'neo-pkg-demo', jobId: 'id', generation: 'generation', owner: 'owner' };
+        const ctx = { appName: job.installName, fullName: 'machbase/neo-pkg-demo', tag, logs: [], job };
+        const marker = { marker: 'neo.job.v1', jobId: job.jobId, generation: job.generation, operation: 'hub-release',
+            result: { ok: true, value: { manifest: { name: ctx.appName }, targets: [] } } };
+        jest.mocked(postPackageJob).mockResolvedValue(okResponse([JSON.stringify(marker)]));
+        await stepPkgCopy(ctx);
+        const [body, params, isCurrent] = jest.mocked(postPackageJob).mock.calls[0];
+        expect(isCurrent()).toBe(true);
+        expect(body).toContain('git.cloneRepository(');
+        if (tag) expect(body).not.toContain(tag);
+        expect(params).toMatchObject({ tag: tag ?? '', repo: ctx.fullName });
     });
 });

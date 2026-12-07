@@ -18,6 +18,8 @@ import { toSqlColumnName, toSqlTableName } from './dashboardSqlName';
  */
 export const isTableScanTimeMinMaxTarget = (aBlock: any) => Boolean(isTaglessTableType(aBlock?.type) && aBlock?.time && aBlock.time !== '');
 
+export const isBoardQueryPanel = (panel: any) => panel != null && panel.type !== 'Tql chart' && panel.type !== 'Extension';
+
 /**
  * Pick the panel that seeds the board-level time min/max. Distance (numeric-base) panels self-resolve
  * their range from dashboard.distanceRange inside LineChart, so the single board-level time min/max
@@ -27,7 +29,7 @@ export const isTableScanTimeMinMaxTarget = (aBlock: any) => Boolean(isTaglessTab
  * blockList (pure-distance / tql-only boards, where the returned value is unused).
  */
 export const pickBoardTimeMinMaxPanel = (aPanels: any[] = []): any => {
-    const sCandidates = (aPanels ?? []).filter((aPanel: any) => aPanel?.type !== 'Tql chart' && aPanel?.blockList?.length);
+    const sCandidates = (aPanels ?? []).filter((aPanel: any) => isBoardQueryPanel(aPanel) && aPanel.blockList?.length);
     return sCandidates.find((aPanel: any) => !isNumericBaseTimeBlock(aPanel.blockList?.[0])) ?? sCandidates[0];
 };
 
@@ -92,9 +94,9 @@ export const createBlockTimeMinMaxFetcher =
     };
 
 export const getPanelTimeMinMaxTarget = (aCurrentPanel: any, aFallbackPanels: any[] = [], aPanelId?: string) => {
-    if (aCurrentPanel?.blockList?.length) return aCurrentPanel;
-    if (aPanelId) return aFallbackPanels.find((aPanel: any) => aPanel.id === aPanelId);
-    return aFallbackPanels.find((aPanel: any) => aPanel.type !== 'Tql chart');
+    if (aCurrentPanel?.blockList?.length && aCurrentPanel.type !== 'Extension') return aCurrentPanel;
+    if (aPanelId) return aFallbackPanels.find((aPanel: any) => aPanel?.id === aPanelId && aPanel.type !== 'Extension');
+    return aFallbackPanels.find(isBoardQueryPanel);
 };
 
 export const hasResolvedTimeRange = (aStart: any, aEnd: any) => {

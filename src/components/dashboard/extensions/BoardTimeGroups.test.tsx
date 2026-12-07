@@ -1,0 +1,100 @@
+import { act, render } from '@testing-library/react';
+import { useEffect } from 'react';
+import toast from 'react-hot-toast';
+import type { ExtensionPanelTime } from '@/extensions/types';
+import { BoardTimeGroups } from './BoardTimeGroups';
+import { usePanelTime } from './usePanelTime';
+import { assignSyncGroup, readSyncGroups } from '@/utils/dashboardSyncGroups';
+
+jest.mock('react-hot-toast', () => ({ __esModule: true, default: jest.fn() }));
+
+const groups = [
+    { id: 'A', name: 'First', panelIds: ['a', 'b'] },
+    { id: 'B', name: 'Second', panelIds: ['c', 'd'] },
+];
+function Probe({ id, receive, preview = false }: { id: string; receive(time: ExtensionPanelTime | null): void; preview?: boolean }) {
+    const time = usePanelTime(id, preview);
+    useEffect(() => { receive(time); }, [time, receive]);
+    return null;
+}
+
+test('range belongs to the group, seek commands reach only siblings, and remapping revokes the old handle', () => {
+    const endpoints = new Map<string, ExtensionPanelTime | null>();
+    const view = (membership = groups) => <BoardTimeGroups groups={membership}>
+        {['a', 'b', 'c', 'd', 'unassigned'].map(id => <Probe key={id} id={id} receive={time => endpoints.set(id, time)} />)}
+        <Probe id="a" preview receive={time => endpoints.set('preview', time)} />
+    </BoardTimeGroups>;
+    const { rerender, unmount } = render(view());
+    const time = (id: string) => endpoints.get(id)!;
+    const original = time('a');
+    expect(endpoints.get('unassigned')).toBeNull();
+    expect(endpoints.get('preview')).toBeNull();
+    expect(original.range).toBeNull();
+    original.seek(5);
+    for (const range of [undefined, { start: NaN, end: 8 }, { start: 7, end: Infinity }, { start: 6, end: 6 }, { start: 4, end: 3 }]) original.setRange(range as any);
+    expect(original.range).toBeNull();
+    expect(toast).toHaveBeenCalledTimes(6);
+    act(() => { original.setRange({ start: 0, end: 20 }); time('c').setRange({ start: 50, end: 60 }); });
+    expect(time('b').range).toEqual({ start: 0, end: 20 });
+    expect(time('d').range).toEqual({ start: 50, end: 60 });
+
+    const listeners = ['a', 'b', 'c', 'd'].map(() => jest.fn());
+    const cleanups = ['a', 'b', 'c', 'd'].map((id, index) => time(id).onSeek(listeners[index]));
+    for (const ms of [NaN, Infinity, -1, 21]) original.seek(ms);
+    expect(toast).toHaveBeenCalledTimes(10);
+    [0, 20, 20].forEach(ms => original.seek(ms));
+    expect(listeners.map(listener => listener.mock.calls.flat())).toEqual([[], [0, 20, 20], [], []]);
+    cleanups[1]();
+    original.seek(10);
+    time('d').seek(55);
+    expect(listeners.map(listener => listener.mock.calls.flat())).toEqual([[], [0, 20, 20], [55], []]);
+
+    rerender(view(assignSyncGroup(groups, 'a', 'B')));
+    expect(time('a').range).toEqual({ start: 50, end: 60 });
+    original.seek(10);
+    original.setRange({ start: 1, end: 2 });
+    expect(time('b').range).toEqual({ start: 0, end: 20 });
+    time('b').seek(10);
+    expect(listeners[0]).not.toHaveBeenCalled();
+    const last = time('d');
+    unmount();
+    last.setRange({ start: 1, end: 2 });
+    last.seek(50);
+    expect(toast).toHaveBeenCalledTimes(14);
+});
+
+test('file schema retains only membership and gives each panel one group', () => {
+    const input = [null, { ...groups[0], range: { start: 0, end: 10 }, seek: 5 }, { ...groups[1], panelIds: ['a', 'c', 'd', 'd'] }];
+    expect(readSyncGroups(input)).toEqual(groups);
+});
+
+test('two simultaneously open boards with the same IDs have independent ranges and listeners', () => {
+    const endpoints: Record<string, ExtensionPanelTime> = {};
+    function Board({ view }: { view: string }) {
+        return <BoardTimeGroups groups={[null, ...groups, { ...groups[1], panelIds: ['a'] }] as any}>
+            {['a', 'b'].map(id => <Probe key={id} id={id} receive={time => { endpoints[view + id] = time!; }} />)}
+        </BoardTimeGroups>;
+    }
+    render(<><Board view="standalone" /><Board view="public" /></>);
+    const standalone = jest.fn();
+    const shared = jest.fn();
+    endpoints.standaloneb.onSeek(standalone);
+    endpoints.publicb.onSeek(shared);
+    act(() => endpoints.standalonea.setRange({ start: 5, end: 10 }));
+    endpoints.standalonea.seek(7);
+    expect(standalone).toHaveBeenCalledWith(7);
+    expect(endpoints.publicb.range).toBeNull();
+    expect(shared).not.toHaveBeenCalled();
+});
+
+test('four identical range updates keep the snapshot and do not rerun effects', () => {
+    const receive = jest.fn();
+    render(<BoardTimeGroups groups={groups}><Probe id="a" receive={receive} /></BoardTimeGroups>);
+    const current = () => receive.mock.calls[receive.mock.calls.length - 1][0] as ExtensionPanelTime;
+    const range = { start: 1234.5, end: 2345.5 };
+    act(() => current().setRange(range));
+    const snapshot = current().range;
+    for (let i = 0; i < 4; i++) act(() => current().setRange({ ...range }));
+    expect(receive).toHaveBeenCalledTimes(2);
+    expect(current().range).toBe(snapshot);
+});

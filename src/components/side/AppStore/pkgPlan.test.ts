@@ -633,3 +633,22 @@ test('two archives of one version hide it: the refusal names them', () => {
     const plan = planPackageChange(planStateFromCatalog([app], '8.7.3', 'online', warnings), { kind: 'install', name: 'neo-pkg-app' });
     expect(plan.blocked).toMatchObject({ code: 'unknown', name: 'neo-pkg-x', duplicates: ['a.zip', 'b.zip'] });
 });
+
+describe('job recovery takes precedence over version checks', () => {
+    const pending = { installName: MEDIA.name, corrupt: true, reason: 'incomplete' };
+    const cards = (version?: string) => [
+        { name: MEDIA.name, versions: MEDIA.versions, installed_frontend: !!version, installed_version: version, pendingJob: pending },
+        { name: VIDEO.name, versions: VIDEO.versions },
+    ] as APP_INFO[];
+    test.each([undefined, '3.2.0', '3.3.2'])('blocks a dependency at %s before install, update or keep', version => {
+        const input = planStateFromCatalog(cards(version), '8.7.3', 'online');
+        const plan = planPackageChange(input, { kind: 'install', name: VIDEO.name, version: '1.2.0' });
+        expect(plan).toMatchObject({ steps: [], blocked: { code: 'pendingJob', name: MEDIA.name } });
+    });
+    test.each(['update', 'uninstall', 'repair'] as const)('an older detail tab cannot remove the %s guard', kind => {
+        const input = planStateFromCatalog(cards('3.2.0'), '8.7.3', 'online');
+        const stale = { ...cards('3.2.0')[0], pendingJob: undefined };
+        const plan = planPackageChange(planStateWith(input, stale), { kind, name: MEDIA.name });
+        expect(plan).toMatchObject({ steps: [], blocked: { code: 'pendingJob', name: MEDIA.name } });
+    });
+});

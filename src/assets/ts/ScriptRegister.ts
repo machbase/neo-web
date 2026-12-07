@@ -37,16 +37,37 @@ export const forgetScript = (url: string): void => {
     delete chartextRegistry()[url];
 };
 
-const appendScriptElement = (url: string, marker: string): Promise<void> =>
+// Keep the last completed code tag inspectable without touching any pending download.
+let lastCompletedCode: HTMLScriptElement | undefined;
+
+const appendScriptElement = (url: string, marker: string, waitForExecution = false): Promise<void> =>
     new Promise<void>((resolve, reject) => {
         const sScript = document.createElement('script');
         sScript.src = url;
-        // 동적 삽입 스크립트는 기본이 async 다. 명시적으로 꺼서 삽입 순서를 보존한다.
-        sScript.async = false;
+        // Each consumer awaits its own dependencies. Independent panels can load in parallel.
+        sScript.async = true;
         sScript.dataset.neoScript = marker;
-        sScript.onload = () => resolve();
-        sScript.onerror = () => reject(new Error(`failed to load script: ${url}`));
+        // A detached external script can still execute. Only load/error can settle a shared
+        // runtime; a second download would replace window.echarts and orphan existing charts.
+        const observer = marker === 'code' && !waitForExecution ? new MutationObserver(() => {
+            if (!sScript.isConnected) fail();
+        }) : undefined;
+        const fail = () => {
+            observer?.disconnect();
+            if (marker !== 'runtime') sScript.remove();
+            reject(new Error(`failed to load script: ${url}`));
+        };
+        sScript.onload = () => {
+            observer?.disconnect();
+            if (marker === 'code') {
+                lastCompletedCode?.remove();
+                lastCompletedCode = sScript;
+            }
+            resolve();
+        };
+        sScript.onerror = fail;
         document.head.appendChild(sScript);
+        observer?.observe(document.head, { childList: true });
     });
 
 /**
@@ -71,15 +92,6 @@ export const appendScriptOnce = (url: string): Promise<void> => {
     return sPending;
 };
 
-/**
- * `jsCodeAssets` 전용. 렌더마다 `setOption` 을 다시 돌려야 하므로 중복 제거하지 않는다.
- *
- * 일회성 코드 태그가 `<head>` 에 쌓이지 않도록 직전 것을 치운다. 공용 자산 태그
- * (`data-neo-script="common" | "runtime"`) 는 이 대상이 아니다 — 이전 구현은 모든
- * 스크립트에 `id="tmp-script"` 를 붙이고 다음 로드 때 지웠기 때문에, 런타임 태그까지
- * DOM 에서 사라져 관측이 불가능했다.
- */
-export const appendScriptAlways = (url: string): Promise<void> => {
-    document.querySelectorAll('script[data-neo-script="code"]').forEach((aNode) => aNode.remove());
-    return appendScriptElement(url, 'code');
-};
+/** Generated code runs on each pass. Only completed tags are retired. */
+export const appendScriptAlways = (url: string, options?: { waitForExecution: boolean }): Promise<void> =>
+    appendScriptElement(url, 'code', options?.waitForExecution);

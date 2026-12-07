@@ -1,3 +1,4 @@
+import { preparePublication, publishAssets } from '@/extensions/assetWriter';
 import { hasScript } from './manifest';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
@@ -34,10 +35,11 @@ export async function runInstall(ctx: LifecycleContext): Promise<StepResult> {
         if (!r.ok) return { ...r, log: ctx.logs.join('\n') };
     }
 
-    if (!hasScript(ctx.manifest, 'install')) {
-        return { ok: true, log: ctx.logs.join('\n') };
+    if (hasScript(ctx.manifest, 'install')) {
+        const result = await stepRunScript(ctx, 'install');
+        if (!result.ok) return { ...result, log: ctx.logs.join('\n') };
     }
-
-    const r = await stepRunScript(ctx, 'install');
-    return r.ok ? { ok: true, log: ctx.logs.join('\n') } : { ...r, log: ctx.logs.join('\n') };
+    const publication = await preparePublication(ctx);
+    if (publication) await publishAssets(ctx, publication.modulePaths);
+    return { ok: true, log: ctx.logs.join('\n') };
 }

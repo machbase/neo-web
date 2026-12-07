@@ -76,3 +76,8 @@ describe('distance panels bucket by their axis interval', () => {
         expect(sSql).not.toContain('FLOOR(');
     });
 });
+
+test('a fractional distance range keeps the numeric column units', () => {
+    const sql = buildSql(distanceBlock(), { IntervalType: 'value', IntervalValue: 1 }, { start: 1234.5, end: 2345.5 });
+    expect(sql).toContain('ODOMETER_M BETWEEN 1234.5 AND 2345.5');
+});

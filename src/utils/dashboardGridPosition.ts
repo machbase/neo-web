@@ -16,8 +16,10 @@ const toCoordinate = (aValue: unknown, aDefault: number): number => {
     return aDefault;
 };
 
-/** The panels the grid can place: entries that are objects. Anything else in the list is left as saved. */
-export const getGridPanels = (aPanels: unknown): any[] => (Array.isArray(aPanels) ? aPanels.filter((aPanel) => aPanel !== null && typeof aPanel === 'object' && !Array.isArray(aPanel)) : []);
+export function getGridPanels(aPanels: unknown): any[] {
+    if (!Array.isArray(aPanels)) return [];
+    return aPanels.filter(panel => panel !== null && typeof panel === 'object' && !Array.isArray(panel));
+}
 
 /** A panel's position as numbers, falling back to a new panel's for any that is not one. */
 export const toGridPosition = (aPanel: any) => ({
@@ -29,3 +31,20 @@ export const toGridPosition = (aPanel: any) => ({
 
 /** The `layout` prop: the placeable panels with their positions as numbers. */
 export const toGridLayout = (aPanels: unknown) => getGridPanels(aPanels).map((aPanel) => ({ ...aPanel, ...toGridPosition(aPanel) }));
+
+/** The grid gives unplaced panels temporary coordinates. Keep those and locked/withdrawn panels out of layout writes. */
+export function applyGridLayout(
+    panels: any[],
+    layout: { i: string; x: number; y: number; w: number; h: number }[],
+    lockedIds?: ReadonlySet<string>,
+    movedId?: string,
+) {
+    const positions = new Map(layout.map(item => [item.i, item]));
+    return panels.map(panel => {
+        const position = positions.get(panel?.id);
+        if (!position || lockedIds?.has(panel.id)) return panel;
+        if (panel.id !== movedId && ['x', 'y', 'w', 'h'].some(key => panel[key] == null)) return panel;
+        const { x, y, w, h } = position;
+        return { ...panel, x, y, w, h };
+    });
+}

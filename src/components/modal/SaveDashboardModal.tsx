@@ -33,11 +33,14 @@ import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { pickBlockNameFilterValue, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import { Alert, Button, Modal, Input, FileListHeader, Dropdown } from '@/design-system/components';
+import { useLatest } from '@/components/dashboard/useLatest';
+import { replaceVariablesInTql } from '@/utils/TqlVariableReplacer';
 import { tqlString } from '@/utils/queryText';
 
 export interface SaveDashboardModalProps {
     setIsOpen: any;
     pPanelInfo: any;
+    /** The active group, custom panel, or board range, in that order. */
     pDashboardTime: any;
     ownerTabId?: string;
 }
@@ -91,8 +94,8 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
     };
 
     const resolveTimeRange = async () => {
-        const startRaw = pPanelInfo.useCustomTime ? pPanelInfo.timeRange.start ?? '' : pDashboardTime.start;
-        const endRaw = pPanelInfo.useCustomTime ? pPanelInfo.timeRange.end ?? '' : pDashboardTime.end;
+        const startRaw = pDashboardTime.start;
+        const endRaw = pDashboardTime.end;
         if (!isNaN(Number(startRaw)) && !isNaN(Number(endRaw))) return { min: Number(startRaw), max: Number(endRaw) };
         const svr = await fetchTableTimeMinMax();
         const mm = timeMinMaxConverter(startRaw, endRaw, svr) ?? { min: setUnitTime(startRaw), max: setUnitTime(endRaw) };
@@ -102,28 +105,24 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
     const GetQuery = async () => {
         const { min, max } = await resolveTimeRange();
         const sIntervalInfo = pPanelInfo.isAxisInterval ? pPanelInfo.axisInterval : calcInterval(min, max, pPanelInfo.w * 50, isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]));
-        const [sParsedQuery, sAliasList, sInjectionSrc] = DashboardQueryParser(
+        const time = { start: min, end: max, interval: sIntervalInfo, exactMilliseconds: pDashboardTime.exactMilliseconds };
+        const [queries, aliases, injection] = DashboardQueryParser(
             chartTypeConverter(pPanelInfo.type),
             SqlResDataType(pPanelInfo.type),
             pPanelInfo.blockList,
             pPanelInfo.transformBlockList,
             sRollupTableList,
             pPanelInfo.xAxisOptions,
-            {
-                interval: sIntervalInfo,
-                start: min,
-                end: max,
-            },
+            time,
             undefined,
             true
         );
 
-        return [sParsedQuery, sAliasList, sInjectionSrc];
+        return { queries, aliases, injection, time };
     };
     const GetSaveChartText = async () => {
-        const [sParsedQuery, sAliasList, sInjectionSrc] = await GetQuery();
-        const { min, max } = await resolveTimeRange();
-        const sParsedChartOption = DashboardChartOptionParser(pPanelInfo, sAliasList, { startTime: min, endTime: max });
+        const { queries: sParsedQuery, aliases: sAliasList, injection: sInjectionSrc, time } = await GetQuery();
+        const sParsedChartOption = DashboardChartOptionParser(pPanelInfo, sAliasList, { startTime: time.start, endTime: time.end });
         const sParsedChartCode = DashboardChartCodeParser(pPanelInfo.chartOptions, chartTypeConverter(pPanelInfo.type), sParsedQuery, pPanelInfo.version, true, undefined, pPanelInfo.yAxisOptions);
         const sUsePlg: boolean = !!pPanelInfo.plg;
         let sResult: string = `${sInjectionSrc}\n` + `CHART(\n`;
@@ -134,22 +133,21 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
             `\tchartOption(${decodeFormatterFunction(JSON.stringify(sParsedChartOption, null, '\t'))}),\n` +
             `\tchartJSCode(${sParsedChartCode})\n` +
             `)`;
-        return sResult;
+        return time.exactMilliseconds ? replaceVariablesInTql(sResult, [], time) : sResult;
     };
     const GetSaveDataText = async () => {
-        const [sParsedQuery] = await GetQuery();
+        const { queries: sParsedQuery, time } = await GetQuery();
         const sOutputStr: string = sOutput === 'CHART' ? `${sOutput}()` : sOutput === 'DATA(JSON)' ? 'JSON()' : 'CSV()';
         const sTargetItem = sParsedQuery[sSelectedBlock.idx];
         let sResult = '';
         if (CheckObjectKey(sTargetItem, 'trx')) {
             sResult = sTargetItem.sql + '\n' + sOutputStr;
         } else sResult = `SQL(${tqlString(sTargetItem.sql)})\n` + sOutputStr;
-        return sResult;
+        return time.exactMilliseconds ? replaceVariablesInTql(sResult, [], time) : sResult;
     };
     const SetBlockAliasList = async () => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const [_, sAliasList] = await GetQuery();
-        setBlockList(sAliasList);
+        const { aliases } = await GetQuery();
+        setBlockList(aliases);
     };
     const handleClose = () => {
         dialog.dismiss();
@@ -370,12 +368,13 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
         setOutput(aValue);
     };
 
-    useEffect(() => {
+    const initialize = useLatest(() => {
         SetBlockAliasList();
         setSaveFileName(`${pPanelInfo.title !== '' ? pPanelInfo.title : 'New chart'}.tql`);
         setFileType('tql');
         getFiles('tql');
-    }, []);
+    });
+    useEffect(() => initialize.current(), [initialize]);
 
     const sIsValidSaveName = validateName(sSaveFileName, { kind: 'file', type: sFileType }).ok;
 

@@ -1,8 +1,21 @@
+import { CanceledError } from 'axios';
 import request from '@/api/core';
 import { getLogin } from '@/api/repository/login';
 import { beginExperimentCheck, isExperimentOn } from '@/hooks/useExperiment';
 import { isPkgName, pkgVersionId, readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
 import { readNeoTypes, type PkgType } from '@/components/side/AppStore/pkgTypes';
+
+/** Check the owning login immediately before dispatch, including an authentication retry. */
+export function postPackageJob(tql: string, params: Record<string, string> | undefined, isCurrent: () => boolean) {
+    return request({
+        method: 'POST', url: '/api/tql/pkg', data: tql, params,
+        canRetryFileRequest: isCurrent,
+        transformRequest: (body: string) => {
+            if (!isCurrent()) throw new CanceledError('Login session changed.');
+            return body;
+        },
+    });
+}
 
 /** Get pkgs list */
 export const getSearchPkgs = (name?: string | undefined, possible: number | undefined = 100) => {
@@ -301,6 +314,7 @@ export type PKG_STATUS = 'EXACT' | 'POSSIBLE' | 'BROKEN';
 export type PKG_ACTION = 'status' | 'start' | 'stop';
 // INTERFACES
 export interface APP_INFO {
+    pendingJob?: import('@/extensions/discovery').DiscoveredJob;
     name: string;
     icon?: string;
     docs?: string;

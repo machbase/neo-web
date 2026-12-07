@@ -2,6 +2,8 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
 import { useTranslation } from 'react-i18next';
 import { useAuthExpired } from '@/features/tabs/runtime/useAuthExpired';
+import { useLatest } from '@/components/dashboard/useLatest';
+import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGroups';
 import { getFiles } from '@/api/repository/fileTree';
 import { toDshPath } from '@/utils/filePath';
 import Panel from '@/components/dashboard/panels/Panel';
@@ -10,7 +12,7 @@ import GridLayout from 'react-grid-layout';
 import { useParams } from 'react-router-dom';
 import moment from 'moment';
 import { Calendar, VscChevronLeft, VscChevronRight, MdRefresh } from '@/assets/icons/Icon';
-import { calcRefreshTime, setUnitTime } from '@/utils/dashboardUtil';
+import { calcRefreshTime, formatTimeValue, setUnitTime, shiftTimeRangeBounds } from '@/utils/dashboardUtil';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '@/utils/constants';
 import { generateUUID, getId, isMobile } from '@/utils';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
@@ -29,8 +31,12 @@ import { getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGr
 
 const DashboardView = () => {
     useAuthExpired();
+    const path = useParams()['*'];
+    return <BoardView key={path} path={path} />;
+};
+
+const BoardView = ({ path }: { path?: string }) => {
     const { t } = useTranslation();
-    const sParams = useParams();
     const sBodyRef = useRef<HTMLDivElement>(null);
     const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean; ownerBasePath: string }>();
     const [sNotfound, setNotFound] = useState<boolean>(false);
@@ -122,9 +128,7 @@ const DashboardView = () => {
             sStartTimeBeforeEnd = sBoardTimeMinMax.max;
         }
 
-        const sCalcTime = (Number(sStartTimeBeforeEnd) - Number(sStartTimeBeforeStart)) / 2;
-        const sStartTime = aItem === 'l' ? Math.round(sStartTimeBeforeStart - sCalcTime) : Math.round(sStartTimeBeforeStart + sCalcTime);
-        const sEndTime = aItem === 'l' ? Math.round(sStartTimeBeforeEnd - sCalcTime) : Math.round(sStartTimeBeforeEnd + sCalcTime);
+        const { start: sStartTime, end: sEndTime } = shiftTimeRangeBounds(sStartTimeBeforeStart, sStartTimeBeforeEnd, aItem);
 
         setBoardInformation((aPrev: any) => {
             return {
@@ -188,14 +192,16 @@ const DashboardView = () => {
         setChartVariableId(getId());
     };
 
+    const startInterval = useLatest(ctrBoardInterval);
+    const loadBoard = useLatest(getDshFile);
     useEffect(() => {
         if (sBoardInformation && sBoardInformation.dashboard.timeRange && sBoardInformation.dashboard.timeRange.refresh !== 'Off')
-            ctrBoardInterval(sBoardInformation.dashboard.timeRange);
+            startInterval.current(sBoardInformation.dashboard.timeRange);
         else sBoardRef && clearInterval(sBoardRef.current);
         // Leaving the board has to stop its timer too. Without this every visit left one behind,
         // still querying the server after the page was gone (#1561).
         return () => clearInterval(sBoardRef.current);
-    }, [sBoardInformation]);
+    }, [sBoardInformation, startInterval]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -227,10 +233,10 @@ const DashboardView = () => {
 
     useEffect(() => {
         const sIsLogin = localStorage.getItem('accessToken');
-        if (!sIsLogin) localStorage.setItem('view', JSON.stringify({ path: '/view/' + sParams['*'] }));
-        getDshFile(sParams['*']);
+        if (!sIsLogin) localStorage.setItem('view', JSON.stringify({ path: '/view/' + path }));
+        void loadBoard.current(path);
         GenChartVariableId();
-    }, []);
+    }, [loadBoard, path]);
 
 
     // A dialog sits outside the page's regions; one that fails closes and says so rather than
@@ -272,17 +278,13 @@ const DashboardView = () => {
                             <Button variant="ghost" size="icon" icon={<VscChevronLeft size={16} />} onClick={() => moveTimeRange('l')} data-testid="shift-backward" />
                             <Button size="sm" variant="ghost" onClick={() => setIsTimeRangeModal(true)} data-testid="time-range">
                                 <Calendar style={{ paddingRight: '8px' }} />
-                                {sBoardInformation && sBoardInformation.dashboard.timeRange.start ? (
+                                {sBoardInformation &&
+                                sBoardInformation.dashboard.timeRange.start != null &&
+                                sBoardInformation.dashboard.timeRange.start !== '' &&
+                                sBoardInformation.dashboard.timeRange.end != null &&
+                                sBoardInformation.dashboard.timeRange.end !== '' ? (
                                     <>
-                                        {(typeof sBoardInformation.dashboard.timeRange.start === 'string' &&
-                                        (sBoardInformation.dashboard.timeRange.start.includes('now') || sBoardInformation.dashboard.timeRange.start.includes('last'))
-                                            ? sBoardInformation.dashboard.timeRange.start
-                                            : moment(sBoardInformation.dashboard.timeRange.start).format('yyyy-MM-DD HH:mm:ss')) +
-                                            '~' +
-                                            (typeof sBoardInformation.dashboard.timeRange.end === 'string' &&
-                                            (sBoardInformation.dashboard.timeRange.end.includes('now') || sBoardInformation.dashboard.timeRange.end.includes('last'))
-                                                ? sBoardInformation.dashboard.timeRange.end
-                                                : moment(sBoardInformation.dashboard.timeRange.end).format('yyyy-MM-DD HH:mm:ss'))}
+                                        {formatTimeValue(sBoardInformation.dashboard.timeRange.start) + '~' + formatTimeValue(sBoardInformation.dashboard.timeRange.end)}
                                     </>
                                 ) : (
                                     <span>{t('dashboard-display.no-time.label')}</span>
@@ -296,6 +298,7 @@ const DashboardView = () => {
                 </Page.Header>
                 <Page.Body ref={sBodyRef}>
                     <ErrorBoundary name="view:board" variant="region">
+                        <BoardTimeGroups groups={sBoardInformation?.dashboard.syncGroups}>
                         <GridLayout
                             className="layout"
                             useCSSTransforms={false}
@@ -353,6 +356,7 @@ const DashboardView = () => {
                                     );
                                 })}
                         </GridLayout>
+                        </BoardTimeGroups>
                     </ErrorBoundary>
 
                     <Drawer.Root isOpen={sVariableCollapse} onClose={() => setVariableCollapse(false)} position="left" width={300} overlay={false} usePortal={false}>

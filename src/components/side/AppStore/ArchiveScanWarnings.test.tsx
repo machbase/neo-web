@@ -10,6 +10,13 @@ import { getTqlChart } from '@/api/repository/machiot';
 import { parseArchiveScan, scanLocalArchives, type LocalArchiveScanError } from '@/api/repository/onpremCatalog';
 import { SCRIPT_ERROR_SENTINEL, SCRIPT_NO_OUTPUT_REASON } from './pkgLifecycle/types';
 
+jest.mock('@/api/repository/appStore', () => ({
+    ...jest.requireActual('@/api/repository/appStore'),
+    postPackageJob: (tql: string, params: Record<string, string>, current: () => boolean) => {
+        if (!current()) throw new Error('Login session changed.');
+        return jest.requireMock('@/api/repository/machiot').getTqlChart(tql, 'pkg', undefined, params);
+    },
+}));
 jest.mock('@/api/repository/machiot', () => ({ getTqlChart: jest.fn() }));
 const mockTql = jest.mocked(getTqlChart);
 const tqlResponse = (data: unknown) => ({ data }) as Awaited<ReturnType<typeof getTqlChart>>;

@@ -1,3 +1,5 @@
+import { invalidateRequestSession } from '@/api/core/requestSession';
+import { discoverManagedPackages } from '@/extensions/discovery';
 import { buildCatalog, mergeVersions, resetCatalogSyncTime } from './catalog';
 import { searchPkgs } from './catalogSearch';
 import { fetchPkgHubList, type APP_INFO } from '@/api/repository/appStore';
@@ -17,6 +19,7 @@ jest.mock('@/api/repository/onpremCatalog', () => ({
 }));
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn() }));
 jest.mock('@/api/repository/api', () => ({ getFileList: jest.fn() }));
+jest.mock('@/extensions/discovery', () => ({ discoverManagedPackages: jest.fn(async () => new Map()) }));
 jest.mock('./pkgLifecycle', () => ({ readManifest: jest.fn() }));
 
 const mockHub = fetchPkgHubList as jest.MockedFunction<typeof fetchPkgHubList>;
@@ -1037,4 +1040,64 @@ describe('the scan did not answer', () => {
             ['neo-pkg-b', true],
         ]);
     });
+});
+
+
+test('offline recovery cards include registrations and jobs after the package directory is removed', async () => {
+    const job = { installName: 'half-deleted', action: 'uninstall' };
+    (discoverManagedPackages as jest.Mock).mockResolvedValueOnce(new Map<string, unknown>([['constructor', null], ['half-deleted', job]]));
+    mockHub.mockRejectedValue(new Error('offline'));
+    mockGetFiles.mockResolvedValue(publicListing(['constructor']));
+    const seen: string[][] = [];
+    const result = await buildCatalog({ onLocal: local => seen.push(local.all.map(c => c.name)) });
+    expect(seen[0]).toEqual(['constructor', 'half-deleted']);
+    expect(result.all.find(c => c.name === 'half-deleted')?.pendingJob).toEqual(job);
+});
+
+test('managed discovery failure keeps the last package and reports the failed query', async () => {
+    const discover = jest.mocked(discoverManagedPackages);
+    discover.mockResolvedValueOnce(new Map([['old.demo', null]]));
+    expect((await buildCatalog()).all.some(p => p.name === 'old.demo')).toBe(true);
+    discover.mockRejectedValueOnce(new Error('discovery unavailable'));
+    const result = await buildCatalog();
+    expect(result.all.some(p => p.name === 'old.demo')).toBe(true);
+    expect(result.scanWarnings).toContainEqual({ archive: 'Package registrations and jobs', error: 'discovery unavailable' });
+    discover.mockResolvedValueOnce(new Map());
+    expect((await buildCatalog()).all.some(p => p.name === 'old.demo')).toBe(false);
+});
+
+test('an admitted job without a package folder gets a recovery card without installed controls', async () => {
+    const job = { action: 'install', stage: 'admitted' };
+    (discoverManagedPackages as jest.Mock).mockResolvedValueOnce(new Map([['demo', job]]));
+    const { all: pkgs } = await buildCatalog();
+    expect(pkgs).toContainEqual(expect.objectContaining({ name: 'demo', pendingJob: job, installed_frontend: false }));
+    expect(mockManifest).not.toHaveBeenCalled();
+});
+
+test.each(['local', 'hub'])('discard a catalog after the session changes during its %s pass', async pass => {
+    const onLocal = jest.fn();
+    mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-demo']));
+    if (pass === 'local') mockManifest.mockImplementationOnce(async () => { invalidateRequestSession(); return null; });
+    else onLocal.mockImplementationOnce(() => invalidateRequestSession());
+    await expect(buildCatalog({ onLocal })).rejects.toThrow(/session changed/i);
+    expect(onLocal).toHaveBeenCalledTimes(pass === 'local' ? 0 : 1);
+});
+
+test('a pending installed extension survives both catalog passes and a search hiding its card', async () => {
+    const name = 'neo-pkg-library';
+    const job = { installName: name, action: 'update', outcome: 'pending_verification' };
+    (discoverManagedPackages as jest.Mock).mockResolvedValueOnce(new Map([[name, job]]));
+    mockHub.mockResolvedValue([hubCard(name, { neoTypes: ['app'] })]);
+    mockLocal.mockResolvedValue([localCard(name)]);
+    mockGetFiles.mockResolvedValue(publicListing([name]));
+    mockManifest.mockResolvedValue({ version: '1.0.0', neoTypes: ['library'], maxServerVersion: '8.9.x', neoDependencies: { 'neo-pkg-core': '^1.0.0' } });
+    const onLocal = jest.fn();
+    const result = await buildCatalog({ onLocal });
+    for (const pass of [onLocal.mock.calls[0][0], result]) {
+        expect(searchPkgs(pass.all, 'other-package')).toEqual([]);
+        expect(pass.all).toMatchObject([{ name, pendingJob: job, installed_maxServer: '8.9.x', installed_neoTypes: ['library'],
+            installed_neoDependencies: { 'neo-pkg-core': '^1.0.0' } }]);
+    }
+    expect(mockManifest).toHaveBeenCalledTimes(1);
+    expect(mockLocal).toHaveBeenCalledTimes(1);
 });

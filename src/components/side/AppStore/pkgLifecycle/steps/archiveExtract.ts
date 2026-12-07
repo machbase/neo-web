@@ -12,11 +12,13 @@
 // `ctx.archivePath` → param), which could go stale between listing and click and
 // made display and install two separate lookups.
 
+import { currentJob, jobRequest, managedJob } from '@/extensions/jobs';
+import { MERGE_RELEASE } from '../releaseSource';
+import type { PkgManifest } from '../types';
 import { ARCHIVE_SCRIPT_PRELUDE } from '../archiveScript';
 import { ARCHIVE_PROBE_ATTEMPTS, ARCHIVE_PROBE_DELAY_MS, waitForPkgInstalled } from '../fsProbe';
-import { runScript } from '../script';
 import type { LifecycleContext, PkgIssue, StepResult } from '../types';
-import { addCommandLog, addLocalLog } from '../runProgress';
+import { addLocalLog } from '../runProgress';
 
 /**
  * Staging root for the extraction — a SIBLING OF THE DESTINATION, inside
@@ -71,10 +73,9 @@ import { addCommandLog, addLocalLog } from '../runProgress';
  *   `/api/files`       does not list dot entries at all (measured, v8.5.10-snapshot).
  *
  * What IS true is that `/public/` is statically served, so the half-written tree
- * is briefly reachable by URL. It is a dot directory, it exists only for the
- * seconds an extraction takes, and `purgeStaging()` removes it on success and on
- * every abort. That is the price of an install that works in a container, and it
- * is worth paying.
+ * is briefly reachable by URL. Its name includes the unique job ID. For an
+ * extension, the owner retains the original tree through validation and
+ * publishing. Verified completion or explicit recovery removes that tree.
  */
 export const ARCHIVE_STAGING_PREFIX = '/work/public/.pkg-staging-';
 
@@ -170,7 +171,7 @@ var version = param("version");
 // what the other was about to install. Named by the server's clock, which also tells a
 // leftover of a run that was cut off from one that is still going.
 var stagingBase = param("staging");
-var staging = stagingBase ? stagingBase + "." + Date.now() + "-" + Math.floor(Math.random() * 1e9) : "";
+var staging = typeof preserveRelease === "function" ? stagingBase : stagingBase ? stagingBase + "." + Date.now() + "-" + Math.floor(Math.random() * 1e9) : "";
 var dest = param("dest");
 // "1" only on the update path (stepArchiveExtract(ctx, { force: true })).
 // Absent/"" = install: dest must not exist. See the doc comment for why the two
@@ -308,7 +309,7 @@ if (!appName || !version || !staging || !dest) abort("archive extract: missing p
 
 // 0. find the archive. Same directory, same scan, same match rule as the
 //    catalog — see the doc comment. EXACTLY ONE or nothing happens.
-var matches = matchArchives(scanArchives(), appName, version);
+var matches = matchArchives(scanArchives(appName, version), appName, version);
 if (matches.length === 0) abort("no archive for " + appName + " " + version);
 if (matches.length > 1) abort("duplicate archives for " + appName + " " + version + ": " + archiveNames(matches));
 
@@ -322,13 +323,8 @@ $.yield("using " + archiveName + " for " + appName + " " + version);
 // 1. unpack into a clean staging dir outside /work/public. Same entry array the
 //    scan read the manifest out of — zip, tar and tar.gz differ only inside
 //    readArchiveEntries.
-purgeOldStaging();
-var entries;
-try {
-    entries = readArchiveEntries(archivePath, archiveKind(archiveName));
-} catch (e) {
-    abort("cannot read " + archiveName + ": " + (e && e.message ? e.message : e));
-}
+if (typeof preserveRelease !== "function") purgeOldStaging();
+var entries = matches[0].entries;
 writeEntries(entries, staging);
 $.yield("extracted " + archivePath + " -> " + staging);
 
@@ -357,6 +353,7 @@ var pkg = JSON.parse(toText(fs.readFileSync(pkgPath, "utf8")));
 // catalog — install the wrong tree and /public/<appName> now lies about itself.
 if (!pkg.name) abort("archive package.json has no name");
 if (pkg.name !== appName) abort("archive holds '" + pkg.name + "', expected '" + appName + "'");
+if (version && versionId(pkg.version) !== versionId(version)) abort("archive version " + pkg.version + ", expected " + version);
 $.yield("verified " + pkg.name + "@" + pkg.version);
 
 // 3. the switch — LAST step on purpose, and the FIRST line that touches dest.
@@ -403,7 +400,9 @@ function installByRename() {
 }
 
 try {
-    if (force) {
+    if (typeof preserveRelease === "function" && preserveRelease(root, pkg, force)) {
+        // The verified tree stays private to this job until finish or manual reset.
+    } else if (force) {
         mergeTree(root, dest);
     } else {
         var renameError = installByRename();
@@ -430,7 +429,7 @@ try {
     abort("failed to install into " + dest + ": " + (e && e.message ? e.message : e));
 }
 
-purgeStaging();
+if (typeof preserveRelease !== "function" || !Object.prototype.hasOwnProperty.call(pkg, "neoExtensions")) purgeStaging();
 $.yield("installed " + dest);
 `;
 
@@ -459,7 +458,8 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
         return { ok: false, log: reason, reason, issue };
     }
 
-    const staging = `${ARCHIVE_STAGING_PREFIX}${ctx.appName}`;
+    if (!ctx.job) return managedJob(ctx, force ? 'update' : 'install', owned => stepArchiveExtract(owned, opts));
+    const staging = `${ARCHIVE_STAGING_PREFIX}${ctx.appName}-${currentJob(ctx).jobId}`;
     const dest = `/work/public/${ctx.appName}`;
     addLocalLog(ctx, `== extract ${ctx.appName} ${version} -> ${dest}${force ? ' (merge)' : ''} ==`, {
         kind: force ? 'merge' : 'extract', name: ctx.appName, version, path: dest,
@@ -475,9 +475,26 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
     };
     if (force) params.force = '1';
 
-    const r = await runScript(EXTRACT_SCRIPT, params);
-    addCommandLog(ctx, r);
-    if (!r.ok) return r;
+    ctx.releaseManifest = await jobRequest<PkgManifest>(currentJob(ctx), 'archive-release', `
+        ${MERGE_RELEASE}
+        if (String($.params.staging) !== staging || String($.params.dest) !== destination) throw Error("Archive job path mismatch");
+        if (statPath(staging)) throw Error("Staging already exists");
+        statPath(destination);
+        job.stage = "extracting"; saveJob(job);
+        function preserveRelease(root, manifest, force) {
+            const extension = keepReleaseDeclaration(root, manifest, job);
+            job.stage = "merging"; saveJob(job);
+            if (!extension && !force) return false;
+            mergeRelease(root, destination, force);
+            return true;
+        }
+        return (function() {
+            ${EXTRACT_SCRIPT}
+            return pkg;
+        })();
+    `, params);
+    const log = 'installed ' + dest;
+    ctx.logs.push(log);
 
     // Same rationale as stepPkgCopy: TQL can return before /api/files reflects
     // the new directory. Uses the archive-specific budget, not pkg copy's.
@@ -501,10 +518,10 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
         // silently no-ops, or a probe that outlives a slow filesystem, lands here.
         return {
             ok: false,
-            log: r.log,
+            log,
             reason: `archive extract reported success but ${path} is not there, or could not be checked`,
             issue: { kind: 'archive-missing', path },
         };
     }
-    return { ok: true, log: r.log };
+    return { ok: true, log };
 }

@@ -1,4 +1,4 @@
-import { manifestReadReason, readManifest } from '../manifest';
+import { manifestReadReason, readManifest, readManifestResult } from '../manifest';
 import { addLocalLog } from '../runProgress';
 import type { LifecycleContext, PkgManifest, StepResult } from '../types';
 
@@ -9,7 +9,13 @@ export async function stepReadManifest(ctx: LifecycleContext): Promise<StepResul
 
     let m: PkgManifest | null;
     try {
-        m = await readManifest(ctx.appName);
+        if (ctx.job) {
+            const result = await readManifestResult(ctx.appName, ctx.job.session);
+            if (result.status !== 'ok') throw new Error(result.status === 'missing' ? 'Missing package.json' : result.reason);
+            m = result.manifest;
+        } else {
+            m = await readManifest(ctx.appName);
+        }
     } catch (e: any) {
         // its scripts are unknown: going on would skip them without a word (issue #1587)
         const reason = `its package.json could not be read — ${e?.message ?? e}`;

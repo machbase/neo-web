@@ -119,6 +119,8 @@ export function blockText(block: PlanBlock, serverVersion: string, t: TFunction)
             const looking = t('pkg-plan.looking.message', { name: block.version ? `${name} ${ver(block.version)}` : name });
             return { text: block.neededBy?.length ? `${looking} ${requirementsText(block.neededBy, t)}.` : looking };
         }
+        case 'pendingJob':
+            return { text: t('extension-ui.pending.label', { name }), hint: t('extension-ui.recover.label') };
         case 'unknown': {
             const hint = duplicateHint(block.duplicates, t);
             if (block.also?.length && block.neededBy) {

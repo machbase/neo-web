@@ -56,7 +56,18 @@ function formatNumericOffset(offset: number): string {
     return `${offset < 0 ? '-' : '+'}${formatNumericValue(Math.abs(offset))}`;
 }
 
+/** A dashboard time window carries epoch milliseconds, including sub-millisecond precision. */
+export function parseEpochMilliseconds(input: unknown): number | undefined {
+    if (typeof input !== 'string') return undefined;
+    const text = input.trim();
+    if (!text.endsWith('ms')) return undefined;
+    const value = parseDistanceValue(text.slice(0, -2));
+    return value !== null && Math.abs(value) <= Number.MAX_SAFE_INTEGER ? value : undefined;
+}
+
 export function parseAbsoluteTime(value: string): number | undefined {
+    const milliseconds = parseEpochMilliseconds(value.trim());
+    if (milliseconds !== undefined) return milliseconds;
     const parsed = moment(
         value.trim(),
         [DATE_TIME_FORMAT, moment.ISO_8601],

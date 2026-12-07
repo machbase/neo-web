@@ -7069,6 +7069,60 @@
             "message": "Failed to load the reference list."
         }
     },
+    "extension-ui": {
+        "groups": {
+            "label": "Time groups"
+        },
+        "group-name": {
+            "label": "Group name"
+        },
+        "add-group": {
+            "label": "Add time group"
+        },
+        "new-group": {
+            "label": "New group"
+        },
+        "no-group": {
+            "label": "No group"
+        },
+        "remove-group": {
+            "label": "Delete {{name}}"
+        },
+        "loading": {
+            "label": "Loading extension…"
+        },
+        "unavailable": {
+            "label": "Extension panel unavailable"
+        },
+        "recheck": {
+            "label": "Re-check status"
+        },
+        "reset": {
+            "label": "Reset job"
+        },
+        "uninstall": {
+            "label": "Complete uninstall"
+        },
+        "pending": {
+            "label": "{{name}} has an unfinished package job."
+        },
+        "check-failed": {
+            "label": "Could not check package jobs. Try again."
+        },
+        "recover": {
+            "label": "Close this window and use Re-check status on the package card before continuing."
+        },
+        "installed": {
+            "label": "Packages that finished before it stay installed."
+        },
+        "retry": {
+            "label": "Retry"
+        },
+        "catalog": {
+            "title_other": "{{count}} catalog problems",
+            "title_one": "{{count}} catalog problem"
+        }
+    },
     "archive-warnings": {
         "header": {
             "title_one": "{{count}} archive problem",

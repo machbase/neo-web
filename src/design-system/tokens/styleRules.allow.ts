@@ -14,19 +14,14 @@ export interface StyleRuleException {
 export const STYLE_RULE_EXCEPTIONS: readonly StyleRuleException[] = [
     // content: colours that are the content's own, not the screen's
     { file: /^assets\/md\//, why: "markdown rendering: GitHub's light and dark stylesheets, syntax colours included" },
-    { file: /Camera\/Event\/EventSyncChart\.tsx/, match: /^(?!.*style=\{\{)/, why: 'an ECharts option: chart options are left as written (tokens/README); its React text is held to the rules' },
-    { file: /(panels\/video\/VideoPanel\.tsx|Camera\/Event\/EventDetailModal\.tsx)/, match: /248, 113, 113/, why: "a missing video segment's mark (data)" },
     { file: /createPanel\/option\/YAxisOptions\.tsx/, match: /#FF0000/, why: 'the default colour of a new threshold line (data the user edits)' },
     { file: /tql\/ShowVisualization\.tsx/, match: /#000000/, why: "a chart title's own colour (data)" },
     { file: /monaco\/MonacoEditor\.tsx/, match: /editor\.lineHighlightBorder/, why: "the current line's box: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
     { file: /design-system\/theme\/appChartTheme\.ts/, match: /APP_CHART_LINE =/, why: "a chart's grid and axis lines: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
-    { file: /Camera\/eventsModal\.module\.scss/, match: /#2e7d32|#e65100|#6a1b9a|#283593/, why: "an event chip's colour tells event kinds apart (data colours)" },
     { file: /newBoard\/ShellCards\.tsx/, why: "a terminal's look in a shell card (a terminal's own colours)" },
     { file: /newBoard\/BoardPreview\.tsx/, match: /fill="#|stroke="#/, why: "the Create new cards' pictures of what a file becomes: chart series and SQL keyword colours, drawn blurred behind the card" },
     { file: /newBoard\/widgets\/WeatherWidget\.tsx/, match: /#f5c142|#4d95f2/, why: "the weather glyphs' own colours: the sun's rays and lightning yellow, rain blue" },
     { file: /newBoard\/layout\/WidgetPanel\.tsx/, match: /#4d95f2/, why: "the examples widget's play glyph (its own blue, as on the examples cards)" },
-    { file: /panels\/video\/VideoPanel\.scss/, match: /color-black/, why: 'behind a video picture is black' },
-    { file: /Camera\/CameraLivePreview\.tsx/, match: /color-black|rgba\(0, 0, 0, 0\.7\)/, why: 'behind and over a video picture: black, and a caption on it' },
     { file: /dashboard\/ShareModal\.scss/, match: /white|color-black|#25d366/, why: "a social network's brand button" },
 
     // light modes the old code still carries next to its dark rules

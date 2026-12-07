@@ -1,3 +1,8 @@
+import { packageSession } from '@/extensions/packageSession';
+import { discoverManagedPackages } from '@/extensions/discovery';
+import type { APP_INFO } from '@/api/repository/appStore';
+import { invalidateRequestSession } from '@/api/core/requestSession';
+jest.mock('@/extensions/discovery', () => ({ discoverManagedPackages: jest.fn(async () => new Map()) }));
 import { showPkgPlanNotice } from '../pkgPlanNotice';
 // issue #1587 — the plan runner: steps in plan order, dependencies first; a failure
 // stops the run and undoes nothing; the progress bar hears every phase; the panel is
@@ -10,14 +15,14 @@ import { stepRmPkg } from './steps/rmPkg';
 import { waitForPkgRemoved } from './fsProbe';
 import { runShell } from './shell';
 import { pkgLogText } from '../pkgPlanText';
-import { useRecoilValue } from 'recoil';
+import { useRecoilValue, useSetRecoilState } from 'recoil';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { ReactNode } from 'react';
 import { usePkgPlanRunner } from './usePkgCommand';
 import { stillAsPlanned } from './stillAsPlanned';
 import { buildCatalog } from '../catalog';
 import { checkPkgHealth, runInstall, runUninstall, runUpdate } from '.';
-import { gCatalogStatus, gPkgBusy, type CatalogMode } from '@/recoil/appStore';
+import { gCatalogAll, gPkgHealth, gCatalogStatus, gPkgBusy, type CatalogMode } from '@/recoil/appStore';
 import { Toast } from '@/design-system/components';
 import { segmentsOf, type StepProgress } from './runProgress';
 import type { Plan } from '../pkgPlan';
@@ -403,7 +408,7 @@ test('the outcome does not wait for the list; the packages stay busy until it is
     });
     await settle();
     expect(outcome).toMatchObject({ ok: true });
-    expect(result.current.busy['neo-pkg-media']).toBe('update');
+    expect(result.current.busy['neo-pkg-media']?.command).toBe('update');
     await act(async () => landed({ all: [], mode: 'offline', scanWarnings: [] }));
     await settle();
     expect(result.current.busy['neo-pkg-media']).toBeNull();
@@ -434,10 +439,121 @@ test('a panel that never finishes catching up does not keep the packages busy fo
         (checkPkgHealth as jest.Mock).mockReturnValueOnce(new Promise(() => undefined));
         const { result } = renderRunner();
         await act(async () => void (await result.current.run(PLAN)));
-        expect(result.current.busy['neo-pkg-media']).toBe('update');
+        expect(result.current.busy['neo-pkg-media']?.command).toBe('update');
         await act(async () => void (await jest.advanceTimersByTimeAsync(30_000)));
         expect(result.current.busy['neo-pkg-media']).toBeNull();
     } finally {
         jest.useRealTimers();
     }
+});
+
+test('a login change during the dependency stops the target, refresh and success notice', async () => {
+    const session = packageSession();
+    mockUpdate.mockImplementationOnce(async () => {
+        invalidateRequestSession();
+        return { ok: true, log: '' };
+    });
+    const { result } = renderRunner();
+    await act(async () => {
+        expect(await result.current.run(PLAN)).toBeNull();
+    });
+    expect(mockUpdate.mock.calls[0][0].session).toBe(session);
+    expect(mockInstall).not.toHaveBeenCalled();
+    expect(buildCatalog).not.toHaveBeenCalled();
+    expect(Toast.success).not.toHaveBeenCalled();
+});
+
+test('a stale confirmation cannot start the first dependency while the target has an unresolved job', async () => {
+    const name = PLAN.request.name;
+    jest.mocked(discoverManagedPackages).mockResolvedValueOnce(new Map([[name, { installName: name, corrupt: true, reason: 'incomplete' }]]));
+    const { result } = renderRunner();
+    await act(async () => {
+        expect(await result.current.run(PLAN)).toMatchObject({ completed: 0, failed: { name, needsRecovery: true } });
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockInstall).not.toHaveBeenCalled();
+});
+
+test('the installed version of a kept dependency is not proof of job completion', async () => {
+    const name = PLAN.steps[0].name;
+    const kept = { ...PLAN, steps: PLAN.steps.slice(1), keeps: [{ name, version: '3.3.2', neededBy: [] }] };
+    const { result } = renderHook(() => usePkgPlanRunner(showPkgPlanNotice), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+            <TabsTestRoot initializeState={({ set }) => set(gCatalogAll, [{ name, pendingJob: { installName: name } } as APP_INFO])}>{children}</TabsTestRoot>
+        ),
+    });
+    await act(async () => {
+        expect(await result.current(kept)).toMatchObject({ completed: 0, failed: { name, needsRecovery: true } });
+    });
+    expect(mockInstall).not.toHaveBeenCalled();
+});
+
+test('an unverified dependency stops the run and stays non-retryable even when discovery has no card', async () => {
+    mockUpdate.mockResolvedValueOnce({ ok: false, reason: 'missing receipt', log: '', needsRecovery: true });
+    const { result } = renderRunner();
+    await act(async () => {
+        expect(await result.current.run(PLAN)).toMatchObject({
+            completed: 0, failed: { name: PLAN.steps[0].name, reason: 'missing receipt', needsRecovery: true },
+        });
+    });
+    expect(mockInstall).not.toHaveBeenCalled();
+    expect(buildCatalog).toHaveBeenCalledTimes(1);
+});
+
+test('a package named constructor is not a busy lock inherited from Object.prototype', async () => {
+    const name = 'constructor';
+    mockInstall.mockResolvedValueOnce({ ok: true, log: '' });
+    const { result } = renderRunner();
+    await act(async () => {
+        expect(await result.current.run({ ...PLAN, request: { kind: 'install', name }, steps: [{ ...PLAN.steps[1], name }] })).toMatchObject({ ok: true });
+    });
+    expect(mockInstall).toHaveBeenCalledTimes(1);
+});
+
+test('failed removal retains a live service status and passes the health probe into the managed command', async () => {
+    const name = PLAN.request.name;
+    mockInstalled = { [name]: '1.0.0' };
+    const before = { reachable: true, running: false };
+    const after = { reachable: true, running: true };
+    jest.mocked(checkPkgHealth).mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+    jest.mocked(runUninstall).mockResolvedValueOnce({ ok: false, reason: 'services_running', log: '' });
+    const { result } = renderHook(() => ({ run: usePkgPlanRunner(showPkgPlanNotice), health: useRecoilValue(gPkgHealth) }), { wrapper });
+    await act(async () => {
+        await result.current.run({ ...PLAN, request: { kind: 'uninstall', name }, steps: [{ name, kind: 'uninstall', from: '1.0.0', reason: 'requested', neededBy: [] }] });
+    });
+    expect(runUninstall).toHaveBeenCalledWith(expect.objectContaining({ appName: name, session: packageSession() }), before);
+    expect(result.current.health[name]).toEqual(after);
+});
+
+test('late health results cannot clear another login’s lock for the same command', async () => {
+    const name = PLAN.request.name;
+    const owner = Symbol();
+    const { result } = renderHook(() => ({
+        run: usePkgPlanRunner(showPkgPlanNotice), busy: useRecoilValue(gPkgBusy), replace: useSetRecoilState(gPkgBusy), health: useRecoilValue(gPkgHealth),
+    }), { wrapper });
+    jest.mocked(checkPkgHealth).mockImplementationOnce(async () => {
+        invalidateRequestSession();
+        result.current.replace({ [name]: { command: 'uninstall', owner } });
+        return { reachable: true, running: true };
+    });
+    await act(async () => {
+        const outcome = await result.current.run({ ...PLAN, request: { kind: 'uninstall', name },
+            steps: [{ name, kind: 'uninstall', from: '1.0.0', reason: 'requested', neededBy: [] }] });
+        expect(outcome).toBeNull();
+    });
+    expect(result.current.busy[name]?.owner).toBe(owner);
+    expect(result.current.health).toEqual({});
+    expect(runUninstall).not.toHaveBeenCalled();
+    expect(Toast.warning).not.toHaveBeenCalled();
+});
+
+test('an unreadable job listing fails before any mutation and releases the reservation', async () => {
+    jest.mocked(discoverManagedPackages).mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderRunner();
+    await act(async () => {
+        expect(await result.current.run(PLAN)).toMatchObject({ ok: false, completed: 0 });
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockInstall).not.toHaveBeenCalled();
+    expect(result.current.busy).toEqual({ 'neo-pkg-media': null, 'neo-pkg-dashboard-video': null });
 });

@@ -5,7 +5,7 @@ import { Calendar } from '@/assets/icons/Icon';
 import MaterialIcon from '@/components/common/MaterialIcon';
 import { useState, useEffect } from 'react';
 import { type GBoardListType, useReadTabsTransaction, useSelectedTabId, useTabById, useTabDialog, useTabMetaById } from '@/features/tabs/runtime';
-import moment from 'moment';
+import { initialTimeInput, displayTimeInput, resolveTimeInput } from '@/components/modal/timeRangeInput';
 import { Toast } from '@/design-system/components';
 import { isTimeRangeOutOfOrder } from '@/utils/dashboardUtil';
 import { useRefreshTimeOptions } from '@/i18n/refreshOptions';
@@ -78,6 +78,7 @@ const TimeRangeModal = (props: TimeRangeModalProps) => props.ownerTabId !== unde
     : <RangeForm {...props} />;
 
 const OwnedRangeModal = (props: TimeRangeModalProps & { ownerTabId: string }) => {
+    const { pSetTimeRangeModal } = props;
     const dialog = useTabDialog(props.ownerTabId);
     const read = useReadTabsTransaction();
     const selectedId = useSelectedTabId();
@@ -91,9 +92,9 @@ const OwnedRangeModal = (props: TimeRangeModalProps & { ownerTabId: string }) =>
     useEffect(() => {
         if (!current) {
             dialog.dismiss();
-            props.pSetTimeRangeModal(false);
+            pSetTimeRangeModal(false);
         }
-    }, [current, dialog, props.pSetTimeRangeModal]);
+    }, [current, dialog, pSetTimeRangeModal]);
 
     // The tab can change between the last render and a click or Enter key.
     const canApply = () => {
@@ -118,10 +119,6 @@ const RangeForm = (props: RangeFormProps) => {
     const { pSetTimeRangeModal, pSaveCallback, pShowRefresh = false, pUseRecoil = false, pAllowNegativeTime = false, pAllowPointRange = false } = props;
 
     const { canApply, update } = props;
-    const [sStartTime, setStartTime] = useState<any>('');
-    const [sEndTime, setEndTime] = useState<any>('');
-    const [sRefresh, setRefresh] = useState<any>('');
-
     // ── Distance (numeric base) range ──────────────────────────────────────────
     const sModalType = pUseRecoil ? (props as any)?.pType || 'dashboard' : undefined;
     const sBoard = pUseRecoil ? props.board : undefined;
@@ -133,6 +130,10 @@ const RangeForm = (props: RangeFormProps) => {
     // When locked (panel editor), the modal is pinned to the edited panel's single base kind: the
     // tab bar is hidden and the matching content branch is forced.
     const sLockTab = (props as any)?.pLockTab as 'time' | 'distance' | undefined;
+    const sBoardTimeRange = sModalType === 'dashboard' ? sBoard?.dashboard?.timeRange : { start: sBoard?.range_bgn, end: sBoard?.range_end };
+    const [sStartTime, setStartTime] = useState(() => initialTimeInput(pUseRecoil ? sBoardTimeRange?.start : props.pStartTime, pUseRecoil));
+    const [sEndTime, setEndTime] = useState(() => initialTimeInput(pUseRecoil ? sBoardTimeRange?.end : props.pEndTime, pUseRecoil));
+    const [sRefresh, setRefresh] = useState(() => sModalType === 'dashboard' ? sBoard?.dashboard?.timeRange?.refresh ?? 'Off' : props.pRefresh);
     // The panel editor names its own block; the board header falls back to the first distance panel.
     const sBoundsBlock = (props as any)?.pBoundsBlock ?? sDistancePanel?.blockList?.[0];
     // `null` from a caller means "extent unknown" — the same thing an unread board extent means, so
@@ -145,8 +146,8 @@ const RangeForm = (props: RangeFormProps) => {
     const [sBounds, setBounds] = useState<{ min: number; max: number }>({ min: 0, max: 0 });
     // Either a coordinate or an anchored edge ('last-5000', 'first'), stored as written so the window
     // keeps following the data instead of freezing at today's numbers.
-    const [sDistFrom, setDistFrom] = useState<number | string>(0);
-    const [sDistTo, setDistTo] = useState<number | string>(0);
+    const [sDistFrom, setDistFrom] = useState<number | string>(sLockTab === 'distance' ? props.pStartTime ?? 0 : 0);
+    const [sDistTo, setDistTo] = useState<number | string>(sLockTab === 'distance' ? props.pEndTime ?? 0 : 0);
     // The board fetches its extent into state; a props-mode caller passes one in. Everything below
     // reads this one value so the two paths cannot drift.
     const sEffectiveBounds = sInjectedBounds ?? sBounds;
@@ -155,23 +156,21 @@ const RangeForm = (props: RangeFormProps) => {
     const [sDistNotice, setDistNotice] = useState<string>('');
     const [sDistNoticeIssue, setDistNoticeIssue] = useState<DistanceValidityIssue>('');
 
+    // Seed from the board that opened the dialog, so later board updates don't reset an edit in progress.
+    const [sInitialBoardDistance] = useState(() => sHasDistance && sInjectedBoundsProp === undefined
+        ? { range: sBoard?.dashboard?.distanceRange, block: sBoundsBlock }
+        : undefined);
     useEffect(() => {
-        // An injected extent settles both questions the board answers below: there is nothing to
-        // fetch, and the range to show is the one the caller passed as pStartTime/pEndTime (seeded
-        // by the init effect), not a board's stored distanceRange. It is read live rather than
-        // copied into state here, because the caller reads it asynchronously and it can land after
-        // this modal is already open — a mount-time copy would leave the slider permanently hidden.
-        if (sInjectedBoundsProp !== undefined) return;
-        if (!sHasDistance) return;
-        const sDR = sBoard?.dashboard?.distanceRange ?? {};
+        if (!sInitialBoardDistance) return;
+        const sDR = sInitialBoardDistance.range ?? {};
         const sHasStart = sDR.start !== '' && sDR.start != null;
         const sHasEnd = sDR.end !== '' && sDR.end != null;
         if (sHasStart) setDistFrom(sDR.start);
         if (sHasEnd) setDistTo(sDR.end);
-        if (!sBoundsBlock) return;
+        if (!sInitialBoardDistance.block) return;
         let sCancelled = false;
         (async () => {
-            const sFetched = await fetchBlockBaseMinMax(sBoundsBlock);
+            const sFetched = await fetchBlockBaseMinMax(sInitialBoardDistance.block);
             if (sCancelled || !sFetched) return;
             setBounds(sFetched);
             if (!sHasStart) setDistFrom(sFetched.min);
@@ -180,47 +179,7 @@ const RangeForm = (props: RangeFormProps) => {
         return () => {
             sCancelled = true;
         };
-    }, []);
-
-    useEffect(() => {
-        if (pUseRecoil) {
-            const sBoardStartTime = sModalType === 'dashboard' ? sBoard?.dashboard.timeRange.start : sBoard?.range_bgn;
-            const sBoardEndTime = sModalType === 'dashboard' ? sBoard?.dashboard.timeRange.end : sBoard?.range_end;
-            if (sModalType === 'dashboard') setRefresh(sBoard?.dashboard.timeRange?.refresh ?? 'Off');
-            setStartTime(
-                sBoardStartTime === '' || sBoardStartTime === undefined
-                    ? ''
-                    : typeof sBoardStartTime === 'string' && (sBoardStartTime.includes('now') || sBoardStartTime.includes('last'))
-                    ? sBoardStartTime
-                    : moment.unix(sBoardStartTime / 1000).format('YYYY-MM-DD HH:mm:ss')
-            );
-            setEndTime(
-                sBoardEndTime === '' || sBoardEndTime === undefined
-                    ? ''
-                    : typeof sBoardEndTime === 'string' && (sBoardEndTime.includes('now') || sBoardEndTime.includes('last'))
-                    ? sBoardEndTime
-                    : moment.unix(sBoardEndTime / 1000).format('YYYY-MM-DD HH:mm:ss')
-            );
-        } else {
-            // Props-based mode (ViewTimeRangeModal pattern)
-            const { pStartTime, pEndTime, pRefresh } = props;
-            // A distance range is never a clock reading: `0` is metre zero, not 1970, so it must not
-            // go through the epoch formatting the time axis needs.
-            if (sLockTab === 'distance') {
-                setDistFrom(pStartTime ?? 0);
-                setDistTo(pEndTime ?? 0);
-                setStartTime(pStartTime);
-                setEndTime(pEndTime);
-                setRefresh(pRefresh);
-                return;
-            }
-            const sStart = typeof pStartTime === 'number' ? moment.unix(pStartTime / 1000).format('YYYY-MM-DD HH:mm:ss') : pStartTime;
-            const sEnd = typeof pEndTime === 'number' ? moment.unix(pEndTime / 1000).format('YYYY-MM-DD HH:mm:ss') : pEndTime;
-            setStartTime(sStart);
-            setEndTime(sEnd);
-            setRefresh(pRefresh);
-        }
-    }, []);
+    }, [sInitialBoardDistance]);
 
     const handleStartTime = (aEvent: any) => {
         setStartTime(aEvent.target.value);
@@ -297,37 +256,18 @@ const RangeForm = (props: RangeFormProps) => {
             return;
         }
 
-        let sStart: any;
-        let sEnd: any;
-
-        if (typeof sStartTime === 'string' && (sStartTime.includes('now') || sStartTime.includes('last') || sStartTime === '')) {
-            sStart = sStartTime;
-        } else {
-            sStart = moment(sStartTime).unix() * 1000;
-            if ((!pAllowNegativeTime && sStart < 0) || isNaN(sStart)) {
-                Toast.error(t('range-editor.invalid-time.label'), {
-                    id: 'time-range-error',
-                    testId: 'time-range-error-toast',
-                    content: <LiveText render={(translate) => translate('range-editor.invalid-time.label')} />,
-                });
-                return;
-            }
-        }
-        if (typeof sEndTime === 'string' && (sEndTime.includes('now') || sEndTime.includes('last') || sEndTime === '')) {
-            sEnd = sEndTime;
-        } else {
-            sEnd = moment(sEndTime).unix() * 1000;
-            if ((!pAllowNegativeTime && sEnd < 0) || isNaN(sEnd)) {
-                Toast.error(t('range-editor.invalid-time.label'), {
-                    id: 'time-range-error',
-                    testId: 'time-range-error-toast',
-                    content: <LiveText render={(translate) => translate('range-editor.invalid-time.label')} />,
-                });
-                return;
-            }
+        const sStartValue = resolveTimeInput(sStartTime);
+        const sEndValue = resolveTimeInput(sEndTime);
+        if ([sStartValue, sEndValue].some((edge) => typeof edge === 'number' && (!Number.isFinite(edge) || (!pAllowNegativeTime && edge < 0)))) {
+            Toast.error(t('range-editor.invalid-time.label'), {
+                id: 'time-range-error',
+                testId: 'time-range-error-toast',
+                content: <LiveText render={(translate) => translate('range-editor.invalid-time.label')} />,
+            });
+            return;
         }
 
-        if (isTimeRangeOutOfOrder(sStart, sEnd, { allowEqual: pAllowPointRange })) {
+        if (isTimeRangeOutOfOrder(sStartValue, sEndValue, { allowEqual: pAllowPointRange })) {
             Toast.error(t('range-editor.start-before-end.error'), {
                 id: 'time-range-error',
                 testId: 'time-range-error-toast',
@@ -336,10 +276,13 @@ const RangeForm = (props: RangeFormProps) => {
             return;
         }
 
+        // Only an untouched explicit timestamp still holds its original literal.
+        const sStart = typeof sStartTime === 'string' ? sStartValue : sStartTime.literal;
+        const sEnd = typeof sEndTime === 'string' ? sEndValue : sEndTime.literal;
         if (pUseRecoil) {
             const saved = update?.(board => sModalType === 'dashboard'
                 ? { ...board, dashboard: { ...board.dashboard, timeRange: { start: sStart, end: sEnd, refresh: sRefresh } } }
-                : { ...board, range_bgn: sStart, range_end: sEnd });
+                : { ...board, range_bgn: String(sStart), range_end: String(sEnd) });
             if (!saved) return;
         } else {
             // Props-based mode (ViewTimeRangeModal pattern)
@@ -434,8 +377,8 @@ const RangeForm = (props: RangeFormProps) => {
                     />
                 ) : (
                     <>
-                        <DatePicker pTestId="from-input" pLabel={t('range-editor.from.label')} pTopPixel={32} pTimeValue={sStartTime} onChange={(date: any) => handleStartTime(date)} pSetApply={(date: any) => setStartTime(date)} />
-                        <DatePicker pTestId="to-input" pLabel={t('range-editor.to.label')} pTopPixel={32} pTimeValue={sEndTime} onChange={(date: any) => handleEndTime(date)} pSetApply={(date: any) => setEndTime(date)} />
+                        <DatePicker pTestId="from-input" pLabel={t('range-editor.from.label')} pTopPixel={32} pTimeValue={displayTimeInput(sStartTime)} onChange={handleStartTime} pSetApply={setStartTime} />
+                        <DatePicker pTestId="to-input" pLabel={t('range-editor.to.label')} pTopPixel={32} pTimeValue={displayTimeInput(sEndTime)} onChange={handleEndTime} pSetApply={setEndTime} />
                         {pShowRefresh && (
                             <Dropdown.Root
                                 label={t('public-time-range.refresh.label')}

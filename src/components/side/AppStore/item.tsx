@@ -1,3 +1,4 @@
+import { JobRecovery } from './JobRecovery';
 import { useTranslation } from 'react-i18next';
 import { useTabSelector, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import './item.scss';
@@ -100,7 +101,7 @@ const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDis
     );
 };
 
-export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: PlanRequest) => void }) => {
+export const AppItem = ({ pItem, refresh, onPlan }: { refresh?: (removed?: string) => void; pItem: APP_INFO; onPlan: (request: PlanRequest) => void }) => {
     const { t } = useTranslation();
     const isInstalled = !!pItem?.installed_frontend;
     const sServerVersion = useRecoilValue(gServerVersion);
@@ -174,9 +175,9 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     const removeStrayDir = useStrayRemove(showStrayRemoveNotice);
     const [sRemoving, setRemoving] = useState<boolean>(false);
 
-    const busyCmd = sBusy[pItem?.name] ?? null;
-    const isBusy = busyCmd !== null;
-    const health = sHealth[pItem?.name];
+    const busyCmd = Object.prototype.hasOwnProperty.call(sBusy, pItem.name) ? sBusy[pItem.name]?.command ?? null : null;
+    const isBusy = busyCmd !== null || !!pItem.pendingJob;
+    const health = Object.prototype.hasOwnProperty.call(sHealth, pItem.name) ? sHealth[pItem.name] : undefined;
     const isReachable = !!health?.reachable;
     const isRunning = !!health?.running;
 
@@ -189,10 +190,11 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     const isUnmanaged = pItem?.installed_packageService?.managed === false;
     // A theme package has no service to start or stop: chosen per browser in Settings → Theme.
     const isTheme = !!pItem?.installed_theme;
-    const showRunSwitch = sIsAdmin && isInstalled && !isUnmanaged && !isTheme;
-    const showInstall = sIsAdmin && !isInstalled;
-    const showUpdate = sIsAdmin && hasUpdate;
-    const showUninstall = sIsAdmin && isInstalled;
+    const canChange = sIsAdmin && !pItem.pendingJob;
+    const showRunSwitch = canChange && isInstalled && !isUnmanaged && !isTheme;
+    const showInstall = canChange && !isInstalled;
+    const showUpdate = canChange && hasUpdate;
+    const showUninstall = canChange && isInstalled;
 
     // issue #1587 — install/update/uninstall go through the plan window, which lists
     // every package the request changes and always asks before it runs — whether or
@@ -241,7 +243,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
 
     // the reason itself → the window it is about, where the whole why is (issue #1587):
     // an installed card opens the app when clicked, so this is the way to it
-    const reasonRequest = sIsAdmin && !pItem?.stray && pItem?.name ? statusRequest(status, pItem.name) : undefined;
+    const reasonRequest = canChange && !pItem?.stray && pItem?.name ? statusRequest(status, pItem.name) : undefined;
     const handleReason = (e: React.MouseEvent | React.KeyboardEvent) => {
         e.stopPropagation();
         if (isBusy || !reasonRequest) return;
@@ -451,6 +453,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     </div>
                 </div>
             </div>
+            {sIsAdmin && pItem.pendingJob && <JobRecovery key={'corrupt' in pItem.pendingJob ? pItem.pendingJob.fingerprint : pItem.pendingJob.owner} job={pItem.pendingJob} refresh={refresh} />}
             <div className={`app-store-item-foot${status.level === 'ok' ? '' : ' app-store-item-foot--status'}`}>
                 {/* issue #1587 — the status takes the description's place: on a card with
                     something wrong, why matters more than what the package is. "Also
@@ -518,7 +521,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                             variant="primary"
                         />
                     )}
-                    {sIsAdmin && statusFix && statusWords.fix && (
+                    {canChange && statusFix && statusWords.fix && (
                         <TextAction label={statusWords.fix} onClick={handleFix} disabled={isBusy} variant="primary" />
                     )}
                     {/* an update that can only be refused (it would break a package that uses
@@ -544,7 +547,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     )}
                 </div>
             </div>
-            {menu && (
+            {canChange && menu && (
                 <PkgVersionMenu
                     isOpen={true}
                     position={menu.pos}
@@ -561,7 +564,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     );
 };
 
-export const AppList = ({ pList, pStatus, onPlan }: { pList: APP_INFO[] | string[]; pStatus: PKG_STATUS; onPlan: (request: PlanRequest, card: APP_INFO) => void }) => {
+export const AppList = ({ pList, pStatus, refresh, onPlan }: { refresh?: (removed?: string) => void; pList: APP_INFO[] | string[]; pStatus: PKG_STATUS; onPlan: (request: PlanRequest, card: APP_INFO) => void }) => {
     const sSelectedAppName = useTabSelector<string | undefined>(({ tabById, activeTabId }) => {
         const selected = tabById[activeTabId]?.payload;
         if (selected?.kind === APP_STORE_TAB_TYPE) return selected.page.app.name;
@@ -686,7 +689,7 @@ export const AppList = ({ pList, pStatus, onPlan }: { pList: APP_INFO[] | string
                                 : `${isOpen ? 'app-store-row--open' : ''}${isSelected ? ' app-store-row--selected' : ''}`.trim() || undefined
                         }
                     >
-                        <AppItem pItem={aItem} onPlan={(request) => onPlan(request, aItem)} />
+                        <AppItem pItem={aItem} refresh={refresh} onPlan={(request) => onPlan(request, aItem)} />
                     </div>
                 );
             })}

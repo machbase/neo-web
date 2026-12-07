@@ -36,7 +36,7 @@ function setup() {
         commands = useTabRuntimeCommands();
         read = useReadTabsTransaction();
         const board = useTabBoards().find(b => b.id === 'd' && b.type === 'dsh');
-        return <CreatePanel {...props} pType="create" pBoardInfo={board ?? initial} />;
+        return <CreatePanel {...props} onPanelEdited={jest.fn()} pType="create" pBoardInfo={board ?? initial} />;
     }
     render(<TabsTestRoot initialBoards={[initial] as any}><Editor /></TabsTestRoot>);
     const bind = (path: string) => act(() => { commands.updateBoards(boards => boards.map(b => ({...b, name:'report.dsh', path}))); });
@@ -87,4 +87,16 @@ it.each(['close', 'replace', 'session exit'])('rejects a stale panel callback af
     expect(props.pSetCreateModal).not.toHaveBeenCalled();
     expect(props.pSetIsSaveModal).not.toHaveBeenCalled();
     expect(props.pSetBoardTimeMinMax).not.toHaveBeenCalled();
+});
+
+it('adds only one panel and writes once when Save is clicked twice before the time query settles', async () => {
+    const { bind, typeDraft, read } = setup();
+    bind('/');
+    await typeDraft();
+    await act(async () => {
+        fireEvent.click(screen.getByTestId('save'));
+        fireEvent.click(screen.getByTestId('save'));
+    });
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(read.getBoards()[0].dashboard.panels).toHaveLength(1);
 });

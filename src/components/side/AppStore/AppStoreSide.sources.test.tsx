@@ -53,6 +53,47 @@ const rows = (...lines: string[]) => ({ data: { success: true, data: { rows: lin
 /** What a command of the server's shell answers: what it printed, then its exit code. */
 const ran = (exit: number, ...said: string[]) => rows('> repl', ...said, `__PKG_EXIT__${exit}`);
 const mockTql = async (tql: string, params?: Record<string, string>) => {
+    if (tql.includes('managed-packages.v1')) return rows(JSON.stringify({ marker: 'managed-packages.v1', records: [], registryNames: [], retries: [] }));
+    if (params?.path?.endsWith('/package.json')) {
+        const name = params.path.split('/')[3];
+        const manifest = mockServer.installed.get(name);
+        const result = mockServer.unreadable.has(name) ? { status: 'error', reason: 'disk error' } : manifest ? { status: 'ok', manifest } : { status: 'missing' };
+        return rows(JSON.stringify({ path: params.path, result }));
+    }
+    if (params?.operation) {
+        const { name, operation, generation, jobId } = params;
+        const reply = (value: unknown, reason?: string) =>
+            rows(JSON.stringify({ marker: 'neo.job.v1', jobId, generation, operation, result: reason ? { ok: false, reason } : { ok: true, value } }));
+        switch (operation) {
+            case 'hub-release': {
+                const repo = params.repo.split('/')[1];
+                mockServer.requests.push(`github ${repo}@${params.tag}`);
+                const manifest = releases.get(`${repo}@${params.tag}`);
+                if (!manifest) return reply(null, 'Clone failed: could not resolve host');
+                mockServer.installed.set(name, manifest);
+                return reply({ manifest, targets: [] });
+            }
+            case 'archive-release': {
+                mockServer.requests.push(`archive ${name}@${params.version}`);
+                const archive = mockServer.archives.find((a) => a.name === name && a.version === params.version);
+                if (!archive) return reply(null, 'no matching archive');
+                mockServer.installed.set(name, archive);
+                return reply(archive);
+            }
+            case 'delete-package':
+                await mockServer.removing;
+                mockServer.requests.push(`remove ${name}`);
+                mockServer.installed.delete(name);
+                return reply(null);
+            case 'verify-uninstall': return reply(mockServer.installed.has(name) ? 'Package remains' : '');
+            case 'finish': return reply({ outcome: params.outcome, reason: params.reason });
+            case 'unpublish': return reply('missing');
+            case 'delete-registration': return reply(false);
+            case 'admit':
+            case 'delete-assets': return reply(null);
+            default: throw new Error(`Unexpected operation: ${operation}`);
+        }
+    }
     const argv: string[] = JSON.parse(/process\.exec\.apply\(process,(\[.*?\])\)/.exec(params?.code ?? '')?.[1] ?? '[]');
     if (argv[1] === 'copy') {
         const [, repo, tag] = /github\.com\/machbase\/([\w-]+)@(.+)/.exec(argv[argv.length - 2]) ?? [];
@@ -92,6 +133,13 @@ const mockTql = async (tql: string, params?: Record<string, string>) => {
     return rows('ok');
 };
 
+jest.mock('@/api/repository/appStore', () => ({
+    ...jest.requireActual('@/api/repository/appStore'),
+    postPackageJob: (tql: string, params: Record<string, string>, current: () => boolean) => {
+        if (!current()) throw new Error('Login session changed.');
+        return jest.requireMock('@/api/repository/machiot').getTqlChart(tql, 'pkg', undefined, params);
+    },
+}));
 jest.mock('@/api/repository/machiot', () => ({
     ...jest.requireActual('@/api/repository/machiot'),
     getTqlChart: jest.fn((tql: string, _type: string, _x: unknown, params?: Record<string, string>) => mockTql(tql, params)),

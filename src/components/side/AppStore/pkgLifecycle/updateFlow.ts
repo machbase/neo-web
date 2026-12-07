@@ -1,3 +1,4 @@
+import { deleteAssets, deleteRegistration, preparePublication, publishAssets, unpublish } from '@/extensions/assetWriter';
 import { addLocalLog } from './runProgress';
 import { hasScript } from './manifest';
 import { stepArchiveExtract } from './steps/archiveExtract';
@@ -58,6 +59,7 @@ export async function runUpdate(ctx: LifecycleContext): Promise<StepResult> {
     // row" and keeps the GitHub path. `source` is the whole condition — it is the
     // user's pick in the version menu, and the archive itself is found
     // server-side from `ctx.tag` (steps/archiveExtract.ts).
+    await unpublish(ctx);
     const useArchive = ctx.source === 'local';
     const copyRes = useArchive ? await stepArchiveExtract(ctx, { force: true }) : await stepPkgCopy(ctx, { force: true });
     if (!copyRes.ok) {
@@ -82,10 +84,16 @@ export async function runUpdate(ctx: LifecycleContext): Promise<StepResult> {
     }
 
     // ── Phase 4: restart service ──────────────────────────────────────────
+    const publication = await preparePublication(ctx);
     if ((hadStop || hasInstallNow) && hasScript(after, 'start')) {
         const startRes = await stepRunScript(ctx, 'start');
         if (!startRes.ok) return { ...startRes, log: ctx.logs.join('\n') };
     }
 
+    if (publication) await publishAssets(ctx, publication.modulePaths);
+    else {
+        await deleteRegistration(ctx);
+        await deleteAssets(ctx);
+    }
     return { ok: true, log: ctx.logs.join('\n') };
 }

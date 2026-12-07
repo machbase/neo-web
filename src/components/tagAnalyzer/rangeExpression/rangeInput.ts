@@ -4,12 +4,28 @@ import {
     resolveDistanceEdge,
 } from '@/utils/distanceRange';
 import { fitRangeWithinBounds } from './rangeArithmetic';
+import { parseEpochMilliseconds } from './expressionSyntax';
+import { formatRangeInputValue } from './expressionFormat';
 import {
     isRangeExpressionEmpty,
     type AxisKind,
     type AxisRange,
     type RangeExpressionInput,
 } from './rangeModel';
+
+export function normalizeTagAnalyzerRangeValue(value: unknown, numericAxis: boolean): string {
+    if (typeof value === 'number' && !numericAxis) return `${value}ms`;
+    return value === undefined || value === null ? '' : String(value);
+}
+
+/** A chart edge copied into an editable range must resolve to the same instant on Apply. */
+export function formatChartRangeEdge(value: number, numericAxis: boolean, previous?: string): string {
+    if (numericAxis) return formatRangeInputValue(value, true);
+    if (previous !== undefined && parseEpochMilliseconds(previous) === value) return previous;
+    const date = formatRangeInputValue(value, false);
+    if (date && parseRangeInputValue(date, 'time') !== value) return normalizeTagAnalyzerRangeValue(value, false);
+    return date;
+}
 
 export function resolveRangeInput(
     input: RangeExpressionInput,
@@ -66,6 +82,7 @@ export function parseRangeInputValue(
         return Number.isFinite(numericValue) ? numericValue : undefined;
     }
 
+    if (text.endsWith('ms')) return parseEpochMilliseconds(text);
     const localDateMatch = LOCAL_DATE_TIME_PATTERN.exec(text);
     if (localDateMatch) {
         const parts = [
@@ -119,9 +136,9 @@ export function parseRangeInputValue(
         return undefined;
     }
 
-    if (INTEGER_TIMESTAMP_PATTERN.test(text)) {
+    if (MILLISECOND_TIMESTAMP_PATTERN.test(text)) {
         const timestamp = Number(text);
-        return Number.isSafeInteger(timestamp) ? timestamp : undefined;
+        return Math.abs(timestamp) <= Number.MAX_SAFE_INTEGER ? timestamp : undefined;
     }
 
     const timestamp = moment(text, moment.ISO_8601, true);
@@ -132,7 +149,7 @@ export function parseRangeInputValue(
 
 const LOCAL_DATE_TIME_PATTERN =
     /^(\d{4})(?:-(\d{0,2})(?:-(\d{0,2})(?:[ T](\d{0,2})(?::(\d{0,2})(?::(\d{0,2})(?:\.(\d{0,3}))?)?)?)?)?)?$/;
-const INTEGER_TIMESTAMP_PATTERN = /^\d+$/;
+const MILLISECOND_TIMESTAMP_PATTERN = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 
 const TIME_EXPRESSION_PATTERN =
     /^([A-Za-z]+)(?:([+-])(\d+)(ms|s|m|h|d|w|M|y))?$/;

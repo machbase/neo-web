@@ -1,9 +1,9 @@
 import './Panel.scss';
+import ExtensionPanel from '@/components/dashboard/panels/extension/ExtensionPanel';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { refreshTimeLabel } from '@/i18n/refreshOptions';
 import LineChart from './chart/LineChart';
-import VideoPanel from '@/components/dashboard/panels/video/VideoPanel';
 import PanelHeader from './PanelHeader';
 import { ChartThemeBackgroundColor, DARK_CHART_THEMES, ChartThemeTextColor } from '../../utils/constants';
 import { ChartTheme } from '../../type/eChart';
@@ -29,7 +29,7 @@ const Panel = ({ ownerBasePath, pLoopMode, pChartVariableId, pBoardInfo, pPanelI
                 PanelHeader because this view renders panels with the header off (`pIsHeader={false}`),
                 so nothing inside it is ever on screen. A Geomap honours the interval only with its own
                 useAutoRefresh on, so there it is not drawn either. */}
-            {(pPanelInfo?.timeRange?.refresh ?? 'Off') !== 'Off' && (pPanelInfo?.type !== 'Geomap' || !!pPanelInfo?.chartOptions?.useAutoRefresh) && (
+            {pPanelInfo.type !== 'Extension' && (pPanelInfo?.timeRange?.refresh ?? 'Off') !== 'Off' && (pPanelInfo?.type !== 'Geomap' || !!pPanelInfo?.chartOptions?.useAutoRefresh) && (
                 <div className="public-panel-refresh">
                     <AutoRefreshControl
                         pValue={pPanelInfo?.timeRange?.refresh ?? 'Off'}
@@ -43,17 +43,10 @@ const Panel = ({ ownerBasePath, pLoopMode, pChartVariableId, pBoardInfo, pPanelI
             )}
             <PanelHeader pPanelInfo={pPanelInfo} pIsHeader={pIsHeader} pResolvedTheme={sResolvedTheme} />
             {pPanelInfo ? (
-                pPanelInfo?.type === 'Video' ? (
-                    <VideoPanel
-                        pLoopMode={pLoopMode}
-                        pIsActiveTab={pIsActiveTab}
-                        pChartVariableId={pChartVariableId}
-                        pPanelInfo={pPanelInfo}
-                        pBoardInfo={pBoardInfo}
-                        pBoardTimeMinMax={pBoardTimeMinMax}
-                        pParentWidth={pParentWidth}
-                        pIsHeader={pIsHeader}
-                    />
+                pPanelInfo.type === 'Extension' ? (
+                    <div className={pIsHeader ? 'extension-panel-body extension-panel-body--below-header' : 'extension-panel-body'}>
+                        <ExtensionPanel board={pBoardInfo} panel={pPanelInfo} surface="public" />
+                    </div>
                 ) : (
                     <LineChart
                         ownerBasePath={ownerBasePath}

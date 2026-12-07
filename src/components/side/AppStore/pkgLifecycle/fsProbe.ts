@@ -1,3 +1,5 @@
+import { SERVER_FS } from '@/extensions/serverFs';
+import { runScript } from './script';
 // What is under /public/, asked of the same api the file explorer uses.
 //
 // "It could not be read" is an answer of its own (`undefined`, issue #1587). Taken for
@@ -73,4 +75,30 @@ export function waitForPkgRemoved(appName: string, opts: { attempts?: number; de
     const attempts = opts.attempts ?? DEFAULT_ATTEMPTS;
     const delayMs = opts.delayMs ?? DEFAULT_DELAY_MS;
     return pollUntil(async () => (await isPkgInstalled(appName)) === false, attempts, delayMs);
+}
+
+export type PathProbe =
+    | { status: 'exists'; kind: 'file' | 'directory' | 'other' }
+    | { status: 'missing' }
+    | { status: 'error'; reason: string };
+
+export const PROBE = `
+function probe(path) {
+    const st = statPath(path);
+    return st ? { status: "exists", kind: st.isFile() ? "file" : st.isDirectory() ? "directory" : "other" } : { status: "missing" };
+}
+`;
+
+export async function probePath(path: string): Promise<PathProbe> {
+    const result = await runScript(SERVER_FS + PROBE + `
+        const path = String($.params.path);
+        try { $.yield(JSON.stringify({ path, result: probe(path) })); }
+        catch (e) { $.yield(JSON.stringify({ path, result: { status: "error", reason: String(e) } })); }
+    `, { path });
+    if (!result.ok) return { status: 'error', reason: result.reason };
+    try {
+        const record = JSON.parse(result.log);
+        if (record.path === path && ['missing', 'exists', 'error'].includes(record.result.status)) return record.result;
+    } catch { /* missing completion */ }
+    return { status: 'error', reason: 'Incomplete filesystem probe.' };
 }

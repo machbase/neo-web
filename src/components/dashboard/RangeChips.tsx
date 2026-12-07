@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { VscAdd, VscChevronLeft, VscChevronRight } from 'react-icons/vsc';
 import { formatDistanceEdgeLabel, formatDistanceReadout, formatDistanceSiShort, isDistanceAnchorEdge, isDistanceEdgeSet } from '@/utils/distanceRange';
 import { formatTimeValue } from '@/utils/dashboardUtil';
+import { parseEpochMilliseconds } from '@/components/tagAnalyzer/rangeExpression/expressionSyntax';
 import styles from './RangeChips.module.scss';
 
 type RangeMode = 'set' | 'default' | 'unset';
@@ -108,7 +109,8 @@ const RangeChips = ({ pBoardInfo, pOnShiftTime, pOnShiftDist, pOnEditTime, pOnEd
     // so TIME shows from an empty board onward — no panel-dependent pop-in — mirroring DIST's value-only rule.
     const sTimeHasRange = sTimeRange.start != null && sTimeRange.start !== '' && sTimeRange.end != null && sTimeRange.end !== '';
     const sTimeMode: RangeMode = sTimeHasRange ? 'set' : 'unset';
-    const sTimeValue = sTimeHasRange ? `${formatTimeValue(sTimeRange.start)} ~ ${formatTimeValue(sTimeRange.end)}` : '';
+    const formatTimeEdge = (edge: string | number) => formatTimeValue(parseEpochMilliseconds(edge) ?? edge);
+    const sTimeValue = sTimeHasRange ? `${formatTimeEdge(sTimeRange.start)} ~ ${formatTimeEdge(sTimeRange.end)}` : '';
 
     // DIST: "set" only when an explicit, non-degenerate range exists; otherwise always the unset slot.
     // An anchored edge ('last-5000', 'first') is explicit too — it just names its coordinate in terms

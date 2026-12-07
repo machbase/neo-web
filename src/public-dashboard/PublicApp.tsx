@@ -1,7 +1,6 @@
 import { RecoilRoot, useSetRecoilState } from 'recoil';
 import { PublicRoutes } from './PublicRoutes';
-import { Toaster } from 'react-hot-toast';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchRollupVersion, getRollupTableList } from './api/repository/machiot';
 import { gRollupTableList } from './recoil/recoil';
@@ -12,7 +11,7 @@ const PublicAppContent = () => {
     const { t } = useTranslation();
     const setRollupTabls = useSetRecoilState(gRollupTableList);
 
-    const init = async () => {
+    const init = useCallback(async () => {
         // RECENT = true, OLD = false
         const sResRollupVer: any = await fetchRollupVersion();
         if (sResRollupVer.svrState) localStorage.setItem('V$ROLLUP_VER', 'RECENT');
@@ -21,11 +20,11 @@ const PublicAppContent = () => {
         // Get rollup table list and set it to recoil state
         const sRollupResult = await getRollupTableList();
         setRollupTabls(sRollupResult);
-    };
+    }, [setRollupTabls]);
 
     useEffect(() => {
-        init();
-    }, []);
+        void init();
+    }, [init]);
 
     useEffect(() => {
         const originalTitle = document.title;
@@ -60,16 +59,6 @@ const PublicApp = () => {
     return (
         <RecoilRoot>
             <PublicAppContent />
-            <Toaster
-                position="top-right"
-                toastOptions={{
-                    style: {
-                        background: '#2a2a2a',
-                        color: '#fff',
-                        border: '1px solid #333',
-                    },
-                }}
-            />
         </RecoilRoot>
     );
 };

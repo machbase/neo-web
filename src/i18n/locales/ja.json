@@ -7065,6 +7065,59 @@
             "message": "参考資料の一覧を読み込めませんでした。"
         }
     },
+    "extension-ui": {
+        "groups": {
+            "label": "時間グループ"
+        },
+        "group-name": {
+            "label": "グループ名"
+        },
+        "add-group": {
+            "label": "時間グループを追加"
+        },
+        "new-group": {
+            "label": "新しいグループ"
+        },
+        "no-group": {
+            "label": "グループなし"
+        },
+        "remove-group": {
+            "label": "{{name}} を削除"
+        },
+        "loading": {
+            "label": "拡張機能を読み込み中…"
+        },
+        "unavailable": {
+            "label": "拡張パネルを利用できません"
+        },
+        "recheck": {
+            "label": "状態を再確認"
+        },
+        "reset": {
+            "label": "ジョブをリセット"
+        },
+        "uninstall": {
+            "label": "アンインストールを完了"
+        },
+        "pending": {
+            "label": "{{name}} に未完了のパッケージジョブがあります。"
+        },
+        "check-failed": {
+            "label": "パッケージジョブを確認できませんでした。もう一度お試しください。"
+        },
+        "recover": {
+            "label": "この画面を閉じ、パッケージカードの「状態を再確認」を押してから続けてください。"
+        },
+        "installed": {
+            "label": "完了したパッケージはインストールされたままです。"
+        },
+        "retry": {
+            "label": "再試行"
+        },
+        "catalog": {
+            "title_other": "カタログの問題 {{count}} 件"
+        }
+    },
     "archive-warnings": {
         "header": {
             "title_other": "アーカイブに{{count}}件の問題"

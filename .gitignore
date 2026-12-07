@@ -57,6 +57,10 @@ src/components/tagAnalyzer/ARCHITECTURE.md
 !tests/e2e/tagAnalyzer/feature-format.md
 !tests/e2e/tagAnalyzer/tag-analyzer-features.md
 !src/components/tagAnalyzer/REACT_BEST_PRACTICES_AUDIT.md
+!src/extensions/docs/DESIGN.md
+!src/extensions/docs/API.md
+!src/extensions/docs/api/*.md
+src/extensions/docs/api/*.kr.md
 .notion-plan
 # Graphify generated files
 graphify-out/

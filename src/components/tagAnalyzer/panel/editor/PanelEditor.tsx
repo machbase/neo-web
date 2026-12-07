@@ -18,7 +18,7 @@ import { getSeriesListAxisKind } from '../../seriesModel';
 import type { RollupTableMap } from '../../api/rollupMetadata';
 import { type AxisKind, type AxisRange, type RangeExpressionInput } from '../../rangeExpression/rangeModel';
 import { isSameRange } from '../../rangeExpression/rangeArithmetic';
-import { formatRangeInputValue } from '../../rangeExpression/expressionFormat';
+import { formatChartRangeEdge } from '../../rangeExpression/rangeInput';
 
 import { PANEL_EDITOR_TABS, validatePanelEditorDraft, type PanelEditorTab } from './editorValidation';
 import { Inline, Stack, Text } from '../../ui/Presentation';
@@ -387,16 +387,16 @@ function withHeaderChanges(draft: PanelEditorDraft, previous: PanelInfo, next: P
 
 function withChartRanges(draft: PanelEditorDraft, axisKind: AxisKind | undefined, range: RangeState): PanelEditorDraft {
     if (!axisKind) return draft;
-    const toInput = (value: AxisRange) => ({
-        start: formatRangeInputValue(value.start, axisKind === 'numeric'),
-        end: formatRangeInputValue(value.end, axisKind === 'numeric'),
+    const toInput = (value: AxisRange, previous?: RangeExpressionInput) => ({
+        start: formatChartRangeEdge(value.start, axisKind === 'numeric', previous?.start),
+        end: formatChartRangeEdge(value.end, axisKind === 'numeric', previous?.end),
     });
     return {
         ...draft,
         time: {
             ...draft.time,
-            rangeInput: toInput(range.mainRange),
-            navigatorRangeInput: toInput(range.navigatorRange),
+            rangeInput: toInput(range.mainRange, draft.time.rangeInput),
+            navigatorRangeInput: toInput(range.navigatorRange, draft.time.navigatorRangeInput),
         },
     };
 }

@@ -1,3 +1,4 @@
+import { DashboardChartCodeParser as publicChartCode } from '../public-dashboard/utils/DashboardChartCodeParser';
 import { DashboardChartCodeParser } from './DashboardChartCodeParser';
 
 /**
@@ -68,7 +69,6 @@ const runGeneratedCode = async (generated: string, fetchImpl: jest.Mock, opts?: 
 
     // Drain microtasks: fetch().then().then() chains require multiple Promise.resolve flushes.
     for (let i = 0; i < 20; i += 1) {
-        // eslint-disable-next-line no-await-in-loop
         await Promise.resolve();
     }
 
@@ -146,8 +146,7 @@ describe('DashboardChartCodeParser — static substring assertions', () => {
 
 describe('DashboardChartCodeParser — shared link draws the same chart script (#1566)', () => {
     test('the public board gets the same No-data notice as the editor', () => {
-        const mirror = require('../public-dashboard/utils/DashboardChartCodeParser');
-        const code = mirror.DashboardChartCodeParser({}, 'line', [makeQuery('A', 0)], '1.0.1', false, 'panel-x', []);
+        const code = publicChartCode({}, 'line', [makeQuery('A', 0)], '1.0.1', false, 'panel-x', []);
         expect(code).toBe(DashboardChartCodeParser({}, 'line', [makeQuery('A', 0)], '1.0.1', false, 'panel-x', []));
         expect(code).toContain('sEmptyFlags');
         expect(code).toContain('No data available');
@@ -288,4 +287,33 @@ describe('DashboardChartCodeParser — runtime sandbox evaluation', () => {
         expect(JSON.stringify(chartOption.graphic ?? '')).not.toContain('No data available');
         expect(chartOption.series[0].data).not.toBe('No-data');
     });
+});
+
+test('late series data cannot repaint a reused chart or start a stale script', async () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const chart = { getDom: () => root, getModel: () => ({}), getWidth: () => 600, setOption: jest.fn() };
+    const pending: ((value: { json: () => unknown }) => void)[] = [];
+    const fetchSeries = jest.fn(() => new Promise(resolve => pending.push(resolve)));
+    const draw = (generation: number) => {
+        const code = DashboardChartCodeParser({}, 'line', [makeQuery('value', 0)], '1.0.1', false, 'board-panel', [], generation);
+        new Function('fetch', '_chart', '_chartOption', code)(fetchSeries, chart, { series: [{}], yAxis: [{}] });
+    };
+    const finish = async (index: number, value: number) => {
+        pending[index]({ json: () => makeSuccess([[value, value]]) });
+        await new Promise(resolve => setTimeout(resolve, 0));
+    };
+    try {
+        root.dataset.chartRequest = '1';
+        draw(1);
+        root.dataset.chartRequest = '2';
+        draw(2);
+        await finish(1, 3000);
+        expect(chart.setOption).toHaveBeenCalledWith(expect.objectContaining({ series: [{ data: [[3000, 3000]] }] }));
+        chart.setOption.mockClear();
+        await finish(0, 1000);
+        expect(chart.setOption).not.toHaveBeenCalled();
+        draw(1);
+        expect(fetchSeries).toHaveBeenCalledTimes(2);
+    } finally { root.remove(); }
 });

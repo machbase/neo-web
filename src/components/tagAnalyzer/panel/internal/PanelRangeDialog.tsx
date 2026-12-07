@@ -1,7 +1,6 @@
 import type { RangeState, ResolvedRangeState } from '../rangeControl/rangeControlModel';
 import { useEffect, useRef, useState } from 'react';
-import { formatRangeInputValue } from '../../rangeExpression/expressionFormat';
-import { formatAbsoluteTime } from '../../format/timeFormat';
+import { formatChartRangeEdge } from '../../rangeExpression/rangeInput';
 import { isSameRange } from '../../rangeExpression/rangeArithmetic';
 import { RangeModal } from '../rangeControl/RangeModal';
 import {
@@ -15,6 +14,7 @@ import {
 export function usePanelRangeDialog({
     rangeState,
     renderRange,
+    mainRangeInput,
     isNumericXAxis,
     onMainRangeChange,
     onNavigatorRangeChange,
@@ -51,6 +51,7 @@ export function usePanelRangeDialog({
                   rangeState,
                   retainedMainRangeInputRef.current,
                   isNumericXAxis,
+                  mainRangeInput,
               ),
               currentRange,
               fullRange: rangeState.fullRange,
@@ -127,6 +128,7 @@ type PanelRangeDialogState = {
 type UsePanelRangeDialogParams = {
     rangeState: ResolvedRangeState | undefined;
     renderRange: RangeState | undefined;
+    mainRangeInput?: RangeExpressionInput;
     isNumericXAxis: boolean | undefined;
     onMainRangeChange: (range: AxisRange) => void;
     onNavigatorRangeChange: (
@@ -146,6 +148,7 @@ function getInitialRangeInput(
     rangeState: ResolvedRangeState,
     retainedMainRangeInput: RetainedMainRangeInput | undefined,
     isNumericXAxis: boolean | undefined,
+    mainRangeInput: RangeExpressionInput | undefined,
 ): RangeExpressionInput {
     if (
         target === 'navigator' &&
@@ -161,11 +164,9 @@ function getInitialRangeInput(
         return retainedMainRangeInput.rangeInput;
     }
 
-    const formatValue = isNumericXAxis
-        ? (value: number) => formatRangeInputValue(value, true)
-        : formatAbsoluteTime;
+    const previous = target === 'main' ? mainRangeInput : rangeState.navigatorRangeInput;
     return {
-        start: formatValue(currentRange.start),
-        end: formatValue(currentRange.end),
+        start: formatChartRangeEdge(currentRange.start, !!isNumericXAxis, previous?.start),
+        end: formatChartRangeEdge(currentRange.end, !!isNumericXAxis, previous?.end),
     };
 }

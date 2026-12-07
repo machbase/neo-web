@@ -1,3 +1,4 @@
+import { PkgDetailActions } from './PkgDetailChecks';
 // issue #1587 — what a card says about its package against the server range and the
 // packages it needs: the reason in the description's place, a dot on the icon for the
 // serious ones, and the fix as a button that opens the plan window.
@@ -136,4 +137,24 @@ test('an update that can only be refused: no Update button, and the reason opens
     expect(dialog.getByText('Update neo-pkg-auth-core to v3.0.0')).toBeInTheDocument();
     expect(dialog.getByRole('alert').textContent).toBe('v3.0.0 would break neo-pkg-portal v1.0.0 (needs ^2.0.0).Update neo-pkg-portal first.');
     expect(dialog.getByRole('button', { name: 'Update' })).toBeDisabled();
+});
+
+test('a pending repair target keeps its dependency status and one set of manual recovery actions', () => {
+    renderCards([MEDIA, { ...VIDEO_INSTALLED, pendingJob: { action: 'uninstall', outcome: 'pending_verification', stage: 'running-uninstall' } }]);
+    const video = within(card(VIDEO.name));
+    expect(video.getByTestId('package-status').textContent).toBe('Needs media ^3.3.0');
+    for (const name of ['Re-check status', 'Reset job', 'Complete uninstall']) {
+        expect(video.getByRole('button', { name })).toBeEnabled();
+    }
+    expect(video.queryByRole('button', { name: /^(Repair|Uninstall|Update)$/ })).not.toBeInTheDocument();
+});
+
+test('a detail tab opened during recovery follows the current catalog when the journal clears', () => {
+    const oldCard = { ...MEDIA, pendingJob: { action: 'update', outcome: 'pending_verification' } } as any;
+    render(
+        <TabsTestRoot initializeState={({ set }) => { set(gCatalogAll, [MEDIA] as any); set(gServerVersion, '8.7.3'); }}>
+            <PkgDetailActions app={oldCard} onPick={jest.fn()} />
+        </TabsTestRoot>
+    );
+    expect(screen.getByRole('button', { name: 'Uninstall' })).toBeEnabled();
 });

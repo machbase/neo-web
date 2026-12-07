@@ -4,10 +4,8 @@ import { useExternalOverwrite } from '../useExternalOverwrite';
 import { MemoryRouter } from 'react-router-dom';
 import MainContent from '@/components/mainContent/MainContent';
 import { createBackupCode } from '@/components/database/backup/backupPayload';
-import { cameraDetail } from '@/components/side/Camera/cameraTab';
 import { gBridgeList, gKeyList, gShellList, gTimerList, gTokenList } from '@/recoil/recoil';
 import { useRecoilValue } from 'recoil';
-import { getCamera, getTables } from '@/api/repository/mediaSvr';
 import { addShell, backupStatus, copyShell, databaseBackup, postShell, removeShell } from '@/api/repository/api';
 import { getLogin } from '@/api/repository/login';
 import { delKey, genKey, getKeyList } from '@/api/repository/key';
@@ -44,10 +42,6 @@ jest.mock('@/components/unknownExtension', () => ({
 jest.mock('@/components/imageBox/ImageBox', () => ({}));
 jest.mock('@/components/textExtension/TextExtension', () => ({}));
 jest.mock('@/components/sshkey', () => ({}));
-jest.mock('@/components/side/Camera/Event', () => ({ EventPage: () => null }));
-jest.mock('@/components/side/Camera/serverPage', () => ({}));
-jest.mock('@/components/side/Camera/CameraLivePreview', () => ({ CameraLivePreview: () => null }));
-jest.mock('@/components/side/Camera/eventsConfig', () => ({ EventsConfig: () => null }));
 jest.mock('@/components/database/targetDatabase', () => ({ useTargetDatabases: () => ({ databases: [] }) }));
 jest.mock('@/components/buttons/SelectFileBtn', () => ({ SelectFileBtn: () => null }));
 jest.mock('@/components/buttons/OpenFileBtn', () => ({ OpenFileBtn: () => null }));
@@ -69,22 +63,8 @@ jest.mock('@/api/repository/timer', () => ({
     modTimer: jest.fn(), getTimerItem: jest.fn(), sendTimerCommand: jest.fn(),
 }));
 jest.mock('@/api/repository/login', () => ({ getLogin: jest.fn() }));
-jest.mock('@/api/repository/mediaSvr', () => ({
-    getCamera: jest.fn(), getTables: jest.fn(), getDetects: jest.fn(async () => ({ success: false })),
-    getCameraStatus: jest.fn(async () => ({ success: false })),
-}));
 jest.mock('@/design-system/components/Toast', () => ({ Toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn() } }));
 
-const mockModalOpen = jest.fn();
-jest.mock('@/components/side/Camera/CreateTableModal', () => ({
-    CreateTableModal: function Modal({ isOpen, onClose }: any) {
-        jest.requireActual('react').useEffect(() => { if (isOpen) mockModalOpen(); }, [isOpen]);
-        return isOpen ? <button onClick={() => onClose(true)}>dismiss table</button> : null;
-    },
-}));
-
-// Simulate a drag at the split library boundary. Keep the actual tab panels,
-// page bodies and outer error boundary mounted as in the workspace.
 let mockFail = false;
 jest.mock('@/design-system/components/SplitPane', () => ({
     Pane: ({ children }: any) => <div>{children}</div>,
@@ -99,7 +79,6 @@ jest.mock('@/design-system/components/SplitPane', () => ({
 
 const shell = { id: 0, label: 'zero', type: 'term', attributes: [{ editable: true }, { removable: true }, { cloneable: true }], command: 'job', icon: '', theme: 'default' };
 const timer = { id: 0, name: 'zero', type: 'TIMER', task: '/job.tql', schedule: '@every 1h', state: 'STOP', autoStart: false, continueOnError: false };
-const server = { ip: 'localhost', port: 8080, alias: 'east' };
 const bridge = { name: 'zero', type: 'mqtt', path: 'broker=127.0.0.1:1883' };
 const kinds = ['timer', 'bridge', 'subscriber', 'key', 'token', 'shell-manage', 'appStore'] as const;
 type Kind = typeof kinds[number];
@@ -265,60 +244,25 @@ function gate() {
     return { promise, release };
 }
 
+// The legacy tab payload still exercises singleton requests and session revisions
+// even though the built-in camera UI and network client are gone.
+const server = { ip: 'localhost', port: 8080, alias: 'east' };
 const createCamera = { name: 'CAMERA: New', mode: 'create', code: server, savedCode: server };
-const noTables = { success: true, data: { tables: [] } };
+const legacyDetail = async (id: string, mode: 'edit' | 'readonly', pending?: Promise<unknown>) => {
+    await pending;
+    const code = { ...server, camera_id: id, detailLoaded: false };
+    return { name: 'CAMERA: ' + id, mode, code, savedCode: code };
+};
 
-test('카메라 자동 창은 SQL 입력을 방해하지 않고 돌아왔을 때 한 번만 열린다', async () => {
+test('상세 정보가 없는 기존 카메라 제목과 요청 대상을 유지하고 모드 전환과 이벤트 새로고침마다 본문을 교체한다', async () => {
     const w = workspace();
-    const tables = gate();
-    (getTables as jest.Mock).mockReturnValueOnce(tables.promise);
-    w.open('camera', createCamera);
-    const id = w.page('camera').id;
-    act(() => w.controls.selectTab('sql'));
-    const input = screen.getByLabelText('SQL');
-    input.focus();
-    await act(async () => tables.release(noTables));
-    expect(mockModalOpen).not.toHaveBeenCalled();
-    expect(w.controls.getSelectedTabId()).toBe('sql');
-    expect(input).toHaveFocus();
-    act(() => w.controls.selectTab(id));
-    expect(mockModalOpen).toHaveBeenCalledTimes(1);
-    act(() => w.controls.selectTab('sql'));
-    expect(screen.getByText('dismiss table')).toBeInTheDocument();
-    act(() => w.controls.selectTab(id));
-    fireEvent.click(screen.getByText('dismiss table'));
-    act(() => w.controls.selectTab('sql'));
-    act(() => w.controls.selectTab(id));
-    expect(mockModalOpen).toHaveBeenCalledTimes(1);
-    expect(getTables).toHaveBeenCalledTimes(1);
-});
-
-test.each(['close', 'switch'])('카메라 자동 창 대기 중 %s 후 이전 요청을 폐기한다', async action => {
-    const w = workspace();
-    (getTables as jest.Mock).mockResolvedValueOnce(noTables).mockResolvedValueOnce({ success: true, data: { tables: ['recordings'] } });
-    w.open('camera', createCamera);
-    const id = w.page('camera').id;
-    act(() => w.controls.selectTab('sql'));
-    await act(async () => {});
-    if (action === 'close') act(() => w.controls.closeTab(id));
-    const other = { ...server, alias: 'west' };
-    await act(async () => w.controls.open('camera', { ...createCamera, code: other, savedCode: other }));
-    expect(mockModalOpen).not.toHaveBeenCalled();
-    expect(w.page('camera').code.alias).toBe('west');
-    expect(getTables).toHaveBeenCalledTimes(2);
-});
-
-test('조회 실패에도 카메라 제목과 요청 대상을 유지하고 모드 전환과 이벤트 새로고침마다 본문을 교체한다', async () => {
-    const w = workspace();
-    (getTables as jest.Mock).mockResolvedValue({ success: true, data: { tables: ['video'] } });
-    (getCamera as jest.Mock).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ success: false });
     await act(async () => w.controls.open('camera', createCamera));
     const id = w.page('camera').id;
     let revision = 0;
     for (const mode of ['readonly', 'edit', 'readonly', 'create', 'edit', 'create'] as const) {
         await act(async () => {
             if (mode === 'create') w.controls.open('camera', createCamera);
-            else await w.controls.load('camera', () => cameraDetail(server, 'front', mode));
+            else await w.controls.load('camera', () => legacyDetail('front', mode));
         });
         expect(w.revision('camera')).toBe(++revision);
         expect(w.page('camera')).toMatchObject({ id, mode, code: { alias: 'east' } });
@@ -340,9 +284,8 @@ test('조회 실패에도 카메라 제목과 요청 대상을 유지하고 모�
 test('늦은 카메라 응답은 새 선택을 덮거나 SQL로 옮긴 포커스를 가져오지 않는다', async () => {
     const w = workspace();
     const first = gate();
-    (getCamera as jest.Mock).mockReturnValueOnce(first.promise).mockResolvedValueOnce({ success: false });
-    const a = w.controls.load('camera', () => cameraDetail(server, 'A', 'edit'));
-    const b = w.controls.load('camera', () => cameraDetail(server, 'B', 'readonly'));
+    const a = w.controls.load('camera', () => legacyDetail('A', 'edit', first.promise));
+    const b = w.controls.load('camera', () => legacyDetail('B', 'readonly'));
     act(() => w.controls.selectTab('sql'));
     await act(async () => {
         await b;
@@ -352,6 +295,23 @@ test('늦은 카메라 응답은 새 선택을 덮거나 SQL로 옮긴 포커스
     expect(w.controls.getSelectedTabId()).toBe('sql');
     expect(w.page('camera')).toMatchObject({ mode: 'readonly', code: { camera_id: 'B' } });
     expect(w.controls.active.camera).toBeUndefined();
+});
+
+test('다른 탭을 모두 닫아 카메라 A를 남기면 뒤늦은 B 응답을 무시한다', async () => {
+    const w = workspace();
+    const pending = gate();
+    const load = (id: string) => w.controls.load('camera', () => legacyDetail(id, 'edit', id === 'B' ? pending.promise : undefined));
+    await act(async () => { await load('A'); });
+    const original = w.page('camera');
+    const loading = load('B');
+    act(() => w.controls.selectTab('sql'));
+    act(() => w.controls.closeOtherTabs(original.id));
+    await act(async () => {
+        pending.release({ success: true, data: { name: 'B' } });
+        await loading;
+    });
+    expect(w.controls.getBoards()).toEqual([original]);
+    expect(w.controls.active.camera).toBe('east::A');
 });
 
 const backup = (path: string) => ({ name: 'DATABASE: backup', code: { ...createBackupCode(), path }, savedCode: undefined });
@@ -366,44 +326,6 @@ test('빈 백업 응답을 다시 받아도 입력한 경로와 기존 코드 �
     expect(w.controls.getSelectedTabId()).toBe(original.id);
     expect(screen.getByRole('textbox')).toHaveValue('/draft');
     expect(w.page('backupdb').code).toBe(original.code);
-});
-
-test('같은 카메라 상세 응답은 편집 중인 주소를 유지하고 새 응답은 반영한다', async () => {
-    const w = workspace();
-    const load = (url: string) => {
-        (getCamera as jest.Mock).mockResolvedValueOnce({
-            success: true, data: { name: 'A', camera_id: 'A', table: 'video', rtsp_url: url },
-        });
-        return act(async () => { await w.controls.load('camera', () => cameraDetail(server, 'A', 'edit')); });
-    };
-    await load('rtsp://first');
-    const original = w.page('camera');
-    const address = () => screen.getByPlaceholderText(/^rtsp:/);
-    fireEvent.change(address(), { target: { value: 'rtsp://LATE' } });
-    await load('rtsp://first');
-    expect(address()).toHaveValue('rtsp://LATE');
-    expect(w.page('camera').code).toBe(original.code);
-    await load('rtsp://changed');
-    expect(address()).toHaveValue('rtsp://changed');
-    expect(w.page('camera').code).not.toBe(original.code);
-});
-
-test('다른 탭을 모두 닫아 카메라 A를 남기면 뒤늦은 B 응답을 무시한다', async () => {
-    const w = workspace();
-    const pending = gate();
-    (getCamera as jest.Mock).mockResolvedValueOnce({ success: true, data: { name: 'A' } }).mockReturnValueOnce(pending.promise);
-    const load = (id: string) => w.controls.load('camera', () => cameraDetail(server, id, 'edit'));
-    await act(async () => { await load('A'); });
-    const original = w.page('camera');
-    const loading = load('B');
-    act(() => w.controls.selectTab('sql'));
-    act(() => w.controls.closeOtherTabs(original.id));
-    await act(async () => {
-        pending.release({ success: true, data: { name: 'B' } });
-        await loading;
-    });
-    expect(w.controls.getBoards()).toEqual([original]);
-    expect(w.controls.active.camera).toBe('east::A');
 });
 
 test('백업의 CREATE ↔ VIEW 전환은 분할 방향, 크기, 마지막 확인 시각을 유지한다', async () => {

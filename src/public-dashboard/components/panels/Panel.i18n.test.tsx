@@ -4,7 +4,6 @@ import Panel from './Panel';
 
 jest.mock('./chart/LineChart', () => ({ __esModule: true, default: () => <div>chart</div> }));
 jest.mock('./PanelHeader', () => ({ __esModule: true, default: () => null }));
-jest.mock('@/components/dashboard/panels/video/VideoPanel', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/dashboard/AutoRefreshControl', () => ({ __esModule: true, default: ({ pTitle, pValue, pOnChange }: any) => <button title={pTitle} onClick={() => pOnChange('5 seconds')}>{pValue}</button> }));
 
 test('translates the refresh title without changing the saved interval', async () => {

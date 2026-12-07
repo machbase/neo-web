@@ -1,3 +1,4 @@
+import { readSyncGroups } from './dashboardSyncGroups';
 import { SqlResDataType } from './DashboardQueryParser';
 import { CheckObjectKey, SEPARATE_DIFF, geomapAggregatorList, logAggregatorList, nameValueAggregatorList, nameValueVirtualAggList, tagAggregatorList } from './dashboardUtil';
 import { chartTypeConverter } from './eChartHelper';
@@ -26,6 +27,11 @@ const IsUnitSnapshot = (aValue: any): boolean =>
 export const RefreshUnitSnapshots = (aValue: any): any => {
     if (Array.isArray(aValue)) return aValue.map(RefreshUnitSnapshots);
     if (!aValue || typeof aValue !== 'object') return aValue;
+    // The extension owns its payload. Even a nested {id, outFormat} can be user data.
+    if (aValue.type === 'Extension' && aValue.extension) {
+        const { extension, ...panel } = aValue;
+        return { ...RefreshUnitSnapshots(panel), extension };
+    }
     // An id no longer in UNITS is left as it is — a snapshot we cannot resolve still formats.
     if (IsUnitSnapshot(aValue)) return findUnitById(aValue.id) ?? aValue;
     const sResult: any = {};
@@ -38,6 +44,9 @@ export const RefreshUnitSnapshots = (aValue: any): any => {
  * (unknown type, a list field that is not a list, …) — the caller decides what a failure means.
  */
 const repairDashboardPanel = (aRawPanel: any) => {
+    // Saved extension panels are opaque to chart migrations.
+    if (aRawPanel?.type === 'Extension') return aRawPanel;
+
     // Phase 1: Validate and repair (structural integrity)
     const sValidated = requireDashboardPanel(aRawPanel);
 
@@ -210,6 +219,10 @@ const DashboardCompatibility = (aData: any) => {
     const sDashboardInfo = JSON.parse(aData);
     const sShapeError = checkDashboardShape(sDashboardInfo);
     if (sShapeError) throw sShapeError;
+
+    if ('syncGroups' in sDashboardInfo.dashboard) {
+        sDashboardInfo.dashboard.syncGroups = readSyncGroups(sDashboardInfo.dashboard.syncGroups);
+    }
 
     // Check variables
     if (!sDashboardInfo?.dashboard?.variables) {

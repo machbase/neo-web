@@ -186,7 +186,7 @@ export const AppStoreSide = () => {
         });
 
         // Fill missing entries.
-        const missing = installed.filter((n) => !(n in sPkgHealth));
+        const missing = installed.filter((n) => !Object.prototype.hasOwnProperty.call(sPkgHealth, n));
         if (missing.length === 0) return;
         let cancelled = false;
         (async () => {
@@ -337,7 +337,7 @@ export const AppStoreSide = () => {
                                 pOnRetry={handleRefresh}
                             />
                         )}
-                        <AppList pList={sShownPkgList} pStatus="POSSIBLE" onPlan={(request, card) => setPlanWindow({ request, card, key: Date.now() })} />
+                        <AppList pList={sShownPkgList} pStatus="POSSIBLE" refresh={pkgsSearch} onPlan={(request, card) => setPlanWindow({ request, card, key: Date.now() })} />
                         {/* the search matched nothing: an empty panel would read as an empty store */}
                         {sSearchName && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
                             <div className="pkg-type-filter-empty" data-testid="packages-search-empty">

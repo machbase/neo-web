@@ -1,3 +1,6 @@
+import { getFiles } from '@/api/repository/fileTree';
+import { invalidateRequestSession } from '@/api/core/requestSession';
+jest.mock('@/extensions/discovery', () => ({ discoverManagedPackages: jest.fn(async () => new Map()) }));
 import { showPkgPlanNotice } from '../pkgPlanNotice';
 // issue #1452 — THE REBUILD AFTER A COMMAND.
 //
@@ -120,13 +123,17 @@ test('translates package failure and preserves app name, reason and result', asy
     const { result } = renderCommand();
     mockBuildCatalog.mockResolvedValue(catalogResult([]));
     let finish!: () => void;
+    let began!: () => void;
+    const started = new Promise<void>(resolve => { began = resolve; });
     jest.mocked(runInstall).mockImplementationOnce(() => new Promise(resolve => {
+        began();
         finish = () => resolve({ ok: false, log: '', reason: 'SERVER SQL ERROR' });
     }));
     try {
         let response: unknown;
         await act(async () => {
             const pending = result.current.run(INSTALL);
+            await started;
             await i18n.changeLanguage('ko');
             finish();
             response = await pending;
@@ -154,4 +161,15 @@ test('shows a single running service when the controller omits the summary', asy
     await act(async () => { await result.current.run(UNINSTALL); });
     expect(Toast.warning).toHaveBeenCalledWith('1 service(s) of neo-pkg-foo are still running. Stop them first and try again.', expect.objectContaining({ content: expect.anything() }));
     expect(mockBuildCatalog).not.toHaveBeenCalled();
+});
+
+test('late catalog data after an account switch cannot change the new list or refresh its tabs', async () => {
+    mockBuildCatalog.mockImplementationOnce(async () => {
+        invalidateRequestSession();
+        return catalogResult([{ archive: 'private', error: 'from old account' }]);
+    });
+    const { result } = renderCommand();
+    await act(async () => { await result.current.run(INSTALL); });
+    expect(result.current.warnings).toEqual([]);
+    expect(getFiles).not.toHaveBeenCalled();
 });

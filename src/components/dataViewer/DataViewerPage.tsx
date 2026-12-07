@@ -68,7 +68,6 @@ import {
     buildRawRowNameColors,
     buildSeriesColorMap,
     toDataViewerTimeRangeModalValue,
-    preserveDataViewerTimeRangeModalEdge,
     filterDataViewerTags,
     filterVisibleAssetRows,
     formatDataViewerBaseRangeLabel,
@@ -378,12 +377,8 @@ function RangeEditorModal({
             pAllowPointRange
             pSaveCallback={(from, to) =>
                 onApply({
-                    from: distance
-                        ? (from ?? '')
-                        : preserveDataViewerTimeRangeModalEdge(range.from, from ?? ''),
-                    to: distance
-                        ? (to ?? '')
-                        : preserveDataViewerTimeRangeModalEdge(range.to, to ?? ''),
+                    from: from ?? '',
+                    to: to ?? '',
                 })
             }
             pLockTab={distance ? 'distance' : 'time'}
@@ -1183,7 +1178,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             // availability fact, not bad input. Reported separately so the UI can say which it was.
             return { from, to, missingBoundary: lastBaseDate === null };
         },
-        [baseKind, dbName, tableName, tagColumn, timeColumn, userName, valueColumnIsArray],
+        [baseColumn, baseKind, dbName, tableName, tagColumn, timeColumn, userName, valueColumnIsArray],
     );
 
     // The one place `last`/`now` is turned into a literal timestamp pair. It runs on mount, on a tag
@@ -2119,7 +2114,6 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             tagAnalyzerTableName,
             tagColumn,
             valueColumn,
-            valueColumnIsArray,
         ],
     );
     const handleOpenTagAnalyzerArray = (tagName: string, indexes: number[], window: { from?: string | number; to?: string | number }): DataViewerHandoffError | undefined => {
@@ -2330,6 +2324,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             dbName,
             page,
             rawPageBounds,
+            rawPageRequest?.boundedRange,
+            rows.length,
             rawPageSize,
             rawRowsPerTag,
             tableName,

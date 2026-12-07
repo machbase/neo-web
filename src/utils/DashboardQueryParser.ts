@@ -1,3 +1,5 @@
+import { msToNsString, msToUsString } from './msToNsString';
+import { parseEpochMilliseconds } from '@/components/tagAnalyzer/rangeExpression/expressionSyntax';
 import moment from 'moment';
 import { getRollupMatch, isRollupExt } from '.';
 import { ADMIN_ID } from './constants';
@@ -28,6 +30,7 @@ import { getBaseJsonRollupValue } from './rollupColumnCandidates';
 import { variableKeyRegExp } from '@/utils/dashboardVariableText';
 
 interface BlockTimeType {
+    exactMilliseconds?: boolean;
     interval: {
         IntervalType: string;
         IntervalValue: number;
@@ -51,11 +54,15 @@ export const SqlResDataType = (aChartType: string): ChartDataType => {
     }
     return sResDataType;
 };
+const toNumericMs = (value: string | number): string | number =>
+    typeof value === 'string' ? (parseEpochMilliseconds(value) ?? value) : value;
+
 const timeConverter = (aTime: string | number, aReturnTypeString: boolean) => {
+    const resolved = toNumericMs(aTime);
     if (aReturnTypeString) {
-        const sTmpTime = new Date(aTime);
+        const sTmpTime = new Date(resolved);
         return moment(sTmpTime).format('YYYY-MM-DD HH:mm:ss');
-    } else return Math.floor((aTime as number) / 1000);
+    } else return Math.floor((resolved as number) / 1000);
 };
 /**
  * `{{period}}` / TQL `$period`: the x-axis interval as value + unit letter (`10m`). A panel saved with
@@ -68,28 +75,34 @@ export const periodText = (aInterval: { IntervalType?: string; IntervalValue?: n
     if (!sUnit || sValue === undefined || sValue === null || sValue === '') return '';
     return `${sValue}${sUnit[0]}`;
 };
-const variableValueConverter = (aValue: string, aTime: BlockTimeType) => {
+const hasSubSecond = (value: string | number) => typeof value === 'number' && Number.isFinite(value) && value % 1000 !== 0;
+
+export const variableValueConverter = (aValue: string, aTime: BlockTimeType) => {
+    const start = toNumericMs(aTime.start);
+    const end = toNumericMs(aTime.end);
+    const exactStart = Boolean(aTime.exactMilliseconds) || hasSubSecond(start);
+    const exactEnd = Boolean(aTime.exactMilliseconds) || hasSubSecond(end);
     switch (aValue) {
         case '{{from_str}}':
-            return timeConverter(aTime.start, true);
+            return timeConverter(start, true);
         case '{{from_s}}':
-            return timeConverter(aTime.start, false);
+            return timeConverter(start, false);
         case '{{from_ms}}':
-            return (timeConverter(aTime.start, false) as number) * 1000;
+            return exactStart ? Number(start) : (timeConverter(start, false) as number) * 1000;
         case '{{from_us}}':
-            return (timeConverter(aTime.start, false) as number) * 1000000;
+            return exactStart ? msToUsString(Number(start)) : (timeConverter(start, false) as number) * 1000000;
         case '{{from_ns}}':
-            return (timeConverter(aTime.start, false) as number) * 1000000000;
+            return exactStart ? msToNsString(Number(start)) : (timeConverter(start, false) as number) * 1000000000;
         case '{{to_str}}':
-            return timeConverter(aTime.end, true);
+            return timeConverter(end, true);
         case '{{to_s}}':
-            return timeConverter(aTime.end, false);
+            return timeConverter(end, false);
         case '{{to_ms}}':
-            return (timeConverter(aTime.end, false) as number) * 1000;
+            return exactEnd ? Number(end) : (timeConverter(end, false) as number) * 1000;
         case '{{to_us}}':
-            return (timeConverter(aTime.end, false) as number) * 1000000;
+            return exactEnd ? msToUsString(Number(end)) : (timeConverter(end, false) as number) * 1000000;
         case '{{to_ns}}':
-            return (timeConverter(aTime.end, false) as number) * 1000000000;
+            return exactEnd ? msToNsString(Number(end)) : (timeConverter(end, false) as number) * 1000000000;
         case '{{period}}':
             return periodText(aTime.interval);
         case '{{period_unit}}':
@@ -373,7 +386,7 @@ const GetTimeSelectColumn = (aTimeColumn: string, aUseNumericBaseTime: boolean) 
 };
 
 const GetTimeWhere = (aTimeType: string, aTime: any, aUseNumericBaseTime = false): string => {
-    return `${toSqlColumnName(aTimeType)} BETWEEN ${aUseNumericBaseTime ? aTime.start : `${aTime.start}000000`} AND ${aUseNumericBaseTime ? aTime.end : `${aTime.end}000000`}`;
+    return `${toSqlColumnName(aTimeType)} BETWEEN ${aUseNumericBaseTime ? aTime.start : msToNsString(Number(aTime.start))} AND ${aUseNumericBaseTime ? aTime.end : msToNsString(Number(aTime.end))}`;
 };
 
 const GetFilterWhere = (aFilterList: any, aUseCustom: boolean, aQuery: any) => {
@@ -515,8 +528,8 @@ const BuildTimeValueAggregationSql = (
     const sUseNumericBaseTime = isNumericBaseTimeBlock(aQuery);
     const sTimeColumn = toSqlColumnName(aQuery.time);
     const sTimeRange = {
-        start: sUseNumericBaseTime ? aTime.start : `${aTime.start}000000`,
-        end: sUseNumericBaseTime ? aTime.end : `${aTime.end}000000`,
+        start: sUseNumericBaseTime ? aTime.start : msToNsString(Number(aTime.start)),
+        end: sUseNumericBaseTime ? aTime.end : msToNsString(Number(aTime.end)),
     };
 
     return buildRollupAwareAggregationSql({
@@ -580,7 +593,7 @@ const GetConbineWhere = (
     if (UseDurationClause(aQuery)) {
         // Check _arrival_time
         if (aQuery.time.toUpperCase() === '_ARRIVAL_TIME') {
-            const sDuration = `DURATION FROM FROM_TIMESTAMP(${aTime.start}000000) TO FROM_TIMESTAMP(${aTime.end}000000)`;
+            const sDuration = `DURATION FROM FROM_TIMESTAMP(${msToNsString(Number(aTime.start))}) TO FROM_TIMESTAMP(${msToNsString(Number(aTime.end))})`;
             // BAR | LINE | SCATTER
             if (aResDataType === 'TIME_VALUE')
                 sReturnWhere = `${sFilterWhere !== '' ? 'WHERE ' + sFilterWhere : ''} ${sDuration} ${sUseAgg ? (sUseCountAll ? 'GROUP BY TIME' : sGroupBy) : ''} ${sOrderBy}`;
@@ -591,7 +604,7 @@ const GetConbineWhere = (
         else {
             const sFromTime = aQuery?.duration?.from ? GetDuration(aTime.start, aQuery?.duration?.from) : aTime.start;
             const sToTime = aQuery?.duration?.to ? GetDuration(aTime.end, aQuery?.duration?.to) : aTime.end;
-            const sDuration = `DURATION FROM FROM_TIMESTAMP(${sFromTime}000000) TO FROM_TIMESTAMP(${sToTime}000000)`;
+            const sDuration = `DURATION FROM FROM_TIMESTAMP(${msToNsString(Number(sFromTime))}) TO FROM_TIMESTAMP(${msToNsString(Number(sToTime))})`;
             // BAR | LINE | SCATTER
             if (aResDataType === 'TIME_VALUE')
                 sReturnWhere = `WHERE ${sTimeWhere} ${sFilterWhere !== '' ? 'AND ' + sFilterWhere : ''} ${sDuration} ${

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 import { DEFAULT_LANGUAGE, getAvailableLanguages } from './src/i18n/languages';
 import { validateBundle } from './src/i18n/schema';
 import react from '@vitejs/plugin-react';
@@ -13,6 +13,44 @@ import { KIND_OF, partOfToken } from './src/design-system/tokens/tokenKinds';
 const TestTarget = '127.0.0.1';
 const TestPort = '5654';
 const TestSecurity = '';
+
+const panelEntries = {
+    'panel-react': 'src/extensions/host/panelReact.ts',
+    'panel-jsx': 'src/extensions/host/panelJsx.ts',
+} as const;
+
+/** Inject `/web/ui/...` React & JSX import map before any module script in both dev and build. */
+const panelImportMap = (): Plugin => ({
+    name: 'neo-panel-import-map',
+    transformIndexHtml: {
+        order: 'post',
+        handler(_html, { bundle, filename }) {
+            if (filename && normalizePath(filename) !== normalizePath(path.resolve(__dirname, 'index.html'))) return;
+            const hostUrl = (name: keyof typeof panelEntries) => {
+                const file = panelEntries[name];
+                if (!bundle) return `/web/ui/${file}`;
+                const id = normalizePath(path.resolve(__dirname, file));
+                const entry = Object.values(bundle).find((chunk) => chunk.type === 'chunk' && chunk.isEntry && chunk.facadeModuleId && normalizePath(chunk.facadeModuleId) === id);
+                if (!entry) throw new Error(`Missing extension host entry: ${file}`);
+                return `/web/ui/${entry.fileName}`;
+            };
+            const imports = { react: hostUrl('panel-react'), 'react/jsx-runtime': hostUrl('panel-jsx') };
+            return [{ tag: 'script', attrs: { type: 'importmap' }, children: JSON.stringify({ imports }), injectTo: 'head-prepend' }];
+        },
+    },
+    // Vite moves import maps directly before the first module, below head metadata.
+    // Keep the import map as the very first element in <head> without disturbing <meta> or module order.
+    generateBundle: {
+        order: 'post',
+        handler(_options, bundle) {
+            const index = bundle['index.html'];
+            if (index?.type !== 'asset' || typeof index.source !== 'string') return;
+            const map = index.source.match(/<script type="importmap">[\s\S]*?<\/script>/)?.[0];
+            if (!map) throw new Error('Missing extension import map.');
+            index.source = index.source.replace(map, '').replace('<head>', () => `<head>\n        ${map}`);
+        },
+    },
+});
 
 /** `/web/ui/theme-tokens.json`: every theme variable, its dark default, its kind and the part of the screen it is one of (theme builder). */
 const themeTokens = (): Plugin => {
@@ -50,6 +88,7 @@ export default defineConfig({
                 }
             },
         },
+        panelImportMap(),
         themeTokens(),
         svgr({
             svgrOptions: {
@@ -66,6 +105,11 @@ export default defineConfig({
         chunkSizeWarningLimit: 10000,
         target: 'es2020',
         sourcemap: false,
+        rollupOptions: {
+            input: { index: 'index.html', ...panelEntries },
+            preserveEntrySignatures: 'strict',
+            output: { entryFileNames: 'assets/[name]-[hash].js' },
+        },
     },
     base: '/web/ui',
     server: {

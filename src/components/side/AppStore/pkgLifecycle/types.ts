@@ -24,6 +24,7 @@ export type PkgIssue =
     | { kind: 'archive-scan-failed' | 'incomplete-manifest' };
 
 export interface StepFailure {
+    needsRecovery?: boolean;
     /** An uninstall removed the files even though one of the steps failed. */
     gone?: true;
     /** Original diagnostic. Only browser checks provide structured details for display. */
@@ -74,6 +75,7 @@ export const SCRIPT_ERROR_SENTINEL = '__PKG_SCRIPT_ERROR__';
 export const SCRIPT_NO_OUTPUT_REASON = 'script produced no output (it likely threw before yielding)';
 
 export interface PkgManifest {
+    neoExtensions?: unknown;
     name?: string;
     version?: string;
     /**
@@ -110,6 +112,9 @@ export interface PkgManifest {
 }
 
 export interface LifecycleContext {
+    session?: string;
+    job?: import('@/extensions/jobs').JobIdentity;
+    releaseManifest?: PkgManifest;
     appName: string;
     fullName: string;
     // THE VERSION, as its source spells it (`PkgOrigin.ref`): the release tag, or what

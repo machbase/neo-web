@@ -168,6 +168,7 @@ export default memo(function Panel({
     const rangeDialog = usePanelRangeDialog({
         rangeState,
         renderRange,
+        mainRangeInput: panelInfo.time.rangeInput,
         isNumericXAxis,
         onMainRangeChange,
         onNavigatorRangeChange,

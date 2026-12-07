@@ -21,6 +21,7 @@ import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
  * the fifth problem one click away. Four also covers the real servers seen so far
  * (three manual extractions) without ever folding in the common case.
  */
+export const MANAGED_SCAN_SUBJECT = 'Package registrations and jobs';
 export const MAX_VISIBLE_WARNINGS = 4;
 
 /** One warning, ready to render. */

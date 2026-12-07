@@ -52,6 +52,7 @@ export interface InstalledPkg {
 }
 
 export interface PlanPackage {
+    pendingJob?: boolean;
     name: string;
     /** Every version that could be installed: hub ∪ the server's archives. */
     versions: PkgVersionInfo[];
@@ -144,6 +145,7 @@ export interface Missing {
 }
 
 export type PlanBlock =
+    | { code: 'pendingJob'; name: string }
     /** The hub has not answered yet, and only its answer can say (issue #1587). `name`: what is being looked for. */
     | { code: 'waiting'; name: string; version?: string; neededBy?: Requirement[]; also?: Missing[]; duplicates?: string[] }
     /**
@@ -243,6 +245,7 @@ interface Change {
  */
 export function planPackageChange(state: PlanState, request: PlanRequest): Plan {
     const pkg = state.packages[request.name];
+    if (pkg?.pendingJob) return blockedPlan(request, { code: 'pendingJob', name: request.name });
 
     if (request.kind === 'uninstall') {
         if (!pkg?.installed) return blockedPlan(request, { code: 'notInstalled', name: request.name });
@@ -389,6 +392,7 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
             const reqs = requirementsOn(dep).filter((r) => inPlan.has(r.by) || (before !== undefined && satisfiesPkgRange(before, r.range)));
             // Nothing needs it any more (a version chosen earlier this round no longer does).
             if (reqs.length === 0) continue;
+            if (state.packages[dep]?.pendingJob) return blockedPlan(request, { code: 'pendingJob', name: dep }, target);
             const current = versionAfter(dep);
             if (current && reqs.every((r) => satisfiesPkgRange(current, r.range))) continue;
 
@@ -643,7 +647,7 @@ const fixIf = (state: PlanState, request: PlanRequest): PlanRequest | undefined 
 };
 
 /** Refusals that come from what a version needs or what uses it — not from the version itself. */
-const DEPENDENCY_BLOCKS = new Set<PlanBlock['code']>(['conflict', 'breaks', 'unknown']);
+const DEPENDENCY_BLOCKS = new Set<PlanBlock['code']>(['conflict', 'breaks', 'unknown', 'pendingJob']);
 
 /**
  * The window behind a card's reason (issue #1587): clicking the reason opens the plan
@@ -746,6 +750,7 @@ export function packageStatus(state: PlanState, name: string): PkgStatus {
 export function packageOfCard(card: APP_INFO): PlanPackage {
     return {
         name: card.name,
+        ...(card.pendingJob && { pendingJob: true }),
         versions: card.versions ?? [],
         repo: card.github?.full_name || undefined,
         installed: card.installed_frontend
@@ -763,7 +768,7 @@ export function packageOfCard(card: APP_INFO): PlanPackage {
 
 /** The plan state for one catalog build. Stray directories are not packages and are left out. */
 export function planStateFromCatalog(all: APP_INFO[], serverVersion: string, hub: CatalogMode, scanWarnings: LocalArchiveScanError[] = []): PlanState {
-    const packages: Record<string, PlanPackage> = {};
+    const packages: Record<string, PlanPackage> = Object.create(null);
     for (const card of all) if (card?.name && !card.stray) packages[card.name] = packageOfCard(card);
     const duplicates: Record<string, string[]> = {};
     for (const w of scanWarnings) if (w.duplicateOf) (duplicates[w.duplicateOf] ??= []).push(w.archive);

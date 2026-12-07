@@ -44,18 +44,16 @@ jest.mock('@/components/worksheet/Markdown', () => {
 });
 
 jest.mock('@/components/tql/ShowVisualization', () => ({
-    ShowVisualization: () => <div data-testid="visual" />,
+    ShowVisualization: ({ pOnAssetsSettled }: { pOnAssetsSettled: () => void }) => {
+        const { useEffect } = jest.requireActual('react');
+        useEffect(pOnAssetsSettled, [pOnAssetsSettled]);
+        return <div data-testid="visual" />;
+    },
 }));
 
 jest.mock('@/design-system/components', () => ({
     CommonTable: () => <div data-testid="table" />,
     Toast: { error: jest.fn(), info: jest.fn(), success: jest.fn() },
-}));
-
-jest.mock('@/hooks/useVideoSync', () => ({
-    subscribeTimeRangeChange: jest.fn(),
-    unsubscribeTimeRangeChange: jest.fn(),
-    getVideoPanelStateForChart: () => undefined,
 }));
 
 const MARKDOWN_RES = { status: 200, headers: { 'content-type': 'text/markdown' }, data: '## same content every time' };
@@ -265,7 +263,19 @@ it('keeps dashboard chart TQL strictly English-invariant across language changes
         expect(request).toHaveBeenCalledTimes(1);
         view.rerender(cloneElement(chart('same', { min: 1000, max: 2000 }), { pPanelInfo: panel, pModifyState: 'next' }));
         await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-        expect(request.mock.calls[1][0]).toBe(request.mock.calls[0][0]);
+        // Each request must have a fresh asset ID. Only its sequence may change.
+        const before: string = request.mock.calls[0][0];
+        const after: string = request.mock.calls[1][0];
+        const id = /chartID\('(dashboard-[a-f0-9-]+-)(\d+)'\)/;
+        const [, prefix, first] = before.match(id)!;
+        const [, , second] = after.match(id)!;
+        expect(second).not.toBe(first);
+        const expected = before.replaceAll(prefix + first, prefix + second)
+            .replaceAll(`dataset.chartRequest !== '${first}'`, `dataset.chartRequest !== '${second}'`)
+            .replaceAll(`dataset.chartRequest === "${first}"`, `dataset.chartRequest === "${second}"`)
+            .replaceAll(`dataset.chartSeriesPending = "${first}"`, `dataset.chartSeriesPending = "${second}"`)
+            .replaceAll(`dataset.chartSeriesPending === "${first}"`, `dataset.chartSeriesPending === "${second}"`);
+        expect(after).toBe(expected);
         expect(options).toHaveBeenLastCalledWith(panel, [], expect.any(Object));
     } finally {
         parser.mockRestore();

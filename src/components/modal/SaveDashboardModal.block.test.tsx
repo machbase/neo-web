@@ -6,6 +6,7 @@ import i18n from '@/i18n';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { SaveDashboardModal } from './SaveDashboardModal';
 import { getFileList, postFileList } from '@/api/repository/api';
+import { DashboardQueryParser } from '@/utils/DashboardQueryParser';
 import { getFiles } from '@/api/repository/fileTree';
 
 jest.mock('@/api/repository/api', () => ({
@@ -18,6 +19,7 @@ jest.mock('@/api/repository/fileTree', () => ({
 }));
 jest.mock('@/api/repository/machiot', () => ({ fetchBlockTimeMinMax: jest.fn() }));
 jest.mock('@/utils/DashboardQueryParser', () => ({
+    ...jest.requireActual('@/utils/DashboardQueryParser'),
     DashboardQueryParser: jest.fn(() => [
         [{ sql: 'SELECT first' }, { sql: 'SELECT second' }],
         [{ name: 'first(avg)' }, { name: 'second(avg)' }],
@@ -104,4 +106,17 @@ describe('SaveDashboardModal — Save to tql block', () => {
         expect(script).toContain(output);
         if (index !== 2) expect(script).toContain('SELECT second');
     });
+});
+
+test('an active group range reaches the saved query without losing fractional milliseconds to panel time', async () => {
+    jest.mocked(postFileList).mockClear();
+    const parse = jest.mocked(DashboardQueryParser);
+    parse.mockReturnValue([[{ sql: 'SELECT {{from_ns}}, {{to_ns}}' }], [{ name: 'Range' }], '']);
+    const group = { start: 3123.5, end: 6456.5, exactMilliseconds: true };
+    const panel = { ...PANEL, useCustomTime: true, timeRange: { start: 1, end: 2 } };
+    render(<TabsTestRoot initialBoards={[{ id: 'd', type: 'dsh', dashboard: { panels: [panel] } }] as any} initialSelectedTab="d"><SaveDashboardModal setIsOpen={jest.fn()} pDashboardTime={group} pPanelInfo={panel} /></TabsTestRoot>);
+    await screen.findByDisplayValue('X.tql');
+    await pick('output', 'dashboard-save-tql-output-menu', 'DATA(JSON)');
+    expect(await savedScript()).toContain('SELECT 3123500000, 6456500000');
+    expect(parse.mock.lastCall?.[6]).toMatchObject(group);
 });

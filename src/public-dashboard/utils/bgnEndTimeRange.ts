@@ -1,4 +1,5 @@
 import moment from 'moment';
+import { parseEpochMilliseconds } from '@/components/tagAnalyzer/rangeExpression/expressionSyntax';
 
 /**
  * For taganalyzer & dashboard
@@ -61,9 +62,11 @@ export const timeMinMaxConverter = (aStart: string | number, aEnd: string | numb
         }
     }
 
-    // Number case
-    if (typeof aStart === 'number') {
-        sTimeMinMax = { min: aStart, max: aEnd };
+    // Number or explicit ms-string case (including mixed numeric + ms-string)
+    const sStartMs = typeof aStart === 'number' ? aStart : parseEpochMilliseconds(aStart);
+    const sEndMs = typeof aEnd === 'number' ? aEnd : parseEpochMilliseconds(aEnd);
+    if (sStartMs !== undefined && sEndMs !== undefined) {
+        sTimeMinMax = { min: sStartMs, max: sEndMs };
     }
 
     return sTimeMinMax;

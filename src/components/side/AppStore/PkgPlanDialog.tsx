@@ -1,3 +1,4 @@
+import { packageSession } from '@/extensions/packageSession';
 import './PkgPlanDialog.scss';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -89,6 +90,8 @@ const leadOf = (plan: Plan, t: TFunction): string => {
 };
 
 const refusalText = (failed: NonNullable<PlanRunOutcome['failed']>, t: TFunction): string => {
+    if (failed.reason === 'Could not check package jobs.') return t('extension-ui.check-failed.label');
+    if (failed.reason === 'pending_verification') return t('extension-ui.pending.label', { name: failed.name });
     if (failed.issue?.kind === 'services-running') return t('pkg-plan.running.warning', { name: failed.name });
     if (failed.issue?.kind === 'hub-unreachable') return t('pkg-plan.unreachable.warning', { name: failed.name });
     if (failed.issue?.kind === 'server-unread') return t('pkg-plan.server-unread.warning');
@@ -308,6 +311,7 @@ const rowsOf = (plan: Plan, opened: PlanState, t: TFunction): Row[] => {
 
 export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => {
     const { t } = useTranslation();
+    const [session] = useState(packageSession);
     const state = usePlanState(card);
     const runPlan = usePkgPlanRunner(showPkgPlanNotice);
     const [run, setRun] = useState<Run | null>(null);
@@ -339,11 +343,13 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
     };
 
     const start = async (p: Plan, redo?: Redo) => {
+        if (packageSession() !== session) return onClose();
         const before = run;
         setOutdated(false);
         setRun({ plan: p, opened, phase: 'running', progress: [], redo });
         const result = await runPlan(p, (steps) => setRun((r) => r && { ...r, progress: steps }), { card, redo });
         // not started (one of its packages is busy): as it was
+        if (packageSession() !== session) return onClose();
         if (!result) return setRun(before);
         if (result.outdated) return askAgain();
         setRun((r) => r && { ...r, phase: result.ok ? 'done' : 'failed', outcome: result });
@@ -363,11 +369,14 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
      * a step that failed half way (files copied, install script failed) leaves the
      * package's directory behind, and a fresh plan would read it as installed and skip it.
      */
+    const canRetry = !!outcome?.failed && !outcome.failed.gone && !outcome.failed.needsRecovery;
     const retry = () => {
+        if (!canRetry) return;
         const failedAt = progress.findIndex((p) => p.state === 'failed');
         const rest = plan.steps.slice(failedAt >= 0 ? failedAt : Math.max(0, progress.findIndex((p) => p.state !== 'done')));
         const failed = failedAt >= 0 && rest[0].kind !== 'uninstall' ? rest[0].name : undefined;
-        void start({ ...plan, steps: rest }, failed ? { name: failed, before: opened.packages[failed]?.installed } : failedAt < 0 ? run?.redo : undefined);
+        const finished = plan.steps.slice(0, plan.steps.length - rest.length).map((step) => ({ name: step.name, version: step.to ?? '', neededBy: step.neededBy }));
+        void start({ ...plan, steps: rest, keeps: [...plan.keeps, ...finished] }, failed ? { name: failed, before: opened.packages[failed]?.installed } : failedAt < 0 ? run?.redo : undefined);
     };
 
     const running = phase === 'running';
@@ -489,7 +498,7 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                                         <div>{outcome.failed.name}: {stepFailureText(outcome.failed, t)}</div>
                                         <div className="pkg-plan-blocked-hint">
                                             {outcome.completed > 0 && `${t('pkg-plan.completed.hint')} `}
-                                            {t(outcome.failed.gone ? 'pkg-plan.gone.hint' : 'pkg-plan.retry.hint')}
+                                            {t(outcome.failed.gone ? 'pkg-plan.gone.hint' : outcome.failed.needsRecovery ? 'extension-ui.recover.label' : 'pkg-plan.retry.hint')}
                                         </div>
                                     </div>
                                 )}
@@ -500,6 +509,7 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                         {phase === 'failed' && outcome?.failed && progress.length === 0 && (
                             <div className="pkg-plan-blocked" role="alert">
                                 <div>{refusalText(outcome.failed, t)}</div>
+                                {outcome.failed.needsRecovery && <div className="pkg-plan-blocked-hint">{t('extension-ui.recover.label')}</div>}
                             </div>
                         )}
                         {rows.length > 0 && (
@@ -601,7 +611,7 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                         <Button variant="secondary" onClick={onClose}>
                             {t('common.close.label')}
                         </Button>
-                        {!outcome?.failed?.gone && (
+                        {canRetry && (
                             <Modal.Confirm onClick={retry} disabled={settling}>
                                 {t('pkg-plan.retry.label')}
                             </Modal.Confirm>

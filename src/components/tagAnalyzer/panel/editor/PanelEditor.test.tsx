@@ -887,6 +887,26 @@ describe('PanelEditor chart range synchronization', () => {
         }));
     });
 
+    it('copies exact fractional chart edges into the editor and preserves the spelling of matching stored edges', () => {
+        const panel = createNewPanelInfo([TIME_SERIES], 'Panel', 'Line');
+        const main = { start: 1796342400001.015625, end: 1796342400001.15625 };
+        const nav = { start: main.start - 1, end: main.end + 1 };
+        panel.time.rangeInput = { start: '1796342400001.015625ms', end: '1796342400000ms' };
+        const apply = jest.fn();
+        render(createEditor(panel, apply, { pMainRange: main, pNavigatorRange: nav, pDataRange: nav, pRangeOrigin: 'chart' }));
+        fireEvent.click(screen.getByTestId('editor-tab-range'));
+        expect(mainRangeSection().getByLabelText('From')).toHaveValue(panel.time.rangeInput.start);
+        expect(mainRangeSection().getByLabelText('To')).toHaveValue(`${main.end}ms`);
+        expect(screen.getByTestId('editor-apply')).toBeEnabled();
+        fireEvent.click(screen.getByTestId('editor-apply'));
+        expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+            time: expect.objectContaining({
+                rangeInput: { start: panel.time.rangeInput.start, end: `${main.end}ms` },
+                navigatorRangeInput: { start: `${nav.start}ms`, end: `${nav.end}ms` },
+            }),
+        }));
+    });
+
     it('opens with ranges from an earlier chart interaction', () => {
         const panel = createNewPanelInfo([NUMERIC_SERIES], 'Panel', 'Line');
         render(createEditor(panel, jest.fn(), {

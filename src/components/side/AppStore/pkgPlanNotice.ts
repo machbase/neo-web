@@ -7,6 +7,10 @@ import { stepFailureText } from './pkgPlanText';
 
 export function localizePkgCommandNotice(notice: PkgCommandNotice, t: TFunction): { variant: 'warning' | 'success' | 'error'; message: string } {
     switch (notice.kind) {
+        case 'pending':
+            return { variant: 'warning', message: t('extension-ui.pending.label', { name: notice.name }) };
+        case 'check-failed':
+            return { variant: 'warning', message: t('extension-ui.check-failed.label') };
         case 'hub-blocked':
             return { variant: 'warning', message: t('pkg-command.hub-blocked.label', { name: notice.name }) };
         case 'running':

@@ -32,11 +32,6 @@ describe('getFirstMissingTagSelectionBlockId', () => {
             expectedBlockId: undefined,
         },
         {
-            name: 'excludes Video panels with an empty tag block (regression)',
-            panelOption: createPanelOption('Video', [createTagBlock({ id: 'b1', tag: '' })]),
-            expectedBlockId: undefined,
-        },
-        {
             name: 'flags tag-dependent Line panels with an unselected tag',
             panelOption: createPanelOption('Line', [createTagBlock({ id: 'b1', tag: '' })]),
             expectedBlockId: 'b1',
@@ -78,7 +73,7 @@ describe('getFirstMissingTagSelectionBlockId', () => {
     });
 
     test('TAG_INDEPENDENT_PANEL_TYPES matches the ChartTypeList keys used for exclusion', () => {
-        expect(TAG_INDEPENDENT_PANEL_TYPES).toEqual(['Video', 'Tql chart']);
+        expect(TAG_INDEPENDENT_PANEL_TYPES).toEqual(['Tql chart']);
     });
 });
 
@@ -131,7 +126,6 @@ describe('getFirstMissingTimeFieldBlockId', () => {
 
     test('panels that do not use blocks are skipped', () => {
         expect(getFirstMissingTimeFieldBlockId(panel([block()], 'Tql chart'))).toBeUndefined();
-        expect(getFirstMissingTimeFieldBlockId(panel([block()], 'Video'))).toBeUndefined();
     });
 
     test('a malformed panel is not an error', () => {
