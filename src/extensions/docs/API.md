@@ -34,13 +34,25 @@ Add a `neoExtensions` object to the package root `package.json`. Packages that o
 
 During install and update, after obtaining the fresh release source and running `scripts.install` (if present), the common extension layer validates `neoExtensions` and module files (including exact casing and no case collisions) against that pristine release source. Once any required service `start` also succeeds (`pkg` exit `0` + completion record via the `SHELL` JSH wrapper), verified modules are copied to 64-hex content-hashed assets and published.
 
+## Host SDK (`@machbase/neo-web`)
+
+Neo Web exposes a single shared Host SDK module (`@machbase/neo-web`) via `<script type="importmap">`, alongside `react` and `react/jsx-runtime`. Mark all three as external when bundling a package module:
+
+```js
+// Bundle externals: ['react', 'react/jsx-runtime', '@machbase/neo-web']
+import { notify } from '@machbase/neo-web';
+```
+
+- **App-wide shared APIs**: Defined once in Neo Web (`src/extensions/host/`) and imported directly by any extension point. Currently provides `notify(message: string): void` (Neo Web toast notification); future cross-feature capabilities (dialogs, theme hooks, shared helpers) will be added to `@machbase/neo-web` under `apiVersion: 1`.
+- **Feature-scoped React hooks**: Instance-specific metadata and controls (such as a dashboard panel's board/panel info and time-group connection) are provided by Neo Web via React Context around each mounted extension UI and read through hooks exported by `@machbase/neo-web` (for example, `usePanel()` and `usePanelTime()`). Components therefore keep minimal props without passing a `host` object down the tree. See [Dashboard Hooks & Runtime Binding](api/dashboard.md#host-sdk-and-panel-hooks).
+
 ## Extension Point APIs
 
-Each Neo Web feature owns a namespace under `neoExtensions.features` and documents its declaration schema, runtime props, and persistence contract separately:
+Each Neo Web feature owns a namespace under `neoExtensions.features` and documents its declaration schema, runtime contract, and persistence format separately:
 
 | Extension Point | `neoExtensions.features` Path | Detailed Specification |
 | --- | --- | --- |
-| Dashboard Panels | `dashboard.panels` | [Dashboard Extension API](api/dashboard.md) — custom React panel modules (`View`, `Editor`, `Options`, `validateSettings`), board `.dsh` persistence, and time sync groups (`time` prop). |
+| Dashboard Panels | `dashboard.panels` | [Dashboard Extension API](api/dashboard.md) — `View({ settings })`, `Editor`/`Options({ settings, onChange, errors })`, `usePanel()` / `usePanelTime()` hooks, and `.dsh` persistence. |
 
 ### Declaring Other Extension Points
 

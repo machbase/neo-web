@@ -24,7 +24,7 @@ import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
 import { Toast } from '@/design-system/components';
 import { upgradeDashboardPanel } from '@/utils/version/utils';
-import { useExtensionAuthoring } from '../extensions/useExtensionAuthoring';
+import { useExtensionPanelDraft } from '../extensions/useExtensionPanelDraft';
 import type en from '@/i18n/locales/en.json';
 import { getFirstMissingTagSelectionBlockId, getPanelEditorIssue, type PanelEditorIssue } from './validation';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
@@ -90,7 +90,7 @@ const CreatePanel = ({
     const [sRangeModal, setRangeModal] = useState(false);
 
     const savedPanel = pType === 'edit' ? pBoardInfo.dashboard.panels.find((item: any) => item?.id === pPanelId) : undefined;
-    const extension = useExtensionAuthoring(sPanelOption, pBoardInfo, savedPanel, setPanelOption);
+    const extension = useExtensionPanelDraft(sPanelOption, pBoardInfo, savedPanel, setPanelOption);
     const isExtension = sPanelOption.type === 'Extension';
 
     function validateDraft() {

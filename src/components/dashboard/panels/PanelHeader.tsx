@@ -46,7 +46,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, onPanelEdite
     const { appendAndSelectTab, allocateTabId, updateTabs } = useTabRuntimeCommands();
     const saveBoard = useBoardFileSave({ onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')) });
     const numericAxis = isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]);
-    const groupRange = usePanelTime(pPanelInfo.id, !!pType || numericAxis)?.range;
+    const groupRange = usePanelTime(pPanelInfo.id, !!pType || numericAxis || pPanelInfo.type === 'Extension')?.range;
     const activeTimeRange = groupRange ?? (pPanelInfo.useCustomTime ? pPanelInfo.timeRange : pBoardInfo.dashboard.timeRange);
     const hasChartDataActions = !['Tql chart', 'Geomap', 'Text', 'Extension'].includes(pPanelInfo.type);
     const active = useSelectedTabId() === owner.ownerTabId;

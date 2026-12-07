@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { ErrorBoundary, ErrorCard } from '@/design-system/components/ErrorBoundary';
 import type { ExtensionPanelContext, ExtensionPanelDefinition, ExtensionSettings, ExtensionSurface } from '@/extensions/types';
-import { host, isPanelDefinition, panelContext, panelModuleMessage, usePanelModule } from '../../extensions/usePanelModule';
-import { usePanelTime } from '../../extensions/usePanelTime';
+import { isPanelDefinition, panelModuleMessage, usePanelModule } from '../../extensions/usePanelModule';
+import { ExtensionPanelProvider } from '@/extensions/host/ExtensionPanelProvider';
 
 interface Props {
     board: ExtensionPanelContext['board'];
@@ -12,11 +12,17 @@ interface Props {
 }
 
 function PublishedView({ board, panel, surface, definition: { View } }: Props & { definition: ExtensionPanelDefinition }) {
-    const time = usePanelTime(panel.id, surface === 'preview');
     const extension = panel.extension;
-    // A package can never mutate the saved board by writing to a prop.
-    const settings = useMemo(() => JSON.parse(JSON.stringify(extension?.settings ?? {})), [extension?.settings]);
-    return <View settings={settings} context={panelContext(board, panel, surface)} time={time} host={host} />;
+    // A package can never mutate the saved board by writing to a prop, and a parent dashboard redraw keeps the same View element.
+    const view = useMemo(() => {
+        const settings = JSON.parse(JSON.stringify(extension?.settings ?? {}));
+        return <View settings={settings} />;
+    }, [View, extension?.settings]);
+    return (
+        <ExtensionPanelProvider board={board} panel={panel} surface={surface} timeEnabled={surface !== 'preview'}>
+            {view}
+        </ExtensionPanelProvider>
+    );
 }
 
 function ExtensionPanelView({ board, panel, surface }: Props) {

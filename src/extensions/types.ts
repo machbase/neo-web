@@ -71,14 +71,14 @@ export type RegistryLoadResult =
 export type ExtensionSurface = 'main' | 'standalone' | 'public' | 'preview';
 
 export interface ExtensionPanelContext {
-    surface: ExtensionSurface;
-    board: { id?: string; name?: string; path?: string };
-    panel: { id: string; title?: string };
+    readonly surface: ExtensionSurface;
+    readonly board: { readonly id?: string; readonly name?: string; readonly path?: string };
+    readonly panel: { readonly id: string; readonly title?: string };
 }
 export type ExtensionSettings = Readonly<Record<string, unknown>>;
 
 export interface ExtensionPanelTime {
-    range: { start: number; end: number } | null;
+    readonly range: { readonly start: number; readonly end: number } | null;
     setRange(range: { start: number; end: number }): void;
     seek(ms: number): void;
     onSeek(listener: (ms: number) => void): () => void;
@@ -86,14 +86,11 @@ export interface ExtensionPanelTime {
 
 export interface ExtensionPanelProps {
     settings: ExtensionSettings;
-    context: ExtensionPanelContext;
-    host: { notify(message: string): void };
-    time: ExtensionPanelTime | null;
 }
 
-export interface ExtensionEditorProps extends Omit<ExtensionPanelProps, 'time'> {
+export interface ExtensionEditorProps extends ExtensionPanelProps {
     onChange(settings: ExtensionSettings): void;
-    settingErrors: Readonly<Record<string, string>>;
+    errors: Readonly<Record<string, string>>;
 }
 
 export interface ExtensionPanelDefinition {

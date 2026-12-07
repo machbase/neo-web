@@ -6,6 +6,7 @@ import { requestRegistry } from '@/extensions/registryQuery';
 import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { loadExtensionModule } from '@/extensions/moduleLoader';
 import { notifyRegistryChange } from '@/extensions/registryChanges';
+import { notify, usePanel, usePanelTime } from '@machbase/neo-web';
 import type { ExtensionPanelProps } from '@/extensions/types';
 
 jest.mock('@/extensions/registryQuery', () => ({ requestRegistry: jest.fn() }));
@@ -27,10 +28,12 @@ beforeEach(() => { read.mockReset(); load.mockReset(); });
 test.each(['main', 'standalone', 'public', 'preview'] as const)('passes copied settings and %s metadata and unmounts a withdrawn panel', async surface => {
     const cleanup = jest.fn();
     const React = jest.requireActual<typeof import('react')>('react');
-    const View = ({ settings, context, time, host }: ExtensionPanelProps) => {
+    const View = ({ settings }: ExtensionPanelProps) => {
+        const context = usePanel();
+        const time = usePanelTime();
         React.useEffect(() => cleanup, []);
         expect(time).toBeNull();
-        expect(typeof host.notify).toBe('function');
+        expect(typeof notify).toBe('function');
         expect(settings).not.toBe(panel.extension.settings);
         expect(context).toEqual({ board, panel: { id: 'p', title: 'Note' }, surface });
         return <div>{settings.text as string}</div>;
@@ -59,15 +62,55 @@ test('a throwing View is confined to its own panel and does not modify saved set
 });
 
 import { BoardTimeGroups } from '../../extensions/BoardTimeGroups';
+import { usePanelTime as useBoardPanelTime } from '../../extensions/usePanelTime';
+
+test('a range change from a grouped panel does not rerender a View that only reads settings even on dashboard redraw', async () => {
+    const CountedView = jest.fn(() => <span>Passive View</span>);
+    function Dashboard() {
+        const time = useBoardPanelTime('sender');
+        return <>
+            <button onClick={() => time!.setRange({ start: 10, end: 20 })}>{time?.range?.start ?? 'Set range'}</button>
+            <ExtensionPanel panel={panel} board={board} surface="main" />
+        </>;
+    }
+    read.mockResolvedValue(registry(true));
+    load.mockResolvedValue({ status: 'loaded', url, definition: { View: CountedView } });
+    render(<BoardTimeGroups groups={[{ id: 'g', name: 'G', panelIds: ['sender', panel.id] }]}>
+        <Dashboard />
+    </BoardTimeGroups>);
+    await screen.findByText('Passive View');
+    const baseline = CountedView.mock.calls.length;
+    fireEvent.click(screen.getByText('Set range'));
+    expect(screen.getByText('10')).toBeVisible();
+    expect(CountedView.mock.calls.length - baseline).toBe(0);
+});
+
+test('a mounted View sees renamed panels and edited settings while preserving saved board data', async () => {
+    function View({ settings }: ExtensionPanelProps) {
+        const { board: currentBoard, panel: currentPanel } = usePanel();
+        return <div>{currentBoard.name}/{currentPanel.title}/{String(settings.text)}</div>;
+    }
+    read.mockResolvedValue(registry(true));
+    load.mockResolvedValue({ status: 'loaded', url, definition: { View } });
+    const { rerender } = render(<ExtensionPanel panel={panel} board={board} surface="main" />);
+    await screen.findByText('notes.dsh/Note/saved');
+    const renamed = { ...panel, title: 'Revised' };
+    rerender(<ExtensionPanel panel={renamed} board={{ ...board, name: 'other.dsh' }} surface="main" />);
+    expect(screen.getByText('other.dsh/Revised/saved')).toBeVisible();
+    const edited = { ...renamed, extension: { ...renamed.extension, settings: { text: 'edited' } } };
+    rerender(<ExtensionPanel panel={edited} board={board} surface="main" />);
+    expect(screen.getByText('notes.dsh/Revised/edited')).toBeVisible();
+    expect(panel.extension.settings.text).toBe('saved');
+});
 
 test.each(['main', 'standalone', 'public'] as const)('%s disposes time and transient settings on withdrawal and reopening', async surface => {
     const { default: toast } = jest.requireActual<typeof import('react-hot-toast')>('react-hot-toast');
     const original = JSON.stringify(panel);
-    let props!: ExtensionPanelProps;
+    let props!: ExtensionPanelProps & { time: ReturnType<typeof usePanelTime> };
     read.mockResolvedValue(registry(true));
     load.mockResolvedValue({ status: 'loaded', url, definition: { View(value: ExtensionPanelProps) {
-        props = value;
-        return <div>{value.time?.range?.start ?? 'No range'}</div>;
+        props = { ...value, time: usePanelTime() };
+        return <div>{props.time?.range?.start ?? 'No range'}</div>;
     } } });
     const groups = [{ id: 'group', name: 'group', panelIds: ['p'] }];
     const content = <BoardTimeGroups groups={groups}><ExtensionPanel panel={panel} board={board} surface={surface} /></BoardTimeGroups>;

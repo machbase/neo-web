@@ -14,27 +14,36 @@ const TestTarget = '127.0.0.1';
 const TestPort = '5654';
 const TestSecurity = '';
 
-const panelEntries = {
-    'panel-react': 'src/extensions/host/panelReact.ts',
-    'panel-jsx': 'src/extensions/host/panelJsx.ts',
+const extensionHostEntries = {
+    'ext-react': 'src/extensions/host/react.ts',
+    'ext-neo-web': 'src/extensions/host/neoWeb.ts',
+    'ext-jsx-runtime': 'src/extensions/host/jsxRuntime.ts',
 } as const;
 
-/** Inject `/web/ui/...` React & JSX import map before any module script in both dev and build. */
-const panelImportMap = (): Plugin => ({
-    name: 'neo-panel-import-map',
+/** Inject `/web/ui/...` extension import map before any module script in both dev and build. */
+const extensionImportMap = (): Plugin => ({
+    name: 'neo-extension-import-map',
+    handleHotUpdate({ file, modules, server }) {
+        // Published native ESM is outside Vite's module graph and keeps its original SDK bindings.
+        const hostDir = normalizePath(path.resolve(__dirname, 'src/extensions/host'));
+        if (modules.length && normalizePath(file).startsWith(hostDir + '/')) {
+            server.ws.send({ type: 'full-reload' });
+            return [];
+        }
+    },
     transformIndexHtml: {
         order: 'post',
         handler(_html, { bundle, filename }) {
             if (filename && normalizePath(filename) !== normalizePath(path.resolve(__dirname, 'index.html'))) return;
-            const hostUrl = (name: keyof typeof panelEntries) => {
-                const file = panelEntries[name];
+            const hostUrl = (name: keyof typeof extensionHostEntries) => {
+                const file = extensionHostEntries[name];
                 if (!bundle) return `/web/ui/${file}`;
                 const id = normalizePath(path.resolve(__dirname, file));
                 const entry = Object.values(bundle).find((chunk) => chunk.type === 'chunk' && chunk.isEntry && chunk.facadeModuleId && normalizePath(chunk.facadeModuleId) === id);
                 if (!entry) throw new Error(`Missing extension host entry: ${file}`);
                 return `/web/ui/${entry.fileName}`;
             };
-            const imports = { react: hostUrl('panel-react'), 'react/jsx-runtime': hostUrl('panel-jsx') };
+            const imports = { react: hostUrl('ext-react'), 'react/jsx-runtime': hostUrl('ext-jsx-runtime'), '@machbase/neo-web': hostUrl('ext-neo-web') };
             return [{ tag: 'script', attrs: { type: 'importmap' }, children: JSON.stringify({ imports }), injectTo: 'head-prepend' }];
         },
     },
@@ -88,7 +97,7 @@ export default defineConfig({
                 }
             },
         },
-        panelImportMap(),
+        extensionImportMap(),
         themeTokens(),
         svgr({
             svgrOptions: {
@@ -99,14 +108,17 @@ export default defineConfig({
         }),
     ],
     resolve: {
-        alias: [{ find: '@', replacement: path.resolve(__dirname, 'src') }],
+        alias: [
+            { find: '@machbase/neo-web', replacement: path.resolve(__dirname, extensionHostEntries['ext-neo-web']) },
+            { find: '@', replacement: path.resolve(__dirname, 'src') },
+        ],
     },
     build: {
         chunkSizeWarningLimit: 10000,
         target: 'es2020',
         sourcemap: false,
         rollupOptions: {
-            input: { index: 'index.html', ...panelEntries },
+            input: { index: 'index.html', ...extensionHostEntries },
             preserveEntrySignatures: 'strict',
             output: { entryFileNames: 'assets/[name]-[hash].js' },
         },

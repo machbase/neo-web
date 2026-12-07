@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
 import { getExtensions } from '@/extensions/registry';
 import { getRegistryStore } from '@/extensions/registryStore';
 import { loadExtensionModule, type ModuleLoadResult } from '@/extensions/moduleLoader';
-import { isJsonObject, type ExtensionPanelContext, type ExtensionPanelDefinition, type ExtensionSurface, type RegistrySnapshot } from '@/extensions/types';
+import { isJsonObject, type ExtensionPanelDefinition, type ExtensionSurface, type RegistrySnapshot } from '@/extensions/types';
 
 type PanelState =
     | ModuleLoadResult
@@ -96,16 +95,10 @@ export function usePanelModule(surface: ExtensionSurface, installName?: string, 
     return { state, retry, ownerKey };
 }
 
-export const host = { notify: (message: string) => { toast(message); } };
-
 export function isPanelDefinition(value: unknown): value is ExtensionPanelDefinition {
     if (!isJsonObject(value)) return false;
     const view = value.View;
     return typeof view === 'function' || (isJsonObject(view) && typeof view.$$typeof === 'symbol');
-}
-
-export function panelContext(board: ExtensionPanelContext['board'], panel: ExtensionPanelContext['panel'], surface: ExtensionSurface): ExtensionPanelContext {
-    return { surface, board: { id: board.id, name: board.name, path: board.path }, panel: { id: panel.id, title: panel.title } };
 }
 
 export function panelModuleMessage(state: PanelState) {

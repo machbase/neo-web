@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from
 import { Button } from '@/design-system/components/Button';
 import { ErrorBoundary } from '@/design-system/components/ErrorBoundary';
 import { isJsonObject, type ExtensionSettings } from '@/extensions/types';
-import { host, isPanelDefinition, panelContext, panelModuleMessage, usePanelModule } from './usePanelModule';
+import { notify } from '@machbase/neo-web';
+import { ExtensionPanelProvider } from '@/extensions/host/ExtensionPanelProvider';
+import { isPanelDefinition, panelModuleMessage, usePanelModule } from './usePanelModule';
 
-export function useExtensionAuthoring(panel: any, board: any, saved: any, setPanel: Dispatch<SetStateAction<any>>) {
+export function useExtensionPanelDraft(panel: any, board: any, saved: any, setPanel: Dispatch<SetStateAction<any>>) {
     const { t } = useTranslation();
     const extension = panel.type === 'Extension' ? panel.extension : undefined;
     const { state, retry } = usePanelModule('main', extension?.installName, extension?.typeId);
@@ -40,7 +42,7 @@ export function useExtensionAuthoring(panel: any, board: any, saved: any, setPan
     }
 
     function validate() {
-        if (!definition) { host.notify(panelModuleMessage(state)); return false; }
+        if (!definition) { notify(panelModuleMessage(state)); return false; }
         const next: Record<string, string> = Object.create(null);
         try {
             const copy = JSON.parse(JSON.stringify(settings));
@@ -50,11 +52,11 @@ export function useExtensionAuthoring(panel: any, board: any, saved: any, setPan
                 if (message !== undefined) next[field] = message;
             }
         } catch (error) {
-            host.notify(String(error));
+            notify(String(error));
             return false;
         }
         setErrors(next);
-        if (Object.keys(next).length) { host.notify(Object.values(next).join('\n')); return false; }
+        if (Object.keys(next).length) { notify(Object.values(next).join('\n')); return false; }
         return true;
     }
 
@@ -67,17 +69,19 @@ export function useExtensionAuthoring(panel: any, board: any, saved: any, setPan
         const Component = definition[slot];
         if (!Component) return null;
         const onChange = (value: ExtensionSettings) => {
-            if (!isJsonObject(value)) { host.notify('Panel settings must be a JSON object.'); return; }
+            if (!isJsonObject(value)) { notify('Panel settings must be a JSON object.'); return; }
             try {
                 const next = JSON.parse(JSON.stringify(value));
                 if (!isJsonObject(next)) throw new Error();
                 setPanel((previous: any) => previous.id === panel.id && previous.type === 'Extension'
                     && previous.extension?.installName === extension.installName && previous.extension?.typeId === extension.typeId
                     ? { ...previous, extension: { ...previous.extension, settings: next } } : previous);
-            } catch { host.notify('Panel settings must be a JSON object.'); }
+            } catch { notify('Panel settings must be a JSON object.'); }
         };
         return <ErrorBoundary name={`extension-${slot}:${panel.id}`} variant="unit" resetKeys={[definition, extension]}>
-            <Component settings={editSettings} onChange={onChange} settingErrors={errors} context={panelContext(board, panel, 'main')} host={host} />
+            <ExtensionPanelProvider board={board} panel={panel} surface="main">
+                <Component settings={editSettings} onChange={onChange} errors={errors} />
+            </ExtensionPanelProvider>
         </ErrorBoundary>;
     }
     return { select, validate, render, panel: { ...panel, extension: { ...extension, settings } } };

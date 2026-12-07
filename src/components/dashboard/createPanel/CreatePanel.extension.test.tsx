@@ -9,6 +9,8 @@ import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { loadExtensionModule } from '@/extensions/moduleLoader';
 import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
 import { getBoardSaveData } from '@/utils/boardSaveResult';
+import { usePanel, usePanelTime } from '@machbase/neo-web';
+import { BoardTimeGroups } from '../extensions/BoardTimeGroups';
 import type { ExtensionEditorProps, ExtensionPanelProps } from '@/extensions/types';
 
 const mockSave = jest.fn();
@@ -28,12 +30,21 @@ const raw = JSON.stringify({ id: 'board', name: 'Board.DSH', path: '/test/', typ
     panels: [withdrawn, note, { id: 'chart', type: 'Tql chart', tqlInfo: { path: 'before.tql', params: [] } }], syncGroups: groups,
 } });
 
-function Editor({ settings, onChange, settingErrors, context }: ExtensionEditorProps) {
+function Editor({ settings, onChange, errors }: ExtensionEditorProps) {
+    const context = usePanel();
+    expect(usePanelTime()).toBeNull();
+    expect(context.panel.id).toBeTruthy();
+    expect(context.board.id).toBe('board');
     return <label>Editor {context.surface}<input aria-label="Note text" value={String(settings.text ?? '')}
-        onChange={event => onChange({ ...settings, text: event.target.value })} /><span>{settingErrors.text}</span></label>;
+        onChange={event => onChange({ ...settings, text: event.target.value })} /><span>{errors.text}</span></label>;
 }
-function Options({ settings, onChange, settingErrors }: ExtensionEditorProps) {
-    return <button onClick={() => onChange({ ...settings, flag: true })}>Flag {settingErrors.text}</button>;
+function Options({ settings, onChange, errors }: ExtensionEditorProps) {
+    expect(usePanelTime()).toBeNull();
+    const context = usePanel();
+    expect(context.surface).toBe('main');
+    expect(context.panel.id).toBeTruthy();
+    expect(context.board.id).toBe('board');
+    return <button onClick={() => onChange({ ...settings, flag: true })}>Flag {errors.text}</button>;
 }
 function catalog(asset: string) {
     const record = { apiVersion: 1, published: true, previousAssets: [], assets: { [modulePath]: asset },
@@ -51,7 +62,7 @@ beforeEach(() => {
     jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
         defaults: { text: 'initial' }, Editor, Options,
         validateSettings: { text: (value: unknown) => value ? undefined : 'Text required' },
-        View: ({ settings, context, time }: ExtensionPanelProps) => <p>{context.surface}/{time === null ? 'no group' : 'group'}/{String(settings.text)}</p>,
+        View: ({ settings }: ExtensionPanelProps) => <p>{usePanel().surface}/{usePanelTime() === null ? 'no group' : 'group'}/{String(settings.text)}</p>,
     } });
 });
 function editor(id?: string) {
@@ -64,7 +75,7 @@ function editor(id?: string) {
     function Draft() {
         commands = useTabRuntimeCommands();
         read = useReadTabsTransaction();
-        return <CreatePanel {...props} />;
+        return <BoardTimeGroups groups={groups}><CreatePanel {...props} /></BoardTimeGroups>;
     }
     const view = render(<TabsTestRoot initialBoards={[board]}><Draft /></TabsTestRoot>);
     return { ...view, edited, commands, read };
@@ -103,6 +114,8 @@ test('editing a grouped extension starts with saved settings even with no table 
     const input = await screen.findByRole('textbox', { name: 'Note text' });
     expect(input).toHaveValue(settings.text);
     fireEvent.change(input, { target: { value: 'revised' } });
+    fireEvent.click(screen.getByTestId('apply'));
+    expect(await screen.findByText('preview/no group/revised')).toBeVisible();
     fireEvent.click(screen.getByTestId('save'));
     expect(edited).toHaveBeenCalledWith('note');
     expect(savedBoard().panels[1]).toEqual({ ...note, extension: { ...note.extension, settings: { ...settings, text: 'revised' } } });

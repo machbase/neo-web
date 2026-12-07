@@ -148,13 +148,14 @@ Adding new extension points keeps `apiVersion: 1` as long as the common envelope
 
 Browser-executed extension modules (such as dashboard panels) follow two rules:
 
-1. **Sharing React via `import map` (Vite build requirements)**:
-   - Extension panel modules leave `react` and `react/jsx-runtime` as external imports and bundle all other JS into a single `.mjs` file.
-   - Neo Web's Vite config builds `panel-react` and `panel-jsx` host entries using **explicit named/default re-exports and Rollup `preserveEntrySignatures: 'strict'`** (plain `export *` drops `default`, `useState`, `jsx`, and `jsxs` in Vite 7.3.6 production builds).
+1. **Sharing React and the Host SDK via `import map` (Vite build requirements)**:
+   - Extension panel modules leave `react`, `react/jsx-runtime`, and `@machbase/neo-web` as external imports and bundle all other JS into a single `.mjs` file.
+   - Neo Web's Vite config builds `ext-react`, `ext-jsx-runtime`, and `ext-neo-web` host entries using **explicit named/default re-exports and Rollup `preserveEntrySignatures: 'strict'`** (plain `export *` drops `default`, `useState`, `jsx`, and `jsxs` in Vite 7.3.6 production builds).
    - Host entry artifacts must use the **`.js`** extension because the embedded UI handler serves `.mjs` as fallback HTML (static `/public/...mjs` files are served properly as `text/javascript`).
    - Both dev and production inject `<script type="importmap">` with `/web/ui/...` absolute URLs at the top of `<head>` in `index.html` before the first module script. Main (`/web/ui/`), standalone (`/web/ui/view/...`), and public (`/web/ui/board/...`) all share this `index.html`.
+   - Vite reloads the development page when a loaded host module changes. Published native modules keep their original imports across React Fast Refresh. Replacing just the host's context would strand mounted extensions on the old context object.
    - With `script-src 'self'`, login and the workbench remain available. Charts and maps run in the authenticated main UI (`/web/ui/`) and standalone view (`/web/ui/view/...`). Since the baseline (`8d7e21eca`), the public dashboard (`/web/ui/board/...`) has rewritten `/web/api/tql` to `/db/tql` and executed the result as inline JavaScript. This policy blocks public charts and maps.
-   - HTML requires `<script type="importmap">` to be inline. For React extension panels to resolve `react` and `react/jsx-runtime` in all three views, allow the import map's SHA-256 hash in the CSP or apply a nonce to the tag and allow the matching nonce.
+   - HTML requires `<script type="importmap">` to be inline. For React extension panels to resolve `react`, `react/jsx-runtime`, and `@machbase/neo-web` in all three views, allow the import map's SHA-256 hash in the CSP or apply a nonce to the tag and allow the matching nonce.
 2. **Host-copied 64-hex content-hashed immutable assets**:
    - Query-string cache busting (`?revision=`) still overwrites the same path on disk, allowing an old URL to receive new bytes mid-update.
    - Because baseline Neo 8.9.0 JSH has no built-in SHA-256 (`crypto.createHash`, `node:crypto`, and Web Crypto are unavailable), the TQL `SCRIPT` bundles a verified **pure-JS SHA-256** implementation.
@@ -247,7 +248,7 @@ To prevent overlapping install/update/uninstall operations for the **same `insta
   - **Time-group schema**: Stored at `dashboard.syncGroups: [{ id, name, panelIds }]` (at most one group per panel; `range` and `seek` are runtime-only and never persisted). Main and public dashboards share a common `ExtensionPanel` and per-board time-group runtime adapter.
   - **Stable panel IDs**: Editing and saving a panel ([CreatePanel.tsx](../../components/dashboard/createPanel/CreatePanel.tsx)) **preserves the existing `id` for both extension panels and built-in panels belonging to a time group** (new IDs only on create/duplicate; deleting a panel removes it from `syncGroups`).
   - **Opaque settings preservation**: Recursive unit-snapshot normalization ([CheckDataCompatibility.ts](../../utils/CheckDataCompatibility.ts)) skips `extension.settings` so arbitrary user keys (`id`, `outFormat`, etc.) round-trip untouched.
-  - **Per-surface mutation scope**: Only the logged-in main dashboard saves panel/group edits to board files; `time.setRange`, `time.seek`, and transient settings changes in standalone and public views apply in memory only.
+  - **Per-surface mutation scope**: Only the logged-in main dashboard saves panel/group edits to board files; `time.setRange`, `time.seek` (via `usePanelTime()`), and transient settings changes in standalone and public views apply in memory only.
 - Existing non-extension boards, packages (`main.html`/`side.html`), login, and sharing continue working unchanged. [Share availability](../../utils/shareAvailability.ts) · [Package HTML views](../../components/side/AppStore/pkgHtml.ts)
 
 ## Verified Baseline Probes

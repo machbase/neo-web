@@ -1,0 +1,20 @@
+import { useContext } from 'react';
+import toast from 'react-hot-toast';
+import { ExtensionPanelContext } from './panelContext';
+import { useBoardPanelTime } from './boardTime';
+import type { ExtensionPanelTime, ExtensionPanelContext as PanelInfo } from '../types';
+
+export function notify(message: string): void {
+    toast(message);
+}
+
+export function usePanel(): PanelInfo {
+    const binding = useContext(ExtensionPanelContext);
+    if (!binding) throw new Error('usePanel() must be called inside an extension panel.');
+    return binding.info;
+}
+
+export function usePanelTime(): ExtensionPanelTime | null {
+    const binding = useContext(ExtensionPanelContext);
+    return useBoardPanelTime(binding?.timeEnabled ? binding.info.panel.id : undefined);
+}
