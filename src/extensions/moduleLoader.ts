@@ -4,7 +4,15 @@ export type ModuleLoadResult =
     | { status: 'withdrawn'; url: undefined }
     | { status: 'error' | 'exhausted'; url: string; message: string };
 
-const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+function messageOf(error: unknown): string {
+    try {
+        if (error instanceof Error && typeof error.message === 'string' && error.message.trim()) return error.message;
+        const text = String(error).trim();
+        return text || 'Failed to load extension module.';
+    } catch {
+        return 'Failed to load extension module.';
+    }
+}
 
 class RetryLimitError extends Error {
     constructor() {
@@ -12,8 +20,16 @@ class RetryLimitError extends Error {
     }
 }
 
+function isRetryLimitError(error: unknown): boolean {
+    try {
+        return error instanceof RetryLimitError;
+    } catch {
+        return false;
+    }
+}
+
 function loadFailure(url: string, error: unknown): ModuleLoadResult {
-    return { status: error instanceof RetryLimitError ? 'exhausted' : 'error', url, message: messageOf(error) };
+    return { status: isRetryLimitError(error) ? 'exhausted' : 'error', url, message: messageOf(error) };
 }
 
 export function createModuleLoader(importModule: ImportModule) {
@@ -52,7 +68,7 @@ export function createModuleLoader(importModule: ImportModule) {
             try {
                 next = await refreshUrl();
             } catch (error) {
-                return loadFailure(url, firstError instanceof RetryLimitError ? firstError : error);
+                return loadFailure(url, isRetryLimitError(firstError) ? firstError : error);
             }
             if (!next) return { status: 'withdrawn', url: undefined };
             if (next === url) return loadFailure(url, firstError);

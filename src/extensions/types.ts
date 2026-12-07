@@ -90,7 +90,7 @@ export interface ExtensionPanelProps {
 
 export interface ExtensionEditorProps extends ExtensionPanelProps {
     onChange(settings: ExtensionSettings): void;
-    errors: Readonly<Record<string, string>>;
+    errors: Readonly<Record<string, string | undefined>>;
 }
 
 export interface ExtensionPanelDefinition {

@@ -61,3 +61,16 @@ test('after five failed retries a refresh is required for the same URL, but a re
     refresh.mockResolvedValue(second);
     expect(await load(first, refresh)).toEqual({ status: 'loaded', url: second, definition });
 });
+
+test('non-stringifiable thrown values still return a structured error result', async () => {
+    const importer = jest.fn();
+    const load = createModuleLoader(importer);
+    const refresh = jest.fn().mockResolvedValue(first);
+    importer.mockRejectedValueOnce(Object.create(null));
+    expect(await load(first, refresh)).toEqual({ status: 'error', url: first, message: 'Failed to load extension module.' });
+
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    importer.mockRejectedValueOnce(proxy);
+    expect(await load(first, refresh)).toEqual({ status: 'error', url: first, message: 'Failed to load extension module.' });
+});

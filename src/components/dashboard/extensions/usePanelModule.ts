@@ -96,9 +96,13 @@ export function usePanelModule(surface: ExtensionSurface, installName?: string, 
 }
 
 export function isPanelDefinition(value: unknown): value is ExtensionPanelDefinition {
-    if (!isJsonObject(value)) return false;
-    const view = value.View;
-    return typeof view === 'function' || (isJsonObject(view) && typeof view.$$typeof === 'symbol');
+    try {
+        if (!isJsonObject(value)) return false;
+        const view = value.View;
+        return typeof view === 'function' || (isJsonObject(view) && typeof view.$$typeof === 'symbol');
+    } catch {
+        return false;
+    }
 }
 
 export function panelModuleMessage(state: PanelState) {

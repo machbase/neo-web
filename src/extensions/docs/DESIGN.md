@@ -37,7 +37,7 @@ flowchart TB
     manifest --> validate
     point -->|"ID, featurePath, pure validation & module paths"| supported
     supported --> validate
-    validate -->|"After all checks & service pkg exit 0"| publish
+    validate -->|"After checks (& update service start exit 0)"| publish
     publish -->|"Single byte read & immutable asset commit"| assets
     publish -->|"Atomic rename of per-install file + keep last 2 asset generations"| registry
     registry -->|"Collect all published files in 1 TQL request"| lookup
@@ -61,9 +61,9 @@ An **extension point** is a hook exposed by a Neo Web feature to packages. Each 
 The common layer requires only a pure interface. `readEntries` runs at both publish time and lookup time, validating JSON structure and returning copied entries without mutating the source snapshot.
 
 - **Separation of validation and publishing**: Extension points never write to disk. Points that load browser ESM modules return required package-relative paths via `getModulePaths`; read-only checks use `validateForInstall` with `hasPackageFile`.
-- Actual hashing and immutable asset copying run **once inside the common layer after all extension point checks and any required service `start` succeed**, so mid-flow failures never leave orphan published assets.
+- Actual hashing and immutable asset copying run **once inside the common layer after all extension point checks (and, on update, any required service `start`) succeed**, so validation or hook failures prior to publishing never commit published assets. Temporary staging files are cleaned in JS `finally` blocks and job cleanup (sudden `SIGKILL`/power loss may still leave temporary files for recovery).
 
-Example `src/extensions/types.ts`:
+Reference [src/extensions/types.ts](../types.ts):
 
 ```ts
 export interface InstallValidationContext {
@@ -80,53 +80,48 @@ export interface ExtensionPoint<Entry> {
 }
 ```
 
-Each feature defines its extension point in its own directory and registers it in `extensionPoints`. Each point owns a unique path under `neoExtensions.features` (for example, `dashboard.panels` reads `['dashboard', 'panels']`). [Dashboard panel example](api/dashboard.md#declaring-dashboard-panels) · [Other extension point example](API.md#declaring-other-extension-points)
+Each feature defines its extension point in its own directory and registers it in `extensionPoints`. Each point owns a unique path under `neoExtensions.features` (for example, `dashboard.panels` reads `['dashboard', 'panels']`). Module path checks delegate to the shared [`isSafeModulePath`](../assets.ts) helper (enforcing ASCII segments ≤ 255 chars, stem ≤ 186 chars, no leading/trailing `.`, no `..`, no Windows reserved device names, no lowercase `cgi-bin/`, and lowercase `.js`/`.mjs`). [Dashboard panel example](api/dashboard.md#declaring-dashboard-panels) · [Other extension point example](API.md#declaring-other-extension-points)
 
-Example `src/components/dashboard/extensions/dashboardPanels.ts`:
+Reference [src/components/dashboard/extensions/dashboardPanels.ts](../../components/dashboard/extensions/dashboardPanels.ts):
 
 ```ts
-type PanelEntry = { panelType: string; label: string; module: string };
+import { isJsonObject, type ExtensionPoint } from '@/extensions/types';
+import { isSafeModulePath } from '@/extensions/assets';
+
+export { isSafeModulePath };
+
+export interface DashboardPanelEntry {
+    panelType: string;
+    label: string;
+    module: string;
+}
 
 const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/;
-const MODULE_PATH_PATTERN = /^\.\/(?:(?!cgi-bin\/)[a-zA-Z0-9_-][a-zA-Z0-9._-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.m?js$/;
-
-function isSafeModulePath(modulePath: string): boolean {
-    return MODULE_PATH_PATTERN.test(modulePath) && !modulePath.includes('..');
-}
-
-function isPanelEntry(value: unknown): value is PanelEntry {
-    if (value === null || typeof value !== 'object') return false;
-    const { panelType, label, module: modulePath } = value as Partial<PanelEntry>;
-    return (
-        typeof panelType === 'string' && ID_PATTERN.test(panelType) &&
-        typeof label === 'string' && label.trim() !== '' &&
-        typeof modulePath === 'string' && isSafeModulePath(modulePath)
-    );
-}
 
 export const dashboardPanels = {
     id: 'dashboard.panels',
     featurePath: ['dashboard', 'panels'],
-    readEntries(value: unknown): readonly PanelEntry[] {
-        if (!Array.isArray(value) || !value.every(isPanelEntry)) {
-            throw new Error('Invalid dashboard panel declaration.');
-        }
+    readEntries(value: unknown): readonly DashboardPanelEntry[] {
+        if (!Array.isArray(value)) throw new Error('Expected a list of dashboard panels.');
         const seen = new Set<string>();
-        for (const entry of value) {
-            if (seen.has(entry.panelType)) {
-                throw new Error(`Duplicate panelType: ${entry.panelType}`);
+        return value.map((entry) => {
+            if (!isJsonObject(entry)) throw new Error('Invalid dashboard panel declaration.');
+            const { panelType, label, module } = entry;
+            if (typeof panelType !== 'string' || !ID_PATTERN.test(panelType) || typeof label !== 'string' || !label.trim() || typeof module !== 'string' || !isSafeModulePath(module)) {
+                throw new Error('Invalid dashboard panel declaration.');
             }
-            seen.add(entry.panelType);
-        }
-        return value.map(entry => ({ ...entry }));
+            if (seen.has(panelType)) throw new Error(`Duplicate panelType: ${panelType}`);
+            seen.add(panelType);
+            return { panelType, label, module };
+        });
     },
-    getModulePaths(entries: readonly PanelEntry[]): readonly string[] {
-        return entries.map(entry => entry.module);
+    getModulePaths(entries: readonly DashboardPanelEntry[]) {
+        return entries.map((entry) => entry.module);
     },
-} as const;
+} as const satisfies ExtensionPoint<DashboardPanelEntry>;
 ```
 
-Example `src/extensions/extensionPoints.ts`:
+Reference [src/extensions/extensionPoints.ts](../extensionPoints.ts):
 
 ```ts
 import { dashboardPanels } from '../components/dashboard/extensions/dashboardPanels';
@@ -138,8 +133,8 @@ export const extensionPoints = {
 
 Both publishing and `getExtensions(pointId, registry)` use the same definitions:
 
-- **Publishing** validates the top-level `neoExtensions` envelope first (`apiVersion === 1` integer and `features` plain JSON object, `{}` allowed). For each known extension point path present, it runs `readEntries` and `validateForInstall`, and collects module paths via `getModulePaths`. **Extension points unknown to the current build are preserved as-is and ignored rather than rejected.** Invalid entries or missing source files fail publishing. Once all checks and any required service `start` pass, the common layer hashes and commits module assets, then atomically writes `/public/.neo-extensions/<installName>.json` with `published: true`.
-- **Lookup and change notification** reads all `published: true` per-install files via a single TQL aggregation call and returns `{ installName, assets, entry }` per entry. A corrupt or unreadable file affects only that install. The lookup layer tracks request generations to drop stale out-of-order responses, notifies the current tab and sibling browser tabs immediately on unpublish/publish/delete, and refreshes standalone/public views on focus/re-entry or periodic polling.
+- **Publishing** validates the top-level `neoExtensions` envelope first (`apiVersion === 1` integer and `features` plain JSON object, `{}` allowed). For each known extension point path present, it runs `readEntries` and `validateForInstall`, and collects module paths via `getModulePaths`. **Extension points unknown to the current build are preserved as-is and ignored rather than rejected.** Invalid entries or missing source files fail publishing. Once all checks (and on update, any required service `start`) pass, the common layer hashes and commits module assets, then atomically writes `/public/.neo-extensions/<installName>.json` with `published: true`.
+- **Lookup and change notification** reads all `published: true` per-install files via a single TQL aggregation call and returns `{ installName, assets, entry }` per entry. A corrupt or unreadable file affects only that install. The lookup layer tracks request generations to drop stale out-of-order responses, notifies the current tab and sibling same-origin tabs immediately on unpublish/publish/delete, and refreshes standalone/public views on initial subscription, same-origin change events, window focus/visibility return, and browser bfcache restore (`pageshow` persisted). There is no periodic polling timer.
 - **Consumption** belongs to each feature. Data-only points read values directly; browser ESM points import the **published hashed asset URL (`assets[entry.module]`)**. If a newer Neo Web build gains support for a point previously preserved as unknown, lookup verifies `assets` completeness and activates it only after verified assets are published. [Panel API example](api/dashboard.md#panel-module-contract)
 
 Adding new extension points keeps `apiVersion: 1` as long as the common envelope is unchanged. [Per-install registry file example](API.md#per-install-registry-file)
@@ -149,19 +144,19 @@ Adding new extension points keeps `apiVersion: 1` as long as the common envelope
 Browser-executed extension modules (such as dashboard panels) follow two rules:
 
 1. **Sharing React and the Host SDK via `import map` (Vite build requirements)**:
-   - Extension panel modules leave `react`, `react/jsx-runtime`, and `@machbase/neo-web` as external imports and bundle all other JS into a single `.mjs` file.
+   - Extension panel modules leave `react` (currently 18.3.1), `react/jsx-runtime`, and `@machbase/neo-web` as external imports and bundle all other JS into a single `.mjs` file (production JSX only; `react/jsx-dev-runtime` and `react-dom` are not mapped).
    - Neo Web's Vite config builds `ext-react`, `ext-jsx-runtime`, and `ext-neo-web` host entries using **explicit named/default re-exports and Rollup `preserveEntrySignatures: 'strict'`** (plain `export *` drops `default`, `useState`, `jsx`, and `jsxs` in Vite 7.3.6 production builds).
    - Host entry artifacts must use the **`.js`** extension because the embedded UI handler serves `.mjs` as fallback HTML (static `/public/...mjs` files are served properly as `text/javascript`).
    - Both dev and production inject `<script type="importmap">` with `/web/ui/...` absolute URLs at the top of `<head>` in `index.html` before the first module script. Main (`/web/ui/`), standalone (`/web/ui/view/...`), and public (`/web/ui/board/...`) all share this `index.html`.
-   - Vite reloads the development page when a loaded host module changes. Published native modules keep their original imports across React Fast Refresh. Replacing just the host's context would strand mounted extensions on the old context object.
+   - Vite reloads the development page when a loaded host module (`src/extensions/host/`) changes. Published native modules keep their original imports across React Fast Refresh. Replacing just the host's context would strand mounted extensions on the old context object.
    - With `script-src 'self'`, login and the workbench remain available. Charts and maps run in the authenticated main UI (`/web/ui/`) and standalone view (`/web/ui/view/...`). Since the baseline (`8d7e21eca`), the public dashboard (`/web/ui/board/...`) has rewritten `/web/api/tql` to `/db/tql` and executed the result as inline JavaScript. This policy blocks public charts and maps.
    - HTML requires `<script type="importmap">` to be inline. For React extension panels to resolve `react`, `react/jsx-runtime`, and `@machbase/neo-web` in all three views, allow the import map's SHA-256 hash in the CSP or apply a nonce to the tag and allow the matching nonce.
 2. **Host-copied 64-hex content-hashed immutable assets**:
    - Query-string cache busting (`?revision=`) still overwrites the same path on disk, allowing an old URL to receive new bytes mid-update.
    - Because baseline Neo 8.9.0 JSH has no built-in SHA-256 (`crypto.createHash`, `node:crypto`, and Web Crypto are unavailable), the TQL `SCRIPT` bundles a verified **pure-JS SHA-256** implementation.
-   - At publish time, the host verifies the module exists in the **fresh release source**, checks every ancestor directory with `lstatSync` (blocking symlink escape), reads raw bytes **once** via `{ encoding: null }`, computes the full **64-hex SHA-256**, and atomically writes those exact bytes (`temp -> fsync -> renameSync`) under `/public/.neo-extensions-assets/<installName>/<relativePathWithoutExt>.<64hex>.mjs` (preserving relative subpaths so `./a/note.mjs` and `./b/note.mjs` never collide).
+   - At publish time, the host verifies the module exists in the **fresh release source**, checks every ancestor directory with `lstatSync` (blocking symlinks), reads raw bytes **once** via `fs.readFileSync(source, "buffer")`, computes the full **64-hex lowercase SHA-256**, and atomically writes those exact bytes (`temp -> fsync -> renameSync`) under `/public/.neo-extensions-assets/<installName>/<relativePathWithoutExt>.<64hex>.mjs` (preserving relative subpaths so `./a/note.mjs` and `./b/note.mjs` never collide).
    - **Last-2-generations retention and failed-import recovery**:
-     - Each per-install JSON stores current `assets` alongside `previousAssets` (the URL list from the immediately preceding successful publish). Unpublish transitions and failed updates do not advance generations.
+     - Each per-install JSON stores current `assets` alongside `previousAssets` (the URL list from the immediately preceding successful publish). Unpublish transitions and failures before the registry JSON swap do not advance generations (a pruning failure after the swap leaves the new `assets` and `previousAssets` recorded).
      - After committing new assets and swapping `<installName>.json`, the host deletes only old asset files absent from `assets ∪ previousAssets`. This shields open tabs across an update without unbounded disk growth, while preserving shared or rolled-back URLs.
      - On any browser `import()` failure (without relying on 404 error text), the loader re-fetches the registry once via TQL, retries once if the URL changed, and displays a non-destructive notice preserving saved panel settings if withdrawn.
      - On uninstall or an update that removes `neoExtensions`, both `<installName>.json` and `/public/.neo-extensions-assets/<installName>/` are deleted.
@@ -172,28 +167,28 @@ Extension declarations are read directly from `neoExtensions` in `package.json`.
 
 | Action | Sequence |
 | --- | --- |
-| Install | Obtain fresh release source (using a job-ID-scoped temp folder) → read `package.json` (`ok \| missing \| error`) → (if `scripts.install`) run via `SHELL` JSH wrapper and verify **`pkg` exit `0` + completion record** → (if `neoExtensions`) validate against fresh release source → commit hashed assets → write `/public/.neo-extensions/<installName>.json` with `published: true` → notify open views. |
-| Update | Read previous `package.json` → (if `stop`) run via `SHELL` JSH wrapper and verify **`pkg` exit `0` + completion record** → (if previously registered) **set `published: false` in `<installName>.json` before replacing files** and notify open views → obtain fresh release source and merge into install directory preserving user files → read new `package.json` → (if `install`) run via `SHELL` JSH wrapper and verify **`pkg` exit `0` + completion record** → (if `neoExtensions`) **validate against fresh release source** → (only if `(hadStop \|\| hasInstallNow) && hasStartNow`) run `start` via `SHELL` JSH wrapper and verify **`pkg` exit `0` + completion record** → (if new version has `neoExtensions`) **commit hashed assets → swap `<installName>.json` with `assets`, `previousAssets`, `published: true` → prune assets outside the last 2 generations**; (if validly parsed new `package.json` removed `neoExtensions`) **delete `<installName>.json` and the install's asset directory** → notify open views. |
-| Uninstall | Pass running-service pre-check → record 4-step uninstall job → ① delete `<installName>.json` and notify open views (abort if deletion fails) → ② (if `scripts.uninstall`) run via `SHELL` JSH wrapper and record outcome → ③ delete package directory → ④ delete `/public/.neo-extensions-assets/<installName>/` → confirm all three paths (`<installName>.json`, package dir, asset dir) are `missing`, then clear job record. |
+| Install | Obtain fresh release source (job-ID-scoped temp folder) → read `package.json` (`ok \| missing \| error`) → (if `scripts.install`) run via `SHELL` JSH wrapper and verify **`pkg` exit `0` + completion record** → (if `neoExtensions`) validate against fresh release source → commit hashed assets → write `/public/.neo-extensions/<installName>.json` with `published: true` → notify open views. (New install does **not** invoke `scripts.start`.) |
+| Update | Read previous `package.json` → (if `stop`) run via `SHELL` JSH wrapper and verify **`pkg` exit `0` + completion record** → (if previously registered) **set `published: false` in `<installName>.json` before replacing files** and notify open views → obtain fresh release source and merge into install directory preserving user files → read new `package.json` → (if `install`) run via `SHELL` JSH wrapper and verify **`pkg` exit `0` + completion record** → (if `neoExtensions`) **validate against fresh release source** → restart service if required (`(hadStop \|\| hasInstallNow) && hasStartNow` for packages that are or were extensions; legacy non-extension packages follow existing `start` rules) via `SHELL` JSH wrapper verifying **`pkg` exit `0` + completion record** → (if new version has `neoExtensions`) **commit hashed assets → swap `<installName>.json` with `assets`, `previousAssets`, `published: true` → prune assets outside the last 2 generations**; (if validly parsed new `package.json` removed `neoExtensions`) **delete `<installName>.json` and the install's asset directory** → notify open views. |
+| Uninstall | Pass running-service pre-check → record 4-step uninstall job → ① delete `<installName>.json` and notify open views (abort if deletion fails) → ② (if `scripts.uninstall`) run via `SHELL` JSH wrapper and record outcome (if the hook outcome cannot be verified, pause in pending verification *before* steps ③–④) → ③ delete package directory → ④ delete `/public/.neo-extensions-assets/<installName>/` → confirm all three paths (`<installName>.json`, package dir, asset dir) are `missing`. If `scripts.uninstall` returned a confirmed non-zero exit code, steps ③–④ still remove the files and the job completes with outcome `failed`. |
 
 ### Core Integrity Rules
 
-1. **Fresh release source verification (prevent stale-module and dependency leakage)**: Both local archive updates and Hub `pkg copy -f` merge into existing install directories to preserve `conf/` and `logs/`, and even a clean `pkg copy` mixes in installed `node_modules` and can materialize symlinks as regular files. Therefore, local archive updates validate from a job-scoped staging extraction, while Hub updates first resolve the release tag using existing `pkg` tag-selection rules, clone once into a job-scoped source directory via TQL `SCRIPT`'s `require("git").cloneRepository` (recording `headHash`), and **validate `neoExtensions` and module bytes from that pristine source** (rejecting case-colliding paths, verifying exact directory entry casing, and checking `lstatSync`). The target install directory still receives a user-file-preserving merge, and `pkg install -C` runs only when root or `cgi-bin` actually declares dependencies.
+1. **Fresh release source verification (prevent stale-module and dependency leakage)**: Both local archive updates and Hub `pkg copy -f` merge into existing install directories to preserve `conf/` and `logs/`, and even a clean `pkg copy` mixes in installed `node_modules` and can materialize symlinks as regular files. Therefore, local archive updates extract and validate from a job-scoped staging directory (preserving user files on merge), while Hub extension packages resolve the release tag (falling back to a branch if no tag exists), clone once into a job-scoped source directory via TQL `SCRIPT`'s `require("git").cloneRepository` (recording `headHash`), and **validate `neoExtensions` and module bytes from that pristine source** (rejecting case-colliding paths, verifying exact directory entry casing, and rejecting symlinks via `lstatSync`). For Hub packages, `pkg install -C` runs only when root or `cgi-bin` actually declares dependencies.
 2. **Script exit-value verification (prevent false success)**: Baseline TQL `SHELL` runs commands via a batch runner that does not propagate intermediate command failures, and `process.exec` cannot run inside TQL `SCRIPT`. All `stop`/`install`/`start`/`uninstall` hooks run through a **host-managed JSH wrapper invoked via TQL `SHELL`** that calls `process.exec("/sbin/pkg.js", "run", "-C", dir, hook)` and atomically writes the return value and job completion record (`temp -> renameSync`). Baseline `pkg` returns `0` on success and `1` on any failure, exception, or missing script; only **wrapper-observed `pkg` exit `0` plus matching job completion record** counts as success.
-3. **Separating read errors from extension removal or uninstall completion**: Both `readManifest` and `fsProbe` return three distinct states: **`ok(exists) | missing | error`**. Network failures, expired auth (401), and malformed JSON are never treated as "no `neoExtensions`" or "directory deleted". Extension removal is recognized only when a validly parsed new `package.json` omits `neoExtensions`.
+3. **Separating read errors from extension removal or uninstall completion**: Both [`readManifestResult`](../../components/side/AppStore/pkgLifecycle/manifest.ts) and [`probePath`](../../components/side/AppStore/pkgLifecycle/fsProbe.ts) return three distinct states: **`ok(exists) | missing | error`** (unlike `readManifest`, which collapses missing and error to `null`). Network failures, expired auth (401), and malformed JSON are never treated as "no `neoExtensions`" or "directory deleted". Extension removal is recognized only when a validly parsed new `package.json` omits `neoExtensions`.
 4. **Offline install discovery**: Per-install registry files (`/public/.neo-extensions/<installName>.json`) and job records serve as install discovery sources alongside Hub/local catalogs so offline packages without a `neo-pkg` prefix remain manageable.
 
 ### Identifier Map
 
 | Concept | Location | Role |
 | --- | --- | --- |
-| Install name (`installName`) | Filename `/public/.neo-extensions/<installName>.json` | App Store install/update/uninstall name and the **sole package identifier stored in documents (such as dashboards)**. Restricted to `^[a-z0-9][a-z0-9_-]*$` excluding reserved `cgi-bin` to prevent case-insensitive filesystem collisions and server CGI route interception. |
+| Install name (`installName`) | Filename `/public/.neo-extensions/<installName>.json` | App Store install/update/uninstall name and the **sole package identifier stored in documents (such as dashboards)**. Restricted to `^[a-z0-9][a-z0-9_-]*$` (ASCII, max 205 chars) excluding `cgi-bin` and Windows reserved device names (`con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9`) to prevent case-insensitive filesystem collisions and server CGI route interception. |
 | `assets` / `previousAssets` | Inside per-install JSON | Current `relativeModulePath -> 64-hex asset URL` map and previous successful publish URL list (for 2-generation retention). |
-| `published` | Inside per-install JSON | `true` when active in UI lookup; `false` while updating or after an update failure. |
+| `published` | Inside per-install JSON | `true` when active in UI lookup; `false` while updating after withdrawal or after a post-withdrawal failure before publish (`stop` failures keep the prior version published, and post-commit prune failures leave the new version published). |
 | Entry ID | Defined per extension point | Paired with `installName` in saved documents (for example, `installName` + `panelType`). |
 
 - Packages without `neoExtensions` follow existing install/update/uninstall flows (UI-only extension packages without `scripts.start` skip `start` on update, kept distinct from legacy service package tests). [Install flow](../../components/side/AppStore/pkgLifecycle/installFlow.ts) · [Update flow](../../components/side/AppStore/pkgLifecycle/updateFlow.ts) · [Uninstall flow](../../components/side/AppStore/pkgLifecycle/uninstallFlow.ts)
-- Per-install UI busy maps (`gPkgBusy`, etc.) use `Map` or `Object.hasOwn` to avoid prototype key collisions such as `constructor`.
+- Per-install UI busy maps (`gPkgBusy`, etc.) use `Map` or `Object.prototype.hasOwnProperty.call` to avoid prototype key collisions such as `constructor`.
 
 ## Concurrency, Persistence, and Interruption Recovery
 
@@ -207,7 +202,7 @@ An earlier single-file design (`/public/.extensions.json`) had three structural 
 
 v1 eliminates these issues by storing **one file per install (`/public/.neo-extensions/<installName>.json`)** keyed by **`installName`**:
 
-- Each install creates, swaps, or deletes only its own file. With no shared file and no cross-install ID contention, **global file locks, OS boot-time/PID recovery, and cross-package rollback logic are eliminated**.
+- Each install creates, swaps, or deletes only its own file. With no shared registry file and no cross-install ID contention, **global cross-package file locks and cross-package rollback logic are eliminated** (same-package concurrency is isolated to a per-install `.guard` directory described below).
 - Both `/public/.neo-extensions/` and `/public/.neo-extensions-assets/` begin with `.`, hiding them from File Explorer's `/public/` listing. Because `/public/` is publicly readable, only public-safe metadata and static JS bundles are stored there. [Per-install file example](API.md#per-install-registry-file) · [Server directory listing](https://github.com/machbase/neo-server/blob/d4ec153fafdc6e9ab6ca64e2b588336022f676d9/mods/server/filesystem.go#L201-L221)
 - A missing or corrupt file affects only that install; all other installs continue loading normally.
 
@@ -215,30 +210,30 @@ v1 eliminates these issues by storing **one file per install (`/public/.neo-exte
 
 - **Reads (single TQL aggregation + explicit completion marker)**:
   - A single TQL `SCRIPT` aggregates all `.json` files under `/public/.neo-extensions/` on the server and returns them in one HTTP round-trip (`POST /web/api/tql` when logged in, `POST /db/tql` in public views after existing share availability passes).
-  - Because an exception mid-`SCRIPT` still returns HTTP 200 with `success: true` and truncated/empty rows, the client requires a **single structured completion record emitted at the very end (`{ ok: true, entries, diagnostics }`)**. Without it, the read fails and the previous valid registry snapshot is retained.
-  - Directory entry checks use `entry.isDirectory()`, ignoring dot-prefixed temp files, directories, and non-`.json` files. Missing directory (`ENOENT`, completed empty list), directory read error (lookup failure), and individual JSON parse errors (per-install diagnostic) are kept distinct.
+  - Because an exception mid-`SCRIPT` still returns HTTP 200 with `success: true` and truncated/empty rows, the client requires `success: true` with `data.rows` containing a **single JSON string emitted at the very end with `marker: "neo.extensions.registry.v1"` (`{ marker: "neo.extensions.registry.v1", ok: true, entries, diagnostics }`)**. Without it, the read fails and the previous valid registry snapshot is retained.
+  - Directory entry checks verify `lstatSync().isFile()` (rejecting directories and symlinks), ignoring dot-prefixed temp files and non-`.json` files. Missing directory (`ENOENT`, completed empty list), directory read error (lookup failure), and individual JSON parse errors (per-install diagnostic) are kept distinct.
 - **Writes (atomic per-install replacement)**:
   - Uses existing TQL JavaScript `SCRIPT` and accepts success only when an explicit completion marker matching `jobId` and install generation is returned. [TQL script runner](../../components/side/AppStore/pkgLifecycle/script.ts) · [Server JSH rename](https://github.com/machbase/neo-server/blob/d4ec153fafdc6e9ab6ca64e2b588336022f676d9/jsh/engine/fs.go#L1010-L1055) · [TQL finalize](https://github.com/machbase/neo-server/blob/d4ec153fafdc6e9ab6ca64e2b588336022f676d9/mods/tql/fm_script.go#L220-L249)
     1. Commit verified module bytes to `/public/.neo-extensions-assets/<installName>/` (temp file → `fsync` → `renameSync`).
     2. Write and sync dot-prefixed temp file `.<installName>.<jobId>.tmp` in `/public/.neo-extensions/`.
-    3. Atomically replace `/public/.neo-extensions/<installName>.json` via JSH `renameSync`.
-    4. Remove old hashed assets outside `assets ∪ previousAssets` and clean up leftover temp files in TQL `finalize`.
+    3. Atomically replace `/public/.neo-extensions/<installName>.json` via JSH `renameSync` (**publish commit point**).
+    4. Remove old hashed assets outside `assets ∪ previousAssets` and clean up leftover temp files in JS `finally` and job cleanup. If pruning fails after step 3, the new version is already published and the job may remain pending verification until cleanup completes.
 
 ### Same-Package Concurrency and Interruption Recovery
 
-To prevent overlapping install/update/uninstall operations for the **same `installName`** across tabs or sessions, a private job record (`jobId`, install generation, action, stage, outcome) is stored outside `/public/` in the server work directory. [App Store command hook](../../components/side/AppStore/pkgLifecycle/usePkgCommand.ts)
+To prevent overlapping install/update/uninstall operations for the **same `installName`** across tabs or sessions, a private job record (`jobId`, install generation, action, stage, outcome) is stored outside `/public/` in the server work directory. [App Store command hook](../../components/side/AppStore/pkgLifecycle/usePkgCommand.ts) · [Install guard](../installGuard.ts)
 
 - **Exclusive admission and job-scoped staging**:
-  - Starting an operation exclusively creates the install's job record via `openSync(..., 'wx')`. Concurrent requests for the same install return "busy" without affecting other packages.
+  - Each operation acquires a per-install **guard directory** `.<installName>.guard` by preparing a private directory with an exclusive ownership marker (`openSync(..., 'wx', 0o600)`) and atomically claiming the slot via `renameSync`, then atomically writing/replacing the job JSON. Concurrent requests for the same install return "busy" without affecting other packages. Reclaiming a dead guard runs conditionally on macOS using matching `hostId`/`hostname`/`bootTime` and PID exit verification; on other platforms where exit cannot be independently proven, stale guards require manual inspection with Neo stopped.
   - Temporary extraction/source directories include `jobId` (e.g., `.pkg-staging-<installName>-<jobId>`) so another request cannot wipe an active job's staging files.
-- **No automatic re-execution (protect live jobs)**:
+- **No automatic re-execution on passive views (protect live jobs)**:
   - A slow in-flight operation (such as extracting a 100 MiB archive) and a tab-closed crash can look identical on disk. Opening App Store or hitting a timeout **only reads and displays current state**—it never auto-retries, overwrites, or deletes another executor's job record.
   - Only the owning executor clears its job record on completion. Jobs with unverifiable completion enter a per-install **pending verification** state.
-- **Three manual recovery actions for pending verification**:
-  - Every manual recovery action acquires exclusive ownership for that install and verifies matching `jobId` and generation before acting. Package files and user data remain preserved while the administrator chooses:
-    1. **Re-check status**: Re-read job record, completion markers, and disk paths (`<installName>.json`, package dir, asset dir) to finalize if completion/failure is recorded (never infer success from process disappearance alone).
-    2. **Reset job/registration state (preserve user files)**: Allowed only after confirming the prior executor and any child install process have stopped; clears the pending job record so the administrator can retry while preserving user `conf/` and `logs/`.
-    3. **Complete uninstall / resume remaining uninstall steps**: Allowed only after confirming child processes and services have stopped, completing all 4 uninstall steps (`<installName>.json` → `uninstall` → package dir → asset dir). When interrupted around step ② (`scripts.uninstall`) with unknown outcome, `uninstall` is not automatically re-run; after the administrator verifies or cleans up side effects, recovery proceeds directly to step ③ (package dir) and step ④ (asset dir).
+- **Three manual recovery actions for pending verification** ([recovery.ts](../recovery.ts)):
+  - Every manual recovery action that mutates state or inspects an active/corrupt job acquires the per-install guard and verifies matching `jobId` and generation before acting (reading an already-completed job result does not acquire the next job's guard; corrupt job files verify the file's content fingerprint instead). Package files and user data remain preserved while the administrator chooses:
+    1. **Re-check status**: Triggered directly by the administrator without an extra confirmation dialog. Re-reads the job record, completion markers, and disk paths (`<installName>.json`, package dir, asset dir). If publication was already committed (`publishing`/`registry-committed`), it verifies hashes and completes pending old-asset pruning; if an extension-removal update was interrupted (`pending-asset-cleanup`/`registration-removed`), it verifies the withdrawn hash and finishes deleting the registry file and asset directory. For other stages, it finalizes only when completion or failure is recorded (never inferring success from process disappearance alone).
+    2. **Reset job/registration state (preserve user files)**: Requires administrator confirmation that the prior executor and any child install process have stopped; clears the pending (or corrupt) job record so the administrator can retry while preserving user `conf/` and `logs/`.
+    3. **Complete uninstall / resume remaining uninstall steps**: Requires administrator confirmation that child processes and services have stopped, completing all 4 uninstall steps (`<installName>.json` → `uninstall` → package dir → asset dir). When interrupted around step ② (`scripts.uninstall`) with unknown outcome, `uninstall` is not automatically re-run; after the administrator verifies or cleans up side effects, recovery proceeds directly to step ③ (package dir) and step ④ (asset dir).
 
 ## Extension Consumption and Dashboard Data Preservation
 
@@ -251,9 +246,9 @@ To prevent overlapping install/update/uninstall operations for the **same `insta
   - **Per-surface mutation scope**: Only the logged-in main dashboard saves panel/group edits to board files; `time.setRange`, `time.seek` (via `usePanelTime()`), and transient settings changes in standalone and public views apply in memory only.
 - Existing non-extension boards, packages (`main.html`/`side.html`), login, and sharing continue working unchanged. [Share availability](../../utils/shareAvailability.ts) · [Package HTML views](../../components/side/AppStore/pkgHtml.ts)
 
-## Verified Baseline Probes
+## Pre-Implementation Baseline Probes (Historical Record)
 
-All checks below were executed on macOS against an isolated Neo `dev-v89x@d4ec153fa` binary (`v8.7.4-snapshot`, `dev-8.9-rc4`), Vite 7.3.6, and Chrome. Full product integration, Windows/Linux, Safari/Firefox, power-loss, and multi-admin recovery verification follow implementation.
+The probes below were executed prior to implementation on macOS against an isolated Neo `dev-v89x@d4ec153fa` binary (`v8.7.4-snapshot`, `dev-8.9-rc4`), Vite 7.3.6, and Chrome to validate server and bundler assumptions. Remaining cross-platform, browser, and power-loss checks are tracked separately outside tracked docs.
 
 | Probe | Verified Result |
 | --- | --- |

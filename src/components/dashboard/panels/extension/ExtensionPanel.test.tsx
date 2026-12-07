@@ -185,3 +185,17 @@ test.each(['notification', 'rerender'])('a new owner with the same URL starts wi
         expect(panel.extension.settings.text).toBe('saved');
     } finally { lookup.mockRestore(); localStorage.removeItem('accessToken'); }
 });
+
+test('a View throwing an empty string stays confined to its own panel without affecting siblings', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        read.mockResolvedValue(registry(true));
+        load.mockResolvedValue({ status: 'loaded', url, definition: { View() { throw ''; } } });
+        render(<>
+            <ExtensionPanel panel={panel} board={board} surface="main" />
+            <div>Sibling panel stays visible</div>
+        </>);
+        expect(await screen.findByText('Unexpected render error.')).toBeVisible();
+        expect(screen.getByText('Sibling panel stays visible')).toBeVisible();
+    } finally { log.mockRestore(); }
+});

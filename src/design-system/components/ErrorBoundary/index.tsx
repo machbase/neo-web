@@ -30,7 +30,20 @@ export interface ErrorBoundaryProps {
 }
 
 interface State {
-    error: Error | null;
+    hasError: boolean;
+    error: unknown;
+}
+
+function formatBoundaryError(aError: unknown): string {
+    try {
+        if (aError instanceof Error && typeof aError.message === 'string' && aError.message.trim()) {
+            return aError.message;
+        }
+        const text = String(aError).trim();
+        return text || 'Unexpected render error.';
+    } catch {
+        return 'Unexpected render error.';
+    }
 }
 
 const changed = (aPrev: unknown[] = [], aNext: unknown[] = []) => aPrev.length !== aNext.length || aPrev.some((aItem, aIdx) => !Object.is(aItem, aNext[aIdx]));
@@ -47,35 +60,35 @@ const changed = (aPrev: unknown[] = [], aNext: unknown[] = []) => aPrev.length !
  * `window.onerror` as before.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
-    state: State = { error: null };
+    state: State = { hasError: false, error: null };
 
-    static getDerivedStateFromError(aError: Error): State {
-        return { error: aError };
+    static getDerivedStateFromError(aError: unknown): State {
+        return { hasError: true, error: aError };
     }
 
-    componentDidCatch(aError: Error) {
+    componentDidCatch(aError: unknown) {
         // Two arguments: the console panel prints `${message} ${loc}`, so a single one ends in "undefined".
-        console.error(`[ErrorBoundary:${this.props.name}]`, aError?.message ?? String(aError));
-        this.props.onError?.(aError);
+        console.error(`[ErrorBoundary:${this.props.name}]`, formatBoundaryError(aError));
+        this.props.onError?.(aError as Error);
     }
 
     componentDidUpdate(aPrevProps: ErrorBoundaryProps, aPrevState: State) {
         // Only an error that was already showing: when the keys change in the very render that threw,
         // they are the cause, and resetting would throw and log a second time.
-        if (this.state.error && aPrevState.error && changed(aPrevProps.resetKeys, this.props.resetKeys)) this.reset();
+        if (this.state.hasError && aPrevState.hasError && changed(aPrevProps.resetKeys, this.props.resetKeys)) this.reset();
     }
 
     reset = () => {
-        this.setState({ error: null });
+        this.setState({ hasError: false, error: null });
         this.props.onReset?.();
     };
 
     render() {
-        const { error } = this.state;
-        if (!error) return this.props.children;
+        const { hasError, error } = this.state;
+        if (!hasError) return this.props.children;
 
         const { variant, name, actions, fallbackStyle } = this.props;
-        return <ErrorCard name={name} variant={variant} message={error?.message || String(error)} actions={actions} fallbackStyle={fallbackStyle} onRetry={this.reset} />;
+        return <ErrorCard name={name} variant={variant} message={formatBoundaryError(error)} actions={actions} fallbackStyle={fallbackStyle} onRetry={this.reset} />;
     }
 }
 

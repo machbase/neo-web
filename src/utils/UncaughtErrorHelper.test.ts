@@ -32,4 +32,19 @@ describe('UncaughtErrorObserver window.onerror', () => {
         expect(fire(aMessage)).toBe(true);
         expect(sSetConsoleList).not.toHaveBeenCalled();
     });
+    it('console.error and console.warn safely format unstringifiable objects without throwing', () => {
+        const prevError = jest.fn();
+        const prevWarn = jest.fn();
+        console.error = prevError;
+        console.warn = prevWarn;
+        UncaughtErrorObserver(sSetConsoleList);
+        expect(() => console.error(Object.create(null), Object.create(null))).not.toThrow();
+        expect(() => console.warn(Object.create(null), Symbol('loc'))).not.toThrow();
+        expect(sSetConsoleList).toHaveBeenCalledTimes(2);
+        const entries = sSetConsoleList.mock.calls.flatMap(([updater]) => updater([]));
+        expect(entries.map((entry: { level: string; message: string }) => [entry.level, entry.message])).toEqual([
+            ['ERROR', '[Unprintable value] [Unprintable value]'],
+            ['WARN', '[Unprintable value] Symbol(loc)'],
+        ]);
+    });
 });

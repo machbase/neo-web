@@ -192,3 +192,299 @@ test.each(['delete', 'switch'])('a stale edit cannot write after %s even with a 
     expect(edited).not.toHaveBeenCalled();
     expect(read.getBoards()).toBe(before);
 });
+
+test('validateSettings normalizes blank or non-string returns and replaces stale errors when a validator throws', async () => {
+    let mode: 'blank' | 'object' | 'throw' = 'blank';
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
+        defaults: { text: 'initial', extra: 'x' },
+        Editor({ settings, errors }: ExtensionEditorProps) {
+            return <div><span>text:{errors.text ?? ''}</span><span>extra:{errors.extra ?? ''}</span><span>val:{String(settings.text)}</span></div>;
+        },
+        Options({ errors }: ExtensionEditorProps) {
+            return <div><span>opt:{errors.text ?? ''}</span></div>;
+        },
+        validateSettings: {
+            text: () => {
+                if (mode === 'blank') return '' as any;
+                if (mode === 'object') return { detail: 'bad' } as any;
+                throw new Error('boom');
+            },
+            extra: () => mode === 'blank' ? 'Old extra error' : undefined,
+        },
+        View: () => <div>View</div>,
+    } });
+    editor();
+    fireEvent.click(await screen.findByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Published note (notes/note)'));
+    await screen.findByText('val:initial');
+
+    fireEvent.click(screen.getByTestId('save'));
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(screen.getByText('text:Invalid validation result for "text".')).toBeVisible();
+    expect(screen.getByText('extra:Old extra error')).toBeVisible();
+
+    mode = 'object';
+    fireEvent.click(screen.getByTestId('save'));
+    expect(screen.getByText('text:Invalid validation result for "text".')).toBeVisible();
+    expect(screen.getByText('extra:')).toBeVisible();
+
+    mode = 'throw';
+    fireEvent.click(screen.getByTestId('save'));
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(screen.getByText('text:text: boom')).toBeVisible();
+    expect(screen.getByText('opt:text: boom')).toBeVisible();
+    expect(screen.getByText('extra:')).toBeVisible();
+});
+
+test('validateSettings rejects Map/getter throws/null-proto throws, isolates validator copies, keeps null-proto errors, and isolates Editor/Options copies', async () => {
+    let validatorMode: 'map' | 'nullProtoThrow' | 'mutate' = 'map';
+    const secondValidatorSeen: number[] = [];
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
+        defaults: { nested: { x: 1 }, other: 'ok' },
+        Editor({ settings, errors }: ExtensionEditorProps) {
+            expect(errors['__proto__']).toBeUndefined();
+            expect(errors.toString).toBeUndefined();
+            return <div>
+                <button onClick={() => { (settings.nested as any).x = 99; }}>Mutate Editor</button>
+                <span>err:{errors.other ?? ''}</span>
+            </div>;
+        },
+        Options({ settings }: ExtensionEditorProps) {
+            return <span>opt-x:{String((settings.nested as any)?.x)}</span>;
+        },
+        get validateSettings() {
+            if (validatorMode === 'map') return new Map([['other', () => 'Must fail']]) as any;
+            if (validatorMode === 'nullProtoThrow') {
+                return {
+                    other: () => { throw Object.create(null); },
+                };
+            }
+            return {
+                nested: (_value: unknown, all: Record<string, any>) => {
+                    all.nested.x = 2;
+                    return undefined;
+                },
+                other: (_value: unknown, all: Record<string, any>) => {
+                    secondValidatorSeen.push(all.nested.x);
+                    return all.nested.x === 1 ? undefined : 'Mutated copy leaked';
+                },
+            };
+        },
+        View: () => <div>View</div>,
+    } });
+    editor();
+    fireEvent.click(await screen.findByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Published note (notes/note)'));
+    await screen.findByText('opt-x:1');
+
+    // Mutating Editor's settings copy must not leak into Options.
+    fireEvent.click(screen.getByRole('button', { name: 'Mutate Editor' }));
+    expect(screen.getByText('opt-x:1')).toBeVisible();
+
+    // JS Map validateSettings must be rejected (not silently skipped).
+    fireEvent.click(screen.getByTestId('save'));
+    expect(mockSave).not.toHaveBeenCalled();
+
+    // Throwing a null-prototype object must not rethrow during String(error).
+    validatorMode = 'nullProtoThrow';
+    fireEvent.click(screen.getByTestId('save'));
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(screen.getByText('err:other: Validation failed.')).toBeVisible();
+
+    // Validator #1 mutating its copy must not affect validator #2 or saved draft.
+    validatorMode = 'mutate';
+    fireEvent.click(screen.getByTestId('save'));
+    expect(secondValidatorSeen).toEqual([1]);
+    expect(savedBoard().panels[3].extension.settings).toEqual({ nested: { x: 1 }, other: 'ok' });
+});
+
+test('late async onChange from a superseded module cannot overwrite edits made in the republished version', async () => {
+    let staleOnChange: ((next: Record<string, unknown>) => void) | undefined;
+    jest.mocked(loadExtensionModule).mockResolvedValueOnce({ status: 'loaded', url, definition: {
+        defaults: { text: 'v1 note', count: 1 },
+        Editor({ settings, onChange }: ExtensionEditorProps) {
+            staleOnChange = onChange;
+            return <input aria-label="V1 note" value={String(settings.text ?? '')} onChange={e => onChange({ ...settings, text: e.target.value })} />;
+        },
+        View: ({ settings }: ExtensionPanelProps) => <div>{String(settings.text)}</div>,
+    } });
+    editor();
+    fireEvent.click(await screen.findByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Published note (notes/note)'));
+    await screen.findByRole('textbox', { name: 'V1 note' });
+
+    const newUrl = url.replace('b'.repeat(64), 'd'.repeat(64));
+    jest.mocked(requestRegistry).mockResolvedValueOnce(catalog(newUrl));
+    jest.mocked(loadExtensionModule).mockResolvedValueOnce({ status: 'loaded', url: newUrl, definition: {
+        defaults: { text: 'v2 default' },
+        Editor({ settings, onChange }: ExtensionEditorProps) {
+            return <input aria-label="V2 note" value={String(settings.text ?? '')} onChange={e => onChange({ ...settings, text: e.target.value, count: 72, extra: true })} />;
+        },
+        View: ({ settings }: ExtensionPanelProps) => <div>{String(settings.text)}</div>,
+    } });
+    await act(async () => { notifyRegistryChange('publish'); });
+    const v2Input = await screen.findByRole('textbox', { name: 'V2 note' });
+    fireEvent.change(v2Input, { target: { value: 'v2 typed' } });
+
+    // Simulate a late async callback from the unmounted v1 Editor.
+    act(() => { staleOnChange?.({ text: 'v1 note', count: 1 }); });
+    expect(v2Input).toHaveValue('v2 typed');
+
+    fireEvent.click(screen.getByTestId('save'));
+    expect(savedBoard().panels[3].extension.settings).toEqual({ text: 'v2 typed', count: 72, extra: true });
+});
+
+test('non-enumerable validators, throwing field getters, and throwing definition slots remain isolated', async () => {
+    const validators: Record<string, unknown> = {};
+    Object.defineProperty(validators, 'text', {
+        enumerable: false,
+        value: (value: unknown) => (typeof value === 'string' && value.trim() ? undefined : 'Hidden validator failed'),
+    });
+    Object.defineProperty(validators, 'broken', {
+        enumerable: true,
+        get() { throw ''; },
+    });
+    jest.mocked(loadExtensionModule).mockResolvedValueOnce({ status: 'loaded', url, definition: {
+        defaults: { text: '' },
+        validateSettings: validators as any,
+        Editor({ errors }: ExtensionEditorProps) {
+            return <div><span>t:{errors.text ?? ''}</span><span>b:{errors.broken ?? ''}</span></div>;
+        },
+        get Options() { throw new Error('Options getter exploded'); },
+        View: () => <div>View</div>,
+    } });
+    editor();
+    fireEvent.click(await screen.findByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Published note (notes/note)'));
+    await screen.findByText('Options getter exploded');
+    expect(screen.getByTestId('save')).toBeVisible();
+
+    fireEvent.click(screen.getByTestId('save'));
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(screen.getByText('t:Hidden validator failed')).toBeVisible();
+    expect(screen.getByText('b:broken: Validation failed.')).toBeVisible();
+});
+
+test('late async onChange from an earlier mount of the same cached definition cannot overwrite edits after republish', async () => {
+    const callbacks: Array<(next: Record<string, unknown>) => void> = [];
+    const cachedV1 = {
+        defaults: { text: 'v1 note', count: 1 },
+        Editor({ settings, onChange }: ExtensionEditorProps) {
+            callbacks.push(onChange);
+            return <input aria-label="Cached note" value={String(settings.text ?? '')} onChange={e => onChange({ ...settings, text: e.target.value, count: 72, latest: true })} />;
+        },
+        View: ({ settings }: ExtensionPanelProps) => <div>{String(settings.text)}</div>,
+    };
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: cachedV1 });
+    editor();
+    fireEvent.click(await screen.findByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Published note (notes/note)'));
+    await screen.findByRole('textbox', { name: 'Cached note' });
+    const firstMountOnChange = callbacks[0];
+
+    // Unpublish v1, then republish the exact same URL returning the same cached definition object.
+    jest.mocked(requestRegistry).mockResolvedValueOnce({ success: true, data: { rows: [JSON.stringify({
+        marker: REGISTRY_COMPLETION, ok: true, entries: [], diagnostics: [],
+    })] } });
+    await act(async () => { notifyRegistryChange('unpublish'); });
+    await screen.findByText('This extension panel is not published.');
+
+    jest.mocked(requestRegistry).mockResolvedValueOnce(catalog(url));
+    await act(async () => { notifyRegistryChange('publish'); });
+    const remountedInput = await screen.findByRole('textbox', { name: 'Cached note' });
+    fireEvent.change(remountedInput, { target: { value: 'newest' } });
+
+    // Stale async callback from the first mount must be permanently invalidated.
+    act(() => { firstMountOnChange({ text: 'old', count: 1 }); });
+    expect(remountedInput).toHaveValue('newest');
+    fireEvent.click(screen.getByTestId('save'));
+    expect(savedBoard().panels[3].extension.settings).toEqual({ text: 'newest', count: 72, latest: true });
+});
+
+test('switching from an extension panel to Tql chart keeps the editor and Save usable', async () => {
+    editor('note');
+    await screen.findByRole('textbox', { name: 'Note text' });
+    fireEvent.click(screen.getByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Tql chart'));
+    const path = await screen.findByTestId('tql-path');
+    fireEvent.change(path, { target: { value: 'converted.tql' } });
+    fireEvent.click(screen.getByTestId('save'));
+    expect(savedBoard().panels[1]).toMatchObject({ id: 'note', type: 'Tql chart', tqlInfo: { path: 'converted.tql' } });
+});
+
+test('throwing an empty string during Editor render stays confined inside the slot ErrorBoundary', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
+            Editor() { throw ''; },
+            View: () => <div>View</div>,
+        } });
+        editor('note');
+        expect(await screen.findByText('Unexpected render error.')).toBeVisible();
+        expect(screen.getByTestId('save')).toBeVisible();
+        expect(screen.getByTestId('chart-type')).toBeVisible();
+    } finally { log.mockRestore(); }
+});
+
+test('late async onChange from a pre-error Editor or Options mount cannot overwrite edits made after ErrorBoundary Retry', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        const editorCallbacks: Array<(next: Record<string, unknown>) => void> = [];
+        const optionsCallbacks: Array<(next: Record<string, unknown>) => void> = [];
+        let crashEditor = false;
+        let crashOptions = false;
+        const definition = {
+            defaults: { text: 'initial', count: 1 },
+            Editor({ settings, onChange }: ExtensionEditorProps) {
+                if (crashEditor) throw new Error('Transient editor crash');
+                editorCallbacks.push(onChange);
+                return <>
+                    <input aria-label="Retry editor" value={String(settings.text ?? '')} onChange={e => onChange({ ...settings, text: e.target.value, count: 72, newField: true })} />
+                    <button onClick={() => { crashEditor = true; onChange({ ...settings, trigger: Date.now() }); }}>Crash editor</button>
+                </>;
+            },
+            Options({ settings, onChange }: ExtensionEditorProps) {
+                if (crashOptions) throw new Error('Transient options crash');
+                optionsCallbacks.push(onChange);
+                return <>
+                    <button onClick={() => onChange({ ...settings, opt: 'after-retry' })}>Set option</button>
+                    <button onClick={() => { crashOptions = true; onChange({ ...settings, optTrigger: Date.now() }); }}>Crash options</button>
+                </>;
+            },
+            View: () => <div>View</div>,
+        };
+        jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition });
+        editor('note');
+        await screen.findByRole('textbox', { name: 'Retry editor' });
+        const staleEditorOnChange = editorCallbacks[0];
+        const staleOptionsOnChange = optionsCallbacks[0];
+
+        fireEvent.click(screen.getByRole('button', { name: 'Crash editor' }));
+        expect(await screen.findByText('Transient editor crash')).toBeVisible();
+        crashEditor = false;
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        const recoveredEditor = await screen.findByRole('textbox', { name: 'Retry editor' });
+        fireEvent.change(recoveredEditor, { target: { value: 'new after Retry' } });
+
+        // Late async callback from crashed Editor must be ignored.
+        act(() => { staleEditorOnChange({ text: 'old after Retry', count: 1 }); });
+        expect(recoveredEditor).toHaveValue('new after Retry');
+
+        // Same isolation for Options slot after Retry.
+        fireEvent.click(screen.getByRole('button', { name: 'Crash options' }));
+        expect(await screen.findByText('Transient options crash')).toBeVisible();
+        crashOptions = false;
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Set option' }));
+        act(() => { staleOptionsOnChange({ text: 'old from options', count: 1 }); });
+        expect(screen.getByRole('textbox', { name: 'Retry editor' })).toHaveValue('new after Retry');
+
+        fireEvent.click(screen.getByTestId('save'));
+        expect(savedBoard().panels[1].extension.settings).toMatchObject({
+            text: 'new after Retry',
+            count: 72,
+            newField: true,
+            opt: 'after-retry',
+        });
+    } finally { log.mockRestore(); }
+});

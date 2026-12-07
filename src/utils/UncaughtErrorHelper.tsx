@@ -1,3 +1,11 @@
+const safeConsoleText = (value: unknown): string => {
+    try {
+        return String(value);
+    } catch {
+        return '[Unprintable value]';
+    }
+};
+
 export const UncaughtErrorObserver = (setConsoleList: any) => {
     const sWarnTmp = window.console.warn;
     const sErrorTmp = window.console.error;
@@ -36,7 +44,7 @@ export const UncaughtErrorObserver = (setConsoleList: any) => {
                 timestamp: new Date().getTime(),
                 level: 'WARN',
                 task: '',
-                message: `${message} ${loc}`,
+                message: `${safeConsoleText(message)} ${safeConsoleText(loc)}`,
             },
         ]);
     };
@@ -50,7 +58,7 @@ export const UncaughtErrorObserver = (setConsoleList: any) => {
                 timestamp: new Date().getTime(),
                 level: 'ERROR',
                 task: '',
-                message: `${message} ${loc}`,
+                message: `${safeConsoleText(message)} ${safeConsoleText(loc)}`,
             },
         ]);
     };
