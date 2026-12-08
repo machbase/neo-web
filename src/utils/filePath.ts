@@ -44,6 +44,34 @@ export const toDshPath = (aNameOrPath: string): string => {
  */
 export const toDshUrlPath = (aNameOrPath: string): string => encodeFilePath(toDshPath(aNameOrPath));
 
+/** Validate a logical dashboard filename before passing it to a router or the file API. */
+export function readBoardFilePath(input: unknown, options?: { trim?: boolean }): string | undefined {
+    if (typeof input !== 'string') return undefined;
+    // Trimming whitespace must not hide a control character. The Unicode-mode range
+    // matches lone surrogates only: paired characters such as emoji are valid names.
+    if (/\p{Cc}/u.test(input) || /[\uD800-\uDFFF]/u.test(input)) return undefined;
+    const trimmed = input.trim();
+    if (!trimmed) return undefined;
+    const path = options?.trim === false ? input : trimmed;
+    let candidate = trimmed;
+    // Ordinary file links are decoded at most once per layer. Bound validation work on nested escapes.
+    for (let depth = 0; candidate && depth < 5; depth++) {
+        if (candidate.startsWith('//') || candidate.endsWith('/') || candidate.includes('\\')
+            || /^\/?[a-z][a-z0-9+.-]*:/i.test(candidate) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(candidate)) return undefined;
+        // Validate encoded separators and dot segments as well. Keep the original spelling for the actual URL.
+        const decoded = candidate.replace(/(?:%[\da-f]{2})+/gi, bytes => {
+            try { return decodeURIComponent(bytes); } catch {
+                // A literal percent filename may contain invalid UTF-8 next to an encoded path separator.
+                return bytes.replace(/%([0-7][\da-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+            }
+        });
+        if (decoded === candidate) return path;
+        if (/\p{Cc}/u.test(decoded)) return undefined;
+        candidate = decoded.trim();
+    }
+    return undefined;
+}
+
 /**
  * The link that runs a saved file on the server (`/db/tql/<path>`), as the TQL and HTML editors copy
  * and open it. Segment-encoded like the share link: a `#` or `?` in a name cut the link short (#1565).

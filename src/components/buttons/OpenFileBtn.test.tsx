@@ -31,6 +31,33 @@ describe('OpenFileBtn — extension check (r20 M4)', () => {
         (getFiles as jest.Mock).mockResolvedValue('SQL(`select 1`)');
     });
 
+    it('opens the selected mixed-case board inside a similarly named directory', async () => {
+        const file = { type: 'dsh', dashboard: { panels: [{ id: 'p', type: 'Extension', theme: 'chalk', childBoard: '002.DSH',
+            extension: { installName: 'notes', typeId: 'note', settings: { custom: 'retained' } } }] } };
+        jest.mocked(getFiles).mockResolvedValue(JSON.stringify(file) as any);
+        await open('/003.DSH/003.DSH', 'dsh');
+        expect(sBoards.find(b => b.name === '003.DSH')).toMatchObject({ path: '/003.DSH/', dashboard: { panels: file.dashboard.panels } });
+    });
+
+    it('preserves a leading space in a selected dashboard filename', async () => {
+        jest.mocked(getFiles).mockResolvedValue('{"dashboard":{"panels":[]}}' as any);
+        await open(' 002.DSH', 'dsh');
+        expect(getFiles).toHaveBeenCalledWith('/ 002.DSH', { rawText: true });
+        expect(sBoards.find(b => b.name === ' 002.DSH')).toMatchObject({ path: '/' });
+    });
+
+    it('resolves a dotted board stem using the dashboard share-link rule', async () => {
+        jest.mocked(getFiles).mockResolvedValue('{"dashboard":{"panels":[]}}' as any);
+        await open('group/sensor.003', 'dsh');
+        expect(sBoards.find(b => b.name === 'sensor.003.dsh')).toMatchObject({ path: '/group/' });
+    });
+
+    it('refuses a malformed linked dashboard path before reading files or creating a tab', async () => {
+        await open('sub/../bad.DSH', 'dsh');
+        expect(getFiles).not.toHaveBeenCalled();
+        expect(sBoards.some(b => b.name === 'bad.DSH')).toBe(false);
+    });
+
     it.each(['/d/X.TQL', '/d/x.Tql', '/d/x.tql'])('%s opens as a tab', async (aPath) => {
         await open(aPath);
         expect(getFiles).toHaveBeenCalledTimes(1);

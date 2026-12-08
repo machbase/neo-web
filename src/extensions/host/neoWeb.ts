@@ -4,6 +4,9 @@ import { ExtensionPanelContext } from './panelContext';
 import { BoardRangeContext, useBoardPanelTime } from './boardTime';
 import type { ExtensionPanelTime, ExtensionTimeRange, ExtensionPanelContext as PanelInfo } from '../types';
 
+export { useBoardActive, useBoardRefresh } from './boardActivity';
+export { openBoard } from './openBoard';
+
 export function notify(message: string): void {
     toast(message);
 }
@@ -14,7 +17,10 @@ export function usePanel(): PanelInfo {
     return binding.info;
 }
 
-export type { ExtensionTimeRange } from '../types';
+export type {
+    ExtensionEditorProps, ExtensionPanelContext, ExtensionPanelDefinition, ExtensionPanelProps, ExtensionPanelTime,
+    ExtensionSeekOptions, ExtensionSettings, ExtensionSettingValidator, ExtensionSurface, ExtensionTimeRange,
+} from '../types';
 
 export function useBoardTime(): ExtensionTimeRange | null {
     return useContext(BoardRangeContext);

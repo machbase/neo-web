@@ -48,6 +48,23 @@ test('a minimal extension panel without chart fields or a time range has a usabl
     expect(screen.getByTestId('duplicate')).toBeInTheDocument();
     expect(screen.getByTestId('setting')).toBeInTheDocument();
     expect(screen.queryByTestId('download-data')).toBeNull();
+    expect(screen.queryByTestId('child-board')).toBeNull();
+});
+
+test.each(['   ', null, 42])('hides the linked board action without a file name (%p)', value => {
+    const { container } = renderHeader({ id: 'p', type: 'Extension', childBoard: value });
+    openPanelMenu(container);
+    expect(screen.queryByTestId('child-board')).toBeNull();
+});
+
+test('the linked board item uses the same encoded file URL as the SDK', () => {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    try {
+        const { container } = renderHeader({ id: 'p', type: 'Extension', childBoard: '  group/Range #2.DSH  ' });
+        openPanelMenu(container);
+        fireEvent.click(screen.getByTestId('child-board'));
+        expect(open).toHaveBeenCalledWith(window.location.origin + '/web/ui/view/group/Range%20%232.DSH', '_blank', 'noopener,noreferrer');
+    } finally { open.mockRestore(); }
 });
 
 const createBlock = (overrides: Record<string, any> = {}) => ({

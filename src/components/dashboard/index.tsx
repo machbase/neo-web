@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { useLatest } from './useLatest';
 import { removeDashboardPanel } from '@/utils/dashboardSyncGroups';
 import { TimeGroupEditor } from './extensions/TimeGroupEditor';
-import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGroups';
+import { BoardActiveProvider, BoardRefreshChannel } from '@/extensions/host/boardActivity';
+import { BoardProviders } from '@/components/dashboard/extensions/BoardProviders';
 import { getExtensions } from '@/extensions/registry';
 import { getRegistryStore } from '@/extensions/registryStore';
 import GridLayout from 'react-grid-layout';
@@ -94,6 +95,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     const [sModifyState, setModifyState] = useState<any>({ id: '', state: false });
     const [sIsPanelHeader, setIsPanelHeader] = useState<boolean>(true);
     const [sChartVariableId, setChartVariableId] = useState<string>('');
+    const [refreshChannel] = useState(() => new BoardRefreshChannel());
     const [sBoardTimeMinMax, resolveBoardTime] = useDashboardTimeBounds();
     const sActiveTabId = useSelectedTabId();
     const [sVariableModal, setVariableModal] = useState<boolean>(false);
@@ -315,7 +317,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                 isToolTip
                                 toolTipContent={t('dashboard-controls.refresh.label')}
                                 data-testid="refresh"
-                                onClick={() => HandleRefresh(pInfo.dashboard.timeRange)}
+                                onClick={() => { refreshChannel.emit(); void HandleRefresh(pInfo.dashboard.timeRange); }}
                             />
                             {/* Header controls each keep their own failure (#1547): a range the chips cannot show
                                 must not take the panels — or the Save buttons beside them — down with it. */}
@@ -357,7 +359,13 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                     </Page.Header>
                     {pWidth && (
                         <Page.Body>
-                            <BoardTimeGroups boardRange={sBoardTimeMinMax} key={pInfo?.id} groups={pInfo?.dashboard.syncGroups}>
+                            <BoardProviders
+                                key={pInfo.id}
+                                active={sActiveTabId === pInfo.id && !sCreateModal}
+                                refresh={refreshChannel}
+                                boardRange={sBoardTimeMinMax}
+                                groups={pInfo.dashboard.syncGroups}
+                            >
                             <GridLayout
                                 className="layout"
                                 useCSSTransforms={false}
@@ -404,7 +412,8 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                                             pLoopMode={pInfo.dashboard.timeRange.refresh !== 'Off' || aItem.timeRange?.refresh !== 'Off' ? true : false}
                                                             pDragStat={pDragStat}
                                                             pType={sThisPanelStatus}
-                                                            key={panelRevisions.get(aItem.id) ?? 0}
+                                                            // Extension views receive updated metadata and settings in place so mounted media/players stay alive.
+                                                            key={aItem.type === 'Extension' ? 'extension' : panelRevisions.get(aItem.id) ?? 0}
                                                             onPanelEdited={onPanelEdited}
                                                             pShowEditPanel={showEditPanel}
                                                             pBoardInfo={pInfo}
@@ -423,7 +432,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                         );
                                     })}
                             </GridLayout>
-                            </BoardTimeGroups>
+                            </BoardProviders>
 
                             {isEmpty(pInfo.dashboard.panels) && (
                                 <div style={{ display: 'flex', width: '100%', height: 'calc(100% - 10px)', justifyContent: 'center', alignItems: 'center' }}>
@@ -474,24 +483,26 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                     />
                 )}
                 {sCreateModal && (
-                    <CreatePanel
-                        onPanelEdited={onPanelEdited}
-                        pLoopMode={false}
-                        pType={sThisPanelStatus}
-                        pPanelId={sPanelId}
-                        pBoardInfo={pInfo}
-                        pSetType={setThisPanelStatus}
-                        pSetCreateModal={setCreateModal}
-                        pModifyState={sModifyState}
-                        pSetModifyState={setModifyState}
-                        pMoveTimeRange={moveTimeRange}
-                        pMoveDistanceRange={moveDistanceRange}
-                        pOnSaveTimeRange={handleSaveTimeRange}
-                        pSetIsSaveModal={pSetIsSaveModal}
-                        pBoardTimeMinMax={sBoardTimeMinMax}
-                        pChartVariableId={sChartVariableId}
-                        pOnAddTimeSource={(panels) => handleDashboardTimeRange(pInfo.dashboard.timeRange.start, pInfo.dashboard.timeRange.end, false, panels)}
-                    />
+                    <BoardActiveProvider value={sActiveTabId === pInfo.id}>
+                        <CreatePanel
+                            onPanelEdited={onPanelEdited}
+                            pLoopMode={false}
+                            pType={sThisPanelStatus}
+                            pPanelId={sPanelId}
+                            pBoardInfo={pInfo}
+                            pSetType={setThisPanelStatus}
+                            pSetCreateModal={setCreateModal}
+                            pModifyState={sModifyState}
+                            pSetModifyState={setModifyState}
+                            pMoveTimeRange={moveTimeRange}
+                            pMoveDistanceRange={moveDistanceRange}
+                            pOnSaveTimeRange={handleSaveTimeRange}
+                            pSetIsSaveModal={pSetIsSaveModal}
+                            pBoardTimeMinMax={sBoardTimeMinMax}
+                            pChartVariableId={sChartVariableId}
+                            pOnAddTimeSource={(panels) => handleDashboardTimeRange(pInfo.dashboard.timeRange.start, pInfo.dashboard.timeRange.end, false, panels)}
+                        />
+                    </BoardActiveProvider>
                 )}
                 {sVariableModal && <Variable pBoardInfo={pInfo} pSetModal={setVariableModal} />}
                 {sShareModal && <ShareModal isOpen={sShareModal} onClose={() => setShareModal(false)} boardInfo={pInfo} />}

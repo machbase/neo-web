@@ -1,11 +1,12 @@
 import { createContext, useContext, useInsertionEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import toast from 'react-hot-toast';
-import type { ExtensionPanelTime } from '@/extensions/types';
+import { readCursorColor } from '@/utils/dashboardSyncGroups';
+import { isJsonObject, type ExtensionSeekOptions, type ExtensionPanelTime } from '@/extensions/types';
 
 type Range = NonNullable<ExtensionPanelTime['range']>;
 export const BoardRangeContext = createContext<Range | null>(null);
 
-type Listener = (ms: number | null) => void;
+type Listener = Parameters<ExtensionPanelTime['onSeek']>[0];
 const noop = () => {};
 const noSubscription = () => noop;
 const noRange = () => null;
@@ -27,7 +28,23 @@ export class TimeGroup {
     }
 }
 
-export const BoardTimeContext = createContext<ReadonlyMap<string, TimeGroup>>(new Map());
+export interface TimeGroupBinding {
+    readonly channel: TimeGroup;
+    readonly color?: string;
+}
+
+export const BoardTimeContext = createContext<ReadonlyMap<string, TimeGroupBinding>>(new Map());
+
+function seekArguments(options: unknown): [] | [ExtensionSeekOptions] {
+    if (options === undefined) return [];
+    if (!isJsonObject(options)) throw Error('Invalid seek options.');
+    const raw = options.color;
+    if (raw === undefined) return [];
+    const color = readCursorColor(raw);
+    if (!color) throw Error('Invalid cursor color.');
+    return [Object.freeze({ color })];
+}
+
 function connect(group: TimeGroup, panelId: string) {
     let active = false;
     const subscriptions = new Set<Listener>();
@@ -45,22 +62,35 @@ function connect(group: TimeGroup, panelId: string) {
             }
             group.setRange(value);
         },
-        seek(ms: number | null) {
+        seek(ms: number | null, options?: ExtensionSeekOptions) {
             if (!attached()) return;
             if (ms !== null && (!Number.isFinite(ms) || !group.range || ms < group.range.start || ms > group.range.end)) {
                 toast('Choose a timestamp within the current time range.');
                 return;
             }
+            let args: [] | [ExtensionSeekOptions];
+            try {
+                args = seekArguments(options);
+            } catch {
+                toast('Choose a valid cursor color.');
+                return;
+            }
             for (const [listener, recipient] of Array.from(group.seekListeners)) {
                 if (recipient !== panelId && group.seekListeners.has(listener)) {
-                    try { listener(ms); } catch (error) { toast(String(error)); }
+                    try {
+                        listener(ms, ...args);
+                    } catch (error) {
+                        let message = 'A seek listener failed.';
+                        try { message = String(error); } catch { /* Extensions may throw non-stringifiable objects. */ }
+                        toast(message);
+                    }
                 }
             }
         },
         onSeek(listener: Listener) {
             if (!attached()) return noop;
             if (typeof listener !== 'function') { toast('A seek listener must be a function.'); return noop; }
-            const deliver = (ms: number | null) => listener(ms);
+            const deliver: Listener = (...args) => listener(...args);
             subscriptions.add(deliver);
             group.seekListeners.set(deliver, panelId);
             return () => { subscriptions.delete(deliver); group.seekListeners.delete(deliver); };
@@ -81,7 +111,7 @@ function connect(group: TimeGroup, panelId: string) {
 
 export function useBoardPanelTime(panelId: string | undefined, preview = false): ExtensionPanelTime | null {
     const groups = useContext(BoardTimeContext);
-    const group = preview || panelId === undefined ? undefined : groups.get(panelId);
+    const group = preview || panelId === undefined ? undefined : groups.get(panelId)?.channel;
     const endpoint = useMemo(() => group && panelId !== undefined ? connect(group, panelId) : undefined, [group, panelId]);
     const range = useSyncExternalStore(group?.subscribe ?? noSubscription, group?.snapshot ?? noRange);
     // Commit the handle before descendant layout effects can subscribe through a parent.

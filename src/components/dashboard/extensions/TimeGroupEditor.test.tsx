@@ -18,6 +18,25 @@ test('add, rename, reassign, unassign and delete groups using the board editor',
     expect(groups).toEqual([{ id: 'old', name: 'Old', panelIds: ['chart'] }]);
 });
 
+test('validates a draft color, trims it on apply and supports removing a saved color', () => {
+    const group = { id: 'g', name: 'Line', panelIds: ['p'] };
+    const apply = jest.fn();
+    const editor = (color?: string) => <TimeGroupEditor groups={[{ ...group, color }]} panels={[]} onClose={() => {}} onApply={apply} />;
+    const view = render(editor());
+    const input = screen.getByLabelText('Cursor color for Line');
+    expect(input).toHaveAttribute('placeholder', '#f59e0b');
+    fireEvent.change(input, { target: { value: 'not-a-color' } });
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    fireEvent.change(input, { target: { value: ' #112233 ' } });
+    fireEvent.click(screen.getByText('Apply'));
+    expect(apply).toHaveBeenLastCalledWith([{ ...group, color: '#112233' }]);
+    view.unmount();
+    render(editor('#112233'));
+    fireEvent.change(screen.getByLabelText('Cursor color for Line'), { target: { value: '' } });
+    fireEvent.click(screen.getByText('Apply'));
+    expect(apply).toHaveBeenLastCalledWith([group]);
+});
+
 test('opening and applying an unchanged legacy board does not add a syncGroups key', () => {
     const apply = jest.fn();
     const close = jest.fn();

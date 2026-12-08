@@ -18,7 +18,10 @@ import { TextOptions } from './option/TextOptions';
 import { GeomapOptions } from './option/GeomapOptions';
 import { AdvancedScatterOptions } from './option/AdvanceScatter';
 import { ConfirmableSelect } from '@/components/inputs/ConfirmableSelect';
-import { Button, Page } from '@/design-system/components';
+import { ChartThemeList } from '@/utils/constants';
+import { SelectFileBtn } from '@/components/buttons/SelectFileBtn';
+import { OpenFileBtn } from '@/components/buttons/OpenFileBtn';
+import { Button, Dropdown, Input, Page } from '@/design-system/components';
 import { getRegistryStore } from '@/extensions/registryStore';
 import { getExtensions } from '@/extensions/registry';
 
@@ -39,6 +42,7 @@ const CreatePanelRight = (props: CreatePanelRightProps) => {
     const optionKey = (installName: string, typeId: string) => `extension:${installName}:${typeId}`;
     const labels = new Map(entries.map(({ installName, entry }) => [optionKey(installName, entry.panelType), `${entry.label} (${installName}/${entry.panelType})`]));
     const isExtension = pPanelOption.type === 'Extension';
+    const childBoard = typeof pPanelOption.childBoard === 'string' ? pPanelOption.childBoard : '';
     const builtInType = isExtension ? undefined : chartTypeConverter(pPanelOption.type) as ChartType;
     const hasXAxis = useXAxis(builtInType);
     const hasYAxis = useYAxis(builtInType);
@@ -61,6 +65,10 @@ const CreatePanelRight = (props: CreatePanelRightProps) => {
             return buildPanelOptionForType(base, key, pType);
         });
     };
+    const changeHostOption = (field: 'title' | 'theme' | 'childBoard', value: string) => {
+        pSetPanelOption((previous: any) => ({ ...previous, [field]: value || undefined }));
+    };
+
     const getHasTrxBlock = useMemo(() => {
         if (pPanelOption?.transformBlockList?.length > 0) return true;
         else return false;
@@ -89,7 +97,28 @@ const CreatePanelRight = (props: CreatePanelRightProps) => {
                     <p role="status">{registry.message}</p>
                     <Button onClick={() => void store.reload()}>{t('extension-ui.retry.label')}</Button>
                 </>}
-                {isExtension ? extensionOptions : <>
+                {isExtension ? <>
+                    <Page.Divi />
+                    <Page.Collapse pTrigger="Panel option" pInitOpen data-testid="panel-option-section">
+                        <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
+                            <Input label={t('extension-ui.title.label')} fullWidth value={pPanelOption.title ?? ''} data-testid="title"
+                                onChange={event => changeHostOption('title', event.target.value)} />
+                            <Dropdown.Root label={t('extension-ui.theme.label')} fullWidth value={pPanelOption.theme ?? ''}
+                                options={[{ label: t('extension-ui.default.label'), value: '' }, ...ChartThemeList.map(value => ({ label: value, value }))]}
+                                onChange={(value: string) => changeHostOption('theme', value)}>
+                                <Dropdown.Trigger data-testid="theme" />
+                                <Dropdown.Menu><Dropdown.List /></Dropdown.Menu>
+                            </Dropdown.Root>
+                            <Input label={t('extension-ui.linked.label')} fullWidth placeholder="folder/board.dsh" value={childBoard}
+                                data-testid="child-board-path" onChange={event => changeHostOption('childBoard', event.target.value)} />
+                            <Page.DpRow style={{ gap: 8 }}>
+                                <SelectFileBtn pType="dsh" pCallback={path => changeHostOption('childBoard', path)} />
+                                <OpenFileBtn pType="dsh" pFileInfo={{ path: childBoard }} btnHeight="26px" />
+                            </Page.DpRow>
+                        </Page.ContentBlock>
+                    </Page.Collapse>
+                    {extensionOptions}
+                </> : <>
                     {pPanelOption.type !== 'Tql chart' ? <ChartCommonOptions pPanelOption={pPanelOption} pSetPanelOption={pSetPanelOption} /> : null}
                     {hasXAxis && pPanelOption?.xAxisOptions && (
                         <XAxisOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} />

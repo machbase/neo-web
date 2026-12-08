@@ -5,10 +5,10 @@ import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { requestRegistry } from '@/extensions/registryQuery';
 import { loadExtensionModule } from '@/extensions/moduleLoader';
 import type { ExtensionPanelProps } from '@/extensions/types';
-import { useBoardTime } from '@machbase/neo-web';
+import { useBoardActive, useBoardRefresh, useBoardTime, usePanel } from '@machbase/neo-web';
 
 jest.mock('@/extensions/moduleLoader', () => ({ loadExtensionModule: jest.fn() }));
-import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useTabBoards, useTabRuntimeCommands, useSelectedTabId } from '@/features/tabs/runtime';
 import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
 import { getTqlScripts } from '@/api/repository/machiot';
 import toast from 'react-hot-toast';
@@ -78,27 +78,37 @@ test('the first extension on an empty board receives board time without redrawin
         marker: REGISTRY_COMPLETION, ok: true, entries: [{ installName: 'probe', record }], diagnostics: [],
     })] } });
     const readStatic = jest.fn();
+    const manual = jest.fn();
+    const refreshRenders = jest.fn();
+    function RefreshOnly() {
+        refreshRenders();
+        useBoardRefresh(manual);
+        return null;
+    }
     function Clock() {
-        return <output>{JSON.stringify(useBoardTime())}</output>;
+        const { surface } = usePanel();
+        return <><output>{JSON.stringify(useBoardTime())}</output><span>{surface}/{String(useBoardActive())}</span></>;
     }
     function View({ settings }: ExtensionPanelProps) {
-        if (settings.static) { readStatic(); return <span>Static</span>; }
+        if (settings.static) { readStatic(); return <><span>Static</span><RefreshOnly /></>; }
         return <Clock />;
     }
     jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: { View } });
     function Workbench() {
         const boards = useTabBoards();
-        const { updateBoards } = useTabRuntimeCommands();
+        const selected = useSelectedTabId();
+        const { updateBoards, selectTab: setSelected } = useTabRuntimeCommands();
         const add = () => updateBoards(boards => [{ ...boards[0], dashboard: { ...boards[0].dashboard, panels: ['clock', 'static'].map(id => ({
             id, type: 'Extension', extension: { installName: 'probe', typeId: 'probe', settings: { static: id === 'static' } },
-        })) } }]);
-        return <><button onClick={add}>Insert panels</button><Dashboard pInfo={boards[0]} pWidth={900} /></>;
+        })) } }, ...boards.slice(1)]);
+        return <><button onClick={() => setSelected(selected === board.id ? 'other' : board.id)}>Switch tab</button><button onClick={add}>Insert panels</button><Dashboard pInfo={boards[0]} pWidth={900} /></>;
     }
-    render(<TabsTestRoot initialBoards={[board]}><Workbench /></TabsTestRoot>);
+    render(<TabsTestRoot initialBoards={[board, { ...board, id: 'other', name: 'other.dsh' }]}><Workbench /></TabsTestRoot>);
     await screen.findByTestId('create-first-panel');
     fireEvent.click(screen.getByText('Insert panels'));
     await screen.findByText('{"start":1000,"end":3000}');
     const calls = readStatic.mock.calls.length;
+    const refreshCalls = refreshRenders.mock.calls.length;
     const header = within(screen.getByTestId('panel-static')).getByTestId('custom-range-dot');
     const id = header.id; // PanelHeader generates a fresh DOM id on each render.
     fireEvent.click(screen.getByRole('button', { name: 'TIME next' }));
@@ -106,5 +116,35 @@ test('the first extension on an empty board receives board time without redrawin
     fireEvent.click(screen.getByTestId('refresh'));
     await act(async () => {});
     expect(header.id).toBe(id);
+    expect(manual).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('refresh'));
+    await act(async () => {});
+    expect(manual).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText('Switch tab'));
+    expect(screen.getByText('main/false')).toBeVisible();
+    fireEvent.click(screen.getByText('Switch tab'));
+    expect(screen.getByText('main/true')).toBeVisible();
+    fireEvent.click(within(screen.getByTestId('panel-clock')).getByTestId('menu-trigger'));
+    fireEvent.click(await screen.findByTestId('setting'));
+    const editor = await screen.findByTestId('dashboard-panel-editor');
+    expect(screen.getByText('main/false')).toBeVisible();
+    expect(await within(editor).findByText('preview/true')).toBeVisible();
+    fireEvent.click(screen.getByText('Switch tab'));
+    expect(within(editor).getByText('preview/false')).toBeVisible();
+    fireEvent.click(screen.getByText('Switch tab'));
+    fireEvent.click(within(editor).getByTestId('discard'));
+    expect(screen.getByText('main/true')).toBeVisible();
+    expect(manual).toHaveBeenCalledTimes(2);
+    expect(refreshRenders).toHaveBeenCalledTimes(refreshCalls);
     expect(readStatic).toHaveBeenCalledTimes(calls);
+
+    // Editing an extension panel title and saving keeps its mounted DOM element intact (no player remount).
+    const mountedClock = within(screen.getByTestId('panel-clock')).getByRole('status');
+    fireEvent.click(within(screen.getByTestId('panel-clock')).getByTestId('menu-trigger'));
+    fireEvent.click(await screen.findByTestId('setting'));
+    const editModal = await screen.findByTestId('dashboard-panel-editor');
+    fireEvent.change(within(editModal).getByTestId('title'), { target: { value: 'Renamed Clock' } });
+    fireEvent.click(within(editModal).getByTestId('save'));
+    await waitFor(() => expect(screen.queryByTestId('dashboard-panel-editor')).toBeNull());
+    expect(within(screen.getByTestId('panel-clock')).getByRole('status')).toBe(mountedClock);
 });

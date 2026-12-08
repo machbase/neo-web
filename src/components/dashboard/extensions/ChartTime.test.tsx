@@ -45,8 +45,9 @@ test.each([['main/standalone', MainChart], ['public', PublicChart]] as const)('%
         return null;
     }
     const membership = [{ id: 'A', name: 'A', panelIds: ['sender', 'chart'] }];
-    const view = (grouped = true, autoRefresh = false) => <RecoilRoot><BoardTimeGroups groups={grouped ? membership : []}>
-        <Sender /><Chart pIsActiveTab pPanelInfo={panel} pParentWidth={500} pIsHeader pBoardTimeMinMax={{ min: 5000, max: 10000, autoRefresh }}
+    const bounds = { min: 5000, max: 10000 };
+    const view = (grouped = true, autoRefresh = false, color?: string) => <RecoilRoot><BoardTimeGroups groups={grouped ? membership.map(group => ({ ...group, color })) : []}>
+        <Sender /><Chart pIsActiveTab pPanelInfo={panel} pParentWidth={500} pIsHeader pBoardTimeMinMax={autoRefresh ? { ...bounds, autoRefresh } : bounds}
             pChartVariableId="board" pModifyState={{ state: false }} pSetModifyState={jest.fn()} pBoardInfo={{ id: 'board', dashboard: { variables: [] } }} />
     </BoardTimeGroups></RecoilRoot>;
     const { rerender } = render(view());
@@ -60,6 +61,14 @@ test.each([['main/standalone', MainChart], ['public', PublicChart]] as const)('%
     expect(mockChart.convertToPixel).toHaveBeenCalledTimes(2);
     const marker = screen.getByTestId('visual').querySelector('[data-time-cursor]')!;
     expect(marker).toHaveStyle({ left: '4px', top: '3px', height: '30px', display: 'block' });
+    expect(marker).toHaveStyle({ borderLeftColor: '#f59e0b' });
+    rerender(view(true, false, '#009900'));
+    expect(marker).toHaveStyle({ borderLeftColor: '#009900', display: 'block' });
+    time.seek(4000, { color: '#0000ff' });
+    rerender(view(true, false, '#ffaabb'));
+    expect(marker).toHaveStyle({ borderLeftColor: '#0000ff' });
+    time.seek(4000);
+    expect(marker).toHaveStyle({ borderLeftColor: '#ffaabb' });
     time.seek(null);
     expect(marker).toHaveStyle({ display: 'none' });
     time.seek(5000);

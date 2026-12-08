@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { readSyncGroups, type DashboardSyncGroup } from '@/utils/dashboardSyncGroups';
-import { BoardRangeContext, BoardTimeContext, TimeGroup } from '@/extensions/host/boardTime';
+import { BoardRangeContext, BoardTimeContext, TimeGroup, type TimeGroupBinding } from '@/extensions/host/boardTime';
 
 const emptyGroups: DashboardSyncGroup[] = [];
 
@@ -20,11 +20,12 @@ export function BoardTimeGroups({ groups = emptyGroups, boardRange, children }: 
     const previous = useRef(new Map<string, TimeGroup>());
     const { byId, byPanel } = useMemo(() => {
         const byId = new Map<string, TimeGroup>();
-        const byPanel = new Map<string, TimeGroup>();
+        const byPanel = new Map<string, TimeGroupBinding>();
         for (const group of readSyncGroups(groups)) {
             const channel = previous.current.get(group.id) ?? new TimeGroup();
             byId.set(group.id, channel);
-            for (const id of group.panelIds) byPanel.set(id, channel);
+            const binding = { channel, color: group.color };
+            for (const id of group.panelIds) byPanel.set(id, binding);
         }
         return { byId, byPanel };
     }, [groups]);

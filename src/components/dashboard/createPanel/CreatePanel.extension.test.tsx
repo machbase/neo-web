@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useTabRuntimeCommands, useReadTabsTransaction } from '@/features/tabs/runtime';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import CreatePanel from './CreatePanel';
-import { getTableList } from '@/api/repository/api';
+import { getFileList, getTableList } from '@/api/repository/api';
 import { requestRegistry } from '@/extensions/registryQuery';
 import { notifyRegistryChange } from '@/extensions/registryChanges';
 import { REGISTRY_COMPLETION } from '@/extensions/registry';
@@ -48,9 +48,10 @@ function Options({ settings, onChange, errors }: ExtensionEditorProps) {
     expect(context.board.id).toBe('board');
     return <button onClick={() => onChange({ ...settings, flag: true })}>Flag {errors.text}</button>;
 }
-function catalog(asset: string) {
+function catalog(asset: string, secondType = false) {
     const record = { apiVersion: 1, published: true, previousAssets: [], assets: { [modulePath]: asset },
-        features: { dashboard: { panels: [{ panelType: 'note', module: modulePath, label: 'Published note' }] } } };
+        features: { dashboard: { panels: [{ panelType: 'note', module: modulePath, label: 'Published note' },
+            ...(secondType ? [{ panelType: 'alt', module: modulePath, label: 'Alternate' }] : [])] } } };
     return { success: true, data: { rows: [JSON.stringify({
         marker: REGISTRY_COMPLETION, ok: true, entries: [{ installName: 'notes', record }], diagnostics: [],
     })] } };
@@ -121,6 +122,49 @@ test('editing a grouped extension starts with saved settings even with no table 
     fireEvent.click(screen.getByTestId('save'));
     expect(edited).toHaveBeenCalledWith('note');
     expect(savedBoard().panels[1]).toEqual({ ...note, extension: { ...note.extension, settings: { ...settings, text: 'revised' } } });
+});
+
+test('host option edits survive save and reopen with the same panel identity and extension settings', async () => {
+    jest.mocked(requestRegistry).mockResolvedValue(catalog(url, true));
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
+        Editor, Options,
+        View() {
+            const { panel } = usePanel();
+            return <output>{[panel.id, panel.title, panel.theme, panel.childBoard].join('/')}</output>;
+        },
+    } });
+    editor('note');
+    await screen.findByRole('textbox', { name: 'Note text' });
+    fireEvent.change(screen.getByTestId('title'), { target: { value: 'New title' } });
+    fireEvent.click(screen.getByTestId('theme'));
+    fireEvent.click(await screen.findByText('chalk'));
+    const listing = jest.mocked(getFileList);
+    listing.mockImplementation(async (_sort, dir) => ({ data: { children: dir === 'group.DSH'
+        ? [{ name: '003.DSH', type: '.dsh' }, { name: 'unused.sql', type: '.sql' }]
+        : [{ name: 'group.DSH', type: 'dir', isDir: true }] } }) as any);
+    try {
+        fireEvent.click(screen.getByRole('button', { name: 'Select file' }));
+        fireEvent.click(await screen.findByText('group.DSH'), { detail: 2 });
+        fireEvent.click(await screen.findByText('003.DSH'), { detail: 1 });
+        expect(screen.queryByText('unused.sql')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+        expect(screen.getByTestId('child-board-path')).toHaveValue('group.DSH/003.DSH');
+    } finally {
+        listing.mockImplementation(async () => ({ data: { children: [] } }) as any);
+    }
+    fireEvent.change(screen.getByTestId('child-board-path'), { target: { value: 'dir/Child.DSH' } });
+    for (const label of ['Alternate (notes/alt)', 'Published note (notes/note)']) {
+        fireEvent.click(screen.getByTestId('chart-type'));
+        fireEvent.click(await screen.findByText(label));
+        expect(await screen.findByTestId('title')).toHaveValue('New title');
+        expect(screen.getByTestId('child-board-path')).toHaveValue('dir/Child.DSH');
+    }
+    fireEvent.click(screen.getByTestId('apply'));
+    const preview = await screen.findByText('note/New title/chalk/dir/Child.DSH');
+    expect(preview.closest('.panel-wrap')).toHaveClass('neo-dark-island');
+    expect(preview.closest('.panel-wrap')).toHaveStyle({ backgroundColor: '#293441', color: '#ffffff' });
+    fireEvent.click(screen.getByTestId('save'));
+    expect(savedBoard().panels[1]).toEqual({ ...note, title: 'New title', theme: 'chalk', childBoard: 'dir/Child.DSH' });
 });
 
 test('editing a grouped built-in keeps its ID, bumps its view revision once and preserves raw neighbors through save and reopen', async () => {
@@ -389,7 +433,7 @@ test('late async onChange from an earlier mount of the same cached definition ca
         marker: REGISTRY_COMPLETION, ok: true, entries: [], diagnostics: [],
     })] } });
     await act(async () => { notifyRegistryChange('unpublish'); });
-    await screen.findByText('This extension panel is not published.');
+    expect(await screen.findAllByText('This extension panel is not published.')).not.toHaveLength(0);
 
     jest.mocked(requestRegistry).mockResolvedValueOnce(catalog(url));
     await act(async () => { notifyRegistryChange('publish'); });
@@ -489,4 +533,48 @@ test('late async onChange from a pre-error Editor or Options mount cannot overwr
             opt: 'after-retry',
         });
     } finally { log.mockRestore(); }
+});
+
+test('selecting a new extension shows initial defaults in preview immediately and updates host title/theme/childBoard live', async () => {
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
+        defaults: { text: 'auto-preview-default' },
+        View({ settings }: ExtensionPanelProps) {
+            const { panel } = usePanel();
+            return <div data-testid="live-preview">{String(settings.text)}|{panel.title ?? ''}|{panel.theme ?? ''}|{panel.childBoard ?? ''}</div>;
+        },
+    } });
+    editor();
+    fireEvent.click(await screen.findByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Published note (notes/note)'));
+    // Preview renders defaults and initial host title/theme before any Apply click.
+    expect(await screen.findByTestId('live-preview')).toHaveTextContent('auto-preview-default|New chart|dark|');
+
+    // Editing host title and childBoard updates preview live without needing Apply.
+    fireEvent.change(screen.getByTestId('title'), { target: { value: 'Live Cam' } });
+    fireEvent.change(screen.getByTestId('child-board-path'), { target: { value: '/ops/Detail.dsh' } });
+    expect(screen.getByTestId('live-preview')).toHaveTextContent('auto-preview-default|Live Cam|dark|/ops/Detail.dsh');
+});
+
+test('selecting a new extension with invalid defaults waits for valid settings before previewing View', async () => {
+    const viewCalls = jest.fn();
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
+        defaults: { text: '' },
+        validateSettings: { text: (value: unknown) => (typeof value === 'string' && value.trim() ? undefined : 'Required') },
+        Editor({ settings, onChange }: ExtensionEditorProps) {
+            return <input aria-label="Req text" value={String(settings.text ?? '')} onChange={e => onChange({ ...settings, text: e.target.value })} />;
+        },
+        View({ settings }: ExtensionPanelProps) {
+            viewCalls(settings.text);
+            return <div data-testid="validated-preview">{String(settings.text)}</div>;
+        },
+    } });
+    editor();
+    fireEvent.click(await screen.findByTestId('chart-type'));
+    fireEvent.click(await screen.findByText('Published note (notes/note)'));
+    const input = await screen.findByRole('textbox', { name: 'Req text' });
+    expect(viewCalls).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'valid now' } });
+    fireEvent.click(screen.getByTestId('apply'));
+    expect(await screen.findByTestId('validated-preview')).toHaveTextContent('valid now');
 });

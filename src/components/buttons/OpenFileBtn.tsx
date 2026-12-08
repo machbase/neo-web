@@ -1,9 +1,11 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { localizeLoadedBoardError, type LoadBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
 import { extractionExtension } from '@/utils';
 import './OpenFileBtn.scss';
-import { Button } from '@/design-system/components';
+import { readBoardFilePath, toDshPath } from '@/utils/filePath';
+import { Button, Toast } from '@/design-system/components';
 
 export const OpenFileBtn = ({
     pType,
@@ -30,7 +32,13 @@ export const OpenFileBtn = ({
         if (!pFileInfo.path) return;
         pErrorCallback?.(undefined);
         pFailureCallback?.(undefined);
-        const sSplitPath = pFileInfo.path.split('/').filter((aPath: string) => aPath !== '');
+        const path = pType === 'dsh' ? readBoardFilePath(pFileInfo.path, { trim: false }) : pFileInfo.path;
+        if (!path) {
+            showTranslatedToast(Toast.error, t => t('extension-ui.invalid-path.label'));
+            return;
+        }
+        const filePath = pType === 'dsh' ? toDshPath(path) : path;
+        const sSplitPath = filePath.split('/').filter((aPath: string) => aPath !== '');
         // extension compared case-insensitively on the last segment (r20 M4): `X.TQL` opens like `x.tql`, `a.tqlx` does not
         const sLast: string = sSplitPath.at(-1) ?? '';
         const sFileName = extractionExtension(sLast) === pType.replace(/^\./, '').toLowerCase() ? sLast : '';

@@ -2,7 +2,8 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
 import { useTranslation } from 'react-i18next';
 import { useLatest } from '@/components/dashboard/useLatest';
-import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGroups';
+import { BoardRefreshChannel } from '@/extensions/host/boardActivity';
+import { BoardProviders } from '@/components/dashboard/extensions/BoardProviders';
 import Panel from '../panels/Panel';
 import { useEffect, useRef, useState } from 'react';
 import GridLayout from 'react-grid-layout';
@@ -52,6 +53,7 @@ const BoardView = ({ path }: { path?: string }) => {
     const [sUnreadable, setUnreadable] = useState<boolean>(false);
     const [sIsTimeRangeModal, setIsTimeRangeModal] = useState<boolean>(false);
     const sIsMobile = isMobile();
+    const [refreshChannel] = useState(() => new BoardRefreshChannel());
     const [sBoardTimeMinMax, resolveBoardTime] = useDashboardTimeBounds();
     const sBoardRef = useRef<any>(undefined);
     // Bumped on every refresh tick so the countdown ring restarts with the fetch rather than free-running.
@@ -365,7 +367,7 @@ const BoardView = ({ path }: { path?: string }) => {
                         </Button.Group>
                         <div style={{ display: 'flex', alignItems: 'center' }}>
                             <Button variant="ghost" size="icon" icon={<Share size={16} />} onClick={() => setIsShareModal(true)} isToolTip toolTipContent={t('dashboard-controls.share.label')} />
-                            <Button variant="ghost" size="icon" icon={<MdRefresh size={16} />} onClick={handleRefresh} isToolTip toolTipContent={t('dashboard-controls.refresh.label')} data-testid="refresh" />
+                            <Button variant="ghost" size="icon" icon={<MdRefresh size={16} />} onClick={() => { refreshChannel.emit(); void handleRefresh(); }} isToolTip toolTipContent={t('dashboard-controls.refresh.label')} data-testid="refresh" />
                             {/* Both axes, as in the dashboard: a distance board could be read here but its
                                 window could not be moved or edited, because the header only ever offered
                                 the time one. */}
@@ -383,7 +385,7 @@ const BoardView = ({ path }: { path?: string }) => {
                 </Page.Header>
                 <Page.Body ref={sBodyRef} footer>
                     <ErrorBoundary name="view:board" variant="region">
-                        <BoardTimeGroups boardRange={sBoardTimeMinMax} groups={sBoardInformation?.dashboard.syncGroups}>
+                        <BoardProviders refresh={refreshChannel} boardRange={sBoardTimeMinMax} groups={sBoardInformation?.dashboard.syncGroups}>
                         <GridLayout
                             className="layout"
                             useCSSTransforms={false}
@@ -439,7 +441,7 @@ const BoardView = ({ path }: { path?: string }) => {
                                     );
                                 })}
                         </GridLayout>
-                        </BoardTimeGroups>
+                        </BoardProviders>
                     </ErrorBoundary>
 
                     <Drawer.Root isOpen={sVariableCollapse} onClose={() => setVariableCollapse(false)} position="left" width={300} overlay={false} usePortal={false}>

@@ -2,9 +2,27 @@ export interface DashboardSyncGroup {
     id: string;
     name: string;
     panelIds: string[];
+    color?: string;
 }
 
-/** The file contains membership only. For conflicting memberships the first group wins. */
+export const DEFAULT_CURSOR_COLOR = '#f59e0b';
+
+/** Accept literal colors only. CSS-wide keywords, variables and URLs do not define a cursor color. */
+export function readCursorColor(value: unknown): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    const color = value.trim();
+    if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(color)) return color;
+    if (!/^(?:[a-z]+|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([\d+.,%/ a-z-]+\))$/i.test(color)
+        || /^(?:inherit|initial|unset|revert|currentcolor)$/i.test(color)
+        || /\b(?:from|currentcolor|var|env)\b/i.test(color)) return undefined;
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function') return CSS.supports('color', color) ? color : undefined;
+    if (typeof document === 'undefined') return undefined;
+    const style = document.createElement('span').style;
+    style.color = color;
+    return style.color ? color : undefined;
+}
+
+/** The file contains group metadata and membership. For conflicting memberships the first group wins. */
 export function readSyncGroups(value: unknown): DashboardSyncGroup[] {
     const groups: DashboardSyncGroup[] = [];
     const groupIds = new Set<string>();
@@ -18,7 +36,8 @@ export function readSyncGroups(value: unknown): DashboardSyncGroup[] {
             members.add(id);
             return true;
         });
-        groups.push({ id: group.id, name: group.name, panelIds });
+        const color = readCursorColor(group.color);
+        groups.push({ id: group.id, name: group.name, panelIds, ...(color && { color }) });
     }
     return groups;
 }

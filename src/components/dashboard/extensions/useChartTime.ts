@@ -1,11 +1,13 @@
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useContext, useLayoutEffect, useRef, type RefObject } from 'react';
 import { getEcharts } from '@/plugin/echartsRuntime';
-import { usePanelTime } from './usePanelTime';
+import { DEFAULT_CURSOR_COLOR } from '@/utils/dashboardSyncGroups';
+import { useLatest } from '../useLatest';
+import { BoardTimeContext, usePanelTime } from './usePanelTime';
 
 function attachCursor(element: HTMLElement, chart: any) {
     const marker = document.createElement('div');
     marker.dataset.timeCursor = '';
-    marker.style.cssText = 'position:absolute;pointer-events:none;width:0;border-left:2px dashed #f59e0b;z-index:2;display:none';
+    marker.style.cssText = 'position:absolute;pointer-events:none;width:0;border-left:2px dashed;z-index:2;display:none';
     const position = element.style.position;
     const computedPosition = getComputedStyle(element).position;
     const changedPosition = !computedPosition || computedPosition === 'static';
@@ -47,6 +49,9 @@ function attachCursor(element: HTMLElement, chart: any) {
 
 export function useChartTime(panelId: string, root: RefObject<HTMLDivElement>, disabled: boolean) {
     const time = usePanelTime(panelId, disabled);
+    const groupColor = useContext(BoardTimeContext).get(panelId)?.color ?? DEFAULT_CURSOR_COLOR;
+    const latestGroupColor = useLatest(groupColor);
+    const seekColor = useRef<string>();
     const cursor = useRef<number | null>(null);
     const overlay = useRef<ReturnType<typeof attachCursor>>();
     const onSeek = time?.onSeek;
@@ -64,11 +69,16 @@ export function useChartTime(panelId: string, root: RefObject<HTMLDivElement>, d
             overlay.current?.dispose();
             overlay.current = attachCursor(element, chart);
         } else if (!reproject) return;
+        overlay.current.marker.style.borderLeftColor = seekColor.current ?? latestGroupColor.current;
         overlay.current.seek(cursor.current);
-    }, [root]);
+    }, [root, latestGroupColor]);
     useLayoutEffect(() => {
         if (!onSeek) return;
-        const unsubscribe = onSeek(ms => { cursor.current = ms; draw(); });
+        const unsubscribe = onSeek((ms, options) => {
+            cursor.current = ms;
+            seekColor.current = options?.color;
+            draw();
+        });
         return () => {
             unsubscribe();
             overlay.current?.dispose();
@@ -76,6 +86,9 @@ export function useChartTime(panelId: string, root: RefObject<HTMLDivElement>, d
             cursor.current = null;
         };
     }, [onSeek, draw]);
+    useLayoutEffect(() => {
+        if (overlay.current) overlay.current.marker.style.borderLeftColor = seekColor.current ?? groupColor;
+    }, [groupColor]);
     const range = time?.range ?? null;
     useLayoutEffect(() => {
         if (cursor.current !== null && (!range || cursor.current < range.start || cursor.current > range.end)) {

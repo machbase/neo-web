@@ -73,7 +73,7 @@ export type ExtensionSurface = 'main' | 'standalone' | 'public' | 'preview';
 export interface ExtensionPanelContext {
     readonly surface: ExtensionSurface;
     readonly board: { readonly id?: string; readonly name?: string; readonly path?: string };
-    readonly panel: { readonly id: string; readonly title?: string };
+    readonly panel: { readonly id: string; readonly title?: string; readonly theme?: string; readonly childBoard?: string };
 }
 export type ExtensionSettings = Readonly<Record<string, unknown>>;
 
@@ -82,11 +82,15 @@ export interface ExtensionTimeRange {
     readonly end: number;
 }
 
+export interface ExtensionSeekOptions {
+    readonly color?: string;
+}
+
 export interface ExtensionPanelTime {
     readonly range: ExtensionTimeRange | null;
     setRange(range: ExtensionTimeRange): void;
-    seek(ms: number | null): void;
-    onSeek(listener: (ms: number | null) => void): () => void;
+    seek(ms: number | null, options?: ExtensionSeekOptions): void;
+    onSeek(listener: (ms: number | null, options?: ExtensionSeekOptions) => void): () => void;
 }
 
 export interface ExtensionPanelProps {
@@ -98,10 +102,12 @@ export interface ExtensionEditorProps extends ExtensionPanelProps {
     errors: Readonly<Record<string, string | undefined>>;
 }
 
+export type ExtensionSettingValidator = (value: unknown, settings: ExtensionSettings) => string | undefined;
+
 export interface ExtensionPanelDefinition {
     View: ComponentType<ExtensionPanelProps>;
     defaults?: ExtensionSettings;
     Editor?: ComponentType<ExtensionEditorProps>;
     Options?: ComponentType<ExtensionEditorProps>;
-    validateSettings?: Record<string, (value: unknown, settings: ExtensionSettings) => string | undefined>;
+    validateSettings?: Readonly<Record<string, ExtensionSettingValidator>>;
 }

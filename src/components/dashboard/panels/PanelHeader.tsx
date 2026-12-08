@@ -1,10 +1,11 @@
+import { openBoard } from '@machbase/neo-web';
 import { usePanelTime } from '../extensions/usePanelTime';
 import { removeDashboardPanel } from '@/utils/dashboardSyncGroups';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { refreshTimeLabel } from '@/i18n/refreshOptions';
 import moment from 'moment';
-import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, Duplicate, ZoomPan, Checkmark } from '@/assets/icons/Icon';
+import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, Duplicate, ZoomPan, Checkmark, MdLink } from '@/assets/icons/Icon';
 import { gRollupTableList } from '@/recoil/recoil';
 import { type GBoardListType, useSelectedTabId, useTabOwner, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { useRecoilValue } from 'recoil';
@@ -48,6 +49,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pBoardId = p
     const numericAxis = isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]);
     const groupRange = usePanelTime(pPanelInfo.id, !!pType || numericAxis || pPanelInfo.type === 'Extension')?.range;
     const activeTimeRange = groupRange ?? (pPanelInfo.useCustomTime ? pPanelInfo.timeRange : pBoardInfo?.dashboard?.timeRange);
+    const childBoard = typeof pPanelInfo.childBoard === 'string' ? pPanelInfo.childBoard : '';
     const hasChartDataActions = !['Tql chart', 'Geomap', 'Text', 'Extension'].includes(pPanelInfo.type);
     const active = useSelectedTabId() === owner.ownerTabId;
     const sRollupTableList = useRecoilValue(gRollupTableList);
@@ -368,6 +370,11 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pBoardId = p
                                     {t('panel-menu.zoom-control.label')}
                                 </Menu.Item>
                             )}
+                            {childBoard.trim() && (
+                                <Menu.Item data-testid="child-board" onClick={() => { if (owner.read(true)) openBoard(childBoard); }}>
+                                    {t('extension-ui.open-linked.label')}
+                                </Menu.Item>
+                            )}
                             <Menu.Item data-testid="duplicate" onClick={() => handleCopyPanel(pPanelInfo)} icon={<Duplicate />}>
                                 {t('panel-menu.duplicate.label')}
                             </Menu.Item>
@@ -409,17 +416,35 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pBoardId = p
 
 const PanelHeader = (props: any) => {
     const { pIsView, pIsHeader, pPanelInfo, pResolvedTheme, pType } = props;
+    const { t } = useTranslation();
+    const childBoard = typeof pPanelInfo.childBoard === 'string' ? pPanelInfo.childBoard : '';
     const sHeaderId = generateRandomString();
     return (
         <>
             {!pIsView && <PanelMenu {...props} />}
+            {pIsView && pType === undefined && childBoard.trim() && (
+                <div className="draggable-panel-header" data-testid="readonly-toolbar">
+                    <div className="draggable-panel-header-menu">
+                        <Button
+                            size="side"
+                            variant="ghost"
+                            data-testid="child-board"
+                            aria-label={t('extension-ui.open-linked.label')}
+                            isToolTip
+                            toolTipContent={t('extension-ui.open-linked.label')}
+                            onClick={() => openBoard(childBoard)}
+                            icon={<MdLink size={16} color={ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]} />}
+                        />
+                    </div>
+                </div>
+            )}
             <div
-                className={`board-panel-header${!pIsHeader ? ' display-none' : ''}${(pResolvedTheme ?? pPanelInfo.theme) !== 'dark' ? ' panel-theme-white' : ''}${
+                className={`board-panel-header${!pIsHeader ? ' display-none' : ''}${pPanelInfo.type !== 'Extension' && (pResolvedTheme ?? pPanelInfo.theme) !== 'dark' ? ' panel-theme-white' : ''}${
                     pType === undefined ? ' cursor-grab' : ''
                 }`}
                 data-testid="header"
             >
-                {/* <div style={{ textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>{pPanelInfo.title}</div> */}
+                {pPanelInfo.type === 'Extension' && <div className="extension-panel-title">{typeof pPanelInfo.title === 'string' ? pPanelInfo.title : ''}</div>}
                 <div className={`panel-header-navigator ${pType !== undefined ? 'display-none' : ''}`}>
                     {/* The dot marks a panel on its own range. A distance panel's window is numeric and
                         lives in its own field, so the tooltip has to read that one — `timeRange` is

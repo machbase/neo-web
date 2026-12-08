@@ -88,8 +88,8 @@ export function useExtensionPanelDraft(panel: any, board: any, saved: any, setPa
             Options: slotTokenRef.current.Options + 1,
         };
         setErrors(emptyErrors());
-        setPanel(({ id, title, x, y, w, h }: any) => ({
-            id, title, x, y, w, h, type: 'Extension',
+        setPanel(({ id, title, theme, childBoard, x, y, w, h }: any) => ({
+            id, title, theme, childBoard, x, y, w, h, type: 'Extension',
             extension: useOriginal ? original : { installName, typeId },
         }));
     }
@@ -207,5 +207,25 @@ export function useExtensionPanelDraft(panel: any, board: any, saved: any, setPa
             </ExtensionPanelProvider>
         </ErrorBoundary>;
     }
-    return { select, validate, render, panel: { ...panel, extension: { ...extension, settings } } };
+    const canPreview = useMemo(() => {
+        if (!definition) return false;
+        try {
+            const validators = definition.validateSettings;
+            if (validators === undefined) return true;
+            if (!isJsonObject(validators)) return false;
+            const snapshot = JSON.stringify(settings);
+            for (const field of Object.getOwnPropertyNames(validators)) {
+                const check = (validators as Record<string, unknown>)[field];
+                if (typeof check !== 'function') return false;
+                const copy: ExtensionSettings = JSON.parse(snapshot);
+                const value = Object.prototype.hasOwnProperty.call(copy, field) ? copy[field] : undefined;
+                if (check(value, copy) !== undefined) return false;
+            }
+            return true;
+        } catch {
+            return false;
+        }
+    }, [definition, settings]);
+
+    return { select, validate, render, ready: Boolean(definition), canPreview, panel: { ...panel, extension: { ...extension, settings } } };
 }

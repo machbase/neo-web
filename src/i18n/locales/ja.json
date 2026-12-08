@@ -7066,6 +7066,33 @@
         }
     },
     "extension-ui": {
+        "invalid-path": {
+            "label": "ダッシュボードのファイルパスが無効です。"
+        },
+        "open-linked": {
+            "label": "リンク先のボードを開く"
+        },
+        "linked": {
+            "label": "リンク先のボード"
+        },
+        "title": {
+            "label": "タイトル"
+        },
+        "theme": {
+            "label": "テーマ"
+        },
+        "default": {
+            "label": "既定"
+        },
+        "cursor": {
+            "label": "カーソルの色"
+        },
+        "group-cursor": {
+            "label": "{{name}} のカーソルの色"
+        },
+        "invalid-color": {
+            "label": "有効な色を入力してください。"
+        },
         "groups": {
             "label": "時間グループ"
         },

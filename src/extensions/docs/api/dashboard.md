@@ -1,6 +1,6 @@
 # Dashboard Extension API (`dashboard.panels`)
 
-This document specifies the **`dashboard`** extension point for Neo Web Extension v1: declaring custom dashboard panel modules, implementing the React module contract, using the `@machbase/neo-web` Host SDK (`notify`, `usePanel`, `usePanelTime`, `useBoardTime`), and persisting panel settings and time groups in `.dsh` board files.
+This document specifies the **`dashboard`** extension point for Neo Web Extension v1: declaring custom dashboard panel modules, implementing the React module contract, using the `@machbase/neo-web` Host SDK (`notify`, `openBoard`, `usePanel`, `useBoardTime`, `useBoardActive`, `useBoardRefresh`, `usePanelTime`), and persisting panel settings and time groups in `.dsh` board files.
 
 For the common `package.json` envelope, `installName` rules, local ZIP layout, shared `@machbase/neo-web` Host SDK, per-install registry format, and view access rules, see [Developer API](../API.md) and [Architecture & Design](../DESIGN.md).
 
@@ -108,7 +108,7 @@ declare module '@machbase/neo-web' {
   export interface ExtensionPanelContext {
     readonly surface: ExtensionSurface;
     readonly board: { readonly id?: string; readonly name?: string; readonly path?: string };
-    readonly panel: { readonly id: string; readonly title?: string };
+    readonly panel: { readonly id: string; readonly title?: string; readonly theme?: string; readonly childBoard?: string };
   }
 
   export interface ExtensionTimeRange {
@@ -116,11 +116,13 @@ declare module '@machbase/neo-web' {
     readonly end: number;
   }
 
+  export interface ExtensionSeekOptions { readonly color?: string; }
+
   export interface ExtensionPanelTime {
     readonly range: ExtensionTimeRange | null;
     setRange(range: ExtensionTimeRange): void;
-    seek(ms: number | null): void;
-    onSeek(listener: (ms: number | null) => void): () => void;
+    seek(ms: number | null, options?: ExtensionSeekOptions): void;
+    onSeek(listener: (ms: number | null, options?: ExtensionSeekOptions) => void): () => void;
   }
 
   export interface ExtensionPanelProps {
@@ -147,6 +149,9 @@ declare module '@machbase/neo-web' {
   }
 
   export function notify(message: string): void;
+  export function openBoard(path: string): void;
+  export function useBoardActive(): boolean;
+  export function useBoardRefresh(listener: () => void): void;
   export function usePanel(): ExtensionPanelContext;
   export function useBoardTime(): ExtensionTimeRange | null;
   export function usePanelTime(): ExtensionPanelTime | null;
@@ -158,12 +163,15 @@ declare module '@machbase/neo-web' {
 Instead of passing Neo Web APIs and metadata through props on every component, panels import shared APIs and panel-scoped React hooks directly from `@machbase/neo-web`:
 
 ```ts
-import { notify, useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
+import { notify, openBoard, useBoardActive, useBoardRefresh, useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
 ```
 
 | Export | Scope & Behavior |
 | --- | --- |
 | `notify(message: string): void` | App-wide shared function (not a hook—safe inside event handlers and helpers). Displays a Neo Web toast notification from anywhere (`View`, `Editor`, `Options`, or helper functions). |
+| `openBoard(path: string): void` | Opens a board file in a new tab. A public board opens the public route, and other pages open the signed-in standalone route. Spaces, `#` and `?` are encoded as filename characters. Extension casing is preserved and a missing `.dsh` suffix is appended. URLs, traversal, controls and empty paths show a toast. |
+| `useBoardActive(): boolean` | On main, true while the panel's tab is selected, the editor is closed, and the browser tab is visible (`document.visibilityState !== 'hidden'`). Editor slots and preview follow tab selection and browser visibility. Standalone, public and out-of-board calls return true while the browser tab is visible. Components reading this value subscribe to its changes; unsubscribed panels do not re-render. |
+| `useBoardRefresh(listener): void` | Every manual Refresh click in main, standalone or public calls the latest listener once, even with equal timestamps. Auto-refresh, time shifts, picker changes, preview, editor slots and out-of-board calls produce no event. The hook cleans up automatically and dispatch alone causes no render. |
 | `usePanel(): ExtensionPanelContext` | Panel-scoped React hook. Returns `{ surface, board, panel }` for the enclosing panel (`View`, `Editor`, `Options`, and any nested child component). |
 | `useBoardTime(): ExtensionTimeRange \| null` | Reads the top time picker on the enclosing board, independently of time-group membership. Available in main, standalone, public, edit preview, Editor and Options. Returns a frozen pair of finite Unix millisecond values with `start < end`, or `null` outside a board or while bounds are unavailable. Equal bounds keep the same reference, including after Refresh. |
 | `usePanelTime(): ExtensionPanelTime \| null` | Panel-scoped React hook. Connects to the panel's dashboard time group and subscribes to `range` updates. Returns `null` when the panel is not in a time group, in `preview`, or inside `Editor`/`Options`. Panels (and sibling subtrees) that do not call `usePanelTime()` do not re-render on time-group changes. |
@@ -176,7 +184,7 @@ export type ExtensionSurface = 'main' | 'standalone' | 'public' | 'preview';
 export interface ExtensionPanelContext {
   readonly surface: ExtensionSurface;
   readonly board: { readonly id?: string; readonly name?: string; readonly path?: string };
-  readonly panel: { readonly id: string; readonly title?: string };
+  readonly panel: { readonly id: string; readonly title?: string; readonly theme?: string; readonly childBoard?: string };
 }
 
 export interface ExtensionTimeRange {
@@ -184,17 +192,19 @@ export interface ExtensionTimeRange {
   readonly end: number;
 }
 
+export interface ExtensionSeekOptions { readonly color?: string; }
+
 export interface ExtensionPanelTime {
   readonly range: ExtensionTimeRange | null;
   setRange(range: ExtensionTimeRange): void;
-  seek(ms: number | null): void;
-  onSeek(listener: (ms: number | null) => void): () => void;
+  seek(ms: number | null, options?: ExtensionSeekOptions): void;
+  onSeek(listener: (ms: number | null, options?: ExtensionSeekOptions) => void): () => void;
 }
 ```
 
 ### How Panel Context Is Bound at Runtime
 
-- **Global APIs (`notify`)** are single module exports shared across the entire Neo Web application—never recreated per panel.
+- **Global APIs (`notify`, `openBoard`)** are single module exports shared across the entire Neo Web application—never recreated per panel.
 - Calling `usePanel()` outside an extension panel throws an error. Calling `useBoardTime()` outside a dashboard returns `null` without throwing. Inside `Editor` or `Options` (`surface: 'main'`) and edit `preview` (`surface: 'preview'`), `usePanel()` metadata and read-only `useBoardTime()` are available while `usePanelTime()` returns `null`. Panels (and sibling subtrees) that do not call `useBoardTime()` do not re-render from `useBoardTime()` context updates.
 - **ID lifetimes**: `panel.id` is a stable UUID assigned as soon as a panel draft is created (shared across `Editor`, `Options`, `preview`, and the saved `.dsh` panel, and preserved across edits). `board.id` identifies the currently open main dashboard tab (it can differ if the same `.dsh` file is opened in another tab; standalone and public views pass the `.dsh` file's saved `id`, or `undefined` if omitted).
 - **Per-panel values (`usePanel`, `usePanelTime`)** are supplied by a React Context provider that Neo Web wraps around each mounted panel (`ExtensionPanel` for `View`, `useExtensionPanelDraft` for `Editor`/`Options`):
@@ -209,17 +219,22 @@ Creating, editing, and deleting time groups and assigning panels are managed by 
 | --- | --- |
 | `time.range` | Current query time range: `null` before set, or frozen `{ start, end }` in Unix milliseconds. Updates trigger a React re-render in components calling `usePanelTime()` (and their descendants per standard React rendering; in large panels, place `usePanelTime()` inside a small child component to keep heavy siblings static). |
 | `time.setRange({ start, end })` | Stable method reference while attached to the same group. Updates the group's query range (finite numbers with `start < end`). Invalid inputs or calls after detach are rejected with a toast notice. |
-| `time.seek(ms)` | Stable method reference while attached to the same group. Moves playback cursor within the current range (`range.start <= ms <= range.end`). Pass `null` to clear the cursor, even before the group has a range. Both commands reach sibling panels without triggering chart data queries. Invalid timestamps and detached handles show a toast. |
-| `time.onSeek(listener)` | Stable method reference while attached to the same group. Subscribes to `seek(ms)` commands from other panels and returns a cleanup function (`() => void`). Repeated timestamps and repeated clears are each delivered. The callback receives `number | null`. Update older numeric listeners to handle `null` before doing arithmetic. |
+| `time.seek(ms, options?)` | Stable method reference while attached to the same group. Moves playback cursor within the current range (`range.start <= ms <= range.end`). Pass `null` to clear the cursor, even before the group has a range. Both commands reach sibling panels without triggering chart data queries. Invalid timestamps and detached handles show a toast. |
+| `time.onSeek(listener)` | Stable method reference while attached to the same group. Subscribes to `seek(ms)` commands from other panels and returns a cleanup function (`() => void`). Repeated timestamps and repeated clears are each delivered. The callback receives `ms` and optional `{ color }`. Update older numeric listeners to handle `null` before doing arithmetic. |
+
+Omitting options or passing `color: undefined` preserves a one-argument call. Supply a literal CSS color such as `#8ac`, `red`, `rgb(12, 34, 56)` or `hsl(120, 50%, 50%)`. Invalid options or colors show a toast and skip delivery. Charts use the per-seek color, group color or `#f59e0b` in that order. Changing the group color updates a visible cursor that has no per-seek override.
 
 ### Complete Panel Example
 
-Save the following TypeScript source as `src/note.tsx` (alongside the ambient `src/neo-web.d.ts` declaration above) and bundle it to `field-note/panels/note.mjs` with the `esbuild` script above (marking `react`, `react/jsx-runtime`, and `@machbase/neo-web` as external). Keeping time controls in a dedicated child component isolates range-update re-renders, and rendering the note unconditionally ensures edit `preview` always displays draft changes:
+Save the following TypeScript source as `src/note.tsx` (alongside the ambient `src/neo-web.d.ts` declaration above) and bundle it to `field-note/panels/note.mjs` with the `esbuild` script above (marking `react`, `react/jsx-runtime`, and `@machbase/neo-web` as external). Keeping time controls in a dedicated child component isolates range-update re-renders, and rendering the note unconditionally ensures edit `preview` always displays the applied settings (while host `title`, `theme`, and `childBoard` update preview live):
 
 ```tsx
 import { useEffect } from 'react';
 import {
     notify,
+    openBoard,
+    useBoardActive,
+    useBoardRefresh,
     usePanel,
     usePanelTime,
     useBoardTime,
@@ -232,6 +247,9 @@ function TimeControls() {
     const { surface } = usePanel();
     const time = usePanelTime();
     const boardTime = useBoardTime();
+    const active = useBoardActive();
+    useBoardRefresh(() => notify("Board refreshed"));
+
     const activeRange = time?.range ?? boardTime;
     const onSeek = time?.onSeek;
 
@@ -243,6 +261,7 @@ function TimeControls() {
         });
     }, [onSeek]);
 
+    if (!active) return null;
     if (!time) {
         return <small>{surface} · {activeRange ? `${activeRange.start} – ${activeRange.end} ms` : 'Waiting for board time'}</small>;
     }
@@ -258,7 +277,7 @@ function TimeControls() {
         <div>
             <output>{activeRange && `${activeRange.start} – ${activeRange.end} ms`}</output>
             <button onClick={selectRecentMinute}>Last 1 min</button>
-            <button disabled={!range} onClick={() => range && seek(range.start)}>Seek to start</button>
+            <button disabled={!range} onClick={() => range && seek(range.start, { color: '#38bdf8' })}>Seek to start</button>
             <button onClick={() => seek(null)}>Clear cursor</button>
         </div>
     );
@@ -266,10 +285,12 @@ function TimeControls() {
 
 function View({ settings }: ExtensionPanelProps) {
     const { panel } = usePanel();
+    const link = panel.childBoard;
     return (
         <div>
             <h4>{panel.title ?? 'Field Note'}</h4>
             <p>{String(settings.note ?? '')}</p>
+            {link && <button onClick={() => openBoard(link)}>Open linked board</button>}
             <TimeControls />
         </div>
     );
@@ -303,12 +324,15 @@ Dashboards persist extension panels and time groups under `dashboard` in `.dsh` 
 {
   "dashboard": {
     "syncGroups": [
-      { "id": "group-1", "name": "Line A", "panelIds": ["panel-101"] }
+      { "id": "group-1", "name": "Line A", "panelIds": ["panel-101"], "color": "#38bdf8" }
     ],
     "panels": [
       {
         "id": "panel-101",
         "type": "Extension",
+        "title": "Field Note",
+        "theme": "dark",
+        "childBoard": "work/Details.DSH",
         "extension": { "installName": "field-note", "typeId": "note", "settings": {} }
       }
     ]
@@ -318,6 +342,7 @@ Dashboards persist extension panels and time groups under `dashboard` in `.dsh` 
 
 - Dashboards resolve modules by `extension.installName` and `extension.typeId` (matching the package's `panelType`).
 - **Editing a panel preserves its existing `id`** (for both extension panels and built-in panels in a time group).
+- The host **Panel option** section edits the title, theme and linked board file. Choosing another extension type preserves these fields and panel ID. An omitted `theme` follows the host surface, and an empty `childBoard` hides the linked-board menu item. Missing or invalid group colors preserve group membership when loading `.dsh` files.
 - **Time-group normalization**: Duplicate `syncGroups[].id` entries are skipped, and if a `panelId` appears in multiple groups, the first group in file order owns it.
 - `extension.settings` is preserved verbatim as opaque JSON without unit-snapshot or legacy chart compatibility normalization.
 

@@ -10,10 +10,10 @@ const PanelHeader = ({ pPanelInfo, pIsHeader, pResolvedTheme }: any) => {
     
     return (
         <div
-            className={`board-panel-header${!pIsHeader ? ' display-none' : ''}${(pResolvedTheme ?? pPanelInfo.theme) !== 'dark' ? ' panel-theme-white' : ''}`}
+            className={`board-panel-header${!pIsHeader ? ' display-none' : ''}${pPanelInfo.type !== 'Extension' && (pResolvedTheme ?? pPanelInfo.theme) !== 'dark' ? ' panel-theme-white' : ''}`}
         >
             <div className="panel-title">
-                {pPanelInfo?.title || t('viewer-controls.chart.label')}
+                {typeof pPanelInfo?.title === 'string' && pPanelInfo.title ? pPanelInfo.title : t('viewer-controls.chart.label')}
             </div>
             <div className="panel-header-navigator">
                 {/* Mirrors the editor's header dot: a distance panel's own window is numeric and lives

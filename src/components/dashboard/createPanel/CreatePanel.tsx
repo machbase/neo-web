@@ -2,7 +2,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { IoArrowBackOutline } from '@/assets/icons/Icon';
 import { SplitPane, Pane, Page, Button, ErrorBoundary } from '@/design-system/components';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import CreatePanelBody from './CreatePanelBody';
 import CreatePanelFooter from './CreatePanelFooter';
 import CreatePanelRight from './CreatePanelRight';
@@ -95,6 +95,16 @@ const CreatePanel = ({
     const savedPanel = pType === 'edit' ? pBoardInfo.dashboard.panels.find((item: any) => item?.id === pPanelId) : undefined;
     const extension = useExtensionPanelDraft(sPanelOption, pBoardInfo, savedPanel, setPanelOption);
     const isExtension = sPanelOption.type === 'Extension';
+
+    // Show newly selected extension defaults immediately in preview when they pass validation; later settings edits still go through Apply/Save validation.
+    const initialPreview = isExtension && extension.canPreview && (
+        sAppliedPanelOption.type !== 'Extension' ||
+        sAppliedPanelOption.extension?.installName !== sPanelOption.extension?.installName ||
+        sAppliedPanelOption.extension?.typeId !== sPanelOption.extension?.typeId
+    ) ? extension.panel : null;
+    useLayoutEffect(() => {
+        if (initialPreview) setAppliedPanelOption(initialPreview);
+    }, [initialPreview]);
 
     function validateDraft() {
         return dialog.isOpen() && !!dialog.read(true) && (isExtension ? extension.validate() : validatePanel(sPanelOption));
@@ -396,6 +406,11 @@ const CreatePanel = ({
         applyBoardTime.current();
     }, [pBoardInfo?.dashboard?.timeRange, applyBoardTime]);
 
+    // Settings keep their Apply/validation cycle; host panel metadata reflects live in extension preview.
+    const previewPanel = isExtension && sAppliedPanelOption.type === 'Extension'
+        ? { ...sAppliedPanelOption, title: sPanelOption.title, theme: sPanelOption.theme, childBoard: sPanelOption.childBoard }
+        : sAppliedPanelOption;
+
     // The edited panel has a single base x-axis: distance (numeric) or time. The header range chip
     // and the range modal both follow that kind, so a distance panel shows/edits the distance range.
     const sIsDistancePanel = isNumericBaseTimeBlock(sPanelOption?.blockList?.[0]);
@@ -455,7 +470,7 @@ const CreatePanel = ({
                                             pBoardInfo={pBoardInfo}
                                             pType={pType}
                                             pInsetDraging={sInsetDraging}
-                                            pPanelInfo={sAppliedPanelOption}
+                                            pPanelInfo={previewPanel}
                                             pModifyState={pModifyState}
                                             pSetModifyState={pSetModifyState}
                                             pBoardTimeMinMax={(pType === 'create' && !pBoardTimeMinMax) || sIsPreview ? sCreateModeTimeMinMax : pBoardTimeMinMax}

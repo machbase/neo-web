@@ -3,7 +3,7 @@ import ExtensionPanel from './extension/ExtensionPanel';
 import PanelHeader from './PanelHeader';
 import './Panel.scss';
 import { useState, useEffect, useId } from 'react';
-import { ChartThemeBackgroundColor, DARK_CHART_THEMES } from '@/utils/constants';
+import { ChartThemeBackgroundColor, ChartThemeTextColor, DARK_CHART_THEMES } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
 
 const Panel = ({
@@ -44,15 +44,21 @@ const Panel = ({
     // the panel theme is vestigial (owned by the .tql), so we seed it as undetermined — never the
     // hardcoded 'dark' default — and let LineChart lift the server-resolved theme (issue #1435).
     // Non-TQL charts keep their explicit panel theme and reflect edits immediately.
+    const isExtension = pPanelInfo.type === 'Extension';
     const sIsTql = pPanelInfo?.type === 'Tql chart';
     const [sResolvedTheme, setResolvedTheme] = useState<string | undefined>(sIsTql ? undefined : pPanelInfo.theme);
     useEffect(() => {
-        if (!sIsTql) setResolvedTheme(pPanelInfo.theme);
-    }, [pPanelInfo.theme, sIsTql]);
+        if (!sIsTql && !isExtension) setResolvedTheme(pPanelInfo.theme);
+    }, [pPanelInfo.theme, sIsTql, isExtension]);
     // A panel in a chart theme is drawn in it; one without (a text or TQL result, a TQL chart not yet
     // resolved) is content on the board — not see-through to the dashboard's canvas behind the panels.
+    const theme = (isExtension ? pPanelInfo.theme : sResolvedTheme) as ChartTheme | undefined;
+    const background = theme ? ChartThemeBackgroundColor[theme] : undefined;
     return (
-        <div className={`panel-wrap${sResolvedTheme && DARK_CHART_THEMES.has(sResolvedTheme) ? ' neo-dark-island' : ''}`} data-testid="wrap" style={{ backgroundColor: sResolvedTheme ? ChartThemeBackgroundColor[sResolvedTheme as ChartTheme] : 'var(--neo-bg-secondary, #252525)' }}>
+        <div className={`panel-wrap${theme && DARK_CHART_THEMES.has(theme) ? ' neo-dark-island' : ''}`} data-testid="wrap" style={{
+            backgroundColor: background ?? 'var(--neo-bg-secondary, #252525)',
+            color: isExtension && theme ? ChartThemeTextColor[theme] : undefined,
+        }}>
             <PanelHeader
                 zoomEnabled={zoomEnabled ?? pPanelInfo.chartOptions?.useZoomControl}
                 onToggleZoom={pPanelInfo.type === 'Geomap' ? toggleZoom : undefined}
@@ -67,7 +73,7 @@ const Panel = ({
                 pPanelInfo={pPanelInfo}
                 pIsView={pIsView}
                 pIsHeader={pIsHeader}
-                pResolvedTheme={sResolvedTheme}
+                pResolvedTheme={theme}
             />
             {pPanelInfo ? (
                 pPanelInfo.type === 'Extension' ? (

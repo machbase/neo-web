@@ -7066,6 +7066,33 @@
         }
     },
     "extension-ui": {
+        "invalid-path": {
+            "label": "仪表板文件路径无效。"
+        },
+        "open-linked": {
+            "label": "打开关联面板"
+        },
+        "linked": {
+            "label": "关联面板"
+        },
+        "title": {
+            "label": "标题"
+        },
+        "theme": {
+            "label": "主题"
+        },
+        "default": {
+            "label": "默认"
+        },
+        "cursor": {
+            "label": "光标颜色"
+        },
+        "group-cursor": {
+            "label": "{{name}} 的光标颜色"
+        },
+        "invalid-color": {
+            "label": "请输入有效颜色。"
+        },
         "groups": {
             "label": "时间组"
         },

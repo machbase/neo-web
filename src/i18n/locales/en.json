@@ -7070,6 +7070,33 @@
         }
     },
     "extension-ui": {
+        "invalid-path": {
+            "label": "Invalid dashboard file path."
+        },
+        "open-linked": {
+            "label": "Open linked board"
+        },
+        "linked": {
+            "label": "Linked board"
+        },
+        "title": {
+            "label": "Title"
+        },
+        "theme": {
+            "label": "Theme"
+        },
+        "default": {
+            "label": "Default"
+        },
+        "cursor": {
+            "label": "Cursor color"
+        },
+        "group-cursor": {
+            "label": "Cursor color for {{name}}"
+        },
+        "invalid-color": {
+            "label": "Enter a valid color."
+        },
         "groups": {
             "label": "Time groups"
         },

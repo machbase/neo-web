@@ -64,6 +64,27 @@ test('range belongs to the group, seek commands reach only siblings, and remappi
     expect(toast).toHaveBeenCalledTimes(18);
 });
 
+test('seek options are validated once and delivered without altering a one-argument call', () => {
+    let first!: ExtensionPanelTime;
+    let second!: ExtensionPanelTime;
+    render(<BoardTimeGroups groups={groups}>
+        <Probe id="a" receive={time => { first = time!; }} /><Probe id="b" receive={time => { second = time!; }} />
+    </BoardTimeGroups>);
+    const received = jest.fn();
+    second.onSeek(received);
+    const options = { color: ' #abcd ' };
+    first.seek(null, options);
+    first.seek(null, { color: undefined });
+    first.seek(null);
+    const invalid = [null, 12, 'red', [], { color: false }, { color: 'url(x)' }, { color: '' }, { get color() { throw Error(); } }];
+    const before = jest.mocked(toast).mock.calls.length;
+    for (const value of invalid) first.seek(null, value as any);
+    expect(jest.mocked(toast).mock.calls.length - before).toBe(invalid.length);
+    expect(received.mock.calls).toEqual([[null, { color: '#abcd' }], [null], [null]]);
+    expect(Object.isFrozen(received.mock.calls[0][1])).toBe(true);
+    expect(options.color).toBe(' #abcd ');
+});
+
 test('file schema retains only membership and gives each panel one group', () => {
     const input = [null, { ...groups[0], range: { start: 0, end: 10 }, seek: 5 }, { ...groups[1], panelIds: ['a', 'c', 'd', 'd'] }];
     expect(readSyncGroups(input)).toEqual(groups);
@@ -98,4 +119,16 @@ test('four identical range updates keep the snapshot and do not rerun effects', 
     for (let i = 0; i < 4; i++) act(() => current().setRange({ ...range }));
     expect(receive).toHaveBeenCalledTimes(2);
     expect(current().range).toBe(snapshot);
+});
+
+test('a seek listener throwing a null-prototype object does not block sibling listeners', () => {
+    const endpoints: Record<string, ExtensionPanelTime> = {};
+    render(<BoardTimeGroups groups={[{ id: 'g', name: 'G', panelIds: ['a', 'b', 'c'] }]}>
+        {['a', 'b', 'c'].map(id => <Probe key={id} id={id} receive={time => { endpoints[id] = time!; }} />)}
+    </BoardTimeGroups>);
+    const sibling = jest.fn();
+    endpoints.b.onSeek(() => { throw Object.create(null); });
+    endpoints.c.onSeek(sibling);
+    endpoints.a.seek(null);
+    expect(sibling).toHaveBeenCalledWith(null);
 });

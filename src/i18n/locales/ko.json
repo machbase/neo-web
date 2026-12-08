@@ -7506,6 +7506,33 @@
         }
     },
     "extension-ui": {
+        "invalid-path": {
+            "label": "대시보드 파일 경로가 올바르지 않습니다."
+        },
+        "open-linked": {
+            "label": "연결된 보드 열기"
+        },
+        "linked": {
+            "label": "연결된 보드"
+        },
+        "title": {
+            "label": "제목"
+        },
+        "theme": {
+            "label": "테마"
+        },
+        "default": {
+            "label": "기본값"
+        },
+        "cursor": {
+            "label": "커서 색상"
+        },
+        "group-cursor": {
+            "label": "{{name}}의 커서 색상"
+        },
+        "invalid-color": {
+            "label": "올바른 색상을 입력하세요."
+        },
         "groups": {
             "label": "시간 그룹"
         },
