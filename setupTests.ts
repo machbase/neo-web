@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom';
 import { TextDecoder, TextEncoder } from 'node:util';
 import { deserialize as v8Deserialize, serialize as v8Serialize } from 'node:v8';
+import { bindHostModal } from './src/extensions/host/modalBinding';
+
+// Resolve after the test file has registered its component mocks (e.g. react-tooltip).
+bindHostModal(() => jest.requireActual<typeof import('./src/design-system/components/Modal')>('./src/design-system/components/Modal').Modal);
 
 if (typeof global.TextEncoder === 'undefined') {
     (global as any).TextEncoder = TextEncoder;

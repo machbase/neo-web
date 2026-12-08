@@ -6,6 +6,10 @@ import './design-system/global.scss';
 import { applyThemeState, checkThemeOwner, listenForThemeState } from './design-system/theme';
 import { listenForCursorFx } from './design-system/theme/cursorFx';
 import { registerSessionExpiredNotice } from './components/sessionExpiredNotice';
+import { Modal } from './design-system/components/Modal';
+import { bindHostModal } from './extensions/host/modalBinding';
+
+bindHostModal(() => Modal);
 
 // Prevent unhandled promise rejections from causing a blank screen
 window.addEventListener('unhandledrejection', (event) => {

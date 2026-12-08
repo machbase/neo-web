@@ -24,6 +24,13 @@
         &:hover {
             cursor: grab;
         }
+        &--readonly {
+            pointer-events: none;
+
+            button {
+                pointer-events: auto;
+            }
+        }
     }
     .draggable-panel-header-menu-icon {
         display: flex;

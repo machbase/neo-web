@@ -1,6 +1,6 @@
 # Dashboard Extension API (`dashboard.panels`)
 
-This document specifies the **`dashboard`** extension point for Neo Web Extension v1: declaring custom dashboard panel modules, implementing the React module contract, using the `@machbase/neo-web` Host SDK (`notify`, `openBoard`, `usePanel`, `useBoardTime`, `useBoardActive`, `useBoardRefresh`, `usePanelTime`), and persisting panel settings and time groups in `.dsh` board files.
+This document specifies the **`dashboard`** extension point for Neo Web Extension v1: declaring custom dashboard panel modules, implementing the React module contract, using the `@machbase/neo-web` Host SDK (`notify`, `openBoard`, `usePanel`, `useBoardTime`, `useBoardActive`, `useBoardRefresh`, `usePanelTime`, `Dialog`, `usePanelMenu`), and persisting panel settings and time groups in `.dsh` board files.
 
 For the common `package.json` envelope, `installName` rules, local ZIP layout, shared `@machbase/neo-web` Host SDK, per-install registry format, and view access rules, see [Developer API](../API.md) and [Architecture & Design](../DESIGN.md).
 
@@ -100,7 +100,7 @@ External TypeScript packages do not inherit Neo Web's internal `tsconfig.json` p
 
 ```ts
 declare module '@machbase/neo-web' {
-  import type { ComponentType } from 'react';
+  import type { ComponentType, ReactElement, ReactNode } from 'react';
 
   export type ExtensionSurface = 'main' | 'standalone' | 'public' | 'preview';
   export type ExtensionSettings = Readonly<Record<string, unknown>>;
@@ -148,6 +148,42 @@ declare module '@machbase/neo-web' {
     validateSettings?: Readonly<Record<string, ExtensionSettingValidator>>;
   }
 
+  export type ExtensionPanelMenuSurface = Exclude<ExtensionSurface, 'preview'>;
+  export type ExtensionPanelMenuAnchor = 'setting' | 'child-board' | 'duplicate' | 'delete';
+  export type ExtensionPanelMenuPlacement = 'top' | 'bottom' | { readonly before: ExtensionPanelMenuAnchor } | { readonly after: ExtensionPanelMenuAnchor };
+
+  export interface ExtensionPanelMenuItem {
+    readonly id: string;
+    readonly label: string;
+    readonly onSelect: () => void;
+    readonly icon?: ReactNode;
+    readonly placement?: ExtensionPanelMenuPlacement;
+    readonly surfaces?: readonly ExtensionPanelMenuSurface[];
+    readonly disabled?: boolean;
+    readonly checked?: boolean;
+  }
+
+  export interface ExtensionDialogProps {
+    open: boolean;
+    onClose: () => void;
+    title?: ReactNode;
+    subtitle?: ReactNode;
+    size?: 'sm' | 'md' | 'lg' | 'xl' | 'fit';
+    closeOnOverlayClick?: boolean;
+    closeOnEsc?: boolean;
+    showCloseButton?: boolean;
+    footer?: ReactNode;
+    confirmLabel?: string;
+    onConfirm?: () => void;
+    confirmDisabled?: boolean;
+    confirmLoading?: boolean;
+    cancelLabel?: string;
+    children?: ReactNode;
+  }
+
+  export function Dialog(props: ExtensionDialogProps): ReactElement | null;
+  export function usePanelMenu(items: readonly ExtensionPanelMenuItem[]): void;
+
   export function notify(message: string): void;
   export function openBoard(path: string): void;
   export function useBoardActive(): boolean;
@@ -163,18 +199,33 @@ declare module '@machbase/neo-web' {
 Instead of passing Neo Web APIs and metadata through props on every component, panels import shared APIs and panel-scoped React hooks directly from `@machbase/neo-web`:
 
 ```ts
-import { notify, openBoard, useBoardActive, useBoardRefresh, useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
+import { Dialog, notify, openBoard, usePanelMenu, useBoardActive, useBoardRefresh, useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
 ```
 
 | Export | Scope & Behavior |
 | --- | --- |
 | `notify(message: string): void` | App-wide shared function (not a hook—safe inside event handlers and helpers). Displays a Neo Web toast notification from anywhere (`View`, `Editor`, `Options`, or helper functions). |
-| `openBoard(path: string): void` | Opens a board file in a new tab. A public board opens the public route, and other pages open the signed-in standalone route. Spaces, `#` and `?` are encoded as filename characters. Extension casing is preserved and a missing `.dsh` suffix is appended. URLs, traversal, controls and empty paths show a toast. |
+| `openBoard(path: string): void` | Opens a board file in a new tab. A public board opens the public route, and other pages open the signed-in standalone route. Leading and trailing spaces are trimmed; internal spaces, `#` and `?` are encoded as filename characters. Case of a `.dsh` suffix with a non-empty stem is preserved; otherwise `.dsh` is appended (including for a bare `.DSH` filename). URLs, traversal, controls and empty paths show a toast. |
 | `useBoardActive(): boolean` | On main, true while the panel's tab is selected, the editor is closed, and the browser tab is visible (`document.visibilityState !== 'hidden'`). Editor slots and preview follow tab selection and browser visibility. Standalone, public and out-of-board calls return true while the browser tab is visible. Components reading this value subscribe to its changes; unsubscribed panels do not re-render. |
 | `useBoardRefresh(listener): void` | Every manual Refresh click in main, standalone or public calls the latest listener once, even with equal timestamps. Auto-refresh, time shifts, picker changes, preview, editor slots and out-of-board calls produce no event. The hook cleans up automatically and dispatch alone causes no render. |
 | `usePanel(): ExtensionPanelContext` | Panel-scoped React hook. Returns `{ surface, board, panel }` for the enclosing panel (`View`, `Editor`, `Options`, and any nested child component). |
 | `useBoardTime(): ExtensionTimeRange \| null` | Reads the top time picker on the enclosing board, independently of time-group membership. Available in main, standalone, public, edit preview, Editor and Options. Returns a frozen pair of finite Unix millisecond values with `start < end`, or `null` outside a board or while bounds are unavailable. Equal bounds keep the same reference, including after Refresh. |
 | `usePanelTime(): ExtensionPanelTime \| null` | Panel-scoped React hook. Connects to the panel's dashboard time group and subscribes to `range` updates. Returns `null` when the panel is not in a time group, in `preview`, or inside `Editor`/`Options`. Panels (and sibling subtrees) that do not call `usePanelTime()` do not re-render on time-group changes. |
+| `Dialog(props)` | Opens a themed host dialog. Its body and footer can use panel hooks. |
+| `usePanelMenu(items): void` | Registers actions in the current panel menu and removes them on unmount. |
+
+### Dialogs and panel menus
+
+Render `Dialog` with `open` and set it to false in `onClose`. In a live View, preview, Editor or Options, hooks in the body and footer read the enclosing panel's context. Set `title`, `subtitle` and `size` to customize the dialog. The default size is `fit`. The close button, Escape and clicks on the backdrop are enabled by default. Use `showCloseButton`, `closeOnEsc` and `closeOnOverlayClick` to switch them off individually.
+
+The default footer shows Cancel and adds Confirm when you supply `onConfirm`. Set `open` to false in your confirmation handler to dismiss. Use `cancelLabel` and `confirmLabel` to name the buttons. Both `confirmDisabled` and `confirmLoading` prevent confirmation. Supply `footer` to replace the entire footer or `null` to hide it. Callback failures show a toast. A failed close dismisses the dialog and a failed confirmation allows retry. To reopen after a close failure, change `open` to false and then to true.
+
+Call `usePanelMenu(items)` in the View or its descendants. An inline array always supplies the latest committed `onSelect` callback. Unchanged visible fields keep the menu stable. When a menu action opens a dialog, pressing Escape returns focus to the panel menu button.
+
+- The default surface is `['main']`. The default placement is `{ before: 'delete' }`. Include `standalone` or `public` in `surfaces` to show the item there.
+- Positions run from `top` through `setting`, `child-board`, `duplicate`, `delete` to `bottom`. Use `before` or `after` at any of the four anchors. An absent host button keeps its position in this sequence. Items sharing a position follow hook registration order and then array order.
+- Standalone and public menus contain matching actions and the optional linked board. With zero matching actions the existing linked-board button appears alone, or the toolbar is empty. Preview, Editor, Options and calls outside a panel skip registration.
+- Blank IDs or labels and invalid callbacks are skipped. The first matching item with a given ID wins. Pass an optional React element or node in `icon` to align with host menu icons. `disabled` blocks selection and `checked` exposes a toggle state. Unmounting a hook or panel removes its items.
 
 ### Hook Return Types
 
@@ -229,8 +280,10 @@ Omitting options or passing `color: undefined` preserves a one-argument call. Su
 Save the following TypeScript source as `src/note.tsx` (alongside the ambient `src/neo-web.d.ts` declaration above) and bundle it to `field-note/panels/note.mjs` with the `esbuild` script above (marking `react`, `react/jsx-runtime`, and `@machbase/neo-web` as external). Keeping time controls in a dedicated child component isolates range-update re-renders, and rendering the note unconditionally ensures edit `preview` always displays the applied settings (while host `title`, `theme`, and `childBoard` update preview live):
 
 ```tsx
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
+    Dialog,
+    usePanelMenu,
     notify,
     openBoard,
     useBoardActive,
@@ -286,11 +339,16 @@ function TimeControls() {
 function View({ settings }: ExtensionPanelProps) {
     const { panel } = usePanel();
     const link = panel.childBoard;
+    const [open, setOpen] = useState(false);
+    usePanelMenu([{ id: 'show-note', label: 'Show note', surfaces: ['main', 'standalone', 'public'], onSelect: () => setOpen(true) }]);
     return (
         <div>
             <h4>{panel.title ?? 'Field Note'}</h4>
             <p>{String(settings.note ?? '')}</p>
             {link && <button onClick={() => openBoard(link)}>Open linked board</button>}
+            <Dialog open={open} onClose={() => setOpen(false)} title={panel.title}>
+                {String(settings.note ?? '')}
+            </Dialog>
             <TimeControls />
         </div>
     );

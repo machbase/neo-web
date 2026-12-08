@@ -1,11 +1,11 @@
-import { openBoard } from '@machbase/neo-web';
+import { LinkedBoardItem, PanelMenuItems, ReadOnlyPanelMenu } from './PanelMenuItems';
 import { usePanelTime } from '../extensions/usePanelTime';
 import { removeDashboardPanel } from '@/utils/dashboardSyncGroups';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { refreshTimeLabel } from '@/i18n/refreshOptions';
 import moment from 'moment';
-import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, Duplicate, ZoomPan, Checkmark, MdLink } from '@/assets/icons/Icon';
+import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, Duplicate, ZoomPan, Checkmark } from '@/assets/icons/Icon';
 import { gRollupTableList } from '@/recoil/recoil';
 import { type GBoardListType, useSelectedTabId, useTabOwner, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { useRecoilValue } from 'recoil';
@@ -347,6 +347,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pBoardId = p
                                 size="side"
                                 variant="ghost"
                                 data-testid="menu-trigger"
+                                aria-label={t('extension-ui.panel-menu.label')}
                                 icon={
                                     <GoGrabber
                                         size={20}
@@ -362,40 +363,20 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pBoardId = p
                             />
                         </Menu.Trigger>
                         <Menu.Content data-testid="dashboard-panel-menu">
-                            <Menu.Item data-testid="setting" onClick={() => handleMoveEditOnMenu(pPanelInfo.id)} icon={<GearFill />}>
-                                {t('panel-menu.setting.label')}
-                            </Menu.Item>
-                            {pPanelInfo.type === 'Geomap' && (
-                                <Menu.Item data-testid="geomap-zoom" onClick={handleGeomapZoom} icon={<ZoomPan />} rightIcon={zoomEnabled ? <Checkmark /> : undefined}>
-                                    {t('panel-menu.zoom-control.label')}
-                                </Menu.Item>
-                            )}
-                            {childBoard.trim() && (
-                                <Menu.Item data-testid="child-board" onClick={() => { if (owner.read(true)) openBoard(childBoard); }}>
-                                    {t('extension-ui.open-linked.label')}
-                                </Menu.Item>
-                            )}
-                            <Menu.Item data-testid="duplicate" onClick={() => handleCopyPanel(pPanelInfo)} icon={<Duplicate />}>
-                                {t('panel-menu.duplicate.label')}
-                            </Menu.Item>
-                            {sCanShowTagAnalyzer && hasChartDataActions && (
-                                <Menu.Item data-testid="tag-analyzer" onClick={handleMoveTagz} icon={<MuiTagAnalyzerGray className="mui-svg-hover" width={13} />}>
-                                    {t('panel-menu.tag-analyzer.label')}
-                                </Menu.Item>
-                            )}
-                            {hasChartDataActions && (
-                                <Menu.Item data-testid="download-data" onClick={HandleDataDownload} icon={<Download />}>
-                                    {t('panel-menu.download.label')}
-                                </Menu.Item>
-                            )}
-                            <Menu.Item data-testid="delete" onClick={handleDelete} icon={<Delete />}>
-                                {t('panel-menu.delete.label')}
-                            </Menu.Item>
-                            {hasChartDataActions && (
-                                <Menu.Item data-testid="save-to-tql" onClick={HandleDownload} icon={<VscGraphScatter />}>
-                                    {t('panel-menu.save-tql.label')}
-                                </Menu.Item>
-                            )}
+                            <PanelMenuItems host={[
+                                { id: 'setting', node: <Menu.Item data-testid="setting" onClick={() => handleMoveEditOnMenu(pPanelInfo.id)} icon={<GearFill />}>{t('panel-menu.setting.label')}</Menu.Item> },
+                                { id: 'child-board', node: !!childBoard.trim() && <LinkedBoardItem path={childBoard} canOpen={() => !!owner.read(true)} /> },
+                                { id: 'geomap-zoom', node: pPanelInfo.type === 'Geomap' &&
+                                    <Menu.Item data-testid="geomap-zoom" onClick={handleGeomapZoom} icon={<ZoomPan />} rightIcon={(zoomEnabled ?? pPanelInfo.chartOptions.useZoomControl) ? <Checkmark /> : undefined}>
+                                        {t('panel-menu.zoom-control.label')}
+                                    </Menu.Item> },
+                                { id: 'duplicate', node: <Menu.Item data-testid="duplicate" onClick={() => handleCopyPanel(pPanelInfo)} icon={<Duplicate />}>{t('panel-menu.duplicate.label')}</Menu.Item> },
+                                { id: 'tag-analyzer', node: sCanShowTagAnalyzer && hasChartDataActions &&
+                                    <Menu.Item data-testid="tag-analyzer" onClick={handleMoveTagz} icon={<MuiTagAnalyzerGray className="mui-svg-hover" width={13} />}>{t('panel-menu.tag-analyzer.label')}</Menu.Item> },
+                                { id: 'download-data', node: hasChartDataActions && <Menu.Item data-testid="download-data" onClick={HandleDataDownload} icon={<Download />}>{t('panel-menu.download.label')}</Menu.Item> },
+                                { id: 'delete', node: <Menu.Item data-testid="delete" onClick={handleDelete} icon={<Delete />}>{t('panel-menu.delete.label')}</Menu.Item> },
+                                { id: 'save-to-tql', node: hasChartDataActions && <Menu.Item data-testid="save-to-tql" onClick={HandleDownload} icon={<VscGraphScatter />}>{t('panel-menu.save-tql.label')}</Menu.Item> },
+                            ]} />
                         </Menu.Content>
                     </Menu.Root>
                 </div>
@@ -416,28 +397,12 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pBoardId = p
 
 const PanelHeader = (props: any) => {
     const { pIsView, pIsHeader, pPanelInfo, pResolvedTheme, pType } = props;
-    const { t } = useTranslation();
     const childBoard = typeof pPanelInfo.childBoard === 'string' ? pPanelInfo.childBoard : '';
     const sHeaderId = generateRandomString();
     return (
         <>
             {!pIsView && <PanelMenu {...props} />}
-            {pIsView && pType === undefined && childBoard.trim() && (
-                <div className="draggable-panel-header" data-testid="readonly-toolbar">
-                    <div className="draggable-panel-header-menu">
-                        <Button
-                            size="side"
-                            variant="ghost"
-                            data-testid="child-board"
-                            aria-label={t('extension-ui.open-linked.label')}
-                            isToolTip
-                            toolTipContent={t('extension-ui.open-linked.label')}
-                            onClick={() => openBoard(childBoard)}
-                            icon={<MdLink size={16} color={ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]} />}
-                        />
-                    </div>
-                </div>
-            )}
+            {pIsView && pType === undefined && <ReadOnlyPanelMenu surface="standalone" childBoard={childBoard} color={ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]} />}
             <div
                 className={`board-panel-header${!pIsHeader ? ' display-none' : ''}${pPanelInfo.type !== 'Extension' && (pResolvedTheme ?? pPanelInfo.theme) !== 'dark' ? ' panel-theme-white' : ''}${
                     pType === undefined ? ' cursor-grab' : ''

@@ -17,6 +17,8 @@
 .modal {
     display: flex;
     flex-direction: column;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
     background-color: var(--neo-dialog-bg, var(--neo-bg-elevated, #2c2c2c));
     border: 1px solid t.$dialog-border;
     border-radius: calc(8px * var(--neo-radius-scale, 1));
@@ -39,7 +41,7 @@
         // No size restrictions, content determines size
         max-width: 80vw;
         max-height: 80vh;
-        min-width: 450px;
+        min-width: min(450px, calc(100vw - 32px));
     }
 
     &--sm {
@@ -48,7 +50,7 @@
     }
 
     &--md {
-        min-width: 450px;
+        min-width: min(450px, calc(100vw - 32px));
         width: 40vw;
         min-height: 240px;
         height: 50vh;
@@ -71,20 +73,32 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: t.$spacing-8;
         padding: t.$spacing-16 t.$spacing-20;
+
+        > :first-child {
+            min-width: 0;
+            flex: 1;
+        }
     }
 
     // Title
     &__title {
         display: flex;
         gap: 8px;
-        justify-content: center;
+        justify-content: flex-start;
         align-items: center;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        word-break: break-word;
         font-size: t.$font-size-lg;
         font-weight: 600;
         color: t.$dialog-title-text;
 
         &__sub {
+            min-width: 0;
+            overflow-wrap: anywhere;
+            word-break: break-word;
             font-size: t.$font-size-base;
             color: t.$text-primary;
         }
@@ -127,6 +141,7 @@
     // Close button (X)
     &__close {
         display: flex;
+        flex-shrink: 0;
         align-items: center;
         justify-content: center;
         width: t.$spacing-24;

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 export interface InstallValidationContext {
     installName: string;
@@ -69,6 +69,21 @@ export type RegistryLoadResult =
     | { status: 'idle'; snapshot: RegistrySnapshot };
 
 export type ExtensionSurface = 'main' | 'standalone' | 'public' | 'preview';
+
+export type ExtensionPanelMenuSurface = Exclude<ExtensionSurface, 'preview'>;
+export type ExtensionPanelMenuAnchor = 'setting' | 'child-board' | 'duplicate' | 'delete';
+export type ExtensionPanelMenuPlacement = 'top' | 'bottom' | { readonly before: ExtensionPanelMenuAnchor } | { readonly after: ExtensionPanelMenuAnchor };
+
+export interface ExtensionPanelMenuItem {
+    readonly id: string;
+    readonly label: string;
+    readonly onSelect: () => void;
+    readonly icon?: ReactNode;
+    readonly placement?: ExtensionPanelMenuPlacement;
+    readonly surfaces?: readonly ExtensionPanelMenuSurface[];
+    readonly disabled?: boolean;
+    readonly checked?: boolean;
+}
 
 export interface ExtensionPanelContext {
     readonly surface: ExtensionSurface;

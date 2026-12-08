@@ -7066,6 +7066,9 @@
         }
     },
     "extension-ui": {
+        "panel-menu": {
+            "label": "面板菜单"
+        },
         "invalid-path": {
             "label": "仪表板文件路径无效。"
         },

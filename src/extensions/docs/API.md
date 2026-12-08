@@ -46,8 +46,9 @@ Neo Web exposes a single shared Host SDK module (`@machbase/neo-web`) via `<scri
 import { notify } from '@machbase/neo-web';
 ```
 
-- **Named exports only**: `@machbase/neo-web` exports named `notify`, `openBoard`, `usePanel`, `useBoardTime`, `useBoardActive`, `useBoardRefresh`, `usePanelTime` (there is no default export). `react/jsx-dev-runtime` and `react-dom` are **not** exposed in the import map—always build bundles in production JSX mode.
+- **Named exports only**: `@machbase/neo-web` exports named `notify`, `openBoard`, `usePanel`, `useBoardTime`, `useBoardActive`, `useBoardRefresh`, `usePanelTime`, `Dialog`, `usePanelMenu` (there is no default export). `react/jsx-dev-runtime` and `react-dom` are **not** exposed in the import map—always build bundles in production JSX mode.
 - **App-wide shared APIs**: Defined once in Neo Web (`src/extensions/host/`) and imported directly by any extension point. Use `notify(message)` to show a toast and `openBoard(path)` to open a dashboard file in a new tab. Both are available in event handlers and helpers.
+- Use `Dialog` to open a Neo Web dialog and `usePanelMenu(items)` to add actions to the current dashboard panel. [Dialogs and panel menus](api/dashboard.md#dialogs-and-panel-menus)
 - **Feature-scoped React hooks**: Instance-specific metadata and controls (such as a dashboard panel's board/panel info and time-group connection) are provided by Neo Web via React Context around each mounted extension UI and read through hooks exported by `@machbase/neo-web` (for example, `usePanel()` and `usePanelTime()`). Components therefore keep minimal props without passing a `host` object down the tree. See [Dashboard Hooks & Runtime Binding](api/dashboard.md#host-sdk-and-panel-hooks).
 - **Standalone TypeScript projects**: `@machbase/neo-web` is resolved at runtime via the browser import map rather than an npm package. Add a local ambient declaration file (e.g., `src/neo-web.d.ts`) to your extension project to type-check cleanly; see the copy-pasteable declaration in [Dashboard TypeScript Declarations](api/dashboard.md#standalone-typescript-declarations).
 

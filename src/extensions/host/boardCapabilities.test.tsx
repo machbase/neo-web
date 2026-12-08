@@ -1,13 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
-import toast from 'react-hot-toast';
+import toast, { useToasterStore } from 'react-hot-toast';
 import { openBoard, useBoardActive, useBoardRefresh } from '@machbase/neo-web';
 import { BoardActiveContext, BoardRefreshContext, BoardRefreshChannel } from './boardActivity';
 import { ExtensionPanelProvider } from './ExtensionPanelProvider';
 import { readSyncGroups } from '@/utils/dashboardSyncGroups';
 import { readBoardFilePath } from '@/utils/filePath';
 
-jest.mock('react-hot-toast', () => jest.fn());
 
 test('board activity defaults to true and only subscribed children redraw', () => {
     const passive = jest.fn();
@@ -85,7 +84,7 @@ test('refresh isolates boards, skips editor and preview, and keeps the latest co
     first.emit();
     other.emit();
     expect(received.mock.calls).toEqual([['first', 1], ['first', 1], ['other', 0]]);
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining('Listener failed'));
+    expect(renderHook(() => useToasterStore()).result.current.toasts.map(item => item.message)).toEqual(['Error: Listener failed', 'Error: Listener failed']);
     expect(rendered).toHaveBeenCalledTimes(renders);
     view.unmount();
     first.emit();
@@ -117,10 +116,10 @@ describe('openBoard', () => {
     });
     test.each([null, 7, '', '   ', '/', 'folder/', '../other', 'a/../b.dsh', '%2e%2e/b', '/a/%252e%252e/b', '//host/x', 'https://a', 'http:x', 'javascript:x', 'data:x', 'a\\b', 'a\u0000b', 'a\u0085b', 'a%C2%85b', 'a\n', '\ud800'])('rejects invalid path %p with a toast', path => {
         const open = jest.spyOn(window, 'open').mockReturnValue(null);
-        jest.mocked(toast).mockClear();
+        toast.remove();
         openBoard(path as string);
         expect(open).not.toHaveBeenCalled();
-        expect(toast).toHaveBeenCalledTimes(1);
+        expect(renderHook(() => useToasterStore()).result.current.toasts.map(item => item.message)).toEqual(['Invalid dashboard file path.']);
     });
     test('readBoardFilePath preserves leading/trailing spaces when trim is false', () => {
         expect(readBoardFilePath(' 002.DSH', { trim: false })).toBe(' 002.DSH');

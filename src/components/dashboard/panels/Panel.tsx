@@ -1,8 +1,9 @@
+import { PanelMenuContext, PanelMenuStore } from '@/extensions/host/panelMenu';
 import LineChart from './chart/LineChart';
 import ExtensionPanel from './extension/ExtensionPanel';
 import PanelHeader from './PanelHeader';
 import './Panel.scss';
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useMemo } from 'react';
 import { ChartThemeBackgroundColor, ChartThemeTextColor, DARK_CHART_THEMES } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
 
@@ -54,7 +55,9 @@ const Panel = ({
     // resolved) is content on the board — not see-through to the dashboard's canvas behind the panels.
     const theme = (isExtension ? pPanelInfo.theme : sResolvedTheme) as ChartTheme | undefined;
     const background = theme ? ChartThemeBackgroundColor[theme] : undefined;
-    return (
+    const surface = pIsPreview ? 'preview' : pIsView ? 'standalone' : 'main';
+    const menu = useMemo(() => isExtension && surface !== 'preview' ? new PanelMenuStore(surface) : null, [isExtension, surface]);
+    const content = (
         <div className={`panel-wrap${theme && DARK_CHART_THEMES.has(theme) ? ' neo-dark-island' : ''}`} data-testid="wrap" style={{
             backgroundColor: background ?? 'var(--neo-bg-secondary, #252525)',
             color: isExtension && theme ? ChartThemeTextColor[theme] : undefined,
@@ -86,7 +89,7 @@ const Panel = ({
                                   : ''
                         }`}
                     >
-                        <ExtensionPanel board={pBoardInfo} panel={pPanelInfo} surface={pIsPreview ? 'preview' : pIsView ? 'standalone' : 'main'} />
+                        <ExtensionPanel board={pBoardInfo} panel={pPanelInfo} surface={surface} />
                     </div>
                 ) : (
                     <LineChart
@@ -115,5 +118,6 @@ const Panel = ({
             ) : null}
         </div>
     );
+    return <PanelMenuContext.Provider value={menu}>{content}</PanelMenuContext.Provider>;
 };
 export default Panel;

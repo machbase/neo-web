@@ -1,4 +1,5 @@
 import { createContext, useContext, useInsertionEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
+import { reportExtensionError } from './extensionAction';
 import toast from 'react-hot-toast';
 import { readCursorColor } from '@/utils/dashboardSyncGroups';
 import { isJsonObject, type ExtensionSeekOptions, type ExtensionPanelTime } from '@/extensions/types';
@@ -80,9 +81,7 @@ function connect(group: TimeGroup, panelId: string) {
                     try {
                         listener(ms, ...args);
                     } catch (error) {
-                        let message = 'A seek listener failed.';
-                        try { message = String(error); } catch { /* Extensions may throw non-stringifiable objects. */ }
-                        toast(message);
+                        reportExtensionError(error, 'A seek listener failed.');
                     }
                 }
             }

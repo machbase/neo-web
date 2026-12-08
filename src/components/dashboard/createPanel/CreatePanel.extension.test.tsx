@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useTabRuntimeCommands, useReadTabsTransaction } from '@/features/tabs/runtime';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useState } from 'react';
 import CreatePanel from './CreatePanel';
 import { getFileList, getTableList } from '@/api/repository/api';
 import { requestRegistry } from '@/extensions/registryQuery';
@@ -9,7 +10,7 @@ import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { loadExtensionModule } from '@/extensions/moduleLoader';
 import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
 import { getBoardSaveData } from '@/utils/boardSaveResult';
-import { useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
+import { Dialog, useBoardTime, usePanel, usePanelMenu, usePanelTime } from '@machbase/neo-web';
 import { BoardTimeGroups } from '../extensions/BoardTimeGroups';
 import type { ExtensionEditorProps, ExtensionPanelProps } from '@/extensions/types';
 
@@ -577,4 +578,29 @@ test('selecting a new extension with invalid defaults waits for valid settings b
     fireEvent.change(input, { target: { value: 'valid now' } });
     fireEvent.click(screen.getByTestId('apply'));
     expect(await screen.findByTestId('validated-preview')).toHaveTextContent('valid now');
+});
+
+test('Editor, Options and preview can open dialogs with their own panel and board without saving the draft', async () => {
+    function Info({ name }: { name: string }) {
+        return <span>{[name, usePanel().panel.id, usePanel().surface, useBoardTime()?.start, usePanelTime() === null].join('/')}</span>;
+    }
+    function Slot({ name }: { name: string }) {
+        const [open, setOpen] = useState(false);
+        usePanelMenu([{ id: name, label: name + ' action', onSelect: jest.fn() }]);
+        return <><button onClick={() => setOpen(true)}>Open {name}</button>
+            <Dialog open={open} onClose={() => setOpen(false)} title={name} footer={<Info name="footer" />}><Info name="body" /></Dialog></>;
+    }
+    jest.mocked(loadExtensionModule).mockResolvedValue({ status: 'loaded', url, definition: {
+        View: () => <Slot name="preview" />, Editor: () => <Slot name="Editor" />, Options: () => <Slot name="Options" />,
+    } });
+    editor('note');
+    for (const name of ['Editor', 'Options', 'preview']) {
+        fireEvent.click(await screen.findByRole('button', { name: 'Open ' + name }));
+        const surface = name === 'preview' ? 'preview' : 'main';
+        expect(screen.getByText('body/note/' + surface + '/150/true')).toBeVisible();
+        expect(screen.getByText('footer/note/' + surface + '/150/true')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
+        expect(screen.queryByTestId('extension-dialog')).toBeNull();
+    }
+    expect(mockSave).not.toHaveBeenCalled();
 });

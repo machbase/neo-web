@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useModal, type UseModalProps } from '../../hooks/useModal';
 import { Button } from '../Button';
@@ -7,7 +7,11 @@ import { ErrorBoundary } from '../ErrorBoundary';
 import styles from './index.module.scss';
 
 // Context
-interface ModalContextValue extends ReturnType<typeof useModal> {}
+interface ModalContextValue extends ReturnType<typeof useModal> {
+    depth: number;
+    titleId: string;
+    registerTitle: () => () => void;
+}
 
 const ModalContext = createContext<ModalContextValue | null>(null);
 
@@ -33,16 +37,25 @@ interface ModalRootProps extends UseModalProps {
 
 const ModalRoot = ({ children, className, style, size = 'fit', 'data-testid': dataTestId, 'aria-label': ariaLabel, onKeyDown, ...modalProps }: ModalRootProps) => {
     const { t } = useTranslation();
-    const modal = useModal(modalProps);
+    const parentModal = useContext(ModalContext);
+    const depth = parentModal ? parentModal.depth + 1 : 0;
+    const titleId = useId();
+    const [titleCount, setTitleCount] = useState(0);
+    const registerTitle = useCallback(() => {
+        setTitleCount(count => count + 1);
+        return () => setTitleCount(count => count - 1);
+    }, []);
+    const modal = useModal({ ...modalProps, depth });
+    const contextValue = useMemo<ModalContextValue>(() => ({ ...modal, depth, titleId, registerTitle }), [modal, depth, titleId, registerTitle]);
 
     if (!modal.isOpen) return null;
 
     const sizeClass = styles[`modal--${size}`];
 
     return createPortal(
-        <ModalContext.Provider value={modal}>
-            <div {...modal.getOverlayProps()} className={styles['modal__overlay']} data-testid="modal-overlay">
-                <div {...modal.getContentProps()} aria-label={ariaLabel} data-testid={dataTestId} onKeyDown={onKeyDown} className={`${styles.modal} ${sizeClass} ${className ?? ''}`} style={style}>
+        <ModalContext.Provider value={contextValue}>
+            <div {...modal.getOverlayProps()} className={styles['modal__overlay']} style={depth > 0 ? { zIndex: 100 + depth } : undefined} data-testid="modal-overlay">
+                <div {...modal.getContentProps()} aria-label={ariaLabel} aria-labelledby={!ariaLabel && titleCount > 0 ? titleId : undefined} data-testid={dataTestId} onKeyDown={onKeyDown} className={`${styles.modal} ${sizeClass} ${className ?? ''}`} style={style}>
                     <span {...modal.getFocusStartProps()} className={styles['modal__focus-start']} />
                     {/* A dialog that fails to render keeps its failure inside the dialog — closing it
                         leaves the screen behind as it was (#1547). */}
@@ -79,8 +92,10 @@ interface ModalTitleProps {
 }
 
 const ModalTitle = ({ children, className, style }: ModalTitleProps) => {
+    const { titleId, registerTitle } = useModalContext();
+    useLayoutEffect(() => registerTitle(), [registerTitle]);
     return (
-        <div className={`${styles['modal__title']} ${className ?? ''}`} style={style}>
+        <div id={titleId} className={`${styles['modal__title']} ${className ?? ''}`} style={style}>
             {children}
         </div>
     );
@@ -220,7 +235,7 @@ const ModalCancel = ({ children, className, style, onClick, autoFocus, 'data-tes
 };
 
 // Compound exports
-export const Modal = {
+const Modal = {
     Root: ModalRoot,
     Header: ModalHeader,
     Title: ModalTitle,
@@ -233,4 +248,5 @@ export const Modal = {
     Cancel: ModalCancel,
 };
 
+export { Modal };
 export type { ModalRootProps, ModalHeaderProps, ModalTitleProps, ModalBodyProps, ModalFooterProps, ModalCloseProps, ModalConfirmProps, ModalCancelProps };

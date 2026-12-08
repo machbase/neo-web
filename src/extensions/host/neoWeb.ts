@@ -5,6 +5,8 @@ import { BoardRangeContext, useBoardPanelTime } from './boardTime';
 import type { ExtensionPanelTime, ExtensionTimeRange, ExtensionPanelContext as PanelInfo } from '../types';
 
 export { useBoardActive, useBoardRefresh } from './boardActivity';
+export { Dialog, type ExtensionDialogProps } from './Dialog';
+export { usePanelMenu } from './panelMenu';
 export { openBoard } from './openBoard';
 
 export function notify(message: string): void {
@@ -18,6 +20,7 @@ export function usePanel(): PanelInfo {
 }
 
 export type {
+    ExtensionPanelMenuAnchor, ExtensionPanelMenuItem, ExtensionPanelMenuPlacement, ExtensionPanelMenuSurface,
     ExtensionEditorProps, ExtensionPanelContext, ExtensionPanelDefinition, ExtensionPanelProps, ExtensionPanelTime,
     ExtensionSeekOptions, ExtensionSettings, ExtensionSettingValidator, ExtensionSurface, ExtensionTimeRange,
 } from '../types';

@@ -7506,6 +7506,9 @@
         }
     },
     "extension-ui": {
+        "panel-menu": {
+            "label": "패널 메뉴"
+        },
         "invalid-path": {
             "label": "대시보드 파일 경로가 올바르지 않습니다."
         },

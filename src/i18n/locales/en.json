@@ -7070,6 +7070,9 @@
         }
     },
     "extension-ui": {
+        "panel-menu": {
+            "label": "Panel menu"
+        },
         "invalid-path": {
             "label": "Invalid dashboard file path."
         },

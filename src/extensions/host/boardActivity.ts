@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
-import toast from 'react-hot-toast';
+import { reportExtensionError } from './extensionAction';
 import { useLatest } from '@/components/dashboard/useLatest';
 
 export const BoardActiveContext = createContext(true);
@@ -29,9 +29,7 @@ export class BoardRefreshChannel {
             try {
                 listener();
             } catch (error) {
-                let message = 'A board refresh listener failed.';
-                try { message = String(error); } catch { /* Extensions may throw non-stringifiable objects. */ }
-                toast(message);
+                reportExtensionError(error, 'A board refresh listener failed.');
             }
         }
     }

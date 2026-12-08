@@ -2,8 +2,15 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useCallback, useRef, useId } from 'react';
 import { focusables, isShown } from './focusable';
 
-// Global modal stack to track open modals
-const modalStack: string[] = [];
+// Global modal stack to track open modals ordered by nesting depth, then open order.
+interface ModalStackEntry {
+    id: string;
+    depth: number;
+    getContent: () => HTMLElement | null;
+    getFocusStart: () => HTMLElement | null;
+}
+const modalStack: ModalStackEntry[] = [];
+let previousBodyOverflow = '';
 
 export interface UseModalProps {
     isOpen: boolean;
@@ -12,6 +19,7 @@ export interface UseModalProps {
     /** Keep Escape and modified shortcuts from reaching the page behind this dialog. */
     blockBackgroundShortcuts?: boolean;
     closeOnOutsideClick?: boolean;
+    depth?: number;
 }
 
 export interface UseModalReturn {
@@ -46,6 +54,7 @@ export const useModal = ({
     closeOnEscape = true,
     blockBackgroundShortcuts = false,
     closeOnOutsideClick = true,
+    depth = 0,
 }: UseModalProps): UseModalReturn => {
     const { t } = useTranslation();
     const contentRef = useRef<HTMLDivElement>(null);
@@ -56,30 +65,50 @@ export const useModal = ({
     // What had focus when the dialog opened, read while it first renders: by the time effects run
     // an autoFocus field inside it has already taken focus.
     const openerRef = useRef<HTMLElement | null>(null);
-    if (!isOpen) openerRef.current = null;
-    else if (!openerRef.current) openerRef.current = (document.activeElement as HTMLElement | null) ?? document.body;
+    const openerScopeRef = useRef<HTMLElement | null>(null);
+    const openerWasTriggerRef = useRef(false);
+    if (!isOpen) {
+        openerRef.current = null;
+        openerScopeRef.current = null;
+        openerWasTriggerRef.current = false;
+    } else if (!openerRef.current) {
+        const sActive = (document.activeElement as HTMLElement | null) ?? document.body;
+        openerRef.current = sActive;
+        openerScopeRef.current = sActive.closest<HTMLElement>('.panel-wrap');
+        openerWasTriggerRef.current = Boolean(sActive.closest('[data-testid="menu-trigger"]'));
+    }
 
-    // Track modal in stack
+    // Track modal in stack ordered by nesting depth so simultaneous parent+child opens keep child on top.
     useEffect(() => {
         if (!isOpen) return;
 
-        // Add modal to stack when opened
-        modalStack.push(modalId);
+        if (!modalStack.length) {
+            previousBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+        }
+        let insertAt = modalStack.length;
+        while (insertAt > 0 && modalStack[insertAt - 1].depth > depth) insertAt -= 1;
+        modalStack.splice(insertAt, 0, {
+            id: modalId,
+            depth,
+            getContent: () => contentRef.current,
+            getFocusStart: () => focusStartRef.current,
+        });
 
         return () => {
-            // Remove modal from stack when closed
-            const index = modalStack.indexOf(modalId);
+            const index = modalStack.findIndex(entry => entry.id === modalId);
             if (index > -1) {
                 modalStack.splice(index, 1);
+                if (!modalStack.length) document.body.style.overflow = previousBodyOverflow;
             }
         };
-    }, [isOpen, modalId]);
+    }, [isOpen, modalId, depth]);
 
     useEffect(() => {
         if (!isOpen || (!closeOnEscape && !blockBackgroundShortcuts)) return;
 
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (modalStack[modalStack.length - 1] !== modalId) return;
+            if (modalStack[modalStack.length - 1]?.id !== modalId) return;
             const escape = event.key === 'Escape';
             const command = event.ctrlKey || event.metaKey;
             if (blockBackgroundShortcuts && (escape || command || event.altKey)) {
@@ -106,11 +135,15 @@ export const useModal = ({
     useEffect(() => {
         if (!isOpen) return;
         const sOpener = openerRef.current;
+        const sScope = openerScopeRef.current;
+        const sWasTrigger = openerWasTriggerRef.current;
 
-        // Into the dialog unless one of its fields already took focus (autoFocus).
-        if (contentRef.current && !contentRef.current.contains(document.activeElement)) focusStartRef.current?.focus({ preventScroll: true });
+        const isTopmost = () => modalStack[modalStack.length - 1]?.id === modalId;
+        // Into the dialog unless one of its fields already took focus (autoFocus) or a deeper child modal is on top.
+        if (isTopmost() && contentRef.current && !contentRef.current.contains(document.activeElement)) {
+            focusStartRef.current?.focus({ preventScroll: true });
+        }
 
-        const isTopmost = () => modalStack[modalStack.length - 1] === modalId;
         // Focus left on the page behind the dialog (the overlay was clicked, or nothing took it yet).
         // Lists and menus a dialog control opens are portaled next to the page, not inside it, so they are left alone.
         const isBehind = (aEl: Element | null) => !aEl || aEl === document.body || !!document.getElementById('root')?.contains(aEl);
@@ -147,25 +180,31 @@ export const useModal = ({
             document.removeEventListener('keydown', handleTabAtEdge);
             // Back to where it was before the dialog — only when focus would otherwise be lost, so a
             // dialog that hands focus somewhere on close (or opens the next dialog) keeps that.
+            // If an enclosing parent modal is still open, keep focus inside that topmost modal so
+            // keyboard actions (Enter/Space) can never leak to controls behind the overlay.
             requestAnimationFrame(() => {
+                const sTop = modalStack[modalStack.length - 1];
                 const sNow = document.activeElement;
+                if (sTop) {
+                    const sTopContent = sTop.getContent();
+                    if (sTopContent && sNow && sTopContent.contains(sNow)) return;
+                    if (sTopContent && sOpener && sTopContent.contains(sOpener) && isShown(sOpener)) {
+                        sOpener.focus({ preventScroll: true });
+                    } else {
+                        sTop.getFocusStart()?.focus({ preventScroll: true });
+                    }
+                    return;
+                }
                 if (sNow && sNow !== document.body) return;
-                if (sOpener && sOpener !== document.body && isShown(sOpener)) sOpener.focus({ preventScroll: true });
+                if (sOpener && sOpener !== document.body && isShown(sOpener)) {
+                    sOpener.focus({ preventScroll: true });
+                } else if (sWasTrigger && sScope?.isConnected) {
+                    const sTrigger = sScope.querySelector<HTMLElement>('[data-testid="menu-trigger"] button, [data-testid="menu-trigger"]');
+                    if (sTrigger && isShown(sTrigger)) sTrigger.focus({ preventScroll: true });
+                }
             });
         };
     }, [isOpen, modalId]);
-
-    // Lock body scroll when modal is open
-    useEffect(() => {
-        if (!isOpen) return;
-
-        const originalOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-
-        return () => {
-            document.body.style.overflow = originalOverflow;
-        };
-    }, [isOpen]);
 
     // Track mouse down inside modal content
     useEffect(() => {

@@ -7066,6 +7066,9 @@
         }
     },
     "extension-ui": {
+        "panel-menu": {
+            "label": "パネルメニュー"
+        },
         "invalid-path": {
             "label": "ダッシュボードのファイルパスが無効です。"
         },
