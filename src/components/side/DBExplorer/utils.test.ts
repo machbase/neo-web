@@ -1,3 +1,6 @@
+import { isArrayTypeColumn } from '@/utils/arrayValue';
+import { getColumnType, isNumberTypeColumn, isStringTypeColumn } from '@/utils/dashboardUtil';
+import { TABLE_COLUMN_TYPE as publicColumnTypes, DB_NUMBER_TYPE as publicNumbers } from '@/public-dashboard/utils/constants';
 import {
     buildDatabaseNodeList,
     filterVisibleTableRows,
@@ -6,11 +9,13 @@ import {
     buildDropObjectQuery,
     buildQualifiedTableName,
     buildRetentionQuery,
+    CheckIndexFlag,
     describeTablePrivilege,
     E_COLUMN_FLAG,
     formatTableBaseExtent,
     GettColumnFlag,
     parseTablePrivilege,
+    resolveDisplayColumnInfo,
     resolveTableBaseColumn,
 } from './utils';
 
@@ -225,6 +230,84 @@ describe('buildDisplayColumnInfo', () => {
         });
 
         expect(displayColumnInfo.rows[0][4]).toBe('base time');
+    });
+});
+
+describe('catalog column types and lengths', () => {
+    const raw = {
+        columns: ['NAME', 'TYPE', 'LENGTH', 'DESC'],
+        rows: [
+            ['V', 173, 32, 0], ['W', 173, 1024, 0], ['ID', 8, 4, 0], ['BODY', 5, 32, 0], ['A', 145, 32, 0],
+        ],
+        types: ['string', 'int32', 'int32', 'int32'],
+    };
+    const desc = {
+        columns: ['NAME', 'TYPE', 'LENGTH'],
+        rows: [
+            ['ID', 'integer', 11], ['A', 'int32_array', 32], ['W', 'vector', 1024], ['BODY', 'varchar', 32], ['V', 'vector', 32],
+        ],
+        types: ['string', 'string', 'int32'],
+    };
+    test.each([true, false])('keeps dimension separate from bytes with logical lengths = %s', (haveDesc) => {
+        const original = structuredClone(raw);
+        const expected = [
+            ['V', 'vector[32]', 32, 128, ''], ['W', 'vector[1024]', 1024, 4096, ''],
+            ['ID', 'integer', haveDesc ? 11 : 4, 4, ''], ['BODY', 'varchar', 32, 32, ''], ['A', 'integer[]', 32, 32, ''],
+        ];
+        expect(buildDisplayColumnInfo(raw, haveDesc ? desc : undefined).rows).toEqual(expected);
+        const resolved = resolveDisplayColumnInfo(raw, haveDesc ? [desc] : [], { includeMeta: false, hideHidden: true });
+        expect(resolved.columnInfo.rows).toEqual(expected);
+        expect(resolved.status).toBe(haveDesc ? 'complete' : 'missing');
+        expect(raw).toEqual(original);
+    });
+
+    test.each(['', '   ', null, undefined, 0, -1, NaN, Infinity, 1.5])(
+        'uses the description dimension when the catalog VECTOR length is %p', (length) => {
+            const column = { ...raw, rows: [['V', 173, length, 0]] };
+            expect(buildDisplayColumnInfo(column, desc).rows).toEqual([['V', 'vector[32]', 32, 128, '']]);
+        }
+    );
+
+    test.each([
+        ['', ''], ['   ', ''], [null, ''], [undefined, ''], [0, 0], [-1, -1], [NaN, ''], [Infinity, ''], [1.5, 1.5],
+    ])('leaves VECTOR bytes empty when dimension %p has no valid description', (length, logicalLength) => {
+        const column = { ...raw, rows: [['V', 173, length, 0]] };
+        expect(buildDisplayColumnInfo(column).rows).toEqual([['V', 'vector', logicalLength, '', '']]);
+    });
+
+    test('uses the catalog dimension for type and bytes when both sources provide one', () => {
+        const column = { ...raw, rows: [['V', 173, 1024, 0]] };
+        expect(buildDisplayColumnInfo(column, desc).rows).toEqual([['V', 'vector[1024]', 32, 4096, '']]);
+    });
+
+    test('decodes numeric strings, preserves unknown codes and lowercases text types', () => {
+        const { rows } = buildDisplayColumnInfo({ ...raw, rows: [['V', '173', '32', 0], ['X', 999, 8, 0], ['S', 'CUSTOM', 12, 0]] });
+        expect(rows).toEqual([['V', 'vector[32]', 32, 128, ''], ['X', 'unknown (999)', 8, 8, ''], ['S', 'custom', 12, 12, '']]);
+    });
+
+    test('recognizes VECTOR without treating it as a chart scalar or an ARRAY', () => {
+        expect(getColumnType(173)).toBe('vector');
+        expect(isNumberTypeColumn(173)).toBe(false);
+        expect(isStringTypeColumn(173)).toBe(false);
+        expect(isArrayTypeColumn(173)).toBe(false);
+        expect(publicColumnTypes.find(({ key }) => key === 173)?.value).toBe('VECTOR');
+        expect(publicNumbers).not.toContain('VECTOR');
+    });
+});
+
+describe('CheckIndexFlag', () => {
+    test.each([[8, 'BTREE'], [3, 'REDBLACK'], [undefined, 'REDBLACK']] as const)(
+        'decodes index type 8 on table type %p', (tableType, label) => {
+            expect(CheckIndexFlag(8, tableType)).toBe(label);
+        }
+    );
+
+    test.each([
+        [1, 'BITMAP'], [2, 'KEYWORD'], [3, 'REDBLACK'], [6, 'LSM'], [9, 'KEYWORD_LSM'], [11, 'TAG'],
+        [13, 'HNSW'], [14, 'BM25'], [15, 'IVF'], [99, ''],
+    ] as const)('decodes index type %i independently of the table type', (code, label) => {
+        expect(CheckIndexFlag(code, 8)).toBe(label);
+        expect(CheckIndexFlag(code)).toBe(label);
     });
 });
 

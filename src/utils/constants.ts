@@ -437,6 +437,9 @@ export const ADMIN_ID = 'sys';
 export const DEFAULT_DB_NAME = 'machbasedb';
 
 
+export const VECTOR_COLUMN_TYPE = 173;
+export const VECTOR_ELEMENT_BYTES = 4;
+
 export const TABLE_COLUMN_TYPE = [
     { key: 4, value: 'SHORT' },
     { key: 5, value: 'VARCHAR' },
@@ -469,6 +472,7 @@ export const TABLE_COLUMN_TYPE = [
     { key: 161, value: 'FLOAT[]' },
     { key: 165, value: 'DOUBLE[]' },
     { key: 169, value: 'DECIMAL[]' },
+    { key: VECTOR_COLUMN_TYPE, value: 'VECTOR' },
 ];
 export const DB_NUMBER_TYPE = ['SHORT', 'INTEGER', 'LONG', 'FLOAT', 'DOUBLE', 'USHORT', 'UINTEGER', 'ULONG'];
 export const DB_STRING_TYPE = ['VARCHAR', 'DATETIME', 'IPV4', 'IPV6', 'TEXT', 'CLOB', 'JSON'];
