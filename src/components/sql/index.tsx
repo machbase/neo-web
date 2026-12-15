@@ -5,7 +5,7 @@ import CHART from '@/components/chart';
 import { gBoardList, GBoardListType } from '@/recoil/recoil';
 import { useRecoilState } from 'recoil';
 import { getTqlChart } from '@/api/repository/machiot';
-import { envDirectiveWarning, SQL_BASE_LIMIT, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
+import { envDirectiveWarning, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { Button } from '@/design-system/components';
 import './index.scss';
 import { BarChart, AiOutlineFileDone, Save, LuFlipVertical, Play, SaveAs, Download, RowNumberOn, RowNumberOff } from '@/assets/icons/Icon';
@@ -236,7 +236,7 @@ const Sql = ({
 
             try {
                 for (const curQuery of aParsedQuery) {
-                    const sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_BASE_LIMIT, curQuery.env), undefined, signal);
+                    const sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal);
                     sQueryReslutList.push(sQueryResult);
                     if (!sQueryResult?.data?.success) throw new Error('Query failed');
                 }
@@ -270,7 +270,7 @@ const Sql = ({
             if (sQueryReslutList.at(-1).data.success === true) {
                 setErrLog(null);
                 setTextField('');
-                setEndRecord(sQueryReslutList.at(-1).data.data.rows.length < SQL_BASE_LIMIT);
+                setEndRecord(sQueryReslutList.at(-1).data.data.rows.length < SQL_EDITOR_PAGE_SIZE);
                 setSelectedSubTab('RESULT');
                 setOldFetchTxt(sLowerQuery);
                 setProcessing(false);
@@ -301,7 +301,7 @@ const Sql = ({
         const paredQuery = sOldFetchTxt;
         if (!paredQuery?.text) return;
         if (sEndRecord) return;
-        const sSqlResult = await getTqlChart(sqlBasicFormatter(paredQuery?.text, sResultLimit, sTimeRange, sTimeZone, SQL_BASE_LIMIT, paredQuery?.env));
+        const sSqlResult = await getTqlChart(sqlBasicFormatter(paredQuery?.text, sResultLimit, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, paredQuery?.env));
         const sParsedSqlResult = JSON.parse(isJsonString(sSqlResult.request.response) ? sSqlResult.request.response : '{}');
         if (sSqlResult.data.data && sParsedSqlResult) {
             setResultLimit(sResultLimit + 1);
@@ -314,7 +314,7 @@ const Sql = ({
                     })
                 )
             );
-            setEndRecord(sParsedSqlResult.data.rows.length < SQL_BASE_LIMIT);
+            setEndRecord(sParsedSqlResult.data.rows.length < SQL_EDITOR_PAGE_SIZE);
         }
     };
 

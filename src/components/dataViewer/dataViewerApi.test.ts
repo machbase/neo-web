@@ -38,6 +38,15 @@ describe('data viewer API query builders', () => {
         });
     });
 
+    test('raw rows and last page still use 50 rows when the viewer supplies no page size', async () => {
+        const query = { dbName: 'MACHBASEDB', userName: 'SYS', tableName: 'TAG', names: ['sensor.a'] };
+        await queryTagData({ ...query, direction: 'latest', page: 2 });
+        expect(mockedFetchQuery.mock.calls[0][0]).toContain(' limit 50, 50');
+
+        mockedFetchQuery.mockResolvedValueOnce({ svrState: true, svrData: { columns: ['ROW_COUNT'], rows: [[101]] }, svrReason: '' });
+        expect(await queryTagDataTotal(query)).toEqual({ total: 101, pageSize: 50, lastPage: 3 });
+    });
+
     test('queryTagChartData formats ISO time ranges for Machbase TO_TIMESTAMP', async () => {
         await queryTagChartData({
             dbName: 'MACHBASEDB',
