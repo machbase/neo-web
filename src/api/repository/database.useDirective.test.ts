@@ -60,6 +60,20 @@ describe('fetchTqlWithoutConsole can run a statement against another database', 
     });
 });
 
+describe('fetchTqlQuery keeps 50-row zero-based pagination for the meta table', () => {
+    beforeEach(() => {
+        mockedRequest.mockReset();
+        mockedRequest.mockResolvedValue({ data: { success: true, data: { rows: [] } } });
+    });
+
+    test('page 0 and page 1 skip 0 and 50 rows and take 50', async () => {
+        await fetchTqlQuery('select * from _example_meta order by _id asc', 0);
+        await fetchTqlQuery('select * from _example_meta order by _id asc', 1);
+        expect(mockedRequest.mock.calls[0][0].data).toContain('\nDROP(0)\nTAKE(50)\n');
+        expect(mockedRequest.mock.calls[1][0].data).toContain('\nDROP(50)\nTAKE(50)\n');
+    });
+});
+
 describe('fetchTqlQuery reports why a read failed', () => {
     beforeEach(() => mockedRequest.mockReset());
 

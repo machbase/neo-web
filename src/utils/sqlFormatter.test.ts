@@ -1,6 +1,6 @@
-import { envDirectiveWarning, SQL_BASE_LIMIT, sqlBasicChartFormatter, sqlBasicFormatter, sqlCsvDownloadUrl, sqlSheetFormatter, SqlStatementEnv } from './sqlFormatter';
+import { envDirectiveWarning, sqlBasicChartFormatter, sqlBasicFormatter, sqlCsvDownloadUrl, sqlSheetFormatter, SqlStatementEnv } from './sqlFormatter';
 
-const BASIC_TAIL = "\nDROP(0)\nTAKE(50)\nJSON(timeformat('ns.str'), tz('UTC'))";
+const BASIC_TAIL = "\nDROP(0)\nTAKE(200)\nJSON(timeformat('ns.str'), tz('UTC'))";
 const SHEET_TAIL = "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('ns'), tz('UTC'))";
 
 /**
@@ -12,11 +12,22 @@ const SHEET_TAIL = "\nMARKDOWN(html(true), rownum(true), heading(true), brief(fa
  */
 type ENV = SqlStatementEnv;
 
-const basic = (env?: ENV) => sqlBasicFormatter('select * from example', 1, 'ns', 'UTC', SQL_BASE_LIMIT, env);
+const basic = (env?: ENV) => sqlBasicFormatter('select * from example', 1, 'ns', 'UTC', undefined, env);
 
 const sheet = (env?: ENV) => sqlSheetFormatter({ aSql: 'select * from example', aBrief: false, env, aTimeFormat: 'ns', aTimeZone: 'UTC' });
 
 describe('sqlBasicFormatter', () => {
+    test.each([
+        [1, 0],
+        [2, 200],
+        [3, 400],
+    ])('page %i skips %i rows and takes 200 by default', (page, offset) => {
+        expect(sqlBasicFormatter('select * from example', page, 'ns', 'UTC')).toContain(`\nDROP(${offset})\nTAKE(200)\n`);
+    });
+
+    test('a custom page size controls both the offset and the number of rows', () => {
+        expect(sqlBasicFormatter('select * from example', 3, 'ns', 'UTC', 25)).toContain('\nDROP(50)\nTAKE(25)\n');
+    });
     // REGRESSION: must stay byte-identical to the pre-`use` output.
     test('no env', () => {
         expect(basic()).toEqual('SQL(`select * from example`)' + BASIC_TAIL);
@@ -264,7 +275,7 @@ describe('output format env', () => {
     const TOOLBAR_FORMAT = '2006-01-02 15:04:05';
     const TOOLBAR_TZ = 'UTC';
 
-    const basicWith = (env?: ENV, aFormat = TOOLBAR_FORMAT, aTimeZone = TOOLBAR_TZ) => sqlBasicFormatter(SQL_TEXT, 1, aFormat, aTimeZone, SQL_BASE_LIMIT, env);
+    const basicWith = (env?: ENV, aFormat = TOOLBAR_FORMAT, aTimeZone = TOOLBAR_TZ) => sqlBasicFormatter(SQL_TEXT, 1, aFormat, aTimeZone, undefined, env);
     const sheetWith = (env?: ENV, aFormat = TOOLBAR_FORMAT, aTimeZone = TOOLBAR_TZ) =>
         sqlSheetFormatter({ aSql: SQL_TEXT, aBrief: false, env, aTimeFormat: aFormat, aTimeZone });
     const csvWith = (env?: ENV, aFormat = TOOLBAR_FORMAT, aTimeZone = TOOLBAR_TZ) =>
@@ -280,7 +291,7 @@ describe('output format env', () => {
         // REGRESSION: every statement that asks for none of the three must produce the exact bytes
         // it produced before the three existed. This is the whole safety argument for the change.
         test('an absent env is byte-identical to the pre-#1532 output', () => {
-            expect(basicWith()).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'))");
+            expect(basicWith()).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'))");
             expect(sheetWith()).toEqual(SQL_HEAD + "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('2006-01-02 15:04:05'), tz('UTC'))");
             expect(csvWith()).toEqual(CSV_HEAD + 'timeformat(%222006-01-02%2015:04:05%22),%20tz(%22UTC%22),' + CSV_FOOT + ')&$token=tok-123');
         });
@@ -308,7 +319,7 @@ describe('output format env', () => {
         test('an older server shape, missing all three keys, still builds', () => {
             const sOldShape = JSON.parse('{"use":"my-db","named":{"tag":"x"}}') as ENV;
             expect(() => basicWith(sOldShape)).not.toThrow();
-            expect(basicWith(sOldShape)).toEqual("SQL(use('my-db'),`select * from example`, named('tag', 'x'))\nDROP(0)\nTAKE(50)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'))");
+            expect(basicWith(sOldShape)).toEqual("SQL(use('my-db'),`select * from example`, named('tag', 'x'))\nDROP(0)\nTAKE(200)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'))");
             expect(csvWith(sOldShape)).toEqual(csvWith({ use: 'my-db', named: { tag: 'x' } }));
         });
     });
@@ -317,19 +328,19 @@ describe('output format env', () => {
         // The point of resolving per option rather than as a block: `-- env: tz=` alone must move
         // the zone and leave the format where the toolbar put it.
         test('tz alone does not disturb the time format', () => {
-            expect(basicWith({ tz: 'Asia/Seoul' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('2006-01-02 15:04:05'), tz('Asia/Seoul'))");
+            expect(basicWith({ tz: 'Asia/Seoul' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('2006-01-02 15:04:05'), tz('Asia/Seoul'))");
             expect(sheetWith({ tz: 'Asia/Seoul' })).toEqual(SQL_HEAD + "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('2006-01-02 15:04:05'), tz('Asia/Seoul'))");
             expect(csvWith({ tz: 'Asia/Seoul' })).toEqual(CSV_HEAD + 'timeformat(%222006-01-02%2015:04:05%22),%20tz(%22Asia/Seoul%22),' + CSV_FOOT + ')&$token=tok-123');
         });
 
         test('timeformat alone does not disturb the zone', () => {
-            expect(basicWith({ timeformat: 'RFC3339' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('RFC3339'), tz('UTC'))");
+            expect(basicWith({ timeformat: 'RFC3339' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('RFC3339'), tz('UTC'))");
             expect(sheetWith({ timeformat: 'RFC3339' })).toEqual(SQL_HEAD + "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('RFC3339'), tz('UTC'))");
             expect(csvWith({ timeformat: 'RFC3339' })).toEqual(CSV_HEAD + 'timeformat(%22RFC3339%22),%20tz(%22UTC%22),' + CSV_FOOT + ')&$token=tok-123');
         });
 
         test('both at once', () => {
-            expect(basicWith({ timeformat: 'RFC3339', tz: 'Asia/Seoul' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('RFC3339'), tz('Asia/Seoul'))");
+            expect(basicWith({ timeformat: 'RFC3339', tz: 'Asia/Seoul' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('RFC3339'), tz('Asia/Seoul'))");
             expect(sheetWith({ timeformat: 'RFC3339', tz: 'Asia/Seoul' })).toEqual(
                 SQL_HEAD + "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('RFC3339'), tz('Asia/Seoul'))"
             );
@@ -347,7 +358,7 @@ describe('output format env', () => {
         });
 
         test('it is the last argument of the sink', () => {
-            expect(basicWith({ binaryformat: 'hex' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'), binaryformat('hex'))");
+            expect(basicWith({ binaryformat: 'hex' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'), binaryformat('hex'))");
             expect(sheetWith({ binaryformat: 'hex' })).toEqual(
                 SQL_HEAD + "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('2006-01-02 15:04:05'), tz('UTC'), binaryformat('hex'))"
             );
@@ -361,7 +372,7 @@ describe('output format env', () => {
 
         test('all three together', () => {
             expect(basicWith({ timeformat: 'RFC3339', tz: 'Asia/Seoul', binaryformat: 'hex' })).toEqual(
-                SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('RFC3339'), tz('Asia/Seoul'), binaryformat('hex'))"
+                SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('RFC3339'), tz('Asia/Seoul'), binaryformat('hex'))"
             );
             expect(csvWith({ timeformat: 'RFC3339', tz: 'Asia/Seoul', binaryformat: 'hex' })).toEqual(
                 CSV_HEAD + 'timeformat(%22RFC3339%22),%20tz(%22Asia/Seoul%22),' + CSV_FOOT + ',%20binaryformat(%22hex%22))&$token=tok-123'
@@ -383,16 +394,16 @@ describe('output format env', () => {
      */
     describe('ns/us precision on the JSON sink', () => {
         test('the JSON sink rewrites an env ns to ns.str', () => {
-            expect(basicWith({ timeformat: 'ns' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('ns.str'), tz('UTC'))");
+            expect(basicWith({ timeformat: 'ns' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('ns.str'), tz('UTC'))");
         });
 
         test('and us to us.str', () => {
-            expect(basicWith({ timeformat: 'us' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('us.str'), tz('UTC'))");
+            expect(basicWith({ timeformat: 'us' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('us.str'), tz('UTC'))");
         });
 
         test('only ns and us are rewritten', () => {
-            expect(basicWith({ timeformat: 'ms' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('ms'), tz('UTC'))");
-            expect(basicWith({ timeformat: 's' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('s'), tz('UTC'))");
+            expect(basicWith({ timeformat: 'ms' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('ms'), tz('UTC'))");
+            expect(basicWith({ timeformat: 's' })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('s'), tz('UTC'))");
         });
 
         test('the markdown sink is NOT rewritten', () => {
@@ -408,7 +419,7 @@ describe('output format env', () => {
         // The rewrite is on the resolved value, so it fires on the toolbar's `ns` too — the case
         // that already worked, kept here so the two sources cannot drift apart.
         test('the toolbar ns is rewritten the same way', () => {
-            expect(basicWith(undefined, 'ns')).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('ns.str'), tz('UTC'))");
+            expect(basicWith(undefined, 'ns')).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('ns.str'), tz('UTC'))");
         });
     });
 
@@ -416,7 +427,7 @@ describe('output format env', () => {
         const SPACED = '2006-01-02 15:04:05';
 
         test('the JSON sink keeps it whole', () => {
-            expect(basicWith({ timeformat: SPACED }, 'ns')).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'))");
+            expect(basicWith({ timeformat: SPACED }, 'ns')).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('2006-01-02 15:04:05'), tz('UTC'))");
         });
 
         test('the markdown sink keeps it whole', () => {
@@ -442,9 +453,9 @@ describe('output format env', () => {
      */
     describe('hostile env values', () => {
         test("a quote in a single-quoted sink is backslash-escaped, never doubled", () => {
-            expect(basicWith({ timeformat: "a'b" })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('a\\'b'), tz('UTC'))");
+            expect(basicWith({ timeformat: "a'b" })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('a\\'b'), tz('UTC'))");
             expect(basicWith({ timeformat: "a'b" })).not.toContain("''");
-            expect(basicWith({ tz: "z'q" })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(50)\nJSON(timeformat('2006-01-02 15:04:05'), tz('z\\'q'))");
+            expect(basicWith({ tz: "z'q" })).toEqual(SQL_HEAD + "\nDROP(0)\nTAKE(200)\nJSON(timeformat('2006-01-02 15:04:05'), tz('z\\'q'))");
             expect(sheetWith({ timeformat: "a'b" })).toContain("timeformat('a\\'b')");
             expect(basicWith({ binaryformat: "h'x" })).toContain("binaryformat('h\\'x')");
         });
@@ -525,7 +536,7 @@ describe('output format env', () => {
     // the arguments is worth pinning once end to end rather than per field.
     test('all six directives on one statement', () => {
         expect(basicWith({ bridge: 'my-bridge', use: 'my-db', named: { tag: 'x' }, timeformat: 'ns', tz: 'Asia/Seoul', binaryformat: 'hex' })).toEqual(
-            "SQL(bridge('my-bridge'),use('my-db'),`select * from example`, named('tag', 'x'))\nDROP(0)\nTAKE(50)\nJSON(timeformat('ns.str'), tz('Asia/Seoul'), binaryformat('hex'))"
+            "SQL(bridge('my-bridge'),use('my-db'),`select * from example`, named('tag', 'x'))\nDROP(0)\nTAKE(200)\nJSON(timeformat('ns.str'), tz('Asia/Seoul'), binaryformat('hex'))"
         );
         expect(sheetWith({ bridge: 'my-bridge', use: 'my-db', named: { tag: 'x' }, timeformat: 'ns', tz: 'Asia/Seoul', binaryformat: 'hex' })).toEqual(
             "SQL(bridge('my-bridge'),use('my-db'),`select * from example`, named('tag', 'x'))\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('ns'), tz('Asia/Seoul'), binaryformat('hex'))"

@@ -1,6 +1,8 @@
 import { fixedEncodeURIComponent } from './utils';
 
 export const SQL_BASE_LIMIT = 50;
+// Fetch long SQL / EXPLAIN results in fewer pages without changing DataViewer or MetaTable defaults.
+export const SQL_EDITOR_PAGE_SIZE = 200;
 
 export interface STATEMENT_TYPE {
     beginLine: number;
@@ -116,12 +118,13 @@ const resolveOutputOptions = (env: SqlStatementEnv | undefined, aTimeFormat: str
 
 /** basicFormatter
  * @argument aSql       string;
- * @argument aLimit     number;
+ * @argument aLimit     one-based page number;
  * @argument aFormat    string;
  * @argument aTimezone  string;
+ * @argument aTake      rows per page;
  * @argument env        SqlStatementEnv; // the `-- env:` directives the splitter parsed
  */
-export const sqlBasicFormatter = (aSql: string, aLimit: number, aFormat: string, aTimezone: string, aTake: number | undefined = SQL_BASE_LIMIT, env?: SqlStatementEnv) => {
+export const sqlBasicFormatter = (aSql: string, aLimit: number, aFormat: string, aTimezone: string, aTake: number = SQL_EDITOR_PAGE_SIZE, env?: SqlStatementEnv) => {
     const bridgeText = env?.bridge ? `bridge(${tqlSingleQuoted(env.bridge)}),` : '';
     const useText = env?.use ? `use(${tqlSingleQuoted(env.use)}),` : '';
     // The resolved format still goes through `toJsonSinkTimeFormat` below, not just the toolbar's:
@@ -136,9 +139,7 @@ export const sqlBasicFormatter = (aSql: string, aLimit: number, aFormat: string,
         tqlSqlLiteral(aSql) +
         namedArguments(env?.named) +
         ')\n' +
-        'DROP(' +
-        (aLimit * SQL_BASE_LIMIT - SQL_BASE_LIMIT) +
-        `)\nTAKE(${aTake})\nJSON(timeformat(` +
+        `DROP(${(aLimit - 1) * aTake})\nTAKE(${aTake})\nJSON(timeformat(` +
         tqlSingleQuoted(toJsonSinkTimeFormat(sOutput.timeformat)) +
         `), tz(` +
         tqlSingleQuoted(sOutput.tz) +
