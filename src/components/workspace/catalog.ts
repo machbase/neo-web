@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import request from '@/api/core';
 import { getTableList } from '@/api/repository/api';
 import { isDatabaseWritable } from '@/utils/currentDatabaseState';
-import { sqlIdentifier, sqlIdentifierPath, sqlString } from '@/utils/queryText';
+import { sqlIdentifier, sqlIdentifierPath, sqlString, sqlQuotedIdentifier } from '@/utils/queryText';
 import { getColumnType } from '@/utils/dashboardUtil';
 import {
     buildQualifiedTableName,
@@ -16,6 +16,8 @@ import {
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import type { Grid } from '../sql/results';
 import type { Source } from './workspace';
+import { columnDefinition } from './columnDefinition';
+export { columnDefinition };
 
 export type Table = {
     db: string;
@@ -161,23 +163,33 @@ export function sourceSQL(s: Source, limit = 100, ordered = true) {
     if (time && ordered) sql += '\nORDER BY ' + time + ' DESC';
     return sql + (limit ? '\nLIMIT ' + limit : '') + ';';
 }
-export function columnDefinition(c: Column) {
-    if (['VARCHAR', 'CHAR', 'BINARY'].includes(c.type)) return c.type + '(' + c.size + ')';
-    if (c.type === 'VECTOR') return 'VECTOR(' + c.size + ')';
-    if (c.type.endsWith('[]')) return c.type.replace('[]', '[' + c.size + ']');
-    if (c.type === 'DECIMAL') return 'DECIMAL(' + c.precision + ',' + c.scale + ')';
-    return c.type;
+// A native BOOLEAN in the current web query driver produces an empty row stream.
+// Project it explicitly for catalog previews and preserve SQL NULL.
+export function previewSQL(s: Source, cols: Column[]) {
+    const statement = sourceSQL(s, 100);
+    if (!cols.some((c) => c.type === 'BOOLEAN')) return statement;
+    const fields = cols.map((c) => {
+        const id = sqlQuotedIdentifier(c.name);
+        return c.type === 'BOOLEAN' ? `CASE WHEN ${id} THEN 'true' WHEN NOT ${id} THEN 'false' ELSE NULL END AS ${id}` : id;
+    });
+    return statement.replace('SELECT *', () => 'SELECT ' + fields.join(', '));
 }
 export function tableDDL(t: Table, cols: Column[]) {
+    const keys = cols.filter((c) => c.pk);
+    const composite = t.kind === 'TRANSACTION' && keys.length > 1;
     const render = (c: Column) =>
         '    ' +
         sqlIdentifier(c.name) +
         ' ' +
         columnDefinition(c) +
         (c.pk
-            ? ' PRIMARY KEY'
+            ? composite
+                ? ''
+                : ' PRIMARY KEY'
             : c.desc.startsWith('base')
-              ? ' BASETIME'
+              ? c.desc === 'base distance'
+                  ? ' BASEDISTANCE'
+                  : ' BASETIME'
               : c.desc === 'summarized'
                 ? ' SUMMARIZED'
                 : c.required
@@ -193,6 +205,7 @@ export function tableDDL(t: Table, cols: Column[]) {
         sqlIdentifierPath(t.full) +
         ' (\n' +
         data.map(render).join(',\n') +
+        (composite ? ',\n    PRIMARY KEY (' + keys.map((c) => sqlIdentifier(c.name)).join(', ') + ')' : '') +
         '\n)' +
         (meta.length ? ' METADATA (\n' + meta.map(render).join(',\n') + '\n)' : '') +
         ';'

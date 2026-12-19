@@ -26,6 +26,7 @@ import {
     parseColumns,
     readableGrid,
     sourceSQL,
+    previewSQL,
     tableDDL,
     tableSource,
     useGrid,
@@ -36,6 +37,7 @@ import { Empty, PageTitle, DataGrid, Dialog } from './ui';
 import { fixedWindow } from './catalog';
 import { Handoff } from './Handoff';
 import { Analyze } from './Analyze';
+import { isImportKind } from './importSchema';
 import { matchTarget, useDataSearch, canReadTable } from './dataSearch';
 import { SearchLabel, SearchStatus, SearchIcon } from './SearchLabel';
 import './explorer.scss';
@@ -229,7 +231,10 @@ function TableDetail({
     const isTag = t.kind === 'TAG';
     const since = isTag && source.time ? sqlIdentifierPath(t.db, t.owner, 'V$' + t.name + '_STAT') : '';
     const timestamp = source.time ? sqlIdentifier(source.time) : t.kind === 'LOG' ? '_ARRIVAL_TIME' : undefined;
-    const preview = sourceSQL({ ...source, time: source.time || (t.kind === 'LOG' ? '_ARRIVAL_TIME' : undefined) }, 100);
+    const preview = previewSQL(
+        { ...source, time: source.time || (t.kind === 'LOG' ? '_ARRIVAL_TIME' : undefined) },
+        columns,
+    );
     const tabs = [
         'Preview',
         ...(readable ? ['Analyze'] : []),
@@ -456,7 +461,7 @@ function TableDetail({
                             Equipment
                         </button>
                     )}
-                    {t.writable && ['TAG', 'LOG'].includes(t.kind) && (
+                    {t.writable && isImportKind(t.kind) && (
                         <button className="nw-btn" onClick={() => page('import', { table: t.full, source })}>
                             <LuCloudUpload />
                             Import

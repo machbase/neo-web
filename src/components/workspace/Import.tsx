@@ -13,6 +13,18 @@ import { downloadCsv } from '../sql/downloadCsv';
 import { useWorkspace, type WorkspacePage } from './workspace';
 import { workspaceApi } from './api';
 import { columnSql, parseColumns, readableGrid, useGrid, useTables } from './catalog';
+import { columnDefinition } from './columnDefinition';
+import { ImportFields, TimeOptions } from './ImportFields';
+import {
+    fieldUnit,
+    importKinds,
+    isImportKind,
+    mappedColumns,
+    mappingProblem,
+    schemaColumns,
+    toggleAutoId,
+    updateMapping,
+} from './importSchema';
 import { TablePicker } from './TablePicker';
 import { DataGrid, Empty, PageTitle, Dialog } from './ui';
 import {
@@ -22,7 +34,6 @@ import {
     mappings,
     parseFile,
     suggestedMode,
-    suggestedUnit,
     validateInput,
     type Mapping,
     type Mode,
@@ -204,18 +215,22 @@ function Wizard({
     const initial = info.table ? 'existing' : suggestedMode(data);
     const [section, stage] = useState<'preview' | 'query' | 'map' | 'review' | 'done'>('preview');
     const [mode, change] = useState<Mode>(initial);
-    const [name, rename] = useState(
-        fileName
+    const [name, rename] = useState(() => {
+        const stem = fileName
             .replace(/\.[^.]+$/, '')
             .toUpperCase()
             .replace(/[^A-Z0-9_]/g, '_')
-            .slice(0, 40),
-    );
+            .replace(/^_+|_+$/g, '');
+        return (!stem ? 'IMPORT_DATA' : /^\d/.test(stem) ? 'IMPORT_' + stem : stem).slice(0, 40);
+    });
+    const steps = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const page = steps.current?.closest('.nw-page');
+        if (page) page.scrollTop = 0;
+    }, [section]);
     const [map, configure] = useState<Mapping[]>(() => mappings(data, initial, []));
     const [zone, setZone] = useState<'local' | 'utc'>('local');
-    const [unit, setUnit] = useState<Unit>(() =>
-        suggestedUnit(data.rows[0]?.[map.find((m) => m.type === 'DATETIME')?.index ?? -1]),
-    );
+    const [unit, setUnit] = useState<Unit>(() => fieldUnit(data, map.find((m) => m.type === 'DATETIME')?.index ?? -1));
     const [status, progress] = useState('');
     const [confirm, ask] = useState(false);
     const [report, finish] = useState<{
@@ -229,7 +244,7 @@ function Wizard({
         running = useRef(false),
         disposed = useRef(false);
     const catalog = useTables(active && section !== 'done', 0, info.table);
-    const eligible = catalog.tables.filter((t) => t.writable && ['LOG', 'TAG'].includes(t.kind));
+    const eligible = catalog.tables.filter((t) => t.writable && isImportKind(t.kind));
     const table = eligible.find((t) => t.full === catalog.key);
     const meta = useGrid(table && mode === 'existing' ? columnSql(table) : undefined);
     useEffect(() => {
@@ -243,31 +258,34 @@ function Wizard({
         if (mode !== 'existing') return;
         const fields = mappings(data, mode, parseColumns(meta.data));
         configure(fields);
-        setUnit(suggestedUnit(data.rows[0]?.[fields.find((m) => m.type === 'DATETIME')?.index ?? -1]));
+        setUnit(fieldUnit(data, fields.find((m) => m.type === 'DATETIME')?.index ?? -1));
     }, [mode, meta.data, data]);
-    const visible = map.filter((m) => m.index >= 0);
+    const visible = mappedColumns(map);
+    const resetMap = (next: Mode) => {
+        const result = mappings(data, next, next === 'existing' ? parseColumns(meta.data) : []);
+        configure(result);
+        setUnit(fieldUnit(data, result.find((m) => m.type === 'DATETIME')?.index ?? -1));
+    };
     const destination =
         mode === 'existing' && table
             ? [table.db, table.owner, table.name]
             : [getCurrentDatabaseName(), String(getUserName()).toUpperCase(), name];
     const target = destination.join('.');
-    const ddl = createSQL(target, mode, map);
+    const kind = mode === 'existing' ? table?.kind : mode;
+    const schema = schemaColumns(map);
+    const keys = schema.filter((m) => m.role === 'key' || m.role === 'auto');
+    const volatile = kind === 'VOLATILE';
     const problem =
         mode === 'existing' && !table
-            ? 'Choose a writable LOG or TAG table.'
+            ? 'Choose a writable table to append to.'
             : mode !== 'existing' && !/^[A-Z][A-Z0-9_]{0,39}$/.test(name)
               ? 'Use a table name starting with a letter, up to 40 characters.'
               : mode !== 'existing' && catalog.tables.some((t) => t.full === target)
                 ? 'This table exists. Choose another name or append to it.'
-                : !visible.length
-                  ? 'Map at least one column.'
-                  : map.some((m) => m.required && m.index < 0)
-                    ? 'Map all required columns.'
-                    : new Set(visible.map((m) => m.name.toUpperCase())).size !== visible.length
-                      ? 'Duplicate target names. Rename the columns.'
-                      : mode !== 'existing' && visible.some((m) => !/^[A-Z_][A-Z0-9_]{0,39}$/.test(m.name))
-                        ? 'Use letters, numbers or underscores for column names (up to 40).'
-                        : '';
+                : mode === 'existing' && !meta.data
+                  ? 'Reading the destination schema…'
+                  : mappingProblem(mode, map);
+    const ddl = problem ? '' : createSQL(target, mode, map);
     const checked = useMemo(
         () => (section === 'review' ? validateInput(data, map, unit, zone) : []),
         [data, map, unit, zone, section],
@@ -275,9 +293,23 @@ function Wizard({
     const good = checked.filter((r) => !r.error),
         bad = checked.filter((r) => r.error);
     const update = (i: number, patch: Partial<Mapping>) => {
-        const next = map.map((m, j) => (j === i ? { ...m, ...patch } : m));
+        const before = visible.find((m) => m.type === 'DATETIME');
+        const next = updateMapping(data, mode, map, i, patch);
         configure(next);
-        if (next[i].type === 'DATETIME') setUnit(suggestedUnit(data.rows[0][next[i].index]));
+        const after = mappedColumns(next).find((m) => m.type === 'DATETIME');
+        if (after && before?.index !== after.index) setUnit(fieldUnit(data, after.index));
+    };
+    const blocked = catalog.error || meta.error || problem || (catalog.busy ? 'Checking destination…' : '');
+    const review = section === 'review';
+    const reason = blocked || (review && !good.length ? 'No valid rows. Correct the errors in the file or mapping.' : '');
+    const load = () => {
+        if (reason || running.current) return;
+        if (!review) stage('review');
+        ask(true);
+    };
+    const backToMap = () => {
+        ask(false);
+        stage('map');
     };
     const submit = async () => {
         if (running.current || problem || !good.length || report || catalog.busy || catalog.error || meta.error) return;
@@ -368,7 +400,7 @@ function Wizard({
     );
     return (
         <>
-            <div className="nw-steps">
+            <div className="nw-steps" ref={steps}>
                 {['Preview', 'Map fields', 'Review', 'Report'].map((title, i) => (
                     <span
                         key={title}
@@ -386,8 +418,8 @@ function Wizard({
                         <small>Only read by this browser so far</small>
                     </div>
                     <DataGrid columns={data.fields} rows={data.rows.slice(0, 20)} />
-                    <div className="nw-line">
-                        <button className="nw-btn primary" onClick={() => stage('map')}>
+                    <div className="nw-line ni-actions ni-preview">
+                        <button className="nw-btn primary" onClick={backToMap}>
                             Map and import
                         </button>
                         <button className="nw-btn" onClick={() => stage('query')}>
@@ -408,15 +440,14 @@ function Wizard({
                                 onChange={(e) => {
                                     const next = e.target.value as Mode;
                                     change(next);
-                                    const result = mappings(data, next, []);
-                                    configure(result);
-                                    setUnit(
-                                        suggestedUnit(data.rows[0][result.find((m) => m.type === 'DATETIME')?.index ?? -1]),
-                                    );
+                                    resetMap(next);
                                 }}
                             >
-                                <option value="TAG">New TAG table</option>
-                                <option value="LOG">New LOG table</option>
+                                {importKinds.map((kind) => (
+                                    <option key={kind} value={kind}>
+                                        New {kind} table
+                                    </option>
+                                ))}
                                 <option value="existing">Append to a table</option>
                             </select>
                         </label>
@@ -441,16 +472,11 @@ function Wizard({
                             <label>
                                 Time format
                                 <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-                                    <option value="iso">Calendar / ISO 8601</option>
-                                    {['s', 'ms', 'us', 'ns'].map((u) => (
-                                        <option value={u} key={u}>
-                                            Epoch ({u})
-                                        </option>
-                                    ))}
+                                    <TimeOptions />
                                 </select>
                             </label>
                         )}
-                        {unit === 'iso' && visible.some((m) => m.type === 'DATETIME') && (
+                        {visible.some((m) => m.type === 'DATETIME' && (m.unit || unit) === 'iso') && (
                             <label>
                                 Dates without offset
                                 <select value={zone} onChange={(e) => setZone(e.target.value as 'local' | 'utc')}>
@@ -460,85 +486,26 @@ function Wizard({
                             </label>
                         )}
                     </div>
-                    <div className="nw-grid">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Source</th>
-                                    <th>Sample value</th>
-                                    <th>Destination</th>
-                                    <th>Type</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {map.map((m, i) => (
-                                    <tr key={i}>
-                                        <td>
-                                            <select
-                                                aria-label={'Map ' + m.name}
-                                                value={m.index}
-                                                onChange={(e) => update(i, { index: +e.target.value })}
-                                            >
-                                                <option value="-1">Skip</option>
-                                                {data.fields.map((f, n) => (
-                                                    <option key={n} value={n}>
-                                                        {f}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                        <td>{data.rows[0][m.index]?.slice(0, 50) || '—'}</td>
-                                        <td>
-                                            {mode === 'LOG' ? (
-                                                <input
-                                                    aria-label={'New column ' + (i + 1)}
-                                                    value={m.name}
-                                                    onChange={(e) => update(i, { name: e.target.value.toUpperCase() })}
-                                                />
-                                            ) : (
-                                                m.name + (m.required ? ' *' : '')
-                                            )}
-                                        </td>
-                                        <td>
-                                            {mode === 'LOG' ? (
-                                                <select
-                                                    aria-label={'Type of ' + m.name}
-                                                    value={m.type}
-                                                    onChange={(e) => update(i, { type: e.target.value })}
-                                                >
-                                                    {['VARCHAR', 'DATETIME', 'DOUBLE', 'LONG', 'INTEGER'].map((k) => (
-                                                        <option key={k}>{k}</option>
-                                                    ))}
-                                                </select>
-                                            ) : (
-                                                m.type
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    {data.fields.some((_, i) => !visible.some((m) => m.index === i)) && (
-                        <p className="nw-warn">
-                            Excluded fields · {data.fields.filter((_, i) => !visible.some((m) => m.index === i)).join(', ')}
+                    {volatile && (
+                        <p className="nw-warn" role="status">
+                            VOLATILE holds rows in memory. Restarting the server clears these rows and keeps the table
+                            definition.
                         </p>
                     )}
-                    {(problem || meta.error || catalog.error) && (
-                        <p className="nw-warn">{catalog.error || meta.error || problem}</p>
+                    <ImportFields
+                        mode={mode}
+                        fields={map}
+                        data={data}
+                        update={update}
+                        reset={() => resetMap(mode)}
+                        toggleAuto={(enabled) => configure(toggleAutoId(map, enabled))}
+                    />
+                    {ddl && !problem && (
+                        <details>
+                            <summary>Preview CREATE TABLE · {schema.length} columns</summary>
+                            <pre data-testid="import-ddl">{ddl}</pre>
+                        </details>
                     )}
-                    <div className="nw-line">
-                        <button className="nw-btn" onClick={back}>
-                            Back
-                        </button>
-                        <button
-                            className="nw-btn primary"
-                            disabled={!!problem || !!catalog.error || catalog.busy || !!meta.error}
-                            onClick={() => stage('review')}
-                        >
-                            Validate rows
-                        </button>
-                    </div>
                 </>
             )}
             {section === 'review' && (
@@ -546,13 +513,15 @@ function Wizard({
                     <div className="nw-between">
                         <h2>{target}</h2>
                         <strong>
-                            {good.length} valid · {bad.length} invalid
+                            {good.length} valid · {bad.length} invalid · {visible.length} columns
                         </strong>
                     </div>
                     {ddl && <pre>{ddl}</pre>}
                     {good.length > 0 && (
                         <DataGrid
-                            columns={visible.map((m) => m.name + (m.type === 'DATETIME' ? ' · ns' : ''))}
+                            columns={visible.map(
+                                (m) => m.name + ' · ' + columnDefinition(m) + (m.type === 'DATETIME' ? ' (ns)' : ''),
+                            )}
                             rows={good.slice(0, 10).map((r) => r.values.map((v) => (typeof v === 'bigint' ? String(v) : v)))}
                         />
                     )}
@@ -561,9 +530,13 @@ function Wizard({
                         The preview checks field types and required values. The server validates permissions and table rules
                         during import.
                     </p>
+                </>
+            )}
+            {(section === 'map' || review) && (
+                <div className="ni-actions" data-testid="import-actions">
                     {status ? (
-                        <div className="nw-line">
-                            <strong>{status}</strong>
+                        <>
+                            <strong role="status">{status}</strong>
                             <button
                                 className="nw-btn danger"
                                 onClick={() => {
@@ -573,42 +546,101 @@ function Wizard({
                             >
                                 Stop after batch
                             </button>
-                        </div>
+                        </>
                     ) : (
-                        <div className="nw-line">
-                            <button className="nw-btn" onClick={() => stage('map')}>
-                                Back to mapping
-                            </button>
-                            <button
-                                disabled={!!problem || !good.length || catalog.busy || !!catalog.error || !!meta.error}
-                                className="nw-btn primary"
-                                onClick={() => ask(true)}
-                            >
-                                Review import
-                            </button>
-                        </div>
-                    )}
-                    {confirm && (
-                        <Dialog title="Confirm import" onClose={() => ask(false)}>
-                            <p>
-                                {ddl ? 'Create' : 'Append to'} {target}. Insert {good.length} records and skip {bad.length}{' '}
-                                invalid records. Written rows cannot be rolled back.
-                            </p>
-                            <div className="nw-line">
-                                <button className="nw-btn" onClick={() => ask(false)}>
-                                    Cancel
+                        <>
+                            <div className="ni-summary" aria-live="polite">
+                                {reason ? (
+                                    <span className="nw-warn">{reason}</span>
+                                ) : (
+                                    <>
+                                        <strong>
+                                            {mode === 'existing' ? 'Append to' : 'Create'} {kind} · {destination[2]}
+                                        </strong>
+                                        <small>
+                                            {review
+                                                ? good.length.toLocaleString() +
+                                                  ' valid · ' +
+                                                  bad.length.toLocaleString() +
+                                                  ' invalid'
+                                                : data.rows.length.toLocaleString() +
+                                                  ' rows · ' +
+                                                  visible.length +
+                                                  ' mapped columns'}
+                                            {keys.some((k) => k.role === 'auto') ? ' · Auto ID' : ''}
+                                        </small>
+                                    </>
+                                )}
+                            </div>
+                            <div className="ni-buttons">
+                                <button className="nw-text" onClick={review ? backToMap : back}>
+                                    {review ? 'Back to mapping' : 'Back'}
                                 </button>
+                                {!review && (
+                                    <button
+                                        className="nw-btn"
+                                        disabled={!!blocked}
+                                        onClick={() => {
+                                            ask(false);
+                                            stage('review');
+                                        }}
+                                    >
+                                        Validate rows
+                                    </button>
+                                )}
                                 <button
                                     className="nw-btn primary"
-                                    disabled={!!problem || catalog.busy || !!catalog.error || !!meta.error}
-                                    onClick={submit}
+                                    data-testid="import-load"
+                                    disabled={!!reason}
+                                    onClick={load}
                                 >
-                                    Import {good.length} records
+                                    <LuCloudUpload />
+                                    Load data
                                 </button>
                             </div>
-                        </Dialog>
+                        </>
                     )}
-                </>
+                </div>
+            )}
+            {review && confirm && good.length > 0 && (
+                <Dialog title="Confirm data load" onClose={() => ask(false)}>
+                    <div className="ni-destination">
+                        <small>
+                            {ddl ? 'Create' : 'Append to'} {kind} table
+                        </small>
+                        <strong>{target}</strong>
+                        {keys.length > 0 && (
+                            <small>
+                                Primary key · {keys.map((k) => k.name).join(', ')}
+                                {keys.some((k) => k.role === 'auto') ? ' (auto-increment)' : ''}
+                            </small>
+                        )}
+                    </div>
+                    <p>
+                        {good.length.toLocaleString()} of {data.rows.length.toLocaleString()} rows passed validation.{' '}
+                        {visible.length} mapped columns.
+                    </p>
+                    {bad.length > 0 && (
+                        <p className="nw-warn">
+                            {bad.length.toLocaleString()} invalid rows will be skipped. Cancel to inspect the errors before
+                            loading.
+                        </p>
+                    )}
+                    {volatile && <p className="nw-warn">VOLATILE rows are cleared when the server restarts.</p>}
+                    <small>
+                        Rows are inserted in batches. Existing rows are never replaced. Stopping the load keeps any rows
+                        already written.
+                    </small>
+                    <div className="nw-between ni-confirm">
+                        <button className="nw-btn" onClick={() => ask(false)}>
+                            Cancel
+                        </button>
+                        <button data-testid="confirm-load" className="nw-btn primary" disabled={!!reason} onClick={submit}>
+                            <LuCloudUpload />
+                            Load {good.length.toLocaleString()} {good.length === 1 ? 'row' : 'rows'}
+                        </button>
+                    </div>
+                </Dialog>
             )}
             {section === 'done' && report && (
                 <>

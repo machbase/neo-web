@@ -63,13 +63,16 @@ export const sqlString = (aValue: unknown): string => {
 /** `LIKE` operand matching names that contain the text as typed — `%` and `_` included. */
 export const sqlContains = (aValue: unknown): string => sqlString(`%${String(aValue ?? '').replace(/[\\%_]/g, '\\$&')}%`);
 
+/** Explicitly delimit an identifier supplied by a file, including reserved SQL words. */
+export const sqlQuotedIdentifier = (name: string) => '"' + name.replace(/"/g, '""') + '"';
+
 /**
  * One identifier segment. A plain name is written as it is, so every statement over ordinary
  * names stays byte-identical; anything else is double-quoted.
  */
 export const sqlIdentifier = (aName: unknown): string => {
     const sName = String(aName ?? '');
-    return PLAIN_IDENTIFIER.test(sName) ? sName : `"${sName.replace(/"/g, '""')}"`;
+    return PLAIN_IDENTIFIER.test(sName) ? sName : sqlQuotedIdentifier(sName);
 };
 
 /**

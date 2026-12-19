@@ -1,0 +1,285 @@
+.nw-inner:has(.ni-fields) {
+    padding-top: 18px;
+    .nw-heading {
+        margin: 8px 0 14px;
+    }
+    > .nw-stack {
+        gap: 14px;
+    }
+    > .nw-stack > .nw-card {
+        padding: 12px 16px;
+    }
+}
+.ni-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    .ni-table {
+        max-height: clamp(300px, 48vh, 620px);
+    }
+    .ni-table table {
+        table-layout: fixed;
+        min-width: 780px;
+    }
+    th:first-child {
+        width: 40px;
+    }
+    th:nth-child(2) {
+        width: 23%;
+    }
+    th:nth-child(3) {
+        width: 24px;
+    }
+    th:nth-child(4) {
+        width: 22%;
+    }
+    th:nth-child(5):not(:last-child) {
+        width: 18%;
+    }
+    .ni-table td,
+    .ni-table th {
+        padding: 8px 9px;
+    }
+    .ni-table td {
+        vertical-align: top;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .ni-table td strong,
+    .ni-table code,
+    .ni-table span.ni-role {
+        display: inline-block;
+        padding: 8px 0;
+    }
+    .ni-table td.ni-order,
+    .ni-table td.ni-arrow {
+        padding-top: 19px;
+        color: var(--nw-muted);
+        text-align: center;
+    }
+    .ni-table td.ni-arrow {
+        padding-inline: 0;
+    }
+    .ni-table select,
+    .ni-table input {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        height: 34px;
+        font-size: 13px;
+    }
+    .ni-table select {
+        appearance: auto;
+        text-overflow: ellipsis;
+    }
+    .ni-table .ni-source input {
+        margin-top: 6px;
+    }
+    .ni-table td small {
+        display: block;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        font-size: 12px;
+        margin: 5px 2px 0;
+        color: var(--nw-muted);
+    }
+    .ni-table .ni-required {
+        font-size: 11px;
+    }
+    .ni-table .ni-role:not(.ni-data) {
+        color: var(--nw-accent);
+    }
+    .ni-table .ni-type select:disabled {
+        opacity: 1;
+        color: var(--nw-muted);
+    }
+    .ni-table select.ni-role {
+        padding-inline: 7px;
+    }
+    .ni-table .ni-order {
+        font-variant-numeric: tabular-nums;
+    }
+    .ni-type {
+        display: flex;
+        gap: 6px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+    .ni-type > select {
+        flex: 1 1 112px;
+    }
+    .ni-table .ni-type label {
+        flex-direction: column-reverse;
+        font-size: 11px;
+        gap: 5px;
+        flex: 1 0 65px;
+        max-width: 88px;
+    }
+    .ni-table .ni-type input {
+        padding-inline: 6px;
+    }
+    .ni-skip td:not(.ni-source) {
+        opacity: 0.65;
+    }
+    .ni-excluded {
+        overflow-wrap: anywhere;
+    }
+}
+@container (max-width:925px) {
+    .ni-fields {
+        .ni-table table {
+            display: block;
+            min-width: 0;
+        }
+        .ni-table thead {
+            display: none;
+        }
+        .ni-table tbody {
+            display: block;
+        }
+        .ni-table tr {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px 14px;
+            padding: 14px;
+            border-bottom: 1px solid var(--nw-rule);
+        }
+        .ni-table td.ni-arrow,
+        .ni-table td.ni-order {
+            display: none;
+        }
+        .ni-table td {
+            display: block;
+            min-width: 0;
+            max-width: none;
+            border: 0;
+            padding: 0;
+        }
+        .ni-table td:before {
+            display: block;
+            content: attr(data-label);
+            margin-bottom: 5px;
+            color: var(--nw-muted);
+            font-size: 12px;
+        }
+    }
+}
+@container (max-width:480px) {
+    .ni-fields .ni-table tr {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.ni-automatic {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+}
+.ni-automatic input {
+    width: 16px;
+    height: 16px;
+}
+.ni-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: var(--nw-surface);
+    border: 1px solid var(--nw-border);
+    border-radius: 10px;
+    padding: 13px 16px;
+    font-size: 14px;
+    .ni-summary {
+        min-width: 0;
+        display: grid;
+        gap: 5px;
+        overflow-wrap: anywhere;
+    }
+    .ni-buttons {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex: none;
+    }
+    .nw-btn.primary {
+        min-height: 38px;
+        padding: 8px 19px;
+    }
+    &.ni-preview {
+        justify-content: flex-start;
+    }
+}
+.ni-destination {
+    display: grid;
+    gap: 7px;
+    border-radius: 8px;
+    padding: 16px;
+    background: var(--nw-inset);
+    overflow-wrap: anywhere;
+}
+.ni-destination strong {
+    font-size: 17px;
+}
+.nw-dialog:has(.ni-destination) {
+    overflow: auto;
+}
+.ni-confirm {
+    position: sticky;
+    bottom: 0;
+    background: var(--nw-surface);
+    padding-block: 6px;
+}
+@container (max-width:720px) {
+    .ni-actions {
+        flex-wrap: wrap;
+        padding: 10px;
+        gap: 9px;
+        .ni-buttons {
+            width: 100%;
+            justify-content: flex-end;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .ni-buttons .nw-text {
+            margin-right: auto;
+        }
+        .ni-buttons .nw-btn {
+            padding-inline: 10px;
+        }
+        .ni-summary {
+            font-size: 13px;
+        }
+    }
+}
+@container (max-width:390px) {
+    .ni-actions {
+        .ni-buttons {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 4px 7px;
+        }
+        .ni-buttons .nw-btn.primary {
+            grid-column: 1/-1;
+            grid-row: 1;
+        }
+        .ni-buttons .nw-btn:not(.primary) {
+            justify-self: end;
+            border: 0;
+            padding: 5px;
+            min-height: 24px;
+        }
+        .ni-buttons button:only-of-type {
+            grid-column: 1/-1;
+        }
+        .ni-summary small {
+            display: none;
+        }
+    }
+}
