@@ -67,16 +67,16 @@ export const parsePulseRows = (aRows: unknown[][] = [], aMetrics: ServerMetric[]
 
 /** Resolves to undefined when the metrics cannot be read (an account without access to SYS tables). */
 export const fetchServerPulse = async (): Promise<ServerPulse | undefined> => {
-    const [sSeriesRes, sCountRes, sSinceRes] = await Promise.all([
+    const [sSeriesRes, sSummaryRes] = await Promise.all([
         fetchQuery(buildPulseSeriesQuery()),
-        fetchQuery(`SELECT COUNT(DISTINCT NAME) FROM ${STATZ_TABLE} WHERE TIME > NOW - 10m`),
-        fetchQuery(`SELECT MIN(TIME) FROM ${STATZ_TABLE}`),
+        fetchQuery(`SELECT COUNT(DISTINCT CASE WHEN TIME > NOW - 10m THEN NAME ELSE NULL END), MIN(TIME) FROM ${STATZ_TABLE}`),
     ]);
     if (!sSeriesRes.svrState) return undefined;
-    const sSince = sSinceRes.svrState ? toEpochMs(sSinceRes.svrData?.rows?.[0]?.[0]) : NaN;
+    const summary = sSummaryRes.svrState ? sSummaryRes.svrData?.rows?.[0] : undefined;
+    const sSince = toEpochMs(summary?.[1]);
     return {
         series: parsePulseRows(sSeriesRes.svrData?.rows),
-        metricCount: sCountRes.svrState ? Number(sCountRes.svrData?.rows?.[0]?.[0]) || 0 : 0,
+        metricCount: Number(summary?.[0]) || 0,
         recordingSince: Number.isFinite(sSince) ? sSince : undefined,
     };
 };

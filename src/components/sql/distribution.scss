@@ -1,0 +1,100 @@
+.nw-results {
+    .sql-result-wrapper th:has(.nc-dist) > span {
+        display: block;
+    }
+    .nc-dist {
+        display: inline-flex;
+        width: max-content;
+        max-width: 100%;
+        min-width: 106px;
+        gap: 8px;
+        justify-content: flex-start;
+        align-items: center;
+        padding: 4px 0 1px;
+        user-select: none;
+        font-size: 11px;
+        font-weight: 500;
+    }
+    .nc-bars {
+        display: flex;
+        height: 25px;
+        align-items: end;
+        min-width: 108px;
+        flex: 1;
+        touch-action: pan-y;
+    }
+    .nc-bars button {
+        display: flex;
+        flex: 1;
+        height: 100%;
+        cursor: crosshair;
+        align-items: end;
+        padding: 0 1px;
+        border-radius: 2px;
+        min-width: 0;
+        justify-content: start;
+    }
+    .nc-bars i {
+        width: 100%;
+        background: var(--nw-fill);
+        border-radius: 2px 2px 0 0;
+        opacity: 0.72;
+        pointer-events: none;
+    }
+    .nc-bars button[aria-disabled='true'] i {
+        background: var(--nw-border);
+    }
+    .nc-bars button:is(.is-selected, :hover, :focus-visible) {
+        background: var(--nw-tint);
+    }
+    .nc-bars button:is(.is-selected, :hover, :focus-visible) i {
+        opacity: 1;
+    }
+    .nc-dist .nc-null {
+        padding: 4px 6px;
+        font-size: 11px;
+        color: var(--nw-warn);
+        background: var(--nw-inset);
+    }
+    .nc-null:hover {
+        background: var(--nw-hover);
+    }
+    .nc-chips {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex: none;
+        flex-wrap: wrap;
+        padding: 7px 14px;
+        font-size: 12px;
+        border-bottom: 1px solid var(--nw-rule);
+        background: var(--nw-surface);
+    }
+    .nc-chips button {
+        background: var(--nw-inset);
+        color: var(--nw-accent);
+        border: 1px solid var(--nw-rule);
+        padding: 5px 9px;
+        max-width: 100%;
+    }
+    .nc-chips button span {
+        max-width: 360px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .nc-chips button:hover {
+        border-color: var(--nw-fill);
+    }
+    .nc-chips .nw-text {
+        margin-left: auto;
+        background: transparent;
+        border: 0;
+    }
+    .nw-sql-error .nc-help {
+        display: grid;
+        gap: 11px;
+        color: var(--nw-text);
+        justify-items: start;
+    }
+}

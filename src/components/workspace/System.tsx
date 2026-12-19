@@ -4,6 +4,7 @@ import { LuFileClock, LuRefreshCw } from 'react-icons/lu';
 import { isCurUserEqualAdmin } from '@/utils';
 import { gServerVersion } from '@/recoil/appStore';
 import { queryLog } from '../sql/queryLog';
+import { SERVER_VERSION_SQL } from '../sql/sqlAdvice';
 import { useWorkspace } from './workspace';
 import { useGrid, readableGrid } from './catalog';
 import { Metrics } from './Metrics';
@@ -15,6 +16,7 @@ export function System({ active }: { active: boolean }) {
     const [revision, refresh] = useState(0);
     const errors = useRecoilValue(queryLog).filter((q) => q.status === 'Failed');
     const admin = isCurUserEqualAdmin();
+    const engine = useGrid(active && admin ? SERVER_VERSION_SQL : undefined, revision);
     const sessions = useGrid(
         active && admin
             ? 'SELECT ID,USER_NAME,CLIENT_TYPE,CURRENT_DB_NAME,LOGIN_TIME,TIMEZONE FROM V$SESSION WHERE CLOSED=0 ORDER BY ID LIMIT 200'
@@ -26,7 +28,7 @@ export function System({ active }: { active: boolean }) {
             <PageTitle
                 title="System status"
                 group="Monitor"
-                description={window.location.host + ' · ' + version}
+                description={[window.location.host, version, ...(engine.data?.rows?.[0] || [])].join(' · ')}
                 actions={
                     <>
                         <button className="nw-btn" onClick={() => page('history')}>

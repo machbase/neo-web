@@ -365,7 +365,14 @@ function Signals({
                                 />
                                 <button
                                     className="nw-btn"
-                                    onClick={() => page('catalog', { table: t.full, source, view: 'Analyze' })}
+                                    onClick={() =>
+                                        page('catalog', {
+                                            table: t.full,
+                                            source,
+                                            view: 'Analyze',
+                                            asset: current.path.join(' / '),
+                                        })
+                                    }
                                 >
                                     Compare periods
                                 </button>

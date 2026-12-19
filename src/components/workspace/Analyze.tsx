@@ -23,6 +23,7 @@ import {
     type WindowMs,
 } from './trend';
 import { TrendDetails } from './TrendDetails';
+import type { SavedAnalysis } from './snapshot';
 
 const periods = [
     ['15 minutes', 900000],
@@ -34,8 +35,17 @@ const periods = [
 const local = (stamp: number) => moment(stamp).format('YYYY-MM-DDTHH:mm:ss.SSS');
 
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-type Props = { table: Table; meta: Grid; columns: Column[]; active: boolean; initialColumn?: string; initialTags: string[] };
-export type Run = { current: Observation; reference?: Observation; shift: number; signature: string };
+type Props = {
+    saved?: SavedAnalysis;
+    asset?: string;
+    table: Table;
+    meta: Grid;
+    columns: Column[];
+    active: boolean;
+    initialColumn?: string;
+    initialTags: string[];
+};
+export type Run = { captured: number; current: Observation; reference?: Observation; shift: number; signature: string };
 
 function SignalPicker({
     source,
@@ -121,7 +131,9 @@ async function loadPeriod(query: TrendQuery, signal: AbortSignal): Promise<Obser
     const data = await readGrid(sql, signal);
     return { query, sql, points: parseBuckets(query, data) };
 }
-export function Analyze({ table, meta, columns, active, initialColumn, initialTags }: Props) {
+export function Analyze({ table, meta, columns, active, initialColumn, initialTags, saved, asset }: Props) {
+    const snapshot = saved?.snapshot;
+    const fixed = snapshot && !saved?.latest ? snapshot : undefined;
     const defaults = tableSource(table, columns);
     const times = columns.filter((c) => c.type === 'DATETIME' && !c.desc.startsWith('meta')).map((c) => c.name);
     if (table.kind === 'LOG') times.push('_ARRIVAL_TIME');
@@ -131,20 +143,24 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
     const tagged = table.kind === 'TAG';
     const [tags, setTags] = useState(initialTags);
     const [value, setValue] = useState(
-        initialColumn && values.includes(initialColumn)
-            ? initialColumn
-            : values.find((v) => v === defaults.value) || values[0],
+        snapshot?.value ||
+            (initialColumn && values.includes(initialColumn)
+                ? initialColumn
+                : values.find((v) => v === defaults.value) || values[0]),
     );
     const [time, setTime] = useState(
-        initialColumn && times.includes(initialColumn) ? initialColumn : times.find((t) => t === defaults.time) || times[0],
+        snapshot?.time ||
+            (initialColumn && times.includes(initialColumn)
+                ? initialColumn
+                : times.find((t) => t === defaults.time) || times[0]),
     );
-    const [aggregate, method] = useState<Aggregate>('avg');
-    const [step, bucket] = useState<number>(60000);
-    const [duration, period] = useState(3600000);
+    const [aggregate, method] = useState<Aggregate>(snapshot?.aggregate || 'avg');
+    const [step, bucket] = useState<number>(snapshot?.interval || 60000);
+    const [duration, period] = useState(snapshot ? (fixed ? 0 : snapshot.end - snapshot.start) : 3600000);
     const [anchor, base] = useState(tagged && time === defaults.time ? 'latest' : 'now');
-    const [from, begin] = useState(() => local(Date.now() - 3600000));
-    const [to, finish] = useState(() => local(Date.now()));
-    const [compare, baseline] = useState(0);
+    const [from, begin] = useState(() => local(fixed?.start ?? Date.now() - 3600000));
+    const [to, finish] = useState(() => local(fixed?.end ?? Date.now()));
+    const [compare, baseline] = useState(snapshot?.shift || 0);
     const [busy, wait] = useState(false);
     const [error, fail] = useState('');
     const [run, show] = useState<Run>();
@@ -163,11 +179,18 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
     };
     const signature = JSON.stringify([value, time, aggregate, step, duration, anchor, from, to]);
     const unavailable =
-        tagged && !columns.some((c) => c.desc === 'base time')
-            ? 'This TAG table uses a numeric base. Use the Data Viewer for a distance axis.'
-            : !times.length || !values.length
-              ? 'A timestamp and a numeric column are required for time-series analysis.'
-              : '';
+        snapshot &&
+        (snapshot.table !== table.full ||
+            snapshot.kind !== table.kind ||
+            snapshot.name !== query.name ||
+            !times.includes(snapshot.time) ||
+            !values.includes(snapshot.value))
+            ? 'The source schema has changed. Check the table and columns before running a new analysis.'
+            : tagged && !columns.some((c) => c.desc === 'base time')
+              ? 'This TAG table uses a numeric base. Use the Data Viewer for a distance axis.'
+              : !times.length || !values.length
+                ? 'A timestamp and a numeric column are required for time-series analysis.'
+                : '';
     const incomplete = tagged && !tags.length;
     const close = () => modal(undefined);
     const dirty = !!run && (run.signature !== signature || JSON.stringify(tags) !== JSON.stringify(run.current.query.tags));
@@ -188,8 +211,13 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
                 let range: WindowMs;
                 if (action === 'signals' && run && run.signature === signature) {
                     range = { start: run.current.query.start, end: run.current.query.end };
-                } else if (!duration) range = { start: Date.parse(from), end: Date.parse(to) };
-                else {
+                } else if (!duration) {
+                    // Keep the exact saved epoch through a repeated local hour at DST fall-back.
+                    range = {
+                        start: fixed && from === local(fixed.start) ? fixed.start : Date.parse(from),
+                        end: fixed && to === local(fixed.end) ? fixed.end : Date.parse(to),
+                    };
+                } else {
                     let end = Date.now() + 1;
                     if (anchor === 'latest' && latestAllowed) {
                         const stamp = (await readGrid(latestSql(options), signal)).rows[0]?.[0];
@@ -208,7 +236,13 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
                 : undefined;
             if (signal.aborted) return;
             if (action === 'run' || !run || run.signature !== signature) select(undefined);
-            show({ current, reference, shift, signature });
+            show({
+                current,
+                reference,
+                shift,
+                signature,
+                captured: action === 'compare' && run ? run.captured : Date.now(),
+            });
             baseline(shift);
         } catch (e) {
             if (!signal.aborted) fail(e instanceof Error ? e.message : String(e));
@@ -222,12 +256,12 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
     const latestAction = useRef(execute);
     latestAction.current = execute;
     useEffect(() => {
-        if (initialTags.length) void latestAction.current('run');
+        if (initialTags.length || snapshot) void latestAction.current('run');
         return () => {
             pending.current?.abort();
             pending.current = undefined;
         };
-    }, [initialTags.length]);
+    }, [initialTags.length, snapshot]);
     if (unavailable) return <Empty>{unavailable}</Empty>;
     const updateSignals = (next: string[]) => {
         close();
@@ -249,6 +283,12 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
     };
     return (
         <div className="ne-analyze nw-stack" data-testid="data-analysis">
+            {saved && (
+                <small className="nw-warn">
+                    New query from {saved.name} · {saved.latest ? 'Latest window' : 'Saved time range'}. The saved summary is
+                    unchanged.
+                </small>
+            )}
             <div className="nw-card ne-query">
                 {tagged && (
                     <div className="ne-tags">
@@ -303,6 +343,9 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
                                     {label}
                                 </option>
                             ))}
+                            {duration > 0 && !periods.some(([, ms]) => ms === duration) && (
+                                <option value={duration}>Saved duration</option>
+                            )}
                             <option value={0}>Custom</option>
                         </select>
                     </label>
@@ -405,6 +448,8 @@ export function Analyze({ table, meta, columns, active, initialColumn, initialTa
             )}
             {run && (
                 <TrendDetails
+                    saved={saved}
+                    asset={asset}
                     run={run}
                     selected={selected}
                     select={select}

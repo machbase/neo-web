@@ -6,6 +6,7 @@ export type Grid = { columns: string[]; types: string[]; rows: unknown[][]; inst
 export type RunStatus = 'Running' | 'Completed' | 'Failed' | 'Cancelled';
 export type RunLog = {
     id: string;
+    executionId?: string;
     boardId: string;
     file: string;
     query: STATEMENT_TYPE;
@@ -105,32 +106,59 @@ export function appendRun(previous: ResultRun[], next: ResultRun) {
 }
 export const numberValue = (v: unknown) =>
     (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) ? Number(v) : null;
-export function columnStats(rows: unknown[][], index: number) {
+export const BIN_COUNT = 12;
+export function binBoundary(min: number, max: number, i: number) {
+    if (i <= 0) return min;
+    if (i >= BIN_COUNT) return max;
+    const width = max - min;
+    const f = i / BIN_COUNT;
+    return Number.isFinite(width) ? min + width * f : min * (1 - f) + max * f;
+}
+
+// Use the exact same edges to count bars and select their rows. Avoid
+// classifying decimals with a second, slightly different division.
+function binIndex(min: number, max: number, n: number) {
+    if (min === max) return 0;
+    let lo = 0,
+        hi = BIN_COUNT - 1;
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (n < binBoundary(min, max, mid + 1)) hi = mid;
+        else lo = mid + 1;
+    }
+    return lo;
+}
+export function columnStats(rows: unknown[][], index: number, type?: string) {
+    // Numeric-looking identifiers such as tag "007" and nanosecond strings
+    // must remain distinct even if they coerce to the same JavaScript number.
+    const categorical = /^(?:string|varchar|text|datetime|json|binary)$/i.test(type || '');
     let missing = 0,
         count = 0,
         min = Infinity,
         max = -Infinity,
         mean = 0;
-    const buckets = Array(12).fill(0) as number[];
+    const buckets = Array(BIN_COUNT).fill(0) as number[];
     for (const row of rows) {
         const v = row[index];
         if (v == null) {
             missing++;
             continue;
         }
+        if (categorical) continue;
         const n = numberValue(v);
-        if (n === null) continue;
+        if (n === null || (typeof v === 'string' && Number.isInteger(n) && !Number.isSafeInteger(n))) continue;
         count++;
         min = Math.min(min, n);
         max = Math.max(max, n);
-        mean += (n - mean) / count;
+        const delta = n - mean;
+        mean = Number.isFinite(delta) ? mean + delta / count : mean * ((count - 1) / count) + n / count;
     }
     const numeric = count > 0 && count + missing === rows.length;
     if (numeric)
         for (const row of rows) {
             const n = numberValue(row[index]);
             if (n === null) continue;
-            const step = min === max ? 0 : Math.min(11, Math.floor((12 * (n - min)) / (max - min)));
+            const step = binIndex(min, max, n);
             buckets[step]++;
         }
     return { missing, count, min, max, mean, numeric, buckets };

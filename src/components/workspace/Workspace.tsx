@@ -12,7 +12,7 @@ export function Workspace({ info, active, tools }: { info: WorkspacePage; active
     const content = () => {
         switch (info.page) {
             case 'history':
-                return <History target={info.target} />;
+                return <History target={info.target} active={active} execution={info.view} />;
             case 'catalog':
                 return <Catalog active={active} info={info} />;
             case 'assets':

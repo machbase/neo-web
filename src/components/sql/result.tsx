@@ -25,9 +25,10 @@ interface ResultProps {
     onMoreResult: () => void;
     selectedIndex?: number;
     selectPoint?: (index: number) => void;
+    renderColumnSummary?: (index: number) => React.ReactNode;
 }
 
-const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberFromSelection = false, pMaxShowLen, pHelpTxt, onMoreResult, selectedIndex, selectPoint }: ResultProps) => {
+const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberFromSelection = false, pMaxShowLen, pHelpTxt, onMoreResult, selectedIndex, selectPoint, renderColumnSummary }: ResultProps) => {
     const [sMenuX, setMenuX] = useState<number>(0);
     const [sMenuY, setMenuY] = useState<number>(0);
     const [sIsContextMenu, setIsContextMenu] = useState<boolean>(false);
@@ -80,6 +81,7 @@ const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberF
         <div className="sql-result-wrapper scrollbar-dark" style={{ display: pDisplay }} onContextMenu={handleContextMenu} data-testid="sql-result">
             <CommonTable
                 data={pSqlResponseData}
+                renderColumnSummary={renderColumnSummary}
                 highlightedIndex={selectedIndex}
                 onRowClick={selectPoint ? (_, index) => selectPoint(index) : undefined}
                 maxRows={pMaxShowLen ? 6 : undefined}

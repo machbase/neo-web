@@ -163,6 +163,7 @@ const Sql = ({ pInfo, pHandleSaveModalOpen, setIsSaveModal, pSetDragStat, pIsAct
                 setLog((old) => recordRun(old, info));
                 say('Running ' + (i + 1) + ' of ' + batch.length + ' · lines ' + query.beginLine + '–' + query.endLine);
                 let done: RunLog;
+                let executionId: string | undefined;
                 let snapshot = { data: EMPTY, bytes: 0, clipped: false };
                 try {
                     const wire = wireFormat(info.format);
@@ -170,7 +171,20 @@ const Sql = ({ pInfo, pHandleSaveModalOpen, setIsSaveModal, pSetDragStat, pIsAct
                         ...query.env,
                         timeformat: wire,
                     });
-                    const res = await getTqlChart(script, undefined, signal);
+                    const label = encodeURIComponent(
+                        JSON.stringify({
+                            clientId: id,
+                            boardId: pInfo.id,
+                            file: title,
+                            zone: info.zone,
+                            format: info.format,
+                            database: query.env?.use || getCurrentDatabaseName(),
+                            parentId: previous?.executionId,
+                            take,
+                        }),
+                    );
+                    const res = await getTqlChart(script, undefined, signal, undefined, label);
+                    executionId = res?.headers?.['x-neo-execution'];
                     if (signal.aborted) throw new Error('Cancelled');
                     if (!res?.data?.success) throw new Error(getChartRequestFailureReason(res) || 'Query failed.');
                     const grid = res.data.data;
@@ -202,6 +216,7 @@ const Sql = ({ pInfo, pHandleSaveModalOpen, setIsSaveModal, pSetDragStat, pIsAct
                     untrack();
                 }
                 if (session !== getRequestSession()) return;
+                done = { ...done, executionId };
                 setLog((old) => recordRun(old, done));
                 if (pending.current !== request) return;
                 const sameLayout =

@@ -33,6 +33,8 @@ export type Source = {
     value?: string;
 };
 export type WorkspacePage = {
+    asset?: string;
+    saved?: import('./snapshot').SavedAnalysis;
     page: PageKey;
     table?: string;
     file?: File;

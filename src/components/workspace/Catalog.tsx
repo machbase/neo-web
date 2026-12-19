@@ -104,6 +104,8 @@ export function Catalog({ active, info }: { active: boolean; info: WorkspacePage
                         initialSignals={info.table === table.full ? info.signals : undefined}
                         initialTab={!info.table || info.table === table.full ? info.view : undefined}
                         initialColumn={info.table === table.full ? info.target : undefined}
+                        saved={info.table === table.full ? info.saved : undefined}
+                        asset={info.table === table.full ? info.asset : undefined}
                     />
                 </div>
             ) : (
@@ -126,7 +128,11 @@ export function Catalog({ active, info }: { active: boolean; info: WorkspacePage
                         </select>
                         <small>{search.trim() ? matches.hits.length + ' matches' : choices.length + ' objects'}</small>
                     </div>
-                    {!busy && key && <p className="nw-warn">The selected table is no longer available.</p>}
+                    {!busy && key && (
+                        <p className="nw-warn">
+                            The selected table is no longer available. Check the database and your SELECT access.
+                        </p>
+                    )}
                     {busy ? (
                         <Empty>Reading catalog…</Empty>
                     ) : search.trim() ? (
@@ -187,6 +193,8 @@ function TableDetail({
     table: t,
     active,
     revision,
+    saved,
+    asset,
     initialTag,
     initialSignals,
     initialTab,
@@ -197,6 +205,8 @@ function TableDetail({
     revision: number;
     initialTag?: string;
     initialSignals?: string[];
+    saved?: WorkspacePage['saved'];
+    asset?: string;
     initialTab?: string;
     initialColumn?: string;
 }) {
@@ -499,6 +509,8 @@ function TableDetail({
                             columns={columns}
                             active={active && tab === 'Analyze'}
                             initialColumn={initialColumn}
+                            saved={tag === (initialTag || '') ? saved : undefined}
+                            asset={tag === (initialTag || '') ? asset : undefined}
                             initialTags={tag && tag === initialTag ? initialSignals || [tag] : tag ? [tag] : []}
                         />
                     ) : (

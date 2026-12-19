@@ -7,6 +7,7 @@ import {
     LuRotateCcw,
     LuSquareTerminal,
     LuScanLine,
+    LuSave,
 } from 'react-icons/lu';
 import moment from 'moment';
 import { Toast } from '@/design-system/components';
@@ -27,8 +28,10 @@ import {
     previous,
     type TrendQuery,
     type WindowMs,
-    type Bucket,
 } from './trend';
+import { Summary } from './Summary';
+import { SaveAnalysis } from './SavedAnalysis';
+import { captureSummary, type SavedAnalysis } from './snapshot';
 import { TrendChart } from './TrendChart';
 import type { Run } from './Analyze';
 
@@ -86,55 +89,10 @@ function PickWindow({
     );
 }
 
-const display = (n: number) => n.toLocaleString(undefined, { maximumSignificantDigits: 6 });
-
-function Summary({ rows, tags, previousRows }: { rows: Bucket[]; tags: string[]; previousRows?: Bucket[] }) {
-    const stats = summarize(rows, tags);
-    const prior = previousRows && summarize(previousRows, tags);
-    return (
-        <div className="nw-grid ne-summary" data-testid="analysis-summary">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Signal</th>
-                        {prior && <th>Period</th>}
-                        <th>Samples</th>
-                        <th>Average</th>
-                        <th>Minimum</th>
-                        <th>Maximum</th>
-                        <th title="Population standard deviation">Std. dev.</th>
-                        {prior && <th>Δ average</th>}
-                    </tr>
-                </thead>
-                <tbody>
-                    {stats.map((row, i) => {
-                        const before = prior?.[i];
-                        return [row, ...(before ? [before] : [])].map((item, j) => (
-                            <tr key={i + '-' + j} className={j ? 'ne-previous' : ''}>
-                                <td title={item.tag}>{item.tag}</td>
-                                {prior && <td>{j ? 'Previous' : 'Selected'}</td>}
-                                <td>{item.count.toLocaleString()}</td>
-                                {[item.mean, item.min, item.max, item.sigma].map((num, col) => (
-                                    <td key={col}>{item.count ? display(num) : '—'}</td>
-                                ))}
-                                {prior && (
-                                    <td>
-                                        {j === 0 && item.count && before?.count
-                                            ? (item.mean > before.mean ? '+' : '') + display(item.mean - before.mean)
-                                            : '—'}
-                                    </td>
-                                )}
-                            </tr>
-                        ));
-                    })}
-                </tbody>
-            </table>
-        </div>
-    );
-}
-
 type DetailProps = {
     run: Run;
+    asset?: string;
+    saved?: SavedAnalysis;
     selected?: WindowMs;
     select: (range?: WindowMs) => void;
     active: boolean;
@@ -142,11 +100,11 @@ type DetailProps = {
     meta: Grid;
     onCompare: (shift: number) => void;
 };
-export function TrendDetails({ run, selected, select, active, busy, meta, onCompare }: DetailProps) {
+export function TrendDetails({ run, selected, select, active, busy, meta, onCompare, asset, saved }: DetailProps) {
     const { current, reference, shift } = run;
     const q = current.query;
     const { open, sql } = useWorkspace();
-    const [dialog, show] = useState<'sql' | 'range'>();
+    const [dialog, show] = useState<'sql' | 'range' | 'save'>();
     const [dataPage, viewPage] = useState(0);
     useEffect(() => viewPage(0), [current]);
     const detail = useRef<HTMLDivElement>(null);
@@ -166,6 +124,8 @@ export function TrendDetails({ run, selected, select, active, busy, meta, onComp
     const points = inWindow(current.points, range, q);
     const old = reference ? inWindow(reference.points, previous(range, shift), reference.query) : undefined;
     const signals = seriesNames(q);
+    const stats = summarize(points, signals);
+    const prior = old && summarize(old, signals);
     const filter = (w?: WindowMs) => {
         select(w);
         viewPage(0);
@@ -299,6 +259,14 @@ export function TrendDetails({ run, selected, select, active, busy, meta, onComp
                             <LuLayoutDashboard />
                             Create dashboard
                         </button>
+                        <button
+                            className="nw-btn primary"
+                            disabled={busy || (!points.length && !old?.length)}
+                            onClick={() => show('save')}
+                        >
+                            <LuSave />
+                            Save analysis
+                        </button>
                     </div>
                 </div>
             </div>
@@ -307,7 +275,14 @@ export function TrendDetails({ run, selected, select, active, busy, meta, onComp
                     <h2>{selected ? 'Selected range' : 'Period summary'}</h2>
                     <small>Underlying measurements · NULL values excluded · population standard deviation</small>
                 </div>
-                <Summary rows={points} previousRows={old} tags={signals} />
+                <Summary stats={stats} prior={prior} />
+                {dialog === 'save' && (
+                    <SaveAnalysis
+                        snapshot={captureSummary(q, range, shift, stats, prior, localZone, run.captured, asset)}
+                        saved={saved}
+                        close={close}
+                    />
+                )}
                 <div className="nw-between">
                     <h2>
                         Data <small>{records.length.toLocaleString()} points</small>

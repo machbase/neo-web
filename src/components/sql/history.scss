@@ -1,0 +1,121 @@
+.nh-search {
+    select,
+    input {
+        max-width: min(170px, 100%);
+        appearance: auto;
+    }
+    > span {
+        flex: 1 1 275px;
+        min-width: 0;
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+    > span svg {
+        position: absolute;
+        left: 11px;
+        color: var(--nw-muted);
+        pointer-events: none;
+    }
+    > span input {
+        width: 100%;
+        max-width: none;
+        padding-left: 36px;
+    }
+}
+.nw-history .nh-details {
+    font-variant-numeric: tabular-nums;
+    gap: 13px;
+    min-width: 0;
+    pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 215px;
+    }
+    > .nw-text {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        white-space: normal;
+        text-align: left;
+        svg {
+            flex: none;
+        }
+    }
+    .nh-id {
+        font: 12px D2Coding;
+        justify-content: start;
+    }
+    .nh-plan {
+        height: auto;
+        border-radius: 8px;
+        border: 1px solid var(--nw-rule);
+    }
+    .nh-plan .nw-plan {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 14px;
+        max-height: 490px;
+    }
+    .nh-plan .nw-stack {
+        min-width: 0;
+    }
+    .nh-plan .nw-operators > div {
+        overflow-wrap: anywhere;
+    }
+}
+.nh-timings {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+    border-radius: 10px;
+    background: var(--nw-inset);
+    border: 1px solid var(--nw-rule);
+    font-size: 13px;
+    h2 {
+        font-size: 15px;
+    }
+    .nw-between {
+        margin-bottom: 4px;
+    }
+}
+.nh-milestone {
+    display: grid;
+    align-items: center;
+    gap: 12px;
+    grid-template-columns: minmax(95px, 1fr) 2fr minmax(75px, auto);
+    strong {
+        text-align: right;
+        font-size: 12px;
+    }
+    div {
+        background: var(--nw-rule);
+        height: 6px;
+        border-radius: 10px;
+    }
+    i {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--nw-fill);
+        opacity: 0.68;
+        min-width: 2px;
+    }
+    &:last-of-type i {
+        opacity: 1;
+    }
+}
+@container (max-width:520px) {
+    .nh-milestone {
+        grid-template-columns: 1fr auto;
+        row-gap: 5px;
+    }
+    .nh-milestone div {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+    .nw-history .nh-details {
+        padding: 12px;
+    }
+    .nh-timings {
+        padding: 10px;
+    }
+}

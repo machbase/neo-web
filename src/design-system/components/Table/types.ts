@@ -78,6 +78,7 @@ interface CommonTableBaseProps {
     emptyMessage?: string;
     /** Keep the data row selected in a linked chart visible, including virtualized rows. */
     highlightedIndex?: number;
+    renderColumnSummary?: (index: number) => ReactNode;
     // Row click (columnDefs or data mode)
     onRowClick?: (item: any, index: number) => void;
     // End reached callback (for virtualized infinite loading)

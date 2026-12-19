@@ -1,6 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
+import { Distribution } from './Distribution';
+import { sqlAdvice } from './sqlAdvice';
+import { matchingRows, filterLabel, type ValueFilter } from './columnFilter';
 import {
     LuChartSpline,
+    LuChartNoAxesColumn,
+    LuX,
     LuColumns2,
     LuDownload,
     LuFilter,
@@ -14,6 +19,7 @@ import {
 } from 'react-icons/lu';
 import { downloadCsv } from './downloadCsv';
 import { Handoff } from '../workspace/Handoff';
+import { useWorkspace } from '../workspace/workspace';
 import Chart from '../chart';
 import Result from './result';
 import {
@@ -56,7 +62,7 @@ const views: { key: View; name: string; icon: typeof LuTable2 }[] = [
 const planRun = (r: ResultRun) => /^\s*explain\b/i.test(r.query.text);
 const fmt = (v: number) => v.toLocaleString(undefined, { maximumSignificantDigits: 6 });
 
-export function Stats({ data }: { data: Grid }) {
+export function Stats({ data, apply }: { data: Grid; apply?: (f: ValueFilter) => void }) {
     return (
         <div className="nw-grid nw-stat-grid">
             <table>
@@ -69,7 +75,7 @@ export function Stats({ data }: { data: Grid }) {
                 </thead>
                 <tbody>
                     {data.columns.map((c, i) => {
-                        const st = columnStats(data.rows, i);
+                        const st = columnStats(data.rows, i, data.types?.[i]);
                         return (
                             <tr key={i}>
                                 <td>{c}</td>
@@ -82,7 +88,9 @@ export function Stats({ data }: { data: Grid }) {
                                     <td key={k}>{st.numeric ? fmt(v) : '—'}</td>
                                 ))}
                                 <td>
-                                    {st.numeric ? (
+                                    {apply ? (
+                                        <Distribution column={c} index={i} rows={data.rows} shape={st} apply={apply} />
+                                    ) : st.numeric ? (
                                         <div className="nw-histogram">
                                             {st.buckets.map((n, b) => (
                                                 <i
@@ -114,7 +122,7 @@ export function Stats({ data }: { data: Grid }) {
     );
 }
 
-function Profile({ run }: { run: ResultRun }) {
+export function Profile({ run }: { run: Pick<ResultRun, 'data' | 'at' | 'elapsed'> }) {
     const { operators, timings, counters, lines } = parsePlan(run.data.rows);
     return (
         <div className="nw-plan">
@@ -167,6 +175,23 @@ function Profile({ run }: { run: ResultRun }) {
     );
 }
 
+function SQLGuidance({ run }: { run: ResultRun }) {
+    const { sql } = useWorkspace();
+    const tip = sqlAdvice(run.query.text, run.error || '');
+    if (!tip) return null;
+    return (
+        <div className="nc-help" data-testid="sql-guidance">
+            <strong>SQL guidance</strong>
+            <p>{tip.message}</p>
+            {tip.example && <pre>{tip.example}</pre>}
+            {tip.review && (
+                <button className="nw-btn" onClick={() => sql(tip.review!, 'Server version.sql')}>
+                    Open version query
+                </button>
+            )}
+        </div>
+    );
+}
 function Observation({
     run,
     compare,
@@ -180,6 +205,7 @@ function Observation({
     view: View;
     setView: (v: View) => void;
 }) {
+    const { page } = useWorkspace();
     const [filtering, filter] = useState(false);
     const [text, search] = useState('');
     const [col, column] = useState(-1);
@@ -188,7 +214,23 @@ function Observation({
     const [selected, select] = useState<number>();
     const [dialog, setDialog] = useState<'csv' | 'profile' | 'details' | 'live'>();
     const { columns, rows } = run.data;
-    const visible = filtering ? filterRows(rows, text, col, op) : rows;
+    const [bars, displayBars] = useState(columns.length <= 32);
+    const [selections, setSelections] = useState<ValueFilter[]>([]);
+    const apply = (f: ValueFilter) => {
+        setSelections((old) => [...old.filter((x) => x.index !== f.index), f]);
+        select(undefined);
+    };
+    const clearAll = () => {
+        search('');
+        operator('contains');
+        column(-1);
+        setSelections([]);
+        select(undefined);
+    };
+    const visible = useMemo(
+        () => matchingRows(filtering ? filterRows(rows, text, col, op) : rows, selections),
+        [rows, filtering, text, col, op, selections],
+    );
     const grid = { ...run.data, rows: visible };
     const read = isSelect(run.query);
     const step = Math.min(run.take + SQL_EDITOR_PAGE_SIZE, MAX_ROWS);
@@ -239,12 +281,26 @@ function Observation({
                     </strong>
                     <pre>{r.error}</pre>
                     <code>{r.query.text}</code>
+                    <SQLGuidance run={r} />
                 </div>
             ) : (
                 <>
                     <Result
                         pDisplay=""
                         pSqlResponseData={data}
+                        renderColumnSummary={
+                            r === run && bars && !planRun(run) && visible.length
+                                ? (index) => (
+                                      <Distribution
+                                          type={data.types?.[index]}
+                                          column={columns[index]}
+                                          index={index}
+                                          rows={visible}
+                                          apply={apply}
+                                      />
+                                  )
+                                : undefined
+                        }
                         selectedIndex={r === run && selected !== undefined && visible.length ? idx : undefined}
                         selectPoint={r === run ? select : undefined}
                         pShowRowNumber={numbers}
@@ -297,6 +353,17 @@ function Observation({
                     >
                         <LuPin />
                     </button>
+                    {!run.error && !planRun(run) && (
+                        <button
+                            className="nw-icon"
+                            title="Column distributions · click a value or drag over bars"
+                            aria-label="Column distributions"
+                            aria-pressed={bars}
+                            onClick={() => displayBars((v) => !v)}
+                        >
+                            <LuChartNoAxesColumn />
+                        </button>
+                    )}
                     <button
                         className="nw-icon"
                         title="Filter loaded rows"
@@ -383,12 +450,36 @@ function Observation({
                     <button
                         className="nw-text"
                         onClick={() => {
-                            search('');
-                            operator('contains');
-                            column(-1);
+                            clearAll();
                         }}
                     >
                         Clear filter
+                    </button>
+                </div>
+            )}
+            {selections.length > 0 && view !== 'profile' && (
+                <div className="nc-chips" data-testid="distribution-filters">
+                    <strong>
+                        {visible.length.toLocaleString()} / {rowCount(rows.length)} loaded
+                    </strong>
+                    {selections.map((f) => (
+                        <button
+                            key={f.index}
+                            aria-label={'Remove ' + columns[f.index] + ' filter'}
+                            title={columns[f.index] + ' ' + filterLabel(f)}
+                            onClick={() => {
+                                setSelections((old) => old.filter((item) => item !== f));
+                                select(undefined);
+                            }}
+                        >
+                            <span>
+                                {columns[f.index]} {filterLabel(f)}
+                            </span>
+                            <LuX />
+                        </button>
+                    ))}
+                    <button className="nw-text" onClick={clearAll}>
+                        Clear all filters
                     </button>
                 </div>
             )}
@@ -404,7 +495,7 @@ function Observation({
                         {!run.error && (view === 'chart' || view === 'both') && (
                             <Chart grid={grid} selected={idx} onSelect={select} />
                         )}
-                        {!run.error && view === 'stats' && <Stats data={grid} />}
+                        {!run.error && view === 'stats' && <Stats data={grid} apply={apply} />}
                         {!run.error && view === 'profile' && <Profile run={run} />}
                     </div>
                 </div>
@@ -430,7 +521,7 @@ function Observation({
                     {run.status} ·{' '}
                     {view === 'profile'
                         ? rowCount(rows.length)
-                        : filtering
+                        : filtering || selections.length
                           ? visible.length + ' of ' + rowCount(rows.length)
                           : rowCount(rows.length)}
                     {run.partial ? ' loaded · partial' : ''}
@@ -487,14 +578,26 @@ function Observation({
                 </Dialog>
             )}
             {dialog === 'profile' && (
-                <Dialog title="Measure this query?" onClose={close}>
+                <Dialog title="Query performance" onClose={close}>
+                    {run.executionId && (
+                        <button
+                            className="nw-btn primary"
+                            onClick={() => {
+                                close();
+                                page('history', { view: run.executionId });
+                            }}
+                        >
+                            <LuWorkflow />
+                            View recorded performance
+                        </button>
+                    )}
                     <p>
                         EXPLAIN FULL runs the original SELECT again, including rows outside this preview. Its timings are a
                         separate observation.
                     </p>
                     <pre>{run.query.text}</pre>
                     <button
-                        className="nw-btn primary"
+                        className="nw-btn"
                         onClick={() => {
                             close();
                             controls.profile(run);

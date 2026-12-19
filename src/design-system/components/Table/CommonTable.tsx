@@ -152,6 +152,7 @@ const CommonTable = (props: CommonTableProps) => {
         onEndReached,
         onRowClick,
         highlightedIndex,
+        renderColumnSummary,
         className,
         style,
     } = props;
@@ -585,6 +586,7 @@ const CommonTable = (props: CommonTableProps) => {
                                         }}
                                     >
                                         <span>{col}</span>
+                                        {renderColumnSummary?.(idx)}
                                     </th>
                                 );
                             })}
@@ -721,6 +723,7 @@ const CommonTable = (props: CommonTableProps) => {
                                         }}
                                     >
                                         <span>{col?.toString()}</span>
+                                        {renderColumnSummary?.(idx)}
                                     </th>
                                 );
                             })}

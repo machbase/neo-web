@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { fetchQuery } from '@/api/repository/database';
+import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
+import { LEGACY_DATABASE } from '@/utils/currentDatabaseState';
+import { sqlString } from '@/utils/queryText';
+import { TABLE_PERMISSION } from '../side/DBExplorer/utils';
 import { accountKey } from './layout/newTabStorage';
 import { STATZ_TABLE } from './serverMetrics';
 import { WidgetNode } from './layout/layoutModel';
@@ -13,15 +17,31 @@ export type StatzAccess = 'checking' | 'yes' | 'no';
 
 // One check per account per page. A failed request (not a refusal) is forgotten, so the next mount asks again.
 const sChecks = new Map<string, Promise<boolean>>();
+
+async function hasStatzAccess() {
+    const db = await ensureCurrentDatabase();
+    if (db.id === LEGACY_DATABASE.id) return (await fetchQuery(`SELECT NAME FROM ${STATZ_TABLE} LIMIT 1`)).svrState;
+    // A direct SELECT against an unavailable metrics table raises a database
+    // error on login. Check both its existence and this session's grant first.
+    const [database, owner, table] = STATZ_TABLE.split('.').map(sqlString);
+    const query = `SELECT T.ID FROM M$SYS_TABLES T JOIN M$SYS_USERS U ON T.USER_ID=U.USER_ID
+        WHERE T.DATABASE_NAME=${database} AND U.NAME=${owner} AND T.NAME=${table}
+        AND (SESSION_USER()=${owner} OR EXISTS (
+            SELECT 1 FROM M$SYS_USER_ACCESS
+             WHERE USER_NAME=SESSION_USER() AND DB_NAME=${database} AND OWNER_NAME=${owner}
+               AND TABLE_NAME=${table} AND BITAND(PRIV,${TABLE_PERMISSION.SELECT})=${TABLE_PERMISSION.SELECT}
+        ))`;
+    const result = await fetchQuery(query);
+    if (!result.svrState) throw new Error('Metrics metadata unavailable');
+    return Boolean(result.svrData?.rows?.length);
+}
 const checkStatz = (aAccount: string) => {
     let sCheck = sChecks.get(aAccount);
     if (!sCheck) {
-        sCheck = fetchQuery(`SELECT NAME FROM ${STATZ_TABLE} LIMIT 1`)
-            .then((aResult) => aResult.svrState)
-            .catch(() => {
-                sChecks.delete(aAccount);
-                return false;
-            });
+        sCheck = hasStatzAccess().catch(() => {
+            sChecks.delete(aAccount);
+            return false;
+        });
         sChecks.set(aAccount, sCheck);
     }
     return sCheck;

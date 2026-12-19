@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import { PublishReview, SavedAnalysisView } from './SavedAnalysis';
 import { useRecoilValue } from 'recoil';
 import {
     LuArrowUpRight,
@@ -68,6 +69,7 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
     const [rev, refresh] = useState(0);
     const [dialog, show] = useState<'save' | 'update' | 'share' | 'copy' | 'remove' | 'publish' | 'restore'>();
     const [source, pick] = useState(info.target || '');
+    const selected = useRef(info.view === 'analysis' ? info.target : undefined);
     const [name, rename] = useState('');
     const [user, account] = useState('');
     const [role, assign] = useState<'viewer' | 'editor'>('viewer');
@@ -82,6 +84,7 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
     const owner = doc?.role === 'owner';
     const load = async (id: string, revision = 0) => {
         if (busy) return;
+        selected.current = id;
         wait(true);
         fail('');
         try {
@@ -98,15 +101,20 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
         const abort = new AbortController();
         wait(true);
         workspaceApi<Summary[]>('docs', 'GET', undefined, abort.signal)
-            .then((items) => {
+            .then(async (items) => {
                 if (abort.signal.aborted) return;
                 put(items);
                 fail('');
-                set((prev) =>
-                    items.some((i) => i.id === prev?.id && i.version === prev.version && i.role === prev.role)
-                        ? prev
-                        : undefined,
-                );
+                const target = selected.current;
+                if (target && items.some((i) => i.id === target)) {
+                    const loaded = await workspaceApi<Doc>('docs/' + target, 'GET', undefined, abort.signal);
+                    if (!abort.signal.aborted) set(loaded);
+                } else
+                    set((prev) =>
+                        items.some((i) => i.id === prev?.id && i.version === prev.version && i.role === prev.role)
+                            ? prev
+                            : undefined,
+                    );
             })
             .catch((e) => {
                 if (!abort.signal.aborted) {
@@ -147,6 +155,7 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
                     kind: board?.type,
                     name: name.trim(),
                 });
+                selected.current = saved.id;
                 set(saved);
                 filterBy('all');
                 find('');
@@ -231,6 +240,7 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
                             key={k}
                             aria-pressed={filter === k}
                             onClick={() => {
+                                selected.current = undefined;
                                 set(undefined);
                                 filterBy(k);
                             }}
@@ -281,11 +291,13 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
                             </small>
                         </div>
                         <div className="nw-line">
-                            <button className="nw-btn primary" onClick={() => show('copy')}>
-                                <LuArrowUpRight />
-                                Open a copy
-                            </button>
-                            {doc.role !== 'viewer' && (
+                            {doc.kind !== 'analysis' && (
+                                <button className="nw-btn primary" onClick={() => show('copy')}>
+                                    <LuArrowUpRight />
+                                    Open a copy
+                                </button>
+                            )}
+                            {doc.kind !== 'analysis' && doc.role !== 'viewer' && (
                                 <button className="nw-btn" onClick={() => start('update')}>
                                     <LuCloudUpload />
                                     Save revision
@@ -331,7 +343,15 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
                                 Copy content
                             </button>
                         </div>
-                        <pre>{doc.content || '(empty)'}</pre>
+                        {doc.kind === 'analysis' ? (
+                            <SavedAnalysisView
+                                key={doc.id + ':' + doc.revision}
+                                doc={doc}
+                                onSaved={() => refresh((r) => r + 1)}
+                            />
+                        ) : (
+                            <pre>{doc.content || '(empty)'}</pre>
+                        )}
                         <div className="nw-between">
                             <h2>
                                 <LuHistory />
@@ -438,6 +458,12 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
             )}
             {dialog === 'share' && doc && (
                 <Dialog title="Manage access" onClose={close}>
+                    {doc.kind === 'analysis' && (
+                        <small className="nw-warn">
+                            Access includes saved signal names, time ranges, summary values and notes. Querying raw data
+                            requires separate database access.
+                        </small>
+                    )}
                     <p>
                         Viewers can open the published version. Editors can also read past versions and save drafts. Only the
                         owner can publish and grant access.
@@ -536,6 +562,7 @@ export function Library({ info, active }: { info: WorkspacePage; active: boolean
                               ? 'Viewers keep the current published version.'
                               : 'Viewers will see this snapshot. Editing the original file does not change the published copy.'}
                     </p>
+                    {dialog === 'publish' && <PublishReview doc={doc} />}
                     {error && <p className="nw-error">{error}</p>}
                     <div className="nw-line">
                         <button className="nw-btn" onClick={close}>

@@ -38,6 +38,12 @@ export function matchTarget(hit: DataMatch, analyze = !!hit.tags): Omit<Workspac
         target: hit.kind === 'Column' ? hit.title : undefined,
         source: hit.tags ? { table: hit.table.full, tag: hit.tags[0] } : undefined,
         signals: hit.tags,
+        asset:
+            hit.kind === 'Equipment'
+                ? hit.title
+                : hit.kind === 'Tag'
+                  ? hit.detail.slice(hit.table.full.length).replace(/^ · /, '')
+                  : undefined,
     };
 }
 

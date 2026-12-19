@@ -40,13 +40,20 @@ import { getBaseJsonRollupValue, ROLLUP_EXT_TYPE_BY_COLUMN } from '@/utils/rollu
  * paths) must pass those values here rather than interpolate them into `aData` —
  * a `SCRIPT("js", {...})` body is a code context.
  */
-const getTqlChart = (aData: string, aType?: 'dsh' | 'pkg', signal?: AbortSignal, aParams?: Record<string, string>) => {
+const getTqlChart = (
+    aData: string,
+    aType?: 'dsh' | 'pkg',
+    signal?: AbortSignal,
+    aParams?: Record<string, string>,
+    editorLabel?: string,
+) => {
     return request({
         method: 'POST',
         url: `/api/tql${aType ? '/' + aType : ''}`,
         data: aData,
         signal,
         params: aParams,
+        ...(editorLabel ? { headers: { 'X-Neo-Editor': editorLabel } } : {}),
     });
 };
 
