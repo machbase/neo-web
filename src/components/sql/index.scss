@@ -1,234 +1,408 @@
-@import '@/assets/scss/theme.scss';
-
-.sql-header {
+@use '@/design-system/tokens' as t;
+.nw-run-target {
+    background: color-mix(in srgb, var(--nw-fill) 13%, transparent);
+}
+.nw-run-marker {
+    border-left: 3px solid var(--nw-fill);
+    margin-left: 4px;
+}
+.nw-sql .nw-runbar {
     display: flex;
-    overflow-x: auto;
-    justify-content: start;
+    gap: 7px;
     align-items: center;
-    padding: 0 1rem;
-    background-color: var(--neo-bg-primary, #1e1e1e);
-
-    .sql-header-play-btn {
-        min-width: 30px;
-        min-height: 30pxx;
-    }
-
-    svg {
-        min-width: 18px;
-        min-height: 18px;
-        border-radius: calc(5px * var(--neo-radius-scale, 1));
-        font-size: 18px;
-        cursor: pointer;
-        &:hover {
-            color: var(--neo-text-primary, #f1f1f1);
-        }
-    }
-    .divider {
-        display: flex;
-        height: 20px;
-        width: 2px;
-        margin: auto 8px;
-        background-color: var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
-    }
-    .sql-option-ctr {
-        display: flex;
-        align-items: center;
-    }
+    flex: none;
+    white-space: nowrap;
+    overflow: auto;
+    background: var(--nw-nav);
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--nw-rule);
 }
-
-.sql-body {
-    background-color: var(--neo-bg-canvas, var(--neo-bg-primary, #1e1e1e));
-
-    .sql-error-body {
-        width: 100%;
-        font-size: 14px;
-        font-family: 'D2Coding';
-        overflow-y: auto;
-    }
-
-    .sql_tab {
-        background-color: var(--neo-bg-primary, #1e1e1e);
-        height: 40px;
-        display: flex;
-        padding-right: 16px;
-
-        .sub-tab-header-icon-ctr {
-            display: flex;
-            align-items: center;
-            gap: 3px;
-            font-size: 18px;
-        }
-
-        .sql-tab-round-wrapper {
-            display: flex;
-            flex-direction: row;
-            width: calc(80% + 100px);
-            max-width: 600px;
-            padding: 0 15px;
-            overflow-y: auto;
-
-            .sql-tab-round {
-                display: flex;
-                align-items: end;
-                position: relative;
-                flex-basis: auto;
-                // flex: 1 0 20%;
-                width: 10rem;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-
-                .round_right_wrap {
-                    width: 15px;
-                    height: 15px;
-                    background-color: var(--neo-bg-primary, #1e1e1e);
-                    transform: scaleX(-1), scaleY(-1);
-                    position: absolute;
-                    bottom: 0px;
-                    left: -15px;
-
-                    .round_right {
-                        width: 15px;
-                        height: 15px;
-                        border-radius: 0 0 80% 0;
-                        background-color: var(--neo-bg-elevated, #2c2c2c);
-                    }
-                }
-
-                .round_left_wrap {
-                    width: 15px;
-                    height: 15px;
-                    background-color: var(--neo-bg-primary, #1e1e1e);
-                    transform: scaleX(-1), scaleY(-1);
-                    position: absolute;
-                    bottom: 0px;
-                    right: -15px;
-
-                    .round_left {
-                        width: 15px;
-                        height: 15px;
-                        border-radius: 0 0 0 80%;
-                        background-color: var(--neo-bg-elevated, #2c2c2c);
-                    }
-                }
-            }
-            .sql_tab_button {
-                margin-top: 4px;
-                width: 100%;
-                height: 36px;
-                font-size: 13px;
-                display: flex;
-                align-items: center;
-                position: relative;
-                background-color: var(--neo-bg-elevated, #2c2c2c);
-                cursor: pointer;
-
-                span {
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
-                }
-
-                .tab-inner {
-                    width: 100%;
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    .tab-name {
-                        display: flex;
-                        align-items: center;
-                        padding: 0px !important;
-
-                        svg {
-                            font-size: 15px;
-                            padding: 0 !important;
-                        }
-                    }
-                }
-                span {
-                    padding-left: 8px;
-                    color: var(--neo-text-muted, #818181);
-                }
-            }
-
-            .sql_tab_select {
-                color: var(--neo-warning-text, #ff9800);
-                background-color: var(--neo-bg-primary, #1e1e1e);
-                border-top-left-radius: calc(10px * var(--neo-radius-scale, 1));
-                border-top-right-radius: calc(10px * var(--neo-radius-scale, 1));
-                border-bottom-right-radius: 0px;
-                border-bottom-left-radius: 0px;
-                position: relative;
-
-                img {
-                    svg {
-                        fill: var(--neo-warning-text, #ff9800);
-                        stroke: var(--neo-warning-text, #ff9800);
-                    }
-                }
-                span {
-                    color: var(--neo-warning-text, #ff9800);
-                }
-            }
-
-            .sql_tab_none_select {
-                svg {
-                    fill: var(--neo-text-icon, #818181);
-                    stroke: var(--neo-text-icon, #818181);
-                }
-                &:hover {
-                    svg {
-                        fill: var(--neo-warning-text, #ff9800);
-                        stroke: var(--neo-warning-text, #ff9800);
-                    }
-                    span {
-                        color: var(--neo-warning-text, #ff9800);
-                    }
-                }
-            }
-        }
-    }
+.nw-line-number {
+    margin: 0 0 0 auto;
+    padding-inline: 8px;
+    font-size: 12px;
+    color: var(--nw-muted);
 }
-
-// Result pane layout: the env-directive warning banner stacks above the result/error body,
-// which keeps its own full height. The `.sql-body` block above matches no element, so these stay top level.
-.sql-result-body {
+.nw-sql-split {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+}
+.nw-results {
+    height: 100%;
+    width: 100%;
+    background: var(--nw-bg);
     display: flex;
     flex-direction: column;
-    width: 100%;
-    height: 100%;
+    overflow: auto;
+    min-width: 0;
+    border-top: 1px solid var(--nw-rule);
+    border-left: 1px solid var(--nw-rule);
+    white-space: normal;
+    container-type: inline-size;
+    .nw-run-tabs,
+    .nw-result-tools,
+    .nw-filter,
+    .nw-result-foot {
+        flex: none;
+        display: flex;
+        align-items: center;
+        padding: 6px 12px;
+        gap: 10px;
+        border-bottom: 1px solid var(--nw-rule);
+        justify-content: space-between;
+        min-width: 0;
+    }
+    .nw-run-tabs {
+        padding: 5px 10px 0;
+        background: var(--nw-inset);
+    }
+    .nw-run-tabs > div {
+        display: flex;
+        gap: 3px;
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+    .nw-run-tabs button {
+        font-size: 13px;
+        white-space: nowrap;
+        padding: 10px 13px;
+        border-radius: 6px 6px 0 0;
+        border-bottom: 2px solid transparent;
+        color: var(--nw-muted);
+    }
+    .nw-run-tabs button[aria-pressed='true'] {
+        background: var(--nw-tint);
+        color: var(--nw-text);
+        border-color: var(--nw-fill);
+    }
+    .nw-run-tabs button:not([aria-pressed='true']):hover {
+        background: var(--nw-hover);
+    }
+    .nw-run-tabs button.nw-status-Failed {
+        color: var(--nw-red);
+    }
+    .nw-run-tabs button small {
+        font-size: 11px;
+    }
+    .nw-run-tabs select {
+        max-width: 200px;
+        margin-bottom: 5px;
+    }
+    .nw-run-tabs select,
+    .nw-filter select,
+    .nw-filter input {
+        font-size: 12px;
+        min-height: 28px;
+        padding: 4px 7px;
+    }
+    .nw-result-tools {
+        background: var(--nw-surface);
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .nw-result-tools .nw-line {
+        gap: 3px;
+        flex-wrap: nowrap;
+        overflow: auto;
+    }
+    .nw-view-picker {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        white-space: nowrap;
+        overflow: auto;
+    }
+    .nw-view-picker button {
+        font-size: 12px;
+        gap: 6px;
+        padding: 7px 10px;
+        color: var(--nw-muted);
+        font-weight: 600;
+    }
+    .nw-view-picker button:hover {
+        background: var(--nw-hover);
+    }
+    .nw-view-picker button[aria-pressed='true'] {
+        background: var(--nw-tint);
+        color: var(--nw-accent);
+    }
+    .nw-view-picker button svg {
+        width: 15px;
+        height: 15px;
+    }
+    .nw-filter {
+        font-size: 12px;
+        justify-content: flex-start;
+        color: var(--nw-muted);
+    }
+    .nw-filter input {
+        flex: 1;
+        min-width: 130px;
+    }
+    .nw-output-layout,
+    .nw-output-set,
+    .nw-output,
+    .nw-output-body {
+        min-height: 0;
+        min-width: 0;
+        overflow: auto;
+    }
+    .nw-output-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        flex: 1;
+        min-height: 95px;
+    }
+    .nw-output-set {
+        display: flex;
+        flex-direction: column;
+    }
+    .nw-output-set > small {
+        padding: 8px 12px;
+        color: var(--nw-blue);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+        flex: none;
+    }
+    .nw-output,
+    .nw-output-body {
+        flex: 1;
+        position: relative;
+    }
+    .nw-output-body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .nw-output-layout.is-compare,
+    .nw-output-body.is-split {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .nw-output-set + .nw-output-set,
+    .nw-output + .nw-chart {
+        border-left: 1px solid var(--nw-rule);
+    }
+    .nw-output > .nw-empty {
+        position: absolute;
+        inset: 40px 0 auto;
+        pointer-events: none;
+    }
+    .nw-output .sql-result-wrapper td {
+        height: 32px;
+    }
+    .nw-output .sql-result-wrapper th {
+        height: 34px;
+    }
+    .nw-output .sql-result-wrapper tr:hover td {
+        background: var(--nw-hover);
+    }
+    .nw-result-foot {
+        border-top: 1px solid var(--nw-rule);
+        border-bottom: 0;
+        background: var(--nw-nav);
+        color: var(--nw-muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+    .nw-result-foot span + span:before {
+        content: '·';
+        margin-right: 9px;
+    }
+    .nw-result-foot .nw-text {
+        font-size: 12px;
+    }
+    .nw-result-foot button:last-child {
+        margin-left: auto;
+    }
+    .nw-stat-grid {
+        border: none;
+        border-radius: 0;
+        max-height: none;
+    }
+    .nw-histogram {
+        display: flex;
+        gap: 2px;
+        align-items: end;
+        height: 26px;
+        width: 112px;
+    }
+    .nw-histogram i {
+        width: 7px;
+        background: var(--nw-fill);
+        border-radius: 2px;
+    }
+    .nw-sql-error {
+        margin: 18px;
+        padding: 20px;
+        display: flex;
+        gap: 16px;
+        flex-direction: column;
+        color: var(--nw-red);
+        border: 1px solid var(--nw-rule);
+        border-left: 3px solid t.$error-main;
+        border-radius: 8px;
+    }
+    .nw-sql-error code {
+        color: var(--nw-muted);
+        white-space: pre-wrap;
+    }
+    .nw-notice,
+    .nw-warn {
+        padding: 9px 18px;
+        color: var(--nw-warn);
+        white-space: pre-wrap;
+    }
+    .nw-notice.is-running {
+        color: var(--nw-accent);
+    }
+    .nw-await {
+        margin: auto;
+        display: grid;
+        gap: 9px;
+        justify-items: center;
+        padding: 12px;
+        text-align: center;
+    }
+    .nw-await svg {
+        height: 30px;
+        width: 30px;
+        color: var(--nw-accent);
+    }
+    .nw-plan {
+        padding: 18px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        overflow: auto;
+    }
+    .nw-plan .nw-stack {
+        gap: 14px;
+    }
+    .nw-plan p {
+        font-size: 12px;
+        margin-top: 4px;
+    }
+    .nw-operators {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .nw-operators > div {
+        border: 1px solid var(--nw-rule);
+        background: var(--nw-surface);
+        font: 13px D2Coding;
+        padding: 9px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        border-radius: 6px;
+    }
+    .nw-operators svg {
+        flex: none;
+        color: var(--nw-accent);
+    }
+    .nw-timing {
+        font-size: 13px;
+    }
+    .nw-timing > div:nth-child(2) {
+        background: var(--nw-rule);
+        margin: 5px 0;
+        border-radius: 4px;
+    }
+    .nw-timing i {
+        display: block;
+        height: 5px;
+        background: var(--nw-fill);
+        border-radius: 4px;
+    }
 }
-
-.sql-result-body-content {
-    flex: 1 1 auto;
-    min-height: 0;
+.nw-history {
+    display: grid;
+    grid-template-columns: minmax(290px, 2fr) minmax(0, 3fr);
+    gap: 20px;
+    align-items: start;
+    margin-top: 18px;
 }
-
-.sql-env-warn-body {
-    flex: 0 0 auto;
-    width: 100%;
-    padding: 4px 1rem;
-    font-size: 13px;
-    font-family: 'D2Coding', monospace;
-    color: var(--neo-warning-text, #ff9800);
-    word-break: break-all;
+.nw-history > .nw-card:first-child {
+    padding: 5px;
+    max-height: 62vh;
+    overflow: auto;
 }
-
-/* Where the result came from. Sits under the table, outside the scroll area. */
-.sql-result-meta {
-    flex: 0 0 auto;
+.nw-history > .nw-card:first-child button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
-    padding: 3px 1rem 5px;
-    font-family: 'D2Coding', monospace;
-    font-size: 11.5px;
-    line-height: 1.4;
-    color: var(--neo-text-muted, #818181);
+    padding: 14px;
+    gap: 7px;
+    text-align: left;
+}
+.nw-history button[aria-pressed='true'] {
+    background: var(--nw-tint);
+}
+.nw-history button:hover {
+    background: var(--nw-hover);
+}
+.nw-history code,
+.nw-history button small {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.nw-history h2 {
+    overflow-wrap: anywhere;
+}
+.nw-status-Failed {
+    color: var(--nw-red);
+}
+.nw-status-Completed {
+    color: var(--nw-accent);
+}
+.nw-status-Running {
+    color: var(--nw-blue);
+}
+@container (max-width:730px) {
+    .nw-history,
+    .nw-results .nw-plan {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .nw-history > .nw-card:first-child {
+        max-height: 33vh;
+    }
+}
+@container (max-width:580px) {
+    .nw-results .nw-output-body.is-split {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 130px 260px;
+    }
+    .nw-results .nw-run-tabs select {
+        max-width: 110px;
+    }
+    .nw-results .nw-output-layout.is-compare {
+        grid-template-columns: repeat(2, minmax(205px, 1fr));
+    }
+}
 
-/* The chip points at a database that is no longer in the catalogue: no query was sent. */
-.sql-error-body--db-not-found {
-    border-left: 2px solid var(--neo-error-main, rgb(255, 83, 83));
-    color: var(--neo-error-text, #fa6464);
+.nw-results .nw-output .sql-result-wrapper td:has(.row-num) {
+    padding: 0 6px;
+    text-align: center;
+    color: var(--nw-dim);
+}
+.nw-results .nw-output .sql-result-wrapper th {
+    background: var(--nw-inset);
+    color: var(--nw-muted);
+    font-size: 12px;
+}
+.nw-results .nw-output .sql-result-wrapper td {
+    border-bottom: 1px solid var(--nw-rule);
+}
+
+.nw-results .nw-output .sql-result-wrapper tr[aria-selected="true"] td {
+    background-color: t.$table-row-selected-bg;
+    color: t.$selected-text;
 }

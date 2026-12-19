@@ -1,567 +1,409 @@
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { ErrorBoundary, SplitPane, Pane, Page, Tabs } from '@/design-system/components';
-import RESULT from './result';
-import CHART from '@/components/chart';
-import { gBoardList, GBoardListType } from '@/recoil/recoil';
-import { useRecoilState } from 'recoil';
+import { useEffect, useRef, useState } from 'react';
+import { getRequestSession } from '@/api/core/requestSession';
+import { useSetRecoilState } from 'recoil';
+import { LuClock3, LuColumns2, LuHistory, LuPlay, LuRows2, LuSave, LuSaveAll, LuSquare } from 'react-icons/lu';
+import { ErrorBoundary, SplitPane, Pane, Page, Toast } from '@/design-system/components';
+import { gBoardList, type GBoardListType } from '@/recoil/recoil';
 import { getTqlChart } from '@/api/repository/machiot';
-import { envDirectiveWarning, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
-import { Button } from '@/design-system/components';
-import './index.scss';
-import { BarChart, AiOutlineFileDone, Save, LuFlipVertical, Play, SaveAs, Download, RowNumberOn, RowNumberOff } from '@/assets/icons/Icon';
-import { FaStop } from 'react-icons/fa';
-import { useAbortController } from '@/hooks/useAbortController';
-import { isJsonString } from '@/utils/utils';
-import { PositionType, SelectionType } from '@/utils/sqlQueryParser';
-import { MonacoEditor } from '../monaco/MonacoEditor';
-import { DOWNLOADER_EXTENSION, sqlOriginDataDownloader } from '@/utils/sqlOriginDataDownloader';
 import { postSplitter } from '@/api/repository/api';
+import { sqlBasicFormatter, SQL_EDITOR_PAGE_SIZE, type STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { getChartRequestFailureReason } from '@/utils/fileRequestResult';
-import { Loader } from '../loader';
-import { SqlSplitHelper, SplitItemType } from '@/utils/TQL/SqlSplitHelper';
-import { RiTimeZoneLine } from 'react-icons/ri';
+import { type LocationType } from '@/utils/TQL/SqlSplitHelper';
+import { getId, getUserName } from '@/utils';
+import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
+import { MonacoEditor } from '../monaco/MonacoEditor';
 import { TimeZoneModal } from '../modal/TimeZoneModal';
 import { isKnownDatabase, TargetDatabaseChip, useTabTargetDatabase } from '@/components/database/targetDatabase';
 import { applyTargetDatabase } from '@/utils/sqlTargetDatabase';
 import { touchRecentDatabase } from '@/utils/targetDatabaseStore';
+import { useWorkspace } from '../workspace/workspace';
+import { ResultPane } from './ResultPane';
+import {
+    appendRun,
+    sourceHint,
+    wireFormat,
+    withInstants,
+    capture,
+    EMPTY,
+    hasSelection,
+    isSelect,
+    MAX_BYTES,
+    MAX_RESULTS,
+    targets,
+    type ResultRun,
+    type RunLog,
+    type Span,
+} from './results';
+import { queryLog, recordRun, trackQuery } from './queryLog';
+import './index.scss';
 
-/**
- * `4.100208ms` from the TQL sink, as `4.1 ms` for the result footer. An unfamiliar shape is passed
- * through untouched rather than dropped — a number we cannot parse is still information.
- */
-const formatElapse = (aElapse: unknown): string => {
-    const sText = String(aElapse ?? '').trim();
-    const sMatch = /^([0-9]*\.?[0-9]+)\s*([a-zµ]+)$/i.exec(sText);
-    if (!sMatch) return sText;
-    return `${Number(sMatch[1]).toFixed(1)} ${sMatch[2]}`;
+const initialLocation: LocationType = {
+    position: { column: 1, lineNumber: 1 },
+    selection: {
+        endColumn: 1,
+        endLineNumber: 1,
+        positionColumn: 1,
+        positionLineNumber: 1,
+        selectionStartColumn: 1,
+        selectionStartLineNumber: 1,
+        startColumn: 1,
+        startLineNumber: 1,
+    },
 };
 
-/** `10 rows`, `1 row`. */
-const formatRows = (aCount: number): string => `${aCount} ${aCount === 1 ? 'row' : 'rows'}`;
-
-const Sql = ({
-    pInfo,
-    pHandleSaveModalOpen,
-    setIsSaveModal,
-    pSetDragStat,
-    pIsActiveTab,
-}: {
+type Props = {
     pInfo: GBoardListType;
-    pHandleSaveModalOpen: any;
-    setIsSaveModal: (aValue: boolean) => void;
-    pSetDragStat: any;
+    pHandleSaveModalOpen: () => void;
+    setIsSaveModal: (value: boolean) => void;
+    pSetDragStat: (drag: boolean) => void;
     pIsActiveTab: boolean;
-}) => {
-    const [isVertical, setIsVertical] = useState<boolean>(true);
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
-    const [sizes, setSizes] = useState<string[] | number[]>(['50%', '50%']);
-    const [sTimeRange, setTimeRange] = useState('2006-01-02 15:04:05');
-    const [sTimeZone, setTimeZone] = useState('LOCAL');
-    const [sIsTimeZoneModal, setIsTimeZoneModal] = useState<boolean>(false);
-    const [sSelectedSubTab, setSelectedSubTab] = useState<'RESULT' | 'CHART'>('RESULT');
-    // const [sLogList, setLogList] = useState<string[]>([]);
-    const [sSqlQueryTxt, setSqlQueryTxt] = useState<string>(pInfo.code);
-    const [sSqlResponseData, setSqlResponseData] = useState<any>();
-    const [sResultLimit, setResultLimit] = useState<number>(1);
-    const [sErrLog, setErrLog] = useState<string | null>(null);
-    // The error is "the chip points at a database that no longer exists", which gets its own banner colour.
-    const [sDbNotFound, setDbNotFound] = useState<boolean>(false);
-    // `-- env:` directives the splitter could not apply. Non-blocking: shown next to the result, never instead of it.
-    const [sEnvWarnLog, setEnvWarnLog] = useState<string | null>(null);
-    // The toolbar's target database. Never written into the worksheet — only into `env.use` at TQL assembly time.
-    const {
-        targetDatabase: sTargetDb,
-        setTargetDatabase: setTargetDb,
-        databases: sDatabaseList,
-        sessionDatabase: sSessionDb,
-        reload: reloadDatabases,
-    } = useTabTargetDatabase();
-    const [sElapse, setElapse] = useState<string>('');
-    const [sTextField, setTextField] = useState<string>('');
-    const [sMoreResult, setMoreResult] = useState<boolean>(false);
-    const [sShowRowNumber, setShowRowNumber] = useState<boolean>(true);
-    const [sChartAxisList, setChartAxisList] = useState<string[]>([]);
-    const [sChartQueryList, setChartQueryList] = useState<STATEMENT_TYPE[] | []>([]);
-    const sSaveCommand = useRef<any>(null);
-    const sNavi = useRef(null);
-    const [sProcessing, setProcessing] = useState<boolean>(false);
-    const { createSignal, abort } = useAbortController();
-    const [sOldFetchTxt, setOldFetchTxt] = useState<STATEMENT_TYPE | undefined>(undefined);
-    const [sEndRecord, setEndRecord] = useState<boolean>(false);
-    const [sSqlLocation, setSqlLocation] = useState<{
-        position: PositionType;
-        selection: SelectionType;
-    }>({
-        position: { column: 1, lineNumber: 1 },
-        selection: {
-            endColumn: 1,
-            endLineNumber: 1,
-            positionColumn: 1,
-            positionLineNumber: 1,
-            selectionStartColumn: 1,
-            selectionStartLineNumber: 1,
-            startColumn: 1,
-            startLineNumber: 1,
-        },
-    });
+};
 
-    const handleMouseWheel = (e: any) => {
-        const scrollable: any = sNavi.current;
-
-        if (scrollable) {
-            scrollable.scrollLeft += e.deltaY;
-        }
+const Sql = ({ pInfo, pHandleSaveModalOpen, setIsSaveModal, pSetDragStat, pIsActiveTab }: Props) => {
+    const setBoards = useSetRecoilState(gBoardList);
+    const setLog = useSetRecoilState(queryLog);
+    const { page } = useWorkspace();
+    const [vertical, setVertical] = useState(false);
+    const [sizes, setSizes] = useState<(number | string)[]>(['38%', '62%']);
+    const [format, setFormat] = useState(pInfo.sqlOptions?.format || '2006-01-02 15:04:05');
+    const [zone, setZone] = useState(pInfo.sqlOptions?.zone || 'LOCAL');
+    const [modal, showModal] = useState(false);
+    const [text, edit] = useState<string>(pInfo.code);
+    const [location, locate] = useState(initialLocation);
+    const [highlight, mark] = useState<Span[]>([]);
+    const [notice, say] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [runs, setRuns] = useState<ResultRun[]>([]);
+    const [selected, select] = useState('');
+    const [live, setLive] = useState(false);
+    const pending = useRef<AbortController>();
+    const originalText = useRef(text);
+    const counter = useRef(0);
+    const autoStarted = useRef(false);
+    const db = useTabTargetDatabase();
+    const chosen = runs.find((r) => r.id === selected) ?? runs.at(-1);
+    const title = pInfo.path + pInfo.name;
+    const updateText = (value = '') => {
+        setLive(false);
+        edit(value);
+        mark([]);
+        setBoards((boards) => boards.map((b) => (b.id === pInfo.id ? { ...b, code: value } : b)));
     };
-    enum SqlTabType {
-        RESULT = 'RESULT',
-        CHART = 'CHART',
-    }
-    const sSqlTabList: SqlTabType[] = [SqlTabType.RESULT, SqlTabType.CHART];
-
-    const handleSplitVertical = () => {
-        setIsVertical(true);
-    };
-    const handleSplitHorizontal = () => {
-        setIsVertical(false);
+    const changeTarget = (value: string | null) => {
+        db.setTargetDatabase(value);
+        setLive(false);
+        if (value) touchRecentDatabase(value);
     };
 
-    const handleChangeText = (aText: any) => {
-        setSqlQueryTxt(JSON.parse(JSON.stringify(aText)));
-        setBoardList(
-            sBoardList.map((aItem) => {
-                return aItem.id === pInfo.id ? { ...aItem, code: aText } : aItem;
-            })
-        );
-    };
-
-    const checkCtrl = async () => {
-        sqlMultiLineParser();
-    };
-
-    const getTargetQuery = (): string => {
-        return sOldFetchTxt?.text ?? '';
-    };
-
-    /**
-     * Picking a database says nothing anywhere else. The console is shared by every tab, so a line
-     * about this worksheet's chip would surface while the user is running something in another one
-     * — the chip's own label and the result footer say which database is in play, and both are
-     * scoped to the tab they belong to.
-     */
-    const handleChangeTargetDb = (aDatabase: string | null) => {
-        setTargetDb(aDatabase);
-        if (aDatabase) touchRecentDatabase(aDatabase);
-        if (sDbNotFound) {
-            setDbNotFound(false);
-            setErrLog(null);
-        }
-    };
-
-    const sqlMultiLineParser = async (
-        _?: string,
-        aLocation?: {
-            position: PositionType;
-            selection: SelectionType;
-        }
+    // A batch owns one abort signal. Each completed statement becomes a separate immutable
+    // observation, including the successes before a failure. Paging is an explicit new run.
+    const execute = async (
+        scope: 'auto' | 'all' | 'refresh' | 'live' | 'profile',
+        here = location,
+        previous?: ResultRun,
+        take = SQL_EDITOR_PAGE_SIZE,
     ) => {
-        // The chip may still point at a database another session dropped. Answer that here rather
-        // than sending a query we know the server will refuse.
-        if (sTargetDb && !isKnownDatabase(sTargetDb)) {
-            // Word for word what the server answers for `use()` on a name it does not have —
-            // measured on v8.7 — so the banner reads the same whether we caught it or it did.
-            const sReason = `MACHCLI-ERR-2839, Database (${sTargetDb}) does not exist.`;
-            setSqlResponseData(undefined);
-            setChartQueryList([]);
-            setChartAxisList([]);
-            setEnvWarnLog(null);
-            setDbNotFound(true);
-            setErrLog(sReason);
-            setTextField('');
-            setProcessing(false);
+        if (pending.current) return;
+        if (scope !== 'live') setLive(false);
+        const session = getRequestSession();
+        const request = new AbortController();
+        pending.current = request;
+        const { signal } = request;
+        setBusy(true);
+        say('');
+        try {
+            let batch: STATEMENT_TYPE[];
+            if (previous) {
+                batch = [
+                    scope === 'profile'
+                        ? { ...previous.query, text: 'EXPLAIN FULL ' + previous.query.text }
+                        : previous.query,
+                ];
+            } else {
+                if (db.targetDatabase && !isKnownDatabase(db.targetDatabase))
+                    throw new Error('Database (' + db.targetDatabase + ') does not exist.');
+                const split = await postSplitter(text, signal);
+                if (signal.aborted) return;
+                if (!split.success) throw new Error(split.reason || 'Could not split SQL.');
+                const matches = targets(text, split.data.statements || [], here, scope === 'all');
+                mark(matches.map((t) => t.range));
+                if (!matches.length) {
+                    say('No SQL to run here. Select a statement or use Run all.');
+                    return;
+                }
+                const restored = pInfo.sqlOptions?.env;
+                batch = applyTargetDatabase(
+                    matches.map(({ query }) => (restored ? { ...query, env: { ...restored, ...query.env } } : query)),
+                    db.targetDatabase,
+                );
+            }
+            const pinnedBytes = runs.reduce((sum, r) => sum + (r.pinned ? r.bytes : 0), 0);
+            for (const [i, query] of batch.entries()) {
+                if (signal.aborted) break;
+                const at = Date.now();
+                const sequence = ++counter.current;
+                const id = getId() + '-' + sequence;
+                const info: RunLog = {
+                    id,
+                    boardId: pInfo.id,
+                    file: title,
+                    query,
+                    at,
+                    status: 'Running',
+                    format: query.env?.timeformat || previous?.format || format,
+                    zone: query.env?.tz || previous?.zone || zone,
+                    source: previous
+                        ? previous.source
+                        : text === originalText.current
+                          ? (pInfo.sourceContext ?? pInfo.sqlOptions?.source)
+                          : undefined,
+                };
+                if (!info.source) info.source = sourceHint(query, getCurrentDatabaseName(), String(getUserName() || ''));
+                const untrack = trackQuery(id, () => request.abort());
+                setLog((old) => recordRun(old, info));
+                say('Running ' + (i + 1) + ' of ' + batch.length + ' · lines ' + query.beginLine + '–' + query.endLine);
+                let done: RunLog;
+                let snapshot = { data: EMPTY, bytes: 0, clipped: false };
+                try {
+                    const wire = wireFormat(info.format);
+                    const script = sqlBasicFormatter(query.text, 1, wire, info.zone, take, {
+                        ...query.env,
+                        timeformat: wire,
+                    });
+                    const res = await getTqlChart(script, undefined, signal);
+                    if (signal.aborted) throw new Error('Cancelled');
+                    if (!res?.data?.success) throw new Error(getChartRequestFailureReason(res) || 'Query failed.');
+                    const grid = res.data.data;
+                    if (!Array.isArray(grid?.columns) || !Array.isArray(grid?.rows))
+                        throw new Error('No result data returned.');
+                    snapshot = capture({ ...grid, types: grid.types || [] }, MAX_BYTES - pinnedBytes);
+                    snapshot.data = withInstants(snapshot.data, info.format, info.zone);
+                    done = {
+                        ...info,
+                        status: 'Completed',
+                        elapsed: res.data.elapse || Date.now() - at + 'ms',
+                        count: snapshot.data.rows.length,
+                        partial: grid.rows.length >= take || snapshot.clipped,
+                    };
+                } catch (e) {
+                    const error = signal.aborted
+                        ? 'Request cancelled. Check the database before retrying a write.'
+                        : e instanceof Error
+                          ? e.message
+                          : String(e);
+                    done = {
+                        ...info,
+                        status: signal.aborted ? 'Cancelled' : 'Failed',
+                        elapsed: Date.now() - at + 'ms',
+                        error,
+                    };
+                    setLive(false);
+                } finally {
+                    untrack();
+                }
+                if (session !== getRequestSession()) return;
+                setLog((old) => recordRun(old, done));
+                if (pending.current !== request) return;
+                const sameLayout =
+                    previous &&
+                    scope !== 'profile' &&
+                    !done.error &&
+                    JSON.stringify(previous.data.columns) === JSON.stringify(snapshot.data.columns) &&
+                    JSON.stringify(previous.data.types) === JSON.stringify(snapshot.data.types);
+                const next = { ...done, ...snapshot, take, seriesId: sameLayout ? previous.seriesId : id };
+                setRuns((old) => appendRun(old, next));
+                select(id);
+                say('');
+                if (done.status !== 'Completed') break;
+            }
+        } catch (e) {
+            say(signal.aborted ? 'Cancelled.' : e instanceof Error ? e.message : String(e));
+            setLive(false);
+        } finally {
+            if (pending.current === request) {
+                pending.current = undefined;
+                setBusy(false);
+                if (signal.aborted) say('Cancelled.');
+            }
+        }
+    };
+    const currentAction = useRef(execute);
+    currentAction.current = execute;
+    useEffect(
+        () => () => {
+            pending.current?.abort();
+            pending.current = undefined;
+        },
+        [],
+    );
+    useEffect(() => {
+        if (!pInfo.autoRun || autoStarted.current) return;
+        autoStarted.current = true;
+        setBoards((old) => old.map((b) => (b.id === pInfo.id ? { ...b, autoRun: false } : b)));
+        void currentAction.current('all');
+    }, [pInfo.autoRun, pInfo.id, setBoards]);
+    useEffect(() => {
+        if (!live || !chosen || busy || !pIsActiveTab || !isSelect(chosen.query)) return;
+        const timer = window.setInterval(() => {
+            if (!document.hidden) void currentAction.current('live', undefined, chosen, chosen.take);
+        }, 5000);
+        return () => window.clearInterval(timer);
+    }, [live, chosen, busy, pIsActiveTab]);
+
+    const togglePin = (run: ResultRun) => {
+        if (
+            !run.pinned &&
+            (runs.filter((r) => r.pinned).length >= MAX_RESULTS - 1 ||
+                runs.reduce((sum, r) => sum + (r.pinned ? r.bytes : 0), run.bytes) > MAX_BYTES * 0.8)
+        ) {
+            Toast.error('Unpin an older result to make room for new results.');
             return;
         }
-
-        setProcessing(true);
-        setTextField('Processing...');
-        setSqlResponseData(undefined);
-        setErrLog(null);
-        setDbNotFound(false);
-        setEnvWarnLog(null);
-        setChartQueryList([]);
-        setChartAxisList([]);
-        const signal = createSignal();
-
-        try {
-            const splitList = await fetchSplitter(signal);
-            const location = aLocation ?? sSqlLocation;
-            // The chip's value joins `env` here, once — the grid, "more rows" and the CSV download
-            // all read the statement this produces, so they stay pinned to the database the run used.
-            // Filter first, then merge, so the raw and merged arrays stay index-aligned. The CHART
-            // tab needs the raw one: it issues its own query and has to re-apply the *current*
-            // chip, which it cannot do to a statement that already carries an injected `env.use`.
-            const sRawQuery = SqlSplitHelper(location, splitList);
-            const sParsedQuery = applyTargetDatabase<SplitItemType>(sRawQuery, sTargetDb);
-
-            setSqlLocation(location);
-            if (!sParsedQuery || sParsedQuery?.length === 0 || (sParsedQuery?.length === 1 && sParsedQuery[0]?.length === 0)) {
-                setProcessing(false);
-                setTextField('');
-                return;
-            }
-            await fetchSql(sParsedQuery, sRawQuery, signal);
-        } catch (e: any) {
-            if (e?.code === 'ERR_CANCELED') {
-                setTextField('Cancelled.');
-                setProcessing(false);
-                return;
-            }
-            // Query failed - let fetchSql's internal error handling apply
-            setProcessing(false);
-        }
+        setRuns((old) => old.map((r) => (r.id === run.id ? { ...r, pinned: !r.pinned } : r)));
     };
-
-    const fetchSplitter = async (signal?: AbortSignal) => {
-        const splitRes: any = await postSplitter(sSqlQueryTxt, signal);
-        if (splitRes?.success) return splitRes.data.statements;
-        // A split that did not reach the server (offline) ran nothing — say so instead of an empty result (F-102).
-        if (!signal?.aborted) setErrLog(splitRes?.reason || 'Request failed.');
-        return undefined;
-    };
-
-    const fetchSql = useCallback(
-        async (aParsedQuery: STATEMENT_TYPE[], aRawQuery: STATEMENT_TYPE[], signal: AbortSignal) => {
-            setEndRecord(() => false);
-            setEnvWarnLog(envDirectiveWarning(aParsedQuery));
-            const sQueryReslutList: any = [];
-
-            try {
-                for (const curQuery of aParsedQuery) {
-                    const sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal);
-                    sQueryReslutList.push(sQueryResult);
-                    if (!sQueryResult?.data?.success) throw new Error('Query failed');
-                }
-            } catch (e: any) {
-                if (e?.code === 'ERR_CANCELED') throw e;
-                // An HTTP 4xx keeps its body as text (only 2xx is parsed), so `.data.reason` alone missed it (F-12).
-                setErrLog(getChartRequestFailureReason(sQueryReslutList?.at(-1)));
-                setTextField('');
-                setProcessing(false);
-                return false;
-            }
-
-            const sLowerQuery = aParsedQuery[sQueryReslutList.length - 1];
-            // The chart gets the statement as the splitter reported it — `-- env: use=` intact, no
-            // chip value merged in — so a later chip change is not mistaken for a directive.
-            const sLowerRawQuery = aRawQuery[sQueryReslutList.length - 1] ?? sLowerQuery;
-
-            // insert, create, delete, update...
-            if (sQueryReslutList.at(-1)?.data?.success && sQueryReslutList.at(-1)?.data?.data && sQueryReslutList.at(-1)?.data?.data?.columns) {
-                setChartQueryList([sLowerRawQuery]);
-                setChartAxisList(sQueryReslutList.at(-1).data.data.columns);
-            } else {
-                setChartQueryList([]);
-                setChartAxisList([]);
-            }
-
-            setResultLimit(2);
-            setElapse(String(sQueryReslutList.at(-1)?.data?.elapse ?? ''));
-            setSqlResponseData(sQueryReslutList.at(-1).data.data);
-
-            if (sQueryReslutList.at(-1).data.success === true) {
-                setErrLog(null);
-                setTextField('');
-                setEndRecord(sQueryReslutList.at(-1).data.data.rows.length < SQL_EDITOR_PAGE_SIZE);
-                setSelectedSubTab('RESULT');
-                setOldFetchTxt(sLowerQuery);
-                setProcessing(false);
-                return true;
-            } else {
-                setTextField('');
-                setProcessing(false);
-                return false;
-            }
-        },
-        [sTimeRange, sTimeZone]
-    );
-
-    const getSubTabIcon = (aTarget: string) => {
-        switch (aTarget) {
-            case SqlTabType.RESULT:
-                return <AiOutlineFileDone />;
-            case SqlTabType.CHART:
-                return <BarChart />;
-        }
-    };
-
-    const onMoreResult = () => {
-        setMoreResult(true);
-    };
-
-    const fetchMoreResult = async () => {
-        const paredQuery = sOldFetchTxt;
-        if (!paredQuery?.text) return;
-        if (sEndRecord) return;
-        const sSqlResult = await getTqlChart(sqlBasicFormatter(paredQuery?.text, sResultLimit, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, paredQuery?.env));
-        const sParsedSqlResult = JSON.parse(isJsonString(sSqlResult.request.response) ? sSqlResult.request.response : '{}');
-        if (sSqlResult.data.data && sParsedSqlResult) {
-            setResultLimit(sResultLimit + 1);
-            setSqlResponseData(
-                JSON.parse(
-                    JSON.stringify({
-                        columns: sSqlResponseData.columns,
-                        rows: [...sSqlResponseData.rows, ...sParsedSqlResult.data.rows],
-                        types: sSqlResponseData.types,
-                    })
-                )
-            );
-            setEndRecord(sParsedSqlResult.data.rows.length < SQL_EDITOR_PAGE_SIZE);
-        }
-    };
-
-    const handleDownloadCSV = () => {
-        if (sOldFetchTxt && sOldFetchTxt?.text !== '' && sSqlResponseData && !(sSqlResponseData?.rows?.length === 1 && sSqlResponseData?.columns?.length === 1)) {
-            const sql = sqlCsvDownloadUrl({
-                aUrl: window.location.origin + '/web/api/tql-exec',
-                aSql: sOldFetchTxt.text,
-                aTimeFormat: sTimeRange,
-                aTimeZone: sTimeZone,
-                aToken: localStorage.getItem('accessToken'),
-                env: sOldFetchTxt?.env,
-            });
-            sqlOriginDataDownloader(sql, DOWNLOADER_EXTENSION.CSV);
-        }
-    };
-    const handleTimeZone = (time: { timeFormat: string; timeZone: string }) => {
-        setTimeRange(time.timeFormat);
-        setTimeZone(time.timeZone);
-        setIsTimeZoneModal(false);
-    };
-
-    // A tab opened from a New-tab example runs once on arrival, so its result is already showing.
-    useEffect(() => {
-        if (!pInfo.autoRun) return;
-        setBoardList((aPrev) => aPrev.map((aBoard) => (aBoard.id === pInfo.id ? { ...aBoard, autoRun: false } : aBoard)));
-        sqlMultiLineParser();
-    }, []);
-
-    useEffect(() => {
-        if (sMoreResult) {
-            fetchMoreResult();
-            setMoreResult(false);
-        }
-    }, [sMoreResult]);
-
-    /**
-     * `10 rows · elapsed 4.1 ms`.
-     *
-     * No database here. The footer used to name one, and it could not be right: a statement that
-     * names `db.user.table` reads that database whatever `use()` says (measured both ways on
-     * v8.7), and a join can span several — so "the database this result came from" has no single
-     * answer to print. Reporting the `use()` scope instead would be true but reads as the same
-     * claim, which is worse than saying nothing.
-     */
-    const sResultMeta = useMemo(() => {
-        if (!sSqlResponseData) return '';
-        const sParts = [formatRows(sSqlResponseData?.rows?.length ?? 0)];
-        const sElapsed = formatElapse(sElapse);
-        if (sElapsed) sParts.push(`elapsed ${sElapsed}`);
-        return sParts.join(' · ');
-    }, [sSqlResponseData, sElapse]);
-
-    /**
-     * The statement the CHART tab draws from, with the chip's value merged in.
-     *
-     * The chip rides on `pQueryList` rather than CHART's `pTargetDb` on purpose. Both reach the
-     * same place — `applyTargetDatabase` inside the chart is a no-op once `pTargetDb` is null, so
-     * `env.use` set here is what the chart query carries — but only `pTargetDb` sits in the
-     * chart's redraw effect. Handing the value over this way means picking a database costs
-     * nothing: the drawing stays as it is until the user presses the chart's own play button,
-     * which reads this prop at click time and redraws against whatever the chip says then.
-     *
-     * If CHART's effect ever grows a `pQueryList` dependency, that gating is gone and every chip
-     * change fires a query again.
-     */
-    const sChartQueryListForDraw = useMemo(() => applyTargetDatabase<STATEMENT_TYPE>(sChartQueryList, sTargetDb), [sChartQueryList, sTargetDb]);
-
     return (
         <>
-            <Page pRef={sSaveCommand}>
-                <SplitPane
-                    sashRender={() => <></>}
-                    className="split-pane--below-header"
-                    split={isVertical ? 'vertical' : 'horizontal'}
-                    onDragEnd={() => pSetDragStat(false)}
-                    onDragStart={() => pSetDragStat(true)}
-                    sizes={sizes}
-                    onChange={setSizes}
-                >
-                    <Pane minSize={50}>
-                        <Page.Header>
-                            <Button
-                                size="icon"
-                                variant="ghost"
-                                isToolTip
-                                toolTipContent={sProcessing ? 'Stop code' : 'Run code'}
-                                icon={sProcessing ? <FaStop size={14} /> : <Play size={16} />}
-                                onClick={() => (sProcessing ? abort() : checkCtrl())}
-                                data-testid="sql-run"
-                            />
-                            <div className="editor-header-actions">
-                                <Button.Group>
-                                    {/* Only where there is a choice to make — an empty catalogue is every pre-v8.7 server. */}
-                                    {sDatabaseList.length > 1 ? (
-                                        <TargetDatabaseChip
-                                            sessionDatabase={sSessionDb}
-                                            databases={sDatabaseList}
-                                            value={sTargetDb}
-                                            onChange={handleChangeTargetDb}
-                                            onOpen={reloadDatabases}
-                                        />
-                                    ) : null}
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        isToolTip
-                                        toolTipContent="Time format / Time zone"
-                                        icon={<RiTimeZoneLine size={16} />}
-                                        onClick={() => setIsTimeZoneModal(!sIsTimeZoneModal)}
-                                        data-testid="sql-time-format"
-                                    />
-                                </Button.Group>
-                                <span className="editor-header-divider" />
-                                <Button.Group>
-                                    <Button size="icon" variant="ghost" isToolTip toolTipContent="Save" icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
-                                    <Button size="icon" variant="ghost" isToolTip toolTipContent="Save as" data-testid="sql-save-as" icon={<SaveAs size={16} />} onClick={() => setIsSaveModal(true)} />
-                                </Button.Group>
-                            </div>
-                        </Page.Header>
-                        <Page.Body>
+            <Page className="nw-sql">
+                <div className="nw-runbar">
+                    <button
+                        className="nw-btn primary"
+                        data-testid="sql-run"
+                        title="Ctrl+Enter"
+                        onClick={() => (busy ? pending.current?.abort() : execute('auto'))}
+                    >
+                        {busy ? <LuSquare /> : <LuPlay />}
+                        {busy ? 'Stop' : hasSelection(location) ? 'Run selection' : 'Run statement'}
+                    </button>
+                    <button
+                        className="nw-btn"
+                        data-testid="sql-run-all"
+                        disabled={busy || !text.trim()}
+                        onClick={() => execute('all')}
+                    >
+                        Run all
+                    </button>
+                    {db.databases.length > 1 && (
+                        <TargetDatabaseChip
+                            sessionDatabase={db.sessionDatabase}
+                            databases={db.databases}
+                            value={db.targetDatabase}
+                            onChange={changeTarget}
+                            onOpen={db.reload}
+                        />
+                    )}
+                    {pInfo.sqlOptions?.env && Object.keys(pInfo.sqlOptions.env).length > 0 && (
+                        <button
+                            className="nw-btn"
+                            title="Remove restored execution options"
+                            onClick={() =>
+                                setBoards((old) =>
+                                    old.map((b) =>
+                                        b.id === pInfo.id ? { ...b, sqlOptions: { ...b.sqlOptions, env: undefined } } : b,
+                                    ),
+                                )
+                            }
+                        >
+                            Restored options ×
+                        </button>
+                    )}
+                    <span className="nw-line-number">
+                        Ln {location.position.lineNumber} · Col {location.position.column}
+                    </span>
+                    <button
+                        className="nw-btn"
+                        data-testid="sql-time-format"
+                        title="Time format / Time zone"
+                        onClick={() => showModal(true)}
+                    >
+                        <LuClock3 />
+                        {zone}
+                    </button>
+                    <button
+                        className="nw-icon"
+                        title="Query history for this tab"
+                        aria-label="Query history for this tab"
+                        onClick={() => page('history', { target: pInfo.id })}
+                    >
+                        <LuHistory />
+                    </button>
+                    <button
+                        className="nw-icon"
+                        aria-label="Toggle split direction"
+                        title="Toggle split direction"
+                        onClick={() => {
+                            setVertical(!vertical);
+                            setSizes(vertical ? ['38%', '62%'] : ['43%', '57%']);
+                        }}
+                    >
+                        {vertical ? <LuRows2 /> : <LuColumns2 />}
+                    </button>
+                    <button className="nw-icon" title="Save" aria-label="Save" onClick={pHandleSaveModalOpen}>
+                        <LuSave />
+                    </button>
+                    <button
+                        className="nw-icon"
+                        aria-label="Save as"
+                        title="Save as"
+                        data-testid="sql-save-as"
+                        onClick={() => setIsSaveModal(true)}
+                    >
+                        <LuSaveAll />
+                    </button>
+                </div>
+                <div className="nw-sql-split">
+                    <SplitPane
+                        split={vertical ? 'vertical' : 'horizontal'}
+                        onDragEnd={() => pSetDragStat(false)}
+                        onDragStart={() => pSetDragStat(true)}
+                        sizes={sizes}
+                        onChange={setSizes}
+                    >
+                        <Pane minSize={vertical ? 160 : 65}>
                             <MonacoEditor
                                 pIsActiveTab={pIsActiveTab}
-                                pText={sSqlQueryTxt}
+                                pText={text}
                                 pLang="sql"
-                                onChange={handleChangeText}
-                                onRunCode={sqlMultiLineParser}
-                                onSelectLine={setSqlLocation}
+                                onChange={updateText}
+                                onRunCode={(_, here) => execute('auto', here)}
+                                onSelectLine={locate}
+                                executionRanges={highlight}
                             />
-                        </Page.Body>
-                    </Pane>
-                    <Pane style={{ overflow: 'initial' }} minSize={50}>
-                        {/* The result side on its own: a result that cannot be shown no longer takes the query editor with
-                            it, so the query can be fixed and run again — the next result is shown afresh. */}
-                        <ErrorBoundary name="tab-result:sql" variant="region" resetKeys={[sSqlResponseData, sTextField, sErrLog, sChartQueryList, sSelectedSubTab]}>
-                            <Page.Header>
-                                <Tabs.Root
-                                    selectedTab={sSelectedSubTab}
-                                    onTabSelect={(tab) => {
-                                        const tabValue = tab.id as 'RESULT' | 'CHART';
-                                        setSelectedSubTab(tabValue);
+                        </Pane>
+                        <Pane minSize={vertical ? 250 : 160}>
+                            <ErrorBoundary name="tab-result:sql" variant="region" resetKeys={[selected]}>
+                                <ResultPane
+                                    runs={runs}
+                                    run={chosen}
+                                    busy={busy}
+                                    notice={notice}
+                                    pin={togglePin}
+                                    choose={(id) => {
+                                        setLive(false);
+                                        select(id);
+                                        say('');
                                     }}
-                                >
-                                    <Tabs.Header variant="sub">
-                                        <Tabs.List onWheel={handleMouseWheel}>
-                                            {sSqlTabList.map((aTab: SqlTabType) => {
-                                                return (
-                                                    <Tabs.Item key={aTab} value={aTab} variant="sub">
-                                                        {getSubTabIcon(aTab)}
-                                                        <span>{aTab}</span>
-                                                    </Tabs.Item>
-                                                );
-                                            })}
-                                        </Tabs.List>
-                                    </Tabs.Header>
-                                </Tabs.Root>
-                                <Button.Group>
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        isToolTip
-                                        toolTipContent={`${sShowRowNumber ? 'Hide' : 'Show'} row number`}
-                                        icon={sShowRowNumber ? <RowNumberOn size={16} /> : <RowNumberOff size={16} />}
-                                        active={sShowRowNumber}
-                                        onClick={() => setShowRowNumber((prev) => !prev)}
-                                        aria-label={`${sShowRowNumber ? 'Hide' : 'Show'} row number`}
-                                    />
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        disabled={!sOldFetchTxt || !sSqlResponseData || (sSqlResponseData?.rows?.length === 1 && sSqlResponseData?.columns?.length === 1)}
-                                        isToolTip
-                                        toolTipContent="Download CSV"
-                                        icon={<Download size={16} />}
-                                        onClick={handleDownloadCSV}
-                                    />
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        isToolTip
-                                        toolTipContent="Vertical"
-                                        icon={<LuFlipVertical style={{ transform: 'rotate(90deg)' }} size={16} />}
-                                        active={isVertical}
-                                        onClick={handleSplitVertical}
-                                    />
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        isToolTip
-                                        toolTipContent="Horizontal"
-                                        icon={<LuFlipVertical size={16} />}
-                                        active={!isVertical}
-                                        onClick={handleSplitHorizontal}
-                                    />
-                                </Button.Group>
-                            </Page.Header>
-                            <Page.Body>
-                                {sSelectedSubTab === 'RESULT' ? (
-                                    <div className="sql-result-body">
-                                        {/* `-- env:` directives the splitter rejected: a banner above the body, so a successful result stays visible. */}
-                                        {sEnvWarnLog ? <div className="sql-env-warn-body">{sEnvWarnLog}</div> : null}
-                                        <div className="sql-result-body-content">
-                                            {sErrLog ? (
-                                                <div className={sDbNotFound ? 'sql-error-body sql-error-body--db-not-found' : 'sql-error-body'} style={{ padding: '0 1rem' }} data-testid="sql-error">
-                                                    {sErrLog}
-                                                </div>
-                                            ) : sTextField ? (
-                                                <div className="sql-processing-body" style={{ padding: '0 1rem', display: 'flex', alignItems: 'center' }}>
-                                                    <span>{sTextField}</span>
-                                                    {sProcessing && (
-                                                        <div style={{ marginLeft: '4px' }}>
-                                                            <Loader width="12px" height="12px" borderRadius="90%" />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            ) : (
-                                                <RESULT
-                                                    pDisplay={sSelectedSubTab === 'RESULT' ? '' : 'none'}
-                                                    pSqlResponseData={sSqlResponseData}
-                                                    pShowRowNumber={sShowRowNumber}
-                                                    pExcludeRowNumberFromSelection={true}
-                                                    onMoreResult={() => onMoreResult()}
-                                                    pHelpTxt={sOldFetchTxt?.text ?? ''}
-                                                />
-                                            )}
-                                        </div>
-                                        {/* Which database these rows came from — the chip leaves no trace in the worksheet, so this is the record. */}
-                                        {!sErrLog && !sTextField && sSqlResponseData ? <div className="sql-result-meta">{sResultMeta}</div> : null}
-                                    </div>
-                                ) : null}
-
-                                <CHART
-                                    pQueryList={sChartQueryListForDraw}
-                                    pDisplay={sSelectedSubTab === 'CHART' ? '' : 'none'}
-                                    pChartAixsList={sChartAxisList}
-                                    pIsVertical={isVertical}
-                                    pSqlQueryTxt={getTargetQuery}
-                                    pSizes={sizes}
+                                    live={live}
+                                    setLive={setLive}
+                                    initialView={pInfo.sqlOptions?.view}
+                                    refresh={(r, take) => execute('refresh', location, r, take || r.take)}
+                                    profile={(r) => execute('profile', location, r, 5000)}
                                 />
-                            </Page.Body>
-                        </ErrorBoundary>
-                    </Pane>
-                </SplitPane>
+                            </ErrorBoundary>
+                        </Pane>
+                    </SplitPane>
+                </div>
             </Page>
-            <TimeZoneModal isOpen={sIsTimeZoneModal} formatInitValue={sTimeRange} zoneInitValue={sTimeZone} onClose={handleTimeZone} />
+            <TimeZoneModal
+                isOpen={modal}
+                formatInitValue={format}
+                zoneInitValue={zone}
+                onClose={({ timeFormat, timeZone }) => {
+                    setFormat(timeFormat);
+                    setZone(timeZone);
+                    showModal(false);
+                }}
+            />
         </>
     );
 };
-
 export default Sql;

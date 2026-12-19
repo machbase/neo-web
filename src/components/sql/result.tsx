@@ -9,7 +9,9 @@ const parseStructuredJSON = (s: string): unknown | undefined => {
     try {
         const parsed = JSON.parse(s);
         if (parsed !== null && typeof parsed === 'object') return parsed;
-    } catch {}
+    } catch {
+        // Ordinary SQL cells are displayed as plain text.
+    }
     return undefined;
 };
 
@@ -21,9 +23,11 @@ interface ResultProps {
     pMaxShowLen?: boolean;
     pHelpTxt?: string;
     onMoreResult: () => void;
+    selectedIndex?: number;
+    selectPoint?: (index: number) => void;
 }
 
-const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberFromSelection = false, pMaxShowLen, pHelpTxt, onMoreResult }: ResultProps) => {
+const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberFromSelection = false, pMaxShowLen, pHelpTxt, onMoreResult, selectedIndex, selectPoint }: ResultProps) => {
     const [sMenuX, setMenuX] = useState<number>(0);
     const [sMenuY, setMenuY] = useState<number>(0);
     const [sIsContextMenu, setIsContextMenu] = useState<boolean>(false);
@@ -76,6 +80,8 @@ const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberF
         <div className="sql-result-wrapper scrollbar-dark" style={{ display: pDisplay }} onContextMenu={handleContextMenu} data-testid="sql-result">
             <CommonTable
                 data={pSqlResponseData}
+                highlightedIndex={selectedIndex}
+                onRowClick={selectPoint ? (_, index) => selectPoint(index) : undefined}
                 maxRows={pMaxShowLen ? 6 : undefined}
                 helpText={pHelpTxt}
                 showRowNumber={pShowRowNumber}

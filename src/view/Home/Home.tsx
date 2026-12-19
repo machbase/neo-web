@@ -1,4 +1,6 @@
 import './Home.scss';
+import '@/components/workspace/workspace.scss';
+import { queryLog } from '@/components/sql/queryLog';
 import Console from '@/components/console/index';
 import { ErrorBoundary, SplitPane, Pane, Toast } from '@/design-system/components';
 import { useEffect, useRef, useState } from 'react';
@@ -29,9 +31,11 @@ const HomeContent = () => {
     const [sDraged, setDraged] = useState<any>(false);
     const [sSavedPath, setSavedPath] = useState();
     const [sServer, setServer] = useState();
-    const [sIsSidebar, setIsSidebar] = useState<boolean>(true);
+    const sSelectedExtension = useRecoilValue(gSelectedExtension);
+    const sIsSidebar = !!sSelectedExtension;
+    const setQueryLog = useSetRecoilState(queryLog);
+    useEffect(() => () => setQueryLog([]), [setQueryLog]);
     const setConsoleList = useSetRecoilState<any>(gWsLog);
-    const [sSelectedExtension] = useRecoilState<string>(gSelectedExtension);
     const sSelectedBoard = useRecoilValue(gSelectedBoard);
     const [sDragStat, setDragStat] = useState<boolean>(false);
     const [sHome, setHome] = useState<boolean>(false);
@@ -44,24 +48,16 @@ const HomeContent = () => {
     const { setExperiment } = useExperiment();
     const sNeoUpdateStatus = useNeoUpdateStatus((sServer as any)?.version);
 
-    const handleOpenSideBar = () => {
-        setIsSidebar(true);
-        openSideBar();
-    };
-
-    const handleCloseSideBar = () => {
-        setIsSidebar(false);
-        closeSideBar();
-    };
+    useEffect(() => {
+        if (sSelectedExtension) openSideBar();
+        else closeSideBar();
+    }, [sSelectedExtension, openSideBar, closeSideBar]);
 
     const init = async () => {
-        if (sSelectedExtension === '') {
-            handleCloseSideBar();
-        }
         const sResult: any = await getLogin();
         if (sResult?.reason === 'success') {
             setExperiment(sResult?.experimentMode ?? false);
-            const sTermTypeList = sResult?.shells.filter((aShell: any) => aShell.type === 'term');
+            const sTermTypeList = sResult?.shells?.filter((aShell: any) => aShell.type === 'term') || [];
             setShellList(sTermTypeList);
             setOpenEula(true);
             setLicense({ eulaRequired: sResult?.eulaRequired, licenseStatus: sResult?.licenseStatus?.toUpperCase() });
@@ -109,16 +105,13 @@ const HomeContent = () => {
                 }
             });
             setTabList(sResult.shells);
-            const sTermTypeList = sResult?.shells.filter((aShell: any) => aShell.type === 'term');
+            const sTermTypeList = sResult?.shells?.filter((aShell: any) => aShell.type === 'term') || [];
             setShellList(sTermTypeList);
         }
     };
 
     const setStatus = () => {
         setDragStat(true);
-        if (!sIsSidebar) {
-            handleOpenSideBar();
-        }
     };
     const changeDraged = () => {
         setDragStat(false);
@@ -131,7 +124,7 @@ const HomeContent = () => {
 
     useEffect(() => {
         if (!sHome) return;
-        if (sSelectedBoard?.type === 'DataViewer') {
+        if (['DataViewer', 'workbench', 'new', 'sql'].includes(sSelectedBoard?.type)) {
             if (!previousTerminalSizesRef.current) previousTerminalSizesRef.current = sTerminalSizes;
             setTerminalSizes(['calc(100% - 40px)', 40]);
             return;
@@ -148,20 +141,19 @@ const HomeContent = () => {
             return false;
         };
         return () => {
+            window.onbeforeunload = null;
             disconnectWebSocket();
         };
     }, [sHome]);
 
     useToken(setHome);
+    if (!sHome || !localStorage.getItem('accessToken')) return null;
 
     return (
         <div className={sDragStat ? 'check-draged home-form' : 'home-form'}>
-            {/* Fixed to the GNB's own width: without it the error card is a flex item with nothing to size
-                it, and takes half the screen from the workspace. Being a size container lets the card
-                drop its text and keep only Retry in this column. */}
-            <div style={{ display: 'flex', flex: 'none', width: 52, containerType: 'inline-size' }}>
+            <div className="nw-rail">
                 <ErrorBoundary name="region:gnb" variant="region">
-                    <GNBPanel pOpenSideBar={handleOpenSideBar} pCloseSideBar={handleCloseSideBar} pIsSidebar={sIsSidebar} pSetEula={setOpenEula} />
+                    <GNBPanel pSetEula={setOpenEula} />
                 </ErrorBoundary>
             </div>
             <div className="body-form">

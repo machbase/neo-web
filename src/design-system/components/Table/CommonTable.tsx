@@ -1,6 +1,6 @@
 import styles from './Table.module.scss';
 import React, { useRef } from 'react';
-import { TableVirtuoso } from 'react-virtuoso';
+import { TableVirtuoso, type TableVirtuosoHandle } from 'react-virtuoso';
 import { VscCircleFilled } from 'react-icons/vsc';
 import { MdDelete } from 'react-icons/md';
 import { BiEdit, BiInfoCircle } from 'react-icons/bi';
@@ -151,6 +151,7 @@ const CommonTable = (props: CommonTableProps) => {
         emptyMessage,
         onEndReached,
         onRowClick,
+        highlightedIndex,
         className,
         style,
     } = props;
@@ -191,6 +192,15 @@ const CommonTable = (props: CommonTableProps) => {
 
     // Use a shared ref
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const virtualRows = useRef<TableVirtuosoHandle>(null);
+    React.useEffect(() => {
+        if (highlightedIndex === undefined) return;
+        if (useVirtualization) {
+            virtualRows.current?.scrollIntoView({ index: highlightedIndex, align: 'center' });
+        } else {
+            wrapperRef.current?.querySelector('tr[aria-selected]')?.scrollIntoView?.({ block: 'nearest' });
+        }
+    }, [highlightedIndex, useVirtualization]);
     const { observeRef } = useInfiniteScroll(wrapperRef, infiniteScroll?.onLoadMore, infiniteScroll?.hasMore ?? false);
 
     const scrollXStyle: React.CSSProperties = scrollX ? {} : { overflowX: 'hidden' };
@@ -528,6 +538,7 @@ const CommonTable = (props: CommonTableProps) => {
         return (
             <div ref={setRef} className={[styles['table-wrapper'], 'scrollbar-dark', className].filter(Boolean).join(' ')} style={{ height: '40vh', ...scrollXStyle, ...style }}>
                 <TableVirtuoso
+                    ref={virtualRows}
                     className="scrollbar-dark"
                     style={{ height: '100%' }}
                     data={data.rows ?? []}
@@ -646,8 +657,9 @@ const CommonTable = (props: CommonTableProps) => {
                                 <tr
                                     {...props}
                                     data-testid={getRowTestId?.(rowList)}
+                                    aria-selected={highlightedIndex === rowIdx || undefined}
                                     className={activeRow ? checkActiveRow(rowList, rowIdx) : getRowClass(rowIdx)}
-                                    onClick={activeRow ? (e) => handleRowClick(e, rowList) : undefined}
+                                    onClick={activeRow ? (e) => handleRowClick(e, rowList) : onRowClick ? () => onRowClick(rowList, rowIdx) : undefined}
                                 />
                             );
                         },
@@ -733,8 +745,9 @@ const CommonTable = (props: CommonTableProps) => {
                                   <tr
                                       key={'tbody-row' + rowIdx}
                                       data-testid={getRowTestId?.(rowList)}
+                                      aria-selected={highlightedIndex === rowIdx || undefined}
                                       className={activeRow ? checkActiveRow(rowList, rowIdx) : getResultRowClass(rowIdx)}
-                                      onClick={activeRow ? (e) => handleRowClick(e, rowList) : undefined}
+                                      onClick={activeRow ? (e) => handleRowClick(e, rowList) : onRowClick ? () => onRowClick(rowList, rowIdx) : undefined}
                                   >
                                       {/* Row number */}
                                       {showRowNumber && (

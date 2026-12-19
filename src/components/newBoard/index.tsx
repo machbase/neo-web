@@ -8,7 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Button, Page, Toast } from '@/design-system/components';
 import { TAZ_FORMAT_VERSION } from '@/components/tagAnalyzer/persistence/tazFormat';
 import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
-import { OPENABLE_EXTENSIONS, OPEN_FILE_ACCEPT, parseOpenedFile } from './openFileContent';
+import { OPENABLE_EXTENSIONS, OPEN_FILE_ACCEPT, isImportFile, parseOpenedFile } from './openFileContent';
 import { RecentFile, recordRecentFile, removeRecentFile, useRecentFiles } from '@/utils/recentFiles';
 import { BoardPreview } from './BoardPreview';
 import { ServerPulse } from './ServerPulse';
@@ -106,6 +106,10 @@ const NewBoard = (props: NewBoardProps) => {
     const handleChange = async (aFile: File | undefined) => {
         if (!aFile) return;
         const extension = extractionExtension(aFile.name);
+        if (isImportFile(aFile.name)) {
+            replaceCurrentTab({type:'workbench', name:'Import data', code:{page:'import',file:aFile}});
+            return;
+        }
         if (!OPENABLE_EXTENSIONS.includes(extension)) {
             Toast.error(`Cannot open .${extension} files here. Use ${OPENABLE_EXTENSIONS.map((aExt) => '.' + aExt).join(' ')}.`);
             return;

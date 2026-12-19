@@ -15,5 +15,6 @@
     }
 }
 .body-form {
-    width: calc(100% - 48px);
+    flex: 1;
+    min-width: 0;
 }

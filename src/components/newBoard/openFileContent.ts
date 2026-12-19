@@ -4,8 +4,12 @@ import { CheckDataCompatibility, dashboardShapeError } from '@/utils/CheckDataCo
 export const TEXT_OPEN_EXTENSIONS = ['sql', 'tql', 'json', 'csv', 'md', 'txt'];
 
 /** Every extension "Open a file" can open — the file picker `accept` is built from this so it never greys out a supported file. */
-export const OPENABLE_EXTENSIONS = ['wrk', 'taz', 'dsh', ...TEXT_OPEN_EXTENSIONS];
+const IMPORT_EXTENSIONS = ['csv', 'tsv', 'json', 'jsonl', 'ndjson'];
+export const DOCUMENT_EXTENSIONS = ['wrk', 'taz', 'dsh', ...TEXT_OPEN_EXTENSIONS];
+export const OPENABLE_EXTENSIONS = [...new Set([...DOCUMENT_EXTENSIONS, ...IMPORT_EXTENSIONS])];
+export const isImportFile = (name: string) => IMPORT_EXTENSIONS.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase());
 export const OPEN_FILE_ACCEPT = OPENABLE_EXTENSIONS.map((aExt) => '.' + aExt).join(',');
+export const IMPORT_FILE_ACCEPT = IMPORT_EXTENSIONS.map((aExt) => '.' + aExt).join(',');
 
 /**
  * Required-key check shared by the New tab ("Open a file") and the file explorer (loadBoardFromFile),

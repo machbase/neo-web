@@ -1,67 +1,80 @@
-.chart-wrapper {
+.nw-chart {
     height: 100%;
-
-    .chart-control {
-        padding: 0 16px;
+    min-height: 213px;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 15px;
+    gap: 10px;
+    overflow: auto;
+    .nw-chart-tools,
+    .nw-chart-foot {
         display: flex;
-        flex-direction: row;
-        justify-content: end;
-
-        .chart-control-drop-wrapper {
-            margin-left: 16px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-
-            span {
-                color: var(--neo-warning-text, #ff9800);
-            }
-
-            .chart-control-drop {
-                margin-left: 8px;
-                display: flex;
-            }
-
-            .chart-control-select-wrapper {
-                display: flex;
-                background-color: var(--neo-field-bg, var(--neo-bg-elevated, #2c2c2c));
-                border: solid 1px var(--neo-border-color-strong, #767676);
-                height: 22px;
-                border-radius: calc(4px * var(--neo-radius-scale, 1));
-                min-width: 86px;
-                overflow: hidden;
-
-                select {
-                    padding: 0 2px;
-                    background-color: var(--neo-field-bg, var(--neo-bg-elevated, #2c2c2c));
-                    color: var(--neo-text-primary, #f1f1f1);
-                    border: none;
-                    min-width: 86px;
-                    font-size: 12px;
-                }
-            }
-        }
-
-        .chart-control-play-btn {
-            margin-left: 16px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-
-            .chart-control-play-btn-item {
-                fill: var(--neo-warning-text, #ff9800);
-            }
-
-            :hover {
-                background-color: var(--neo-toolbar-hover-bg, rgba(255, 255, 255, 0.13));
-                border-radius: calc(5px * var(--neo-radius-scale, 1));
-            }
-        }
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        font-size: 12px;
     }
-
-    .chart_container {
-        .chart_item {
-            margin: auto;
-        }
+    label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-direction: row;
+        font-size: 12px;
+    }
+    select {
+        max-width: 155px;
+        font-size: 12px;
+        min-height: 27px;
+        padding: 3px 5px;
+    }
+    strong {
+        color: var(--nw-accent);
+        margin-left: auto;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+    }
+    .nw-plot {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 6px 13px;
+        flex: 1;
+        min-height: 108px;
+    }
+    svg {
+        color: var(--nw-accent);
+        height: 100%;
+        width: 100%;
+        overflow: visible;
+        cursor: crosshair;
+    }
+    .nw-y-labels,
+    .nw-x-labels {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        color: var(--nw-muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+    }
+    .nw-y-labels {
+        flex-direction: column;
+        text-align: right;
+    }
+    .nw-x-labels {
+        grid-column: 2;
+    }
+    .nw-x-labels span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .nw-x-labels span:only-child {
+        margin: auto;
+    }
+    .nw-chart-foot {
+        font-variant-numeric: tabular-nums;
+        color: var(--nw-muted);
     }
 }

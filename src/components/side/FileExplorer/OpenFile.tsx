@@ -28,7 +28,7 @@ const OpenFile = ({ pBoard, pSetSelectedTab, pIdx }: any) => {
     const closeTab = (aEvent: any) => {
         aEvent.stopPropagation();
 
-        const sArray = JSON.parse(JSON.stringify(sBoardList));
+        const sArray = sBoardList.slice();
 
         if (sBoardList[pIdx].id === sSelectedTab) {
             if (sBoardList.length === 1) {

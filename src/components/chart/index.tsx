@@ -1,131 +1,245 @@
-import { getTqlChart } from '@/api/repository/machiot';
-import { useRef, useState, useEffect } from 'react';
-import { sqlBasicChartFormatter, STATEMENT_TYPE } from '@/utils/sqlFormatter';
-import { applyTargetDatabase } from '@/utils/sqlTargetDatabase';
-import { Play } from '@/assets/icons/Icon';
+import { useId, useRef, useState } from 'react';
+import { columnStats, numberValue, type Grid } from '../sql/results';
+import { Empty } from '../workspace/ui';
 import './index.scss';
-import { loadChartAssets } from '@/plugin/echartsRuntime';
-import { Button, Dropdown } from '@/design-system/components';
-import { appChartTheme, useThemeVersion } from '@/design-system/theme';
 
-const CHART = ({
-    pQueryList,
-    pChartAixsList,
-    pDisplay,
-    pSqlQueryTxt,
-    pTargetDb = null,
+// The chart only consumes the displayed rows. There is no network or query
+// dependency, even for a change of axis, theme or selected point.
+export default function ResultChart({
+    grid,
+    selected,
+    onSelect,
 }: {
-    pQueryList: STATEMENT_TYPE[] | [];
-    pChartAixsList: string[];
-    pIsVertical?: boolean;
-    pDisplay: string;
-    pSqlQueryTxt: () => string;
-    /** The toolbar's current target database — the chart issues its own query, so it needs the live value. */
-    pTargetDb?: string | null;
-    pSizes?: number[] | string[];
-}) => {
-    const [sResult, setResult] = useState<any>(null);
-    const [sStyle, setStyle] = useState({ width: 0, height: 0 });
-    const [sSelectedXAxis, setSelectedXAxis] = useState<string>('');
-    const [sSelectedYAxis, setSelectedYAxis] = useState<string>('');
-    const chartRef = useRef<any>(null);
-    const sControlPanelHeight: number = 40;
-    const sControlList: string[] = ['X Axis', 'Y Axis'];
-
-    const getChartData = async () => {
-        if (pChartAixsList.length === 0) return;
-        const tmpSize = { width: Math.floor(chartRef.current.clientWidth), height: Math.floor(chartRef.current.clientHeight - sControlPanelHeight) };
-        setStyle(tmpSize);
-        const sTmpResult = await getTqlChart(
-            sqlBasicChartFormatter(
-                pSqlQueryTxt(),
-                {
-                    x: sSelectedXAxis,
-                    y: sSelectedYAxis,
-                    xIndex: pChartAixsList.indexOf(sSelectedXAxis),
-                    yIndex: pChartAixsList.indexOf(sSelectedYAxis),
-                    list: pChartAixsList,
-                },
-                // The chart runs its own query rather than reusing the result the grid holds, so it
-                // takes the *current* target rather than the one frozen into the executed statement:
-                // change the chip while looking at a chart and the next draw follows it. Precedence
-                // is the same function the run path uses, so a `-- env: use=` in the statement still
-                // wins over the chip.
-                applyTargetDatabase([pQueryList[0]], pTargetDb)[0]?.env,
-                // The server draws the chart: it gets the app theme's look as colours.
-                appChartTheme()
-            )
-        );
-        setResult(sTmpResult.data);
-        sTmpResult.data && (await loadChartAssets(sTmpResult.data.jsAssets, sTmpResult.data.jsCodeAssets));
-    };
-
-    // `chartRef.current` is only set while the tab is showing, so a chip change on another tab
-    // costs nothing — the chart redraws when it is next looked at.
-    // A theme change redraws it in the new look.
-    const sThemeVersion = useThemeVersion();
-    useEffect(() => {
-        if (chartRef && chartRef.current && !!pSqlQueryTxt() && pQueryList.length > 0) getChartData();
-    }, [pDisplay, pTargetDb, sThemeVersion]);
-
-    useEffect(() => {
-        if (pChartAixsList?.length > 0) {
-            setSelectedXAxis(pChartAixsList[0]);
-            setSelectedYAxis(pChartAixsList[1]);
+    grid: Grid;
+    selected: number;
+    onSelect: (i: number) => void;
+}) {
+    const { rows, columns } = grid;
+    const [x, setX] = useState(() => Math.max(0, grid.types?.findIndex((t) => t === 'datetime') ?? 0));
+    const [y, setY] = useState(() =>
+        Math.max(
+            0,
+            columns.findIndex(
+                (_, i) => i !== x && grid.types?.[i] !== 'datetime' && rows.some((r) => numberValue(r[i]) !== null),
+            ),
+        ),
+    );
+    const [style, setStyle] = useState('Line');
+    const [hover, show] = useState<number>();
+    const [span, setSpan] = useState(1);
+    const svg = useRef<SVGSVGElement>(null);
+    const gradient = useId().replace(/:/g, '');
+    const values = rows.map((r) => numberValue(r[y]));
+    const numeric = values.filter((n): n is number => n != null);
+    const min = Math.min(...numeric, style === 'Bars' ? 0 : Infinity);
+    const max = Math.max(...numeric, style === 'Bars' ? 0 : -Infinity);
+    const margin = max === min ? Math.abs(min) * 0.1 || 1 : (max - min) * 0.08;
+    const lo = min - margin,
+        hi = max + margin;
+    const denom = rows.length - 1;
+    const coords = rows.map((r) => {
+        if (x === grid.types.findIndex((t) => t === 'datetime') && grid.instants?.has(r)) return grid.instants.get(r)!;
+        const v = r[x];
+        if (v == null || grid.types?.[x] !== 'datetime') return NaN;
+        return Number.isFinite(Number(v)) ? Number(v) : Date.parse(String(v));
+    });
+    const distance = coords[denom] - coords[0];
+    const timeAxis =
+        Number.isFinite(distance) &&
+        distance !== 0 &&
+        coords.every((v, i) => Number.isFinite(v) && (!i || (v - coords[i - 1]) * distance >= 0));
+    const X = (i: number) => (denom ? 12 + 976 * (timeAxis ? (coords[i] - coords[0]) / distance : i / denom) : 500);
+    const Y = (v: number) => 6 + (188 * (hi - v)) / (hi - lo);
+    const fmt = (n: number) => n.toLocaleString(undefined, { maximumSignificantDigits: 5 });
+    const focus = Math.min(denom, Math.max(0, hover ?? selected));
+    const current = values[focus];
+    const axis = (key: 'X' | 'Y', value: number, set: (v: number) => void) => (
+        <label>
+            {key} axis
+            <select aria-label={key + ' axis'} value={value} onChange={(e) => set(Number(e.target.value))}>
+                {columns.map((c, i) => (
+                    <option key={i} value={i}>
+                        {c}
+                    </option>
+                ))}
+            </select>
+        </label>
+    );
+    const path = values.map((v, i) => (v === null ? '' : (values[i - 1] == null ? 'M' : 'L') + X(i) + ' ' + Y(v))).join(' ');
+    const nearest = (clientX: number) => {
+        const r = svg.current!.getBoundingClientRect();
+        const pos = ((clientX - r.left) / r.width) * 1000;
+        if (!timeAxis) return Math.min(denom, Math.max(0, Math.round((denom * (pos - 12)) / 976)));
+        let a = 0,
+            b = denom;
+        while (b - a > 1) {
+            const m = Math.floor((a + b) / 2);
+            if (X(m) < pos) a = m;
+            else b = m;
         }
-    }, [pChartAixsList]);
-
-    const handleAxis = (value: string, aControl: string) => {
-        switch (aControl) {
-            case 'X Axis':
-                return setSelectedXAxis(value);
-            case 'Y Axis':
-                return setSelectedYAxis(value);
-        }
+        return Math.abs(pos - X(a)) <= Math.abs(pos - X(b)) ? a : b;
     };
-
-    return pDisplay === '' ? (
-        <div ref={chartRef} className="chart-wrapper">
-            {pChartAixsList.length > 0 && pQueryList.length > 0 && sResult ? (
+    const start = Math.max(selected - span, 0),
+        end = Math.min(selected + span, denom);
+    const stats = columnStats(rows.slice(start, end + 1), y);
+    const label = (index: number) => String(rows[index]?.[x] ?? 'NULL');
+    const ticks = timeAxis || denom < 2 ? [0, denom] : [0, Math.floor(denom / 2), denom];
+    return (
+        <div className="nw-chart">
+            <div className="nw-chart-tools">
+                {axis('X', x, setX)}
+                {axis('Y', y, setY)}
+                <select aria-label="Chart type" value={style} onChange={(e) => setStyle(e.target.value)}>
+                    {['Line', 'Bars', 'Points'].map((t) => (
+                        <option key={t}>{t}</option>
+                    ))}
+                </select>
+                <strong title={label(focus)}>
+                    {label(focus)} · {String(rows[focus]?.[y] ?? 'NULL')}
+                </strong>
+            </div>
+            {!rows.length ? (
+                <Empty>No rows in this result.</Empty>
+            ) : !numeric.length ? (
+                <Empty>Choose a numeric Y axis.</Empty>
+            ) : (
                 <>
-                    <div className="chart-control" style={{ height: `${sControlPanelHeight}px`, alignItems: 'center' }}>
-                        <Button.Group>
-                            {sControlList.map((aControl: string) => {
-                                const currentValue = aControl === 'X Axis' ? sSelectedXAxis : sSelectedYAxis;
-                                const options = pChartAixsList.map((aItem: string) => ({
-                                    value: aItem,
-                                    label: aItem,
-                                }));
-
-                                return (
-                                    <Dropdown.Root
-                                        key={aControl}
-                                        label={aControl}
-                                        labelPosition="left"
-                                        options={options}
-                                        value={currentValue}
-                                        onChange={(value: string) => handleAxis(value, aControl)}
-                                        placeholder="..."
-                                    >
-                                        <Dropdown.Trigger style={{ height: '28px' }} />
-                                        <Dropdown.Menu>
-                                            <Dropdown.List />
-                                        </Dropdown.Menu>
-                                    </Dropdown.Root>
-                                );
-                            })}
-                            <Button size="icon" variant="secondary" onClick={getChartData} icon={<Play size={16} />} />
-                        </Button.Group>
+                    <div className="nw-plot">
+                        <div className="nw-y-labels">
+                            {[hi, (hi + lo) / 2, lo].map((v, i) => (
+                                <span key={i}>{fmt(v)}</span>
+                            ))}
+                        </div>
+                        <svg
+                            viewBox="0 0 1000 200"
+                            preserveAspectRatio="none"
+                            ref={svg}
+                            tabIndex={0}
+                            role="slider"
+                            aria-label="Selected measurement"
+                            aria-valuemin={1}
+                            aria-valuemax={rows.length}
+                            aria-valuenow={selected + 1}
+                            aria-valuetext={label(selected) + ' · ' + rows[selected]?.[y]}
+                            onKeyDown={(e) => {
+                                if (['ArrowRight', 'ArrowLeft'].includes(e.key)) {
+                                    e.preventDefault();
+                                    onSelect(Math.min(denom, Math.max(0, selected + (e.key === 'ArrowLeft' ? -1 : 1))));
+                                    show(undefined);
+                                }
+                            }}
+                            onMouseMove={(e) => show(nearest(e.clientX))}
+                            onMouseLeave={() => show(undefined)}
+                            onClick={(e) => onSelect(nearest(e.clientX))}
+                        >
+                            <defs>
+                                <linearGradient id={gradient} x2="0" y2="1">
+                                    <stop stopColor="currentColor" stopOpacity=".24" />
+                                    <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+                                </linearGradient>
+                            </defs>
+                            {[6, 53, 100, 147, 194].map((n) => (
+                                <path
+                                    key={n}
+                                    d={'M0 ' + n + 'H1000'}
+                                    stroke="var(--nw-rule)"
+                                    strokeDasharray="4 5"
+                                    vectorEffect="non-scaling-stroke"
+                                />
+                            ))}
+                            {denom > 1 && (
+                                <rect
+                                    x={X(start) - 5}
+                                    y={0}
+                                    width={X(end) - X(start) + 10}
+                                    height="200"
+                                    fill="currentColor"
+                                    opacity=".06"
+                                />
+                            )}
+                            {style === 'Line' && denom > 0 && numeric.length === rows.length && (
+                                <path d={path + 'L988 200H12Z'} fill={'url(#' + gradient + ')'} />
+                            )}
+                            {style === 'Line' && (
+                                <path
+                                    d={path}
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    vectorEffect="non-scaling-stroke"
+                                />
+                            )}
+                            {values.map((v, i) =>
+                                v == null ? null : style === 'Bars' ? (
+                                    <path
+                                        key={i}
+                                        d={'M' + X(i) + ' ' + Y(0) + 'V' + Y(v)}
+                                        stroke="currentColor"
+                                        strokeWidth={Math.max(0.45, Math.min(19, 650 / rows.length))}
+                                    />
+                                ) : (
+                                    (style === 'Points' ||
+                                        rows.length < 65 ||
+                                        i === focus ||
+                                        (values[i - 1] == null && values[i + 1] == null)) && (
+                                        <path
+                                            key={i}
+                                            d={'M' + X(i) + ' ' + Y(v) + 'h.01'}
+                                            stroke="currentColor"
+                                            strokeLinecap="round"
+                                            strokeWidth={i === focus ? 10 : 4}
+                                            vectorEffect="non-scaling-stroke"
+                                        />
+                                    )
+                                ),
+                            )}
+                            <path
+                                d={'M' + X(focus) + ' 0V200'}
+                                stroke="var(--nw-muted)"
+                                strokeDasharray="4 4"
+                                vectorEffect="non-scaling-stroke"
+                            />
+                            {current != null && (
+                                <path
+                                    d={'M' + X(focus) + ' ' + Y(current) + 'h.01'}
+                                    stroke="var(--nw-text)"
+                                    strokeLinecap="round"
+                                    strokeWidth="5"
+                                    vectorEffect="non-scaling-stroke"
+                                />
+                            )}
+                        </svg>
+                        <div className="nw-x-labels">
+                            {[...new Set(ticks)].map((i) => (
+                                <span key={i} title={label(i)}>
+                                    {label(i)}
+                                </span>
+                            ))}
+                        </div>
                     </div>
-                    <div className="chart_container">
-                        <div className="chart_item" id={sResult.chartID} style={{ width: sStyle.width + 'px', height: sStyle.height + 'px' }} />
+                    <div className="nw-chart-foot">
+                        <label>
+                            Window{' '}
+                            <select value={span} onChange={(e) => setSpan(Number(e.target.value))}>
+                                {[1, 5, 10, 30].map((n) => (
+                                    <option key={n} value={n}>
+                                        ±{n} rows
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        <span>
+                            Rows {start + 1}–{end + 1}
+                        </span>
+                        {stats.count > 0 && (
+                            <>
+                                <span>Avg {fmt(stats.mean)}</span>
+                                <span>Max {fmt(stats.max)}</span>
+                            </>
+                        )}
                     </div>
                 </>
-            ) : null}
+            )}
         </div>
-    ) : (
-        <></>
     );
-};
-
-export default CHART;
+}

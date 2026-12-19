@@ -12,37 +12,48 @@ export interface MonacoEditorProps {
     pText: string;
     pLang: string;
     pIsReadOnly?: boolean;
+    executionRanges?: import('../sql/results').Span[];
     onChange: OnChange;
     onRunCode: (
         aText: string,
         aLocation: {
             position: PositionType;
             selection: SelectionType;
-        }
+        },
     ) => void;
     onSelectLine: (aLocation: { position: PositionType; selection: SelectionType }) => void;
     onBlur?: () => void;
     setLineHeight?: Dispatch<SetStateAction<number>>;
 }
 
+const sPositionDefaultValue = { column: 1, lineNumber: 1 };
+const sSelectionDefaultValue = {
+    endColumn: 1,
+    endLineNumber: 1,
+    positionColumn: 1,
+    positionLineNumber: 1,
+    selectionStartColumn: 1,
+    selectionStartLineNumber: 1,
+    startColumn: 1,
+    startLineNumber: 1,
+};
+
 export const MonacoEditor = (props: MonacoEditorProps) => {
-    const { pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight } = props;
+    const {
+        pIsActiveTab,
+        pText,
+        pLang,
+        pIsReadOnly = false,
+        onChange,
+        onRunCode,
+        onSelectLine,
+        onBlur,
+        setLineHeight,
+    } = props;
     const sMonaco = useMonaco();
     const [sEditor, setEditor] = useState<any>(null);
-    const [sCurrentLang, setCurrentLang] = useState<string>('');
-    const monacoRef = useRef<HTMLDivElement>(null);
 
-    const sPositionDefaultValue = { column: 1, lineNumber: 1 };
-    const sSelectionDefaultValue = {
-        endColumn: 1,
-        endLineNumber: 1,
-        positionColumn: 1,
-        positionLineNumber: 1,
-        selectionStartColumn: 1,
-        selectionStartLineNumber: 1,
-        startColumn: 1,
-        startLineNumber: 1,
-    };
+    const monacoRef = useRef<HTMLDivElement>(null);
 
     const monacoOptions = {
         minimap: {
@@ -69,17 +80,8 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
 
     useEffect(() => {
         if (!sMonaco) return;
-        setCurrentLang(pLang);
-    }, [pLang]);
-
-    useEffect(() => {
-        if (!sMonaco) return;
         registerLspLanguages(sMonaco);
         registerLspProviders(sMonaco);
-
-        new sMonaco.Position(0, 0);
-        new sMonaco.Selection(0, 0, 0, 0);
-        setCurrentLang(pLang);
     }, [sMonaco]);
 
     // Monaco takes hex colours, not CSS variables: resolve the tokens against the theme in
@@ -88,7 +90,10 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
     const sThemeVersion = useThemeVersion();
     useEffect(() => {
         if (!sMonaco) return;
-        const sMenuBorder = resolveCssColor('var(--neo-menu-border, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)))', '#ffffff21');
+        const sMenuBorder = resolveCssColor(
+            'var(--neo-menu-border, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)))',
+            '#ffffff21',
+        );
         sMonaco.editor.defineTheme('my-theme', {
             base: currentScheme() === 'light' ? 'vs' : 'vs-dark',
             inherit: true,
@@ -119,29 +124,58 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
                 'list.activeSelectionForeground': resolveCssColor('var(--neo-selected-text, rgb(243, 243, 243))', '#f3f3f3'),
                 'editorSuggestWidget.background': resolveCssColor('var(--neo-menu-bg, #2d2d2d)', '#2d2d2d'),
                 'editorSuggestWidget.foreground': resolveCssColor('var(--neo-text-primary, #f1f1f1)', '#f1f1f1'),
-                'editorSuggestWidget.selectedBackground': resolveCssColor('var(--neo-selected-bg, rgb(0, 83, 160))', '#0053a0'),
-                'editorSuggestWidget.selectedForeground': resolveCssColor('var(--neo-selected-text, rgb(243, 243, 243))', '#f3f3f3'),
+                'editorSuggestWidget.selectedBackground': resolveCssColor(
+                    'var(--neo-selected-bg, rgb(0, 83, 160))',
+                    '#0053a0',
+                ),
+                'editorSuggestWidget.selectedForeground': resolveCssColor(
+                    'var(--neo-selected-text, rgb(243, 243, 243))',
+                    '#f3f3f3',
+                ),
             },
         });
         sMonaco.editor.setTheme('my-theme');
     }, [sMonaco, sThemeVersion]);
 
+    const callbacks = useRef({ onRunCode, onSelectLine });
+    callbacks.current = { onRunCode, onSelectLine };
     useEffect(() => {
-        if (!sMonaco) return;
-        applyRunCode(pText);
-    }, [sMonaco, pText]);
+        if (!sEditor || !sMonaco || !pIsActiveTab || pIsReadOnly) return;
+        const readLocation = () => ({
+            position: sEditor.getPosition() ?? sPositionDefaultValue,
+            selection: sEditor.getSelection() ?? sSelectionDefaultValue,
+        });
+        const action = sEditor.addAction({
+            id: 'run-code',
+            label: 'Run Code',
+            keybindings: [sMonaco.KeyMod.CtrlCmd | sMonaco.KeyCode.Enter],
+            run: () => callbacks.current.onRunCode(sEditor.getValue(), readLocation()),
+        });
+        const subscription = sEditor.onDidChangeCursorSelection(() => callbacks.current.onSelectLine(readLocation()));
+        callbacks.current.onSelectLine(readLocation());
+        return () => {
+            action.dispose();
+            subscription.dispose();
+        };
+    }, [sEditor, sMonaco, pIsActiveTab, pIsReadOnly]);
 
     useEffect(() => {
-        if (sEditor) {
-            if (monacoRef.current && monacoRef.current.querySelector('.view-line')) {
-                const height = Number((monacoRef.current.querySelector('.view-line') as HTMLDivElement).style.height.replace(/[^0-9.]/g, ''));
-                if (setLineHeight) {
-                    setLineHeight(height);
-                }
-            }
-            applyRunCode(pText);
-        }
-    }, [sEditor]);
+        if (!sEditor || !props.executionRanges) return;
+        const marks = sEditor.createDecorationsCollection(
+            props.executionRanges.map((range) => ({
+                range,
+                options: { inlineClassName: 'nw-run-target', linesDecorationsClassName: 'nw-run-marker' },
+            })),
+        );
+        return () => {
+            if (sEditor.getModel()) marks.clear();
+        };
+    }, [sEditor, props.executionRanges]);
+
+    useEffect(() => {
+        const line = monacoRef.current?.querySelector('.view-line') as HTMLDivElement | undefined;
+        if (line && line.style.height && setLineHeight) setLineHeight(parseInt(line.style.height, 10));
+    }, [sEditor, setLineHeight]);
 
     const handleMount = (editor: any) => {
         setEditor(editor);
@@ -151,37 +185,20 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
 
     useEffect(() => {
         if (pIsActiveTab && sEditor && !pIsReadOnly) sEditor.focus();
-    }, [pIsActiveTab]);
-
-    const applyRunCode = (aText: string) => {
-        if (!sMonaco || !pIsActiveTab || pIsReadOnly) return;
-
-        const runCode = {
-            id: 'run-code',
-            label: 'Run Code',
-            keybindings: [sMonaco.KeyMod.CtrlCmd | sMonaco.KeyCode.Enter],
-            run: () =>
-                onRunCode(aText, {
-                    position: sEditor ? sEditor.getPosition() : sPositionDefaultValue,
-                    selection: sEditor ? sEditor.getSelection() : sSelectionDefaultValue,
-                }),
-        };
-
-        sMonaco.editor.addEditorAction(runCode);
-    };
-
-    const selectionLine = () => {
-        if (!sMonaco) return;
-
-        onSelectLine({
-            position: sEditor ? sEditor.getPosition() : sPositionDefaultValue,
-            selection: sEditor ? sEditor.getSelection() : sSelectionDefaultValue,
-        });
-    };
+    }, [pIsActiveTab, pIsReadOnly, sEditor]);
 
     return (
-        <div data-testid="monaco-editor" ref={monacoRef} style={{ width: '100%', height: '100%' }} onFocus={() => applyRunCode(pText)} onClick={selectionLine}>
-            <Editor height="100%" width="100%" language={sCurrentLang} value={pText} theme="my-theme" onChange={onChange} onMount={handleMount} options={monacoOptions} />
+        <div data-testid="monaco-editor" ref={monacoRef} style={{ width: '100%', height: '100%' }}>
+            <Editor
+                height="100%"
+                width="100%"
+                language={pLang}
+                value={pText}
+                theme="my-theme"
+                onChange={onChange}
+                onMount={handleMount}
+                options={monacoOptions}
+            />
         </div>
     );
 };

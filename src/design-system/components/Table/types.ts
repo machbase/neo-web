@@ -76,7 +76,9 @@ interface CommonTableBaseProps {
     excludeRowNumberFromSelection?: boolean;
     // Empty state
     emptyMessage?: string;
-    // Row click (columnDefs mode)
+    /** Keep the data row selected in a linked chart visible, including virtualized rows. */
+    highlightedIndex?: number;
+    // Row click (columnDefs or data mode)
     onRowClick?: (item: any, index: number) => void;
     // End reached callback (for virtualized infinite loading)
     onEndReached?: () => void;

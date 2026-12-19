@@ -1,3 +1,4 @@
+import { useWorkspace } from '@/components/workspace/workspace';
 import moment from 'moment';
 import { getCurrentDatabaseId, hasLogicalDatabases, isDatabaseWritable, isSameDatabaseId, normalizeDatabaseId } from '@/utils/currentDatabaseState';
 import { isMountedTableName } from '@/utils/qualifiedTableName';
@@ -882,6 +883,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
 
     // A board restored without its table row has nothing to show; the effects above already
     // cleared their state for this case.
+    const workspace = useWorkspace();
     if (!mTableInfo) return <Page data-testid="db-table-detail" pRef={sBodyRef}>{null}</Page>;
 
     return (
@@ -893,7 +895,9 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                 onChange={setGroupWidth}
             >
                 <Pane minSize={500} style={{ display: 'flex', flexDirection: 'column' }}>
-                    <Page.Header />
+                    <Page.Header>
+                        <Button size="sm" variant="ghost" onClick={() => workspace.page('catalog', {table:mQualifiedTableName})}>Preview &amp; analyze</Button>
+                    </Page.Header>
                     <Page.Body fixed>
                         <Page.ContentBlock pHoverNone>
                             <Page.DpRowBetween style={{ flexWrap: 'wrap' }}>

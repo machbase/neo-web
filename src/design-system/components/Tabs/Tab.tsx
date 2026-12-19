@@ -1,5 +1,6 @@
 import {subscribeFileOperations, getFileOperationVersion, isFileStateUnconfirmed} from '@/api/repository/fileWriteQueue';
 import icons from '@/utils/icons';
+import { LuHouse, LuPanelsTopLeft } from 'react-icons/lu';
 import { isBoardSaved } from '@/utils/boardSaveStatus';
 import React, { useState, useSyncExternalStore } from 'react';
 import { SaveCricle } from '@/assets/icons/Icon';
@@ -89,7 +90,7 @@ const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTa
                 className={styles['tab-inner']}
             >
                 <span className={styles['tab-name']}>
-                    <div style={{ display: 'flex', alignItems: 'center', width: '19px' }}>{icons(pBoard.type === 'term' ? pBoard.shell.icon : pBoard.type)}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', width: '19px' }}>{pBoard.type === 'workbench' ? (pBoard.code.page === 'home' ? <LuHouse/> : <LuPanelsTopLeft/>) : icons(pBoard.type === 'term' ? pBoard.shell.icon : pBoard.type)}</div>
                     <div style={{ display: 'flex', alignItems: 'center', paddingLeft: '0 !important' }}>
                         <span className={styles['tab-text']}>{pBoard.name}</span>
                     </div>

@@ -431,7 +431,7 @@ export const SIDE_EXTENSION_LIST = [
     'event',
     'blackboxsvr',
 ];
-export const EXTENSION_SET = new Set([...IMAGE_EXTENSION_LIST, ...FILE_EXTENSION_LIST, ...SIDE_EXTENSION_LIST]);
+export const EXTENSION_SET = new Set(['workbench', ...IMAGE_EXTENSION_LIST, ...FILE_EXTENSION_LIST, ...SIDE_EXTENSION_LIST]);
 
 export const ADMIN_ID = 'sys';
 export const DEFAULT_DB_NAME = 'machbasedb';

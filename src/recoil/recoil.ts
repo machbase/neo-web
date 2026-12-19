@@ -19,30 +19,23 @@ export interface GBoardListType {
     mode?: any,
     /** Set by the New tab's examples: the SQL/TQL editor runs the code once when it first mounts, then clears it. */
     autoRun?: boolean,
+    sqlOptions?: import('@/components/workspace/workspace').SqlOptions,
+    sourceContext?: import('@/components/workspace/workspace').Source,
     /** Set by an open Tag Analyzer board while it holds edits not yet saved to its .taz file. */
     hasUnsavedTazChanges?: boolean,
     
 }
 
 export type duplicateGBoard = Record<string, any>;
-const defaultId = getId();
+export const homeBoard = (): GBoardListType => ({
+    id: getId(), type: 'workbench', name: 'Home', path: '', code: { page: 'home' },
+    panels: [], range_bgn: '', range_end: '', savedCode: false,
+});
+const firstBoard = homeBoard();
+const defaultId = firstBoard.id;
 export const gBoardList = atom<GBoardListType[]>({
     key: 'gBoardList',
-    default: [
-        {
-            id: defaultId,
-            type: 'new',
-            name: 'new',
-            path: '',
-            code: '',
-            panels: [],
-            range_bgn: '',
-            range_end: '',
-            sheet: [],
-            shell: {},
-            savedCode: false,
-        },
-    ],
+    default: [firstBoard],
 });
 
 export const gSelectedTab = atom<string>({
@@ -57,7 +50,7 @@ export const gConsoleList = atom<any>({
 
 export const gSelectedExtension = atom<string>({
     key: 'gSelectedExtension',
-    default: 'EXPLORER',
+    default: '',
 });
 export const gExtensionList = atom<any>({
     key: 'gExtensionList',

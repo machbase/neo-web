@@ -40,13 +40,23 @@ const runPlan = async (count: number) => {
     render(
         <RecoilRoot>
             <Sql
-                pInfo={{ id: 'sql', type: 'sql', name: 'plan', path: '', code: query, savedCode: query, panels: [], range_bgn: '', range_end: '' }}
+                pInfo={{
+                    id: 'sql',
+                    type: 'sql',
+                    name: 'plan',
+                    path: '',
+                    code: query,
+                    savedCode: query,
+                    panels: [],
+                    range_bgn: '',
+                    range_end: '',
+                }}
                 pIsActiveTab
                 pHandleSaveModalOpen={jest.fn()}
                 setIsSaveModal={jest.fn()}
                 pSetDragStat={jest.fn()}
             />
-        </RecoilRoot>
+        </RecoilRoot>,
     );
     fireEvent.click(screen.getByTestId('sql-run'));
     await screen.findByTestId('plan-rows');
@@ -69,24 +79,32 @@ describe('SQL editor result pagination', () => {
         expect(fetchTql).toHaveBeenCalledTimes(1);
     });
 
-    test('exactly 200 rows allow one more request and an empty page preserves the result', async () => {
+    test('a full preview stays fixed until the user explicitly requests a larger observation', async () => {
         const rows = await runPlan(200);
         await scrollToEnd();
-        expect(fetchTql.mock.calls[1][0]).toContain('\nDROP(200)\nTAKE(200)\n');
+        expect(fetchTql).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByText('Rerun for 400 rows'));
+        await screen.findByText('Result 2');
+        expect(fetchTql.mock.calls[1][0]).toContain('\nDROP(0)\nTAKE(400)\n');
         expect(displayedRows()).toEqual(rows);
         await scrollToEnd();
         expect(fetchTql).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText(/Rerun for/)).not.toBeInTheDocument();
     });
 
-    test('appends full pages in order and stops after 199 more rows', async () => {
+    test('each preview comes from one execution and the earlier result is still available', async () => {
         const rows = await runPlan(599);
         expect(displayedRows()).toEqual(rows.slice(0, 200));
-        await scrollToEnd();
+        fireEvent.click(screen.getByText('Rerun for 400 rows'));
+        await screen.findByText('Result 2');
         expect(displayedRows()).toEqual(rows.slice(0, 400));
-        await scrollToEnd();
-        expect(fetchTql.mock.calls[2][0]).toContain('\nDROP(400)\nTAKE(200)\n');
+        fireEvent.click(screen.getByText('Rerun for 600 rows'));
+        await screen.findByText('Result 3');
+        expect(fetchTql.mock.calls[2][0]).toContain('\nDROP(0)\nTAKE(600)\n');
         expect(displayedRows()).toEqual(rows);
         await scrollToEnd();
+        fireEvent.click(screen.getByText('Result 1'));
+        expect(displayedRows()).toEqual(rows.slice(0, 200));
         expect(fetchTql).toHaveBeenCalledTimes(3);
     });
 });

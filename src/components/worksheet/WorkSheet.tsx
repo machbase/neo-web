@@ -15,6 +15,7 @@ import { touchRecentDatabase } from '@/utils/targetDatabaseStore';
 
 type CallbackEventType = 'LocUp' | 'LocDown' | 'AddTop' | 'AddBottom' | 'Delete';
 interface WorkSheetProps {
+    initialZone?: string;
     pIsActiveTab: boolean;
     pId: string;
     pSheet: any;
@@ -49,7 +50,7 @@ export const WorkSheet = (props: WorkSheetProps) => {
         type: 'mrk',
     };
     const [sTimeRange, setTimeRange] = useState('2006-01-02 15:04:05');
-    const [sTimeZone, setTimeZone] = useState('LOCAL');
+    const [sTimeZone, setTimeZone] = useState(props.initialZone || 'LOCAL');
     const [sIsTimeZoneModal, setIsTimeZoneModal] = useState<boolean>(false);
     /**
      * One target database for the whole worksheet, applied from the header to every SQL cell —

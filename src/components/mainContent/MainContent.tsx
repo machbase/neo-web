@@ -1,4 +1,6 @@
 import Sql from '../sql';
+import { BoardLinks } from '../workspace/Handoff';
+import { Workspace } from '../workspace/Workspace';
 import Tql from '../tql';
 import Dashboard from '../dashboard';
 import Shell from '../shell/Shell';
@@ -42,6 +44,7 @@ import { CameraPage } from '../side/Camera/cameraPage';
 import { EventPage } from '../side/Camera/Event';
 import { ServerPage } from '../side/Camera/serverPage';
 import {
+    homeBoard,
     gActiveBridge,
     gActiveCamera,
     gActiveKey,
@@ -265,11 +268,14 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         const expiredRt = () => {
             localStorage.removeItem('refreshToken');
             if (window.location.pathname === '/login') return;
+            const home = homeBoard();
+            setBoardList([home]);
+            setSelectedTab(home.id);
             sNavigate('/login');
         };
         window.addEventListener('logoutEvent', expiredRt);
         return () => window.removeEventListener('logoutEvent', expiredRt);
-    }, []);
+    }, [sNavigate,setBoardList,setSelectedTab]);
 
     // MAIN AREA → SIDEBAR. Selecting an `APP: x` tab moves the App Store panel onto
     // package x, so the two never name different packages at once.
@@ -288,16 +294,16 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
     useLayoutEffect(() => {
         if (sTabDragInfo.end) {
             const target = sTabDragInfo.over ?? sTabDragInfo.enter;
-            if (sTabDragInfo.start === target || target === undefined) clearTabDragInfo();
+            if (sTabDragInfo.start === undefined || sTabDragInfo.start === target || target === undefined) clearTabDragInfo();
             else {
-                const sTmpBoardList = JSON.parse(JSON.stringify(sBoardList));
+                const sTmpBoardList = sBoardList.slice();
                 const sTargetTab = sTmpBoardList.splice(sTabDragInfo.start, 1)[0];
                 sTmpBoardList.splice(target, 0, sTargetTab);
                 setBoardList(sTmpBoardList);
                 clearTabDragInfo();
             }
         }
-    }, [sTabDragInfo.end]);
+    }, [sTabDragInfo,sBoardList,setBoardList]);
 
     // resize body ref when extension button click
     useEffect(() => {
@@ -307,15 +313,8 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
             }
         });
 
-        if (sBodyRef.current) {
-            resizeObserver.observe(sBodyRef.current);
-        }
-
-        return () => {
-            if (sBodyRef.current) {
-                resizeObserver.unobserve(sBodyRef.current);
-            }
-        };
+        if (sBodyRef.current) resizeObserver.observe(sBodyRef.current);
+        return () => resizeObserver.disconnect();
     }, []);
 
     return (
@@ -381,6 +380,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                             })}
                     </Tabs.List>
                     <Tabs.Actions>
+                        {sFilterBoard && <BoardLinks board={sFilterBoard} key={sFilterBoard.id}/>}
                         <Button
                             data-testid="new-tab-button"
                             aria-label="New tab"
@@ -401,6 +401,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                                     resetKeys={[aItem.refreshKey]}
                                     actions={[{ label: 'Close tab', testId: 'close-tab', onClick: () => closeTabById(aItem.id) }]}
                                 >
+                                    {aItem.type === 'workbench' && <Workspace info={aItem.code} active={aItem.id === sSelectedTab} tools={pExtentionList} />}
                                     {/* The widget board New tab is still experimental; without the experiment flag the original one shows. */}
                                     {checkExtension(aItem.type, 'new') &&
                                         (getExperiment() ? (
@@ -411,7 +412,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                                                 setIsOpenModal={setIsOpenModal}
                                             />
                                         ) : (
-                                            <LegacyNewBoard pExtentionList={pExtentionList} pGetInfo={pGetInfo} setIsOpenModal={setIsOpenModal} />
+                                            <LegacyNewBoard pExtentionList={pExtentionList} />
                                         ))}
                                     {checkExtension(aItem.type, 'sql') && (
                                         <Sql
@@ -460,6 +461,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                                     )}
                                     {checkExtension(aItem.type, 'wrk') && (
                                         <WorkSheet
+                                            initialZone={aItem.sourceContext?.zone}
                                             pIsActiveTab={aItem.id === sSelectedTab}
                                             pId={aItem.id}
                                             pSheet={aItem.sheet}
