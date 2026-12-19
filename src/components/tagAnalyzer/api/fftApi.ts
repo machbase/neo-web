@@ -121,7 +121,7 @@ function buildFftSql(
         `SELECT ${timeColumn}, ${seriesValueSql(columns)}`,
         `FROM ${sqlIdentifierPath(tableName)}`,
         `WHERE ${sqlIdentifier(columns.name)} IN (${sqlString(tagName)})`,
-        `AND ${buildTimeRangeConditionSql(timeColumn, timeRange, usesNumericTime)}`,
+        `AND ${buildTimeRangeConditionSql(timeColumn, timeRange, usesNumericTime, columns.exclusiveEndMs)}`,
         `ORDER BY ${timeColumn}`,
     ].join(' ');
 }

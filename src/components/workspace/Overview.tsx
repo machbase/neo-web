@@ -94,7 +94,12 @@ export function Overview({ active, tools }: { active: boolean; tools: ToolInfo[]
     const tasks = [
         { title: 'Import data', detail: 'Preview and map a file', icon: LuCloudUpload, action: () => page('import') },
         { title: 'Explore tables', detail: 'Browse data and tags', icon: LuDatabase, action: () => page('catalog') },
-        { title: 'Analyze signals', detail: 'Compare sensor trends', icon: LuChartSpline, action: () => page('assets') },
+        {
+            title: 'Analyze signals',
+            detail: 'Compare sensor trends',
+            icon: LuChartSpline,
+            action: () => page('catalog', { view: 'Analyze' }),
+        },
         {
             title: 'Build a dashboard',
             detail: 'Create a monitoring view',

@@ -1,3 +1,11 @@
+// A fixed Explorer range ends just before exclusiveEndMs. For an inclusive
+// BETWEEN use the last ns inside that range. Zoomed or legacy ranges keep
+// their own endpoints, including fractional milliseconds in Tag Analyzer.
+export const explorerEndNs = (end: number | string, exclusiveEndMs?: number) =>
+    exclusiveEndMs === Number(end) && Number.isSafeInteger(exclusiveEndMs)
+        ? String(BigInt(exclusiveEndMs) * 1000000n - 1n)
+        : undefined;
+
 export const DATETIME_COLUMN_TYPE = 6;
 export const BASETIME_COLUMN_FLAG = 0x01000000;
 

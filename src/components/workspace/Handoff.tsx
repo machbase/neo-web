@@ -3,107 +3,15 @@ import type { GBoardListType } from '@/recoil/recoil';
 import { useState } from 'react';
 import { LuArrowUpRight, LuChartSpline, LuLayoutDashboard, LuNotebookText, LuSquareTerminal } from 'react-icons/lu';
 import { Toast } from '@/design-system/components';
-import { generateUUID, getId } from '@/utils';
-import { createDefaultTagTableOption } from '@/utils/dashboardUtil';
-import { DefaultChartOption, getDefaultSeriesOption } from '@/utils/eChartHelper';
-import { createTazBoardFromTimeRange } from '../tagAnalyzer/board/boardModel';
-import { createPanelSeriesDefinition, PanelSeriesCalculationMode } from '../tagAnalyzer/seriesModel';
+import { getId } from '@/utils';
+import { boardFor, types } from './analysisBoard';
 import { columnSql, parseColumns, sourceSQL, tableSource, useGrid, useTables } from './catalog';
 import { sqlIdentifierPath } from '@/utils/queryText';
 import { type Source, useWorkspace } from './workspace';
 import { TablePicker } from './TablePicker';
 import { Dialog } from './ui';
 
-const types = {
-    avg: PanelSeriesCalculationMode.Average,
-    min: PanelSeriesCalculationMode.Minimum,
-    max: PanelSeriesCalculationMode.Maximum,
-    sum: PanelSeriesCalculationMode.Sum,
-};
 const axis = (time: number) => new Date(time).toISOString();
-
-function boardFor(s: Source, target: 'wrk' | 'dsh' | 'taz', tableInfo: unknown[][]) {
-    const { name, time, tag, value, table, start, end } = s;
-    const title = tag || table;
-    if (target === 'wrk') {
-        const sql = sourceSQL(s);
-        const cell = {
-            id: getId(),
-            contents: sql,
-            height: 200,
-            type: 'sql',
-            lang: [
-                ['markdown', 'Markdown'],
-                ['SQL', 'SQL'],
-                ['javascript', 'TQL'],
-            ],
-            minimal: false,
-            result: '',
-            status: true,
-        };
-        return { type: 'wrk', name: title + '.wrk', sheet: [cell], sourceContext: s };
-    }
-    if (!tag || !name || !time || !value || start === undefined || end === undefined || end <= start)
-        throw new Error('Choose a time-based tag, numeric value and a valid range.');
-    const mode = types[s.aggregate as keyof typeof types] || types.avg;
-    if (target === 'taz') {
-        const series = createPanelSeriesDefinition({
-            key: getId(),
-            table,
-            tagName: tag,
-            calculationMode: mode,
-            columns: { name, time, value, timeType: 6, timeBaseTime: true },
-        });
-        return {
-            ...createTazBoardFromTimeRange({
-                id: getId(),
-                path: '',
-                name: title + '.taz',
-                chartTitle: title,
-                seriesList: [series],
-                timeRange: { start: axis(start), end: axis(end) },
-            }),
-            sourceContext: s,
-        };
-    }
-    const tableParts = table.split('.');
-    const [base] = createDefaultTagTableOption(tableParts[1], ['', '', '', table], 'tag', tag);
-    const block = {
-        ...base,
-        tableInfo,
-        id: generateUUID(),
-        name,
-        time,
-        value,
-        aggregator: s.aggregate || 'avg',
-        timeType: 6,
-        timeBaseTime: true,
-        values: base.values.map((v: any) => ({ ...v, value, aggregator: s.aggregate || 'avg' })),
-    };
-    const defaults = structuredClone(DefaultChartOption);
-    const panel = {
-        ...defaults,
-        id: generateUUID(),
-        title,
-        commonOptions: { ...defaults.commonOptions, title },
-        blockList: [block],
-        chartOptions: structuredClone(getDefaultSeriesOption(DefaultChartOption.type)),
-        w: 12,
-        h: 9,
-    };
-    return {
-        type: 'dsh',
-        name: title + '.dsh',
-        sourceContext: s,
-        dashboard: {
-            variables: [],
-            title,
-            panels: [panel],
-            timeRange: { start, end, refresh: 'Off' },
-            distanceRange: { start: '', end: '' },
-        },
-    };
-}
 
 export function BoardLinks({ board }: { board: GBoardListType }) {
     const [options, set] = useState<Source[]>();

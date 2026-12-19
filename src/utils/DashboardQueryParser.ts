@@ -22,7 +22,7 @@ import {
     createRollupAggregationMetric,
 } from './rollupQueryBuilder';
 import { parseJsonValueField, toSqlValueExpression, toSqlValueExpressionForAggregator } from './dashboardJsonValue';
-import { isNonDateTimeBaseTimeColumn, isNumericBaseTimeBlock } from './timeFieldColumns';
+import { explorerEndNs, isNonDateTimeBaseTimeColumn, isNumericBaseTimeBlock } from './timeFieldColumns';
 import { isTaglessTableType } from './dashboardTableKind';
 import { getBaseJsonRollupValue } from './rollupColumnCandidates';
 import { variableKeyRegExp } from '@/utils/dashboardVariableText';
@@ -130,7 +130,7 @@ export const DashboardHasValueQueryParser = (
     const sQueryBlock = BlockParser(aBlockList, aRollupList, aTime);
     if (!(sQueryBlock && sQueryBlock?.length > 0)) return { sHasState: false, sHasQuery };
     if (sQueryBlock[0]?.useFullTyping) return { sHasState: false, sHasQuery: sQueryBlock[0].text };
-    const sTimeWhere = GetTimeWhere(sQueryBlock[0].time, aTime, isNumericBaseTimeBlock(sQueryBlock[0]));
+    const sTimeWhere = GetTimeWhere(sQueryBlock[0], aTime, isNumericBaseTimeBlock(sQueryBlock[0]));
     const sFilterWhere = GetFilterWhere(sQueryBlock[0].filterList, sQueryBlock[0].useCustom, sQueryBlock[0]);
     const sIsVirtualTable = sQueryBlock[0].tableName.includes('V$');
     const sConbineWhere = GetConbineWhere(aDataType, sQueryBlock[0], aTime, sTimeWhere, sFilterWhere, '', '', false, true, sIsVirtualTable);
@@ -216,6 +216,7 @@ const BlockParser = (aBlockList: any, aRollupList: any, aTime: BlockTimeType) =>
         );
         return {
             time: bBlock.time,
+            exclusiveEndMs: bBlock.exclusiveEndMs,
             type: bBlock.type,
             userName: bBlock.userName,
             tableName: CombineTableUser(bBlock.table, bBlock?.customTable),
@@ -372,8 +373,11 @@ const GetTimeSelectColumn = (aTimeColumn: string, aUseNumericBaseTime: boolean) 
     return aUseNumericBaseTime ? aTimeColumn : `TO_TIMESTAMP(${aTimeColumn}) / 1000000`;
 };
 
-const GetTimeWhere = (aTimeType: string, aTime: any, aUseNumericBaseTime = false): string => {
-    return `${toSqlColumnName(aTimeType)} BETWEEN ${aUseNumericBaseTime ? aTime.start : `${aTime.start}000000`} AND ${aUseNumericBaseTime ? aTime.end : `${aTime.end}000000`}`;
+const endNs = (end: string | number, block: { exclusiveEndMs?: number }) =>
+    explorerEndNs(end, block.exclusiveEndMs) ?? String(end) + '000000';
+
+const GetTimeWhere = (block: { time: string; exclusiveEndMs?: number }, aTime: any, aUseNumericBaseTime = false): string => {
+    return `${toSqlColumnName(block.time)} BETWEEN ${aUseNumericBaseTime ? aTime.start : `${aTime.start}000000`} AND ${aUseNumericBaseTime ? aTime.end : endNs(aTime.end, block)}`;
 };
 
 const GetFilterWhere = (aFilterList: any, aUseCustom: boolean, aQuery: any) => {
@@ -516,7 +520,7 @@ const BuildTimeValueAggregationSql = (
     const sTimeColumn = toSqlColumnName(aQuery.time);
     const sTimeRange = {
         start: sUseNumericBaseTime ? aTime.start : `${aTime.start}000000`,
-        end: sUseNumericBaseTime ? aTime.end : `${aTime.end}000000`,
+        end: sUseNumericBaseTime ? aTime.end : endNs(aTime.end, aQuery),
     };
 
     return buildRollupAwareAggregationSql({
@@ -580,7 +584,7 @@ const GetConbineWhere = (
     if (UseDurationClause(aQuery)) {
         // Check _arrival_time
         if (aQuery.time.toUpperCase() === '_ARRIVAL_TIME') {
-            const sDuration = `DURATION FROM FROM_TIMESTAMP(${aTime.start}000000) TO FROM_TIMESTAMP(${aTime.end}000000)`;
+            const sDuration = `DURATION FROM FROM_TIMESTAMP(${aTime.start}000000) TO FROM_TIMESTAMP(${endNs(aTime.end, aQuery)})`;
             // BAR | LINE | SCATTER
             if (aResDataType === 'TIME_VALUE')
                 sReturnWhere = `${sFilterWhere !== '' ? 'WHERE ' + sFilterWhere : ''} ${sDuration} ${sUseAgg ? (sUseCountAll ? 'GROUP BY TIME' : sGroupBy) : ''} ${sOrderBy}`;
@@ -646,7 +650,7 @@ const QueryParser = (
             aQuery.valueList[0]?.aggregator?.toUpperCase() !== 'value'.toUpperCase() &&
             !sUseDiff;
         const sUseNumericBaseTime = isNumericBaseTimeBlock(aQuery);
-        const sTimeWhere = GetTimeWhere(aQuery.time, aTime, sUseNumericBaseTime);
+        const sTimeWhere = GetTimeWhere(aQuery, aTime, sUseNumericBaseTime);
         const sFilterWhere = GetFilterWhere(aQuery.filterList, aQuery.useCustom, aQuery);
         const sGroupBy = `GROUP BY TIME ${UseGroupByTime(aQuery.valueList)}`;
         const sOrderBy = 'ORDER BY TIME';

@@ -33,6 +33,7 @@ export type PanelSeriesSourceColumns = {
     arrayType?: number;
     timeType?: number;
     timeBaseTime?: boolean;
+    exclusiveEndMs?: number;
 };
 
 export type ValidatedPanelSeriesSourceColumns = {
@@ -46,6 +47,7 @@ export type ValidatedPanelSeriesSourceColumns = {
     arrayType?: number;
     timeType?: number;
     timeBaseTime?: boolean;
+    exclusiveEndMs?: number;
 };
 
 export function validatePanelSeriesSourceColumns(
@@ -364,6 +366,7 @@ function normalizePanelSeriesDefinition(
         useRollupTable: value.useRollupTable === true,
         sourceColumns: {
             name: sColumns.name,
+            ...(isFiniteNumber(sColumns.exclusiveEndMs) ? { exclusiveEndMs: sColumns.exclusiveEndMs } : {}),
             time: sColumns.time,
             value: sColumns.value,
             arrayIndex: sColumns.arrayIndex as number | undefined,

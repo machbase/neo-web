@@ -37,6 +37,7 @@ export type WorkspacePage = {
     table?: string;
     file?: File;
     source?: Source;
+    signals?: string[];
     target?: string;
     view?: string;
 };
@@ -131,7 +132,14 @@ export function useWorkspace() {
     const page = (page: PageKey, opts: Omit<WorkspacePage, 'page'> = {}) => {
         if (page === 'home') side('');
         return open(
-            { type: 'workbench', name: pageNames[page], code: { page, ...opts } },
+            {
+                type: 'workbench',
+                name:
+                    page === 'catalog' && opts.table
+                        ? (opts.view === 'Analyze' ? 'Analyze · ' : 'Table · ') + opts.table.split('.').at(-1)
+                        : pageNames[page],
+                code: { page, ...opts },
+            },
             !opts.file && !opts.source && page !== 'import',
         );
     };

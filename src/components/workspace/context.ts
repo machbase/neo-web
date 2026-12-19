@@ -17,10 +17,12 @@ function fixedBounds(input?: { start: string | number; end: string | number }) {
 
 export function boardSources(board: GBoardListType): Source[] {
     const sources: Source[] = [];
-    const add = (entry: Source, range?: { start: string | number; end: string | number }) => {
+    const add = (entry: Source, range?: { start: string | number; end: string | number }, exclusiveEndMs?: number) => {
         if (!entry.table || !entry.tag || entry.tag.includes('{{')) return;
         const table = entry.table.split('.').length === 2 ? getCurrentDatabaseName() + '.' + entry.table : entry.table;
-        sources.push({ ...entry, table, zone: board.sourceContext?.zone || 'LOCAL', ...fixedBounds(range) });
+        const bounds = fixedBounds(range);
+        if (bounds && bounds.end === exclusiveEndMs) bounds.end -= 1;
+        sources.push({ ...entry, table, zone: board.sourceContext?.zone || 'LOCAL', ...bounds });
     };
     // Read the current axis and series, not just the interval used when the tab opened.
     if (board.type === 'dsh' && Array.isArray(board.dashboard?.panels)) {
@@ -38,6 +40,7 @@ export function boardSources(board: GBoardListType): Source[] {
                         aggregate: b.aggregator,
                     },
                     p.useCustomTime ? p.timeRange : board.dashboard.timeRange,
+                    b.exclusiveEndMs,
                 );
             }
         }
@@ -58,6 +61,7 @@ export function boardSources(board: GBoardListType): Source[] {
                         aggregate: item.calculationMode?.toLowerCase(),
                     },
                     interval,
+                    item.sourceColumns.exclusiveEndMs,
                 );
             }
         }

@@ -94,6 +94,16 @@ describe('DATE_BIN SQL generation', () => {
         localStorage.clear();
     });
 
+    test.each([DashboardQueryParser, PublicDashboardQueryParser])('preserves sub-millisecond endpoints on explorer panels only', (parser) => {
+        expect(getSqlFromParser(parser, createBlock(), 'min', 1)).toContain('BETWEEN 1745910581000000000 AND 1745914181000000000');
+        for (const aggregator of ['avg', 'value']) {
+            const block = createBlock({ exclusiveEndMs: 1745914181000, aggregator });
+            expect(getSqlFromParser(parser, block, 'min', 1)).toContain('BETWEEN 1745910581000000000 AND 1745914180999999999');
+        }
+        const changed = createBlock({ exclusiveEndMs: 1745914181001 });
+        expect(getSqlFromParser(parser, changed, 'min', 1)).toContain('BETWEEN 1745910581000000000 AND 1745914181000000000');
+    });
+
     test.each([
         ['sec', 11, "DATE_BIN('second', 11, TIME)"],
         ['min', 7, "DATE_BIN('minute', 7, TIME)"],

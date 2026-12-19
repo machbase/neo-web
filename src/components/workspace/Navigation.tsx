@@ -36,6 +36,9 @@ import { useRecoilValue, useSetRecoilState } from 'recoil';
 import { gBoardList, gSelectedBoard, gSelectedExtension, gSelectedTab } from '@/recoil/recoil';
 import { getUserName } from '@/utils';
 import { readSetting, saveSetting, useWorkspace } from './workspace';
+import { useTables } from './catalog';
+import { matchTarget, useDataSearch, type DataMatch } from './dataSearch';
+import { SearchLabel, SearchStatus, SearchIcon } from './SearchLabel';
 import { useRecentFiles } from '@/utils/recentFiles';
 
 interface Destination {
@@ -43,6 +46,7 @@ interface Destination {
     icon: IconType;
     action: () => void;
     active?: boolean;
+    hit?: DataMatch;
     key: string;
 }
 
@@ -136,13 +140,25 @@ export function Navigation({ account, canUse }: { account: React.ReactNode; canU
         { title: 'Manage', items: [panel('Security', LuShieldCheck, 'KEY')] },
         { title: 'Help', items: [panel('Reference', LuBookOpen, 'REFERENCE')] },
     ];
-    const commands = search
+    const searching = search && query.trim().length > 0;
+    const catalog = useTables(searching);
+    const data = useDataSearch(catalog.tables, searching && !catalog.busy && !catalog.error ? query : '');
+    const commands: Destination[] = search
         ? [
               ...groups.flatMap((g) => g.items),
               ...boards.map((b) => dest(b.name, LuArrowUpRight, b.id, () => select(b.id))),
               ...recents.map((f) => dest(f.path + f.name, LuFileClock, f.path + f.name, () => recent(f))),
           ].filter((item) => item.title.toLowerCase().includes(query.trim().toLowerCase()))
         : [];
+    for (const hit of data.hits) {
+        commands.push({
+            key: hit.table.full + hit.title,
+            title: hit.title,
+            icon: LuDatabase,
+            hit,
+            action: () => page('catalog', matchTarget(hit)),
+        });
+    }
     const activate = (item?: Destination) => {
         if (!item || !canUse()) return;
         setSearch(false);
@@ -272,13 +288,16 @@ export function Navigation({ account, canUse }: { account: React.ReactNode; canU
                     <div className="nw-line">
                         <LuWaypoints />
                         <input
-                            placeholder="Find tools, tabs and recent files"
+                            placeholder="Find tables, columns, tags, equipment or tools"
+                            aria-label="Search data and tools"
+                            maxLength={120}
                             value={query}
                             onChange={(e) => {
                                 setQuery(e.target.value);
                                 setFocus(0);
                             }}
                             onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing) return;
                                 if (e.key === 'Enter') activate(commands[focus]);
                                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                                     e.preventDefault();
@@ -297,11 +316,18 @@ export function Navigation({ account, canUse }: { account: React.ReactNode; canU
                     <div className="nw-options">
                         {commands.map((c, i) => (
                             <button key={c.key + i} className={focus === i ? 'is-selected' : ''} onClick={() => activate(c)}>
-                                <c.icon />
-                                {c.title}
+                                {c.hit ? <SearchIcon hit={c.hit} /> : <c.icon />}
+                                {c.hit ? <SearchLabel hit={c.hit} /> : c.title}
                             </button>
                         ))}
-                        {!commands.length && <p>No matches. Try a file name or tool.</p>}
+                        {searching && (
+                            <SearchStatus
+                                data={data}
+                                loading={catalog.busy}
+                                error={catalog.error}
+                                empty={!commands.length}
+                            />
+                        )}
                     </div>
                 </div>
             </dialog>

@@ -141,6 +141,7 @@ export type PersistedPanelSeries = {
         arrayIndex?: number;
         timeType?: number;
         timeBaseTime?: boolean;
+        exclusiveEndMs?: number;
     };
 };
 

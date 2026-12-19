@@ -1,3 +1,4 @@
+import { explorerEndNs } from '@/utils/timeFieldColumns';
 import type { AxisRange } from '../rangeExpression/rangeModel';
 
 export const NANOSECONDS_PER_MILLISECOND = 1000000;
@@ -18,21 +19,23 @@ export function indentSql(sql: string): string {
 export function toQueryTimeLiteralSql(
     value: number,
     usesNumericTime: boolean,
+    exclusiveEndMs?: number,
 ): string {
     return usesNumericTime
         ? String(value)
-        : `FROM_TIMESTAMP(${millisecondsToNanosecondsSql(value)})`;
+        : `FROM_TIMESTAMP(${explorerEndNs(value, exclusiveEndMs) ?? millisecondsToNanosecondsSql(value)})`;
 }
 
 export function buildTimeRangeConditionSql(
     timeColumnSql: string,
     timeRange: AxisRange,
     usesNumericTime: boolean,
+    exclusiveEndMs?: number,
 ): string {
     return `${timeColumnSql} BETWEEN ${toQueryTimeLiteralSql(
         timeRange.start,
         usesNumericTime,
-    )} AND ${toQueryTimeLiteralSql(timeRange.end, usesNumericTime)}`;
+    )} AND ${toQueryTimeLiteralSql(timeRange.end, usesNumericTime, exclusiveEndMs)}`;
 }
 
 export function toQueryResultMillisecondsSql(

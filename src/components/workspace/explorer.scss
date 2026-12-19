@@ -1,0 +1,298 @@
+@use '@/design-system/tokens' as t;
+.ne-match {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 12px;
+    > span {
+        min-width: 0;
+        flex: 1;
+        display: grid;
+        gap: 4px;
+    }
+    strong,
+    small {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    > small {
+        color: var(--nw-accent);
+        font-size: 12px;
+        flex: none;
+    }
+}
+.ne-search-status:not(:empty) {
+    padding: 12px;
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+}
+.ne-match-list {
+    display: grid;
+    gap: 6px;
+}
+.ne-match-item {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 16px 0 0;
+    border-radius: 9px;
+    border: 1px solid var(--nw-rule);
+    background: var(--nw-surface);
+    button:first-child {
+        padding: 14px 16px;
+        flex: 1;
+        min-width: 0;
+        gap: 15px;
+    }
+    button:first-child svg {
+        color: var(--nw-blue);
+        width: 19px;
+        height: 19px;
+    }
+    button:first-child:hover {
+        background: var(--nw-hover);
+    }
+}
+.ne-analyze {
+    --ne-violet: #{t.$icon-taz-gray};
+    .ne-query {
+        display: grid;
+        gap: 11px;
+        padding: 16px 18px;
+        background: var(--nw-inset);
+    }
+    .ne-tags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 9px;
+    }
+    .ne-tags > span {
+        color: var(--nw-muted);
+        font-size: 13px;
+        margin-right: 4px;
+    }
+    .ne-chip {
+        padding: 5px 10px;
+        background: var(--nw-surface);
+        border: 1px solid var(--nw-border);
+        font-size: 13px;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+    .ne-chip svg {
+        width: 13px;
+        height: 13px;
+        color: var(--nw-muted);
+    }
+    .ne-chip:hover {
+        border-color: var(--nw-fill);
+        background: var(--nw-hover);
+    }
+    .ne-controls {
+        display: flex;
+        align-items: end;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .ne-controls label {
+        flex: 1 1 112px;
+        min-width: min(120px, 100%);
+    }
+    .ne-controls select {
+        background: t.$field-bg;
+        height: 36px;
+    }
+    .ne-controls .nw-btn {
+        height: 36px;
+        min-width: 85px;
+    }
+    .ne-ready {
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        text-align: center;
+        padding: 45px 14px;
+    }
+    .ne-ready > svg {
+        width: 32px;
+        height: 32px;
+        stroke-width: 1.5;
+        color: var(--nw-accent);
+    }
+    .ne-trend {
+        display: grid;
+        gap: 11px;
+        padding: 18px 20px 14px;
+        font-variant-numeric: tabular-nums;
+    }
+    .ne-trend h2 {
+        margin-bottom: 5px;
+        overflow-wrap: anywhere;
+    }
+    .ne-legend {
+        display: flex;
+        gap: 9px 22px;
+        align-items: center;
+        flex-wrap: wrap;
+        font-size: 13px;
+    }
+    .ne-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        overflow-wrap: anywhere;
+    }
+    .ne-legend i {
+        width: 16px;
+        height: 3px;
+        border-radius: 1px;
+        flex: none;
+    }
+    .ne-legend i.ne-dashed {
+        height: 0;
+        border-top: 2px dashed var(--nw-fill);
+    }
+    .ne-chart {
+        height: clamp(220px, 30vh, 365px);
+        position: relative;
+        touch-action: pan-y;
+        user-select: none;
+        cursor: crosshair;
+    }
+    .ne-canvas {
+        position: absolute;
+        inset: 0;
+    }
+    .ne-brush {
+        position: absolute;
+        pointer-events: none;
+    }
+    .ne-brush div {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        min-width: 2px;
+        border-inline: 1px solid var(--nw-fill);
+        background: color-mix(in srgb, var(--nw-fill) 13%, transparent);
+    }
+    .ne-selection {
+        border-top: 1px solid var(--nw-rule);
+        padding-top: 11px;
+        gap: 12px;
+        font-size: 13px;
+    }
+    .ne-detail {
+        gap: 13px;
+    }
+    .ne-summary td:nth-last-child(-n + 5),
+    .ne-summary th:nth-last-child(-n + 5) {
+        text-align: right;
+    }
+    .ne-summary td:first-child {
+        font-weight: 600;
+    }
+    .ne-summary .ne-previous {
+        background: var(--nw-inset);
+        color: var(--nw-muted);
+    }
+    .ne-summary .ne-previous td {
+        border-top-style: dashed;
+    }
+}
+.ne-signal-options {
+    max-height: 34vh;
+    overflow: auto;
+    display: grid;
+    gap: 2px;
+}
+.ne-signal-options label {
+    padding: 9px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+.ne-signal-options label:hover {
+    background: var(--nw-hover);
+}
+.ne-signal-options input {
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+.nw-inner:has(.ne-analyze) {
+    padding-top: 18px;
+    .nw-heading {
+        margin: 10px 0 14px;
+    }
+    .nw-heading h1 {
+        font-size: 24px;
+    }
+    > .nw-stack {
+        gap: 12px;
+    }
+    .nw-tabs {
+        gap: 18px;
+    }
+    .nw-tabs button {
+        padding-bottom: 9px;
+    }
+}
+@container (max-width:620px) {
+    .ne-analyze .ne-controls .nw-btn {
+        flex: 1 0 100%;
+    }
+    .ne-analyze .ne-query,
+    .ne-analyze .ne-trend {
+        padding: 12px;
+    }
+    .ne-match-item {
+        gap: 4px;
+        padding-right: 8px;
+    }
+    .ne-match-item button:first-child {
+        padding-inline: 8px;
+        gap: 6px;
+    }
+    .ne-match {
+        gap: 4px;
+    }
+    .ne-match strong,
+    .ne-match small {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .ne-analyze .ne-selection .nw-line {
+        flex-wrap: wrap;
+    }
+}
+
+.ne-analyze select {
+    appearance: auto;
+}
+.ne-analyze.nw-stack {
+    gap: 14px;
+}
+.ne-analyze .ne-trend .nw-line {
+    min-width: 0;
+}
+.ne-analyze .ne-selection strong {
+    font-variant-numeric: tabular-nums;
+}
+@media (max-height: 830px) {
+    .ne-analyze .ne-controls label {
+        gap: 3px;
+    }
+    .ne-analyze .ne-query,
+    .ne-analyze .ne-trend {
+        padding: 12px 15px;
+        gap: 8px;
+    }
+    .ne-analyze .ne-chart {
+        height: clamp(175px, 27vh, 220px);
+    }
+}

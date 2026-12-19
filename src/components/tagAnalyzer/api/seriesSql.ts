@@ -127,6 +127,7 @@ export function buildCalculatedSeriesSql(
             timeColumnSql,
             timeRange,
             usesNumericTime,
+            columns.exclusiveEndMs,
         )}`,
         'GROUP BY mTime',
     ]);
@@ -159,7 +160,7 @@ export function buildCalculatedSeriesBoundaryBucketSql(
     );
     // Keep locator and aggregate bucket origins identical on the DB server.
     const alignedBoundarySql: string = buildDateBinTimeExpression(
-        toQueryTimeLiteralSql(boundaryTime, false),
+        toQueryTimeLiteralSql(boundaryTime, false, direction === 'after' ? columns.exclusiveEndMs : undefined),
         interval.IntervalType,
         interval.IntervalValue,
     );
@@ -211,6 +212,7 @@ export function buildRawSeriesSql(
             sqlIdentifier(columns.time),
             timeRange,
             context.usesNumericTime,
+            columns.exclusiveEndMs,
         )}`,
         context.forwardOrderBySql,
     ]);
@@ -379,6 +381,7 @@ function createRawSeriesSqlContext(
     const endTimeSql: string = toQueryTimeLiteralSql(
         timeRange.end,
         usesNumericTime,
+        columns.exclusiveEndMs,
     );
     const forwardOrderBySql: string = useOrderBy ? 'ORDER BY mTime ASC' : '';
 

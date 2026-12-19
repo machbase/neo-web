@@ -363,6 +363,12 @@ function Signals({
                                     }
                                     label="Analyze range"
                                 />
+                                <button
+                                    className="nw-btn"
+                                    onClick={() => page('catalog', { table: t.full, source, view: 'Analyze' })}
+                                >
+                                    Compare periods
+                                </button>
                                 <button className="nw-text" onClick={() => page('catalog', { table: t.full, source })}>
                                     View rows
                                 </button>

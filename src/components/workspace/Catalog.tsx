@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
     LuArrowLeft,
     LuArrowRight,
@@ -35,6 +35,10 @@ import { useWorkspace, type WorkspacePage } from './workspace';
 import { Empty, PageTitle, DataGrid, Dialog } from './ui';
 import { fixedWindow } from './catalog';
 import { Handoff } from './Handoff';
+import { Analyze } from './Analyze';
+import { matchTarget, useDataSearch, canReadTable } from './dataSearch';
+import { SearchLabel, SearchStatus, SearchIcon } from './SearchLabel';
+import './explorer.scss';
 import { TablePicker } from './TablePicker';
 import request from '@/api/core';
 
@@ -44,7 +48,10 @@ export function Catalog({ active, info }: { active: boolean; info: WorkspacePage
     const [search, set] = useState('');
     const [kind, filter] = useState('');
     const { page, side } = useWorkspace();
-    const choices = tables.filter((t) => t.full.toLowerCase().includes(search.toLowerCase()) && (!kind || t.kind === kind));
+    const intent = info.view === 'Analyze';
+    const available = useMemo(() => (intent ? tables.filter(canReadTable) : tables), [tables, intent]);
+    const choices = useMemo(() => available.filter((t) => !kind || t.kind === kind), [available, kind]);
+    const matches = useDataSearch(choices, !table && active && !busy && !error ? search : '');
     const [count, limit] = useState(80);
     return (
         <>
@@ -52,10 +59,23 @@ export function Catalog({ active, info }: { active: boolean; info: WorkspacePage
                 title={table?.name || 'Data explorer'}
                 group="Data"
                 description={
-                    table ? table.full + ' · ' + table.kind : 'Browse the tables and views available to this account.'
+                    table
+                        ? undefined
+                        : intent
+                          ? 'Choose a table or find a signal to start an analysis.'
+                          : 'Search tables, columns, tags and equipment available to this account.'
                 }
                 actions={
                     <>
+                        {table && (
+                            <>
+                                <button className="nw-text" onClick={() => select('')}>
+                                    <LuArrowLeft />
+                                    All tables
+                                </button>
+                                <TablePicker items={available} value={key} onChange={select} />
+                            </>
+                        )}
                         <button className="nw-icon" aria-label="Refresh tables" onClick={() => reload((n) => n + 1)}>
                             <LuRefreshCw />
                         </button>
@@ -75,19 +95,15 @@ export function Catalog({ active, info }: { active: boolean; info: WorkspacePage
             {error && <Empty error>{error}</Empty>}
             {table ? (
                 <div className="nw-stack">
-                    <div className="nw-line">
-                        <button className="nw-text" onClick={() => select('')}>
-                            <LuArrowLeft />
-                            All tables
-                        </button>
-                        <TablePicker items={tables} value={key} onChange={select} />
-                    </div>
                     <TableDetail
                         key={table.full}
                         table={table}
                         active={active}
                         revision={rev}
                         initialTag={info.source?.table === table.full ? info.source.tag : undefined}
+                        initialSignals={info.table === table.full ? info.signals : undefined}
+                        initialTab={!info.table || info.table === table.full ? info.view : undefined}
+                        initialColumn={info.table === table.full ? info.target : undefined}
                     />
                 </div>
             ) : (
@@ -96,22 +112,45 @@ export function Catalog({ active, info }: { active: boolean; info: WorkspacePage
                         <LuSearch />
                         <input
                             type="search"
-                            placeholder="Search database, owner or table"
-                            aria-label="Find tables"
+                            placeholder="Search tables, columns, tags or equipment"
+                            maxLength={120}
+                            aria-label="Find tables, columns, tags or equipment"
                             value={search}
                             onChange={(e) => set(e.target.value)}
                         />
                         <select aria-label="Table type" value={kind} onChange={(e) => filter(e.target.value)}>
                             <option value="">All types</option>
-                            {[...new Set(tables.map((t) => t.kind))].map((k) => (
+                            {[...new Set(available.map((t) => t.kind))].map((k) => (
                                 <option key={k}>{k}</option>
                             ))}
                         </select>
-                        <small>{choices.length} objects</small>
+                        <small>{search.trim() ? matches.hits.length + ' matches' : choices.length + ' objects'}</small>
                     </div>
                     {!busy && key && <p className="nw-warn">The selected table is no longer available.</p>}
                     {busy ? (
                         <Empty>Reading catalog…</Empty>
+                    ) : search.trim() ? (
+                        <div className="ne-match-list">
+                            {matches.hits.slice(0, count).map((hit) => (
+                                <div key={hit.kind + ':' + hit.table.full + ':' + hit.title} className="ne-match-item">
+                                    <button onClick={() => page('catalog', matchTarget(hit, intent || !!hit.tags))}>
+                                        <SearchIcon hit={hit} />
+                                        <SearchLabel hit={hit} />
+                                    </button>
+                                    {hit.tags || intent ? (
+                                        <button className="nw-text" onClick={() => page('catalog', matchTarget(hit, false))}>
+                                            {hit.kind === 'Column' ? 'Columns' : 'Preview'}
+                                        </button>
+                                    ) : (
+                                        <button className="nw-text" onClick={() => page('catalog', matchTarget(hit, true))}>
+                                            <LuChartSpline />
+                                            Analyze
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                            <SearchStatus data={matches} loading={busy} error={error} empty={!matches.hits.length} />
+                        </div>
                     ) : !choices.length ? (
                         <Empty>
                             {tables.length ? 'No matching tables.' : 'No user tables yet. Import a file to begin.'}
@@ -133,7 +172,7 @@ export function Catalog({ active, info }: { active: boolean; info: WorkspacePage
                             ))}
                         </div>
                     )}
-                    {count < choices.length && (
+                    {count < (search.trim() ? matches.hits.length : choices.length) && (
                         <button className="nw-text" onClick={() => limit((n) => n + 80)}>
                             Show more
                         </button>
@@ -149,15 +188,27 @@ function TableDetail({
     active,
     revision,
     initialTag,
+    initialSignals,
+    initialTab,
+    initialColumn,
 }: {
     table: Table;
     active: boolean;
     revision: number;
     initialTag?: string;
+    initialSignals?: string[];
+    initialTab?: string;
+    initialColumn?: string;
 }) {
-    const [tab, choose] = useState('Preview');
-    const [tag, pick] = useState(initialTag || '');
-    const { data: meta, error } = useGrid(active ? columnSql(t) : undefined, revision);
+    const readable = canReadTable(t);
+    const [tab, choose] = useState(initialTab || 'Preview');
+    const [visited, visit] = useState(tab === 'Analyze');
+    const [tag, setTag] = useState(initialTag || '');
+    const pick = (next: string) => {
+        if (next !== tag) visit(false);
+        setTag(next);
+    };
+    const { data: meta, error } = useGrid(columnSql(t), revision);
     const columns = parseColumns(meta);
     const source = tableSource(t, columns, tag);
     const [search, set] = useState('');
@@ -168,9 +219,10 @@ function TableDetail({
     const isTag = t.kind === 'TAG';
     const since = isTag && source.time ? sqlIdentifierPath(t.db, t.owner, 'V$' + t.name + '_STAT') : '';
     const timestamp = source.time ? sqlIdentifier(source.time) : t.kind === 'LOG' ? '_ARRIVAL_TIME' : undefined;
-    const preview = sourceSQL({ ...source, time: timestamp }, 100);
+    const preview = sourceSQL({ ...source, time: source.time || (t.kind === 'LOG' ? '_ARRIVAL_TIME' : undefined) }, 100);
     const tabs = [
         'Preview',
+        ...(readable ? ['Analyze'] : []),
         'Overview',
         'Columns',
         ...(since ? ['Tags'] : []),
@@ -260,6 +312,11 @@ function TableDetail({
         if (tab === 'Columns')
             return (
                 <>
+                    {initialColumn && (
+                        <p>
+                            Matched column · <strong className="nw-good">{initialColumn}</strong>
+                        </p>
+                    )}
                     <DataGrid
                         columns={['Column', 'Type', 'Length', 'Role', 'Required']}
                         rows={columns.map((c) => [c.name, c.type, c.size, c.desc || '—', c.required ? 'Yes' : 'No'])}
@@ -362,57 +419,64 @@ function TableDetail({
     };
     return (
         <>
-            <div className="nw-line">
-                {tag && (
-                    <button className="nw-btn" aria-pressed onClick={() => pick('')}>
-                        {tag} ×
+            {tab !== 'Analyze' && (
+                <div className="nw-line">
+                    {tag && (
+                        <button className="nw-btn" aria-pressed onClick={() => pick('')}>
+                            {tag} ×
+                        </button>
+                    )}
+                    <button
+                        className="nw-btn primary"
+                        disabled={!meta}
+                        onClick={() => sql(preview, t.name + '.sql', { source, format: 'ns' })}
+                    >
+                        <LuSquareTerminal />
+                        Open SQL
                     </button>
-                )}
-                <button
-                    className="nw-btn primary"
-                    disabled={!meta}
-                    onClick={() => sql(preview, t.name + '.sql', { source, format: 'ns' })}
-                >
-                    <LuSquareTerminal />
-                    Open SQL
-                </button>
-                {source.time && source.value && (
-                    <button className="nw-btn" onClick={chart}>
-                        <LuChartSpline />
-                        Last hour
+                    {source.time && source.value && (
+                        <button className="nw-btn" onClick={chart}>
+                            <LuChartSpline />
+                            Last hour
+                        </button>
+                    )}
+                    <Handoff source={source} />
+                    {since && (
+                        <button className="nw-btn" onClick={() => page('assets', { table: t.full, source })}>
+                            Equipment
+                        </button>
+                    )}
+                    {t.writable && ['TAG', 'LOG'].includes(t.kind) && (
+                        <button className="nw-btn" onClick={() => page('import', { table: t.full, source })}>
+                            <LuCloudUpload />
+                            Import
+                        </button>
+                    )}
+                    <button className="nw-btn" disabled={!meta} onClick={() => exportDialog(true)}>
+                        <LuDownload />
+                        Export
                     </button>
-                )}
-                <Handoff source={source} />
-                {since && (
-                    <button className="nw-btn" onClick={() => page('assets', { table: t.full, source })}>
-                        Equipment
+                    <button
+                        className="nw-text"
+                        onClick={() =>
+                            open({
+                                type: 'DBTable',
+                                name: 'TABLE: ' + t.name,
+                                code: { curUserNm: t.owner, tableInfo: t.row },
+                            })
+                        }
+                    >
+                        Schema &amp; metadata
                     </button>
-                )}
-                {t.writable && ['TAG', 'LOG'].includes(t.kind) && (
-                    <button className="nw-btn" onClick={() => page('import', { table: t.full, source })}>
-                        <LuCloudUpload />
-                        Import
-                    </button>
-                )}
-                <button className="nw-btn" disabled={!meta} onClick={() => exportDialog(true)}>
-                    <LuDownload />
-                    Export
-                </button>
-                <button
-                    className="nw-text"
-                    onClick={() =>
-                        open({ type: 'DBTable', name: 'TABLE: ' + t.name, code: { curUserNm: t.owner, tableInfo: t.row } })
-                    }
-                >
-                    Schema &amp; metadata
-                </button>
-            </div>
+                </div>
+            )}
             <div className="nw-tabs">
                 {tabs.map((k) => (
                     <button
                         key={k}
                         aria-pressed={tab === k}
                         onClick={() => {
+                            if (k === 'Analyze') visit(true);
                             choose(k);
                             set('');
                         }}
@@ -421,7 +485,27 @@ function TableDetail({
                     </button>
                 ))}
             </div>
-            <div className="nw-stack">{body()}</div>
+            {tab !== 'Analyze' && <div className="nw-stack">{body()}</div>}
+            {tab === 'Analyze' && !readable && <Empty error>SELECT access is required for analysis.</Empty>}
+            {visited && readable && (
+                <div hidden={tab !== 'Analyze'}>
+                    {error ? (
+                        <Empty error>{error}</Empty>
+                    ) : meta ? (
+                        <Analyze
+                            key={tag}
+                            table={t}
+                            meta={meta}
+                            columns={columns}
+                            active={active && tab === 'Analyze'}
+                            initialColumn={initialColumn}
+                            initialTags={tag && tag === initialTag ? initialSignals || [tag] : tag ? [tag] : []}
+                        />
+                    ) : (
+                        <Empty>Reading columns…</Empty>
+                    )}
+                </div>
+            )}
             {exporting && (
                 <Export table={t} columns={columns} close={() => exportDialog(false)} tag={tag} tagField={source.name} />
             )}
