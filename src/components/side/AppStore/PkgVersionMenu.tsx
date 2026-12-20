@@ -1,9 +1,13 @@
 import './PkgVersionMenu.scss';
-import { useState } from 'react';
-import { VscEdit, VscArrowRight, VscDebugDisconnect } from 'react-icons/vsc';
-import { ContextMenu, Input, IconButton } from '@/design-system/components';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { VscEdit, VscDebugDisconnect } from 'react-icons/vsc';
+import { Button, ContextMenu, Input } from '@/design-system/components';
 import { useExperiment } from '@/hooks/useExperiment';
+import type { APP_INFO } from '@/api/repository/appStore';
 import { stripVPrefix, type PkgVersionRow } from '@/utils/version/utils';
+import { defaultTarget, planPackageChange, type Plan } from './pkgPlan';
+import { planChecks, planHint, serverName } from './pkgPlanText';
+import { usePlanState } from './usePlanState';
 
 type Props = {
     isOpen: boolean;
@@ -17,125 +21,232 @@ type Props = {
      * callers that never go offline keep the original rendering.
      */
     online?: boolean;
+    /** The card the menu belongs to: its plan is what the right pane checks (issue #1587). */
+    card: APP_INFO;
     rows: PkgVersionRow[];
-    onSelect: (version: string) => void;
+    /** The bottom button, for a listed version or a typed one — with the plan it was checked against. */
+    onPick: (version: string, plan: Plan) => void;
     onClose: () => void;
 };
 
+/** The dot beside a version: fits (green), server range or source (amber), dependencies (red). */
+type Fit = 'ok' | 'warn' | 'bad';
+const fitOfPlan = (plan: Plan): Fit => {
+    const code = plan.blocked?.code;
+    if (!code) return 'ok';
+    return code === 'conflict' || code === 'breaks' || code === 'unknown' ? 'bad' : 'warn';
+};
+
+const MARK = { ok: '✓', bad: '✕', add: '+', up: '↑', off: '·' } as const;
+
+/** `picked` for the "Other version…" row. */
+const OTHER = '__other__';
+
 /**
- * Version-selection dropdown for AppStore install/update (issue #1369).
- * Built on the design-system ContextMenu so the card/radius/shadow/hover come
- * from the app's native menu styling. Each row: package version + state badge,
- * with the required server version on the right — which swaps to an "install →" /
- * "update →" action hint on hover for selectable rows.
+ * Version selection for AppStore install/update (issue #1369), in two panes
+ * (issue #1587): the versions on the left, each with a dot for whether it can go on
+ * this server as things stand; the picked version's checks on the right — its server
+ * range, the packages it needs and the installed packages that use it — with the
+ * button that does it. A version whose plan changes no other package runs at once;
+ * one that does opens the window that lists them.
  *
- * In experiment mode a "Custom version" input is pinned to the bottom so devs can
- * install/update to an arbitrary tag (e.g. a `-dev` build) that isn't in the catalog.
+ * The button sits in the menu's last row, at the right, with its one-line hint.
+ *
+ * In experiment mode the list ends with "Other version…": picking it turns the right
+ * pane into a field for an arbitrary tag (e.g. a `-dev` build) that isn't in the
+ * catalog, and the same bottom button acts on it. Such a tag always asks first.
  */
-export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online = true, rows, onSelect, onClose }: Props) => {
+export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online = true, card, rows, onPick, onClose }: Props) => {
     const { getExperiment } = useExperiment();
+    const state = usePlanState(card);
     const [custom, setCustom] = useState('');
+    const plans = useMemo(() => {
+        const out = new Map<string, Plan>();
+        for (const row of rows) out.set(row.version, planPackageChange(state, { kind: mode, name: card.name, version: row.version }));
+        return out;
+    }, [rows, state, mode, card.name]);
+    // "default" is the version the card's own button would take: the newest whose whole
+    // plan goes through — not merely the newest the server range allows, which may be
+    // one the plan refuses (it would break a package that uses this one, say).
+    const planDefault = useMemo(() => {
+        const v = defaultTarget(state, mode, card.name);
+        return v && plans.get(v) && !plans.get(v)?.blocked ? v : undefined;
+    }, [state, mode, card.name, plans]);
+    const initial =
+        rows.find((r) => r.version === planDefault) ??
+        rows.find((r) => r.selectable && !plans.get(r.version)?.blocked) ??
+        rows.find((r) => r.selectable) ??
+        rows[0];
+    // `OTHER` is the "Other version…" row (experiment mode): a typed tag instead of a listed version.
+    const [picked, setPicked] = useState<string | undefined>(initial?.version ?? (rows.length === 0 ? OTHER : undefined));
+
+    // KEYBOARD: the menu is drawn at the end of the page (a portal), far from the ▾ that
+    // opened it in the Tab order, so without this a keyboard user could open it and never
+    // reach it. Opening puts focus on the picked row; closing hands it back to the opener.
+    const rootRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!isOpen) return;
+        const opener = document.activeElement as HTMLElement | null;
+        // (the Other version field may already have it — autoFocus when it opens picked)
+        if (!rootRef.current?.contains(document.activeElement)) {
+            const first = rootRef.current?.querySelector<HTMLElement>('.pkg-version-menu-row--selected') ?? rootRef.current?.querySelector<HTMLElement>('.pkg-version-menu-row');
+            first?.focus();
+        }
+        return () => {
+            const now = document.activeElement;
+            if (opener && document.contains(opener) && (!now || now === document.body || rootRef.current?.contains(now))) opener.focus();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen]);
     if (!isOpen) return null;
 
     const experiment = getExperiment();
-    const submitCustom = () => {
-        const v = custom.trim();
-        if (!v) return;
-        onSelect(v);
+    const other = experiment && picked === OTHER;
+    const typed = custom.trim();
+
+    const row = other ? undefined : rows.find((r) => r.version === picked);
+    const plan = row ? plans.get(row.version) : undefined;
+    const canRun = other ? !!typed : !!row && !!plan && row.selectable && !plan.blocked;
+    const target = other ? typed : row ? stripVPrefix(row.version) : '';
+    const label = target ? (mode === 'install' ? `Install ${target}` : `Update to ${target}`) : mode === 'install' ? 'Install' : 'Update';
+    const hint = other
+        ? 'Downloads this tag from GitHub after you confirm in the next step.'
+        : !row || !plan
+          ? ''
+          : row.state === 'current'
+            ? 'This is the installed version.'
+            : row.state === 'belowCurrent'
+              ? 'Older than the installed version.'
+              : planHint(plan, serverVersion);
+    const run = () => {
+        if (!canRun) return;
+        if (other) onPick(typed, planPackageChange(state, { kind: mode, name: card.name, version: typed }));
+        else if (row && plan) onPick(row.version, plan);
         onClose();
     };
 
     return (
-        <ContextMenu isOpen={isOpen} position={position} onClose={onClose}>
-            <div className="pkg-version-menu-header">
-                <span>Current server</span>
-                <strong>{serverVersion || 'unknown'}</strong>
-            </div>
-            {!online && (
-                <div className="pkg-version-menu-offline">
-                    <VscDebugDisconnect size={12} />
-                    <span>Hub unreachable — only locally archived versions can be installed.</span>
+        <ContextMenu isOpen={isOpen} position={position} onClose={onClose} data-testid="pkg-version-menu">
+            <div className="pkg-version-menu" ref={rootRef}>
+                <div className="pkg-version-menu-header">
+                    <span>
+                        {card.name} · {mode}
+                    </span>
+                    <span>
+                        server <strong>{serverName(serverVersion)}</strong>
+                    </span>
                 </div>
-            )}
-            {rows.length === 0 && (
-                <div className="pkg-version-menu-empty">
-                    No published version in the catalog
-                    {experiment ? ' — enter a tag below.' : '.'}
-                </div>
-            )}
-            {/* `row.version` is a safe key: the catalog folds a version present in
-                both the hub list and the local archive into ONE row (mergeVersions
-                is a Map keyed by version), so no version appears twice here. */}
-            {rows.map((row) => {
-                // Why this row is unselectable, when it is only unselectable
-                // because of the network: server-compatible, not the installed
-                // version, not a downgrade — just unreachable (issue #1452).
-                const offlineBlocked =
-                    !online && row.source === 'hub' && !row.selectable && row.eligible && row.state !== 'current' && row.state !== 'belowCurrent';
-                return (
-                    <ContextMenu.Item
-                        key={row.version}
-                        disabled={!row.selectable}
-                        onClick={() => {
-                            onSelect(row.version);
-                            onClose();
-                        }}
-                    >
-                        <span className={`pkg-version-menu-row${row.selectable ? ' pkg-version-menu-row--selectable' : ''}`}>
-                            <span className="pkg-version-menu-ver">v{stripVPrefix(row.version)}</span>
-                            {row.state === 'default' ? (
-                                <span className="pkg-version-menu-badge pkg-version-menu-badge--default">default</span>
-                            ) : row.state === 'current' ? (
-                                <span className="pkg-version-menu-badge pkg-version-menu-badge--current">current</span>
-                            ) : row.state === 'ineligible' ? (
-                                <span className="pkg-version-menu-badge pkg-version-menu-badge--ineligible">requires upgrade</span>
-                            ) : null}
-                            {/* Shown online too: with a local archive present the menu
-                                mixes "local 1.2.0" and "hub 1.3.0" in one list, and the
-                                user should see which one is on this machine. */}
-                            {row.source === 'local' && <span className="pkg-version-menu-badge pkg-version-menu-badge--local">local</span>}
-                            {offlineBlocked && (
-                                <span className="pkg-version-menu-badge pkg-version-menu-badge--offline" title="Not downloaded — the hub is unreachable">
-                                    offline
+                {!online && (
+                    <div className="pkg-version-menu-offline">
+                        <VscDebugDisconnect size={12} />
+                        <span>Hub unreachable — only versions on this server can be installed.</span>
+                    </div>
+                )}
+                <div className="pkg-version-menu-panes" onClick={(e) => e.stopPropagation()}>
+                    <div className="pkg-version-menu-list">
+                        {rows.length === 0 && (
+                            <div className="pkg-version-menu-empty">
+                                No published version in the catalog
+                                {experiment ? ' — use Other version.' : '.'}
+                            </div>
+                        )}
+                        {/* `row.version` is a safe key: the catalog folds a version present in
+                            both the hub list and the local archive into ONE row (mergeVersions
+                            is a Map keyed by version), so no version appears twice here. */}
+                        {rows.map((r) => {
+                            const fit = fitOfPlan(plans.get(r.version) as Plan);
+                            const dim = r.state === 'current' || r.state === 'belowCurrent' || fit !== 'ok';
+                            return (
+                                <button
+                                    type="button"
+                                    key={r.version}
+                                    className={`pkg-version-menu-row${r.version === picked ? ' pkg-version-menu-row--selected' : ''}${dim ? ' pkg-version-menu-row--dim' : ''}`}
+                                    onClick={() => setPicked(r.version)}
+                                >
+                                    <span className="pkg-version-menu-ver" title={`v${stripVPrefix(r.version)}`}>v{stripVPrefix(r.version)}</span>
+                                    <span className="pkg-version-menu-tags">
+                                        {r.version === planDefault && <span className="pkg-version-menu-badge pkg-version-menu-badge--default">default</span>}
+                                        {r.state === 'current' && <span className="pkg-version-menu-badge pkg-version-menu-badge--current">current</span>}
+                                        {/* Shown online too: with a local archive present the menu
+                                            mixes "local 1.2.0" and "hub 1.3.0" in one list, and the
+                                            user should see which one is on this machine. */}
+                                        {r.source === 'local' && <span className="pkg-version-menu-badge pkg-version-menu-badge--local">local</span>}
+                                        <span className={`pkg-version-menu-dot pkg-version-menu-dot--${r.state === 'current' ? 'ok' : fit}`} aria-label={fit} />
+                                    </span>
+                                </button>
+                            );
+                        })}
+                        {experiment && (
+                            <button
+                                type="button"
+                                className={`pkg-version-menu-row pkg-version-menu-row--other${other ? ' pkg-version-menu-row--selected' : ''}`}
+                                onClick={() => setPicked(OTHER)}
+                            >
+                                <VscEdit size={12} />
+                                <span>Other version…</span>
+                                <span className="pkg-version-menu-tags">
+                                    <span className="pkg-version-menu-dev">DEV</span>
                                 </span>
-                            )}
-                            <span className="pkg-version-menu-min">{row.minServer ? `${row.minServer}+` : 'any'}</span>
-                            {row.selectable && <span className="pkg-version-menu-action">{mode} →</span>}
-                        </span>
-                    </ContextMenu.Item>
-                );
-            })}
-            {experiment && (
-                <div className="pkg-version-menu-custom" onClick={(e) => e.stopPropagation()}>
-                    <div className="pkg-version-menu-custom-label">
-                        <VscEdit size={12} />
-                        <span>Custom version</span>
-                        <span className="pkg-version-menu-dev">DEV</span>
+                            </button>
+                        )}
                     </div>
-                    <div className="pkg-version-menu-custom-input">
-                        <div className="pkg-version-menu-custom-field">
-                            <Input
-                                fullWidth
-                                size="sm"
-                                placeholder="e.g. 1.0.6-dev"
-                                value={custom}
-                                onChange={(e) => setCustom(e.target.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') submitCustom();
-                                }}
-                            />
-                        </div>
-                        <IconButton
-                            icon={<VscArrowRight size={14} />}
-                            aria-label={`${mode} custom version`}
-                            variant="primary"
-                            size="sm"
-                            onClick={submitCustom}
-                            disabled={!custom.trim()}
-                        />
+                    <div className="pkg-version-menu-side">
+                        {other ? (
+                            <>
+                                <div className="pkg-version-menu-side-title">Other version</div>
+                                <Input
+                                    fullWidth
+                                    size="sm"
+                                    autoFocus
+                                    placeholder="e.g. 1.0.6-dev"
+                                    aria-label={`${mode} another version`}
+                                    value={custom}
+                                    onChange={(e) => setCustom(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key !== 'Enter') return;
+                                        // Without this the same Enter also presses the confirm button the
+                                        // window focuses as it opens, and the run starts unasked.
+                                        e.preventDefault();
+                                        run();
+                                    }}
+                                />
+                                <div className="pkg-version-menu-checks">
+                                    <div className="pkg-version-menu-check pkg-version-menu-check--off">
+                                        <span className="pkg-version-menu-check-mark">{MARK.off}</span>
+                                        <span>Not in the catalog — server range and dependencies unknown</span>
+                                    </div>
+                                </div>
+                            </>
+                        ) : row && plan ? (
+                            <>
+                                <div className="pkg-version-menu-side-title">v{stripVPrefix(row.version)}</div>
+                                <div className="pkg-version-menu-side-sect">Checks on this server</div>
+                                <div className="pkg-version-menu-checks">
+                                    {planChecks(plan, state).map((c, i) => (
+                                        <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
+                                            <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
+                                            <span>{c.text}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : (
+                            <div className="pkg-version-menu-empty">Pick a version.</div>
+                        )}
                     </div>
                 </div>
-            )}
+                {/* The last row: what the button will do, and the button. */}
+                {(row || other) && (
+                    <div className="pkg-version-menu-foot" onClick={(e) => e.stopPropagation()}>
+                        <span className="pkg-version-menu-hint" title={hint}>
+                            {hint}
+                        </span>
+                        <Button variant="primary" size="sm" disabled={!canRun} onClick={run}>
+                            {label}
+                        </Button>
+                    </div>
+                )}
+            </div>
         </ContextMenu>
     );
 };

@@ -373,7 +373,7 @@ function readRootPackageJson(entries) {
 }
 
 // Every archive in ARCHIVE_DIR (.zip / .tar / .tar.gz / .tgz), as
-//   { archive, name, version, minServer, description }   (readable)
+//   { archive, name, version, minServer, maxServer, neoDependencies, neoTypes, description }   (readable)
 //   { archive, error }                                   (not readable)
 //
 // \`archive\` is the FILE NAME only: no caller — here or in the browser — is ever
@@ -438,6 +438,12 @@ function scanArchives() {
                 name: meta.name,
                 version: meta.version,
                 minServer: meta.minServerVersion,
+                // issue #1587 — the ceiling and the dependencies, passed through as
+                // written; the browser checks them (readVersionMeta).
+                maxServer: meta.maxServerVersion,
+                neoDependencies: meta.neoDependencies,
+                // what the package is (app / library), checked by the browser too (readNeoTypes)
+                neoTypes: meta.neoTypes,
                 description: meta.description
             });
         } catch (e) {

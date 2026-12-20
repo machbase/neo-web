@@ -6,7 +6,7 @@ import { VscArchive, VscChevronDown, VscWarning } from 'react-icons/vsc';
 import { useRecoilValue } from 'recoil';
 import { isCurUserEqualAdmin } from '@/utils';
 import { gBoardList, gSelectedTab } from '@/recoil/recoil';
-import { gActivePkgView, gCatalogStatus, gOpenPkgViews, gPkgBusy, gPkgHealth, gServerVersion } from '@/recoil/appStore';
+import { gCatalogAll, gActivePkgView, gCatalogStatus, gOpenPkgViews, gPkgBusy, gPkgHealth, gServerVersion } from '@/recoil/appStore';
 import { Loader } from '@/components/loader';
 import { Side } from '@/design-system/components';
 import { applyOfflineEligibility, computeEligibility, resolveActionSource, stripVPrefix } from '@/utils/version/utils';
@@ -16,6 +16,10 @@ import { useStrayRemove } from './pkgLifecycle/useStrayRemove';
 import { strayDisplayPath } from './pkgLifecycle/strayRemove';
 import { ConfirmCommandModal, type ConfirmableCommand } from './ConfirmCommandModal';
 import { PkgVersionMenu } from './PkgVersionMenu';
+import { PkgPlanDialog } from './PkgPlanDialog';
+import { defaultTarget, packageStatus, statusRequest, type PkgStatus, type PlanRequest } from './pkgPlan';
+import { statusText } from './pkgPlanText';
+import { usePlanState } from './usePlanState';
 import { ServiceSummaryChip } from './ServiceSummaryChip';
 import { PkgIcon } from './PkgIcon';
 import { APP_STORE_TAB_TYPE, APP_VIEW_TAB_TYPE, useAppStoreTabs } from './appTabs';
@@ -72,13 +76,15 @@ type SplitActionProps = {
     // to offer (the experiment-mode custom-version input).
     primaryDisabled?: boolean;
     variant?: 'primary' | 'update';
+    /** Tooltip on the primary button. */
+    title?: string;
 };
 
 // Install/Update split button (issue #1369): primary applies the default target,
 // the caret opens the version-selection menu.
-const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDisabled, variant = 'primary' }: SplitActionProps) => (
+const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDisabled, variant = 'primary', title }: SplitActionProps) => (
     <div className={`app-store-item-split app-store-item-split--${variant}`}>
-        <button type="button" className="app-store-item-split-main" onClick={onPrimary} disabled={disabled || loading || primaryDisabled}>
+        <button type="button" className="app-store-item-split-main" onClick={onPrimary} disabled={disabled || loading || primaryDisabled} title={title}>
             {loading ? <Loader width="12px" height="12px" /> : label}
         </button>
         <button type="button" className="app-store-item-split-caret" onClick={onToggle} disabled={disabled || loading} aria-label="Select version">
@@ -116,19 +122,35 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
     const hasUpdate = isInstalled && !!eligibility.defaultUpdate;
     const canInstall = !!eligibility.defaultInstall; // false when every version is ineligible
 
-    // In experiment mode the version menu carries a free-form "Custom version"
-    // input, so it is worth opening even when the catalog offers no installable
+    // In experiment mode the version menu carries a free-form "Other version…"
+    // row, so it is worth opening even when the catalog offers no installable
     // target. That happens whenever versions[] is empty — most commonly because
     // the package's only GitHub release is a pre-release, which `releases/latest`
     // skips, so the hub publishes no version at all. Without this the caret never
-    // renders and the input is unreachable, leaving the package impossible to
+    // renders and the row is unreachable, leaving the package impossible to
     // install from the UI.
     //
     // Besides this, experiment mode only picks which hub file the catalog reads
     // (issue #1584, `fetchPkgHubList`).
     const { getExperiment } = useExperiment();
     const canPickCustomVersion = getExperiment();
-    const isIncompatible = isInstalled && eligibility.isIncompatible;
+
+    // issue #1587 — the same rules as the install plan, asked about what is installed
+    // NOW: a package it needs is missing or out of range, the installed version is
+    // outside this server's range, or (not installed) what the install would bring
+    // along. Shown in place of the description, with a dot on the icon for the
+    // serious ones and, when there is a fix, a button that runs it. Replaces the
+    // `incompatible` chip, which said only the server half of this.
+    const planState = usePlanState(pItem);
+    // No status until a complete catalog (hub + this server) has been read once: judged
+    // on this card alone, every dependency would look "not in any catalog".
+    const catalogReady = useRecoilValue(gCatalogAll).length > 0;
+    const status: PkgStatus = useMemo(
+        () => (pItem?.stray || !pItem?.name || !catalogReady ? { level: 'ok' } : packageStatus(planState, pItem.name)),
+        [planState, pItem, catalogReady]
+    );
+    const statusWords = statusText(status, sServerVersion);
+    const statusFix = status.level === 'err' ? status.fix : undefined;
 
     // issue #1452: say on the card itself — before the user opens the version
     // menu — that the version the default button targets comes from the server's
@@ -166,7 +188,12 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
     const showUpdate = sIsAdmin && hasUpdate;
     const showUninstall = sIsAdmin && isInstalled;
 
-    // install/update/uninstall all confirm first; install/update carry the chosen version.
+    // issue #1587 — install/update/uninstall go through the plan window, which lists
+    // every package the request changes and always asks before it runs — whether or
+    // not anything besides this package changes, so every path reads the same.
+    const [dialog, setDialog] = useState<{ request: PlanRequest; key: number } | null>(null);
+    const openDialog = (request: PlanRequest) => setDialog({ request, key: Date.now() });
+    // The stray card's `Remove directory` keeps its own prompt — it is not a package command.
     const [pending, setPending] = useState<{ cmd: ConfirmableCommand; version?: string } | null>(null);
     const [menu, setMenu] = useState<{ mode: 'install' | 'update'; pos: { x: number; y: number } } | null>(null);
 
@@ -177,11 +204,14 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
         runCommand(pItem, cmd);
     };
 
-    // install/update primary button → confirm the default target.
+    // install/update primary button → the window for the default target: the newest
+    // version whose whole plan goes through (issue #1587), else the one the server
+    // range allows, so the window can say why it does not.
     const handlePrimary = (cmd: 'install' | 'update') => (e: React.MouseEvent) => {
         e.stopPropagation();
         if (isBusy) return;
-        setPending({ cmd, version: cmd === 'install' ? eligibility.defaultInstall : eligibility.defaultUpdate });
+        const version = defaultTarget(planState, cmd, pItem.name) ?? (cmd === 'install' ? eligibility.defaultInstall : eligibility.defaultUpdate);
+        openDialog({ kind: cmd, name: pItem.name, version });
     };
 
     // caret toggles the version-selection menu anchored under it.
@@ -192,48 +222,50 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
         setMenu((prev) => (prev?.mode === mode ? null : { mode, pos: { x: rect.left, y: rect.bottom + 4 } }));
     };
 
-    // picking a version from the menu → confirm that specific version.
+    // the version menu's button → the window for that version (it asks, like every path)
     const handleSelectVersion = (cmd: 'install' | 'update', version: string) => {
         setMenu(null);
         if (isBusy) return;
-        setPending({ cmd, version });
+        openDialog({ kind: cmd, name: pItem.name, version });
     };
 
     const handleUninstall = (e: React.MouseEvent) => {
         e.stopPropagation();
         if (isBusy) return;
-        setPending({ cmd: 'uninstall' });
+        openDialog({ kind: 'uninstall', name: pItem.name });
     };
 
-    // issue #1452: look the picked version up in the (already offline-masked) rows
-    // to decide how it must be fetched. A version typed into the experiment-mode
-    // custom input is in no row, so it resolves to `undefined` and keeps the GitHub
-    // path — the same behaviour it had before this existed.
-    //
-    // The source is ALL that is resolved here. There is no archive path to look up
-    // any more: `runCommand` passes the version along as `ctx.tag` and the offline
-    // install finds the matching zip on the server (pkgLifecycle/archiveScript.ts).
-    const resolveSource = (version?: string): { source?: 'hub' | 'local' } | undefined => {
-        if (!version) return undefined;
-        return { source: eligibility.rows.find((r) => r.version === version)?.source };
+    // the reason itself → the window it is about, where the whole why is (issue #1587):
+    // an installed card opens the app when clicked, so this is the way to it
+    const reasonRequest = sIsAdmin && !pItem?.stray && pItem?.name ? statusRequest(status, pItem.name) : undefined;
+    const handleReason = (e: React.MouseEvent | React.KeyboardEvent) => {
+        e.stopPropagation();
+        if (isBusy || !reasonRequest) return;
+        openDialog(reasonRequest);
     };
 
-    // confirmed → run with the chosen version (when set).
+    // the card's fix (a missing or out-of-range package this one needs) → the window
+    // for repairing THIS package: it on top, the packages it needs under it
+    const handleFix = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (isBusy || !statusFix) return;
+        openDialog(statusFix);
+    };
+
+    // confirmed → the stray card's only action (issue #1452). It shares NOTHING with
+    // the lifecycle commands: the plan window and `runCommand` are never reached with it.
+    // (Where a picked version is fetched from — hub or the server's archive — now
+    // travels on the plan step: `planPackageChange` reads it off the same row.)
     const confirmPending = () => {
         if (!pending) return;
-        const { cmd, version } = pending;
+        const { cmd } = pending;
         setPending(null);
-        // issue #1452 — the stray card's only action. It shares the confirmation
-        // modal and this handler, and NOTHING else with the lifecycle commands:
-        // `runCommand` is never reached with it.
         if (cmd === 'removeDirectory') {
             const dir = pItem?.stray?.dir;
             if (!dir) return;
             setRemoving(true);
             void removeStrayDir(dir).finally(() => setRemoving(false));
-            return;
         }
-        runCommand(pItem, cmd, version, resolveSource(version));
     };
 
     // ---------------------------------------------------------------------------
@@ -358,14 +390,21 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                     passed at all, so no request is even attempted (PkgIcon falls
                     straight through to the glyph). The mode is read here, at the
                     call site, rather than inside the leaf component. */}
-                <PkgIcon
-                    className="app-store-item-thumb"
-                    pName={pItem?.name}
-                    pIcon={pItem?.icon}
-                    pInstalled={!!pItem?.installed_frontend}
-                    pInstalledIcon={pItem?.installed_icon}
-                    pInstalledVersion={pItem?.installed_version}
-                />
+                <span className="app-store-item-thumb-wrap">
+                    <PkgIcon
+                        className="app-store-item-thumb"
+                        pName={pItem?.name}
+                        pIcon={pItem?.icon}
+                        pInstalled={!!pItem?.installed_frontend}
+                        pInstalledIcon={pItem?.installed_icon}
+                        pInstalledVersion={pItem?.installed_version}
+                    />
+                    {/* issue #1587 — the dot of the version menu, on the card: amber for the
+                        server range, red for a package it needs. */}
+                    {(status.level === 'warn' || status.level === 'err') && (
+                        <span className={`app-store-item-status-dot app-store-item-status-dot--${status.level}`} data-testid="package-status-dot" />
+                    )}
+                </span>
                 <div className="app-store-item-head-contents">
                     <div className="app-store-item-head-top">
                         <div className="app-store-item-head-title">
@@ -381,14 +420,6 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                             {isLocalSource && (
                                 <span className="local" title="This version comes from the server's local package archive — installing it needs no network access.">
                                     <VscArchive size={11} /> local
-                                </span>
-                            )}
-                            {isIncompatible && (
-                                <span
-                                    className="incompat"
-                                    title={`Current server ${sServerVersion || 'unknown'} < required ${eligibility.installedMinServer ?? ''}`}
-                                >
-                                    <VscWarning size={11} /> incompatible
                                 </span>
                             )}
                         </div>
@@ -416,10 +447,37 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                     </div>
                 </div>
             </div>
-            <div className="app-store-item-foot">
-                <div className="app-store-item-desc">
-                    <span>{pItem?.github.description ?? ''}</span>
-                </div>
+            <div className={`app-store-item-foot${status.level === 'ok' ? '' : ' app-store-item-foot--status'}`}>
+                {/* issue #1587 — the status takes the description's place: on a card with
+                    something wrong, why matters more than what the package is. "Also
+                    installs X" is not something wrong: the description stays, and that
+                    line is the Install button's tooltip (the menu and the window list it too). */}
+                {status.level === 'ok' || status.level === 'info' ? (
+                    <div className="app-store-item-desc">
+                        <span>{pItem?.github.description ?? ''}</span>
+                    </div>
+                ) : (
+                    <div
+                        className={`app-store-item-desc app-store-item-status app-store-item-status--${status.level}${reasonRequest ? ' app-store-item-status--open' : ''}`}
+                        title={statusWords.title}
+                        data-testid="package-status"
+                        {...(reasonRequest
+                            ? {
+                                  role: 'button',
+                                  tabIndex: 0,
+                                  onClick: handleReason,
+                                  onKeyDown: (e: React.KeyboardEvent) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          handleReason(e);
+                                      }
+                                  },
+                              }
+                            : {})}
+                    >
+                        <span>{statusWords.text}</span>
+                    </div>
+                )}
                 {/* THE CARD IS THE OPEN BUTTON NOW (spec §2), so every control on it
                     has to say so explicitly: without this, Install / Update /
                     Uninstall would each ALSO open the package view behind their own
@@ -434,6 +492,7 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                             loading={busyCmd === 'install'}
                             disabled={isBusy}
                             variant="primary"
+                            title={status.level === 'info' ? statusWords.title : undefined}
                         />
                     )}
                     {showInstall && !canInstall && canPickCustomVersion && (
@@ -455,7 +514,12 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                             variant="primary"
                         />
                     )}
-                    {showUpdate && (
+                    {sIsAdmin && statusFix && statusWords.fix && (
+                        <TextAction label={statusWords.fix} onClick={handleFix} disabled={isBusy} variant="primary" />
+                    )}
+                    {/* an update that can only be refused (it would break a package that uses
+                        this one) is not offered — the status line says why (issue #1587) */}
+                    {showUpdate && !statusFix && !(status.level === 'mute' && status.code === 'updateBlocked') && (
                         <SplitAction
                             label="Update"
                             onPrimary={handlePrimary('update')}
@@ -483,18 +547,15 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                     mode={menu.mode}
                     serverVersion={sServerVersion}
                     online={isHubUsable}
+                    card={pItem}
                     rows={eligibility.rows}
-                    onSelect={(version) => handleSelectVersion(menu.mode, version)}
+                    onPick={(version) => handleSelectVersion(menu.mode, version)}
                     onClose={() => setMenu(null)}
                 />
             )}
-            <ConfirmCommandModal
-                pendingCmd={pending?.cmd ?? null}
-                pkgName={pItem?.name ?? ''}
-                version={pending?.version}
-                onConfirm={confirmPending}
-                onCancel={() => setPending(null)}
-            />
+            {dialog && (
+                <PkgPlanDialog key={dialog.key} request={dialog.request} card={pItem} onClose={() => setDialog(null)} />
+            )}
         </div>
     );
 };
@@ -561,7 +622,7 @@ export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pSta
     // leaving a panel with nothing in it and no clue why.
     return pList && pList.length > 0 ? (
         <Side.List>
-            {pList.map((aItem: any, aIdx: number) => {
+            {pList.map((aItem: any) => {
                 // issue #1452 — THE SELECTED ROW IS IDENTIFIED BY NAME, AND A STRAY
                 // SHARES ITS PACKAGE'S NAME. `neo-pkg-opcua-client` (installed) and
                 // `neo-pkg-opcua-client-main/` (unpacked by hand) both answer to
@@ -589,7 +650,10 @@ export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pSta
                 return (
                     <div
                         data-testid={`package-item-${encodeURIComponent(aItem.name)}`}
-                        key={'pStatus-' + aIdx}
+                        // By identity, not position (issue #1587): an install moves its card up
+                        // into the installed block, and an index key would hand this row's state
+                        // — the open plan window included — to whichever card lands here.
+                        key={isStray ? `stray-${aItem.stray.dir}` : `pkg-${aItem.name}`}
                         // No handler at all rather than a no-op one: it is also what
                         // `.app-store-row--static` keys off to drop the pointer cursor
                         // and the hover tint, so the row cannot look clickable while

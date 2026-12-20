@@ -3,7 +3,29 @@
 // be either an already-parsed object or a raw string.
 
 import { getFileList } from '@/api/repository/api';
+import type { APP_INFO } from '@/api/repository/appStore';
+import { readVersionMeta } from '@/utils/version/utils';
+import { readNeoTypes } from '../pkgTypes';
 import type { PkgManifest } from './types';
+
+/**
+ * issue #1587 — the installed copy's server range and dependencies, in the card's
+ * `installed_*` fields. The one reader for both places that refresh a card from
+ * `/public/{name}/package.json` (the catalog build and the post-command refresh), so
+ * the list and the open detail tab cannot disagree about what is installed.
+ */
+export function installedMeta(
+    manifest: PkgManifest | null | undefined
+): Pick<APP_INFO, 'installed_minServer' | 'installed_maxServer' | 'installed_neoDependencies' | 'installed_invalid' | 'installed_neoTypes'> {
+    const meta = readVersionMeta(manifest?.maxServerVersion, manifest?.neoDependencies);
+    return {
+        installed_minServer: typeof manifest?.minServerVersion === 'string' ? manifest.minServerVersion : '',
+        installed_maxServer: meta.maxServer,
+        installed_neoDependencies: meta.neoDependencies,
+        installed_invalid: meta.invalid,
+        installed_neoTypes: readNeoTypes(manifest?.neoTypes),
+    };
+}
 
 export async function readManifest(appName: string): Promise<PkgManifest | null> {
     try {

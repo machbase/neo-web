@@ -1,4 +1,4 @@
-import { SEARCH_RES } from '@/api/repository/appStore';
+import type { APP_INFO, SEARCH_RES } from '@/api/repository/appStore';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
 import { atom, selector } from 'recoil';
 /** pkgs origin list */
@@ -106,6 +106,17 @@ export const gCatalogScanWarnings = atom<LocalArchiveScanError[]>({
 // finds the zip with the same scan that built the catalog rows
 // (AppStore/pkgLifecycle/archiveScript.ts). An atom of file paths could only go
 // stale between the scan that filled it and the click that used it.
+
+/**
+ * issue #1587 — the last catalog build, NOT search-filtered. The install plan reads
+ * this: a dependency, or an installed package that uses the one being changed, has
+ * to be found even when the search box hides its card. Written next to `gSearchPkgs`
+ * by both catalog writers (AppStoreSide and the post-command rebuild).
+ */
+export const gCatalogAll = atom<APP_INFO[]>({
+    key: 'gCatalogAll',
+    default: [],
+});
 
 /** Search pkg name */
 export const gSearchPkgName = atom({

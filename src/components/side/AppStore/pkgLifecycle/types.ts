@@ -47,6 +47,12 @@ export interface PkgManifest {
      * Absent means "no constraint" — see `isEligible`.
      */
     minServerVersion?: string;
+    /** issue #1587 — server ceiling (`8.9.x`, `8.9.3`); `maxServer` on the hub/card side. */
+    maxServerVersion?: string;
+    /** issue #1587 — other neo packages this one needs: name → semver range. */
+    neoDependencies?: Record<string, string>;
+    /** issue #1587 — what the package is: `app` and/or `library` (pkgTypes.ts). */
+    neoTypes?: unknown;
     scripts?: {
         install?: unknown;
         uninstall?: unknown;

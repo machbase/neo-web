@@ -63,6 +63,11 @@ describe('mapHubEntry — shared mapper for hub and local-archive entries (issue
         expect(() => mapped.github.description.toLowerCase()).not.toThrow();
     });
 
+    test('issue #1587 — neoTypes: the known types only; an entry without them has none', () => {
+        expect(mapHubEntry(hubEntry('a', { neoTypes: ['library', 'plugin'] }) as unknown as PkgHubEntry).neoTypes).toEqual(['library']);
+        expect(mapHubEntry(hubEntry('b') as unknown as PkgHubEntry).neoTypes).toBeUndefined();
+    });
+
     test('synthesizes a single-element versions[] when the entry has none (legacy shape)', () => {
         const mapped = mapHubEntry(hubEntry('legacy', { versions: undefined }) as unknown as PkgHubEntry);
         expect(mapped.versions).toEqual([{ version: '1.0.0', minServer: '', released_at: '2026-01-01T00:00:00Z' }]);

@@ -22,6 +22,12 @@
     @include t.search-box(t.$side-icon);
 }
 
+// issue #1587 — with a control at the right end (the type filter) the band leaves it a
+// narrower right gutter, so the control sits in the corner like an input's own button.
+.catalog-search-band--trailing {
+    padding-right: 4px;
+}
+
 .catalog-search-band-trigger {
     // Restated against the global `button { border-radius: 8px }` in
     // src/index.css: this button fills a 4px-radius band, and 8px on it draws

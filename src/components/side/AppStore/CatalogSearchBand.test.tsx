@@ -14,6 +14,30 @@ const band = () => document.querySelector('.catalog-search-band') as HTMLElement
 const isOpen = () => band().classList.contains('catalog-search-band--open');
 
 describe('CatalogSearchBand', () => {
+    test('issue #1587 — the control at its right end is the same node folded and unfolded, so what it holds survives', () => {
+        // stands in for the type filter, whose open menu must not close as the band folds under the pointer
+        const Trailing = () => {
+            const [n, setN] = useState(0);
+            return (
+                <button type="button" onClick={() => setN(n + 1)}>
+                    {`t${n}`}
+                </button>
+            );
+        };
+        render(<CatalogSearchBand pValue="" onChange={() => undefined} pTrailing={<Trailing />} />);
+        fireEvent.click(screen.getByRole('button', { name: 't0' }));
+
+        fireEvent.mouseEnter(band());
+        expect(isOpen()).toBe(true);
+        expect(screen.getByRole('button', { name: 't1' })).toBeInTheDocument();
+
+        fireEvent.mouseLeave(band());
+        expect(isOpen()).toBe(false);
+        expect(screen.getByRole('button', { name: 't1' })).toBeInTheDocument();
+        // and the band's own label still opens the field
+        expect(screen.getByRole('button', { name: 'Search packages' })).toBeInTheDocument();
+    });
+
     test('starts as a label, not an input — that is the vertical space it exists to save', () => {
         render(<Harness />);
 

@@ -68,7 +68,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockIsAdmin.mockReturnValue(true);
     mockRun.mockResolvedValue({ ok: true, log: '' });
-    mockBuild.mockResolvedValue({ pkgs: [], mode: 'online', hubError: undefined, lastSyncAt: 1, scanWarnings: [{ archive: 'x.zip', error: 'bad' }] });
+    mockBuild.mockResolvedValue({ pkgs: [], all: [], mode: 'online', hubError: undefined, lastSyncAt: 1, scanWarnings: [{ archive: 'x.zip', error: 'bad' }] });
 });
 
 test('a directory the catalog offers is removed, and the KNOWN package names travel with it', async () => {

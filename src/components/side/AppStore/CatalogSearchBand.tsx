@@ -11,7 +11,7 @@
 // looking at a catalog that is quietly lying about how many packages exist.
 
 import './CatalogSearchBand.scss';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { VscSearch } from 'react-icons/vsc';
 
 export interface CatalogSearchBandProps {
@@ -19,9 +19,16 @@ export interface CatalogSearchBandProps {
     onChange: (value: string) => void;
     /** Enter in the field — the panel uses it to force an immediate re-search. */
     onEnter?: () => void;
+    /**
+     * issue #1587 — a control at the band's right end, inside its border (the package-type
+     * filter). The SAME node in both states: the band folds and unfolds under the pointer,
+     * and a control that remounted with it would lose what it holds — its open menu closed
+     * the moment the pointer left the band for it.
+     */
+    pTrailing?: ReactNode;
 }
 
-export const CatalogSearchBand = ({ pValue, onChange, onEnter }: CatalogSearchBandProps) => {
+export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: CatalogSearchBandProps) => {
     const [sOpened, setOpened] = useState<boolean>(false);
     const [sFocused, setFocused] = useState<boolean>(false);
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -57,21 +64,18 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter }: CatalogSearchBa
         if (!sFocused && pValue === '') setOpened(false);
     };
 
-    if (!isExpanded) {
-        return (
-            <div className="catalog-search-band" onMouseEnter={() => setOpened(true)}>
-                <button type="button" className="catalog-search-band-trigger" onClick={expandAndFocus} data-testid="packages-search-toggle" aria-label="Search packages">
-                    <VscSearch size={13} aria-hidden="true" />
-                    <span className="catalog-search-band-hint">Search</span>
-                </button>
-            </div>
-        );
-    }
-
+    // One element in both states, and the trailing control is always its last child — only
+    // the label/field in front of it changes (see `pTrailing`).
     return (
-        <div className="catalog-search-band catalog-search-band--open" onMouseLeave={collapseIfIdle}>
-            <VscSearch size={13} className="catalog-search-band-icon" aria-hidden="true" />
-            <input
+        <div
+            className={`catalog-search-band${isExpanded ? ' catalog-search-band--open' : ''}${pTrailing ? ' catalog-search-band--trailing' : ''}`}
+            onMouseEnter={isExpanded ? undefined : () => setOpened(true)}
+            onMouseLeave={isExpanded ? collapseIfIdle : undefined}
+        >
+            {isExpanded ? (
+                <>
+                    <VscSearch size={13} className="catalog-search-band-icon" aria-hidden="true" />
+                    <input
                 data-testid="packages-search" ref={inputRef}
                 type="text"
                 className="catalog-search-band-input"
@@ -96,6 +100,14 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter }: CatalogSearchBa
                     }
                 }}
             />
+                </>
+            ) : (
+                <button type="button" className="catalog-search-band-trigger" onClick={expandAndFocus} data-testid="packages-search-toggle" aria-label="Search packages">
+                    <VscSearch size={13} aria-hidden="true" />
+                    <span className="catalog-search-band-hint">Search</span>
+                </button>
+            )}
+            {pTrailing}
         </div>
     );
 };

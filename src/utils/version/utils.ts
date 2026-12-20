@@ -1,4 +1,4 @@
-import { coerce as semverCoerce, compare as semverCompare, valid as semverValid } from 'semver';
+import { coerce as semverCoerce, compare as semverCompare, satisfies as semverSatisfies, valid as semverValid, validRange as semverValidRange } from 'semver';
 import { E_VERSIONED_EXTENSION, NEWEST_VERSION, VERSION_PATTERN, VersionChangeReason, VERSIONED_EXTENSION_TYPE } from './constants';
 import { findUnitById, UNITS } from '@/utils/Chart/AxisConstants';
 
@@ -272,6 +272,19 @@ export interface PkgVersionInfo {
      * version picker can label/route an install without a second lookup.
      */
     source?: 'hub' | 'local';
+    /**
+     * issue #1587 — server ceiling, `maxServerVersion` in package.json. Inclusive, and
+     * an x-range covers every patch: `8.9.x` (or `8.9`) admits 8.9.0 … 8.9.n. Absent
+     * means no ceiling.
+     */
+    maxServer?: string;
+    /** issue #1587 — the other neo packages this version needs: name → semver range. */
+    neoDependencies?: Record<string, string>;
+    /**
+     * issue #1587 — set when `maxServerVersion` or `neoDependencies` cannot be read.
+     * Such a version is never offered for install; this is the reason shown instead.
+     */
+    invalid?: string;
 }
 
 export type PkgVersionState = 'default' | 'current' | 'belowCurrent' | 'eligible' | 'ineligible';
@@ -317,6 +330,90 @@ export function isEligible(minServer: string, serverVersion: string): boolean {
     return semverCompare(normMin, coercedServer.version) <= 0; // minServer <= server(release base)
 }
 
+// ---------------------------------------------------------------------------
+// Server range and package dependencies (issue #1587). A version declares a floor
+// (`minServerVersion`, read by `isEligible` exactly as before) and now a ceiling
+// (`maxServerVersion`) and the neo packages it needs (`neoDependencies`).
+// ---------------------------------------------------------------------------
+
+/** Where the server stands against one version's server range. */
+export type ServerFit = 'ok' | 'below' | 'above' | 'invalid';
+
+/**
+ * `maxServerVersion` as a semver range: `'<=8.9.x'`, `''` when there is no ceiling,
+ * `null` when the value is not a version or an x-range (`8.9.3`, `8.9.x`, `8.9`, `8.x`).
+ * Operators are refused on purpose: `<9` would silently become `<=<9`.
+ */
+export function maxServerRange(maxServer?: string): string | null {
+    const raw = String(maxServer ?? '')
+        .trim()
+        .replace(/^v/i, '');
+    if (!raw) return '';
+    if (!/^\d+(\.(\d+|[xX*]))?(\.(\d+|[xX*]))?$/.test(raw)) return null;
+    return semverValidRange(`<=${raw}`) ? `<=${raw}` : null;
+}
+
+/**
+ * Whether one package version runs on `serverVersion`.
+ *
+ * The floor keeps the `isEligible` rules (an unreadable floor is no constraint). The
+ * server is compared on its release base, so `8.7.3-snapshot` counts as 8.7.3 for the
+ * ceiling as well, and an unreadable server version blocks nothing.
+ */
+export function serverFit(minServer: string | undefined, maxServer: string | undefined, serverVersion: string): ServerFit {
+    const max = maxServerRange(maxServer);
+    if (max === null) return 'invalid';
+    if (!isEligible(minServer ?? '', serverVersion)) return 'below';
+    if (!max) return 'ok';
+    const server = semverCoerce(String(serverVersion ?? '').trim());
+    if (server === null) return 'ok';
+    return semverSatisfies(server.version, max) ? 'ok' : 'above';
+}
+
+/** `neoDependencies` checked: the map, or why it cannot be used. Absent is an empty map. */
+export function readNeoDependencies(value: unknown): { deps: Record<string, string> } | { error: string } {
+    if (value === undefined || value === null) return { deps: {} };
+    if (typeof value !== 'object' || Array.isArray(value)) return { error: 'neoDependencies is not an object' };
+    const deps: Record<string, string> = {};
+    for (const [name, range] of Object.entries(value as Record<string, unknown>)) {
+        if (!name || typeof range !== 'string' || semverValidRange(range.trim()) === null) {
+            return { error: `neoDependencies "${name}": "${String(range)}" is not a version range` };
+        }
+        deps[name] = range.trim();
+    }
+    return { deps };
+}
+
+/**
+ * The issue #1587 fields of one version, read from whatever the source carries
+ * (hub `versions[]` row, archive scan record, installed package.json). Unreadable
+ * values are reported in `invalid`, never dropped silently.
+ */
+export function readVersionMeta(maxServer: unknown, neoDependencies: unknown): Pick<PkgVersionInfo, 'maxServer' | 'neoDependencies' | 'invalid'> {
+    const meta: Pick<PkgVersionInfo, 'maxServer' | 'neoDependencies' | 'invalid'> = {};
+    if (typeof maxServer === 'string' && maxServer.trim()) {
+        meta.maxServer = maxServer.trim();
+        if (maxServerRange(meta.maxServer) === null) meta.invalid = `maxServerVersion "${meta.maxServer}" is not a version`;
+    } else if (maxServer !== undefined && maxServer !== null && maxServer !== '') {
+        meta.invalid = 'maxServerVersion is not a version';
+    }
+    const deps = readNeoDependencies(neoDependencies);
+    if ('error' in deps) meta.invalid = meta.invalid ?? deps.error;
+    else if (Object.keys(deps.deps).length > 0) meta.neoDependencies = deps.deps;
+    return meta;
+}
+
+/**
+ * Whether `version` satisfies a `neoDependencies` range. A prerelease counts wherever
+ * its version falls (npm's `includePrerelease`): a `3.3.3-dev` build satisfies `^3.3.0`
+ * instead of being refused for carrying a tag.
+ */
+export function satisfiesPkgRange(version: string, range: string): boolean {
+    const v = normalizePkgVersion(version);
+    if (v === null) return false;
+    return semverSatisfies(v, range, { includePrerelease: true });
+}
+
 /**
  * Classifies a package's `versions[]` against the current server version and the
  * installed version, producing per-row state + the default install/update targets.
@@ -332,10 +429,13 @@ export function computeEligibility(versions: PkgVersionInfo[], serverVersion: st
         return c === null ? 0 : (-c as -1 | 0 | 1);
     });
 
+    // issue #1587: the ceiling and unreadable metadata exclude a version just like the floor.
+    const fits = (v: PkgVersionInfo) => !v.invalid && serverFit(v.minServer, v.maxServer, serverVersion) === 'ok';
+
     let defaultInstall: string | undefined;
     let defaultUpdate: string | undefined;
     for (const v of sorted) {
-        if (!isEligible(v.minServer, serverVersion)) continue;
+        if (!fits(v)) continue;
         if (defaultInstall === undefined) defaultInstall = v.version;
         if (installedVersion && defaultUpdate === undefined && comparePkgVersions(installedVersion, v.version) === -1) {
             defaultUpdate = v.version;
@@ -343,7 +443,7 @@ export function computeEligibility(versions: PkgVersionInfo[], serverVersion: st
     }
 
     const rows: PkgVersionRow[] = sorted.map((v) => {
-        const eligible = isEligible(v.minServer, serverVersion);
+        const eligible = fits(v);
         const cmp = installedVersion ? comparePkgVersions(installedVersion, v.version) : null;
         let state: PkgVersionState;
         let selectable: boolean;
@@ -374,7 +474,7 @@ export function computeEligibility(versions: PkgVersionInfo[], serverVersion: st
         const installedRow = list.find((v) => comparePkgVersions(installedVersion, v.version) === 0);
         if (installedRow) {
             installedMinServer = installedRow.minServer;
-            isIncompatible = !isEligible(installedRow.minServer, serverVersion);
+            isIncompatible = serverFit(installedRow.minServer, installedRow.maxServer, serverVersion) !== 'ok';
         }
     }
 

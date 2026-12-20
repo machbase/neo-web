@@ -1,0 +1,122 @@
+// issue #1587 — the package detail's version picker + action (header, right end) and the
+// check box under the header. Layout and status colours only.
+@use '@/design-system/tokens' as t;
+
+.pkg-detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    margin-left: auto;
+    padding-left: 16px;
+
+    &-picker {
+        width: 150px;
+    }
+
+    // the picker as tall as the sm button beside it (final design: one 28px row)
+    & &-trigger {
+        height: 28px;
+    }
+}
+
+.pkg-detail-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
+    border-radius: calc(6px * var(--neo-radius-scale, 1));
+    background-color: t.$bg-panel;
+    font-size: 12px;
+    line-height: 1.45;
+
+    // "Checks for v1.2.0  on this server · 8.7.3"
+    &-title {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--neo-text-primary, #f1f1f1);
+
+        span {
+            font-size: 11.5px;
+            font-weight: 400;
+            color: var(--neo-text-tertiary, #a3a3a3);
+        }
+    }
+
+    // left: server range + the packages it needs; right: who uses it
+    &-cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    &-col {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    &-sect {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--neo-text-tertiary, #a3a3a3);
+    }
+
+    &-note {
+        font-size: 11px;
+        color: var(--neo-text-tertiary, #a3a3a3);
+    }
+
+    &-line {
+        display: grid;
+        grid-template-columns: 14px minmax(0, 1fr);
+        gap: 6px;
+        color: var(--neo-text-secondary, #c4c4c4);
+    }
+
+    &-mark {
+        text-align: center;
+        font-weight: 700;
+    }
+
+    &-line--ok &-mark {
+        color: var(--neo-success-text, #9df486);
+    }
+    &-line--bad {
+        color: var(--neo-text-primary, #f1f1f1);
+    }
+    &-line--bad &-mark {
+        color: var(--neo-error-text, #fa6464);
+    }
+    &-line--add &-mark,
+    &-line--up &-mark {
+        color: var(--neo-accent-text, #4199ff);
+    }
+    &-line--off {
+        color: var(--neo-text-tertiary, #a3a3a3);
+    }
+
+    // An installed package that is missing something: the sentence, then its fix —
+    // a last row of the box, under a rule (final design 4c).
+    &-status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
+
+        &--err {
+            color: var(--neo-error-text, #fa6464);
+        }
+        &--warn {
+            color: var(--neo-warning-text, #ff9800);
+        }
+    }
+}

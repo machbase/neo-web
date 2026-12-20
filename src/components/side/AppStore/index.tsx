@@ -1,10 +1,10 @@
 import './index.scss';
 import { MdRefresh } from 'react-icons/md';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecoilValue, useRecoilState, useSetRecoilState } from 'recoil';
 import { resetPkgHubBackoff, SEARCH_RES } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
-import { gSearchPkgs, gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings } from '@/recoil/appStore';
+import { gSearchPkgs, gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gCatalogAll } from '@/recoil/appStore';
 import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { AppList } from './item';
 import useDebounce from '@/hooks/useDebounce';
@@ -21,11 +21,14 @@ import { CatalogProgress } from './CatalogProgress';
 import { useClosePkgSession, usePkgViews, useSelectPkgView } from './pkgViews';
 import { pkgPageUrl } from './pkgHtml';
 import { getInstalledVersion } from './pkgLifecycle/manifest';
+import { PkgTypeFilter, PkgTypeFilterSummary } from './PkgTypeFilter';
+import { matchesTypes, readTypeFilter, toggleType, typeOptions, writeTypeFilter, type PkgTypeKey } from './pkgTypes';
 
 export const AppStoreSide = () => {
     // RECOIL var
     const sPossiblePkgList = useRecoilValue(gPossiblePkgs);
     const setPkgs = useSetRecoilState<SEARCH_RES>(gSearchPkgs);
+    const setCatalogAll = useSetRecoilState(gCatalogAll);
     const setSearchPkgName = useSetRecoilState(gSearchPkgName);
     const sBoardList = useRecoilValue<any[]>(gBoardList);
     const [sSelectedTab, setSelectedTab] = useRecoilState<any>(gSelectedTab);
@@ -36,6 +39,15 @@ export const AppStoreSide = () => {
     const [sCatalogScanWarnings, setCatalogScanWarnings] = useRecoilState(gCatalogScanWarnings);
     // SCOPED var
     const [sSearchTxt, setSearchTxt] = useState<string>('');
+    // issue #1587 — the package-type filter: applied here, on the list the search built, so
+    // the counts in its menu are "what checking it would show under this search"
+    const [sTypeFilter, setTypeFilterState] = useState<PkgTypeKey[]>(() => readTypeFilter());
+    const setTypeFilter = (next: PkgTypeKey[]) => {
+        setTypeFilterState(next);
+        writeTypeFilter(next);
+    };
+    const sTypeOptions = useMemo(() => typeOptions(sPossiblePkgList ?? [], sTypeFilter), [sPossiblePkgList, sTypeFilter]);
+    const sShownPkgList = useMemo(() => (sPossiblePkgList ?? []).filter((p) => matchesTypes(p, sTypeFilter)), [sPossiblePkgList, sTypeFilter]);
     const [sEnter, setEnter] = useState<number>(0);
     // STARTS TRUE. `useDebounce` waits 500ms before the first build, and the panel
     // is empty for that whole window — showing the bar from mount is both honest
@@ -114,7 +126,7 @@ export const AppStoreSide = () => {
         const isLatest = () => buildTokenRef.current === token;
         setCatalogLoading(true);
         try {
-            const { pkgs, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({
+            const { pkgs, all, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({
                 search: sSearchTxt,
                 // LOCAL FIRST: installed packages and server archives are on screen
                 // the moment the scan answers. The status is left alone here — the
@@ -122,6 +134,9 @@ export const AppStoreSide = () => {
                 onLocal: (local) => {
                     if (!isLatest()) return;
                     setCatalogScanWarnings(local.scanWarnings);
+                    // issue #1587 — NOT `gCatalogAll`: without the hub the planner would
+                    // judge hub-only dependencies "unknown" for a moment. The cards keep
+                    // the last complete build (or no status yet) until this build ends.
                     setPkgs({ installed: [], exact: [], possibles: local.pkgs, broken: [] });
                 },
             });
@@ -131,6 +146,7 @@ export const AppStoreSide = () => {
             // rescan that finds the directories cleaned up must clear the list, not
             // leave the last set of accusations on screen.
             setCatalogScanWarnings(scanWarnings);
+            setCatalogAll(all);
             setPkgs({ installed: [], exact: [], possibles: pkgs, broken: [] });
         } catch {
             // Unreachable by contract; keep whatever is already on screen rather
@@ -293,7 +309,27 @@ export const AppStoreSide = () => {
                                 report placed under the cards would be read as being about
                                 them. */}
                             <ArchiveScanWarnings pWarnings={sCatalogScanWarnings} />
-                            <CatalogSearchBand pValue={sSearchTxt} onChange={setSearchTxt} onEnter={() => setEnter(sEnter + 1)} />
+                            {/* issue #1587 — the package-type filter sits inside the search band, at its
+                                right end (option A, 12/7): searching and filtering read as one control. */}
+                            <CatalogSearchBand
+                                pValue={sSearchTxt}
+                                onChange={setSearchTxt}
+                                onEnter={() => setEnter(sEnter + 1)}
+                                pTrailing={
+                                    <PkgTypeFilter
+                                        pOptions={sTypeOptions}
+                                        pSelected={sTypeFilter}
+                                        onChange={setTypeFilter}
+                                        onToggle={(type) => setTypeFilter(toggleType(sTypeFilter, type))}
+                                    />
+                                }
+                            />
+                            <PkgTypeFilterSummary
+                                pSelected={sTypeFilter}
+                                pShown={sShownPkgList.length}
+                                pTotal={(sPossiblePkgList ?? []).length}
+                                onClear={() => setTypeFilter([])}
+                            />
                             {/* On the seam between these controls and the card list,
                                 overlaying the rule rather than adding a row. */}
                             <CatalogProgress pLoading={sCatalogLoading} />
@@ -306,7 +342,16 @@ export const AppStoreSide = () => {
                     point of the pill bar above. */}
                 {activeView === null ? (
                     <div className="app-store-scroll">
-                        <AppList pList={sPossiblePkgList} pStatus="POSSIBLE" />
+                        <AppList pList={sShownPkgList} pStatus="POSSIBLE" />
+                        {/* the filter hid every package: say so where the list was, with the way back */}
+                        {sTypeFilter.length > 0 && sShownPkgList.length === 0 && (sPossiblePkgList ?? []).length > 0 && (
+                            <div className="pkg-type-filter-empty" data-testid="packages-type-empty">
+                                <span className="pkg-type-filter-empty-text">No package of the selected types.</span>
+                                <button type="button" className="pkg-type-menu-link" onClick={() => setTypeFilter([])}>
+                                    Clear filter
+                                </button>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     // `.app-frame` (AppFrameStatus.scss) stretches to its flex host

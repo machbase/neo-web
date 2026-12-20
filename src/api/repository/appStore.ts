@@ -1,7 +1,8 @@
 import request from '@/api/core';
 import { getLogin } from '@/api/repository/login';
 import { isExperimentOn, storeExperiment } from '@/hooks/useExperiment';
-import type { PkgVersionInfo } from '@/utils/version/utils';
+import { readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
+import { readNeoTypes, type PkgType } from '@/components/side/AppStore/pkgTypes';
 
 /** Get pkgs list */
 export const getSearchPkgs = (name?: string | undefined, possible: number | undefined = 100) => {
@@ -112,6 +113,8 @@ export interface PkgHubEntry {
     // The top-level `version`/`released_at` above stay as a mirror of the latest
     // entry for transition-window compatibility with the pre-versions[] code path.
     versions?: PkgVersionInfo[];
+    /** issue #1587 — what the package is (`app` / `library`), package-level; checked by `readNeoTypes`. */
+    neoTypes?: unknown;
 }
 
 /**
@@ -132,7 +135,13 @@ export const mapHubEntry = (entry: PkgHubEntry): APP_INFO => {
     // constraint → always eligible) so downstream eligibility logic is uniform.
     const versions: PkgVersionInfo[] =
         Array.isArray(entry.versions) && entry.versions.length > 0
-            ? entry.versions.map((v) => ({ version: v.version, minServer: v.minServer ?? '', released_at: v.released_at }))
+            ? entry.versions.map((v) => ({
+                  version: v.version,
+                  minServer: v.minServer ?? '',
+                  released_at: v.released_at,
+                  // issue #1587: the ceiling and the dependencies ride on every version row.
+                  ...readVersionMeta(v.maxServer, v.neoDependencies),
+              }))
             : entry.version
               ? [{ version: entry.version, minServer: '', released_at: entry.released_at ?? entry.pushed_at }]
               : [];
@@ -143,6 +152,7 @@ export const mapHubEntry = (entry: PkgHubEntry): APP_INFO => {
         latest_version: entry.version ?? versions[0]?.version ?? '',
         published_at: entry.released_at ?? entry.pushed_at ?? '',
         versions,
+        neoTypes: readNeoTypes(entry.neoTypes),
         github: {
             organization: entry.github.organization,
             repo: entry.github.repo,
@@ -263,6 +273,20 @@ export interface APP_INFO {
     versions?: PkgVersionInfo[];
     installed_version?: string;
     installed_frontend?: boolean;
+    // issue #1587: what the INSTALLED copy's own package.json says — its server range
+    // and the packages it needs. Set where `installed_version` is. These, not the
+    // catalog rows, are what the reverse check and the card's status read: the hub
+    // may no longer list the installed version at all.
+    installed_minServer?: string;
+    installed_maxServer?: string;
+    installed_neoDependencies?: Record<string, string>;
+    /** Why the installed package.json's `maxServerVersion` / `neoDependencies` cannot be read. */
+    installed_invalid?: string;
+    // issue #1587: what the package is — `neoTypes`, known values only (pkgTypes.ts). The
+    // catalog's (hub entry, or the newest server archive) and the installed copy's own;
+    // `typesOf` reads the installed one first. Undefined: "Unspecified".
+    neoTypes?: PkgType[];
+    installed_neoTypes?: PkgType[];
     // Mirror of manifest.packageService — only populated for installed packages
     // by `pkgsSearch` (index.tsx) and post-command refresh (usePkgCommand.ts),
     // which read /public/{name}/package.json. Hub entries (fetchPkgHubList) and

@@ -10,7 +10,7 @@
 // against non-admin callers slipping through.
 
 import { checkThemeOwner, declaresTheme } from '@/design-system/theme';
-import { useRecoilCallback } from 'recoil';
+import { useRecoilCallback, type RecoilState, type Snapshot } from 'recoil';
 import { Toast } from '@/design-system/components';
 import { SEARCH_RES, APP_INFO } from '@/api/repository/appStore';
 import { getFiles } from '@/api/repository/fileTree';
@@ -22,6 +22,7 @@ import { buildCatalog, installedIconOf, listInstalledNames } from '../catalog';
 import { invalidatePkgHtmlCache } from '../pkgHtml';
 import {
     gActivePkgView,
+    gCatalogAll,
     gCatalogScanWarnings,
     gCatalogStatus,
     gOpenPkgViews,
@@ -46,6 +47,9 @@ import {
     type StepResult,
 } from '.';
 import type { PkgHealthStatus } from './steps/pkgHealth';
+import { installedMeta } from './manifest';
+import { phaseOfLabel, RUN_PHASES, type StepProgress } from './runProgress';
+import type { Plan } from '../pkgPlan';
 
 const TAB_TYPE = 'appStore';
 const APP_VIEW_TYPE = 'appView';
@@ -117,6 +121,206 @@ export interface PkgCommandOptions {
     source?: 'hub' | 'local';
 }
 
+/** Recoil access the refresh needs — what `useRecoilCallback` hands its callback. */
+type RecoilIface = { snapshot: Snapshot; set: <T>(state: RecoilState<T>, value: T | ((prev: T) => T)) => void };
+
+/**
+ * Run ONE lifecycle command against the server. Never throws: a thrown step becomes a
+ * failed result. `onProgress` receives the step labels (issue #1587 progress bar).
+ */
+async function executeCommand(
+    app: APP_INFO,
+    command: PkgCommand,
+    version: string | undefined,
+    opts: PkgCommandOptions | undefined,
+    onProgress?: (label: string) => void
+): Promise<StepResult> {
+    const appName = app.name;
+    const ctx: LifecycleContext = {
+        appName,
+        // issue #1369: a user-picked version (install/update specific version)
+        // takes precedence; fall back to the hub latest_version.
+        fullName: app.github?.full_name ?? '',
+        tag: version || app.latest_version || undefined,
+        // issue #1452: the picker resolved the selected version to a
+        // source before calling. Undefined keeps the historical
+        // GitHub-only behaviour for callers that do not select a row.
+        source: opts?.source,
+        logs: [],
+        // issue #1587: the plan runner's progress bar listens here.
+        onProgress,
+    };
+
+    let result: StepResult;
+    try {
+        if (command === 'install') result = await runInstall(ctx);
+        else if (command === 'update') result = await runUpdate(ctx);
+        else if (command === 'uninstall') result = await runUninstall(ctx);
+        else if (command === 'start') result = await runStart(ctx);
+        else result = await runStop(ctx);
+    } catch (e: any) {
+        result = { ok: false, log: e?.message ?? String(e), reason: e?.message ?? 'unexpected error' };
+    }
+    return result;
+}
+
+/**
+ * What follows commands: health, the catalog, open detail tabs, the file tree and the
+ * views of an uninstalled package. Shared by the single command and the plan runner
+ * (issue #1587), which calls it ONCE for every package the plan touched.
+ */
+async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: APP_INFO; command: PkgCommand; ok: boolean }>): Promise<void> {
+    for (const { app, command } of done) {
+        const appName = app.name;
+        // Refresh health cache so the start/stop toggle reflects the new
+        // running state without waiting for a polling/refresh cycle.
+        if (command === 'uninstall') {
+            set(gPkgHealth, (prev) => {
+                if (!(appName in prev)) return prev;
+                const next = { ...prev };
+                delete next[appName];
+                return next;
+            });
+        } else {
+            const status = await checkPkgHealth(appName);
+            set(gPkgHealth, (prev) => ({ ...prev, [appName]: status }));
+        }
+    }
+
+    // Rebuild the catalog through the SAME merge AppStoreSide.pkgsSearch
+    // uses (issue #1452). This used to be an inline copy of that logic
+    // wrapped in a catch, which meant an unreachable hub left the panel
+    // frozen on pre-command state after every install/uninstall; the
+    // merge now degrades per source, so the local archive and the
+    // installed packages still refresh with the hub down.
+    //
+    // The search term comes from gSearchPkgName here (this hook has no
+    // local state) and from component state in index.tsx — both feed the
+    // one `search` parameter so the two paths cannot drift.
+    try {
+        const search = await snapshot.getPromise(gSearchPkgName);
+        // The local-archive scan is cached (it opens every zip on the
+        // server, so the search debounce must not repeat it). A command
+        // is one of the few moments the archive directory can actually
+        // have changed — an offline install reads from it, and a future
+        // "register archive" flow writes to it — so drop the cache here
+        // and let this one rebuild pay for the rescan.
+        invalidateLocalArchiveCache();
+        invalidatePkgHtmlCache();
+        const { pkgs, all, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({ search });
+        set(gCatalogStatus, { mode, hubError, lastSyncAt });
+        set(gCatalogAll, all);
+        // issue #1452 — the SECOND of the two places a catalog build
+        // lands, and it must publish the findings too. The rescan a few
+        // lines up is triggered precisely because a command may have
+        // changed the archive directory and /public/, so this is the one
+        // rebuild MOST likely to add or clear a warning: an uninstall
+        // that removes a hand-extracted directory has to make its
+        // warning disappear, and leaving it to the next keystroke would
+        // show the user an accusation about a directory they just
+        // deleted.
+        set(gCatalogScanWarnings, scanWarnings);
+        set(gSearchPkgs, { installed: [], exact: [], possibles: pkgs, broken: [] } as SEARCH_RES);
+    } catch {
+        /* buildCatalog does not reject; keep the list as-is if it ever does */
+    }
+
+    for (const { app } of done) {
+        const appName = app.name;
+        // Sync the detail tab (if open) with new installed_frontend / version /
+        // packageService. Single manifest read drives all three so the detail
+        // tab stays consistent with the catalog row above.
+        try {
+            const installedNames = await listInstalledNames();
+            const isInstalled = installedNames.has(appName);
+            const manifest = isInstalled ? await readManifest(appName) : null;
+            const installed_version = typeof manifest?.version === 'string' ? manifest.version : '';
+            const updatedApp = {
+                ...app,
+                installed_frontend: isInstalled,
+                installed_version,
+                installed_packageService: isInstalled ? manifest?.packageService : undefined,
+                installed_theme: isInstalled && declaresTheme(appName, manifest),
+                // issue #1587: the same reader the catalog build uses.
+                ...installedMeta(isInstalled ? manifest : null),
+                // issue #1452: the icon file name is read off the server by
+                // the archive scan, which the rebuild above has just
+                // refreshed — so a package installed a moment ago shows its
+                // real `icon.svg` instead of falling back to an `icon.png`
+                // guess until the next panel mount. `undefined` once it is
+                // uninstalled: there is no /public/{name}/ to fetch from.
+                installed_icon: isInstalled ? installedIconOf(appName, getInstalledIcons()) : undefined,
+            };
+            set(gBoardList, (boardList: any) => {
+                const target = boardList.find((b: any) => b.type === TAB_TYPE && b.code?.app?.name === appName);
+                if (!target) return boardList;
+                return boardList.map((b: any) => {
+                    if (b.id !== target.id) return b;
+                    return {
+                        ...b,
+                        name: `PKG: ${appName}`,
+                        code: { app: updatedApp, status: b.code?.status ?? 'POSSIBLE' },
+                        savedCode: { app: updatedApp, status: b.code?.status ?? 'POSSIBLE' },
+                    };
+                });
+            });
+        } catch {
+            /* nothing to update */
+        }
+    }
+
+    // Refresh file tree (install/uninstall change /public/ contents).
+    try {
+        const sReturn: any = await getFiles('/');
+        if (sReturn && sReturn?.data) {
+            const sParedData = fileTreeParser(sReturn.data, '/', 0, '0');
+            set(gFileTree, JSON.parse(JSON.stringify(sParedData)));
+        }
+    } catch {
+        /* ignore */
+    }
+
+    for (const { app, command, ok } of done) {
+        const appName = app.name;
+        // After uninstall, drop appView tab + side iframe pointing at the removed pkg.
+        // Must use functional setter — the snapshot above does NOT see the
+        // detail-tab update we just wrote via set(gBoardList, ...). Reading
+        // from snapshot here would let us write back stale state that reverts
+        // installed_frontend back to true.
+        if (command === 'uninstall' && ok) {
+            // the theme state it wrote, when it was the theme's owner, is no longer worn (an
+            // uninstall cannot reach a browser's storage: the page looks for the owner instead)
+            void checkThemeOwner(appName);
+            const selectedTab = await snapshot.getPromise(gSelectedTab);
+            let nextSelectedId: string | null = null;
+            set(gBoardList, (currentBoardList: any) => {
+                const appViewTab = currentBoardList.find((b: any) => b.type === APP_VIEW_TYPE && b.code?.appName === appName);
+                if (!appViewTab) return currentBoardList;
+                const { nextBoardList, nextSelectedTabId } = closeTabState(currentBoardList, selectedTab, appViewTab.id);
+                nextSelectedId = nextSelectedTabId;
+                return nextBoardList;
+            });
+            if (nextSelectedId !== null) set(gSelectedTab, nextSelectedId);
+
+            // AND THE PILL GOES WITH IT (spec §2). A package view onto an
+            // uninstalled package is a dead end: its cgi-bin is gone, so the
+            // tree can only ever report "No hierarchy items" and every switch
+            // in it is disabled. Leaving the pill up would also let the user
+            // return to that dead end after browsing away.
+            //
+            // Done here rather than at the Uninstall button because uninstall
+            // is reachable from BOTH the catalog card and the detail tab, and
+            // this callback is the one path both of them take.
+            set(gOpenPkgViews, (prev: string[]) => (prev.includes(appName) ? prev.filter((n) => n !== appName) : prev));
+            // Falls back to the catalog only when the closed pill was the one
+            // on screen; a pill closed in the background must not move the view.
+            set(gActivePkgView, (prev: string | null) => (prev === appName ? null : prev));
+        }
+    }
+}
+
+const VERB: Record<PkgCommand, string> = { install: 'installed', update: 'updated', uninstall: 'uninstalled', start: 'started', stop: 'stopped' };
+
 export function usePkgCommand() {
     return useRecoilCallback(
         ({ snapshot, set }) =>
@@ -157,184 +361,127 @@ export function usePkgCommand() {
                     }
                 }
 
-                const ctx: LifecycleContext = {
-                    appName,
-                    // issue #1369: a user-picked version (install/update specific version)
-                    // takes precedence; fall back to the hub latest_version.
-                    fullName: app.github?.full_name ?? '',
-                    tag: version || app.latest_version || undefined,
-                    // issue #1452: the picker resolved the selected version to a
-                    // source before calling. Undefined keeps the historical
-                    // GitHub-only behaviour for callers that do not select a row.
-                    source: opts?.source,
-                    logs: [],
-                };
-
-                let result: StepResult;
-                try {
-                    if (command === 'install') result = await runInstall(ctx);
-                    else if (command === 'update') result = await runUpdate(ctx);
-                    else if (command === 'uninstall') result = await runUninstall(ctx);
-                    else if (command === 'start') result = await runStart(ctx);
-                    else result = await runStop(ctx);
-                } catch (e: any) {
-                    result = { ok: false, log: e?.message ?? String(e), reason: e?.message ?? 'unexpected error' };
-                }
-
-                // Refresh health cache so the start/stop toggle reflects the new
-                // running state without waiting for a polling/refresh cycle.
-                if (command === 'uninstall') {
-                    set(gPkgHealth, (prev) => {
-                        if (!(appName in prev)) return prev;
-                        const next = { ...prev };
-                        delete next[appName];
-                        return next;
-                    });
-                } else {
-                    const status = await checkPkgHealth(appName);
-                    set(gPkgHealth, (prev) => ({ ...prev, [appName]: status }));
-                }
-
-                // Rebuild the catalog through the SAME merge AppStoreSide.pkgsSearch
-                // uses (issue #1452). This used to be an inline copy of that logic
-                // wrapped in a catch, which meant an unreachable hub left the panel
-                // frozen on pre-command state after every install/uninstall; the
-                // merge now degrades per source, so the local archive and the
-                // installed packages still refresh with the hub down.
-                //
-                // The search term comes from gSearchPkgName here (this hook has no
-                // local state) and from component state in index.tsx — both feed the
-                // one `search` parameter so the two paths cannot drift.
-                try {
-                    const search = await snapshot.getPromise(gSearchPkgName);
-                    // The local-archive scan is cached (it opens every zip on the
-                    // server, so the search debounce must not repeat it). A command
-                    // is one of the few moments the archive directory can actually
-                    // have changed — an offline install reads from it, and a future
-                    // "register archive" flow writes to it — so drop the cache here
-                    // and let this one rebuild pay for the rescan.
-                    invalidateLocalArchiveCache();
-                    invalidatePkgHtmlCache();
-                    const { pkgs, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({ search });
-                    set(gCatalogStatus, { mode, hubError, lastSyncAt });
-                    // issue #1452 — the SECOND of the two places a catalog build
-                    // lands, and it must publish the findings too. The rescan a few
-                    // lines up is triggered precisely because a command may have
-                    // changed the archive directory and /public/, so this is the one
-                    // rebuild MOST likely to add or clear a warning: an uninstall
-                    // that removes a hand-extracted directory has to make its
-                    // warning disappear, and leaving it to the next keystroke would
-                    // show the user an accusation about a directory they just
-                    // deleted.
-                    set(gCatalogScanWarnings, scanWarnings);
-                    set(gSearchPkgs, { installed: [], exact: [], possibles: pkgs, broken: [] } as SEARCH_RES);
-                } catch {
-                    /* buildCatalog does not reject; keep the list as-is if it ever does */
-                }
-
-                // Sync the detail tab (if open) with new installed_frontend / version /
-                // packageService. Single manifest read drives all three so the detail
-                // tab stays consistent with the catalog row above.
-                try {
-                    const installedNames = await listInstalledNames();
-                    const isInstalled = installedNames.has(appName);
-                    const manifest = isInstalled ? await readManifest(appName) : null;
-                    const installed_version = typeof manifest?.version === 'string' ? manifest.version : '';
-                    const updatedApp = {
-                        ...app,
-                        installed_frontend: isInstalled,
-                        installed_version,
-                        installed_packageService: isInstalled ? manifest?.packageService : undefined,
-                        installed_theme: isInstalled && declaresTheme(appName, manifest),
-                        // issue #1452: the icon file name is read off the server by
-                        // the archive scan, which the rebuild above has just
-                        // refreshed — so a package installed a moment ago shows its
-                        // real `icon.svg` instead of falling back to an `icon.png`
-                        // guess until the next panel mount. `undefined` once it is
-                        // uninstalled: there is no /public/{name}/ to fetch from.
-                        installed_icon: isInstalled ? installedIconOf(appName, getInstalledIcons()) : undefined,
-                    };
-                    set(gBoardList, (boardList: any) => {
-                        const target = boardList.find((b: any) => b.type === TAB_TYPE && b.code?.app?.name === appName);
-                        if (!target) return boardList;
-                        return boardList.map((b: any) => {
-                            if (b.id !== target.id) return b;
-                            return {
-                                ...b,
-                                name: `PKG: ${appName}`,
-                                code: { app: updatedApp, status: b.code?.status ?? 'POSSIBLE' },
-                                savedCode: { app: updatedApp, status: b.code?.status ?? 'POSSIBLE' },
-                            };
-                        });
-                    });
-                } catch {
-                    /* nothing to update */
-                }
-
-                // Refresh file tree (install/uninstall change /public/ contents).
-                try {
-                    const sReturn: any = await getFiles('/');
-                    if (sReturn && sReturn?.data) {
-                        const sParedData = fileTreeParser(sReturn.data, '/', 0, '0');
-                        set(gFileTree, JSON.parse(JSON.stringify(sParedData)));
-                    }
-                } catch {
-                    /* ignore */
-                }
-
-                // After uninstall, drop appView tab + side iframe pointing at the removed pkg.
-                // Must use functional setter — the snapshot above does NOT see the
-                // detail-tab update we just wrote via set(gBoardList, ...). Reading
-                // from snapshot here would let us write back stale state that reverts
-                // installed_frontend back to true.
-                if (command === 'uninstall' && result.ok) {
-                    // the theme state it wrote, when it was the theme's owner, is no longer worn (an
-                    // uninstall cannot reach a browser's storage: the page looks for the owner instead)
-                    void checkThemeOwner(appName);
-                    const selectedTab = await snapshot.getPromise(gSelectedTab);
-                    let nextSelectedId: string | null = null;
-                    set(gBoardList, (currentBoardList: any) => {
-                        const appViewTab = currentBoardList.find((b: any) => b.type === APP_VIEW_TYPE && b.code?.appName === appName);
-                        if (!appViewTab) return currentBoardList;
-                        const { nextBoardList, nextSelectedTabId } = closeTabState(currentBoardList, selectedTab, appViewTab.id);
-                        nextSelectedId = nextSelectedTabId;
-                        return nextBoardList;
-                    });
-                    if (nextSelectedId !== null) set(gSelectedTab, nextSelectedId);
-
-                    // AND THE PILL GOES WITH IT (spec §2). A package view onto an
-                    // uninstalled package is a dead end: its cgi-bin is gone, so the
-                    // tree can only ever report "No hierarchy items" and every switch
-                    // in it is disabled. Leaving the pill up would also let the user
-                    // return to that dead end after browsing away.
-                    //
-                    // Done here rather than at the Uninstall button because uninstall
-                    // is reachable from BOTH the catalog card and the detail tab, and
-                    // this callback is the one path both of them take.
-                    set(gOpenPkgViews, (prev: string[]) => (prev.includes(appName) ? prev.filter((n) => n !== appName) : prev));
-                    // Falls back to the catalog only when the closed pill was the one
-                    // on screen; a pill closed in the background must not move the view.
-                    set(gActivePkgView, (prev: string | null) => (prev === appName ? null : prev));
-                }
+                const result = await executeCommand(app, command, version, opts);
+                await refreshAfter({ snapshot, set }, [{ app, command, ok: result.ok }]);
 
                 set(gPkgBusy, (prev) => ({ ...prev, [appName]: null }));
 
-                if (result.ok) {
-                    const verb =
-                        command === 'install'
-                            ? 'installed'
-                            : command === 'update'
-                              ? 'updated'
-                              : command === 'uninstall'
-                                ? 'uninstalled'
-                                : command === 'start'
-                                  ? 'started'
-                                  : 'stopped';
-                    Toast.success(`${appName} ${verb}`);
-                } else {
-                    Toast.error(`${appName} ${command} failed: ${result.reason}`);
-                }
+                if (result.ok) Toast.success(`${appName} ${VERB[command]}`);
+                else Toast.error(`${appName} ${command} failed: ${result.reason}`);
                 return result;
+            },
+        []
+    );
+}
+
+/** How a plan run ended (issue #1587). */
+export interface PlanRunOutcome {
+    ok: boolean;
+    /** Steps that finished. A failed run keeps them: each is a working install on its own. */
+    completed: number;
+    failed?: { name: string; reason: string };
+    /** Every step's log, one after another. */
+    log: string;
+}
+
+/**
+ * issue #1587 — run an install plan: its steps one at a time, dependencies first.
+ *
+ * STOPS AT THE FIRST FAILURE AND UNDOES NOTHING. A dependency installed before the
+ * failure is a correct install in its own right; rolling it back would be a second
+ * risky operation on a server already in trouble. A Retry plans again from what is
+ * installed now, so it starts where this run stopped.
+ *
+ * Every package in the plan is busy until the run ends, and the panel is refreshed
+ * ONCE at the end — not between steps, so the cards do not flicker through
+ * half-finished states while the window shows the run.
+ */
+export function usePkgPlanRunner() {
+    return useRecoilCallback(
+        ({ snapshot, set }) =>
+            async (plan: Plan, onProgress?: (steps: StepProgress[]) => void): Promise<PlanRunOutcome | null> => {
+                if (!isCurUserEqualAdmin()) return null;
+                if (plan.blocked || plan.steps.length === 0) return null;
+
+                const names = plan.steps.map((s) => s.name);
+                const busyMap = await snapshot.getPromise(gPkgBusy);
+                if (names.some((n) => busyMap[n])) return null;
+
+                // Same last checkpoint as the single command (issue #1452).
+                const catalogStatus = await snapshot.getPromise(gCatalogStatus);
+                const catalogMode: CatalogMode = catalogStatus?.mode ?? 'online';
+                const hubStep = plan.steps.find((s) => s.kind !== 'uninstall' && shouldBlockHubCommand(catalogMode, s.kind, s.source));
+                if (hubStep) {
+                    Toast.warning(buildHubBlockedMessage(hubStep.name));
+                    return { ok: false, completed: 0, failed: { name: hubStep.name, reason: 'hub_unreachable' }, log: '' };
+                }
+
+                set(gPkgBusy, (prev) => ({ ...prev, ...Object.fromEntries(plan.steps.map((s) => [s.name, s.kind])) }));
+                const release = () => set(gPkgBusy, (prev) => ({ ...prev, ...Object.fromEntries(names.map((n) => [n, null])) }));
+
+                // The uninstall pre-flight guard, as in `usePkgCommand`.
+                for (const step of plan.steps) {
+                    if (step.kind !== 'uninstall') continue;
+                    const fresh = await checkPkgHealth(step.name);
+                    if (shouldBlockUninstall(fresh)) {
+                        Toast.warning(buildBlockedMessage(step.name, fresh));
+                        set(gPkgHealth, (prev) => ({ ...prev, [step.name]: fresh }));
+                        release();
+                        return { ok: false, completed: 0, failed: { name: step.name, reason: 'services_running' }, log: '' };
+                    }
+                }
+
+                const catalog = await snapshot.getPromise(gCatalogAll);
+                const progress: StepProgress[] = plan.steps.map((s) => ({ name: s.name, kind: s.kind, state: 'pending', phase: 0 }));
+                const emit = () => onProgress?.(progress.map((p) => ({ ...p })));
+                emit();
+
+                const done: Array<{ app: APP_INFO; command: PkgCommand; ok: boolean }> = [];
+                const logs: string[] = [];
+                let failed: PlanRunOutcome['failed'];
+                for (let i = 0; i < plan.steps.length; i++) {
+                    const step = plan.steps[i];
+                    // The card carries `github.full_name`, which the hub fetch needs.
+                    const app: APP_INFO = catalog.find((c) => c.name === step.name && !c.stray) ?? {
+                        name: step.name,
+                        latest_version: step.to ?? '',
+                        published_at: '',
+                        github: { full_name: '' } as APP_INFO['github'],
+                    };
+                    progress[i] = { ...progress[i], state: 'running', phase: 0 };
+                    emit();
+                    const result = await executeCommand(app, step.kind, step.to, { source: step.source }, (label) => {
+                        const phase = phaseOfLabel(step.kind, label, progress[i].phase);
+                        if (phase === progress[i].phase) return;
+                        progress[i] = { ...progress[i], phase };
+                        emit();
+                    });
+                    logs.push(`== ${step.kind} ${step.name}${step.to ? ` ${step.to}` : ''} ==`, result.log);
+                    done.push({ app, command: step.kind, ok: result.ok });
+                    if (!result.ok) {
+                        progress[i] = { ...progress[i], state: 'failed', reason: result.reason };
+                        emit();
+                        failed = { name: step.name, reason: result.reason };
+                        break;
+                    }
+                    progress[i] = { ...progress[i], state: 'done', phase: RUN_PHASES[step.kind].length - 1 };
+                    emit();
+                }
+
+                await refreshAfter({ snapshot, set }, done);
+                release();
+
+                const requested = plan.request.name;
+                const others = done.filter((d) => d.ok && d.app.name !== requested).length;
+                const kind = plan.request.kind;
+                if (!failed)
+                    Toast.success(
+                        kind === 'repair'
+                            ? `${requested} repaired`
+                            : `${requested} ${VERB[kind]}${others > 0 ? ` with ${others} other package${others > 1 ? 's' : ''}` : ''}`
+                    );
+                else Toast.error(`${failed.name} ${plan.steps.find((s) => s.name === failed?.name)?.kind ?? ''} failed: ${failed.reason}`);
+                return { ok: !failed, completed: done.filter((d) => d.ok).length, failed, log: logs.join('\n') };
             },
         []
     );
