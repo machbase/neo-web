@@ -3,10 +3,13 @@
 // but an existing `X.TQL` never shows in the filtered list → overwritten without a question (issue-1544 r10).
 
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
+import { useRecoilValue } from 'recoil';
+import { gFileTree } from '@/recoil/fileTree';
+import { exitTabSession, SessionExitReason, useTabRuntimeCommands, useTabBoards, useReadTabsTransaction } from '@/features/tabs/runtime';
+import { TabsTestRoot, TabsStateObserver } from '@/features/tabs/runtime/testUtils';
 import { SaveDashboardModal } from './SaveDashboardModal';
-import { gBoardList } from '@/recoil/recoil';
 import { getFileList, postFileList } from '@/api/repository/api';
+import { queueFileWrite } from '@/api/repository/fileWriteQueue';
 import { getFiles } from '@/api/repository/fileTree';
 
 jest.mock('@/api/repository/api', () => ({
@@ -28,11 +31,12 @@ jest.mock('@/utils/eChartHelper', () => ({ chartTypeConverter: jest.fn(() => 'li
 
 const PANEL = { title: 'X', w: 10, h: 10, type: 'Line', blockList: [{}], transformBlockList: [], xAxisOptions: [], yAxisOptions: [], chartOptions: {}, theme: 'dark', isAxisInterval: false, plg: '', useCustomTime: false };
 
+const dashboard = { id: 'd', name: 'owner.dsh', type: 'dsh', path: '/', dashboard: { panels: [PANEL] } };
 const renderSave = () =>
     render(
-        <RecoilRoot>
+        <TabsTestRoot initialBoards={[dashboard] as any} initialSelectedTab={dashboard.id}>
             <SaveDashboardModal setIsOpen={jest.fn()} pPanelInfo={PANEL} pDashboardTime={{ start: '1000', end: '2000' }} />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 
 const typeAndSave = async (aName: string) => {
@@ -107,15 +111,11 @@ describe('SaveDashboardModal — shared overwrite check', () => {
         const sOnFile = { id: 'a', name: 'X.TQL', path: '/', type: 'tql', code: 'old', savedCode: 'old' };
         const sCurrentDash = { id: 'd', name: 'board.dsh', path: '/', type: 'dsh', code: '' };
         let sBoards: any[] = [];
-        const Spy = () => {
-            sBoards = useRecoilValue(gBoardList) as any[];
-            return null;
-        };
         render(
-            <RecoilRoot initializeState={({ set }) => set(gBoardList, [sCurrentDash, sOnFile] as any)}>
+            <TabsTestRoot initialBoards={[sCurrentDash, sOnFile] as any} initialSelectedTab="d">
                 <SaveDashboardModal setIsOpen={jest.fn()} pPanelInfo={PANEL} pDashboardTime={{ start: '1000', end: '2000' }} />
-                <Spy />
-            </RecoilRoot>
+                <TabsStateObserver onChange={({ boards }) => { sBoards = boards; }} />
+            </TabsTestRoot>
         );
         await typeAndSave('x.tql');
         const sDialog = await screen.findByTestId('file-overwrite-dialog');
@@ -135,15 +135,11 @@ describe('SaveDashboardModal — shared overwrite check', () => {
         const sSame = { id: 'a', name: 'X.TQL', path: '/', type: 'tql', code: 'old' };
         const sOther = { id: 'b', name: 'X.TQL', path: '/other/', type: 'tql', code: 'other' };
         let sBoards: any[] = [];
-        const Spy = () => {
-            sBoards = useRecoilValue(gBoardList) as any[];
-            return null;
-        };
         render(
-            <RecoilRoot initializeState={({ set }) => set(gBoardList, [sSame, sOther] as any)}>
+            <TabsTestRoot initialBoards={[dashboard, sSame, sOther] as any} initialSelectedTab="d">
                 <SaveDashboardModal setIsOpen={jest.fn()} pPanelInfo={PANEL} pDashboardTime={{ start: '1000', end: '2000' }} />
-                <Spy />
-            </RecoilRoot>
+                <TabsStateObserver onChange={({ boards }) => { sBoards = boards; }} />
+            </TabsTestRoot>
         );
         await typeAndSave('X.TQL');
         const sDialog = await screen.findByTestId('file-overwrite-dialog');
@@ -153,6 +149,110 @@ describe('SaveDashboardModal — shared overwrite check', () => {
         await waitFor(() => expect(postFileList).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(sBoards.find((aB) => aB.id === 'a').code).not.toBe('old'));
         expect(sBoards.find((aB) => aB.id === 'b')).toMatchObject({ code: 'other', path: '/other/' });
+    });
+
+    it.each(['cancel', 'close owner'])('prevents transport and editor writes on %s during preflight', async action => {
+        let commands!: ReturnType<typeof useTabRuntimeCommands>;
+        let boards: any[] = [];
+        const other = {id: 'b', type: 'tql', path: '/', name: 'X.TQL', code: 'KEEP'};
+        function Probe() {
+            commands = useTabRuntimeCommands();
+            boards = useTabBoards();
+            return null;
+        }
+        const transport = jest.fn().mockResolvedValue({success: true});
+        let release!: () => void;
+        const held = new Promise<void>(resolve => { release = resolve; });
+        (postFileList as jest.Mock).mockImplementationOnce((_body, dir, name, options) =>
+            queueFileWrite(`${dir}/${name}`, transport, { ...options, prepare: () => held })
+        );
+        render(
+            <TabsTestRoot initialBoards={[dashboard, other] as any} initialSelectedTab="d">
+                <Probe />
+                <SaveDashboardModal setIsOpen={jest.fn()} pPanelInfo={PANEL} pDashboardTime={{start: '1000', end: '2000'}} />
+            </TabsTestRoot>
+        );
+        await typeAndSave('X.TQL');
+        const prompt = await screen.findByTestId('file-overwrite-dialog');
+        await act(async () => { fireEvent.click(within(prompt).getByTestId('confirm')); });
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        if (action === 'cancel') fireEvent.keyDown(document, { key: 'Escape' });
+        else act(() => { commands.closeTab('d'); });
+        const before = boards;
+        await act(async () => { release(); });
+        expect(transport).not.toHaveBeenCalled();
+        expect(boards).toBe(before);
+        expect(boards.find(b => b.id === 'b')).toEqual(other);
+    });
+
+    it.each(['modal', 'source', 'modal with later edits'])('publishes a confirmed TQL export when the %s closes during POST', async action => {
+        let commands!: ReturnType<typeof useTabRuntimeCommands>;
+        let read!: ReturnType<typeof useReadTabsTransaction>;
+        let files: unknown[] = [];
+        function Probe() {
+            commands = useTabRuntimeCommands();
+            read = useReadTabsTransaction();
+            files = useRecoilValue(gFileTree).files;
+            return null;
+        }
+        const close = jest.fn();
+        const target = { id: 'target', name: 'X.tql', path: '/', type: 'tql', code: 'old', savedCode: 'old' };
+        const listing = { success: true, data: { isDir: true, children: [{ name: target.name, isDir: false, lastModifiedUnixMillis: 1 }] } };
+        (getFiles as jest.Mock).mockResolvedValue(listing);
+        let finish!: () => void;
+        const sent = jest.fn(() => new Promise(resolve => { finish = () => resolve({ success: true }); }));
+        (postFileList as jest.Mock).mockImplementationOnce((_body, _dir, name, options) => queueFileWrite('/' + name, sent, options));
+        const tree = (visible: boolean) => (
+            <TabsTestRoot initialBoards={[dashboard, target] as any} initialSelectedTab="d">
+                <Probe />
+                {visible && <SaveDashboardModal setIsOpen={close} pPanelInfo={PANEL} pDashboardTime={{ start: '1000', end: '2000' }} />}
+            </TabsTestRoot>
+        );
+        const view = render(tree(true));
+        const revision = read.getTabMeta(target.id)!.externalSyncRevision;
+        await typeAndSave(target.name);
+        const prompt = await screen.findByTestId('file-overwrite-dialog');
+        await act(async () => { fireEvent.click(within(prompt).getByTestId('confirm')); });
+        expect(sent).toHaveBeenCalledTimes(1);
+        const [body, , , options] = (postFileList as jest.Mock).mock.calls[0];
+        if (action === 'source') act(() => commands.closeTab('d'));
+        else view.rerender(tree(false));
+        expect(options.canRetry()).toBe(false);
+        expect(read.getBoards().find(b => b.id === target.id)).toEqual(target);
+        const edited = action === 'modal with later edits';
+        if (edited) act(() => commands.updateBoards(boards => boards.map(b => b.id === target.id ? { ...b, code: 'draft' } : b)));
+        (getFileList as jest.Mock).mockResolvedValue(listing);
+        await act(async () => { finish(); });
+        expect(read.getBoards().find(b => b.id === target.id)).toMatchObject({ code: edited ? 'draft' : body, savedCode: body });
+        expect(read.getTabMeta(target.id)!.externalSyncRevision).toBe(edited ? revision : revision + 1);
+        expect(files).toMatchObject([{ name: target.name }]);
+        expect(close).not.toHaveBeenCalled();
+    });
+
+    it('discards an export folder refresh that returns after logout', async () => {
+        let files: unknown[] = [];
+        function Probe() {
+            files = useRecoilValue(gFileTree).files;
+            return null;
+        }
+        render(
+            <TabsTestRoot initialBoards={[dashboard] as any} initialSelectedTab="d">
+                <Probe />
+                <SaveDashboardModal setIsOpen={jest.fn()} pPanelInfo={PANEL} pDashboardTime={{ start: '1000', end: '2000' }} />
+            </TabsTestRoot>
+        );
+        await typeAndSave('X.TQL');
+        const prompt = await screen.findByTestId('file-overwrite-dialog');
+        let finish!: () => void;
+        (getFileList as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+            finish = () => resolve({ success: true, data: { isDir: true, children: [{ name: 'X.TQL', isDir: false, lastModifiedUnixMillis: 1 }] } });
+        }));
+        await act(async () => { fireEvent.click(within(prompt).getByTestId('confirm')); });
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        act(() => exitTabSession(SessionExitReason.Logout));
+        const before = files;
+        await act(async () => { finish(); });
+        expect(files).toBe(before);
     });
 
     it('a new name saves straight away', async () => {

@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { sqlOriginDataDownloader } from '@/utils/sqlOriginDataDownloader';
+import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import PanelHeader from './PanelHeader';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { createTagAnalyzerBoardFromDashboard } from '@/components/tagAnalyzer/application/adapters';
 
 // The hand-off is stubbed at its own boundary: asserting on this mock is the difference between
@@ -11,7 +13,17 @@ jest.mock('@/components/tagAnalyzer/application/adapters', () => ({
     createTagAnalyzerBoardFromDashboard: jest.fn(() => ({ id: 'taz-board-1', name: 'panel.taz' })),
 }));
 
-// The header only imports this; nothing in these tests reaches the network.
+jest.mock('@/components/modal/SaveDashboardModal', () => ({
+    SaveDashboardModal: ({ ownerTabId, pDashboardTime }: any) => <div data-testid="export-owner">{ownerTabId} {pDashboardTime.start}</div>,
+}));
+jest.mock('@/utils/sqlOriginDataDownloader', () => ({
+    ...jest.requireActual('@/utils/sqlOriginDataDownloader'),
+    sqlOriginDataDownloader: jest.fn(),
+}));
+jest.mock('@/utils/DashboardQueryParser', () => ({
+    ...jest.requireActual('@/utils/DashboardQueryParser'),
+    DashboardQueryParser: () => [[{ sql: 'SELECT * FROM EXAMPLE' }], [{ name: 'sensor-1', useQuery: true }], ''],
+}));
 jest.mock('@/api/repository/machiot', () => ({ fetchBlockTimeMinMax: jest.fn(async () => []) }));
 
 // The panel's time-range tooltip positions itself after mount, which is state this test never reads
@@ -63,23 +75,23 @@ const createPanel = (blockList: any[], overrides: Record<string, any> = {}) => (
     ...overrides,
 });
 
-const createBoard = () => ({
-    id: BOARD_ID,
-    dashboard: { timeRange: { start: 'now-1h', end: 'now', refresh: 'Off' }, variables: [], panels: [] },
+const createBoard = (panel: any, id = BOARD_ID) => ({
+    id, type: 'dsh', path: '', name: id,
+    dashboard: { timeRange: { start: id === BOARD_ID ? 'now-1h' : 'now-2h', end: 'now', refresh: 'Off' }, variables: [], panels: [panel] },
 });
 
 const renderHeader = (panel: any) => {
-    const board = createBoard();
-    return render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gBoardList, [board] as any);
-                set(gSelectedTab, BOARD_ID);
-            }}
-        >
-            <PanelHeader pShowEditPanel={jest.fn()} pPanelInfo={panel} pBoardInfo={board} pIsView={false} pIsHeader={false} pType={undefined} />
-        </RecoilRoot>
-    );
+    const board = createBoard(panel);
+    const other = createBoard(panel, 'other');
+    let commands!: ReturnType<typeof useTabRuntimeCommands>;
+    let read!: ReturnType<typeof useReadTabsTransaction>;
+    function Header() {
+        commands = useTabRuntimeCommands();
+        read = useReadTabsTransaction();
+        return <PanelHeader pShowEditPanel={jest.fn()} pPanelInfo={panel} pBoardInfo={board} pIsView={false} pIsHeader={false} pType={undefined} />;
+    }
+    const view = render(<TabsTestRoot initialBoards={[board, other] as any}><Header /></TabsTestRoot>);
+    return { ...view, read, commands, board, other };
 };
 
 const openPanelMenu = (container: HTMLElement) => {
@@ -157,5 +169,84 @@ describe('PanelHeader child board link (share-link rule)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Child board' }));
         expect(sOpen).not.toHaveBeenCalled();
         sOpen.mockRestore();
+    });
+});
+
+describe('panel menu ownership', () => {
+    const panel = createPanel([createBlock()], { timeRange: { start: '', end: '', refresh: '5 seconds' } });
+
+    it('opens TQL export with the dashboard that owns the panel', () => {
+        const { container } = renderHeader(panel);
+        openPanelMenu(container);
+        fireEvent.click(screen.getByTestId('save-to-tql'));
+        expect(screen.getByTestId('export-owner')).toHaveTextContent(BOARD_ID + ' now-1h');
+    });
+
+    it('changes refresh and deletes only the owner panel even with duplicate panel IDs', () => {
+        const { read, container, other } = renderHeader(panel);
+        fireEvent.click(screen.getByTestId('auto-refresh'));
+        fireEvent.click(screen.getByTestId('option-Off'));
+        expect(read.getBoards()[0].dashboard.panels[0].timeRange.refresh).toBe('Off');
+        expect(read.getBoards()[1]).toBe(other);
+        openPanelMenu(container);
+        fireEvent.click(screen.getByTestId('delete'));
+        fireEvent.click(screen.getByTestId('confirm'));
+        expect(read.getBoards()[0].dashboard.panels).toEqual([]);
+        expect(read.getBoards()[1]).toBe(other);
+    });
+
+    it('builds CSV from the owner and opens the analyzer with its range', async () => {
+        const { container, read } = renderHeader(panel);
+        openPanelMenu(container);
+        fireEvent.click(screen.getByTestId('download-data'));
+        await waitFor(() => expect(sqlOriginDataDownloader).toHaveBeenCalledTimes(1));
+        expect(sqlOriginDataDownloader).toHaveBeenCalledWith(expect.stringContaining('SELECT'), expect.anything(), 'sensor-1');
+        openPanelMenu(container);
+        fireEvent.click(screen.getByTestId('tag-analyzer'));
+        expect(openTagAnalyzerBoard).toHaveBeenCalledWith(expect.objectContaining({ timeRange: expect.objectContaining({ start: 'now-1h' }) }));
+        expect(read.getBoards()).toHaveLength(3);
+        expect(read.getSelectedTabId()).toBe(read.getBoards()[2].id);
+    });
+
+    it.each(['switch', 'close', 'replace'])('rejects all five stale menu actions on %s', async action => {
+        const { container, commands, read } = renderHeader(panel);
+        const original = read.getBoards()[0];
+        act(() => {
+            if (action === 'switch') commands.selectTabAt(1);
+            else if (action === 'close') commands.closeTab(BOARD_ID);
+            else {
+                commands.replaceTabById(BOARD_ID, { ...original, type: 'new' });
+                commands.replaceTabById(BOARD_ID, original);
+            }
+        });
+        const before = read.getBoards();
+        const selected = read.getSelectedTabId();
+        fireEvent.click(screen.getByTestId('auto-refresh'));
+        fireEvent.click(screen.getByTestId('option-Off'));
+        for (const id of ['delete', 'save-to-tql', 'tag-analyzer', 'download-data']) {
+            openPanelMenu(container);
+            fireEvent.click(screen.getByTestId(id));
+        }
+        await act(async () => {});
+        expect(screen.queryByTestId('dashboard-panel-delete-confirm')).toBeNull();
+        expect(screen.queryByTestId('export-owner')).toBeNull();
+        expect(openTagAnalyzerBoard).not.toHaveBeenCalled();
+        expect(fetchBlockTimeMinMax).not.toHaveBeenCalled();
+        expect(sqlOriginDataDownloader).not.toHaveBeenCalled();
+        expect(read.getBoards()).toBe(before);
+        expect(read.getSelectedTabId()).toBe(selected);
+    });
+
+    it('drops a CSV download already in progress when the body is replaced', async () => {
+        const { commands, container, read } = renderHeader(panel);
+        const original = read.getBoards()[0];
+        openPanelMenu(container);
+        fireEvent.click(screen.getByTestId('download-data'));
+        expect(fetchBlockTimeMinMax).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            commands.replaceTabById(BOARD_ID, { ...original, type: 'new' });
+            commands.replaceTabById(BOARD_ID, original);
+        });
+        expect(sqlOriginDataDownloader).not.toHaveBeenCalled();
     });
 });

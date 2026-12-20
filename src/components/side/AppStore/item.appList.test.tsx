@@ -11,11 +11,13 @@
 // never the selection, therefore it never highlights.
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue, type MutableSnapshot } from 'recoil';
+import { useSelectedTabId, useTabBoards } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useRecoilValue, type MutableSnapshot } from 'recoil';
 import { AppList } from './item';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { gActivePkgView, gCatalogStatus, gOpenPkgViews, gServerVersion } from '@/recoil/appStore';
 import { invalidatePkgHtmlCache } from './pkgHtml';
+import { useSelectPkgView } from './pkgViews';
 
 jest.mock('@/api/repository/appStore', () => ({}));
 jest.mock('@/hooks/useExperiment', () => ({
@@ -56,15 +58,20 @@ const strayCard = () => ({
 
 /** Renders the board list so a click's effect on the tabs is observable. */
 const TabProbe = () => {
-    const boards = useRecoilValue(gBoardList);
-    return <div data-testid="tabs">{boards.map((b: any) => b.name).join('|')}</div>;
+    const boards = useTabBoards();
+    const selected = useSelectedTabId();
+    return <div data-testid="tabs" data-selected={selected}>{boards.map((b: any) => b.name).join('|')}</div>;
 };
 
 /** Same, for the pill switcher — where an INSTALLED card's click now lands. */
 const PillProbe = () => {
     const open = useRecoilValue(gOpenPkgViews);
     const active = useRecoilValue(gActivePkgView);
-    return <div data-testid="pills">{`${open.join('|')}#${active ?? ''}`}</div>;
+    const select = useSelectPkgView();
+    return <>
+        <div data-testid="pills">{`${open.join('|')}#${active ?? ''}`}</div>
+        <button onClick={() => select(null)}>Catalog</button>
+    </>;
 };
 
 type Selected = { appStore?: string; appView?: string; pkgView?: string };
@@ -76,19 +83,17 @@ const renderList = (list: any[], selected: Selected = {}) => {
     const init = ({ set }: MutableSnapshot) => {
         set(gServerVersion, '8.0.45');
         set(gCatalogStatus, { mode: 'online' });
-        set(gBoardList, boards);
-        set(gSelectedTab, selected.appView ? 'tab-view' : 'tab-store');
         if (selected.pkgView) {
             set(gOpenPkgViews, [selected.pkgView]);
             set(gActivePkgView, selected.pkgView);
         }
     };
     return render(
-        <RecoilRoot initializeState={init}>
+        <TabsTestRoot initialBoards={boards} initialSelectedTab={selected.appView ? 'tab-view' : 'tab-store'} initializeState={init}>
             <TabProbe />
             <PillProbe />
             <AppList pList={list} pStatus={'EXACT' as any} />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 };
 
@@ -201,19 +206,19 @@ describe('the open-package accent', () => {
     test('with several pills open, only the package in the selected tab is marked current', () => {
         const other = { ...installedCard(), name: 'neo-pkg-other' };
         const { container } = render(
-            <RecoilRoot
+            <TabsTestRoot
+                initialBoards={[{ id: 'tab-view', type: 'appView', name: 'APP: neo-pkg-demo', code: { appName: 'neo-pkg-demo' } }] as any}
+                initialSelectedTab="tab-view"
                 initializeState={({ set }) => {
                     set(gServerVersion, '8.0.45');
                     set(gCatalogStatus, { mode: 'online' });
                     // Both open; the panel is on the CATALOG, so no pill is active.
                     set(gOpenPkgViews, ['neo-pkg-demo', 'neo-pkg-other']);
                     set(gActivePkgView, null);
-                    set(gBoardList, [{ id: 'tab-view', type: 'appView', name: 'APP: neo-pkg-demo', code: { appName: 'neo-pkg-demo' } }] as any);
-                    set(gSelectedTab, 'tab-view');
                 }}
             >
                 <AppList pList={[installedCard(), other] as any} pStatus={'EXACT' as any} />
-            </RecoilRoot>
+            </TabsTestRoot>
         );
 
         const [demo, otherRow] = rowsOf(container);
@@ -230,7 +235,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        expect(screen.getByTestId('tabs').textContent).toBe('');
+        expect(screen.getByTestId('tabs').textContent).toBe('new');
     });
 
     test('and it opens no pill either', () => {
@@ -253,7 +258,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('APP: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo'));
         expect(screen.getByTestId('tabs').textContent).not.toContain('PKG:');
     });
 
@@ -264,7 +269,30 @@ describe('a stray row opens nothing at all', () => {
         fireEvent.click(rowsOf(container)[0]);
 
         await waitFor(() => expect(screen.getByTestId('pills').textContent).toBe('neo-pkg-demo#neo-pkg-demo'));
-        expect(screen.getByTestId('tabs').textContent).toBe('APP: neo-pkg-demo');
+        expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo');
+    });
+
+    test('설치한 앱을 확인하는 동안 카탈로그로 돌아가면 앱 탭은 뒤에서 열린다', async () => {
+        ships('main.html', 'side.html');
+        const { container } = renderList([installedCard()], { appStore: 'other' });
+        fireEvent.click(rowsOf(container)[0]);
+        expect(screen.getByTestId('tabs').textContent).toBe('PKG: other');
+        fireEvent.click(screen.getByText('Catalog'));
+
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('PKG: other|APP: neo-pkg-demo'));
+        expect(screen.getByTestId('tabs')).toHaveAttribute('data-selected', 'tab-store');
+        expect(screen.getByTestId('pills').textContent).toBe('#');
+    });
+
+    test('주 화면 전용 앱은 확인 중 옆 패널만 바꿔도 선택된 상태로 열린다', async () => {
+        ships('main.html');
+        const { container } = renderList([installedCard()], { appStore: 'other' });
+        fireEvent.click(rowsOf(container)[0]);
+        fireEvent.click(screen.getByText('Catalog'));
+
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('PKG: other|APP: neo-pkg-demo'));
+        expect(screen.getByTestId('tabs').getAttribute('data-selected')).not.toBe('tab-store');
+        expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
     // A PILL ONLY EXISTS FOR A PACKAGE THAT SHIPS side.html — the panel's package
@@ -275,7 +303,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('APP: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo'));
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -297,7 +325,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('PKG: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo'));
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -308,7 +336,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        expect(screen.getByTestId('tabs').textContent).toBe('PKG: neo-pkg-demo');
+        expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo');
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -330,7 +358,7 @@ describe('Remove directory does not select the card', () => {
 
         fireEvent.click(screen.getByText('Remove directory'));
 
-        expect(screen.getByTestId('tabs').textContent).toBe('');
+        expect(screen.getByTestId('tabs').textContent).toBe('new');
     });
 
     test('confirming it opens no tab either', () => {
@@ -339,7 +367,7 @@ describe('Remove directory does not select the card', () => {
         fireEvent.click(screen.getByText('Remove directory'));
         fireEvent.click(screen.getByText('Remove'));
 
-        expect(screen.getByTestId('tabs').textContent).toBe('');
+        expect(screen.getByTestId('tabs').textContent).toBe('new');
     });
 });
 
@@ -374,7 +402,7 @@ describe("clicks inside the card's portals do not open the package", () => {
         await settle();
     };
     const nothingOpened = () => {
-        expect(screen.getByTestId('tabs').textContent).toBe('');
+        expect(screen.getByTestId('tabs').textContent).toBe('new');
         expect(screen.getByTestId('pills').textContent).toBe('#');
     };
 
@@ -420,6 +448,6 @@ describe("clicks inside the card's portals do not open the package", () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).not.toBe(''));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo'));
     });
 });

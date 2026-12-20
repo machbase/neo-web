@@ -1,22 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import { useRecoilState, useSetRecoilState } from 'recoil';
+import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
+import { useRef, useState } from 'react';
+import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Checkbox, Button, CommonTable, Toast } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
 import { CreatePayloadType, TimerItemType, genTimer, getTimer } from '@/api/repository/timer';
-import { gActiveTimer, gBoardList, gTimerList } from '@/recoil/recoil';
+import { gTimerList } from '@/recoil/recoil';
 import { LuFlipVertical } from 'react-icons/lu';
 import { AUTO_START_DESC, CONTINUE_ON_ERROR_DESC, CRON_EXPRESSION, CRON_EXPRESSION_HINT, INTERVAL, INTERVAL_DESC, PREDEFINED_SCHEDULES, TIMER_SPEC } from './content';
 import { SelectFileBtn } from '../buttons/SelectFileBtn';
 import { OpenFileBtn } from '../buttons/OpenFileBtn';
 import { resMessage } from '@/utils/resMessage';
 
-export const EditTimer = () => {
+export const EditTimer = ({ ownerTabId }: ManagementProps) => {
     const setTimerList = useSetRecoilState<TimerItemType[]>(gTimerList);
     const sBodyRef: any = useRef(null);
-    const [sGroupWidth, setGroupWidth] = useState<any[]>(['50', '50']);
+    const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
     const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const [isVertical, setIsVertical] = useState<boolean>(true);
+    const { owner, write, edited } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
     const [sCreateName, setCreateName] = useState<string>('');
     const [sCreatePayload, setCreatePayload] = useState<CreatePayloadType>({
         autoStart: false,
@@ -25,111 +28,45 @@ export const EditTimer = () => {
         path: '', ///sql_select_log.tql
     });
     const [sResOpenFile, setResOpenFile] = useState<string | undefined>(undefined);
-    const setActiveTimer = useSetRecoilState<any>(gActiveTimer);
-    const sCreatingRef = useRef<boolean>(false);
     const [sIsCreating, setIsCreating] = useState<boolean>(false);
 
     /** create timer */
-    const createTimer = async () => {
-        // one request at a time: a second click while `timer.add` is in flight created a second
-        // timer with the same name (issue #1570 F-144)
-        if (sCreatingRef.current) return;
-        sCreatingRef.current = true;
+    const createTimer = () => write(async ({ current, unchanged }) => {
+        const startSession = read.getSessionRevision();
         setIsCreating(true);
         try {
-            // Validation errors (such as a missing TQL file) arrive as plain `reason` text.
-            // Names are not identities: Neo v8.7.1 can store equal names under different IDs.
-            const sRes = await genTimer(sCreatePayload, sCreateName);
-            if (sRes?.success) {
-                setResErrMessage(undefined);
-                Toast.success(`Timer '${sCreateName}' created`, { id: 'timer-create' });
-            } else {
-                // failure stays inline so the invalid field can be corrected in the form
-                setResErrMessage(resMessage(sRes, 'Failed to create timer'));
-            }
-
-            const sResTimerList: any = await getTimer();
-            if (sResTimerList?.success) {
-                setTimerList(sResTimerList.data);
-                // `timer.add` answers with the created id: open that timer's detail, as the side
-                // tree does, so the filled form is not left behind to be submitted again
-                const sCreated = sRes?.success && sRes?.id !== undefined ? sResTimerList.data.find((aTimer: TimerItemType) => aTimer.id === sRes.id) : undefined;
-                if (sCreated) {
-                    setActiveTimer(sCreated.id);
-                    setBoardList((aBoardList: any) =>
-                        aBoardList.map((aBoard: any) => (aBoard.type === 'timer' ? { ...aBoard, name: `TIMER: ${sCreated.name}`, code: sCreated, savedCode: sCreated } : aBoard))
-                    );
-                    return;
+            const response = await genTimer(sCreatePayload, sCreateName);
+            if (read.getSessionRevision() !== startSession) return;
+            if (current()) {
+                if (response?.success) {
+                    setResErrMessage(undefined);
+                    Toast.success("Timer '" + sCreateName + "' created", { id: 'timer-create' });
+                } else {
+                    setResErrMessage(resMessage(response, 'Failed to create timer'));
                 }
-                const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-                setBoardList((aBoardList: any) => {
-                    return aBoardList.map((aBoard: any) => {
-                        if (aBoard.id === aTarget.id) {
-                            return {
-                                ...aTarget,
-                                name: `TIMER: create`,
-                                // `timer.add` answers with the created id — carry it so anything that
-                                // later addresses this timer has an id rather than only a name.
-                                code: { ...sCreatePayload, name: sCreateName, id: sRes?.id },
-                                savedCode: { ...sCreatePayload, name: sCreateName, id: sRes?.id },
-                            };
-                        }
-                        return aBoard;
-                    });
-                });
             }
+            const list = await getTimer();
+            if (read.getSessionRevision() !== startSession || !list?.success) return;
+            setTimerList(list.data);
+            const created = response?.success && response.id != null ? list.data.find(timer => timer.id === response.id) : undefined;
+            if (created && unchanged()) owner.commitSave(board => ({ ...board, ...detailFields('TIMER', created) }));
         } finally {
-            sCreatingRef.current = false;
-            setIsCreating(false);
+            if (current()) setIsCreating(false);
         }
-    };
-    /** handle timer info */
-    const handlePayload = (aTarget: string, aEvent: React.FormEvent<HTMLInputElement>) => {
-        const sTarget = aEvent.target as HTMLInputElement;
-        if (aTarget === 'name') {
-            setCreateName(sTarget.value);
-            const sTargetBoard = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === sTargetBoard.id) {
-                        return {
-                            ...sTargetBoard,
-                            name: `TIMER: create`,
-                            code: { ...sCreatePayload, name: sTarget.value },
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-        } else {
-            const sTempPayload = JSON.parse(JSON.stringify(sCreatePayload));
-            sTempPayload[aTarget] = sTarget.value;
-            setCreatePayload(sTempPayload);
-
-            const sTargetBoard = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === sTargetBoard.id) {
-                        return {
-                            ...sTargetBoard,
-                            name: `TIMER: create`,
-                            code: { ...sTempPayload, name: sCreateName },
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-        }
+    });
+    const handlePayload = (key: string, event: React.FormEvent<HTMLInputElement>) => {
+        const value = (event.target as HTMLInputElement).value;
+        edited();
+        if (key === 'name') setCreateName(value);
+        else setCreatePayload(prev => ({ ...prev, [key]: value }));
+        owner.update(board => ({
+            ...board, code: { ...sCreatePayload, name: sCreateName, ...board.code, [key]: value },
+        }));
     };
     const Resizer = () => {
         return <SashContent className={`security-key-sash-style`} />;
     };
 
-    useEffect(() => {
-        if (sBodyRef && sBodyRef.current && sBodyRef.current.offsetWidth !== 0) {
-            setGroupWidth([sBodyRef.current.offsetWidth / 2, sBodyRef.current.offsetWidth / 2]);
-        }
-    }, [sBodyRef]);
 
     return (
         <Page pRef={sBodyRef} data-testid="timer-create">
@@ -198,7 +135,7 @@ export const EditTimer = () => {
                                 <Button.Group>
                                     <div />
                                     <SelectFileBtn pType="tql" pCallback={(aKey: string) => handlePayload('path', { target: { value: aKey } } as any)} />
-                                    <OpenFileBtn pType="tql" pFileInfo={{ path: sCreatePayload.path }} pErrorCallback={setResOpenFile} />
+                                    <OpenFileBtn pType="tql" pFileInfo={{ path: sCreatePayload.path }} pErrorCallback={setResOpenFile} canApply={() => !!owner.read()} />
                                 </Button.Group>
                             </Page.DpRow>
                             {sResOpenFile && <Page.TextResErr pText={sResOpenFile} />}

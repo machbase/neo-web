@@ -1,89 +1,27 @@
 import { Calendar } from '@/assets/icons/Icon';
-import { useState, useEffect } from 'react';
-import { useRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { useState } from 'react';
 import moment from 'moment';
 import { Toast } from '@/design-system/components';
 import { isTimeRangeOutOfOrder, refreshTimeOptions } from '@/utils/dashboardUtil';
 import { TIME_RANGE } from '@/utils/constants';
 import { DatePicker, Dropdown, Modal, Page, QuickTimeRange, type QuickTimeRangeOption } from '@/design-system/components';
 
-interface TimeRangeModalPropsBase {
+interface TimeRangeModalProps {
     pSetTimeRangeModal: React.Dispatch<React.SetStateAction<boolean>>;
-    pSaveCallback?: (start: any, end: any) => void;
+    pSaveCallback?: (start: string | number, end: string | number) => void;
     pShowRefresh?: boolean;
-    pType?: 'dashboard' | 'tag';
-}
-
-// Props-based mode (ViewTimeRangeModal pattern)
-interface TimeRangeModalPropsExternal extends TimeRangeModalPropsBase {
     pStartTime: string | number;
     pEndTime: string | number;
-    pRefresh?: any;
-    pSetTime: any;
-    pUseRecoil?: false;
+    pRefresh?: string;
+    pSetTime: (update: (previous: any) => any) => void;
 }
 
-// Recoil-based mode (ModalTimeRange pattern)
-interface TimeRangeModalPropsRecoil extends TimeRangeModalPropsBase {
-    pUseRecoil: true;
-    pStartTime?: never;
-    pEndTime?: never;
-    pRefresh?: never;
-    pSetTime?: never;
-}
+const formatInputTime = (value: string | number) => (typeof value === 'number' ? moment.unix(value / 1000).format('YYYY-MM-DD HH:mm:ss') : value);
 
-type TimeRangeModalProps = TimeRangeModalPropsExternal | TimeRangeModalPropsRecoil;
-
-const TimeRangeModal = (props: TimeRangeModalProps) => {
-    const { pSetTimeRangeModal, pSaveCallback, pShowRefresh = false, pUseRecoil = false } = props;
-
-    const [sSelectedTab] = useRecoilState(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
-    const [sStartTime, setStartTime] = useState<any>('');
-    const [sEndTime, setEndTime] = useState<any>('');
-    const [sRefresh, setRefresh] = useState<any>('');
-
-    useEffect(() => {
-        if (pUseRecoil) {
-            // Recoil-based mode (ModalTimeRange pattern)
-            const pType = props.pType || 'dashboard';
-            const sBoardStartTime =
-                pType === 'dashboard'
-                    ? sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0].dashboard.timeRange.start
-                    : sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0].range_bgn;
-            const sBoardEndTime =
-                pType === 'dashboard'
-                    ? sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0].dashboard.timeRange.end
-                    : sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0].range_end;
-            if (pType === 'dashboard') {
-                const sBoardRefresh = sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0].dashboard.timeRange?.refresh ?? 'Off';
-                setRefresh(sBoardRefresh);
-            }
-            setStartTime(
-                sBoardStartTime === '' || sBoardStartTime === undefined
-                    ? ''
-                    : typeof sBoardStartTime === 'string' && (sBoardStartTime.includes('now') || sBoardStartTime.includes('last'))
-                    ? sBoardStartTime
-                    : moment.unix(sBoardStartTime / 1000).format('YYYY-MM-DD HH:mm:ss')
-            );
-            setEndTime(
-                sBoardEndTime === '' || sBoardEndTime === undefined
-                    ? ''
-                    : typeof sBoardEndTime === 'string' && (sBoardEndTime.includes('now') || sBoardStartTime.includes('last'))
-                    ? sBoardEndTime
-                    : moment.unix(sBoardEndTime / 1000).format('YYYY-MM-DD HH:mm:ss')
-            );
-        } else {
-            // Props-based mode (ViewTimeRangeModal pattern)
-            const { pStartTime, pEndTime, pRefresh } = props;
-            const sStart = typeof pStartTime === 'number' ? moment.unix(pStartTime / 1000).format('YYYY-MM-DD HH:mm:ss') : pStartTime;
-            const sEnd = typeof pEndTime === 'number' ? moment.unix(pEndTime / 1000).format('YYYY-MM-DD HH:mm:ss') : pEndTime;
-            setStartTime(sStart);
-            setEndTime(sEnd);
-            setRefresh(pRefresh);
-        }
-    }, []);
+const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = false, pStartTime, pEndTime, pRefresh, pSetTime }: TimeRangeModalProps) => {
+    const [sStartTime, setStartTime] = useState(() => formatInputTime(pStartTime));
+    const [sEndTime, setEndTime] = useState(() => formatInputTime(pEndTime));
+    const [sRefresh, setRefresh] = useState(pRefresh);
 
     const handleStartTime = (aEvent: any) => {
         setStartTime(aEvent.target.value);
@@ -130,39 +68,13 @@ const TimeRangeModal = (props: TimeRangeModalProps) => {
             return;
         }
 
-        if (pUseRecoil) {
-            // Recoil-based mode (ModalTimeRange pattern)
-            const pType = props.pType || 'dashboard';
-            if (pType === 'dashboard') {
-                setBoardList((aPrev: any) =>
-                    aPrev.map((aItem: any) => {
-                        return aItem.id === sSelectedTab ? { ...aItem, dashboard: { ...aItem.dashboard, timeRange: { start: sStart, end: sEnd, refresh: sRefresh } } } : aItem;
-                    })
-                );
-            } else {
-                setBoardList((aPrev: any) =>
-                    aPrev.map((aItem: any) => {
-                        return aItem.id === sSelectedTab ? { ...aItem, range_bgn: sStart, range_end: sEnd } : aItem;
-                    })
-                );
-            }
-        } else {
-            // Props-based mode (ViewTimeRangeModal pattern)
-            const { pSetTime } = props;
-            pSetTime((aPrev: any) => {
-                return {
-                    ...aPrev,
-                    dashboard: {
-                        ...aPrev.dashboard,
-                        timeRange: {
-                            start: sStart,
-                            end: sEnd,
-                            refresh: sRefresh,
-                        },
-                    },
-                };
-            });
-        }
+        pSetTime((aPrev) => ({
+            ...aPrev,
+            dashboard: {
+                ...aPrev.dashboard,
+                timeRange: { start: sStart, end: sEnd, refresh: sRefresh },
+            },
+        }));
 
         if (pSaveCallback) pSaveCallback(sStart, sEnd);
 

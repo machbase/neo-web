@@ -1,9 +1,10 @@
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import React from 'react';
-import {RecoilRoot,useRecoilValue} from 'recoil';
+import { useTabBoards } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useRecoilValue } from 'recoil';
 import {FileExplorer} from '@/components/side/FileExplorer';
 import {SaveModal} from '@/components/side/FileExplorer/SaveModal';
-import {gBoardList,gSelectedTab} from '@/recoil/recoil';
 import {gFileTree} from '@/recoil/fileTree';
 import {useAbortController} from '@/hooks/useAbortController';
 import {isBoardSaved} from '@/utils/boardSaveStatus';
@@ -13,7 +14,17 @@ import {Toast} from '@/design-system/components';
 jest.mock('@/api/core',()=>({__esModule:true,default:jest.fn()}));
 jest.mock('@/design-system/components/Toast',()=>({Toast:{success:jest.fn(),error:jest.fn(),info:jest.fn(),warning:jest.fn()},success:jest.fn(),error:jest.fn(),info:jest.fn(),warning:jest.fn()}));
 let tree:any,boards:any;
-function App(){const [open,setOpen]=React.useState(false);const requests=useAbortController();tree=useRecoilValue(gFileTree);boards=useRecoilValue(gBoardList);return <><button onClick={()=>setOpen(true)}>Open Save As</button><FileExplorer pGetInfo={()=>{}} pSavedPath={undefined} pDisplay/>{open&&<SaveModal pIsSave setIsOpen={setOpen} saveRequests={requests}/>}</>;}
+function App() {
+    const [open, setOpen] = React.useState(false);
+    const requests = useAbortController();
+    tree = useRecoilValue(gFileTree);
+    boards = useTabBoards();
+    return <>
+        <button onClick={()=>setOpen(true)}>Open Save As</button>
+        <FileExplorer pGetInfo={()=>{}} pSavedPath={undefined} pDisplay/>
+        {open&&<SaveModal pIsSave setIsOpen={setOpen} saveRequests={requests}/>}
+    </>;
+}
 const owner:any={id:'owner',type:'sql',name:'a.sql',path:'/',code:'SELECT DRAFT;',savedCode:'SELECT ORIGINAL;',panels:[],sheet:[],range_bgn:'',range_end:''};
 const draft:any={...owner,id:'draft',name:'new.sql',path:'',code:'SELECT KEEP_NEW_DRAFT;',savedCode:false};
 test.each([false,true])('a slow explorer refresh must not erase the newer accepted Save As listing, late=%s',async late=>{
@@ -24,7 +35,7 @@ test.each([false,true])('a slow explorer refresh must not erase the newer accept
   if(config.method==='GET'&&config.url.split('?')[0]==='/api/files/'){roots++;const snapshot=root();if(roots===2)return new Promise(resolve=>{release=()=>resolve(snapshot);});return snapshot as any;}
   return disk.get(decodeURIComponent(config.url.split('/').at(-1))) as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[owner,draft]);set(gSelectedTab,'owner')}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[owner,draft]} initialSelectedTab="owner"><App/></TabsTestRoot>);
  await screen.findByTestId('file-tree-item-%2Fa.sql');
  fireEvent.click(screen.getByTestId('file-explorer-refresh'));await waitFor(()=>expect(release).toBeDefined());
  if(!late)await act(async()=>release());
@@ -59,7 +70,7 @@ test.each(['before-save','save-success','save-failure','retry-failure','new-navi
    }
    return disk.get(path.replace('/api/files/','')) as any;
   });
-  render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[owner,draft]);set(gSelectedTab,'owner')}}><App/></RecoilRoot>);
+  render(<TabsTestRoot initialBoards={[owner,draft]} initialSelectedTab="owner"><App/></TabsTestRoot>);
   await screen.findByTestId('file-tree-item-%2Ftarget');
   fireEvent.click(screen.getByTestId('file-tree-item-%2Ftarget'));await waitFor(()=>expect(release).toBeDefined());
   if(mode==='before-save')await act(async()=>release());
@@ -98,7 +109,7 @@ test('fresh root response after a Save As publication must not silently lose new
   }
   return disk.get(decodeURIComponent(config.url.split('/').at(-1))) as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[owner,draft]);set(gSelectedTab,'owner')}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[owner,draft]} initialSelectedTab="owner"><App/></TabsTestRoot>);
  await screen.findByTestId('file-tree-item-%2Fa.sql');
  fireEvent.click(screen.getByTestId('file-explorer-refresh'));await waitFor(()=>expect(release).toBeDefined());
  fireEvent.click(screen.getByText('Open Save As'));await screen.findByDisplayValue('a.sql');fireEvent.change(screen.getByTestId('file-name-input'),{target:{value:'b.sql'}});fireEvent.click(screen.getByTestId('apply'));

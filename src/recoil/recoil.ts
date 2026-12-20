@@ -1,54 +1,5 @@
-import { getId } from '@/utils';
 import { atom, selector } from 'recoil';
 import { type CameraItem } from '@/components/dashboard/panels/video/utils/api';
-
-export interface GBoardListType {
-    id: string,
-    type: string,
-    name: string,
-    path: string,
-    code: any,
-    panels: any[],
-    range_bgn: string,
-    range_end: string,
-    sheet?: any[],
-    shell?: unknown,
-    savedCode: any,
-    dashboard? : any,
-    refreshKey? : any,
-    mode?: any,
-    /** Set by the New tab's examples: the SQL/TQL editor runs the code once when it first mounts, then clears it. */
-    autoRun?: boolean,
-    /** Set by an open Tag Analyzer board while it holds edits not yet saved to its .taz file. */
-    hasUnsavedTazChanges?: boolean,
-    
-}
-
-export type duplicateGBoard = Record<string, any>;
-const defaultId = getId();
-export const gBoardList = atom<GBoardListType[]>({
-    key: 'gBoardList',
-    default: [
-        {
-            id: defaultId,
-            type: 'new',
-            name: 'new',
-            path: '',
-            code: '',
-            panels: [],
-            range_bgn: '',
-            range_end: '',
-            sheet: [],
-            shell: {},
-            savedCode: false,
-        },
-    ],
-});
-
-export const gSelectedTab = atom<string>({
-    key: 'gSelectedTab',
-    default: defaultId,
-});
 
 export const gConsoleList = atom<any>({
     key: 'gConsoleList',
@@ -121,24 +72,9 @@ export const gRollupTableList = atom<any>({
     default: [],
 });
 
-export const gSelectedBoard = selector<any>({
-    key: 'gSelectedBoard',
-    get: ({ get }) => {
-        const sBoardList = get(gBoardList);
-        const sSelectedTab = get(gSelectedTab);
-
-        return sBoardList.filter((aBoard) => aBoard.id === sSelectedTab)[0];
-    },
-});
-
 export const gKeyList = atom<any>({
     key: 'gKeyList',
     default: [] as any,
-});
-
-export const gActiveKey = atom<any>({
-    key: 'gActiveKey',
-    default: '' as string,
 });
 
 export const gTokenList = atom<any>({
@@ -146,34 +82,21 @@ export const gTokenList = atom<any>({
     default: [] as any,
 });
 
-export const gActiveToken = atom<any>({
-    key: 'gActiveToken',
-    default: '' as string,
-});
-
 export const gTimerList = atom<any>({
     key: 'gTimerList',
     default: [] as any,
-});
-export const gActiveTimer = atom<any>({
-    key: 'gActiveTimer',
-    default: '' as string,
 });
 export const gShellList = atom<any>({
     key: 'gShellList',
     default: [] as any,
 });
-export const gActiveShellManage = atom<any>({
-    key: 'gActiveShellManage',
-    default: '' as string,
-});
+export function editableShells(shells: any[]) {
+    return (shells ?? []).filter(shell => shell.attributes?.some((attr: any) => attr.editable));
+}
+
 export const gShowShellList = selector<any>({
     key: 'gShowShellList',
-    get: ({ get }) => {
-        const sShellList = get(gShellList);
-        if (!sShellList) return [];
-        return sShellList.filter((aTermTypeItem: any) => aTermTypeItem.attributes.some((aAttr: any) => aAttr.editable));
-    },
+    get: ({ get }) => editableShells(get(gShellList)),
 });
 
 // Bridge & Subr
@@ -199,10 +122,6 @@ export const gCameraList = atom<Record<string, CameraItem[]>>({
     key: 'gCameraList',
     default: {},
 });
-export const gActiveCamera = atom<any>({
-    key: 'gActiveCamera',
-    default: '' as string,
-});
 export const gCameraHealthTrigger = atom<number>({
     key: 'gCameraHealthTrigger',
     default: 0,
@@ -219,14 +138,6 @@ export const gBridgeNameList = selector<any>({
         return sTmpBridgeList.map((aItem: any) => aItem.name);
     },
 });
-export const gActiveBridge = atom<any>({
-    key: 'gActiveBridge',
-    default: '' as string,
-});
-export const gActiveSubr = atom<any>({
-    key: 'gActiveSubr',
-    default: '' as string,
-});
 export const gAddSubr = selector({
     key: 'gAddSubr',
     get: () => {},
@@ -239,87 +150,6 @@ export const gAddSubr = selector({
             } else return aBridge;
         });
         set(gBridgeList, sApplyList);
-    },
-});
-export const gDelSubr = selector({
-    key: 'gDelSubr',
-    get: () => {},
-    set: ({ set, get }, newValue: any) => {
-        const sTmpBridgeList = get(gBridgeList);
-        const sApplyList = sTmpBridgeList.map((aBridge: any) => {
-            if (aBridge.name === newValue.bridge.name) {
-                const sChildList = aBridge.childs.filter((aChild: any) => aChild.id !== newValue.subr.id);
-                const sTmpBoardList = get(gBoardList);
-                let sApplyBoardList: any = undefined;
-                if (sChildList.length > 0) {
-                    set(gActiveSubr, sChildList.at(-1).id);
-                    sApplyBoardList = sTmpBoardList.map((aBoard) => {
-                        if (aBoard.type === 'subscriber') {
-                            // the tab now shows the remaining subscriber, so it carries that name (issue #1570 F-146)
-                            return {
-                                ...aBoard,
-                                name: `SUBR: ${sChildList.at(-1).name}`,
-                                code: { bridge: newValue.bridge, subr: sChildList.at(-1) },
-                                savedCode: false,
-                            };
-                        } else return aBoard;
-                    });
-                } else {
-                    set(gActiveSubr, undefined);
-                    sApplyBoardList = sTmpBoardList.map((aBoard) => {
-                        if (aBoard.type === 'subscriber') {
-                            return {
-                                ...aBoard,
-                                name: 'SUBR: create',
-                                code: { bridge: newValue.bridge, subr: {} },
-                                savedCode: false,
-                            };
-                        } else return aBoard;
-                    });
-                }
-                set(gBoardList, sApplyBoardList);
-                return { ...aBridge, childs: sChildList };
-            } else return aBridge;
-        });
-        set(gBridgeList, sApplyList);
-    },
-});
-export const gStateSubr = selector({
-    key: 'gStateSubr',
-    get: () => {},
-    set: ({ set, get }, newValue: any) => {
-        // Update bridge tree
-        let sApplyData: any = undefined;
-        const sTmpBridgeList = get(gBridgeList);
-        const sApplyBridgeList = sTmpBridgeList.map((aBridge: any) => {
-            if (aBridge.name === newValue.target.bridge.name) {
-                const sApplyChildList = aBridge.childs.map((aChild: any) => {
-                    if (aChild.id === newValue.target.subr.id) {
-                        sApplyData = { ...aChild, state: newValue.state };
-                        // Update tab data
-                        set(gActiveSubr, aChild.id);
-                        return sApplyData;
-                    } else return aChild;
-                });
-
-                return { ...aBridge, childs: sApplyChildList };
-            } else return aBridge;
-        });
-
-        // Update active board list
-        const sTmpBoardList = get(gBoardList);
-        const sApplyBoardLIst = sTmpBoardList.map((aBoard: any) => {
-            if (aBoard.type === 'subscriber') {
-                return {
-                    ...aBoard,
-                    code: { bridge: newValue.target.bridge, subr: { ...aBoard.code.subr, state: newValue.state } },
-                    savedCode: { bridge: newValue.target.bridge, subr: { ...aBoard.code.subr, state: newValue.state } },
-                };
-            } else return aBoard;
-        });
-
-        set(gBoardList, sApplyBoardLIst);
-        set(gBridgeList, sApplyBridgeList);
     },
 });
 

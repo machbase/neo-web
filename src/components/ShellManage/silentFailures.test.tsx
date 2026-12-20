@@ -11,12 +11,14 @@
 // statusText. Every failure mock below uses that real shape on purpose.
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { detailFields, exitTabSession, SessionExitReason, useManagementTabs, useTabBoards, useTabMetaById } from '@/features/tabs/runtime';
+import { useRecoilValue } from 'recoil';
 import { ShellManage } from './index';
 import { addShell, copyShell, postShell } from '@/api/repository/api';
 import { getLogin } from '@/api/repository/login';
 import { Toast } from '@/design-system/components';
-import { gActiveShellManage, gBoardList, gShellList } from '@/recoil/recoil';
+import { gShellList } from '@/recoil/recoil';
 
 jest.mock('@/api/repository/api', () => ({
     addShell: jest.fn(),
@@ -48,16 +50,13 @@ const SHELL: any = {
 
 const renderShell = (aCode: any = SHELL) =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveShellManage, aCode.id ?? 'create');
-                set(gShellList, [SHELL]);
-                // `as any`: GBoardListType also demands dashboard-only fields no shell board carries
-                set(gBoardList, [{ id: 'board-1', type: 'shell-manage', name: 'SHELL: my-shell', code: aCode, savedCode: aCode, path: '' }] as any);
-            }}
+        <TabsTestRoot
+            // `as any`: GBoardListType also demands dashboard-only fields no shell board carries
+            initialBoards={[{ id: 'board-1', type: 'shell-manage', mode: aCode.id == null ? 'create' : 'detail', name: 'SHELL: my-shell', code: aCode, savedCode: aCode, path: '' }] as any}
+            initializeState={({ set }) => set(gShellList, [SHELL])}
         >
-            <ShellManage pCode={aCode} />
-        </RecoilRoot>
+            <ShellManage ownerTabId="board-1" pCode={aCode} />
+        </TabsTestRoot>
     );
 
 const clickButton = async (aText: string) => {
@@ -68,7 +67,55 @@ const clickButton = async (aText: string) => {
 
 beforeEach(() => {
     jest.clearAllMocks();
-    (getLogin as jest.Mock).mockResolvedValue({ success: true, shells: [SHELL] });
+    (getLogin as jest.Mock).mockReset().mockResolvedValue({ success: true, shells: [SHELL] });
+});
+
+test('셸 생성 중 로그아웃하면 아이콘과 테마를 다음 로그인에서 저장하지 않는다', async () => {
+    (addShell as jest.Mock).mockResolvedValueOnce({ success: true, data: 'shell-2', elapse: '' });
+    renderShell({ ...SHELL, id: undefined, theme: 'indigo' });
+    await act(async () => {
+        fireEvent.click(screen.getByTestId('shell-create-submit'));
+        exitTabSession(SessionExitReason.Logout);
+    });
+    expect(addShell).toHaveBeenCalledTimes(1);
+    expect(getLogin).not.toHaveBeenCalled();
+    expect(postShell).not.toHaveBeenCalled();
+});
+
+test('다른 셸을 편집하는 동안에도 새 셸의 아이콘과 테마를 저장하고 목록을 갱신한다', async () => {
+    const draft = { label: 'first', command: '/bin/bash', icon: 'console-network-outline', theme: 'indigo' };
+    const created = { ...SHELL, id: 'shell-2', label: draft.label, command: draft.command };
+    const styled = { ...created, ...draft };
+    let finish!: () => void;
+    (addShell as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ success: true, data: 'SHELL-2', elapse: '' });
+    }));
+    (getLogin as jest.Mock)
+        .mockResolvedValueOnce({ success: true, shells: [SHELL, created] })
+        .mockResolvedValueOnce({ success: true, shells: [SHELL, styled] });
+    (postShell as jest.Mock).mockResolvedValue({ success: true, elapse: '', data: {} });
+    let tabs!: ReturnType<typeof useManagementTabs>, list!: unknown, board!: ReturnType<typeof useTabBoards>[number];
+    function Host() {
+        tabs = useManagementTabs();
+        list = useRecoilValue(gShellList);
+        board = useTabBoards()[0];
+        const meta = useTabMetaById(board.id);
+        return <ShellManage key={meta?.remountRevision} ownerTabId={board.id} mode={board.mode} pCode={board.code} />;
+    }
+    render(<TabsTestRoot initialBoards={[{ id: 'shell', type: 'shell-manage', mode: 'create', code: draft }] as any}>
+        <Host />
+    </TabsTestRoot>);
+    fireEvent.click(screen.getByTestId('shell-create-submit'));
+    expect(addShell).toHaveBeenCalledWith(draft.label, draft.command);
+    act(() => tabs.open('shell-manage', detailFields('SHELL', SHELL)));
+    fireEvent.change(screen.getByTestId('shell-command'), { target: { value: '/bin/newer' } });
+    await act(async () => finish());
+    expect(postShell).toHaveBeenCalledTimes(1);
+    expect(postShell).toHaveBeenCalledWith(styled);
+    expect(list).toEqual([SHELL, styled]);
+    expect(board.code).toEqual({ ...SHELL, command: '/bin/newer' });
+    expect(board.savedCode).toEqual(SHELL);
+    expect(screen.getByTestId('shell-command')).toHaveValue('/bin/newer');
 });
 
 describe('Shell copy failure', () => {

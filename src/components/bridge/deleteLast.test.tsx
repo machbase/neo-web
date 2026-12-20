@@ -4,10 +4,11 @@
 // bridges, whose Command box is keyed by the name.
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
+import { useTabBoards } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Bridge } from './index';
 import { delBridge } from '@/api/repository/bridge';
-import { gActiveBridge, gBoardList, gBridgeList } from '@/recoil/recoil';
+import { gBridgeList } from '@/recoil/recoil';
 
 jest.mock('@/api/repository/bridge', () => ({
     delBridge: jest.fn(),
@@ -25,21 +26,18 @@ jest.mock('./createBridge', () => ({ CreateBridge: () => <div data-testid="bridg
 
 // the tab body re-reads its code from the board list, as MainContent does
 const Host = () => {
-    const sBoards = useRecoilValue<any[]>(gBoardList);
-    return <Bridge pCode={sBoards[0].code} />;
+    const sBoards = useTabBoards();
+    return <Bridge ownerTabId={sBoards[0].id} mode={sBoards[0].mode} pCode={sBoards[0].code} />;
 };
 
 const renderWith = (aList: any[]) =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveBridge, aList[0].name);
-                set(gBridgeList, aList);
-                set(gBoardList, [{ id: 'board-1', type: 'bridge', name: `BRIDGE: ${aList[0].name}`, code: aList[0], savedCode: aList[0], path: '' }] as any);
-            }}
+        <TabsTestRoot
+            initialBoards={[{ id: 'board-1', type: 'bridge', mode: 'detail', name: `BRIDGE: ${aList[0].name}`, code: aList[0], savedCode: aList[0], path: '' }] as any}
+            initializeState={({ set }) => set(gBridgeList, aList)}
         >
             <Host />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 
 const deleteActive = async () => {

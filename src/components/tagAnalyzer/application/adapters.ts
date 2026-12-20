@@ -1,6 +1,6 @@
 import { isArrayTypeColumn } from '@/utils/arrayValue';
 import { getId } from '@/utils';
-import type { GBoardListType } from '@/recoil/recoil';
+import type { GBoardListType } from '@/features/tabs/runtime';
 import type { TagAnalyzerColumnInfo } from '@/utils/tagAnalyzerFields';
 import { isPlainObject } from '../objectGuards';
 import {

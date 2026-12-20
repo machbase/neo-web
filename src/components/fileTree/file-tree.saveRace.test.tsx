@@ -1,8 +1,8 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
-import { RecoilRoot, useRecoilState } from 'recoil';
+import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
 import { FileTree } from './file-tree';
-import { gBoardList } from '@/recoil/recoil';
 import { gFileTree } from '@/recoil/fileTree';
 import { cancelAllPendingFileWrites } from '@/api/repository/fileWriteQueue';
 import { rememberFileIdentity } from '@/utils/fileIdentity';
@@ -35,8 +35,8 @@ for (const type of ['wrk', 'dsh']) {
         const target = { id: 'dest', name: 'dest', path: '/', depth: 1, type: 1, parentId: '0', isOpen: true, files: [], dirs: [] };
         const root = { id: '0', name: '/', path: '/', depth: 0, type: 1, isOpen: true, dirs: [source, target], files: [] };
         function Observe() {
-            const [boards, setBoards] = useRecoilState(gBoardList);
-            current = boards; setCurrent = setBoards;
+            current = useTabBoards();
+            setCurrent = useTabRuntimeCommands().updateBoards;
             return null;
         }
         rememberFileIdentity(original.path + original.name, original.path + original.name);
@@ -46,11 +46,11 @@ for (const type of ['wrk', 'dsh']) {
             return { success: true } as any;
         });
         const view = render(
-            <RecoilRoot initializeState={({ set }) => { set(gBoardList, [original] as any); set(gFileTree, root as any); }}>
+            <TabsTestRoot initialBoards={[original] as any} initializeState={({ set }) => set(gFileTree, root as any)}>
                 <Observe />
                 <FileTree rootDir={root as any} selectedFile={undefined} onSelect={() => {}} onFetchDir={() => {}}
                     onContextMenu={() => {}} onSetFileTree={() => {}} onRename={() => {}} />
-            </RecoilRoot>
+            </TabsTestRoot>
         );
         const saving = saveBoardFile({
             board: board(type, 'NEW'), getSaveBoards: () => current,
@@ -67,7 +67,7 @@ for (const type of ['wrk', 'dsh']) {
         expect(current[0].savedCode).toContain('NEW');
         const confirmed = current[0];
         const draft = { id: 'fresh', name: 'new.sql', path: '', type: 'sql', code: 'UNSAVED NEW TAB', savedCode: false };
-        act(() => setCurrent((boards: any[]) => [...boards, draft]));
+        act(() => { setCurrent((boards: any[]) => [...boards, draft]); });
         await act(async () => { moved.resolve({ success: true }); await moved.promise; });
         await waitFor(() => expect(current).toHaveLength(2));
         expect(current[0]).toBe(confirmed);

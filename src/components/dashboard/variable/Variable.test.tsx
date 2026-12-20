@@ -3,8 +3,8 @@
 jest.mock('@/api/repository/api', () => ({ postFileList: jest.fn() }));
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
-import { gBoardList } from '@/recoil/recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useTabById } from '@/features/tabs/runtime';
 import { Variable } from './index';
 
 const BOARD_ID = 'board-1';
@@ -49,17 +49,16 @@ const makeBoard = (aExtraVariables: any[] = []) => ({
     },
 });
 
-// The editor writes through gBoardList and reads the board back from its prop, as the dashboard passes it.
 const BoardVariable = () => {
-    const sBoardList = useRecoilValue(gBoardList);
-    return <Variable pBoardInfo={sBoardList.find((aItem) => aItem.id === BOARD_ID)} pSetModal={jest.fn()} />;
+    const board = useTabById(BOARD_ID);
+    return <Variable pBoardInfo={board} pSetModal={jest.fn()} />;
 };
 
 const renderEditor = (aExtraVariables: any[] = []) => {
     render(
-        <RecoilRoot initializeState={({ set }) => set(gBoardList, [makeBoard(aExtraVariables) as any])}>
+        <TabsTestRoot initialBoards={[makeBoard(aExtraVariables) as any]}>
             <BoardVariable />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 };
 

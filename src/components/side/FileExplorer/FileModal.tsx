@@ -1,17 +1,17 @@
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
+import { useRecoilState, useRecoilValue } from 'recoil';
 import { gFileTree, gRecentDirectory } from '@/recoil/fileTree';
 import { useState, useEffect, useRef } from 'react';
 import { postFileList } from '@/api/repository/api';
 import useDebounce from '@/hooks/useDebounce';
-import { FileTazDfltVal, FileDshDfltVal, FileWrkDfltVal } from '@/utils/FileExtansion';
+import { FileDshDfltVal, FileWrkDfltVal } from '@/utils/FileExtansion';
+import { createEmptyTazDocument, encodeTaz } from '@/features/tabs/codecs/tazCodec';
 import { isTypingPath, validatePath } from '@/utils/fileName';
 import { TreeFetchDrilling } from '@/utils/UpdateTree';
 import { extractionExtension } from '@/utils';
 import { Alert, FileListHeader, Input, Modal, Page } from '@/design-system/components';
 import { resolveOverwrite } from '@/utils/fileExistence';
 import { useOverwritePrompt } from '@/components/modal/useOverwritePrompt';
-import { afterOverwrite, tabFromWrittenContent } from '@/utils/boardAfterOverwrite';
-import { gBoardList } from '@/recoil/recoil';
+import { useExternalOverwrite } from '@/features/tabs/runtime/useExternalOverwrite';
 import { getFileRequestFailure } from '@/utils/fileRequestResult';
 
 export interface FileModalProps {
@@ -26,7 +26,7 @@ export const FileModal = (props: FileModalProps) => {
     const [sFileTree, setFileTree] = useRecoilState(gFileTree);
     const sInputRef = useRef<HTMLInputElement>(null);
     const [sErrorMessage, setErrorMessage] = useState<string | undefined>(undefined);
-    const setBoardList = useSetRecoilState(gBoardList);
+    const captureOverwrite = useExternalOverwrite();
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
     const [sIsSaving, setIsSaving] = useState<boolean>(false);
 
@@ -48,7 +48,7 @@ export const FileModal = (props: FileModalProps) => {
         let sPayload: any = undefined;
 
         if (sExt === 'wrk') sPayload = FileWrkDfltVal;
-        if (sExt === 'taz') sPayload = FileTazDfltVal;
+        if (sExt === 'taz') sPayload = JSON.parse(encodeTaz(createEmptyTazDocument()));
         if (sExt === 'dsh') sPayload = FileDshDfltVal;
 
         // Split into directory and file name to avoid backend routing/validation issues
@@ -70,6 +70,7 @@ export const FileModal = (props: FileModalProps) => {
                 return;
             }
             if (sDecision.status === 'cancel') return;
+            const publish = captureOverwrite(sDirPath, sName, sDecision.status === 'confirmed');
             // r20 M1: written under the name the user typed (the server's file system decides the case)
             const sResult: any = await postFileList(sPayload, sDir, sName);
             const sFailure = getFileRequestFailure(sResult, 'Failed to create the file.');
@@ -80,7 +81,7 @@ export const FileModal = (props: FileModalProps) => {
                 return;
             }
             // r20 M3: a tab open on the overwritten file shows what was written (or is closed) — same helper as every dialog
-            setBoardList((aTabs: any[]) => afterOverwrite(aTabs, { path: sDirPath, name: sName, confirmed: sDecision.status === 'confirmed' }, tabFromWrittenContent(sPayload, sName)));
+            publish(sPayload);
             const sDrillRes = await TreeFetchDrilling(sFileTree, sDirPath + sName, true);
             setFileTree(JSON.parse(JSON.stringify(sDrillRes.tree)));
             handleClose();

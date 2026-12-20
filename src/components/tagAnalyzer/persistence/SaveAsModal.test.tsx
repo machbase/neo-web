@@ -49,6 +49,35 @@ test('disables saving during navigation and keeps the dialog open after a failed
     fireEvent.change(screen.getByTestId('tag-analyzer-save-as-file-name-input'),{target:{value:'wrong.sql'}});expect(screen.getByTestId('tag-analyzer-save-as-submit-button')).toBeDisabled();
 });
 
+test('keeps the typed destination separate when the source is moved before submission', async () => {
+    fetchFiles.mockResolvedValue([]);
+    const onSaveAs = jest.fn();
+    const props = { initialFileName: 'source.taz', onClose: jest.fn(), onSaveAs };
+    const view = render(<SaveAsModal {...props} initialDirectoryPath="/boards/" />);
+    const input = await screen.findByDisplayValue('source.taz');
+    fireEvent.change(input, { target: { value: 'copy.TAZ' } });
+    view.rerender(<SaveAsModal {...props} initialDirectoryPath="/moved/" />);
+    fireEvent.click(screen.getByTestId('tag-analyzer-save-as-submit-button'));
+    expect(onSaveAs).not.toHaveBeenCalled();
+    expect(input).toHaveValue('copy.TAZ');
+    expect(props.onClose).not.toHaveBeenCalled();
+});
+
+test('rejects a same-name folder in the gap between numbered TAZ files', async () => {
+    fetchFiles.mockResolvedValue([]);
+    jest.mocked(getFiles).mockResolvedValue({
+        ...emptyDirectoryResponse,
+        data: { ...emptyDirectoryResponse.data, children: [
+            { ...file, name: 'copy1.taz' }, { ...directory, name: 'copy2.TAZ', isDir: true }, { ...file, name: 'copy3.taz' },
+        ] as any },
+    });
+    const { write, onSaveAs } = saveBoundary();
+    render(<SaveAsModal initialDirectoryPath="/" initialFileName="copy2.TAZ" onClose={jest.fn()} onSaveAs={onSaveAs} />);
+    fireEvent.click(await screen.findByTestId('tag-analyzer-save-as-submit-button'));
+    expect(await screen.findByTestId('tag-analyzer-save-as-error')).toHaveTextContent('copy2.TAZ');
+    expect(write).not.toHaveBeenCalled();
+});
+
 test('captures destination contents before queueing and refuses an unmounted final check',async()=>{
     fetchFiles.mockResolvedValue([]);const original:any={id:'b',type:'taz',name:'b.taz',path:'/',panels:[],boardTimeRange:{start:'now-1h',end:'now'}};let live=original;
     const onSaveAs=jest.fn(()=>new Promise<boolean>(()=>{}));const view=render(<SaveAsModal initialDirectoryPath="/" initialFileName="b.taz" onClose={jest.fn()} onSaveAs={onSaveAs} getSaveBoards={()=>[live]}/>);

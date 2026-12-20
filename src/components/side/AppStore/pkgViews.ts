@@ -12,10 +12,15 @@
 // list would re-render the whole catalog each time a pill opens.
 
 import { useCallback } from 'react';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
+import { useRecoilValue, useSetRecoilState } from 'recoil';
 import { gActivePkgView, gOpenPkgViews } from '@/recoil/appStore';
 import { probePkgHtml } from './pkgHtml';
 import { useAppStoreTabs } from './appTabs';
+import { useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useAtomTransaction } from '@/recoil/useAtomTransaction';
+import { useClosePkgView } from '@/features/tabs/runtime/TabSessionExitBridge';
+
+export { useClosePkgView };
 
 /**
  * The text a pill shows.
@@ -35,29 +40,17 @@ export const pillLabel = (name: string): string => (name.startsWith('neo-pkg-') 
 
 /** Opens a package view, or switches to it when the pill already exists. */
 export const useOpenPkgView = () => {
-    const setOpen = useSetRecoilState(gOpenPkgViews);
-    const setActive = useSetRecoilState(gActivePkgView);
-    return useCallback(
-        (name: string) => {
-            if (!name) return;
-            setOpen((prev) => (prev.includes(name) ? prev : [...prev, name]));
-            setActive(name);
-        },
-        [setOpen, setActive]
-    );
-};
-
-/** Removes a pill; falls back to the catalog only if it was the active one. */
-export const useClosePkgView = () => {
-    const setOpen = useSetRecoilState(gOpenPkgViews);
-    const setActive = useSetRecoilState(gActivePkgView);
-    return useCallback(
-        (name: string) => {
-            setOpen((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : prev));
-            setActive((prev) => (prev === name ? null : prev));
-        },
-        [setOpen, setActive]
-    );
+    const transact = useAtomTransaction();
+    const { getLatestRequestController } = useTabRuntimeCommands();
+    return useCallback((name: string) => {
+        if (!name) return;
+        getLatestRequestController().invalidate(['focus', 'sidePanel']);
+        transact(({ get, set }) => {
+            const open = get(gOpenPkgViews);
+            if (!open.includes(name)) set(gOpenPkgViews, [...open, name]);
+            set(gActivePkgView, name);
+        });
+    }, [transact, getLatestRequestController]);
 };
 
 /**
@@ -70,75 +63,69 @@ export const useClosePkgView = () => {
  */
 export const useRevealPkgView = () => {
     const openView = useOpenPkgView();
-    return useCallback(
-        async (name: string) => {
-            if (!name) return false;
+    const { getLatestRequestController } = useTabRuntimeCommands();
+    return useCallback(async (name: string) => {
+        if (!name) return false;
+        const requests = getLatestRequestController();
+        const app = requests.issue(['appView', name]);
+        const sideFocus = requests.issue(['focus', 'sidePanel']);
+        try {
             const { side } = await probePkgHtml(name);
-            if (side) openView(name);
-            return side;
-        },
-        [openView]
-    );
+            if (!side || !requests.isCurrent(app) || !requests.isCurrent(sideFocus)) return false;
+            openView(name);
+            return true;
+        } finally {
+            requests.release(app);
+            requests.release(sideFocus);
+        }
+    }, [openView, getLatestRequestController]);
 };
 
-/**
- * SIDEBAR → MAIN AREA. Selecting a pill switches the panel AND brings up that
- * package's `APP:` tab; `null` selects the catalog and touches no tab.
- *
- * IT CREATES THE TAB IF THERE IS NONE, rather than only activating an existing
- * one. Closing an `APP:` tab deliberately leaves its pill open, so "activate only
- * what exists" would strand that pill — the tab it points at is gone and nothing
- * could bring it back. Creating it is what makes the pill a way back in.
- *
- * A package with no `main.html` has no tab to open; the pill still switches the
- * panel, which is the whole of what such a package offers.
- */
-export const useSelectPkgView = () => {
+function useSelectSideView() {
     const setActive = useSetRecoilState(gActivePkgView);
+    const { getLatestRequestController } = useTabRuntimeCommands();
+    return useCallback((name: string | null) => {
+        const requests = getLatestRequestController();
+        requests.invalidate(['focus', 'sidePanel']);
+        setActive(name);
+        return requests;
+    }, [getLatestRequestController, setActive]);
+}
+
+// A pill selects the sidebar immediately. While main.html is being probed,
+// a newer main selection can still keep the new tab in the background.
+export const useSelectPkgView = () => {
+    const selectSideView = useSelectSideView();
     const { openAppViewTab } = useAppStoreTabs();
-    return useCallback(
-        async (name: string | null) => {
-            setActive(name);
-            if (!name) return;
+    return useCallback(async (name: string | null) => {
+        const requests = selectSideView(name);
+        if (!name) return;
+        const app = requests.issue(['appView', name]);
+        const mainFocus = requests.issue(['focus', 'main']);
+        const sideFocus = requests.issue(['focus', 'sidePanel']);
+        try {
             const { main } = await probePkgHtml(name);
-            if (main) openAppViewTab(name);
-        },
-        [setActive, openAppViewTab]
-    );
+            // MainContent reveals the selected app in the sidebar. A newer catalog
+            // selection must keep a late tab in the background without cancelling other main requests.
+            if (main && requests.isCurrent(app)) openAppViewTab(name, requests.isCurrent(mainFocus) && requests.isCurrent(sideFocus));
+        } finally {
+            requests.release(app);
+            requests.release(mainFocus);
+            requests.release(sideFocus);
+        }
+    }, [selectSideView, openAppViewTab]);
 };
 
-/**
- * CLOSES A PACKAGE'S WHOLE SESSION — its pill AND its `APP:` tab.
- *
- * ONE PACKAGE IS ONE SESSION ACROSS TWO SURFACES, and closing it on either
- * surface ends it on both. The alternative (independent lifetimes) meant tidying
- * up took two closes and, if you only did one, the other half stayed quietly
- * alive — with a rule that propagated in one direction only, which is harder to
- * learn than either extreme.
- *
- * A package with no `main.html` has no tab; `closeAppViewTab` is a no-op for it
- * and the pill is simply closed.
- */
-export const useClosePkgSession = () => {
-    const closeView = useClosePkgView();
-    const { closeAppViewTab } = useAppStoreTabs();
-    return useCallback(
-        (name: string) => {
-            closeView(name);
-            closeAppViewTab(name);
-        },
-        [closeView, closeAppViewTab]
-    );
-};
+// A side-only package has no tab. The transaction closes its pill directly.
+export const useClosePkgSession = () => useTabRuntimeCommands().closePkgSession;
 
 /** The full read/write surface, for the panel that renders the bar. */
 export const usePkgViews = () => {
-    const [sOpen] = useRecoilState(gOpenPkgViews);
+    const sOpen = useRecoilValue(gOpenPkgViews);
     const sActive = useRecoilValue(gActivePkgView);
-    const setActive = useSetRecoilState(gActivePkgView);
     const openView = useOpenPkgView();
     const closeView = useClosePkgView();
-    const selectView = useCallback((name: string | null) => setActive(name), [setActive]);
+    const selectView = useSelectSideView();
 
     return { openViews: sOpen, activeView: sActive, openView, closeView, selectView };
 };

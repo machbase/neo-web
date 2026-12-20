@@ -1,3 +1,4 @@
+import { exitTabSession, SessionExitReason } from '@/features/tabs/runtime/sessionExit';
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { needsLegacyBrowserNotice } from '@/components/LegacyBrowserNotice/featureDetection';
 
@@ -22,10 +23,15 @@ class ErrorBoundary extends Component<Props, State> {
 
     componentDidCatch(_error: Error, _errorInfo: ErrorInfo) {}
 
+    redirectToLogin() {
+        window.location.href = '/web/ui/login';
+    }
+
     handleReload = () => {
+        exitTabSession(SessionExitReason.RootErrorLogin);
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
-        window.location.href = '/web/ui/login';
+        this.redirectToLogin();
     };
 
     // Re-rendering in place brought the same state straight back, and with it the same error.

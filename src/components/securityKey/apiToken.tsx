@@ -1,8 +1,11 @@
+import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { ApiTokenItemType, delApiToken, getApiTokens } from '@/api/repository/token';
 import { Page, SplitPane, Pane, Alert, Toast } from '@/design-system/components';
 import { CreateToken } from '@/components/securityKey/createToken';
 import { useRecoilState } from 'recoil';
-import { gActiveToken, gBoardList, gTokenList } from '@/recoil/recoil';
+import { gTokenList } from '@/recoil/recoil';
 import { SashContent } from 'split-pane-react';
 import { useState } from 'react';
 import { ConfirmModal } from '../modal/ConfirmModal';
@@ -10,65 +13,42 @@ import { resMessage } from '@/utils/resMessage';
 import { TokenIcon } from './icons';
 import { StatusBadge, ValidityBar, FactRow, UsageBlock, expiryState, asDateTime, humanizeSpan, detailStyles as styles } from './detailParts';
 
-// API token board. `gActiveToken` holds the numeric id of the selected token; empty means the
-// create form. The list never carries the plaintext token — only `hint` — so this view offers no
-// copy action for the secret; a lost token has to be reissued.
-
-export const ApiToken = ({ pCode }: { pCode: ApiTokenItemType & { reissueName?: string } }) => {
+export const ApiToken = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: ApiTokenItemType & { reissueName?: string } }) => {
     const [sTokenList, setTokenList] = useRecoilState<ApiTokenItemType[] | undefined>(gTokenList);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const [sActiveToken, setActiveToken] = useRecoilState<any>(gActiveToken);
-    // sizes must be state: a frozen literal with a no-op onChange leaves the sash unable to move
-    const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
+    const { owner, write } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
+    const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
 
-    const sTarget = sBoardList.find((aBoard: any) => aBoard.type === 'token');
-
     /** delete token — `token.delete(id)` */
-    const deleteToken = async () => {
+    const deleteToken = () => write(async ({ current }) => {
+        const startSession = read.getSessionRevision();
         const sRes = await delApiToken(pCode.id);
+        if (read.getSessionRevision() !== startSession) return;
         if (!sRes.success) {
-            // toast, not inline — same below-the-fold problem the certificate page had
-            Toast.error(resMessage(sRes, `Failed to delete token '${pCode.name}'`), { id: 'token-delete', testId: 'token-delete-error-toast' });
-            setIsDeleteModal(false);
+            if (current()) {
+                // toast, not inline — same below-the-fold problem the certificate page had
+                Toast.error(resMessage(sRes, `Failed to delete token '${pCode.name}'`), { id: 'token-delete', testId: 'token-delete-error-toast' });
+                setIsDeleteModal(false);
+            }
             return;
         }
-        Toast.success(`Token '${pCode.name}' deleted`, { id: 'token-delete' });
+        if (current()) Toast.success(`Token '${pCode.name}' deleted`, { id: 'token-delete' });
         const sList = await getApiTokens();
-        setTokenList(sList.success ? sList.data : undefined);
-
-        const sRemain = (sTokenList ?? []).filter((aToken) => aToken.id !== pCode.id);
-        if (sRemain.length > 0) {
-            setActiveToken(sRemain[0].id);
-            setBoardList((aBoardList: any) =>
-                aBoardList.map((aBoard: any) => (aBoard.id === sTarget?.id ? { ...sTarget, name: `TOKEN: ${sRemain[0].name}`, code: sRemain[0], savedCode: sRemain[0] } : aBoard))
-            );
-        } else {
-            setActiveToken('');
-            setBoardList((aBoardList: any) =>
-                aBoardList.map((aBoard: any) => (aBoard.id === sTarget?.id ? { ...sTarget, name: 'TOKEN: create', code: undefined, savedCode: undefined } : aBoard))
-            );
-        }
+        if (read.getSessionRevision() !== startSession) return;
+        const remaining = (sList.success ? sList.data : sTokenList)?.filter(item => item.id !== pCode.id) ?? [];
+        setTokenList(sList.success ? remaining : prev => prev?.filter(item => item.id !== pCode.id) ?? []);
+        if (!current()) return;
+        owner.commitSave(board => ({ ...board, ...detailFields('TOKEN', remaining[0]) }));
         setIsDeleteModal(false);
-    };
-    /*
-     * Reissue — hidden for now, kept because the secret is unrecoverable and so "renewing" is always
-     * issue-new-then-delete-old. Restoring it is this block plus the button below.
-     *
-     * const handleReissue = () => {
-     *     setActiveToken('');
-     *     setBoardList((aBoardList: any) =>
-     *         aBoardList.map((aBoard: any) => (aBoard.id === sTarget?.id ? { ...sTarget, name: 'TOKEN: create', code: { reissueName: pCode.name }, savedCode: false } : aBoard))
-     *     );
-     * };
-     */
+    });
     const handleDelete = (e: React.MouseEvent) => {
         e.stopPropagation();
         setIsDeleteModal(true);
     };
     const Resizer = () => <SashContent className={`security-key-sash-style security-key-sash-style-none`} />;
 
-    const sHasSelection = sActiveToken !== '' && sActiveToken !== undefined && sActiveToken !== null && !!pCode?.hint;
+    const sHasSelection = mode !== 'create' && pCode?.id != null;
     const sState = sHasSelection ? expiryState(pCode.notAfter) : 'ok';
 
     return (
@@ -143,7 +123,7 @@ export const ApiToken = ({ pCode }: { pCode: ApiTokenItemType & { reissueName?: 
                     </SplitPane>
                 </Page>
             )}
-            {!sHasSelection && <CreateToken pInitialName={pCode?.reissueName} />}
+            {!sHasSelection && <CreateToken ownerTabId={ownerTabId} pInitialName={pCode?.reissueName} />}
             {/* deleting the last token turns pCode into undefined while the dialog is still open (issue #1570 F-187) */}
             {sIsDeleteModal && pCode && (
                 <ConfirmModal data-testid="token-delete-dialog"

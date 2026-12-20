@@ -1,3 +1,4 @@
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import './info.scss';
 import { LuFlipVertical, LuScale } from 'react-icons/lu';
 import { Page, SplitPane, Pane, Button } from '@/design-system/components';
@@ -29,12 +30,11 @@ import { openExternalUrl } from '@/utils/externalUrl';
  */
 const NO_LOCAL_README_MSG = 'This package has no README.md installed on this server.';
 
-export const AppInfo = ({ pCode }: { pCode: any }) => {
+export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveTab?: boolean }) => {
     const runCommand = usePkgCommand();
 
     // Scoped
-    const [isVertical, setIsVertical] = useState<boolean>(true);
-    const [sGroupWidth, setGroupWidth] = useState<any[]>(['75%', '25%']);
+    const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout('appStore');
     const [sReadme, setReadme] = useState<string | undefined>(undefined);
     const [sReadmeError, setReadmeError] = useState<string | undefined>(undefined);
     const [sCommandResLog, setCommandResLog] = useState<string | undefined>(undefined);
@@ -381,7 +381,7 @@ export const AppInfo = ({ pCode }: { pCode: any }) => {
                                     <Page.ContentDesc>{sReadmeError}</Page.ContentDesc>
                                 </Page.ContentBlock>
                             ) : (
-                                <Markdown pIdx={1} pContents={sReadme ?? ''} pType="mrk" />
+                                <Markdown pIdx={1} pContents={sReadme ?? ''} pType="mrk" isActiveTab={pIsActiveTab} />
                             )}
                         </Page.Body>
                     </Pane>

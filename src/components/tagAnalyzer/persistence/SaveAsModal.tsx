@@ -44,8 +44,12 @@ export function SaveAsModal({
     onSaveAs: (directoryPath: string, fileName: string, overwritten?: boolean, before?: ReadonlyMap<string, BoardInfo>, prepare?: (canWrite: () => boolean) => Promise<OverwriteDecision>, canWrite?: () => boolean) => Promise<boolean>;
     getSaveBoards?: () => BoardInfo[];
 }) {
+    // A move of the original file must not silently retarget an open dialog.
+    // Browsing and editing the destination leave this source link alone.
+    const source = useRef({ path: initialDirectoryPath, name: initialFileName }).current;
+    const sourceChanged = source.path !== initialDirectoryPath || source.name !== initialFileName;
     const sInitialDirectory = useRef(
-        normalizeDirectoryPath(initialDirectoryPath || '/')
+        normalizeDirectoryPath(source.path || '/')
             .split('/')
             .filter(Boolean),
     ).current;
@@ -54,7 +58,7 @@ export function SaveAsModal({
     const [sSelectedFileName, setSelectedFileName] = useState('');
     const [sFileList, setFileList] = useState<FileListItem[]>();
     const [sSaveFileName, setSaveFileName] = useState(() =>
-        resolveInitialFileName(initialFileName),
+        resolveInitialFileName(source.name),
     );
     const [sIsDirectoryLoading, setIsDirectoryLoading] = useState(true);
     const [sIsSaving, setIsSaving] = useState(false);
@@ -143,6 +147,8 @@ export function SaveAsModal({
 
     async function handleSave() {
         if (
+            !sOpen.current ||
+            sourceChanged ||
             sIsSaving ||
             sIsDirectoryLoading ||
             !sFileList ||
@@ -290,6 +296,7 @@ export function SaveAsModal({
                     <Modal.Confirm
                         data-testid="tag-analyzer-save-as-submit-button"
                         disabled={
+                            sourceChanged ||
                             sIsDirectoryLoading ||
                             !isValidTazFileName(sSaveFileName) ||
                             sIsSaving

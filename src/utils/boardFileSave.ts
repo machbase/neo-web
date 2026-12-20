@@ -1,4 +1,5 @@
 import {getRequestSession} from '@/api/core/requestSession';
+import { getTabSessionRevision } from '@/features/tabs/runtime/sessionExit';
 import { postFileList } from '@/api/repository/api';
 import { saveTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
 import { isTabOnFile } from './boardAfterOverwrite';
@@ -7,12 +8,13 @@ import { getFileRequestFailure, isSuccessfulFileWrite } from './fileRequestResul
 import { observeFileIdentity, observeFileAccess } from './fileTargetInspection';
 import { getFileLookupKey, hasFileIdentity } from './fileIdentity';
 import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
-import { beginBoardSave, hasPendingBoardSave, type FileWriteContext, type FileWriteOptions } from '@/api/repository/fileWriteQueue';
+import { captureFileObservation, type FileObservation, beginBoardSave, hasPendingBoardSave, type FileWriteContext, type FileWriteOptions } from '@/api/repository/fileWriteQueue';
 export {hasPendingBoardSave};
 
 type SaveOwner = { id: string; name: string; path: string; type: string };
 type SaveTarget = {name: string; path: string};
 export type BoardFileSaveContext = {
+    observation?: FileObservation;
     isSaving: (board: {id: string; path?: string; name?: string}) => boolean;
     isLatestAction: boolean;
 };
@@ -24,6 +26,7 @@ export const saveBoardFile = async (options: {
     target?: {name: string; path: string};
     fileType?: string;
     saveAs?: boolean;
+    sessionRevision?: number;
     beforeWrite?: () => Promise<boolean>;
     /** Pure final guard: unlike beforeWrite, this never repeats a confirmation. */
     canWrite?: () => boolean;
@@ -31,16 +34,20 @@ export const saveBoardFile = async (options: {
     getSaveBoards?: () => {id?: string; path: string; name: string}[];
     onSuccess: (submitted: any, context: BoardFileSaveContext) => void;
     onUncertain: (target?: SaveTarget) => void;
-    onRead?: (loaded: any) => void;
+    onRead?: (loaded: any, observation?: FileObservation) => void;
     onFailure?: (reason: string) => void;
 }): Promise<boolean> => {
     const {target = options.board, fileType = options.board.type, canApply = () => true} = options;
+    const session = getRequestSession();
+    const tabSession = options.sessionRevision ?? getTabSessionRevision();
+    const isCurrentSession = () => session === getRequestSession() && tabSession === getTabSessionRevision();
+    if (!isCurrentSession()) return false;
     // Neither queued writes nor their acknowledgement may observe later mutation.
     const board = JSON.parse(JSON.stringify(options.board));
     const submitted = fileType === 'taz' ? undefined : JSON.parse(JSON.stringify(getBoardSaveData(board, fileType)) ?? 'null');
     const action = beginBoardSave(board.id);
-    const session = getRequestSession();
-    const context = (write: FileWriteContext): BoardFileSaveContext => ({
+    const context = (write: FileWriteContext, observation: FileObservation): BoardFileSaveContext => ({
+        observation,
         isSaving: other => action.isSaving(other.id) ||
             !!other.path && other.name !== undefined && write.hasPendingWrite(other.path + other.name),
         isLatestAction: canApply() && action.isLatest(),
@@ -65,15 +72,16 @@ export const saveBoardFile = async (options: {
         }
         return unknown;
     };
-    const acknowledge = async (write: FileWriteContext, apply: () => void, confirmed?: any) => {
+    const acknowledge = async (write: FileWriteContext, apply: (observation: FileObservation) => void, confirmed?: any) => {
         // Record the writer's known result before any optional peer observation.
         // A lookup failure must never erase a real successful acknowledgement.
         if (!write.isCurrent()) return;
-        apply();
+        const observation = captureFileObservation();
+        apply(observation);
         const beforeObservations = aliasObservations;
         const unknown = await identifyOpenAliases(write.isCurrent);
         if (!write.isCurrent()) return;
-        if (confirmed && aliasObservations !== beforeObservations) options.onRead?.(confirmed);
+        if (confirmed && aliasObservations !== beforeObservations) options.onRead?.(confirmed, observation);
         for (const peer of unknown) options.onUncertain(peer);
         const targetPath = target.path + target.name;
         const peers = options.getSaveBoards?.().filter(peer => peer.path && peer.path + peer.name !== targetPath &&
@@ -83,20 +91,20 @@ export const saveBoardFile = async (options: {
             if (!write.isCurrent()) return;
             const loaded = await loadBoardFromFile(peer, undefined, write.read);
             if (!write.isCurrent()) return;
-            if (loaded.board && options.onRead) options.onRead(loaded.board);
+            if (loaded.error === undefined && options.onRead) options.onRead(loaded.board, loaded.observation);
             else options.onUncertain(peer);
         }
     };
     const canWrite = (write: FileWriteContext) => {
-        if (!write.isCurrent() || !canApply() || !(options.canWrite?.() ?? true)) return false;
+        if (!write.isCurrent() || !isCurrentSession() || !canApply() || !(options.canWrite?.() ?? true)) return false;
         const owner = options.getSaveBoards?.().find(peer => peer.id === board.id);
         return !!(options.saveAs || !owner || isTabOnFile({...owner, id: board.id}, board, true));
     };
     const writeOptions: FileWriteOptions = {
         canRetry: canWrite,
-        prepare: write => observeFileAccess(target.path + target.name, () => write.isCurrent() && session === getRequestSession() && canApply() && (options.canWrite?.() ?? true)),
+        prepare: write => observeFileAccess(target.path + target.name, () => write.isCurrent() && isCurrentSession() && canApply() && (options.canWrite?.() ?? true)),
         onBlocked: reason => {
-            if (canApply() && (options.canWrite?.() ?? true)) options.onFailure?.(reason);
+            if (isCurrentSession() && canApply() && (options.canWrite?.() ?? true)) options.onFailure?.(reason);
         },
         beforeWrite: async write => {
             if (options.beforeWrite && !await options.beforeWrite()) return false;
@@ -113,7 +121,7 @@ export const saveBoardFile = async (options: {
             return canContinue();
         },
         onResult: async (result, write) => {
-            if (isSuccessfulFileWrite(result)) await acknowledge(write, () => options.onSuccess(submitted, context(write)), {...applyBoardSaveResult(board, fileType, submitted), path: target.path, name: target.name});
+            if (isSuccessfulFileWrite(result)) await acknowledge(write, observation => options.onSuccess(submitted, context(write, observation)), {...applyBoardSaveResult(board, fileType, submitted), path: target.path, name: target.name});
         },
         // The queue owns file/session cancellation. Closing the source editor
         // cannot discard a write's result for other surviving tabs on that file.
@@ -121,21 +129,21 @@ export const saveBoardFile = async (options: {
         onRejected: async write => {
             await acknowledge(write, () => options.onUncertain(target));
             const loaded = await loadBoardFromFile(target, undefined, write.read);
-            if (write.isCurrent() && loaded.board) options.onRead?.(loaded.board);
+            if (write.isCurrent() && loaded.error === undefined) options.onRead?.(loaded.board, loaded.observation);
         },
     };
     try {
-        if (session !== getRequestSession()) return false;
+        if (!isCurrentSession()) return false;
         if (fileType === 'taz') {
             return !!await saveTazBoard({...board, name: target.name, path: target.path}, {
                 ...writeOptions,
                 onResult: undefined,
-                onSaved: (saved, write) => acknowledge(write, () => options.onSuccess(saved, context(write)), saved),
+                onSaved: (saved, write) => acknowledge(write, observation => options.onSuccess(saved, context(write, observation)), saved),
             });
         }
         const result = await postFileList(submitted, target.path, target.name, writeOptions);
         const success = isSuccessfulFileWrite(result);
-        if (!success && !result?.fileMutationBlocked && canApply() && (options.canWrite?.() ?? true)) options.onFailure?.(getFileRequestFailure(result)?.reason ?? 'Failed to save the file.');
+        if (!success && !result?.fileMutationBlocked && isCurrentSession() && canApply() && (options.canWrite?.() ?? true)) options.onFailure?.(getFileRequestFailure(result)?.reason ?? 'Failed to save the file.');
         return success;
     } finally {
         action.finish();

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { TableVirtuoso, type TableComponents } from 'react-virtuoso';
-import { useSetRecoilState } from 'recoil';
+import { useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useViewerTable } from './useViewerTable';
 import {
     MdKeyboardDoubleArrowLeft,
     MdKeyboardDoubleArrowRight,
@@ -12,7 +13,6 @@ import {
 } from '@/assets/icons/Icon';
 import NeoTimeRangeModal from '@/components/modal/TimeRangeModal';
 import { TimeZoneModal as NeoTimeZoneModal } from '@/components/modal/TimeZoneModal';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { TABLE_COLUMN_TYPE } from '@/utils/constants';
 import TagEChart, { type DataViewerTimeRange } from './TagEChart';
 import { createTagAnalyzerBoardFromPayload } from '@/components/tagAnalyzer/application/adapters';
@@ -440,8 +440,7 @@ interface DataViewerPageProps {
 
 export default function DataViewerPage({ pCode, embedded = false }: DataViewerPageProps) {
     const [params] = useSearchParams();
-    const setBoardList = useSetRecoilState<any[]>(gBoardList);
-    const setSelectedTab = useSetRecoilState<string>(gSelectedTab);
+    const commands = useTabRuntimeCommands();
     const dbName = pCode?.dbName ?? getParam(params, 'db');
     const userName = pCode?.userName ?? getParam(params, 'user');
     const tableName = pCode?.tableName ?? getParam(params, 'table');
@@ -455,15 +454,19 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         tableName,
     );
     // One Data Viewer board is reused for every table opened from the DB Explorer, so all of the
-    // above can change under a live mount. These two keys are what every table-scoped read is
-    // matched against; each names exactly the inputs its own read is built from, so a read is stale
-    // the moment any of them moves.
-    const tableKey = buildDataViewerReadKey(dbName, userName, tableName);
-    const tagReadKey = buildDataViewerReadKey(dbName, userName, tableName, metaTagColumn);
+    // above can change under a live mount. Both schema and tag reads belong to this table visit.
+    const { scope, isCurrent } = useViewerTable(
+        embedded,
+        buildDataViewerReadKey(databaseId, dbName, userName, tableName, tagColumn, timeColumn, valueColumn, metaTagColumn),
+    );
+    const { tableKey } = scope;
+    const [previousScope, setPreviousScope] = useState(scope);
+    const forTable = <Args extends unknown[], Result>(callback: (...args: Args) => Result) =>
+        (...args: Args) => isCurrent() ? callback(...args) : undefined;
 
     const [tags, setTags] = useState<DataViewerTag[]>([]);
     // Which table the tag list, the asset tree and `selectedTagNames` describe — written in the same
-    // commit as all three, and compared against `tagReadKey` during render. The tags are the other
+    // commit as all three, and compared against `tableKey` during render. The tags are the other
     // half of a query, and they are stale for exactly as long as the schema is: without this the
     // page reaches the point where a query is allowed out while `selectedTagNames` still holds the
     // previous table's tags, and asks the new table for a tag it has never heard of.
@@ -599,6 +602,49 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     const chartRequestRef = useRef(0);
     const endPageRequestRef = useRef(0);
     const splitRangeRequestRef = useRef(0);
+
+    // Reset before children render. Waiting for an effect would mount the old detail with
+    // the new table name and launch a query before that effect could close it.
+    if (previousScope !== scope) {
+        setPreviousScope(scope);
+        setRangeEditor(null);
+        setFormatOpen(false);
+        setOpenChartMenuId(null);
+        setRowDetailIndex(null);
+        setJsonKeyPicker(null);
+        setJsonKeyDetail(null);
+        setArrayPicker(null);
+        setArrayDetail(null);
+        if (previousScope.tableKey !== tableKey) {
+            setRangeOverride(null);
+            setFrozenWindow(null);
+            setDistanceBounds(null);
+            setBaseColumnsRead(null);
+            setLoadedTagsKey(null);
+            setRows([]);
+            setRowsWindowKey(null);
+            setEndLoading(false);
+            setChartViewRanges({});
+            setChartNavigatorRanges({});
+            setSplitChartRanges({});
+            setResolvedSplitChartRanges({});
+            setSplitChartRows({});
+            setChartResults({});
+        }
+    }
+
+    useLayoutEffect(() => {
+        jsonKeyPickerViewRef.current = undefined;
+        arrayPickerViewRef.current = undefined;
+    }, [scope]);
+
+    useLayoutEffect(() => () => {
+        rowsRequestRef.current++;
+        chartRequestRef.current++;
+        endPageRequestRef.current++;
+        splitRangeRequestRef.current++;
+    }, [tableKey]);
+
     const selectedTagKey = selectedTagNames.join('\n');
     const rawPageSize = useMemo(
         () => getDataViewerRawPageSize(selectedTagNames, rawRowsPerTag),
@@ -651,7 +697,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     // The tag list on hand was read for some other table (or has not been read at all). Same shape,
     // same reason: `tags`, `assetHierarchy` and `selectedTagNames` are all written together with
     // `loadedTagsKey`, so while this is true every one of them belongs to the previous table.
-    const tagsPending = loadedTagsKey !== tagReadKey;
+    const tagsPending = loadedTagsKey !== tableKey;
     // Neither read describes the table on screen yet. This is the whole table-switch guard: the two
     // asynchronous facts a query is built from — what the base column is, and which tags exist —
     // both lag the props by at least a round trip, and a query fired inside that lag mixes the new
@@ -667,9 +713,6 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     const arrayMetadataKey = `${tableKey}/${valueColumn}`;
     const arrayMetadata = arrayMetadataRead?.key === arrayMetadataKey ? arrayMetadataRead.metadata : undefined;
     const arrayMetadataError = arrayMetadataRead?.key === arrayMetadataKey ? arrayMetadataRead.error : undefined;
-    useEffect(() => {
-        setArrayPicker(null); setArrayDetail(null); arrayPickerViewRef.current = undefined;
-    }, [tableKey, valueColumn]);
     useEffect(() => {
         if (!valueColumnIsArray) return;
         let alive = true; const abort = new AbortController();
@@ -723,6 +766,9 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         () => new Set(splitChartGroups.flatMap((group) => group.tagNames || [])),
         [splitChartGroups],
     );
+    // A split toggled while a table is loading must not restart the tag list request.
+    const splitNames = useRef(splitAssignedNames);
+    useLayoutEffect(() => { splitNames.current = splitAssignedNames; }, [splitAssignedNames]);
 
     // The axis is only known once the schema read lands, so the format button is on screen — and can
     // be clicked — while the table is still provisionally a time base. A modal that outlives the
@@ -785,6 +831,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     }, [page, rawPageBounds, rawRowsPerTag, selectableRows, selectedTagKey, selectedTagNames]);
 
     useEffect(() => {
+        if (tagsPending) return;
         const selected = new Set(selectedTagNames);
         setSplitChartGroups((current) => {
             const next = current
@@ -802,7 +849,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 );
             return same ? current : next;
         });
-    }, [selectedTagNames]);
+    }, [selectedTagNames, tagsPending]);
 
     useEffect(() => {
         const validGroupIds = new Set(chartGroups.map((group) => group.id));
@@ -849,36 +896,6 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             return Object.keys(next).length === Object.keys(current).length ? current : next;
         });
     }, [chartGroups]);
-
-    /**
-     * Where each panel is looking belongs to the table it was looking at.
-     *
-     * The pruning above cannot do this. It keeps every entry whose chart group is still live, and
-     * the main panel's group id is the constant `'default'` — live in every table, so its window is
-     * the one thing that never expires. Dragging or wheeling inside the chart writes exactly that
-     * entry and nothing else, which is why a table opened after a drag drew its panel on the
-     * previous table's coordinates: an axis reading 998.001K ~ 998.3K over a window of 0 ~ 1000,
-     * with the range button and the navigator both correctly showing the new table. Refresh could
-     * not clear it because a refresh re-queries rather than moves the panel, and nudging the
-     * navigator did, because that writes these entries afresh.
-     *
-     * A split panel's window is included for the same reason and not only for symmetry: split
-     * groups survive a table change whenever their tag names do, and two tables sharing a tag name
-     * is ordinary.
-     *
-     * Reset from an effect rather than derived through the table key — the way `baseColumns` above
-     * is — because these describe a view and not a query. Nothing is read from the database on the
-     * strength of them, so the one commit they lag by cannot put a query on the wire; that risk is
-     * what makes the schema read state it differently.
-     */
-    useEffect(() => {
-        const clearRanges = (current: Record<string, DataViewerTimeRange>) =>
-            Object.keys(current).length === 0 ? current : {};
-        setChartViewRanges(clearRanges);
-        setChartNavigatorRanges(clearRanges);
-        setSplitChartRanges(clearRanges);
-        setResolvedSplitChartRanges(clearRanges);
-    }, [tableKey]);
 
     const moveRawPage = useCallback(
         (nextPage: number) => {
@@ -1027,7 +1044,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         // in the same commit as the tags and the selection derived from it — is what lets the render
         // above tell "these tags are this table's" from "these tags are the previous table's", with
         // no window in between where the answer is neither.
-        const readKey = buildDataViewerReadKey(dbName, userName, tableName, metaTagColumn);
+        const readKey = tableKey;
         let alive = true;
         setTagsLoading(true);
         setError('');
@@ -1038,7 +1055,10 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 setAssetHierarchy(result.assetHierarchy);
                 setActiveTagTab('tags');
                 setCollapsedAssetFolders((prev) => (prev.size === 0 ? prev : new Set()));
-                setSelectedTagNames(result.tags[0]?.name ? [result.tags[0].name] : []);
+                // Keep split panels only for tags present in the new table.
+                setSelectedTagNames(result.tags
+                    .filter((tag, index) => index === 0 || splitNames.current.has(tag.name))
+                    .map(tag => tag.name));
                 setLoadedTagsKey(readKey);
                 setRawPageBounds(null);
                 setRawPageRequest(toFirstPageRequest);
@@ -1057,7 +1077,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         return () => {
             alive = false;
         };
-    }, [dbName, metaTagColumn, tableName, userName]);
+    }, [dbName, metaTagColumn, tableName, userName, tableKey]);
 
     // Keyed on the same table identity as the tag list above, but kept as its own effect: this read
     // is advisory. `listTableColumns` resolves to `[]` rather than rejecting, and nothing here
@@ -1072,12 +1092,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         // comparing keys (see `baseColumnsPending`), and it has to be: an effect resetting the state
         // runs a commit *after* the render that first carries the new table, and a query fired from
         // that commit judges the new table by the previous one's axis.
-        const readKey = buildDataViewerReadKey(dbName, userName, tableName);
-        // Back to "no range set", so the new table picks up its own axis's default rather than
-        // inheriting a distance span onto a time table (or the reverse). This one is safe as an
-        // effect: no query can go out until a read lands for the new key, which takes at least a
-        // round trip, and this update is already queued before that.
-        setRangeOverride(null);
+        const readKey = tableKey;
         if (!dbName || !userName || !tableName) {
             setBaseColumnsRead({ key: readKey, columns: [] });
             return undefined;
@@ -1097,7 +1112,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         return () => {
             alive = false;
         };
-    }, [dbName, tableName, userName]);
+    }, [dbName, tableName, userName, tableKey]);
 
     const resolveRangeForTagNames = useCallback(
         async (targetRange: DataViewerTimeRange, tagNames: string[]) => {
@@ -1733,6 +1748,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     );
     const handleRangeApply = useCallback(
         async (next: DataViewerTimeRange) => {
+            if (!isCurrent()) return;
             // The shared TimeRangeModal happily saves an empty side — dashboards treat that as
             // "open-ended". The Data Viewer cannot: an open edge is an unbounded scan. Rejecting it
             // here rather than inside the modal keeps every other consumer of the modal untouched.
@@ -1766,7 +1782,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     setChartError('');
                     try {
                         const { from, to } = await resolveRangeForTagNames(next, group.tagNames);
-                        if (splitRangeRequestRef.current !== splitRequestId) return;
+                        if (!isCurrent() || splitRangeRequestRef.current !== splitRequestId) return;
                         if (from === null || to === null) {
                             setChartError(
                                 baseKind === 'distance'
@@ -1788,7 +1804,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                             return;
                         }
                         const result = await queryTagData({
-                preserveArrayNumbers: valueColumnIsArray,
+                            preserveArrayNumbers: valueColumnIsArray,
                             dbName,
                             userName,
                             tableName,
@@ -1804,11 +1820,11 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                             baseKind,
                             boundedRange: true,
                         });
-                        if (splitRangeRequestRef.current !== splitRequestId) return;
+                        if (!isCurrent() || splitRangeRequestRef.current !== splitRequestId) return;
                         nextRows = result.rows;
                         nextResolvedRange = { from: from ?? '', to: to ?? '' };
                     } catch (err: any) {
-                        if (splitRangeRequestRef.current !== splitRequestId) return;
+                        if (!isCurrent() || splitRangeRequestRef.current !== splitRequestId) return;
                         setChartError(err?.message || 'Failed to update chart range');
                         return;
                     }
@@ -1864,6 +1880,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             canQuery,
             chartGroups,
             dbName,
+            isCurrent,
             rangeEditor,
             rawRowsPerTag,
             resolveRangeForTagNames,
@@ -1876,6 +1893,13 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             valueColumnIsArray,
         ],
     );
+    const openAnalysis = useCallback((payload: unknown) => {
+        if (!isCurrent()) return;
+        const result = createTagAnalyzerBoardFromPayload(payload);
+        if (result.status !== 'ok') return result.reason || 'Cannot open Tag Analyzer.';
+        commands.appendAndSelectTab({ ...result.board, id: commands.allocateTabId() });
+    }, [commands, isCurrent]);
+
     const handleOpenTagAnalyzer = useCallback(
         (
             group: {
@@ -1898,7 +1922,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             // would make it load-bearing without anyone remembering to add it. Mutation-tested:
             // removing it fails nothing, which is the accurate description of a redundant guard,
             // not of a vacuous test.
-            if (valueColumnNeedsSelection) return;
+            if (valueColumnNeedsSelection || tableReadsPending) return;
 
             const tazRange = chartViewRanges[group.id] || chartData?.range || group.range;
             const normalizedRange = buildDataViewerTagAnalyzerRange(tazRange, baseKind);
@@ -1936,13 +1960,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 })),
             };
 
-            const result = createTagAnalyzerBoardFromPayload(payload);
-            if (result.status !== 'ok') {
-                setError(result.reason || 'Cannot open Tag Analyzer.');
-                return;
-            }
-            setBoardList((current) => [...current, result.board]);
-            setSelectedTab(result.board.id);
+            const reason = openAnalysis(payload);
+            if (reason) setError(reason);
         },
         [
             baseColumn,
@@ -1951,9 +1970,9 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             chartViewRanges,
             databaseId,
             dbName,
-            setBoardList,
-            setSelectedTab,
+            openAnalysis,
             tableName,
+            tableReadsPending,
             tagColumn,
             userName,
             valueColumn,
@@ -1973,7 +1992,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     const handleRawRowClick = useCallback(
         (index: number) => {
             const row = rows[index];
-            if (!row) return;
+            if (!row || !isCurrent()) return;
             if (valueColumnIsArray) {
                 if (!arrayMetadata) { setError(arrayMetadataError || 'Loading declared array metadata. Retry when it is available.'); return; }
                 setError('');
@@ -1996,7 +2015,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 selected: [],
             });
         },
-        [arrayMetadata, arrayMetadataError, formatBaseValue, formatRawBaseValue, rows, valueColumnIsArray, valueColumnIsJson],
+        [arrayMetadata, arrayMetadataError, formatBaseValue, formatRawBaseValue, isCurrent, rows, valueColumnIsArray, valueColumnIsJson],
     );
 
     /**
@@ -2077,19 +2096,13 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 })),
             };
 
-            const result = createTagAnalyzerBoardFromPayload(payload);
-            if (result.status !== 'ok') {
-                return result.reason || 'Cannot open Tag Analyzer.';
-            }
-            setBoardList((current) => [...current, result.board]);
-            setSelectedTab(result.board.id);
+            return openAnalysis(payload);
         },
         [
             baseColumn,
             baseColumnType,
             baseKind,
-            setBoardList,
-            setSelectedTab,
+            openAnalysis,
             tagAnalyzerTableName,
             tagColumn,
             valueColumn,
@@ -2099,15 +2112,13 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     const handleOpenTagAnalyzerArray = (tagName: string, indexes: number[], window: { from?: string | number; to?: string | number }): string | undefined => {
         const normalizedRange = buildDataViewerJsonKeyTagAnalyzerRange(window, baseKind);
         if (!normalizedRange) return 'Choose a valid range whose start is before its end.';
-        const result = createTagAnalyzerBoardFromPayload({
+        return openAnalysis({
             title: tagName || 'Data Viewer', range: normalizedRange,
             tags: indexes.map((arrayIndex) => ({ tagName, table: tagAnalyzerTableName,
                 calculationMode: TAG_ANALYZER_JSON_CALCULATION_MODE, alias: '', weight: 1,
                 colName: { name: tagColumn, time: baseColumn, value: valueColumn, timeType: baseColumnType, timeBaseTime: true, arrayIndex },
             })),
         });
-        if (result.status !== 'ok') return result.reason || 'Cannot open Tag Analyzer.';
-        setBoardList((current) => [...current, result.board]); setSelectedTab(result.board.id);
     };
     const handleSetGlobalTime = useCallback(
         async (groupId: string) => {
@@ -3158,22 +3169,16 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     }))}
                     hasPrevious={rowDetailIndex > 0}
                     hasNext={rowDetailIndex < rows.length - 1}
-                    onPrevious={() =>
-                        setRowDetailIndex((current) => Math.max(0, (current ?? 0) - 1))
-                    }
-                    onNext={() =>
-                        setRowDetailIndex((current) =>
-                            Math.min(rows.length - 1, (current ?? 0) + 1),
-                        )
-                    }
-                    onSelectKeys={valueColumnIsJson ? () => {
+                    onPrevious={forTable(() => setRowDetailIndex((current) => Math.max(0, (current ?? 0) - 1)))}
+                    onNext={forTable(() => setRowDetailIndex((current) => Math.min(rows.length - 1, (current ?? 0) + 1)))}
+                    onSelectKeys={valueColumnIsJson ? forTable(() => {
                         const row = rows[rowDetailIndex];
                         jsonKeyPickerViewRef.current = undefined;
                         setRowDetailIndex(null);
                         setJsonKeyDetail(null);
                         setJsonKeyPicker({ tagName: String(row.name ?? ''), baseLabel: formatBaseValue(row.time), document: row.value, selected: [] });
-                    } : undefined}
-                    onClose={() => setRowDetailIndex(null)}
+                    }) : undefined}
+                    onClose={forTable(() => setRowDetailIndex(null))}
                 />
             ) : null}
 
@@ -3189,21 +3194,22 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             {arrayPicker && arrayMetadata && !arrayDetail ? <ArrayElementPickerModal
                 tagName={arrayPicker.tagName} baseLabel={arrayPicker.baseLabel} valueColumn={valueColumn}
                 metadata={arrayMetadata} preview={arrayPicker.preview} initialSelected={arrayPicker.selected}
-                initialView={arrayPickerViewRef.current} onViewChange={(view) => { arrayPickerViewRef.current = view; }}
-                onClose={() => setArrayPicker(null)} onConfirm={(indexes) => {
-                    setArrayPicker((current) => current ? { ...current, selected: indexes } : current); setArrayDetail(indexes);
-                }} /> : null}
+                initialView={arrayPickerViewRef.current} onViewChange={forTable((view) => { arrayPickerViewRef.current = view; })}
+                onClose={forTable(() => setArrayPicker(null))} onConfirm={forTable((indexes) => {
+                    setArrayPicker((current) => current ? { ...current, selected: indexes } : current);
+                    setArrayDetail(indexes);
+                })} /> : null}
             {arrayPicker && arrayMetadata && arrayDetail ? <ArrayElementDetailModal
                 dbName={dbName} userName={userName} tableName={tableName} tagName={arrayPicker.tagName}
                 indexes={arrayDetail} metadata={arrayMetadata} from={activeWindow?.from} to={activeWindow?.to}
                 tagColumn={tagColumn} timeColumn={baseColumn} valueColumn={valueColumn} baseKind={baseKind}
                 formatBase={formatRawBaseValue} timeFormat={timeFormat} timeZone={timeZone}
-                onBack={() => setArrayDetail(null)} onClose={() => { setArrayDetail(null); setArrayPicker(null); }}
-                onOpenTagAnalyzer={(indexes, window) => {
+                onBack={forTable(() => setArrayDetail(null))} onClose={forTable(() => { setArrayDetail(null); setArrayPicker(null); })}
+                onOpenTagAnalyzer={forTable((indexes, window) => {
                     const reason = handleOpenTagAnalyzerArray(arrayPicker.tagName, indexes, window);
                     if (reason) return reason;
                     setArrayDetail(null); setArrayPicker(null);
-                }} /> : null}
+                })} /> : null}
             {jsonKeyPicker && !jsonKeyDetail ? (
                 <JsonKeyPickerModal
                     tagName={jsonKeyPicker.tagName}
@@ -3212,16 +3218,14 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     valueColumn={valueColumn}
                     initialSelected={jsonKeyPicker.selected}
                     initialView={jsonKeyPickerViewRef.current}
-                    onViewChange={(view) => {
-                        jsonKeyPickerViewRef.current = view;
-                    }}
-                    onClose={() => setJsonKeyPicker(null)}
-                    onConfirm={(paths) => {
+                    onViewChange={forTable((view) => { jsonKeyPickerViewRef.current = view; })}
+                    onClose={forTable(() => setJsonKeyPicker(null))}
+                    onConfirm={forTable((paths) => {
                         setJsonKeyPicker((current) =>
                             current ? { ...current, selected: paths } : current,
                         );
                         setJsonKeyDetail({ tagName: jsonKeyPicker.tagName, paths });
-                    }}
+                    })}
                 />
             ) : null}
 
@@ -3242,11 +3246,11 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     formatBase={formatBaseValue}
                     timeFormat={timeFormat}
                     timeZone={timeZone}
-                    onBack={jsonKeyPicker ? () => setJsonKeyDetail(null) : undefined}
+                    onBack={jsonKeyPicker ? forTable(() => setJsonKeyDetail(null)) : undefined}
                     // Straight to the board, and this page's dialogs close behind it — the tab has
                     // already changed, so leaving them up would put a modal over a board that has
                     // nothing to do with them.
-                    onOpenTagAnalyzer={(paths, window) => {
+                    onOpenTagAnalyzer={forTable((paths, window) => {
                         // Only on the way out. A refused handoff used to tear both modals down
                         // anyway, so a rejected payload cost the whole selection with no way back to
                         // it — the error text landed on a page the user had been pulled away from.
@@ -3258,11 +3262,11 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                         if (handoffError) return handoffError;
                         setJsonKeyDetail(null);
                         setJsonKeyPicker(null);
-                    }}
-                    onClose={() => {
+                    })}
+                    onClose={forTable(() => {
                         setJsonKeyDetail(null);
                         setJsonKeyPicker(null);
-                    }}
+                    })}
                 />
             ) : null}
 
@@ -3281,7 +3285,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     range={rangeEditorRange}
                     baseKind={baseKind}
                     bounds={distanceBounds}
-                    onClose={() => setRangeEditor(null)}
+                    onClose={forTable(() => setRangeEditor(null))}
                     onApply={handleRangeApply}
                 />
             ) : null}
@@ -3289,12 +3293,12 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 <FormatTimezoneModal
                     timeFormat={timeFormat}
                     timeZone={timeZone}
-                    onClose={() => setFormatOpen(false)}
-                    onApply={(next) => {
+                    onClose={forTable(() => setFormatOpen(false))}
+                    onApply={forTable((next) => {
                         setTimeFormat(next.timeFormat);
                         setTimeZone(next.timeZone);
                         setFormatOpen(false);
-                    }}
+                    })}
                 />
             ) : null}
         </div>

@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { getTqlChart } from '@/api/repository/machiot';
 import Sql from './index';
 
 jest.mock('@/components/monaco/MonacoEditor', () => ({ MonacoEditor: () => null }));
 jest.mock('@/components/chart', () => () => null);
-jest.mock('@/components/database/targetDatabase', () => ({
+jest.mock('@/components/database/targetDatabase/useTabTargetDatabase', () => ({
     useTabTargetDatabase: () => ({ databases: [], targetDatabase: null }),
 }));
 jest.mock('@/api/repository/api', () => ({
@@ -38,7 +38,7 @@ const runPlan = async (count: number) => {
         return { data, request: { response: JSON.stringify(data) } };
     });
     render(
-        <RecoilRoot>
+        <TabsTestRoot>
             <Sql
                 pInfo={{ id: 'sql', type: 'sql', name: 'plan', path: '', code: query, savedCode: query, panels: [], range_bgn: '', range_end: '' }}
                 pIsActiveTab
@@ -46,7 +46,7 @@ const runPlan = async (count: number) => {
                 setIsSaveModal={jest.fn()}
                 pSetDragStat={jest.fn()}
             />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
     fireEvent.click(screen.getByTestId('sql-run'));
     await screen.findByTestId('plan-rows');

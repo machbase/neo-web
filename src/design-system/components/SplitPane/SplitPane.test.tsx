@@ -49,3 +49,21 @@ describe('SplitPane error isolation', () => {
         expect(screen.getByText('right ok')).toBeInTheDocument();
     });
 });
+
+it('recovers the editor on external sync without remounting the result', () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const split = (revision: number) => (
+        <SplitPane sizes={[230, 470]} onChange={() => undefined}>
+            <Pane boundaryResetKeys={[revision]}>{revision ? <div>new code</div> : <Bomb />}</Pane>
+            <Pane><input aria-label="result" /></Pane>
+        </SplitPane>
+    );
+    try {
+        const { rerender } = render(split(0));
+        const result = screen.getByLabelText('result');
+        expect(screen.getByTestId('error-boundary-pane%3A0')).toBeInTheDocument();
+        rerender(split(1));
+        expect(screen.getByText('new code')).toBeInTheDocument();
+        expect(screen.getByLabelText('result')).toBe(result);
+    } finally { log.mockRestore(); }
+});

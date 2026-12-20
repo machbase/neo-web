@@ -2,8 +2,7 @@ import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs } from '@/design-system/components';
 import RESULT from './result';
 import CHART from '@/components/chart';
-import { gBoardList, GBoardListType } from '@/recoil/recoil';
-import { useRecoilState } from 'recoil';
+import { useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue, type GBoardListType } from '@/features/tabs/runtime';
 import { getTqlChart } from '@/api/repository/machiot';
 import { envDirectiveWarning, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { Button } from '@/design-system/components';
@@ -12,16 +11,15 @@ import { BarChart, AiOutlineFileDone, Save, LuFlipVertical, Play, SaveAs, Downlo
 import { FaStop } from 'react-icons/fa';
 import { useAbortController } from '@/hooks/useAbortController';
 import { isJsonString } from '@/utils/utils';
-import { PositionType, SelectionType } from '@/utils/sqlQueryParser';
-import { MonacoEditor } from '../monaco/MonacoEditor';
+import { MonacoEditor, type EditorHandle } from '../monaco/MonacoEditor';
 import { DOWNLOADER_EXTENSION, sqlOriginDataDownloader } from '@/utils/sqlOriginDataDownloader';
 import { postSplitter } from '@/api/repository/api';
 import { getChartRequestFailureReason } from '@/utils/fileRequestResult';
 import { Loader } from '../loader';
-import { SqlSplitHelper, SplitItemType } from '@/utils/TQL/SqlSplitHelper';
+import { SqlSplitHelper, SplitItemType, type LocationType } from '@/utils/TQL/SqlSplitHelper';
 import { RiTimeZoneLine } from 'react-icons/ri';
 import { TimeZoneModal } from '../modal/TimeZoneModal';
-import { isKnownDatabase, TargetDatabaseChip, useTabTargetDatabase } from '@/components/database/targetDatabase';
+import { isKnownDatabase, TargetDatabaseChip } from '@/components/database/targetDatabase';
 import { applyTargetDatabase } from '@/utils/sqlTargetDatabase';
 import { touchRecentDatabase } from '@/utils/targetDatabaseStore';
 
@@ -39,28 +37,37 @@ const formatElapse = (aElapse: unknown): string => {
 /** `10 rows`, `1 row`. */
 const formatRows = (aCount: number): string => `${aCount} ${aCount === 1 ? 'row' : 'rows'}`;
 
-const Sql = ({
-    pInfo,
-    pHandleSaveModalOpen,
-    setIsSaveModal,
-    pSetDragStat,
-    pIsActiveTab,
-}: {
+interface SqlProps {
     pInfo: GBoardListType;
+    externalSyncRevision?: number;
     pHandleSaveModalOpen: any;
     setIsSaveModal: (aValue: boolean) => void;
     pSetDragStat: any;
     pIsActiveTab: boolean;
-}) => {
+}
+
+const Sql = (props: SqlProps) => (
+    <TabTargetDatabaseResolver>{database => <SqlEditor {...props} database={database} />}</TabTargetDatabaseResolver>
+);
+
+const SqlEditor = ({
+    database,
+    pInfo,
+    externalSyncRevision = 0,
+    pHandleSaveModalOpen,
+    setIsSaveModal,
+    pSetDragStat,
+    pIsActiveTab,
+}: SqlProps & { database: TabTargetDatabaseValue }) => {
     const [isVertical, setIsVertical] = useState<boolean>(true);
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
+    const owner = useTabOwner(pInfo.id);
+    const editorRef = useRef<EditorHandle | null>(null);
     const [sizes, setSizes] = useState<string[] | number[]>(['50%', '50%']);
     const [sTimeRange, setTimeRange] = useState('2006-01-02 15:04:05');
     const [sTimeZone, setTimeZone] = useState('LOCAL');
     const [sIsTimeZoneModal, setIsTimeZoneModal] = useState<boolean>(false);
     const [sSelectedSubTab, setSelectedSubTab] = useState<'RESULT' | 'CHART'>('RESULT');
     // const [sLogList, setLogList] = useState<string[]>([]);
-    const [sSqlQueryTxt, setSqlQueryTxt] = useState<string>(pInfo.code);
     const [sSqlResponseData, setSqlResponseData] = useState<any>();
     const [sResultLimit, setResultLimit] = useState<number>(1);
     const [sErrLog, setErrLog] = useState<string | null>(null);
@@ -75,7 +82,7 @@ const Sql = ({
         databases: sDatabaseList,
         sessionDatabase: sSessionDb,
         reload: reloadDatabases,
-    } = useTabTargetDatabase();
+    } = database;
     const [sElapse, setElapse] = useState<string>('');
     const [sTextField, setTextField] = useState<string>('');
     const [sMoreResult, setMoreResult] = useState<boolean>(false);
@@ -88,22 +95,13 @@ const Sql = ({
     const { createSignal, abort } = useAbortController();
     const [sOldFetchTxt, setOldFetchTxt] = useState<STATEMENT_TYPE | undefined>(undefined);
     const [sEndRecord, setEndRecord] = useState<boolean>(false);
-    const [sSqlLocation, setSqlLocation] = useState<{
-        position: PositionType;
-        selection: SelectionType;
-    }>({
-        position: { column: 1, lineNumber: 1 },
-        selection: {
-            endColumn: 1,
-            endLineNumber: 1,
-            positionColumn: 1,
-            positionLineNumber: 1,
-            selectionStartColumn: 1,
-            selectionStartLineNumber: 1,
-            startColumn: 1,
-            startLineNumber: 1,
-        },
-    });
+    const sSqlLocation = useRef<LocationType>();
+    useEffect(() => {
+        // A replace can shorten the document without another mouse click.
+        const editor = editorRef.current;
+        const position = editor?.getPosition(), selection = editor?.getSelection();
+        sSqlLocation.current = position && selection ? { position, selection } : undefined;
+    }, [externalSyncRevision]);
 
     const handleMouseWheel = (e: any) => {
         const scrollable: any = sNavi.current;
@@ -125,13 +123,8 @@ const Sql = ({
         setIsVertical(false);
     };
 
-    const handleChangeText = (aText: any) => {
-        setSqlQueryTxt(JSON.parse(JSON.stringify(aText)));
-        setBoardList(
-            sBoardList.map((aItem) => {
-                return aItem.id === pInfo.id ? { ...aItem, code: aText } : aItem;
-            })
-        );
+    const handleChangeText = (code: string | undefined) => {
+        if (code !== undefined) owner.update(board => ({ ...board, code }));
     };
 
     const checkCtrl = async () => {
@@ -157,13 +150,12 @@ const Sql = ({
         }
     };
 
-    const sqlMultiLineParser = async (
-        _?: string,
-        aLocation?: {
-            position: PositionType;
-            selection: SelectionType;
-        }
-    ) => {
+    const sqlMultiLineParser = async (_text?: string, aLocation?: LocationType) => {
+        const editor = editorRef.current;
+        const text = editor?.getValue() ?? owner.read()?.code ?? pInfo.code;
+        const position = editor?.getPosition(), selection = editor?.getSelection();
+        const location = position && selection ? { position, selection } : aLocation ?? sSqlLocation.current;
+        sSqlLocation.current = location;
         // The chip may still point at a database another session dropped. Answer that here rather
         // than sending a query we know the server will refuse.
         if (sTargetDb && !isKnownDatabase(sTargetDb)) {
@@ -192,17 +184,24 @@ const Sql = ({
         const signal = createSignal();
 
         try {
-            const splitList = await fetchSplitter(signal);
-            const location = aLocation ?? sSqlLocation;
+            const splitList: SplitItemType[] | undefined = await fetchSplitter(text, signal);
+            const first = splitList?.find(statement => !statement.isComment);
+            const line = first?.beginLine ?? 1;
+            const valid = location && location.selection.startLineNumber > 0 &&
+                location.selection.endLineNumber <= text.split('\n').length;
+            const cursor = valid ? location : {
+                position: { column: 1, lineNumber: line },
+                selection: { startColumn: 1, endColumn: 1, startLineNumber: line, endLineNumber: line,
+                    positionColumn: 1, positionLineNumber: line, selectionStartColumn: 1, selectionStartLineNumber: line },
+            };
             // The chip's value joins `env` here, once — the grid, "more rows" and the CSV download
             // all read the statement this produces, so they stay pinned to the database the run used.
             // Filter first, then merge, so the raw and merged arrays stay index-aligned. The CHART
             // tab needs the raw one: it issues its own query and has to re-apply the *current*
             // chip, which it cannot do to a statement that already carries an injected `env.use`.
-            const sRawQuery = SqlSplitHelper(location, splitList);
+            const sRawQuery = SqlSplitHelper(cursor, splitList ?? []);
             const sParsedQuery = applyTargetDatabase<SplitItemType>(sRawQuery, sTargetDb);
 
-            setSqlLocation(location);
             if (!sParsedQuery || sParsedQuery?.length === 0 || (sParsedQuery?.length === 1 && sParsedQuery[0]?.length === 0)) {
                 setProcessing(false);
                 setTextField('');
@@ -220,8 +219,8 @@ const Sql = ({
         }
     };
 
-    const fetchSplitter = async (signal?: AbortSignal) => {
-        const splitRes: any = await postSplitter(sSqlQueryTxt, signal);
+    const fetchSplitter = async (text: string, signal?: AbortSignal) => {
+        const splitRes: any = await postSplitter(text, signal);
         if (splitRes?.success) return splitRes.data.statements;
         // A split that did not reach the server (offline) ran nothing — say so instead of an empty result (F-102).
         if (!signal?.aborted) setErrLog(splitRes?.reason || 'Request failed.');
@@ -340,7 +339,7 @@ const Sql = ({
     // A tab opened from a New-tab example runs once on arrival, so its result is already showing.
     useEffect(() => {
         if (!pInfo.autoRun) return;
-        setBoardList((aPrev) => aPrev.map((aBoard) => (aBoard.id === pInfo.id ? { ...aBoard, autoRun: false } : aBoard)));
+        owner.update(board => ({ ...board, autoRun: false }));
         sqlMultiLineParser();
     }, []);
 
@@ -395,7 +394,7 @@ const Sql = ({
                     sizes={sizes}
                     onChange={setSizes}
                 >
-                    <Pane minSize={50}>
+                    <Pane minSize={50} boundaryResetKeys={[externalSyncRevision]}>
                         <Page.Header>
                             <Button
                                 size="icon"
@@ -437,12 +436,14 @@ const Sql = ({
                         </Page.Header>
                         <Page.Body>
                             <MonacoEditor
+                                owner={owner}
                                 pIsActiveTab={pIsActiveTab}
-                                pText={sSqlQueryTxt}
+                                pText={pInfo.code}
+                                editorRef={editorRef}
                                 pLang="sql"
                                 onChange={handleChangeText}
                                 onRunCode={sqlMultiLineParser}
-                                onSelectLine={setSqlLocation}
+                                onSelectLine={location => { sSqlLocation.current = location; }}
                             />
                         </Page.Body>
                     </Pane>

@@ -5,6 +5,9 @@ import { isTazBoardSaved, loadTazBoard, saveTazBoard } from './tazDocumentServic
 import { tazFileApi } from './tazFileApi';
 import { encodeTazBoard } from './tazFormat';
 import * as tazFormat from './tazFormat';
+import { parseTazDocument } from './tazMigrations';
+import * as tazCodec from '@/features/tabs/codecs/tazCodec';
+import { createTazBoardFromTimeRange } from '../board/boardModel';
 
 const TIME_SERIES: PanelSeriesDefinition = {
     key: 'time-series', table: 'TAG', sourceTagName: 'TAG_A', alias: 'Tag A',
@@ -103,7 +106,7 @@ describe('public TAZ loading and reconstruction', () => {
         expect(isTazBoardSaved(loaded)).toBe(true);
     });
 
-    it('loads separate time and numeric panels while overriding document identity and retaining both Board ranges', () => {
+    it('loads time and numeric panels while keeping file identity separate from the tab', () => {
         const timePanel = createNewPanelInfo([TIME_SERIES], 'Time', 'Line');
         timePanel.time.rangeInput = { start: 'first+1h', end: 'last-1h' };
         timePanel.time.navigatorRangeInput = { start: 'first', end: 'last' };
@@ -115,7 +118,7 @@ describe('public TAZ loading and reconstruction', () => {
         const loaded = loadTazBoard(document, 'opened-id', 'opened.taz', '/work/');
 
         expect(loaded).toMatchObject({
-            id: 'opened-id', name: 'opened.taz', path: '/work/', type: 'taz', code: '',
+            id: 'opened-id', documentId: 'persisted-id', name: 'opened.taz', path: '/work/', type: 'taz', code: '',
             version: '2.1.0',
             boardTimeRange: { start: 'now-1h', end: 'now' },
             boardNumericRange: { start: 'first+10', end: 'last-5' },
@@ -170,6 +173,76 @@ describe('public TAZ loading and reconstruction', () => {
 });
 
 describe('Board document lifecycle', () => {
+    it('preserves the same file ID and encoded bytes across Save As copies and tab changes', async () => {
+        const file = encodePanels([createNewPanelInfo([], 'Keep', 'Line')]);
+        const original = loadTazBoard(file, 'tab-a', 'a.taz', '/');
+        const write = jest.spyOn(tazFileApi, 'saveTazFile').mockResolvedValue(true);
+        const copy = await saveTazBoard({ ...original, name: 'b.TAZ', path: '/reports/' });
+        const reopened = loadTazBoard(write.mock.calls[0][0].payload, 'tab-c', 'b.TAZ', '/reports/');
+        const second = await saveTazBoard({ ...reopened, name: 'c.taz' });
+
+        expect(copy).toMatchObject({ id: 'tab-a', documentId: 'persisted-id', name: 'b.TAZ', path: '/reports/' });
+        expect(second).toMatchObject({ id: 'tab-c', documentId: 'persisted-id', name: 'c.taz' });
+        expect(original).toMatchObject({ id: 'tab-a', name: 'a.taz', path: '/' });
+        expect(write.mock.calls.map(([request]) => JSON.stringify(request.payload))).toEqual([original.savedCode, original.savedCode]);
+        expect(copy?.savedCode).toBe(original.savedCode);
+        expect(second?.savedCode).toBe(original.savedCode);
+        const sameContent = { ...original, id: 'tab-d', documentId: 'unrelated-id' };
+        expect(isTazBoardSaved(sameContent)).toBe(true);
+        expect(isTazBoardSaved({ ...original, savedCode: JSON.stringify(original.panels) })).toBe(false);
+    });
+
+    it('assigns independent IDs to new boards and old files missing an ID', () => {
+        const makeNew = () => createTazBoardFromTimeRange({
+            id: 'tab', name: 'new.taz', path: '', chartTitle: 'Chart', seriesList: [],
+            timeRange: { start: '', end: '' },
+        });
+        const boards = [makeNew(), makeNew(), loadTazBoard({ id: ' ', panels: [] }, 'tab', 'old.taz', '/')];
+        const ids = boards.map(board => board.documentId);
+        expect(ids.every(id => id && id.trim() && id !== 'tab')).toBe(true);
+        expect(new Set(ids).size).toBe(boards.length);
+        expect(encodeTazBoard(boards[0]).id).toBe(ids[0]);
+    });
+
+    it('ignores recovery metadata and editor fields supplied by a file', () => {
+        const file = {
+            ...encodePanels([]), documentId: 'spoof', versionFloor: '2.2.0',
+            unreadablePanels: [{ index: 0, raw: 'injected' }], hasUnsavedTazChanges: true,
+        };
+        const parsed = parseTazDocument(file);
+        expect(parsed.unreadablePanels ?? []).toEqual([]);
+        expect(parsed).not.toHaveProperty('versionFloor', '2.2.0');
+        const board = loadTazBoard(file, 'tab', 'mine.taz', '/');
+        expect(board).not.toHaveProperty('hasUnsavedTazChanges');
+        expect(board).toMatchObject({ documentId: 'persisted-id', versionFloor: '2.1.0', unreadablePanels: [] });
+        expect(JSON.parse(String(board.savedCode))).toEqual(encodePanels([]));
+    });
+
+    it('compares damaged slots as encoded data and keeps 2.2.0 until the last damaged slot is gone', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const write = jest.spyOn(tazFileApi, 'saveTazFile').mockResolvedValue(true);
+        const good = encodePanels([createNewPanelInfo([], 'Keep', 'Line')]).panels[0];
+        const damaged = { time: { raw: 7 } };
+        const file = { ...encodePanels([]), version: '2.2.0', panels: [[], good, damaged] };
+        const input = { ...file, unreadablePanels: [], versionFloor: '2.1.0' };
+        expect(parseTazDocument(input)).toMatchObject({
+            versionFloor: '2.2.0', unreadablePanels: [{ index: 0, raw: [] }, { index: 2, raw: damaged }],
+        });
+        const board = loadTazBoard(input, 'tab', 'a.taz', '/');
+        expect(isTazBoardSaved(board)).toBe(true);
+        expect(board).toMatchObject({ versionFloor: '2.2.0' });
+        expect(isTazBoardSaved({ ...board, savedCode: JSON.stringify({ ...file, panels: [{}, good, damaged] }) })).toBe(false);
+        const saved = await saveTazBoard(board);
+        expect(write.mock.calls[0][0].payload).toEqual(JSON.parse(JSON.stringify(file)));
+        expect(saved?.version).toBe('2.2.0');
+        const partial = await saveTazBoard({ ...board, unreadablePanels: board.unreadablePanels?.slice(1) });
+        expect(partial).toMatchObject({ versionFloor: '2.2.0', version: '2.2.0' });
+        expect(write.mock.calls[1][0].payload).toMatchObject({ panels: [{ title: 'Keep' }, damaged] });
+        const clean = await saveTazBoard({ ...board, unreadablePanels: [] });
+        expect(clean).toMatchObject({ version: '2.1.0', versionFloor: '2.1.0' });
+        expect(write.mock.calls[2][0].payload).toMatchObject({ version: '2.1.0', panels: [{ title: 'Keep' }] });
+    });
+
     it('saves edited markup and view ranges to a new destination and reopens through the existing facade', async () => {
         const panel = createNewPanelInfo([TIME_SERIES], 'Original', 'Line');
         panel.time = {
@@ -259,5 +332,15 @@ describe('Board document lifecycle', () => {
 
         expect(writeFile).not.toHaveBeenCalled();
         expect(JSON.stringify(board)).toBe(original);
+    });
+
+    it('stops before saveTazFile if the document codec fails', async () => {
+        const board = loadTazBoard(encodePanels([]), 'tab', 'a.taz', '/');
+        const original = structuredClone(board);
+        const write = jest.spyOn(tazFileApi, 'saveTazFile').mockResolvedValue(true);
+        jest.spyOn(tazCodec, 'encodeTaz').mockImplementation(() => { throw new Error('Cannot encode'); });
+        await expect(saveTazBoard(board)).resolves.toBeUndefined();
+        expect(write).not.toHaveBeenCalled();
+        expect(board).toEqual(original);
     });
 });

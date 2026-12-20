@@ -33,7 +33,7 @@ import { getChartRequestFailureReason } from '../../../../utils/fileRequestResul
 // them to settle for this long before re-running the query.
 const PARENT_WIDTH_DEBOUNCE_MS = 150;
 
-const LineChart = ({ pIsActiveTab, pLoopMode, pChartVariableId, pPanelInfo, pParentWidth, pIsHeader, pBoardTimeMinMax, pBoardInfo, pOnResolveTheme, pOnRefreshTick }: any) => {
+const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, pPanelInfo, pParentWidth, pIsHeader, pBoardTimeMinMax, pBoardInfo, pOnResolveTheme, pOnRefreshTick }: any) => {
     const ChartRef = useRef<HTMLDivElement>(null);
     const [sChartData, setChartData] = useState<any>(undefined);
     const [sIsMessage, setIsMessage] = useState<any>('Please set up a Query.');
@@ -486,8 +486,8 @@ const LineChart = ({ pIsActiveTab, pLoopMode, pChartVariableId, pPanelInfo, pPar
                 // app text, with the chart theme's colour as the dark screen's fallback.
                 <div key={sSinkRenderKey} className="dashboard-tql-panel-sink-wrap" style={{ color: `var(--neo-text-primary, ${ChartThemeTextColor[pPanelInfo.theme as keyof typeof ChartThemeTextColor]})` }}>
                     {sTqlResultType === TqlResType.CSV ? <CommonTable data={{ columns: [], rows: sTqlData, types: sTqlCsvTypes }} showRowNumber showCopyButton /> : null}
-                    {sTqlResultType === TqlResType.MRK ? <Markdown pIdx={1} pContents={sTqlData} pType="mrk" /> : null}
-                    {sTqlResultType === TqlResType.XHTML ? <Markdown pIdx={1} pContents={sTqlData} /> : null}
+                    {sTqlResultType === TqlResType.MRK ? <Markdown ownerBasePath={ownerBasePath} isActiveTab={pIsActiveTab} pIdx={1} pContents={sTqlData} pType="mrk" /> : null}
+                    {sTqlResultType === TqlResType.XHTML ? <Markdown ownerBasePath={ownerBasePath} isActiveTab={pIsActiveTab} pIdx={1} pContents={sTqlData} /> : null}
                     {sTqlResultType === TqlResType.NDJSON ? <pre>{sTqlData}</pre> : null}
                     {sTqlResultType === TqlResType.TEXT && sTqlData ? (
                         sTqlPrettyText !== undefined ? (

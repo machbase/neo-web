@@ -1,3 +1,4 @@
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import {act,renderHook,waitFor} from '@testing-library/react';
 import request from '@/api/core';
 import {useBoardSave} from '@/components/tagAnalyzer/board/useBoardSave';
@@ -19,7 +20,12 @@ it.each([false,true])('late parent case alias after first dispatch; close source
    firstSent=true;await hold;disk=config.data;return {success:true};
  });
  const saved=jest.fn((value:any)=>{boards=applyFileSaveResult(boards,value,'taz',value)});
- const hook=renderHook(()=>useBoardSave({board:boards[0],isActive:true,applySaveResult:jest.fn(),onSavedBoard:saved,onFileSaved:jest.fn().mockResolvedValue(undefined),getSaveBoards:()=>boards}));
+ const hook = renderHook(() => useBoardSave({
+     board: boards[0], isActive: true, applySaveResult: jest.fn(), onSavedBoard: saved,
+     onFileSaved: jest.fn().mockResolvedValue(undefined), getSaveBoards: () => boards,
+ }), {
+     wrapper: ({ children }) => <TabsTestRoot initialBoards={boards as any} initialSelectedTab={boards[0].id}>{children}</TabsTestRoot>,
+ });
  let first!:Promise<boolean>;act(()=>{first=hook.result.current.save()});await waitFor(()=>expect(firstSent).toBe(true));
  // The late alias was loaded before the held actual POST reached the server.
  boards=[...boards,board('b','/reports/','now-1h')];

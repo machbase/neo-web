@@ -7,11 +7,11 @@
 // back to swallowing the failure.
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Bridge } from './index';
 import { delBridge } from '@/api/repository/bridge';
 import { Toast } from '@/design-system/components';
-import { gActiveBridge, gBoardList, gBridgeList } from '@/recoil/recoil';
+import { gBridgeList } from '@/recoil/recoil';
 
 jest.mock('@/api/repository/bridge', () => ({
     delBridge: jest.fn(),
@@ -32,21 +32,18 @@ jest.mock('@/design-system/components/Toast', () => ({
 
 const BRIDGE = { name: 'my-bridge', type: 'SQLite' as const, path: '/tmp/a.db' };
 
-// the detail body is gated on `gActiveBridge !== ''`, and the delete handler rewrites the board
+// the detail body is derived from the open board, and the delete handler rewrites the board
 // that owns this tab — both have to be seeded or the Delete button never renders
 const renderBridge = () =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveBridge, BRIDGE.name);
-                set(gBridgeList, [BRIDGE]);
-                // `as any`: GBoardListType also demands dashboard-only fields (panels/range_bgn/range_end) that
-                // no bridge board ever carries
-                set(gBoardList, [{ id: 'board-1', type: 'bridge', name: `BRIDGE: ${BRIDGE.name}`, code: BRIDGE, savedCode: BRIDGE, path: '' }] as any);
-            }}
+        <TabsTestRoot
+            // `as any`: GBoardListType also demands dashboard-only fields (panels/range_bgn/range_end) that
+            // no bridge board ever carries
+            initialBoards={[{ id: 'board-1', type: 'bridge', mode: 'detail', name: `BRIDGE: ${BRIDGE.name}`, code: BRIDGE, savedCode: BRIDGE, path: '' }] as any}
+            initializeState={({ set }) => set(gBridgeList, [BRIDGE])}
         >
-            <Bridge pCode={BRIDGE} />
-        </RecoilRoot>
+            <Bridge ownerTabId="board-1" pCode={BRIDGE} />
+        </TabsTestRoot>
     );
 
 /** open the confirm modal from the detail page's Delete button, then press OK */

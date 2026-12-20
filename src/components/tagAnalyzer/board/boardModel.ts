@@ -1,4 +1,5 @@
 import { getId } from '@/utils';
+import { createEmptyTazDocument } from '@/features/tabs/codecs/tazCodec';
 import {
     createNewPanelInfo,
     DEFAULT_NEW_PANEL_TITLE,
@@ -21,7 +22,11 @@ import {
 } from '../seriesModel';
 
 export type BoardInfo = {
+    /** Runtime tab ID. The file's id lives in documentId, even after Save As. */
     id: string;
+    /** The shared New tab can supply a blank board before its first mount. */
+    documentId?: string;
+    versionFloor?: '2.1.0' | '2.2.0';
     type: string;
     name: string;
     path: string;
@@ -108,6 +113,7 @@ export function createTazBoardFromSeries(
     seriesList.forEach(assertValidPanelSeriesIdentifiers);
 
     return {
+        ...createEmptyTazDocument(),
         ...boardIdentity,
         type: 'taz',
         boardTimeRange,

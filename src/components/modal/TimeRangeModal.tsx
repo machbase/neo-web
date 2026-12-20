@@ -1,8 +1,8 @@
+import { revisions } from '@/features/tabs/runtime/boardTransaction';
 import { Calendar } from '@/assets/icons/Icon';
 import MaterialIcon from '@/components/common/MaterialIcon';
 import { useState, useEffect } from 'react';
-import { useRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { type GBoardListType, useReadTabsTransaction, useSelectedTabId, useTabById, useTabDialog, useTabMetaById } from '@/features/tabs/runtime';
 import moment from 'moment';
 import { Toast } from '@/design-system/components';
 import { isTimeRangeOutOfOrder, refreshTimeOptions } from '@/utils/dashboardUtil';
@@ -13,6 +13,8 @@ import { fetchBlockBaseMinMax } from '@/utils/dashboardBaseMinMax';
 import DistanceRangeTab from './DistanceRangeTab';
 
 interface TimeRangeModalPropsBase {
+    ownerTabId?: string;
+    selectedTableRevision?: number;
     pSetTimeRangeModal: React.Dispatch<React.SetStateAction<boolean>>;
     pSaveCallback?: (start: any, end: any) => void;
     pShowRefresh?: boolean;
@@ -54,10 +56,11 @@ interface TimeRangeModalPropsExternal extends TimeRangeModalPropsBase {
     pUseRecoil?: false;
 }
 
-// Recoil-based mode (ModalTimeRange pattern)
+// Dashboard mode keeps the legacy prop name for existing callers.
 interface TimeRangeModalPropsRecoil extends TimeRangeModalPropsBase {
     pType?: 'dashboard' | 'tag';
     pUseRecoil: true;
+    ownerTabId: string;
     pStartTime?: never;
     pEndTime?: never;
     pRefresh?: never;
@@ -66,18 +69,57 @@ interface TimeRangeModalPropsRecoil extends TimeRangeModalPropsBase {
 
 type TimeRangeModalProps = TimeRangeModalPropsExternal | TimeRangeModalPropsRecoil;
 
-const TimeRangeModal = (props: TimeRangeModalProps) => {
+// Standalone viewers own their data locally and must never subscribe to tabs.
+const TimeRangeModal = (props: TimeRangeModalProps) => props.ownerTabId !== undefined
+    ? <OwnedRangeModal {...props} ownerTabId={props.ownerTabId} />
+    : <RangeForm {...props} />;
+
+const OwnedRangeModal = (props: TimeRangeModalProps & { ownerTabId: string }) => {
+    const dialog = useTabDialog(props.ownerTabId);
+    const read = useReadTabsTransaction();
+    const selectedId = useSelectedTabId();
+    const board = useTabById(dialog.ownerTabId);
+    const tabMeta = useTabMetaById(dialog.ownerTabId);
+    const [tableRevision] = useState(() => props.selectedTableRevision ??
+        (board?.type === 'DataViewer' ? tabMeta?.selectedTableRevision : undefined));
+    const current = selectedId === dialog.ownerTabId && tabMeta?.remountRevision === dialog.remountRevision &&
+        (tableRevision === undefined || tabMeta.selectedTableRevision === tableRevision);
+
+    useEffect(() => {
+        if (!current) {
+            dialog.dismiss();
+            props.pSetTimeRangeModal(false);
+        }
+    }, [current, dialog, props.pSetTimeRangeModal]);
+
+    // The tab can change between the last render and a click or Enter key.
+    const canApply = () => {
+        const { selectedTabId, meta } = read.getStateSnapshot();
+        return dialog.isOpen() && selectedTabId === dialog.ownerTabId && dialog.matches(meta) &&
+            (tableRevision === undefined || revisions(meta.tabById[dialog.ownerTabId])?.selectedTableRevision === tableRevision);
+    };
+
+    if (!current) return null;
+    return <RangeForm {...props} board={board} canApply={canApply} update={edit => dialog.update(edit, true)} />;
+};
+
+type RangeFormProps = TimeRangeModalProps & {
+    board?: GBoardListType;
+    canApply?: () => boolean;
+    update?: (edit: (board: GBoardListType) => GBoardListType) => GBoardListType | undefined;
+};
+
+const RangeForm = (props: RangeFormProps) => {
     const { pSetTimeRangeModal, pSaveCallback, pShowRefresh = false, pUseRecoil = false, pAllowNegativeTime = false, pAllowPointRange = false } = props;
 
-    const [sSelectedTab] = useRecoilState(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
+    const { canApply, update } = props;
     const [sStartTime, setStartTime] = useState<any>('');
     const [sEndTime, setEndTime] = useState<any>('');
     const [sRefresh, setRefresh] = useState<any>('');
 
     // ── Distance (numeric base) range ──────────────────────────────────────────
     const sModalType = pUseRecoil ? (props as any)?.pType || 'dashboard' : undefined;
-    const sBoard = pUseRecoil ? sBoardList.find((aItem) => aItem.id === sSelectedTab) : undefined;
+    const sBoard = pUseRecoil ? props.board : undefined;
     // First non-Tql panel whose base column is distance — its blockList[0] is the range reference.
     const sDistancePanel = sBoard?.dashboard?.panels?.find((aPanel: any) => aPanel.type !== 'Tql chart' && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
     // Distance range is configurable on any dashboard (even before a distance panel exists), so the
@@ -136,20 +178,9 @@ const TimeRangeModal = (props: TimeRangeModalProps) => {
 
     useEffect(() => {
         if (pUseRecoil) {
-            // Recoil-based mode (ModalTimeRange pattern)
-            const pType = (props as any)?.pType || 'dashboard';
-            const sBoardStartTime =
-                pType === 'dashboard'
-                    ? sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0]?.dashboard.timeRange.start
-                    : sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0]?.range_bgn;
-            const sBoardEndTime =
-                pType === 'dashboard'
-                    ? sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0]?.dashboard.timeRange.end
-                    : sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0]?.range_end;
-            if (pType === 'dashboard') {
-                const sBoardRefresh = sBoardList.filter((aItem) => sSelectedTab === aItem.id)[0]?.dashboard.timeRange?.refresh ?? 'Off';
-                setRefresh(sBoardRefresh);
-            }
+            const sBoardStartTime = sModalType === 'dashboard' ? sBoard?.dashboard.timeRange.start : sBoard?.range_bgn;
+            const sBoardEndTime = sModalType === 'dashboard' ? sBoard?.dashboard.timeRange.end : sBoard?.range_end;
+            if (sModalType === 'dashboard') setRefresh(sBoard?.dashboard.timeRange?.refresh ?? 'Off');
             setStartTime(
                 sBoardStartTime === '' || sBoardStartTime === undefined
                     ? ''
@@ -183,7 +214,7 @@ const TimeRangeModal = (props: TimeRangeModalProps) => {
             setEndTime(sEnd);
             setRefresh(pRefresh);
         }
-    }, []); // pUseRecoil, sBoardList, sSelectedTab, props
+    }, []);
 
     const handleStartTime = (aEvent: any) => {
         setStartTime(aEvent.target.value);
@@ -204,6 +235,7 @@ const TimeRangeModal = (props: TimeRangeModalProps) => {
 
     // Reset the distance axis back to the system default (full [first, last]) range.
     const handleResetDistanceToFull = () => {
+        if (canApply && !canApply()) return;
         // Full means the whole extent. A board stores that as the empty pair and resolves it per
         // query; a props-mode caller has the extent in hand and needs two real edges, because an
         // empty edge there is an unbounded scan rather than "open-ended". With no extent read there
@@ -215,13 +247,12 @@ const TimeRangeModal = (props: TimeRangeModalProps) => {
             setDistTo(sEffectiveBounds.max);
             return;
         }
-        setBoardList((aPrev: any) =>
-            aPrev.map((aItem: any) => (aItem.id === sSelectedTab ? { ...aItem, dashboard: { ...aItem.dashboard, distanceRange: { start: '', end: '' } } } : aItem))
-        );
+        if (!update?.(board => ({ ...board, dashboard: { ...board.dashboard, distanceRange: { start: '', end: '' } } }))) return;
         pSetTimeRangeModal(false);
     };
 
     const setGlobalTime = () => {
+        if (canApply && !canApply()) return;
         // Distance tab → write the kind-separated dashboard.distanceRange (numeric start/end).
         if (sTab === 'distance') {
             if (sDistNotice) {
@@ -246,9 +277,7 @@ const TimeRangeModal = (props: TimeRangeModalProps) => {
                 pSetTimeRangeModal(false);
                 return;
             }
-            setBoardList((aPrev: any) =>
-                aPrev.map((aItem: any) => (aItem.id === sSelectedTab ? { ...aItem, dashboard: { ...aItem.dashboard, distanceRange: { start: sFrom, end: sTo } } } : aItem))
-            );
+            if (!update?.(board => ({ ...board, dashboard: { ...board.dashboard, distanceRange: { start: sFrom, end: sTo } } }))) return;
             pSetTimeRangeModal(false);
             return;
         }
@@ -281,21 +310,10 @@ const TimeRangeModal = (props: TimeRangeModalProps) => {
         }
 
         if (pUseRecoil) {
-            // Recoil-based mode (ModalTimeRange pattern)
-            const pType = (props as any)?.pType || 'dashboard';
-            if (pType === 'dashboard') {
-                setBoardList((aPrev: any) =>
-                    aPrev.map((aItem: any) => {
-                        return aItem.id === sSelectedTab ? { ...aItem, dashboard: { ...aItem.dashboard, timeRange: { start: sStart, end: sEnd, refresh: sRefresh } } } : aItem;
-                    })
-                );
-            } else {
-                setBoardList((aPrev: any) =>
-                    aPrev.map((aItem: any) => {
-                        return aItem.id === sSelectedTab ? { ...aItem, range_bgn: sStart, range_end: sEnd } : aItem;
-                    })
-                );
-            }
+            const saved = update?.(board => sModalType === 'dashboard'
+                ? { ...board, dashboard: { ...board.dashboard, timeRange: { start: sStart, end: sEnd, refresh: sRefresh } } }
+                : { ...board, range_bgn: sStart, range_end: sEnd });
+            if (!saved) return;
         } else {
             // Props-based mode (ViewTimeRangeModal pattern)
             const { pSetTime } = props;

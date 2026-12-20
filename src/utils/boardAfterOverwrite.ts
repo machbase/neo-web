@@ -1,3 +1,6 @@
+import { decodeImage } from '@/features/tabs/codecs/textCodec';
+import { decodeTaz, encodeTaz } from '@/features/tabs/codecs/tazCodec';
+import { STRUCTURED_FILE_EXTENSIONS, URL_BINARY_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import { extractionExtension, isImage } from '@/utils';
 import { isSameFilePath } from './fileIdentity';
 
@@ -54,7 +57,7 @@ export const afterOverwrite = <T extends TabLike>(
 };
 
 /** Tabs whose model is not plain `code` (a board / sheet / analyzer) — rebuilding them from raw content is the open path's job. */
-const BOARD_TAB_EXTENSIONS = ['dsh', 'wrk', 'taz'];
+const BOARD_TAB_EXTENSIONS: readonly string[] = STRUCTURED_FILE_EXTENSIONS;
 
 /**
  * The `aUpdate` for afterOverwrite when a dialog wrote `aContent` to a file it did not have open (New file, URL
@@ -69,7 +72,22 @@ export const tabFromWrittenContent =
     <T extends TabLike>(aTab: T): T | null => {
         const sBinary = aContent instanceof ArrayBuffer || ArrayBuffer.isView(aContent) || (typeof Blob !== 'undefined' && aContent instanceof Blob);
         const sTabName = aTab.name ?? '';
-        if (sBinary || isImage(sTabName) || BOARD_TAB_EXTENSIONS.includes(extractionExtension(sTabName))) return null;
+        if (sBinary || isImage(sTabName) || URL_BINARY_EXTENSIONS.some(ext => ext === extractionExtension(sTabName)) || BOARD_TAB_EXTENSIONS.includes(extractionExtension(sTabName))) return null;
         const sText = aContent === undefined || aContent === null ? '' : typeof aContent === 'string' ? aContent : JSON.stringify(aContent);
         return { ...aTab, name: aWrittenName, code: sText, savedCode: sText };
     };
+
+// Protected structured tabs receive only the format's saved baseline. Invalid
+// downloaded data cannot prove that the editor is saved.
+export function writtenBaseline(content: any, name: string) {
+    try {
+        switch (extractionExtension(name)) {
+            case 'dsh': return JSON.stringify(content.dashboard) ?? false;
+            case 'wrk': return JSON.stringify(content.data) ?? false;
+            case 'taz': return encodeTaz(decodeTaz(content));
+            default: return isImage(name) ? decodeImage(content) : content;
+        }
+    } catch {
+        return false;
+    }
+}

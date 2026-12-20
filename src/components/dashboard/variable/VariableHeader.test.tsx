@@ -1,6 +1,7 @@
 // Variables window (header button): every value picked before Apply is applied, not only the last (#1566 F-137).
-import { fireEvent, render, screen } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { VariableHeader } from './header';
 import { VariableHeader as PublicVariableHeader } from '@/public-dashboard/components/variable/VariableHeader';
 
@@ -33,7 +34,7 @@ describe.each([
 ])('%s Variables window', (_, renderHeader) => {
     it('keeps an earlier pick when a second variable is changed', () => {
         const sCallback = jest.fn();
-        render(<RecoilRoot>{renderHeader(sCallback)}</RecoilRoot>);
+        render(<TabsTestRoot>{renderHeader(sCallback)}</TabsTestRoot>);
         pick('tag-a', 'tag-b');
         pick('avg', 'max');
         expect(screen.getByText('tag-b')).toBeInTheDocument();
@@ -42,4 +43,31 @@ describe.each([
         const [sApplied] = sCallback.mock.calls[0];
         expect(sApplied.map((v: any) => v.use.value)).toEqual(['tag-b', 'max']);
     });
+});
+
+it.each(['switch', 'replace'])('keeps variables untouched after the owner changes by %s', change => {
+    const callback = jest.fn();
+    let commands!: ReturnType<typeof useTabRuntimeCommands>;
+    let read!: ReturnType<typeof useReadTabsTransaction>;
+    function Header() {
+        commands = useTabRuntimeCommands();
+        read = useReadTabsTransaction();
+        return <VariableHeader pBoardInfo={board} pSelectVariable="ALL" callback={callback} />;
+    }
+    const owner = { ...board, type: 'dsh', path: '' };
+    render(<TabsTestRoot initialBoards={[owner, { ...owner, id: 'other' }] as any}><Header /></TabsTestRoot>);
+    pick('tag-a', 'tag-b');
+    act(() => {
+        const original = read.getBoards()[0];
+        if (change === 'switch') commands.selectTab('other');
+        else {
+            commands.replaceTabById(board.id, { ...original, type: 'new' });
+            commands.replaceTabById(board.id, original);
+        }
+    });
+    const before = read.getBoards();
+    fireEvent.click(screen.getByText('Apply'));
+    expect(callback).not.toHaveBeenCalled();
+    expect(read.getBoards()).toBe(before);
+    expect(read.getBoards()[0].dashboard.variables[0].use.value).toBe('tag-a');
 });

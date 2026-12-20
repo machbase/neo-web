@@ -1,15 +1,9 @@
 // import './index.scss';
-import { useState, useEffect } from 'react';
 import { MonacoEditor } from '@/components/monaco/MonacoEditor';
 import { Page } from '@/design-system/components';
 
 export const UnknownExtension = ({ pIsActiveTab, pCode }: { pIsActiveTab: boolean; pCode: unknown }) => {
-    const [sText, setText] = useState<any>('');
-
-    useEffect(() => {
-        if (typeof pCode === 'object') setText(JSON.stringify(pCode, null, 4));
-        else setText(pCode);
-    }, []);
+    const sText = typeof pCode === 'string' ? pCode : JSON.stringify(pCode, null, 4);
 
     return (
         <Page>

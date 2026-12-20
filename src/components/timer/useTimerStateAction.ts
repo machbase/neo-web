@@ -1,10 +1,19 @@
+import { registerTabSessionExit, useManagementWrite, useTabTransaction } from '@/features/tabs/runtime';
 import { getTimerItem, sendTimerCommand, TimerItemType } from '@/api/repository/timer';
-import { gBoardList, gTimerList } from '@/recoil/recoil';
-import { useCallback } from 'react';
 import { useSetRecoilState } from 'recoil';
+import { gTimerList } from '@/recoil/recoil';
+import { useCallback } from 'react';
+
+const timerSaveVersions = new Map<number, number>();
+registerTabSessionExit(() => timerSaveVersions.clear());
+
+export function markTimerSaved(id: number) {
+    timerSaveVersions.set(id, (timerSaveVersions.get(id) ?? 0) + 1);
+}
 
 export interface ToggleTimerStateResult {
     success: boolean;
+    ignored?: boolean;
     updatedTimer?: TimerItemType;
     reason?: string;
 }
@@ -43,11 +52,12 @@ export const withServerStatus = <T extends object>(current: T, updated: TimerIte
 });
 
 export const useTimerStateAction = () => {
-    const setTimerList = useSetRecoilState<TimerItemType[] | undefined>(gTimerList);
-    const setBoardList = useSetRecoilState<any[]>(gBoardList);
-
+    const run = useTabTransaction();
+    const setTimerList = useSetRecoilState(gTimerList);
+    const write = useManagementWrite();
     const toggleTimerState = useCallback(
-        async (timer: TimerItemType): Promise<ToggleTimerStateResult> => {
+        async (timer: TimerItemType): Promise<ToggleTimerStateResult> => (await write('timer', { toggle: timer.id }, async () => {
+            const sessionRevision = run(tx => tx.getSessionRevision());
             const nextCommand = isTimerRunningState(timer.state) ? 'stop' : 'start';
             const commandResponse = await sendTimerCommand(nextCommand, timer.id);
 
@@ -55,6 +65,8 @@ export const useTimerStateAction = () => {
                 return { success: false, reason: getReason(commandResponse) };
             }
 
+            if (run(tx => tx.getSessionRevision()) !== sessionRevision) return { success: false };
+            const saveVersion = timerSaveVersions.get(timer.id) ?? 0;
             const timerInfoResponse = await getTimerItem(timer.id);
             if (!timerInfoResponse?.success) {
                 return { success: false, reason: getReason(timerInfoResponse) };
@@ -62,45 +74,32 @@ export const useTimerStateAction = () => {
 
             const updatedTimer = timerInfoResponse.data;
 
-            setTimerList((currentTimerList) => {
-                if (!currentTimerList) return currentTimerList;
-                return currentTimerList.map((currentTimer) => {
-                    if (currentTimer.id === timer.id) {
-                        return updatedTimer;
-                    }
-                    return currentTimer;
-                });
-            });
-
-            setBoardList((currentBoardList) => {
-                return currentBoardList.map((board) => {
-                    if (board.type !== 'timer') {
-                        return board;
-                    }
-
-                    const boardTimerId = board.code?.id ?? board.savedCode?.id;
-                    if (boardTimerId !== timer.id) {
-                        return board;
-                    }
-
-                    const nextCode = board.code && typeof board.code === 'object' ? withServerStatus(board.code, updatedTimer) : updatedTimer;
-                    const nextSavedCode = updatedTimer;
-
-                    return {
-                        ...board,
-                        name: `TIMER: ${updatedTimer.name}`,
-                        code: nextCode,
-                        savedCode: nextSavedCode,
-                    };
-                });
+            run(tx => {
+                if (sessionRevision !== tx.getSessionRevision()) return;
+                const savedMidRead = (timerSaveVersions.get(timer.id) ?? 0) !== saveVersion;
+                setTimerList((list: TimerItemType[] | undefined) => list?.map(item =>
+                    item.id === timer.id ? (savedMidRead ? withServerStatus(item, updatedTimer) : updatedTimer) : item));
+                const live = tx.getBoards().find(board => board.type === 'timer' && board.mode !== 'create' && board.code?.id === timer.id);
+                if (!live) return;
+                tx.updateTabs(list => ({
+                    boards: list.map(board => board.id === live.id
+                        ? {
+                            ...board,
+                            code: withServerStatus(board.code, updatedTimer),
+                            savedCode: savedMidRead && board.savedCode && typeof board.savedCode === 'object'
+                                ? withServerStatus(board.savedCode, updatedTimer)
+                                : updatedTimer,
+                        }
+                        : board),
+                }), { intent: 'save' });
             });
 
             return {
                 success: true,
                 updatedTimer,
             };
-        },
-        [setBoardList, setTimerList]
+        })) ?? { success: false, ignored: true },
+        [run, setTimerList, write]
     );
 
     return { toggleTimerState };

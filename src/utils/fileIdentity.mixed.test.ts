@@ -1,3 +1,4 @@
+import { withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
 import { cancelAllPendingFileWrites } from '@/api/repository/fileWriteQueue';
 import { saveBoardFile } from '@/utils/boardFileSave';
@@ -40,7 +41,7 @@ it.each(['wrk', 'dsh'])('%s readback uses the file name, preserving a distinct c
     })).toBe(true);
     expect(stored.get(upper)).toBe(JSON.stringify(payload('UPPER')));
     expect(loadedTypes).toEqual([type]);
-    expect(boards[1]).toEqual(unchanged);
+    expect(boards[1]).toEqual(withConfirmedBaseline(unchanged));
     expect(isBoardSaved(boards[1])).toBe(true);
 });
 

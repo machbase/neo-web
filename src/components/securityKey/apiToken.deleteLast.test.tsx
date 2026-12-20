@@ -3,10 +3,11 @@
 // the create form.
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
+import { useTabBoards } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { ApiToken } from './apiToken';
 import { delApiToken, getApiTokens } from '@/api/repository/token';
-import { gActiveToken, gBoardList, gTokenList } from '@/recoil/recoil';
+import { gTokenList } from '@/recoil/recoil';
 
 jest.mock('@/api/repository/token', () => ({
     ...jest.requireActual('@/api/repository/token'),
@@ -26,21 +27,18 @@ const TOKEN: any = { id: 1, name: 'ci', user: 'sys', hint: 'abcd', notBefore: '2
 const TOKEN2: any = { ...TOKEN, id: 2, name: 'ci-2' };
 
 const Host = () => {
-    const sBoards = useRecoilValue<any[]>(gBoardList);
-    return <ApiToken pCode={sBoards[0].code} />;
+    const sBoards = useTabBoards();
+    return <ApiToken ownerTabId={sBoards[0].id} mode={sBoards[0].mode} pCode={sBoards[0].code} />;
 };
 
 const renderWith = (aList: any[]) =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveToken, aList[0].id);
-                set(gTokenList, aList);
-                set(gBoardList, [{ id: 'b', type: 'token', name: `TOKEN: ${aList[0].name}`, code: aList[0], savedCode: aList[0], path: '' }] as any);
-            }}
+        <TabsTestRoot
+            initialBoards={[{ id: 'b', type: 'token', mode: 'detail', name: `TOKEN: ${aList[0].name}`, code: aList[0], savedCode: aList[0], path: '' }] as any}
+            initializeState={({ set }) => set(gTokenList, aList)}
         >
             <Host />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 
 let sConsoleError: jest.SpyInstance;

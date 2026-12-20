@@ -53,6 +53,7 @@ export default function Board({
     onUnsavedChangesChange,
     onRuntimeChange,
     getSaveBoards,
+    pendingShortcut,
     rollupTableList,
 }: BoardProps) {
     const [sIsHelpModalOpen, setIsHelpModalOpen] = useState(false);
@@ -138,6 +139,7 @@ export default function Board({
     const boardSave = useBoardSave({
         board: sBoardInfoForSave,
         isActive: isActiveTab,
+        pendingShortcut,
         applySaveResult,
         onSavedBoard,
         onFileSaved,
@@ -468,6 +470,7 @@ export default function Board({
 // -------------------- Local --------------------
 
 type BoardProps = {
+    pendingShortcut?: { current: boolean };
     info: BoardInfo;
     isActiveTab: boolean;
     onSavedBoard: (savedBoard: BoardInfo, opts: SavedBoardOptions) => BoardInfo | void;

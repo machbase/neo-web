@@ -1,6 +1,5 @@
+import { decodeTaz } from '@/features/tabs/codecs/tazCodec';
 import type { BoardInfo } from './boardModel';
-import { restoreBoard } from './boardReconstruction';
-import { parseTazDocument } from '../persistence/tazMigrations';
 import { getOutdatedTazFormatWarning, getTazFormatVersion } from '../persistence/tazFormat';
 import { createTazBoardSnapshot } from '../persistence/tazBoardSnapshot';
 import { writeTazBoard } from '../persistence/writeTazBoard';
@@ -16,17 +15,18 @@ export function loadTazBoard(
     name: string,
     path: string,
 ): BoardInfo {
-    const sLoadedBoardInfo = restoreBoard(parseTazDocument(parsedTaz));
+    const document = decodeTaz(parsedTaz);
     return createTazBoardSnapshot({
-        ...sLoadedBoardInfo,
+        ...document,
         id,
         name,
         path,
         type: 'taz',
         code: '',
+        savedCode: false,
         loadWarning: getOutdatedTazFormatWarning(
-            sLoadedBoardInfo.version,
-            sLoadedBoardInfo.panels.length,
+            document.version,
+            document.panels.length,
         ),
     });
 }
@@ -49,7 +49,7 @@ export async function saveTazBoard(
                 if (isSuccessfulFileWrite(result)) await options.onSaved?.(sSavedBoard, context);
             },
         } : undefined;
-        const sDidSave = await (writeOptions ? writeTazBoard(sSavedBoard, writeOptions) : writeTazBoard(sSavedBoard));
+        const sDidSave = await writeTazBoard(sSavedBoard, writeOptions);
         return sDidSave ? sSavedBoard : undefined;
     } catch (error) {
         if (error instanceof UncertainFileWriteError) throw error;

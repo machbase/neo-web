@@ -1,30 +1,30 @@
+import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { Page, Toast } from '@/design-system/components';
-import { useRecoilValue, useSetRecoilState } from 'recoil';
-import { gActiveSubr, gDelSubr, gStateSubr } from '@/recoil/recoil';
 import { SplitPane, Pane } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
-import { commandSubr, delSubr, getSubrItem } from '@/api/repository/bridge';
+import { useSubscriberTabActions } from './useSubscriberTabActions';
 import { useEffect, useState } from 'react';
 import { ConfirmModal } from '../../modal/ConfirmModal';
 import { SUBR_AUTO_START_DESC } from './content';
 import { CreateSubr } from './createSubr';
 import { resMessage } from '@/utils/resMessage';
 
-export const Subscriber = ({ pCode }: { pCode: any }) => {
-    const setDelSubr = useSetRecoilState(gDelSubr);
-    const sActiveSubr = useRecoilValue<any>(gActiveSubr);
-    const setStateSubr = useSetRecoilState(gStateSubr);
+export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: any }) => {
+    const { deleteSubscriber, updateSubscriberState } = useSubscriberTabActions();
+    const { owner } = useManagementForm(ownerTabId);
+    const detail = mode !== 'create' && pCode?.subr?.id != null;
     const [sPayload, setPayload] = useState<any>(pCode);
-    // sizes must be state: a frozen literal with a no-op onChange leaves the sash unable to move
-    const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
+    const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
     const [sState, setState] = useState<any>('');
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
 
     /** delete item */
     const deleteItem = async () => {
-        const sRes: any = await delSubr(pCode.subr.id);
+        if (!owner.read()) return;
+        const sRes = await deleteSubscriber(pCode);
+        if (!sRes) return;
         if (sRes.success) {
-            setDelSubr(pCode);
             Toast.success(`Subscriber '${pCode.subr.name}' deleted`, { id: 'subr-delete' });
         } else {
             Toast.error(resMessage(sRes, `Failed to delete subscriber '${pCode.subr.name}'`), { id: 'subr-delete' });
@@ -36,16 +36,14 @@ export const Subscriber = ({ pCode }: { pCode: any }) => {
         setIsDeleteModal(true);
     };
     const handleCommand = async () => {
-        let sSetState: any = undefined;
-        if (sState === 'STARTING' || sState === 'RUNNING') sSetState = 'STOP';
-        else sSetState = 'STARTING';
-        const sResCommand: any = await commandSubr(sSetState === 'STOP' ? 'stop' : 'start', pCode.subr.id);
-        const sResSubrInfo = await getSubrItem(pCode.subr.id);
+        const command = sState === 'STARTING' || sState === 'RUNNING' ? 'stop' : 'start';
+        if (!owner.read()) return;
+        const sResCommand = await updateSubscriberState(pCode, command);
+        if (!sResCommand || !owner.read()) return;
         // success needs no toast — the switch and its state badge already say it
         if (!sResCommand.success) {
-            Toast.error(resMessage(sResCommand, `Failed to ${sSetState === 'STOP' ? 'stop' : 'start'} subscriber`), { id: 'subr-command' });
+            Toast.error(resMessage(sResCommand, `Failed to ${command} subscriber`), { id: 'subr-command' });
         }
-        setStateSubr({ target: pCode, state: sResSubrInfo?.success ? sResSubrInfo.data.state : 'UNKNWON' });
     };
     const Resizer = () => {
         return <SashContent className={`security-key-sash-style security-key-sash-style-none`} />;
@@ -59,7 +57,7 @@ export const Subscriber = ({ pCode }: { pCode: any }) => {
     return (
         <>
             {/* Show info */}
-            {sPayload.subr && sActiveSubr && (
+            {detail && sPayload.subr && (
                 <Page>
                     <SplitPane sashRender={() => Resizer()} split={'vertical'} sizes={sGroupWidth} onChange={setGroupWidth}>
                         <Pane minSize={400}>
@@ -151,7 +149,7 @@ export const Subscriber = ({ pCode }: { pCode: any }) => {
                 />
             )}
 
-            {!sActiveSubr && <CreateSubr pInit={pCode} />}
+            {!detail && <CreateSubr ownerTabId={ownerTabId} pInit={pCode} />}
         </>
     );
 };

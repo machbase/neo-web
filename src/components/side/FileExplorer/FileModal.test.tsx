@@ -1,10 +1,11 @@
 // New file used to POST straight away: the server POST overwrites, so creating `a.sql` where one
 // already existed silently replaced its content with the default payload (issue-1544 High1).
 
-import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
+import { render, screen, fireEvent, waitFor, act, within, cleanup } from '@testing-library/react';
+import { useReadTabsTransaction, useTabRuntimeCommands, useTabBoards } from '@/features/tabs/runtime';
+import { useTabStoreApi } from '@/features/tabs/store';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { FileModal } from './FileModal';
-import { gBoardList } from '@/recoil/recoil';
 import { postFileList } from '@/api/repository/api';
 import { getFiles } from '@/api/repository/fileTree';
 import { gRecentDirectory } from '@/recoil/fileTree';
@@ -22,23 +23,28 @@ jest.mock('@/utils/UpdateTree', () => ({
 const parent = (aChildren: { name: string; isDir: boolean }[]) => ({ success: true, data: { isDir: true, name: '/', children: aChildren } });
 
 let sBoards: any[] = [];
+let commands: ReturnType<typeof useTabRuntimeCommands>;
+let read: ReturnType<typeof useReadTabsTransaction>;
+let store: ReturnType<typeof useTabStoreApi>;
 const BoardProbe = () => {
-    sBoards = useRecoilValue(gBoardList) as any[];
+    store = useTabStoreApi();
+    commands = useTabRuntimeCommands();
+    read = useReadTabsTransaction();
+    sBoards = useTabBoards();
     return null;
 };
 
 const renderModal = (aPath: string, aTabs?: any[]) => {
     const setIsOpen = jest.fn();
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gRecentDirectory, aPath);
-                if (aTabs) set(gBoardList, aTabs as any);
-            }}
+        <TabsTestRoot
+            initialBoards={aTabs}
+            initialSelectedTab={aTabs?.[0].id}
+            initializeState={({ set }) => set(gRecentDirectory, aPath)}
         >
             <FileModal setIsOpen={setIsOpen} />
             <BoardProbe />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
     return setIsOpen;
 };
@@ -138,6 +144,55 @@ describe('FileModal — existing name', () => {
         expect(sBoards.find((aT) => aT.id === 'other')).toMatchObject({ code: 'b', savedCode: 'b' });
     });
 
+    it('protects all late drafts before selecting a representative, including an edit undone while waiting', async () => {
+        (getFiles as jest.Mock).mockResolvedValue(parent([{ name: 'a.sql', isDir: false }]));
+        const tab = { id: 'first', name: 'a.sql', path: '/', type: 'sql', code: 'original', savedCode: 'old' };
+        renderModal('/a.sql', [tab, { ...tab, id: 'second' }, { ...tab, id: 'third' }]);
+        let finish!: (result: any) => void;
+        (postFileList as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        await clickOk();
+        const prompt = await screen.findByTestId('file-overwrite-dialog');
+        await act(async () => { fireEvent.click(within(prompt).getByTestId('confirm')); });
+        expect(finish).toBeDefined();
+        act(() => {
+            commands.updateBoards(boards => boards.map(b => b.id === 'first' ? b : { ...b, code: 'LATE_EDIT' }));
+            commands.updateBoards(boards => boards.map(b => b.id !== 'third' ? b : { ...b, code: 'original' }));
+            commands.appendAndSelectTab({ ...tab, id: 'opened', code: 'late open' } as any);
+        });
+        await act(async () => { finish({ success: true }); });
+        expect(sBoards.map(b => [b.id, b.code, b.savedCode])).toEqual([
+            ['first', '', ''], ['second', 'LATE_EDIT', ''], ['third', 'original', ''], ['opened', 'late open', ''],
+        ]);
+        expect(read.getSelectedTabId()).toBe('opened');
+        expect(read.getTabMeta('first')).toMatchObject({ externalSyncRevision: 1, remountRevision: 0, userEditRevision: 0 });
+        expect(read.getTabMeta('second')).toMatchObject({ externalSyncRevision: 0, remountRevision: 0, userEditRevision: 1 });
+    });
+
+    it('keeps variables imported through a legacy dashboard writer after confirmation', async () => {
+        (getFiles as jest.Mock).mockResolvedValue(parent([{ name: 'b.dsh', isDir: false }]));
+        const tab = { id: 'd', name: 'b.dsh', path: '/', type: 'dsh', dashboard: { panels: [], variables: [] } };
+        renderModal('/b.dsh', [tab]);
+        let finish!: (result: any) => void;
+        (postFileList as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        await clickOk();
+        const prompt = await screen.findByTestId('file-overwrite-dialog');
+        await act(async () => { fireEvent.click(within(prompt).getByTestId('confirm')); });
+        const variables = [{ name: 'LATE_EDIT' }];
+        act(() => {
+            // 기존 변수 가져오기는 편집 횟수를 올리지 않고 대시보드 내용만 바꾼다.
+            const { meta, payload } = store.getActiveTab();
+            if (payload.kind !== 'dsh') throw new Error('Expected dashboard');
+            store.commands.replaceTabPayload({
+                ownerTabId: meta.id, sessionRevision: read.getSessionRevision(), remountRevision: meta.remountRevision,
+            }, { ...payload, document: { ...payload.document, variables } });
+            expect(store.getActiveTab().meta.userEditRevision).toBe(meta.userEditRevision);
+        });
+        await act(async () => { finish({ success: true }); });
+        const posted = (postFileList as jest.Mock).mock.calls[0][0];
+        expect(sBoards).toMatchObject([{ id: 'd', dashboard: { variables }, savedCode: JSON.stringify(posted.dashboard) }]);
+        expect(read.getSelectedTabId()).toBe('d');
+    });
+
     it('r20 M3: a board tab (.dsh) on the overwritten file is closed (its model is not code)', async () => {
         (getFiles as jest.Mock).mockResolvedValue(parent([{ name: 'b.dsh', isDir: false }]));
         renderModal('/b.dsh', [{ id: 'dsh', name: 'b.dsh', path: '/', type: 'dsh', dashboard: {} }]);
@@ -148,6 +203,8 @@ describe('FileModal — existing name', () => {
         });
         await waitFor(() => expect(postFileList).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(sBoards.find((aT) => aT.id === 'dsh')).toBeUndefined());
+        expect(sBoards).toHaveLength(1);
+        expect(sBoards[0]).toMatchObject({ type: 'new', id: read.getSelectedTabId() });
     });
 
     it('r20 M3: a new file (no question) leaves a same-name tab alone', async () => {
@@ -174,6 +231,54 @@ describe('FileModal — existing name', () => {
         expect(postFileList).not.toHaveBeenCalled();
     });
 
+    it('creates an empty dashboard with no tab fields, even for an uppercase extension', async () => {
+        (getFiles as jest.Mock).mockResolvedValue(parent([{ name: 'x-1.dsh', isDir: false }, { name: 'x-3.dsh', isDir: false }]));
+        renderModal('/X-2.DSH');
+        await clickOk();
+        await waitFor(() => expect(postFileList).toHaveBeenCalledTimes(1));
+        expect((postFileList as jest.Mock).mock.calls[0]).toStrictEqual([{
+            dashboard: {
+                timeRange: { start: 'now-3h', end: 'now', refresh: 'Off' },
+                distanceRange: { start: '', end: '' },
+                panels: [],
+                variables: [],
+            },
+        }, '/', 'X-2.DSH']);
+    });
+
+    it('creates each empty .taz file with a unique pure TAZ documentId and no leaked tab keys', async () => {
+        (getFiles as jest.Mock).mockResolvedValue(parent([]));
+        const first = renderModal('/first.taz');
+        await clickOk();
+        await waitFor(() => expect(postFileList).toHaveBeenCalledTimes(1));
+        expect(first).toHaveBeenCalledWith(false);
+        cleanup();
+
+        const second = renderModal('/second.taz');
+        await clickOk();
+        await waitFor(() => expect(postFileList).toHaveBeenCalledTimes(2));
+        expect(second).toHaveBeenCalledWith(false);
+
+        const firstPayload = (postFileList as jest.Mock).mock.calls[0][0];
+        const secondPayload = (postFileList as jest.Mock).mock.calls[1][0];
+        for (const payload of [firstPayload, secondPayload]) {
+            expect(payload).toMatchObject({
+                type: 'taz',
+                version: '2.1.0',
+                panels: [],
+                boardTimeRange: { start: '', end: '' },
+                boardNumericRange: { start: '', end: '' },
+            });
+            expect(typeof payload.id).toBe('string');
+            expect(payload.id.length).toBeGreaterThan(0);
+            expect(payload).not.toHaveProperty('name');
+            expect(payload).not.toHaveProperty('path');
+            expect(payload).not.toHaveProperty('savedCode');
+            expect(payload).not.toHaveProperty('sheet');
+        }
+        expect(firstPayload.id).not.toBe(secondPayload.id);
+    });
+
     it.each([
         ['/X.DSH', 'dashboard'],
         ['/x.Wrk', 'data'],
@@ -186,9 +291,9 @@ describe('FileModal — existing name', () => {
         expect(typeof sPayload === 'string' ? sPayload : JSON.stringify(sPayload)).toContain(aKey);
     });
 
-    it('blocks a name taken by a folder', async () => {
-        (getFiles as jest.Mock).mockResolvedValue(parent([{ name: 'a.sql', isDir: true }]));
-        renderModal('/a.sql');
+    it.each(['a.sql', 'board.dsh'])('blocks %s when a folder has the same name', async (name) => {
+        (getFiles as jest.Mock).mockResolvedValue(parent([{ name, isDir: true }]));
+        renderModal('/' + name);
         await clickOk();
 
         expect(await screen.findByTestId('file-new-error')).toBeInTheDocument();

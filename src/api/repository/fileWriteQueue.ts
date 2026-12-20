@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+import { createConfirmedBaseline, isConfirmedBaseline, type SavedBaseline } from '@/features/tabs/core/unions';
 import { getRequestSession, invalidateRequestSession } from '@/api/core/requestSession';
 import {encodeFilePath} from '@/utils/filePath';
 import { captureFileMutationPaths, forgetFileIdentities, type FileMutationScope } from '@/utils/fileIdentity';
@@ -18,21 +20,45 @@ const actions = new Set<OwnerAction>();
 const operations = new Set<Operation>();
 const reads = new Set<FileRead>();
 const fileChanges = new Map<string, {number: number; scope: FileMutationScope}>();
-const tabObservations = new Map<string, {path: string; savedCode: unknown; version: number}>();
 export const getFileObservationVersion = (path: string) => Math.max(0, ...[...fileChanges.values()]
     .filter(change => change.scope(path) !== undefined).map(change => change.number));
 // A snapshot observes a point in the shared operation clock. Later identity
 // refinement may change which old writes match a path, but cannot change when it was read.
 export const getFileObservationClock = () => nextNumber;
-export const stampFileSnapshot = <T,>(board: T, path: string, observed = getFileObservationClock()): T => {
-    const snapshot = board as any;
-    if (snapshot.id !== undefined) tabObservations.set(snapshot.id, {path, savedCode: snapshot.savedCode, version: observed});
-    return board;
+export type FileObservation = Readonly<{ token: string; observedAt: number }>;
+let nextObservationId = 0;
+export const captureFileObservation = (): FileObservation => ({
+    token: String(++nextObservationId), observedAt: getFileObservationClock(),
+});
+
+type FileSnapshot = { savedCode: unknown; savedBaseline?: SavedBaseline<unknown> };
+type ConfirmedSnapshot = { savedBaseline: ReturnType<typeof createConfirmedBaseline> };
+
+function hasFileSnapshot(board: FileSnapshot, path: string): board is FileSnapshot & ConfirmedSnapshot {
+    const baseline = board.savedBaseline;
+    return !!baseline && isConfirmedBaseline(baseline) && baseline.value === board.savedCode &&
+        baseline.fileRef.path + baseline.fileRef.name === path;
+}
+
+export const stampFileSnapshot = <T extends FileSnapshot>(board: T, path: string, observation = captureFileObservation()): T & ConfirmedSnapshot => {
+    const { token, observedAt } = observation;
+    if (hasFileSnapshot(board, path) && board.savedBaseline.token === token && board.savedBaseline.observedAt === observedAt) return board;
+
+    const separator = path.lastIndexOf('/') + 1;
+    const fileRef = { path: path.slice(0, separator), name: path.slice(separator) };
+    return { ...board, savedBaseline: createConfirmedBaseline(board.savedCode, token, fileRef, observedAt) };
 };
-export const isFileSnapshotCurrent = (board: any, path: string) => {
-    const observed = tabObservations.get(board.id);
-    return !observed || observed.path !== path || observed.savedCode !== board.savedCode || observed.version >= getFileObservationVersion(path);
-};
+
+// A discarded read never updates an editor. Keep the read time even when
+// publication is delayed or the same read reaches several spelling variants.
+export const publishLoadedBoard = <T extends FileSnapshot & { path: string; name: string }>(
+    { board, observation }: { board: T; observation?: FileObservation },
+) => stampFileSnapshot(board, board.path + board.name, observation);
+
+// Only an observation for this exact binding and saved value can invalidate it.
+export const isFileSnapshotCurrent = (board: FileSnapshot, path: string) =>
+    !hasFileSnapshot(board, path) || board.savedBaseline.observedAt >= getFileObservationVersion(path);
+
 const listeners = new Set<() => void>();
 let nextNumber = 0, version = 0;
 const changed = () => {version++; for (const listener of listeners) listener();};
@@ -75,6 +101,19 @@ export const getUnknownFileIdentityPaths = (path: string): string[] => [...new S
     .flatMap(operation => operation.paths.filter(target => operation.scope.relation(path, target) === 'unknown')))];
 export const hasPendingFileWrite = (path: string): boolean => [...operations].some(operation => active(operation) && affected(operation, path));
 export const isFileStateUnconfirmed = (path: string): boolean => unknownAt(path);
+
+// React compares this primitive after each queue notification. An unrelated
+// file cannot invalidate the snapshot, even when the global clock advances.
+export function getTabFileQueueKey(tabId: string, filePath: string): string {
+    const saving = hasPendingBoardSave(tabId);
+    if (!filePath) return String(saving);
+    return `${saving}:${hasPendingFileWrite(filePath)}:${isFileStateUnconfirmed(filePath)}:${getFileObservationVersion(filePath)}`;
+}
+
+export function useTabFileQueueState(tabId: string, filePath: string): string {
+    const snapshot = () => getTabFileQueueKey(tabId, filePath);
+    return useSyncExternalStore(subscribeFileOperations, snapshot, snapshot);
+}
 
 function createOperation(kind: Operation['kind'], paths: string[]): Operation {
     let finish!: () => void;
@@ -160,7 +199,11 @@ export const queueFileWrite = async (path: string, write: (context: FileWriteCon
         if (!context.isCurrent()) return cancelledResult();
         if ([...operations].some(other => other !== operation && other.number < operation.number && other.kind === 'mutation' && active(other) && affected(other, path))) return block();
         operation.scope.capture();
-        operation.phase = 'sent'; changed();
+        // A synchronous listener can close the owner or start a move. Queued
+        // and sent both count as pending, so don't notify again before write.
+        changed();
+        if (!context.canRetry()) return cancelledResult();
+        operation.phase = 'sent';
         let value: any;
         try {value = await write(context);}
         catch (error) {
@@ -255,8 +298,8 @@ export const runFileMutation = async <T>(paths: string[], mutate: (isCurrent: ()
 export const cancelPendingFileWrites = (path: string): void => {
     for (const operation of operations) if (operation.kind === 'write' && affected(operation, path)) cancelQueued(operation);
 };
-export const cancelAllPendingFileWrites = (): void => {
-    invalidateRequestSession();
+export const cancelAllPendingFileWrites = (bumpSession = true): void => {
+    if (bumpSession) invalidateRequestSession();
     for (const operation of operations) {
         cancelQueued(operation);
         // A completed wire request has no physical work left. Old readback can
@@ -264,7 +307,7 @@ export const cancelAllPendingFileWrites = (): void => {
         if (operation.phase === 'acknowledging') closeOperation(operation);
     }
     for (const reader of reads) reader.cancelled = true;
-    reads.clear(); ownerActions.clear(); actions.clear(); tabObservations.clear(); forgetFileIdentities(); changed();
+    reads.clear(); ownerActions.clear(); actions.clear(); forgetFileIdentities(); changed();
 };
 
 /** Each isolated test owns its simulated server. Production logout deliberately

@@ -1,8 +1,11 @@
+import { useManagementForm, useManagementTabs, useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import type { LatestRequestController, RequestTicket } from '@/features/tabs/core';
+import { cameraDetail, markCameraSaved, type CameraTabCode } from './cameraTab';
 import { Alert, Button, Checkbox, Dropdown, Input, Page, TextHighlight, Toast } from '@/design-system/components';
 import { DetectObjectPicker } from './DetectObjectPicker';
-import { useRecoilState, useSetRecoilState } from 'recoil';
-import { gActiveCamera, gCameraList, gBoardList, gSelectedTab, gCameraHealthTrigger } from '@/recoil/recoil';
-import { useCallback, useEffect, useState } from 'react';
+import { useSetRecoilState } from 'recoil';
+import { gCameraList, gCameraHealthTrigger } from '@/recoil/recoil';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MdRefresh } from 'react-icons/md';
 import { CreateTableModal } from './CreateTableModal';
 import { FFmpegConfig, FFmpegConfigType, FFMPEG_DEFAULT_CONFIG } from './FFmpegConfig';
@@ -11,7 +14,6 @@ import {
     getTables,
     getDetects,
     createCamera,
-    getCamera,
     getCameraStatus,
     CameraCreateRequest,
     CameraInfo,
@@ -30,27 +32,68 @@ import { CameraLivePreview } from './CameraLivePreview';
 export type CameraPageMode = 'create' | 'edit' | 'readonly';
 
 export type CameraPageProps = {
+    ownerTabId: string;
+    isActiveTab: boolean;
     mode?: CameraPageMode;
-    pCode?: CameraInfo;
+    pCode?: CameraTabCode;
 };
 
 export enum E_CAMERA {
     KEY = 'camera_id',
 }
 
-export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
+type StaleDetectEntry = { alias: string; cameraId: string; ticket: RequestTicket };
+const activeDetectRefresh = new WeakMap<LatestRequestController, Map<string, () => void>>();
+const staleLoadDetectSync = new WeakMap<LatestRequestController, Map<string, StaleDetectEntry>>();
+const cameraTabKey = (session: number, ownerTabId: string) => `${session}:${ownerTabId}`;
+const cameraDetectKey = (session: number, ownerTabId: string, code?: CameraTabCode) =>
+    code?.camera_id ? `${session}:${ownerTabId}:${code.alias ?? ''}:${code.camera_id}` : undefined;
+
+const buildFfmpegPayload = (config: FFmpegConfigType) => ({
+    ffmpeg_options: [
+        { k: 'rtsp_transport', v: config.rtspTransport },
+        { k: 'rtsp_flags', v: config.rtspFlags },
+        { k: 'buffer_size', v: String(config.bufferSize) },
+        { k: 'max_delay', v: String(config.maxDelay) },
+        { k: 'probesize', v: String(config.probesize) },
+        { k: 'analyzeduration', v: String(config.analyzeduration) },
+        { k: 'use_wallclock_as_timestamps', v: config.useWallclockAsTimestamps },
+        { k: 'c:v', v: config.videoCodec },
+        { k: 'f', v: config.format },
+        { k: 'seg_duration', v: String(config.segDuration) },
+        { k: 'use_template', v: config.useTemplate ? '1' : '0' },
+        { k: 'use_timeline', v: config.useTimeline ? '1' : '0' },
+    ],
+    ffmpeg_command: config.ffmpegCommand || undefined,
+    output_dir: config.outputDir || undefined,
+    archive_dir: config.archiveDir || undefined,
+});
+
+export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: CameraPageProps) => {
     const isCreateMode = mode === 'create';
     const isEditMode = mode === 'edit';
     const isReadOnlyMode = mode === 'readonly';
     const baseUrl = pCode && pCode?.ip ? buildBaseUrl(pCode?.ip, pCode?.port) : undefined;
     const svrName = pCode ? pCode?.alias : undefined;
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const [sActiveName, setActiveName] = useRecoilState<any>(gActiveCamera);
-    const setCameraList = useSetRecoilState<any>(gCameraList);
-    const [sPayload, setPayload] = useState<any>(pCode);
-    const [isCreateTableModalOpen, setIsCreateTableModalOpen] = useState<boolean>(false);
-    // const sMediaServer = useRecoilValue(gMediaServer);
+    const { owner, write, close, edited } = useManagementForm(ownerTabId);
+    const { pendingLoadTicket } = useManagementTabs();
+    const { getLatestRequestController } = useTabRuntimeCommands();
+    const read = useReadTabsTransaction();
+    const detectRequestSeq = useRef(0);
+    const detectSyncPromise = useRef<Promise<void>>();
+    const detectObjectsRef = useRef<string[]>([]);
+    const missingDetail = !isCreateMode && !pCode?.detailLoaded;
+    const pendingEdits = useRef<Partial<CameraInfo>>();
+    const recordEdit = useCallback((change: Partial<CameraInfo> = {}) => {
+        if (!owner.read()) return;
+        if (pendingEdits.current) Object.assign(pendingEdits.current, change);
+        edited();
+    }, [owner, edited]);
+    const setCameraList = useSetRecoilState(gCameraList);
+    const [tableModal, setTableModal] = useState<'closed' | 'waiting' | 'open'>('closed');
+    useEffect(() => {
+        if (tableModal === 'waiting' && isActiveTab && owner.read(true)) setTableModal('open');
+    }, [tableModal, isActiveTab, owner]);
     const setCameraHealthTrigger = useSetRecoilState(gCameraHealthTrigger);
     const [isLoading, setIsLoading] = useState(false);
     const [ffmpegConfig, setFfmpegConfig] = useState<FFmpegConfigType>(FFMPEG_DEFAULT_CONFIG);
@@ -67,6 +110,10 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
 
     // AI Model state
     const [detectObjects, setDetectObjects] = useState<string[]>([]);
+    const updateDetectObjects = useCallback((next: string[]) => {
+        detectObjectsRef.current = next;
+        setDetectObjects(next);
+    }, []);
     const [saveObjects, setSaveObjects] = useState<boolean>(false);
 
     // Validation state
@@ -114,54 +161,34 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
         }
     }, [rtspUrl, baseUrl]);
 
-    const handleAddDetectObject = async (name: string) => {
-        if (!detectObjects.includes(name)) {
-            const newDetectObjects = [...detectObjects, name];
-            setDetectObjects(newDetectObjects);
+    const applyDetectObjectChange = async (op: 'add' | 'remove', name: string) => {
+        const current = detectObjectsRef.current;
+        const next = op === 'add'
+            ? (current.includes(name) ? null : [...current, name])
+            : (current.includes(name) ? current.filter((d) => d !== name) : null);
+        if (!next) return;
+        ++detectRequestSeq.current;
+        detectSyncPromise.current = undefined;
+        staleLoadDetectSync.get(getLatestRequestController())?.delete(cameraTabKey(owner.sessionRevision, ownerTabId));
+        recordEdit({ detect_objects: next });
+        updateDetectObjects(next);
 
-            // Update API in real-time for edit mode
-            if (isEditMode && pCode) {
-                try {
-                    const res = await updateCameraDetectObjects(
-                        pCode[E_CAMERA.KEY],
-                        {
-                            detect_objects: newDetectObjects,
-                        },
-                        baseUrl
-                    );
-                    if (!res.success) {
-                    }
-                } catch (err) {
-                }
-            }
-        }
-    };
-
-    const handleRemoveDetectObject = async (name: string) => {
-        const newDetectObjects = detectObjects.filter((d) => d !== name);
-        setDetectObjects(newDetectObjects);
-
-        // Update API in real-time for edit mode
-        if (isEditMode && pCode) {
+        if (isEditMode && pCode?.detailLoaded) {
             try {
-                const res = await updateCameraDetectObjects(
-                    pCode[E_CAMERA.KEY],
-                    {
-                        detect_objects: newDetectObjects,
-                    },
-                    baseUrl
-                );
-                if (!res.success) {
-                }
-            } catch (err) {
+                await updateCameraDetectObjects(pCode[E_CAMERA.KEY], { detect_objects: next }, baseUrl);
+            } catch {
             }
         }
     };
+
+    const handleAddDetectObject = (name: string) => applyDetectObjectChange('add', name);
+
+    const handleRemoveDetectObject = (name: string) => applyDetectObjectChange('remove', name);
 
     const fetchTables = useCallback(async () => {
         try {
             const res = await getTables(baseUrl);
-            if (res.success && res.data?.tables) {
+            if (owner.read() && res.success && res.data?.tables) {
                 const tables: string[] = res.data?.tables;
                 setTableList(tables);
 
@@ -170,12 +197,12 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                     setSelectedTable(tables[0]);
                 } else {
                     // If no tables exist, open create table modal
-                    setIsCreateTableModalOpen(true);
+                    setTableModal('waiting');
                 }
             }
         } catch (err) {
         }
-    }, [baseUrl, pCode]);
+    }, [baseUrl, owner]);
 
     const fetchDetects = useCallback(async () => {
         try {
@@ -200,21 +227,62 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
         [baseUrl]
     );
 
-    const fetchCameraDetectObjects = useCallback(async () => {
-        if (!pCode?.[E_CAMERA.KEY]) {
-            setDetectObjects([]);
-            return;
+    const fetchCameraDetectObjects = useCallback(() => {
+        const cameraId = pCode?.camera_id;
+        if (!cameraId || owner.read()?.code?.camera_id !== cameraId) return;
+        // This refresh follows a server write. Calling edited() here would cancel a newer sidebar selection.
+        const req = ++detectRequestSeq.current;
+        const promise = getCameraDetectObjects(cameraId, baseUrl)
+            .catch(() => undefined)
+            .then((res) => {
+                if (!res?.success || req !== detectRequestSeq.current || owner.read()?.code?.camera_id !== cameraId) return;
+                updateDetectObjects(res.data?.detect_objects ?? []);
+                const requests = getLatestRequestController();
+                const tKey = cameraTabKey(owner.sessionRevision, ownerTabId);
+                const stale = staleLoadDetectSync.get(requests);
+                const entry = stale?.get(tKey);
+                if (entry && entry.cameraId === cameraId && !requests.isCurrent(entry.ticket)) stale?.delete(tKey);
+            })
+            .finally(() => {
+                if (detectSyncPromise.current === promise) detectSyncPromise.current = undefined;
+            });
+        detectSyncPromise.current = promise;
+        return promise;
+    }, [pCode, baseUrl, owner, ownerTabId, updateDetectObjects, getLatestRequestController]);
+
+    useLayoutEffect(() => {
+        const key = cameraDetectKey(owner.sessionRevision, ownerTabId, pCode);
+        if (!key) return;
+        const requests = getLatestRequestController();
+        const registry = activeDetectRefresh.get(requests) ?? new Map<string, () => void>();
+        registry.set(key, fetchCameraDetectObjects);
+        activeDetectRefresh.set(requests, registry);
+        return () => {
+            if (registry.get(key) === fetchCameraDetectObjects) registry.delete(key);
+        };
+    }, [owner.sessionRevision, ownerTabId, pCode, getLatestRequestController, fetchCameraDetectObjects]);
+
+    const handleDetectObjectsChange = useCallback(() => {
+        const cameraId = pCode?.camera_id;
+        if (!cameraId) return;
+        const live = read.getBoards().find(board => board.id === ownerTabId);
+        if (read.getSessionRevision() !== owner.sessionRevision || live?.type !== 'camera'
+            || live.code?.alias !== pCode.alias || live.code?.camera_id !== cameraId) return;
+        const key = cameraDetectKey(owner.sessionRevision, ownerTabId, pCode);
+        if (!key) return;
+        const requests = getLatestRequestController();
+        const ticket = pendingLoadTicket('camera');
+        if (ticket) {
+            const stale = staleLoadDetectSync.get(requests) ?? new Map<string, StaleDetectEntry>();
+            stale.set(cameraTabKey(owner.sessionRevision, ownerTabId), { alias: pCode.alias ?? '', cameraId, ticket });
+            staleLoadDetectSync.set(requests, stale);
         }
-        try {
-            const res = await getCameraDetectObjects(pCode[E_CAMERA.KEY], baseUrl);
-            setDetectObjects(res.success ? res.data?.detect_objects ?? [] : []);
-        } catch (err) {
-            setDetectObjects([]);
-        }
-    }, [pCode, baseUrl]);
+        activeDetectRefresh.get(requests)?.get(key)?.();
+    }, [pCode, ownerTabId, owner.sessionRevision, read, getLatestRequestController, pendingLoadTicket]);
 
     const handleToggleCameraStatus = useCallback(async () => {
         if (!pCode?.[E_CAMERA.KEY]) return;
+        recordEdit();
         try {
             const res = cameraStatus === 'running' ? await disableCamera(pCode[E_CAMERA.KEY], baseUrl) : await enableCamera(pCode[E_CAMERA.KEY], baseUrl);
             if (res.success) {
@@ -223,192 +291,98 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
             }
         } catch (err) {
         }
-    }, [pCode, cameraStatus, fetchCameraStatus, baseUrl]);
+    }, [pCode, cameraStatus, fetchCameraStatus, baseUrl, recordEdit, setCameraHealthTrigger]);
 
     const handleTableCreated = useCallback(
         (tableName: string) => {
+            recordEdit({ table: tableName });
             setTableList((prevList) => [...prevList, tableName]);
             setSelectedTable(tableName);
         },
-        [baseUrl, pCode]
+        [recordEdit]
     );
 
-    const closeCurrentTab = useCallback(() => {
-        const cameraTab = sBoardList.find((board: any) => board.type === 'camera');
-        if (cameraTab) {
-            const updatedBoardList = sBoardList.filter((board: any) => board.id !== cameraTab.id);
-            setBoardList(updatedBoardList);
-            if (updatedBoardList.length > 0) {
-                setSelectedTab(updatedBoardList[0].id);
-            }
+    const handleSave = () => write(async ({ current, unchanged }) => {
+        if (!pCode || missingDetail || isReadOnlyMode) return;
+        if (isCreateMode) {
+            setCameraNameError(!cameraName ? 'Camera name is required' : '');
+            if (!selectedTable || !cameraName) return;
         }
-        setActiveName('');
-    }, [sBoardList, setBoardList, setSelectedTab, setActiveName]);
-
-    // create | update
-    const handleCreate = useCallback(async () => {
-        setCameraNameError(!cameraName ? 'Camera name is required' : '');
-        if (!selectedTable || !cameraName) {
-            return;
-        }
-
+        const startCode = owner.read()?.code;
+        const startSession = read.getSessionRevision();
+        const draft: Partial<CameraInfo> = {};
+        pendingEdits.current = draft;
         setIsLoading(true);
         try {
-            const payload: CameraCreateRequest = {
-                table: selectedTable,
-                name: cameraName,
+            while (detectSyncPromise.current) await detectSyncPromise.current;
+            if (!current()) return;
+            const currentDetectObjects = detectObjectsRef.current;
+            const payload: CameraUpdateRequest = {
                 desc: cameraDesc || undefined,
                 rtsp_url: rtspUrl || undefined,
                 model_id: 0, // FIX 0
-                detect_objects: detectObjects.length > 0 ? detectObjects : undefined,
+                detect_objects: currentDetectObjects.length > 0 ? currentDetectObjects : undefined,
                 save_objects: saveObjects,
-                ffmpeg_options: [
-                    { k: 'rtsp_transport', v: ffmpegConfig.rtspTransport },
-                    { k: 'rtsp_flags', v: ffmpegConfig.rtspFlags },
-                    { k: 'buffer_size', v: String(ffmpegConfig.bufferSize) },
-                    { k: 'max_delay', v: String(ffmpegConfig.maxDelay) },
-                    { k: 'probesize', v: String(ffmpegConfig.probesize) },
-                    { k: 'analyzeduration', v: String(ffmpegConfig.analyzeduration) },
-                    { k: 'use_wallclock_as_timestamps', v: ffmpegConfig.useWallclockAsTimestamps },
-                    { k: 'c:v', v: ffmpegConfig.videoCodec },
-                    { k: 'f', v: ffmpegConfig.format },
-                    { k: 'seg_duration', v: String(ffmpegConfig.segDuration) },
-                    { k: 'use_template', v: ffmpegConfig.useTemplate ? '1' : '0' },
-                    { k: 'use_timeline', v: ffmpegConfig.useTimeline ? '1' : '0' },
-                ],
-                ffmpeg_command: ffmpegConfig.ffmpegCommand || undefined,
-                output_dir: ffmpegConfig.outputDir || undefined,
-                archive_dir: ffmpegConfig.archiveDir || undefined,
-                server_url: pCode?.ip || undefined,
+                ...buildFfmpegPayload(ffmpegConfig),
             };
-
-            const res = await createCamera(payload, baseUrl);
-            if (res.success && res.data) {
-                Toast.success(`Camera '${cameraName}' created successfully.`);
-                const createdCamera = res.data;
-
-                const serverAlias = pCode?.alias ?? '';
-
-                // 1. Add new camera to gCameraList (hierarchy: serverAlias -> CameraItem[])
-                setCameraList((prev: Record<string, any[]>) => ({
-                    ...prev,
-                    [serverAlias]: [...(prev[serverAlias] ?? []), { id: createdCamera.camera_id, label: createdCamera.name }],
-                }));
-
-                // 2. Set gActiveCamera to the newly created camera (composite key: alias::cameraId)
-                setActiveName(`${serverAlias}::${createdCamera.camera_id}`);
-
-                // 3. Fetch full camera detail from server (same as openInfo flow)
-                const baseUrl = pCode?.ip ? buildBaseUrl(pCode.ip, pCode.port) : undefined;
-                const detailRes = await getCamera(createdCamera.camera_id, baseUrl);
-                const fullCamera =
-                    detailRes.success && detailRes.data
-                        ? { ...detailRes.data, ip: pCode?.ip, port: pCode?.port, alias: serverAlias }
-                        : { ...createdCamera, ip: pCode?.ip, port: pCode?.port, alias: serverAlias };
-
-                // 4. Update current tab to readonly mode with full camera data
-                const currentTab = sBoardList.find((board: any) => board.type === 'camera' && board.mode === 'create');
-                if (currentTab) {
-                    setBoardList((prevList: any[]) =>
-                        prevList.map((board: any) =>
-                            board.id === currentTab.id
-                                ? {
-                                      ...board,
-                                      name: `CAMERA: ${createdCamera.camera_id}`,
-                                      mode: 'readonly',
-                                      code: fullCamera,
-                                      savedCode: fullCamera,
-                                  }
-                                : board
-                        )
-                    );
+            let saved: CameraInfo;
+            if (isCreateMode) {
+                const create: CameraCreateRequest = { ...payload, table: selectedTable, name: cameraName, server_url: pCode.ip || undefined };
+                const res = await createCamera(create, baseUrl);
+                if (read.getSessionRevision() !== startSession) return;
+                if (!res.success || !res.data) {
+                    if (current()) Toast.error(res.reason || 'Failed to create camera');
+                    return;
                 }
+                const { server_url: _serverUrl, ...cameraBody } = create;
+                saved = { ...cameraBody, ...res.data };
+                const alias = pCode.alias;
+                setCameraList(prev => ({
+                    ...prev,
+                    [alias]: [...(prev[alias] ?? []), { id: saved.camera_id, label: saved.name }],
+                }));
+                if (!current()) return;
+                Toast.success(`Camera '${cameraName}' created successfully.`);
             } else {
-                Toast.error(res.reason || 'Failed to create camera');
+                const res = await updateCamera(pCode.camera_id, payload, baseUrl);
+                if (!current()) return;
+                if (!res.success) {
+                    Toast.error(res.reason || 'Failed to save camera');
+                    return;
+                }
+                markCameraSaved(pCode.alias, pCode.camera_id, getLatestRequestController());
+                saved = { ...pCode, ...payload, ...res.data, camera_id: pCode.camera_id };
+                Toast.success('Camera saved successfully.');
             }
-        } catch (err) {
-            Toast.error('Failed to create camera');
+
+            const fields = await cameraDetail(pCode, saved.camera_id, 'readonly', saved);
+            if (!current()) return;
+            const reopenedMidSave = owner.read()?.code !== startCode;
+            if (unchanged()) {
+                owner.commitSave(board => ({ ...board, ...fields }));
+            } else if (isCreateMode || reopenedMidSave) {
+                // Carry only edits made after Submit onto the freshly saved server detail.
+                owner.commitSave(board => ({ ...board, ...fields, mode: 'edit', code: { ...fields.code, ...draft } }));
+            } else {
+                // Keeping the same code object leaves the local form (including FFmpeg) intact.
+                owner.commitSave(board => ({ ...board, savedCode: fields.savedCode }));
+            }
+        } catch {
+            if (current()) Toast.error(isCreateMode ? 'Failed to create camera' : 'Failed to save camera');
         } finally {
-            setIsLoading(false);
+            pendingEdits.current = undefined;
+            if (current()) setIsLoading(false);
         }
-    }, [pCode?.ip, selectedTable, cameraName, cameraDesc, rtspUrl, detectObjects, saveObjects, ffmpegConfig, setCameraList, setActiveName, sBoardList, setBoardList]);
-
-    const handleUpdate = useCallback(async () => {
-        const payload: CameraUpdateRequest = {
-            desc: cameraDesc || undefined,
-            rtsp_url: rtspUrl || undefined,
-            model_id: 0, // FIX 0
-            detect_objects: detectObjects.length > 0 ? detectObjects : undefined,
-            save_objects: saveObjects,
-            ffmpeg_options: [
-                { k: 'rtsp_transport', v: ffmpegConfig.rtspTransport },
-                { k: 'rtsp_flags', v: ffmpegConfig.rtspFlags },
-                { k: 'buffer_size', v: String(ffmpegConfig.bufferSize) },
-                { k: 'max_delay', v: String(ffmpegConfig.maxDelay) },
-                { k: 'probesize', v: String(ffmpegConfig.probesize) },
-                { k: 'analyzeduration', v: String(ffmpegConfig.analyzeduration) },
-                { k: 'use_wallclock_as_timestamps', v: ffmpegConfig.useWallclockAsTimestamps },
-                { k: 'c:v', v: ffmpegConfig.videoCodec },
-                { k: 'f', v: ffmpegConfig.format },
-                { k: 'seg_duration', v: String(ffmpegConfig.segDuration) },
-                { k: 'use_template', v: ffmpegConfig.useTemplate ? '1' : '0' },
-                { k: 'use_timeline', v: ffmpegConfig.useTimeline ? '1' : '0' },
-            ],
-            ffmpeg_command: ffmpegConfig.ffmpegCommand || undefined,
-            output_dir: ffmpegConfig.outputDir || undefined,
-            archive_dir: ffmpegConfig.archiveDir || undefined,
-        };
-        setIsLoading(true);
-        try {
-            // Update camera general information
-            // Note: detect_objects are updated in real-time via handleAddDetectObject/handleRemoveDetectObject
-            const cameraRes = await updateCamera(pCode![E_CAMERA.KEY], payload, baseUrl);
-            if (!cameraRes.success) {
-                Toast.error(cameraRes.reason || 'Failed to save camera');
-                return;
-            }
-
-            Toast.success('Camera saved successfully.');
-
-            // Switch back to readonly mode after successful save
-            const currentTab = sBoardList.find((board: any) => board.type === 'camera' && board.mode === 'edit');
-            if (currentTab) {
-                const detailRes = await getCamera(pCode![E_CAMERA.KEY], baseUrl);
-                const updatedCamera =
-                    detailRes.success && detailRes.data
-                        ? { ...detailRes.data, ip: pCode?.ip, port: pCode?.port, alias: pCode?.alias }
-                        : { ...pCode };
-
-                setBoardList((prevList: any[]) =>
-                    prevList.map((board: any) =>
-                        board.id === currentTab.id
-                            ? {
-                                  ...board,
-                                  mode: 'readonly',
-                                  code: updatedCamera,
-                                  savedCode: updatedCamera,
-                              }
-                            : board
-                    )
-                );
-            }
-        } catch (err) {
-            Toast.error('Failed to save camera');
-        } finally {
-            setIsLoading(false);
-        }
-    }, [cameraDesc, rtspUrl, detectObjects, saveObjects, ffmpegConfig, pCode, sBoardList, setBoardList, baseUrl]);
+    });
 
     useEffect(() => {
-        setPayload(pCode);
-
         // Reset all form state
         setPingAlert(null);
         setSelectedTable('');
         setNewTableName('');
         setCameraName('');
         setCameraDesc('');
-        setDetectObjects([]);
+        updateDetectObjects([]);
         setSaveObjects(false);
         setFfmpegConfig({ ...FFMPEG_DEFAULT_CONFIG });
         setCameraStatus('stopped');
@@ -426,7 +400,7 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
             setNewTableName(pCode.table ?? '');
             setCameraName(pCode.name ?? '');
             setCameraDesc(pCode.desc ?? '');
-            setDetectObjects(pCode.detect_objects ?? []);
+            updateDetectObjects(pCode.detect_objects ?? []);
             if (pCode.save_objects !== undefined) setSaveObjects(pCode.save_objects);
 
             // Populate ffmpegConfig from pCode.ffmpeg_options
@@ -485,11 +459,27 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
             }
 
             // Fetch camera status
-            if (pCode[E_CAMERA.KEY]) {
+            if (pCode.detailLoaded && pCode[E_CAMERA.KEY]) {
                 fetchCameraStatus(pCode[E_CAMERA.KEY]);
             }
         }
-    }, [pCode, mode, fetchCameraStatus]);
+    }, [pCode, mode, fetchCameraStatus, updateDetectObjects]);
+
+    useEffect(() => {
+        const requests = getLatestRequestController();
+        const stale = staleLoadDetectSync.get(requests);
+        const tKey = cameraTabKey(owner.sessionRevision, ownerTabId);
+        const entry = stale?.get(tKey);
+        if (!entry) return;
+        if (entry.alias === (pCode?.alias ?? '') && entry.cameraId === pCode?.camera_id) {
+            if (!requests.isCurrent(entry.ticket)) {
+                stale?.delete(tKey);
+                void fetchCameraDetectObjects();
+            }
+        } else {
+            stale?.delete(tKey);
+        }
+    }, [pCode, mode, owner.sessionRevision, ownerTabId, getLatestRequestController, fetchCameraDetectObjects]);
 
     useEffect(() => {
         // Only fetch tables in create mode
@@ -502,7 +492,7 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
     return (
         <>
             {/* Show info */}
-            {(isCreateMode || isReadOnlyMode || (sPayload && sActiveName !== '')) && (
+            {(isCreateMode || isReadOnlyMode || pCode) && (
                 <Page>
                     <Page.Header />
                     <Page.Body footer={isReadOnlyMode ? false : true}>
@@ -513,9 +503,11 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                         <Page.DpRow style={{ gap: '8px' }}>
                                             <Page.SubTitle>New Camera</Page.SubTitle>
                                         </Page.DpRow>
+                                    ) : missingDetail ? (
+                                        <Page.SubTitle>{pCode?.camera_id}</Page.SubTitle>
                                     ) : (
                                         <Page.DpRow style={{ gap: '8px' }}>
-                                            <Page.SubTitle>{cameraName}</Page.SubTitle>
+                                            <Page.SubTitle>{cameraName || pCode?.camera_id}</Page.SubTitle>
                                             <Page.DpRow style={{ gap: '8px', alignItems: 'center' }}>
                                                 <Page.Switch pState={cameraStatus === 'running'} pCallback={handleToggleCameraStatus} />
                                                 <TextHighlight variant={cameraStatus === 'running' ? 'neutral' : 'muted'} style={{ cursor: 'pointer', fontSize: '12px' }}>
@@ -524,7 +516,7 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                             </Page.DpRow>
                                         </Page.DpRow>
                                     )}
-                                    {isReadOnlyMode && pCode && <CameraLivePreview webrtcUrl={cameraStatus === 'running' ? pCode.webrtc_url : undefined} />}
+                                    {isReadOnlyMode && pCode?.detailLoaded && <CameraLivePreview webrtcUrl={cameraStatus === 'running' ? pCode.webrtc_url : undefined} />}
                                 </Page.DpRow>
                                 <Page.DpRow style={{ flexDirection: 'column', alignItems: 'start', paddingBottom: '8px' }}>
                                     <TextHighlight>{svrName}</TextHighlight>
@@ -532,7 +524,8 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                         {baseUrl}
                                     </TextHighlight>
                                 </Page.DpRow>
-                                {!isCreateMode && (
+                                {missingDetail && <Alert variant="error" message="Could not load camera settings. Reopen the camera to retry before saving." />}
+                                {!isCreateMode && !missingDetail && (
                                     <>
                                         <Page.ContentDesc>
                                             <TextHighlight variant="primary">TABLE:</TextHighlight> {newTableName}
@@ -555,7 +548,10 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                         options={tableList.map((table) => ({ label: table, value: table }))}
                                         placeholder="Select table"
                                         value={selectedTable}
-                                        onChange={(val) => setSelectedTable(val)}
+                                        onChange={(val) => {
+                                            recordEdit({ table: val });
+                                            setSelectedTable(val);
+                                        }}
                                         label={<span style={{ fontSize: '12px', fontWeight: 500 }}>Target table</span>}
                                     >
                                         <Dropdown.Trigger />
@@ -573,12 +569,14 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                             </>
                                         }
                                         placeholder="CAM-01"
+                                        disabled={isLoading}
                                         fullWidth
                                         value={cameraName}
                                         error={cameraNameError}
                                         onChange={(e) => {
                                             const v = e.target.value;
                                             if (v === '' || /^[^!@#$%^&*()+=[\]{};:'",<>?/\\|`~\s]+$/.test(v)) {
+                                                recordEdit({ name: v });
                                                 setCameraName(v);
                                                 if (cameraNameError) setCameraNameError('');
                                             }
@@ -591,7 +589,10 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                         placeholder="Enter camera description"
                                         fullWidth
                                         value={cameraDesc}
-                                        onChange={(e) => setCameraDesc(e.target.value)}
+                                        onChange={(e) => {
+                                            recordEdit({ desc: e.target.value });
+                                            setCameraDesc(e.target.value);
+                                        }}
                                     />
                                 </Page.ContentBlock>
                             </Page.ContentBlock>
@@ -610,13 +611,14 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                         placeholder={`rtsp://{USER}:{PASSWORD}@{IP}:{PORT}/live`}
                                         value={rtspUrl}
                                         onChange={(e) => {
+                                            recordEdit({ rtsp_url: e.target.value });
                                             setRtspUrl(e.target.value);
                                             if (pingAlert) setPingAlert(null);
                                         }}
                                         fullWidth
-                                        disabled={isReadOnlyMode}
+                                        disabled={isReadOnlyMode || missingDetail}
                                     />
-                                    <Button variant="success" size="sm" onClick={handlePing} loading={isPinging} disabled={isPinging} style={{ height: '32px' }}>
+                                    <Button variant="success" size="sm" onClick={handlePing} loading={isPinging} disabled={isPinging || missingDetail} style={{ height: '32px' }}>
                                         Ping
                                     </Button>
                                 </Page.DpRow>
@@ -647,7 +649,7 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                     options={detectList}
                                     onAdd={handleAddDetectObject}
                                     onRemove={handleRemoveDetectObject}
-                                    readonly={isReadOnlyMode}
+                                    readonly={isReadOnlyMode || missingDetail}
                                 />
                             </Page.ContentBlock>
                             <Page.ContentBlock pHoverNone>
@@ -656,27 +658,35 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                                     label="Save detection results"
                                     helperText="Enable to save AI detection results to database"
                                     checked={saveObjects}
-                                    onChange={(e) => setSaveObjects(e.target.checked)}
-                                    disabled={isReadOnlyMode}
+                                    onChange={(e) => {
+                                        recordEdit({ save_objects: e.target.checked });
+                                        setSaveObjects(e.target.checked);
+                                    }}
+                                    disabled={isReadOnlyMode || missingDetail}
                                 />
                             </Page.ContentBlock>
                         </Page.ContentBlock>
 
                         {/* event info */}
-                        {pCode && (isEditMode || isReadOnlyMode) ? (
+                        {pCode?.detailLoaded && (isEditMode || isReadOnlyMode) ? (
                             <Page.ContentBlock pHoverNone style={{ margin: 0 }}>
-                                <EventsConfig selectedCamera={pCode[E_CAMERA.KEY]} onDetectObjectsChange={fetchCameraDetectObjects} baseUrl={baseUrl} />
+                                <EventsConfig selectedCamera={pCode[E_CAMERA.KEY]} onDetectObjectsChange={handleDetectObjectsChange} baseUrl={baseUrl} />
                             </Page.ContentBlock>
                         ) : null}
 
                         {/* ffmpeg info */}
-                        {isEditMode || isReadOnlyMode ? <FFmpegConfig value={ffmpegConfig} onChange={setFfmpegConfig} readOnly={isReadOnlyMode} /> : null}
+                        {!isCreateMode && !missingDetail && (
+                            <FFmpegConfig value={ffmpegConfig} readOnly={isReadOnlyMode} onChange={config => {
+                                recordEdit(buildFfmpegPayload(config));
+                                setFfmpegConfig(config);
+                            }} />
+                        )}
                     </Page.Body>
                     {!isReadOnlyMode && (
                         <Page.Footer>
                             <Page.DpRow style={{ justifyContent: 'end', width: '100%' }}>
                                 <Button.Group>
-                                    <Button size="sm" onClick={isCreateMode ? handleCreate : handleUpdate} loading={isLoading} disabled={isLoading}>
+                                    <Button size="sm" onClick={handleSave} loading={isLoading} disabled={isLoading || missingDetail}>
                                         {isCreateMode ? 'Create' : 'Save'}
                                     </Button>
                                 </Button.Group>
@@ -686,16 +696,16 @@ export const CameraPage = ({ mode = 'edit', pCode }: CameraPageProps) => {
                 </Page>
             )}
 
-            <CreateTableModal
-                isOpen={isCreateTableModalOpen}
+            {tableModal === 'open' && <CreateTableModal
+                isOpen
                 onClose={(keepTab) => {
-                    setIsCreateTableModalOpen(false);
+                    setTableModal('closed');
                     // If no tables exist, close camera create page
-                    if (!keepTab) closeCurrentTab();
+                    if (!keepTab) close();
                 }}
                 onCreated={handleTableCreated}
                 baseUrl={baseUrl}
-            />
+            />}
         </>
     );
 };

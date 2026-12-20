@@ -1,9 +1,9 @@
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 // issue #1570 F-149 — a double click on "Issue token" / "Generate certificate" sent two
 // requests: two secrets were issued and only the second could ever be read again. While a
 // request is in flight the button must not send another.
 
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
 import { CreateToken } from './createToken';
 import { CreateKey } from './createKey';
 import { genApiToken, getApiTokens } from '@/api/repository/token';
@@ -37,9 +37,9 @@ test('Issue token: a double click issues one token', async () => {
     (genApiToken as jest.Mock).mockReturnValue(sCall.p);
     (getApiTokens as jest.Mock).mockResolvedValue({ success: true, data: [] });
     render(
-        <RecoilRoot>
-            <CreateToken />
-        </RecoilRoot>
+        <TabsTestRoot initialBoards={[{ id: 'form', type: 'token', mode: 'create' }] as any}>
+            <CreateToken ownerTabId="form" />
+        </TabsTestRoot>
     );
     type('token-name', 'ci');
     fireEvent.click(screen.getByTestId('token-create-submit'));
@@ -57,9 +57,9 @@ test('Generate certificate: a double click generates one certificate', async () 
     (genKey as jest.Mock).mockReturnValue(sCall.p);
     (getKeyList as jest.Mock).mockResolvedValue({ success: true, data: [] });
     render(
-        <RecoilRoot>
-            <CreateKey />
-        </RecoilRoot>
+        <TabsTestRoot initialBoards={[{ id: 'form', type: 'key', mode: 'create' }] as any}>
+            <CreateKey ownerTabId="form" />
+        </TabsTestRoot>
     );
     type('certificate-name', 'edge1');
     fireEvent.click(screen.getByTestId('certificate-create-submit'));

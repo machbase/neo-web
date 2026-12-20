@@ -48,7 +48,7 @@ export const TimerSwitch = ({ pRef, pActive, pOnChange }: { pRef: string; pActiv
         try {
             const sResult = await toggleTimerState(sTimer);
             if (!sResult.success) {
-                Toast.error(resMessage(sResult, 'Cannot connect to server'), { id: 'timer-command' });
+                if (!sResult.ignored) Toast.error(resMessage(sResult, 'Cannot connect to server'), { id: 'timer-command' });
                 return;
             }
             // Re-read the list, and tell every switch showing this timer, so they all agree (only this

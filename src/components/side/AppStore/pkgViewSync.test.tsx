@@ -10,20 +10,75 @@
 // which would drag in the debounced catalog build and the health probe for a
 // question about two state writes.
 
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue, type MutableSnapshot } from 'recoil';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import {
+    getTabSessionRevision,
+    useTabRuntimeCommands,
+    useTabBoards,
+    useSelectedTabId,
+    type GBoardListType,
+} from '@/features/tabs/runtime';
+import { createNewBoardTab } from '@/components/mainContent/tabCloseUtils';
+import { useTabStoreApi } from '@/features/tabs/store';
+import { useExternalOverwrite } from '@/features/tabs/runtime/useExternalOverwrite';
+import { TabsTestRoot, type TabsTestRootProps } from '@/features/tabs/runtime/testUtils';
+import { useRecoilValue } from 'recoil';
 import { gActivePkgView, gOpenPkgViews } from '@/recoil/appStore';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { useClosePkgSession, useRevealPkgView, useSelectPkgView } from './pkgViews';
 import { invalidatePkgHtmlCache, probePkgHtml } from './pkgHtml';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import MainContent from '@/components/mainContent/MainContent';
+import OpenFile from '../FileExplorer/OpenFile';
+import { PkgPillBar } from './PkgPillBar';
+import * as lifecycle from '@/features/tabs/runtime/tabLifecycle';
+
+let mockSqlError = false;
+jest.mock('@/components/sql', () => () => {
+    if (mockSqlError) throw new Error('failed query');
+    return <input aria-label="draft" />;
+});
+jest.mock('@/components/imageBox/ImageBox', () => ({}));
+jest.mock('@/components/textExtension/TextExtension', () => ({}));
+jest.mock('@/components/securityKey', () => ({}));
+jest.mock('@/components/securityKey/apiToken', () => ({}));
+jest.mock('@/components/timer', () => ({}));
+jest.mock('@/components/ShellManage', () => ({}));
+jest.mock('@/components/bridge', () => ({}));
+jest.mock('@/components/sshkey', () => ({}));
+jest.mock('@/components/bridge/subscriber', () => ({}));
+jest.mock('@/components/database/backup', () => ({}));
+jest.mock('@/components/unknownExtension', () => ({}));
+jest.mock('@/components/side/Camera/cameraPage', () => ({}));
+jest.mock('@/components/side/Camera/Event', () => ({}));
+jest.mock('@/components/side/Camera/serverPage', () => ({}));
+jest.mock('@/components/tql', () => () => null);
+jest.mock('@/components/dashboard', () => () => null);
+jest.mock('@/components/newBoard', () => () => null);
+jest.mock('@/components/newBoard/legacy', () => () => null);
+jest.mock('@/components/shell/Shell', () => () => null);
+jest.mock('@/components/worksheet/WorkSheet', () => ({}));
+jest.mock('@/components/tagAnalyzer/application/TagAnalyzer', () => () => null);
+jest.mock('@/components/side/AppStore/info', () => ({}));
+jest.mock('@/components/side/DBExplorer/tablePage', () => ({}));
+jest.mock('@/components/side/FileExplorer/SaveModal', () => ({}));
+jest.mock('@/components/dataViewer/DataViewerPage', () => () => {
+    if (mockSqlError) throw new Error('failed table');
+    return <input aria-label="draft" />;
+});
+jest.mock('@/components/appView/useInstalledReadme', () => ({ useInstalledReadme: () => ({ loading: false }) }));
+jest.mock('@/components/appView/useAppFrameHealth', () => ({ useAppFrameHealth: () => ({}) }));
+jest.mock('@/components/appView/AppFrameStatus', () => ({ AppFrameStatus: () => null }));
+jest.mock('@/components/appView/AppReadmePanel', () => ({}));
+jest.mock('@/utils/icons', () => (type: string) => <span data-testid={`icon-${type}`} />);
 
 /** Which of the two files a package "ships" in a given test. */
+const originalFetch = global.fetch;
 let ships: { main: boolean; side: boolean } = { main: false, side: false };
 
 const wrapper =
-    (init?: (snapshot: MutableSnapshot) => void) =>
+    (props: Omit<TabsTestRootProps, 'children'> = {}) =>
     ({ children }: { children: React.ReactNode }) =>
-        <RecoilRoot initializeState={init}>{children}</RecoilRoot>;
+        <TabsTestRoot {...props}>{children}</TabsTestRoot>;
 
 beforeEach(() => {
     invalidatePkgHtmlCache();
@@ -87,19 +142,17 @@ describe('useRevealPkgView', () => {
 // SIDEBAR → MAIN AREA
 // ---------------------------------------------------------------------------
 describe('useSelectPkgView', () => {
+    const other = createNewBoardTab('other');
     const setup = (boards: any[] = []) =>
         renderHook(
             () => ({
                 select: useSelectPkgView(),
                 active: useRecoilValue(gActivePkgView),
-                boards: useRecoilValue(gBoardList),
-                selectedTab: useRecoilValue(gSelectedTab),
+                boards: useTabBoards(),
+                selectedTab: useSelectedTabId(),
             }),
             {
-                wrapper: wrapper(({ set }) => {
-                    set(gBoardList, boards);
-                    set(gSelectedTab, 'other');
-                }),
+                wrapper: wrapper({ initialBoards: boards.length ? boards : [other], initialSelectedTab: 'other' }),
             }
         );
 
@@ -114,9 +167,6 @@ describe('useSelectPkgView', () => {
         expect(result.current.active).toBe('neo-pkg-a');
     });
 
-    // THE ANSWER TO "what if the tab was closed?". Closing an APP: tab leaves the
-    // pill open on purpose, so a pill that could only ACTIVATE an existing tab
-    // would be a dead end — nothing else can bring that tab back.
     test('a package with main.html and no tab gets one CREATED and selected', async () => {
         ships = { main: true, side: true };
         const { result } = setup([]);
@@ -125,9 +175,10 @@ describe('useSelectPkgView', () => {
             await result.current.select('neo-pkg-a');
         });
 
-        await waitFor(() => expect(result.current.boards).toHaveLength(1));
-        expect(result.current.boards[0]).toMatchObject({ type: 'appView', name: 'APP: neo-pkg-a', code: { appName: 'neo-pkg-a' } });
-        expect(result.current.selectedTab).toBe(result.current.boards[0].id);
+        await waitFor(() => expect(result.current.boards).toHaveLength(2));
+        expect(result.current.boards[0]).toBe(other);
+        expect(result.current.boards[1]).toMatchObject({ type: 'appView', name: 'APP: neo-pkg-a', code: { appName: 'neo-pkg-a' } });
+        expect(result.current.selectedTab).toBe(result.current.boards[1].id);
     });
 
     test('an existing tab is reused rather than duplicated', async () => {
@@ -152,7 +203,8 @@ describe('useSelectPkgView', () => {
         });
 
         expect(result.current.active).toBe('neo-pkg-a');
-        expect(result.current.boards).toEqual([]);
+        expect(result.current.boards).toEqual([other]);
+        expect(result.current.boards[0]).toBe(other);
     });
 
     test('selecting the catalog goes back to it and touches no tab', async () => {
@@ -164,7 +216,8 @@ describe('useSelectPkgView', () => {
         });
 
         expect(result.current.active).toBeNull();
-        expect(result.current.boards).toEqual([]);
+        expect(result.current.boards).toEqual([other]);
+        expect(result.current.boards[0]).toBe(other);
         expect(result.current.selectedTab).toBe('other');
     });
 });
@@ -237,14 +290,16 @@ describe('useClosePkgSession', () => {
                 close: useClosePkgSession(),
                 open: useRecoilValue(gOpenPkgViews),
                 active: useRecoilValue(gActivePkgView),
-                boards: useRecoilValue(gBoardList),
+                boards: useTabBoards(),
             }),
             {
-                wrapper: wrapper(({ set }) => {
-                    set(gBoardList, boards);
-                    set(gSelectedTab, boards[0]?.id ?? 'none');
-                    set(gOpenPkgViews, open);
-                    set(gActivePkgView, active);
+                wrapper: wrapper({
+                    initialBoards: boards,
+                    initialSelectedTab: boards[0]?.id ?? 'none',
+                    initializeState: ({ set }) => {
+                        set(gOpenPkgViews, open);
+                        set(gActivePkgView, active);
+                    },
                 }),
             }
         );
@@ -301,38 +356,228 @@ describe('useClosePkgSession', () => {
     });
 });
 
-// The other half of the symmetry lives in the two components that own tab
-// closing. Asserted structurally: a regression here is silent — the pill simply
-// outlives its tab — and neither file can be mounted cheaply.
-describe('closing an APP: tab ends the session too', () => {
-    const read = (path: string) => jest.requireActual('fs').readFileSync(path, 'utf8');
+type Controls = { store: ReturnType<typeof useTabStoreApi>; overwrite: ReturnType<typeof useExternalOverwrite> };
 
-    test('MainContent closes the pill when it closes an appView board', () => {
-        const src = read('src/components/mainContent/MainContent.tsx');
+function Workspace({ onReady }: { onReady: (controls: Controls) => void }) {
+    const boards = useTabBoards();
+    const selected = useSelectedTabId();
+    const { selectTab } = useTabRuntimeCommands();
+    onReady({ store: useTabStoreApi(), overwrite: useExternalOverwrite() });
+    const close = useClosePkgSession();
+    const location = useLocation();
+    return <>
+        <MainContent />
+        <div data-testid="editors">
+            {boards.map((board, index) => <OpenFile key={board.id} pIdx={index} pBoard={board} pSetSelectedTab={selectTab} />)}
+        </div>
+        <PkgPillBar pOpen={useRecoilValue(gOpenPkgViews)} pActive={useRecoilValue(gActivePkgView)} onSelect={useSelectPkgView()} onClose={close} />
+        <output data-testid="state">{[location.pathname, selected, ...boards.map(board => board.id)].join('|')}</output>
+    </>;
+}
 
-        expect(src).toContain('useClosePkgView');
-        expect(src).toMatch(/board\.type === 'appView'[\s\S]{0,80}closePkgView/);
-        // It may reveal and close, but never reach for a second source of truth.
-        expect(src).not.toContain('gActiveAppSide');
+function renderWorkspace(revision?: string) {
+    let controls!: Controls;
+    ships = { main: true, side: true };
+    const board = (id: string, type: string, code: unknown): GBoardListType => ({
+        id, type, code, savedCode: code, name: id, path: '', panels: [], range_bgn: '', range_end: '',
+    });
+    const query = revision === 'selectedTableRevision' ? board('query', 'DataViewer', { tableName: 'A' })
+        : board('query', 'sql', 'original');
+    if (revision === 'externalSyncRevision') Object.assign(query, { path: '/', name: 'query.sql' });
+    render(
+        <TabsTestRoot
+            initialBoards={[board('app', 'appView', { appName: 'pkg' }), query]}
+            initialSelectedTab="app"
+            initializeState={({ set }) => {
+                set(gOpenPkgViews, ['pkg', 'other']);
+                set(gActivePkgView, 'pkg');
+            }}
+        >
+            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <Workspace onReady={update => { controls = update; }} />
+            </MemoryRouter>
+        </TabsTestRoot>
+    );
+    return controls;
+}
+
+afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+    mockSqlError = false;
+});
+
+describe('앱 탭과 옆 패널', () => {
+    // Unmount file-queue subscribers before the global test server reset.
+    afterEach(cleanup);
+
+    test.each(['tab', 'editors', 'pill'])('%s에서 닫으면 앱 탭과 해당 앱 표시만 한 번에 사라진다', async source => {
+        const close = jest.spyOn(lifecycle, 'closePkgView');
+        renderWorkspace();
+        const draft = screen.getByLabelText('draft');
+        fireEvent.change(draft, { target: { value: 'unsaved SQL' } });
+        if (source === 'pill') {
+            fireEvent.click(screen.getByRole('button', { name: 'Close pkg' }));
+        } else if (source === 'tab') {
+            const tab = screen.getByTestId('main-tab-app');
+            fireEvent.mouseEnter(tab);
+            fireEvent.click(within(tab).getByTestId('close'));
+        } else {
+            const editors = within(screen.getByTestId('editors'));
+            fireEvent.mouseOver(editors.getByText('APP: pkg'));
+            fireEvent.click(editors.getByTestId('icon-close'));
+        }
+        // Resolve the side.html probe started before the close.
+        await act(async () => { await probePkgHtml('pkg'); });
+        expect(screen.queryByTestId('main-tab-app')).toBeNull();
+        expect(screen.queryByTestId('main-panel-app')).toBeNull();
+        expect(screen.queryByTitle('pkg')).toBeNull();
+        expect(screen.getByTitle('Catalog')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByTitle('other')).toBeInTheDocument();
+        expect(screen.getByTestId('state')).toHaveTextContent('/|query|query');
+        expect(screen.getByLabelText('draft')).toBe(draft);
+        expect(draft).toHaveValue('unsaved SQL');
+        expect(close).toHaveBeenCalledTimes(1);
+        expect(close.mock.calls[0][0]).toBe('pkg');
     });
 
-    test('OpenFile closes the pill when it closes an appView board', () => {
-        const src = read('src/components/side/FileExplorer/OpenFile.tsx');
-
-        expect(src).toContain('useClosePkgView');
-        expect(src).toMatch(/closedBoard\?\.type === 'appView'[\s\S]{0,80}closePkgView/);
-        expect(src).not.toContain('gActiveAppSide');
+    test('드래그 뒤 표시 순서와 숫자 단축키만 바뀌고 실제 앱 iframe과 입력 내용은 남는다', async () => {
+        renderWorkspace();
+        await act(async () => { await probePkgHtml('pkg'); });
+        const frame = screen.getByTestId('app-frame-pkg') as HTMLIFrameElement;
+        const doc = frame.contentDocument!;
+        doc.open();
+        doc.write('<input value="original">');
+        doc.close();
+        const input = doc.querySelector('input')!;
+        input.value = 'unsaved';
+        const panels = screen.getAllByTestId(/^main-panel-/);
+        const drag = screen.getByTestId('main-tab-app').querySelector('[draggable]')!;
+        fireEvent.dragStart(drag);
+        fireEvent.dragOver(screen.getByTestId('main-tab-query'));
+        fireEvent.dragEnd(drag);
+        expect(screen.getAllByTestId(/^main-tab-/).map(tab => tab.dataset.testid)).toEqual(['main-tab-query', 'main-tab-app']);
+        expect(screen.getByTestId('editors').textContent).toBe('queryAPP: pkg');
+        fireEvent.keyDown(document, { key: '1', keyCode: 49, ctrlKey: true, altKey: true });
+        expect(screen.getByTestId('state')).toHaveTextContent('/|query|query|app');
+        screen.getAllByTestId(/^main-panel-/).forEach((panel, i) => expect(panel).toBe(panels[i]));
+        expect(screen.getByTestId('app-frame-pkg')).toBe(frame);
+        expect(frame.contentDocument?.querySelector('input')).toBe(input);
+        expect(input.value).toBe('unsaved');
     });
 
-    // The session helper must NOT be CALLED from the tab-close path: the tab is
-    // already being removed there, and re-entering closeTabState would run it
-    // against a board list that pass has not written yet.
-    //
-    // Matched as a call, not as a bare substring — the name legitimately appears in
-    // MainContent's comment explaining the symmetry, and a substring check turns
-    // that documentation into a failing test.
-    test('neither CALLS the session helper, which would close the tab twice', () => {
-        expect(read('src/components/mainContent/MainContent.tsx')).not.toMatch(/useClosePkgSession\s*\(/);
-        expect(read('src/components/side/FileExplorer/OpenFile.tsx')).not.toMatch(/useClosePkgSession\s*\(/);
+    test('주 화면 인증 만료는 한 번만 세션을 바꾸고 로그인으로 이동한다', async () => {
+        const before = getTabSessionRevision();
+        renderWorkspace();
+        act(() => {
+            window.dispatchEvent(new Event('logoutEvent'));
+            window.dispatchEvent(new Event('logoutEvent'));
+        });
+        await act(async () => { await probePkgHtml('pkg'); });
+        const id = `s${before + 1}-t1`;
+        expect(screen.getByTestId('state')).toHaveTextContent(`/login|${id}|${id}`);
+        expect(screen.queryByTitle('pkg')).toBeNull();
+        expect(getTabSessionRevision()).toBe(before + 1);
+    });
+
+    test('앱 버튼을 누르고 카탈로그로 돌아오면 뒤늦게 열린 탭이 카탈로그를 가리지 않는다', async () => {
+        renderWorkspace();
+        await act(async () => { await probePkgHtml('pkg'); });
+        fireEvent.click(screen.getByTitle('other'));
+        expect(screen.getByTitle('other')).toHaveAttribute('aria-selected', 'true');
+        fireEvent.click(screen.getByTitle('Catalog'));
+        await act(async () => { await probePkgHtml('other'); });
+        expect(screen.getByTitle('Catalog')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByTitle('other')).toHaveAttribute('aria-selected', 'false');
+        const other = screen.getAllByTestId(/^main-tab-/).find(tab => tab.textContent?.includes('APP: other'))!;
+        fireEvent.click(other);
+        await act(async () => { await probePkgHtml('other'); });
+        expect(screen.getByTestId('app-frame-other')).toBeInTheDocument();
+        expect(screen.getByTitle('other')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    test('카탈로그를 골라도 주 화면 선택은 유효하고 이전 앱의 늦은 응답은 옆 패널을 바꾸지 않는다', async () => {
+        ships = { main: true, side: true };
+        const { result } = renderHook(() => ({
+            select: useSelectPkgView(), reveal: useRevealPkgView(), commands: useTabRuntimeCommands(),
+            active: useRecoilValue(gActivePkgView),
+        }), { wrapper: wrapper() });
+        const latest = result.current.commands.getLatestRequestController();
+        const main = latest.issue(['focus', 'main']);
+        await act(async () => {
+            const reveal = result.current.reveal('pkg');
+            await result.current.select(null);
+            await reveal;
+        });
+        expect(latest.isCurrent(main)).toBe(true);
+        expect(result.current.active).toBeNull();
+    });
+
+    test.each(['remountRevision', 'selectedTableRevision', 'externalSyncRevision'] as const)(
+        '탭 오류 화면은 %s 변경만으로 복구된다',
+        async revision => {
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            mockSqlError = true;
+            const { store, overwrite } = renderWorkspace(revision);
+            await act(async () => { await probePkgHtml('pkg'); });
+            const panel = screen.getByTestId('main-panel-query');
+            expect(within(panel).getByText('This tab failed to render.')).toBeInTheDocument();
+            mockSqlError = false;
+            act(() => {
+                const id = store.getState().order[1];
+                if (revision === 'remountRevision') store.commands.bumpRemountRevision(id);
+                else if (revision === 'selectedTableRevision') store.commands.bumpSelectedTableRevision(id, { tableName: 'B' });
+                else overwrite('/', 'query.sql', true)('original');
+            });
+            expect(within(panel).getByLabelText('draft')).toBeInTheDocument();
+        }
+    );
+
+    test('오류 화면에서도 실패한 탭만 닫을 수 있다', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        mockSqlError = true;
+        renderWorkspace();
+        fireEvent.click(within(screen.getByTestId('main-panel-query')).getByText('Close tab'));
+        await act(async () => { await probePkgHtml('pkg'); });
+        expect(screen.getByTestId('state')).toHaveTextContent('/|app|app');
+        expect(screen.getByTestId('app-frame-pkg')).toBeInTheDocument();
+        expect(screen.getByTitle('pkg')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    test('앱을 여는 동안 두 번 닫아도 한 번만 처리하고 늦은 응답은 앱을 다시 열지 않는다', async () => {
+        const close = jest.spyOn(lifecycle, 'closePkgView');
+        ships = { main: true, side: true };
+        const { result } = renderHook(() => ({
+            select: useSelectPkgView(), close: useClosePkgSession(),
+            boards: useTabBoards(), open: useRecoilValue(gOpenPkgViews),
+        }), { wrapper: wrapper({ initializeState: ({ set }) => set(gOpenPkgViews, ['pkg']) }) });
+        const original = result.current.boards;
+        await act(async () => {
+            const pending = result.current.select('pkg');
+            result.current.close('pkg');
+            result.current.close('pkg');
+            await pending;
+        });
+        expect(close).toHaveBeenCalledTimes(1);
+        expect(result.current.open).toEqual([]);
+        expect(result.current.boards).toBe(original);
+    });
+
+    test('앱 확인을 기다리는 동안 사용자가 선택한 주 화면과 초안을 보존한다', async () => {
+        ships = { main: true, side: true };
+        const { result } = renderHook(() => ({
+            select: useSelectPkgView(), commands: useTabRuntimeCommands(),
+            boards: useTabBoards(), selected: useSelectedTabId(), active: useRecoilValue(gActivePkgView),
+        }), { wrapper: wrapper() });
+        const draft = { ...result.current.boards[0], id: 'draft', type: 'sql', code: 'unsaved' };
+        await act(async () => {
+            const pending = result.current.select('pkg');
+            result.current.commands.appendAndSelectTab(draft);
+            await pending;
+        });
+        expect(result.current.selected).toBe('draft');
+        expect(result.current.boards[1]).toBe(draft);
+        expect(result.current.boards[2].code).toEqual({ appName: 'pkg' });
+        expect(result.current.active).toBe('pkg');
     });
 });

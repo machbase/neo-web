@@ -1,17 +1,17 @@
 import './ExplorerSearchFilter.scss';
-import { backupStatus, getBackupDBList, getConnectableDatabases, getTableList } from '@/api/repository/api';
+import { getBackupDBList, getConnectableDatabases, getTableList } from '@/api/repository/api';
 import { getDatabases, isDatabaseWritable } from '@/utils/currentDatabaseState';
 import { refreshDatabases } from '@/api/repository/currentDatabase';
 import { MdRefresh } from '@/assets/icons/Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackupTableInfo, TableInfo } from './TableInfo';
-import { generateUUID, isCurUserEqualAdmin } from '@/utils';
+import { isCurUserEqualAdmin } from '@/utils';
 import { TbDatabasePlus } from 'react-icons/tb';
 import { DBMountModal } from './DBMountModal';
 import { LuDatabaseBackup } from 'react-icons/lu';
-import { useRecoilState, useSetRecoilState } from 'recoil';
-import { gBackupList, gBoardList, gSelectedTab } from '@/recoil/recoil';
-import { normalizeBackupStatus } from '@/components/database/backup/backupPayload';
+import { useRecoilState } from 'recoil';
+import { gBackupList } from '@/recoil/recoil';
+import { useExplorerTabs } from './useExplorerTabs';
 import { DB_EXPLORER_CONTEXT_MENU_TYPE, DBExplorerContextMenu, E_DB_DDL, TABLE_CONTEXT_MENU_INITIAL_VALUE } from './DBExplorerContextMenu';
 import { buildDatabaseNodeList, buildDropObjectQuery, buildQualifiedTableName, CheckTableFlag, filterVisibleTableRows, E_TABLE_INFO, E_TABLE_TYPE, parseTablePrivilege } from './utils';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
@@ -42,7 +42,7 @@ export const DBExplorer = () => {
     const [sLoadedAt, setLoadedAt] = useState<number | undefined>(undefined);
     const [sLoading, setLoading] = useState<boolean>(false);
     const [mountModalOpen, setMountModalOpen] = useState<boolean>(false);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
+    const { openBackup } = useExplorerTabs();
     const [sBackupList, setBackupList] = useRecoilState<any[]>(gBackupList);
     /** Context menu */
     const [sIsContextMenu, setIsContextMenu] = useState<DB_EXPLORER_CONTEXT_MENU_TYPE>(TABLE_CONTEXT_MENU_INITIAL_VALUE);
@@ -51,7 +51,6 @@ export const DBExplorer = () => {
     const [sDropTableInfo, setDropTableInfo] = useState<{ label: string; table: (string | number)[]; cascade: boolean }>({ label: '', table: [], cascade: false });
     const [sIsDrop, setIsDrop] = useState<boolean>(false);
     const [sSideSizes, setSideSizes] = useState<any>(['85%', '15%']);
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
 
     /** Converte table type */
     const TableTypeConverter = (aType: number): string => {
@@ -179,51 +178,9 @@ export const DBExplorer = () => {
         getBackupDatabaseList();
     };
     /** handle backup page */
-    const handleBackupPage = async (e: React.MouseEvent) => {
+    const handleBackupPage = (e: React.MouseEvent) => {
         e.stopPropagation();
-
-        const sResBackupStatus: any = await backupStatus();
-        const sStatusCode = normalizeBackupStatus(sResBackupStatus?.success ? sResBackupStatus?.data : undefined);
-
-        if (sStatusCode.path === '') getBackupDatabaseList();
-
-        const sExistKeyTab = sBoardList.reduce((prev: boolean, cur: any) => {
-            return prev || cur.type === 'backupdb';
-        }, false);
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'backupdb');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `DATABASE: backup`,
-                            code: sStatusCode,
-                            savedCode: undefined,
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(aTarget.id);
-            return;
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: 'backupdb',
-                    name: `DATABASE: backup`,
-                    code: sStatusCode,
-                    savedCode: undefined,
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-            return;
-        }
+        return openBackup(getBackupDatabaseList);
     };
     const handleDropTable = async () => {
         if (sIsDrop) return;

@@ -2,17 +2,17 @@
 // experiment flag is off; the widget board in ../index.tsx shows with it on.
 import './index.scss';
 import { useRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab, gShellList } from '@/recoil/recoil';
+import { gShellList } from '@/recoil/recoil';
 import icons from '@/utils/icons';
 import ShellMenu from './ShellMenu';
 import { TbParachute } from '@/assets/icons/Icon';
-import { extractionExtension } from '@/utils';
+import { useNewBoardOpen } from '../useNewBoardOpen';
 import { useMemo, useState } from 'react';
-import { Page, Toast } from '@/design-system/components';
-import { OPEN_FILE_ACCEPT, parseOpenedFile } from '../openFileContent';
-import { TAZ_FORMAT_VERSION } from '@/components/tagAnalyzer/persistence/tazFormat';
+import { Page } from '@/design-system/components';
+import { OPEN_FILE_ACCEPT } from '../openFileContent';
 
 interface NewBoardProps {
+    ownerTabId: string;
     pExtentionList: any;
     setIsOpenModal: React.Dispatch<React.SetStateAction<boolean>>;
     pGetInfo: any;
@@ -20,62 +20,9 @@ interface NewBoardProps {
 
 const NewBoard = (props: NewBoardProps) => {
     const { pExtentionList, pGetInfo } = props;
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const [sSelectedTab] = useRecoilState<any>(gSelectedTab);
+    const { openPicker, openLocal, changeTabOption } = useNewBoardOpen(props.ownerTabId);
     const [sFileUploadStyle, setFileUploadStyle] = useState(false);
     const [sShellList] = useRecoilState<any>(gShellList);
-
-    const readFile = async (aItem: any) => {
-        return (await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = async (e: any) => {
-                resolve(e.target.result);
-            };
-            reader.onerror = () => reject(reader.error ?? new Error('Failed to read the file.'));
-            reader.readAsText(aItem);
-        })) as string;
-    };
-
-    const handleChange = async (aEvent: any) => {
-        const sFile = aEvent;
-        const extension = extractionExtension(sFile.name);
-        if (
-            extension === 'wrk' ||
-            extension === 'sql' ||
-            extension === 'tql' ||
-            extension === 'taz' ||
-            extension === 'dsh' ||
-            extension === 'json' ||
-            extension === 'csv' ||
-            extension === 'md' ||
-            extension === 'txt'
-        ) {
-            let sResult: string;
-            try {
-                sResult = await readFile(sFile);
-            } catch (aError) {
-                Toast.error(aError instanceof Error ? aError.message : 'Failed to read the file.', { testId: 'new-board-open-file-error-toast' });
-                return;
-            }
-            uploadFile(sFile, sResult);
-        }
-    };
-
-    const uploadFile = (aFileInfo: any, aFileValue: string) => {
-        const sTypeOption = extractionExtension(aFileInfo.name);
-        const sOpened = parseOpenedFile(sTypeOption, aFileValue, aFileInfo.name, sSelectedTab);
-        if (!sOpened.ok) {
-            Toast.error(sOpened.error, { testId: 'new-board-open-file-error-toast' });
-            return;
-        }
-        setBoardList(
-            sBoardList.map((aItem: any) => {
-                if (aItem.id !== sSelectedTab) return aItem;
-                // dsh/taz replace the whole tab; text/wrk merge into it
-                return sOpened.mode === 'replace' ? { ...sOpened.board, id: aItem.id } : { ...aItem, ...sOpened.fields };
-            })
-        );
-    };
 
     const setIcon = (aType: any) => {
         switch (aType.type) {
@@ -112,42 +59,6 @@ const NewBoard = (props: NewBoardProps) => {
         }
     };
 
-    const changeTabOption = (aEvent: any, aValue: any) => {
-        aEvent.preventDefault();
-        setBoardList(
-            sBoardList.map((bItem) => {
-                return bItem.id === sSelectedTab
-                    ? {
-                          ...bItem,
-                          type: aValue.type,
-                          name: aValue.label,
-                          panels: [],
-                          sheet: [],
-                          savedCode: false,
-                          version: aValue.type === 'taz' ? TAZ_FORMAT_VERSION : bItem.version,
-                          boardTimeRange: aValue.type === 'taz' ? { start: '', end: '' } : bItem.boardTimeRange,
-                          boardNumericRange: aValue.type === 'taz' ? { start: '', end: '' } : bItem.boardNumericRange,
-                          shell: { icon: aValue.icon, theme: aValue.theme ? aValue.theme : '', id: aValue.id ? aValue.id : 'SHELL' },
-                          dashboard: {
-                              variables: [],
-                              timeRange: {
-                                  start: 'now-1h',
-                                  end: 'now',
-                                  refresh: 'Off',
-                              },
-                              distanceRange: {
-                                  start: '',
-                                  end: '',
-                              },
-                              title: 'New dashboard',
-                              panels: [],
-                          },
-                      }
-                    : bItem;
-            })
-        );
-    };
-
     const handleDragOver = (aEvent: any) => {
         setFileUploadStyle(true);
         aEvent.stopPropagation();
@@ -158,9 +69,9 @@ const NewBoard = (props: NewBoardProps) => {
         setFileUploadStyle(false);
         if (aType === 'drag') {
             aEvent.preventDefault();
-            handleChange(aEvent.dataTransfer.files[0]);
+            openLocal(aEvent.dataTransfer.files[0]);
         } else {
-            handleChange(aEvent.target.files[0]);
+            openLocal(aEvent.target.files[0], true);
         }
     };
     // return default menu style div
@@ -208,7 +119,7 @@ const NewBoard = (props: NewBoardProps) => {
                             onDrop={(aEvent: any) => updateFile(aEvent, 'drag')}
                             style={{ position: 'relative' }}
                         >
-                            <input onChange={(aEvent: any) => updateFile(aEvent, 'click')} accept={OPEN_FILE_ACCEPT} className="uploader" type="file" />
+                            <input onClick={openPicker} onChange={(aEvent: any) => updateFile(aEvent, 'click')} accept={OPEN_FILE_ACCEPT} className="uploader" type="file" />
                             {defaultMenuStyleDiv(<TbParachute />, sFileUploadStyle ? 'Drop here' : 'Drop & Open')}
                         </label>
                     </div>

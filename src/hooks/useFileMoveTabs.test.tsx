@@ -1,14 +1,21 @@
 import { act, renderHook } from '@testing-library/react';
-import { RecoilRoot, useRecoilState } from 'recoil';
+import { useTabBoards, useTabRuntimeCommands, useReadTabsTransaction, useTabOwner } from '@/features/tabs/runtime';
+import { parseTabId } from '@/features/tabs/core/types';
+import { createNewBoardTab } from '@/components/mainContent/tabCloseUtils';
+import { useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
-import { moveFile } from '@/api/repository/fileTree';
+import { deleteFile, moveFile } from '@/api/repository/fileTree';
 import { cancelAllPendingFileWrites, readFileConsistently } from '@/api/repository/fileWriteQueue';
-import { gBoardList } from '@/recoil/recoil';
 import { useFileMoveTabs } from './useFileMoveTabs';
 import { isBoardSaved } from '@/utils/boardSaveStatus';
 import { rememberFileIdentity } from '@/utils/fileIdentity';
 import { saveBoardFile } from '@/utils/boardFileSave';
 import { invalidateFileSaveResult, applySaveAsResult } from '@/utils/boardSaveResult';
+
+function useBoardState() {
+    return [useTabBoards(), useTabRuntimeCommands().updateBoards] as const;
+}
 
 jest.mock('@/api/core', () => ({ __esModule: true, default: jest.fn() }));
 const missing = {status: 404, headers: {}, data: {reason: 'not found'}};
@@ -17,6 +24,46 @@ const doc = (type: string, text: string) => type === 'wrk' ? {data: [{id:'cell',
 const board = (type: string, name: string, text: string) => ({id:'owner',type,name,path:'/src/',code:'',savedCode:JSON.stringify(type==='wrk' ? doc(type,text).data : doc(type,text).dashboard), ...(type==='wrk' ? {sheet:doc(type,text).data} : doc(type,text))});
 beforeEach(() => {cancelAllPendingFileWrites(); jest.mocked(request).mockReset();});
 afterEach(() => cancelAllPendingFileWrites());
+
+it.each([true, false])('deleting a file preserves an unrelated open or allocates a valid New tab (last=%s)', async last => {
+    const removed = { ...createNewBoardTab('a'), type: 'sql', name: 'gap-01.sql', path: '/', code: 'SELECT 1', savedCode: 'SELECT 1' };
+    const blank = createNewBoardTab('b');
+    const target = { name: 'gap-03.SQL', path: '/' };
+    const disk = new Map([[removed.name, removed.code], [target.name, 'SELECT 3']]);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    jest.mocked(request).mockImplementation(async (config: any) => {
+        const name = config.url.slice('/api/files/'.length);
+        if (config.method === 'DELETE') return { success: disk.delete(name) };
+        if (name === '') return { success: true, data: { isDir: true, children: [...disk.keys()].map(name => ({ name, isDir: false })) } };
+        if (name === target.name) await held;
+        return disk.get(name) ?? missing;
+    });
+    const { result } = renderHook(() => ({
+        mutations: useFileMoveTabs(), read: useReadTabsTransaction(), open: useOpenFileTab(), replace: useTabOwner(blank.id),
+    }), { wrapper: ({ children }) => (
+        <TabsTestRoot initialBoards={last ? [removed] : [removed, blank]} initialSelectedTab={last ? removed.id : blank.id}>{children}</TabsTestRoot>
+    ) });
+    const { mutations, read, open, replace } = result.current;
+    const { sessionRevision, nextSeq } = read.getStateSnapshot().meta;
+    await act(async () => {
+        const pending = last ? undefined : open(target, { replace });
+        await deleteFile('', removed.name, { handlers: mutations('/' + removed.name) });
+        release();
+        if (pending) expect(await pending).toEqual({ status: 'opened', focused: true });
+    });
+    expect([...disk]).toEqual([[target.name, 'SELECT 3']]);
+    expect(read.getBoards()).toHaveLength(1);
+    const remaining = read.getBoards()[0];
+    expect(read.getSelectedTabId()).toBe(remaining.id);
+    if (last) {
+        expect(remaining.type).toBe('new');
+        expect(parseTabId(remaining.id)).toEqual({ sessionRevision, seq: nextSeq });
+        expect(read.getStateSnapshot().meta.nextSeq).toBe(nextSeq + 1);
+    } else {
+        expect(remaining).toMatchObject({ ...target, id: blank.id, code: 'SELECT 3', savedCode: 'SELECT 3' });
+    }
+});
 
 for (const type of ['wrk','dsh']) for (const distinct of [false,true]) test(`${type}: ${distinct?'distinct':'same'} alias move preserves drafts and destination`, async () => {
     const name = 'case.'+type, alias='CASE.'+type, disk = new Map<string, any>([['/src/'+name, doc(type,'ORIGINAL')]]);
@@ -30,7 +77,9 @@ for (const type of ['wrk','dsh']) for (const distinct of [false,true]) test(`${t
         if(path==='/src/') return {data:{isDir:true,children:[...disk.keys()].filter(p=>p.startsWith('/src/')).map(p=>({name:p.slice(5)}))}} as any;
         return JSON.stringify(disk.get(path) ?? (!distinct&&path==='/src/'+alias?disk.get('/src/'+name):undefined)) as any || missing;
     });
-    const view = renderHook(() => ({moves:useFileMoveTabs(), state:useRecoilState(gBoardList)}), {wrapper:({children}) => <RecoilRoot initializeState={({set})=>set(gBoardList,[source,draft] as any)}>{children}</RecoilRoot>});
+    const view = renderHook(() => ({ moves: useFileMoveTabs(), state: useBoardState() }), {
+        wrapper: ({ children }) => <TabsTestRoot initialBoards={[source,draft] as any}>{children}</TabsTestRoot>,
+    });
     await act(async () => {expect(await moveFile('/src/'+name,'/dest/'+name,view.result.current.moves('/src/'+name))).toMatchObject({success:true});});
     expect(view.result.current.state[0][0]).toMatchObject({id:'owner',path:distinct?'/src/':'/dest/',name:distinct?alias:name});
     expect(view.result.current.state[0][1]).toEqual(draft);
@@ -57,7 +106,9 @@ for (const type of ['wrk','dsh']) for (const distinct of [false,true]) test(`${t
         if(path==='/src/'||path==='/SRC/')return {data:{isDir:true,children:[{name}]}} as any;
         return JSON.stringify(doc(type,'ORIGINAL')) as any;
     });
-    const view=renderHook(()=>({moves:useFileMoveTabs(),state:useRecoilState(gBoardList)}),{wrapper:({children})=><RecoilRoot initializeState={({set})=>set(gBoardList,[source] as any)}>{children}</RecoilRoot>});
+    const view = renderHook(() => ({ moves: useFileMoveTabs(), state: useBoardState() }), {
+        wrapper: ({ children }) => <TabsTestRoot initialBoards={[source] as any}>{children}</TabsTestRoot>,
+    });
     await act(async()=>{await moveFile('/src','/dest/src',view.result.current.moves('/src'));});
     expect(view.result.current.state[0][0]).toMatchObject({id:'owner',path:distinct?'/SRC/':'/dest/src/',name});
     expect(isBoardSaved(view.result.current.state[0][0])).toBe(true);
@@ -76,8 +127,8 @@ for (const type of ['wrk', 'dsh']) test(`${type}: an explicit Neo rejection pres
         if (config.url === '/api/files/') return {data: {isDir: true, children: [{name: 'src', isDir: true}]}} as any;
         return {data: {isDir: true, children: [{name}]}} as any;
     });
-    const view = renderHook(() => ({moves: useFileMoveTabs(), state: useRecoilState(gBoardList)}), {
-        wrapper: ({children}) => <RecoilRoot initializeState={({set}) => set(gBoardList, [source] as any)}>{children}</RecoilRoot>,
+    const view = renderHook(() => ({moves: useFileMoveTabs(), state: useBoardState()}), {
+        wrapper: ({children}) => <TabsTestRoot initialBoards={[source] as any}>{children}</TabsTestRoot>,
     });
     await act(async () => { await moveFile('/src/' + name, '/dest/' + name, view.result.current.moves('/src/' + name)); });
     expect(view.result.current.state[0][0]).toEqual(source); expect(isBoardSaved(view.result.current.state[0][0])).toBe(true);
@@ -105,8 +156,8 @@ for (const type of ['wrk', 'dsh']) for (const edited of [false, true]) for (cons
             if (path === '/dest/' + name && readFails) return lost as any;
             return (disk.has(path) ? JSON.stringify(disk.get(path)) : missing) as any;
         });
-        const view = renderHook(() => ({moves:useFileMoveTabs(), state:useRecoilState(gBoardList)}), {
-            wrapper:({children}) => <RecoilRoot initializeState={({set})=>set(gBoardList,[source,draft,sql] as any)}>{children}</RecoilRoot>,
+        const view = renderHook(() => ({moves:useFileMoveTabs(), state:useBoardState()}), {
+            wrapper:({children}) => <TabsTestRoot initialBoards={[source,draft,sql] as any}>{children}</TabsTestRoot>,
         });
         let moving!: Promise<any>;
         await act(async () => {
@@ -147,7 +198,9 @@ async function verifyUnknownMove(type:string,mode:string,status:number){
   if(path==='/src/'||path==='/dest/')return{data:{isDir:true,children:[{name}]}} as any;
   return(disk.has(path)?JSON.stringify(disk.get(path)):missing) as any;
  });
- const view=renderHook(()=>({moves:useFileMoveTabs(),state:useRecoilState(gBoardList)}),{wrapper:({children})=><RecoilRoot initializeState={({set})=>set(gBoardList,[source,sql] as any)}>{children}</RecoilRoot>});
+ const view = renderHook(() => ({ moves: useFileMoveTabs(), state: useBoardState() }), {
+     wrapper: ({ children }) => <TabsTestRoot initialBoards={[source,sql] as any}>{children}</TabsTestRoot>,
+ });
  await act(async()=>{await moveFile('/src/'+name,'/dest/'+name,view.result.current.moves('/src/'+name));});
  const current=view.result.current.state[0][0];expect(current).toMatchObject({id:'owner',path:'/src/'});expect(type==='wrk'?current.sheet![0].contents:current.dashboard.title).toBe('LATER EDIT');expect(isBoardSaved(current)).toBe(false);
  expect(await readFileConsistently('/dest/'+name,async()=>JSON.stringify(disk.get('/dest/'+name)))).toMatchObject({success:false});

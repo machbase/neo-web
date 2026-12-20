@@ -1,21 +1,20 @@
+import { useActiveTimer } from '@/features/tabs/runtime';
+import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { MdRefresh } from 'react-icons/md';
 import { Button, Page, Side, Toast } from '@/design-system/components';
 import { useEffect, useState } from 'react';
 import { GoPlus } from 'react-icons/go';
 import { TimerItemType, getTimer } from '@/api/repository/timer';
-import { useRecoilState, useSetRecoilState } from 'recoil';
-import { gActiveTimer, gBoardList, gSelectedTab, gTimerList } from '@/recoil/recoil';
-import { generateUUID } from '@/utils';
+import { useRecoilState } from 'recoil';
+import { gTimerList } from '@/recoil/recoil';
 import { resMessage } from '@/utils/resMessage';
 import icons from '@/utils/icons';
 import { isTimerRunningState, useTimerStateAction } from '@/components/timer/useTimerStateAction';
 
 export const TimerSide = () => {
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
     const [sIsCollapse, setIsCollapse] = useState<boolean>(true);
     const [sTimerList, setTimerList] = useRecoilState<TimerItemType[]>(gTimerList);
-    const [sActiveTimer, setActiveTimer] = useRecoilState<any>(gActiveTimer);
+    const sActiveTimer = useActiveTimer();
     const [sPendingTimerMap, setPendingTimerMap] = useState<Record<number, boolean>>({});
     const { toggleTimerState } = useTimerStateAction();
 
@@ -25,91 +24,11 @@ export const TimerSide = () => {
         if (sResTimer.success) setTimerList(sResTimer.data);
         else Toast.error(resMessage(sResTimer, 'Failed to load timers'), { id: 'timer-list' });
     };
-    const openInfo = (aTimerInfo: TimerItemType) => {
-        const sExistKeyTab = sBoardList.reduce((prev: boolean, cur: any) => {
-            return prev || cur.type === 'timer';
-        }, false);
-
-        setActiveTimer(aTimerInfo.id);
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `TIMER: ${aTimerInfo.name}`,
-                            code: aTimerInfo,
-                            savedCode: aTimerInfo,
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(aTarget.id);
-            return;
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: 'timer',
-                    name: `TIMER: ${aTimerInfo.name}`,
-                    code: aTimerInfo,
-                    savedCode: aTimerInfo,
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-            return;
-        }
-    };
+    const { open } = useManagementTabs();
+    const openInfo = (item: TimerItemType) => open('timer', detailFields('TIMER', item));
     const handleCreate = (e: React.MouseEvent) => {
-        e && e.stopPropagation();
-        setActiveTimer(undefined);
-
-        const sExistKeyTab = sBoardList.reduce((prev: boolean, cur: any) => {
-            return prev || cur.type === 'timer';
-        }, false);
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-            const sId = generateUUID();
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            id: sId,
-                            type: 'timer',
-                            name: `TIMER: create`,
-                            code: undefined,
-                            savedCode: false,
-                            path: '',
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(sId);
-            return;
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: 'timer',
-                    name: `TIMER: create`,
-                    code: undefined,
-                    savedCode: false,
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-            return;
-        }
+        e.stopPropagation();
+        open('timer', detailFields('TIMER'));
     };
     const handleRefresh = (e: React.MouseEvent) => {
         e && e.stopPropagation();
@@ -129,7 +48,7 @@ export const TimerSide = () => {
         try {
             const result = await toggleTimerState(aTimerInfo);
 
-            if (!result.success) {
+            if (!result.success && !result.ignored) {
                 Toast.error(resMessage(result, 'Cannot connect to server'), { id: 'timer-command' });
             }
         } finally {

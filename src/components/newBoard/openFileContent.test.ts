@@ -1,5 +1,6 @@
 import { OPENABLE_EXTENSIONS, OPEN_FILE_ACCEPT, parseOpenedFile, validateBoardContent } from './openFileContent';
 import { loadTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
+import { LOCAL_UPLOAD_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 
 jest.mock('@/components/tagAnalyzer/persistence/tazDocumentService', () => ({
     loadTazBoard: jest.fn(),
@@ -27,12 +28,14 @@ describe('parseOpenedFile', () => {
     });
 
     it('opens a valid .dsh as a whole-tab replacement named after the file, path ""', () => {
-        const sOut = parseOpenedFile('dsh', JSON.stringify({ name: 'old', path: '/srv/', dashboard: { panels: [] } }), 'board.dsh', 'id1');
+        const sOut = parseOpenedFile('dsh', JSON.stringify({ name: 'old', path: '/srv/', code: 'old', savedCode: false, dashboard: { panels: [] } }), 'board.dsh', 'id1');
         expect(sOut.ok).toBe(true);
         if (!sOut.ok || sOut.mode !== 'replace') throw new Error('expected replace');
         expect(sOut.board.name).toBe('board.dsh');
         expect(sOut.board.path).toBe('');
         expect(sOut.board.type).toBe('dsh');
+        expect(sOut.board.code).toBeUndefined();
+        expect(sOut.board.savedCode).toBe(JSON.stringify({ panels: [] }));
         // the content is kept; the File Explorer's repair adds the missing defaults (#1547)
         expect(sOut.board.dashboard).toMatchObject({ panels: [] });
     });
@@ -72,7 +75,7 @@ describe('parseOpenedFile', () => {
                 expect(sNewTab.path).toBe('');
                 expect(sNewTab.code).toBeUndefined();
                 expect(sNewTab.sheet).toBeUndefined();
-                expect(sNewTab.savedCode).toBeUndefined();
+                expect(sNewTab.savedCode).toBe(sExt === 'dsh' ? JSON.stringify({ panels: [] }) : undefined);
             }
         }
     });
@@ -114,6 +117,21 @@ describe('validateBoardContent', () => {
 });
 
 describe('OPEN_FILE_ACCEPT', () => {
+    it('uses the local upload order for both the picker and the parser', () => {
+        expect(OPEN_FILE_ACCEPT).toBe(LOCAL_UPLOAD_EXTENSIONS.join(','));
+        expect(OPENABLE_EXTENSIONS).toEqual(LOCAL_UPLOAD_EXTENSIONS.map(ext => ext.slice(1)));
+        // The picker can enable another existing text editor without adding a second list.
+        jest.isolateModules(() => {
+            const rules = jest.requireActual('@/features/tabs/core/fileCapabilities');
+            rules.LOCAL_UPLOAD_EXTENSIONS = ['.js', '.wrk', '.sql'];
+            const local = jest.requireActual('./openFileContent');
+            expect(local.OPEN_FILE_ACCEPT).toBe('.js,.wrk,.sql');
+            expect(local.OPENABLE_EXTENSIONS).toEqual(['js', 'wrk', 'sql']);
+            expect(local.parseOpenedFile('js', 'let a = 1', 'a.js', 'tab')).toMatchObject({ ok: true, fields: { type: 'js' } });
+            expect(local.parseOpenedFile('csv', '', 'a.csv', 'tab').ok).toBe(false);
+        });
+    });
+
     it('lets the file picker select every extension "Open a file" can open', () => {
         const sAccepted = OPEN_FILE_ACCEPT.split(',');
         for (const aExt of ['wrk', 'taz', 'dsh', 'sql', 'tql', 'json', 'csv', 'md', 'txt']) expect(sAccepted).toContain('.' + aExt);

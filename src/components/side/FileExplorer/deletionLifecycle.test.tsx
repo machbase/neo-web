@@ -1,8 +1,8 @@
 import React from 'react';
 import {render,renderHook,screen,fireEvent,waitFor,act} from '@testing-library/react';
-import {RecoilRoot,useRecoilState} from 'recoil';
+import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import {FileExplorer} from '@/components/side/FileExplorer';
-import {gBoardList,gSelectedTab} from '@/recoil/recoil';
 import request from '@/api/core';
 import {cancelAllPendingFileWrites} from '@/api/repository/fileWriteQueue';
 import {getRequestSession} from '@/api/core/requestSession';
@@ -12,11 +12,17 @@ const files=['one.wrk','two.dsh','three.wrk'];
 const oldBoard=(id:string,name:string)=>({id,name,path:'/',type:name.split('.').at(-1),code:'',savedCode:JSON.stringify(name.endsWith('.wrk')?[{contents:'UNSAVED '+id}]:{title:'UNSAVED '+id,panels:[]}),sheet:[{contents:'UNSAVED '+id}],dashboard:{title:'UNSAVED '+id,panels:[]},panels:[],range_bgn:'',range_end:''});
 const listing=()=>({success:true,data:{name:'/',isDir:true,gitClone:false,children:files.map(name=>({name,isDir:false,type:'.'+name.split('.').at(-1),lastModifiedUnixMillis:1,gitClone:false,virtual:false}))}});
 let setBoards:any,setVisible:any,latest:any;
-function App(){const [boards,update]=useRecoilState(gBoardList);latest=boards;setBoards=update;const [visible,change]=React.useState(true);setVisible=change;return <>{visible&&<FileExplorer pGetInfo={jest.fn()} pDisplay/>}</>}
+function App() {
+    latest = useTabBoards();
+    setBoards = useTabRuntimeCommands().updateBoards;
+    const [visible, change] = React.useState(true);
+    setVisible = change;
+    return <>{visible&&<FileExplorer pGetInfo={jest.fn()} pDisplay/>}</>;
+}
 it.each([2,3])('old batch of %s must stop after logout, even when its component unmounts',async(batchSize)=>{
  let release!:()=>void;const held=new Promise<void>(r=>release=r);const requests:any[]=[];let count=0; const disk = new Map(files.map(name=>[name,'OLD '+name]));jest.mocked(request).mockReset();
  jest.mocked(request).mockImplementation(async(c:any)=>{if(c.method==='GET')return listing() as any;if(c.method==='DELETE'){requests.push({url:c.url,session:getRequestSession()});const name=decodeURIComponent(c.url.split('/').at(-1));disk.delete(name);count++;if(count===2)await held;return {success:true} as any;}return {success:true} as any;});
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,files.map((name,i)=>oldBoard('old'+i,name)) as any);}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={files.map((name,i)=>oldBoard('old'+i,name)) as any}><App/></TabsTestRoot>);
  await screen.findByTestId('file-tree-item-%2Fone.wrk');
  for(const name of files.slice(0,batchSize))fireEvent.click(screen.getByTestId('file-tree-item-'+encodeURIComponent('/'+name)),{metaKey:true});
  fireEvent.contextMenu(screen.getByTestId('file-tree-item-%2Fone.wrk'));
@@ -24,7 +30,7 @@ it.each([2,3])('old batch of %s must stop after logout, even when its component 
  fireEvent.click(await screen.findByTestId('file-delete-confirm'));
  await waitFor(()=>expect(requests.length).toBe(2));
  const oldSession=getRequestSession();
- await act(async()=>{cancelAllPendingFileWrites();setVisible(false);disk.set('one.wrk','NEW USER ONE');disk.set('three.wrk','NEW USER THREE');setBoards([oldBoard('new-one','one.wrk'),oldBoard('new-three','three.wrk'),{...oldBoard('new-draft','draft.wrk'),path:''}]);});
+ await act(async()=>{cancelAllPendingFileWrites();setVisible(false);disk.set('one.wrk','NEW USER ONE');disk.set('three.wrk','NEW USER THREE');setBoards(() => [oldBoard('new-one','one.wrk'),oldBoard('new-three','three.wrk'),{...oldBoard('new-draft','draft.wrk'),path:''}]);});
  expect(getRequestSession()).not.toBe(oldSession);
  const beforeIds=latest.map((b:any)=>b.id);
  await act(async()=>{release();await held;for(let i=0;i<60;i++)await Promise.resolve();});
@@ -45,7 +51,7 @@ it('first deleted worksheet must not be recreated by Save while the batch waits 
   if(c.method==='POST'){requests.push(c.method+' '+name);disk.set(name,JSON.stringify(c.data));return {success:true} as any;}
   return {success:true} as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[oldBoard('first','one.wrk'),oldBoard('second','two.dsh'),{...oldBoard('draft','draft.wrk'),path:''}] as any);}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[oldBoard('first','one.wrk'),oldBoard('second','two.dsh'),{...oldBoard('draft','draft.wrk'),path:''}] as any}><App/></TabsTestRoot>);
  await screen.findByTestId('file-tree-item-%2Fone.wrk');for(const name of files.slice(0,2))fireEvent.click(screen.getByTestId('file-tree-item-'+encodeURIComponent('/'+name)),{metaKey:true});fireEvent.contextMenu(screen.getByTestId('file-tree-item-%2Fone.wrk'));fireEvent.click(await screen.findByTestId('delete'));fireEvent.click(await screen.findByTestId('file-delete-confirm'));
  await waitFor(()=>expect(count).toBe(2));expect(disk.has('one.wrk')).toBe(false);
  // A confirmed deletion must be published before the next DELETE completes.
@@ -68,7 +74,7 @@ it.each([true,false])('single delete must apply file identity to an open case al
   if(c.method==='POST'){requests.push(c.method+' '+name);disk=JSON.stringify(c.data);return {success:true} as any;}
   return {success:true} as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[oldBoard('alias','A.wrk'),{...oldBoard('draft','draft.wrk'),path:''}] as any);}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[oldBoard('alias','A.wrk'),{...oldBoard('draft','draft.wrk'),path:''}] as any}><App/></TabsTestRoot>);
  await screen.findByTestId('file-tree-item-%2Fa.wrk');
  await observeFileIdentity('/','A.wrk');expect(isSameFilePath('/A.wrk','/a.wrk',true)).toBe(samePhysical);
  fireEvent.contextMenu(screen.getByTestId('file-tree-item-%2Fa.wrk'));fireEvent.click(await screen.findByTestId('delete'));fireEvent.click(await screen.findByTestId('file-delete-confirm'));
@@ -87,11 +93,11 @@ it.each(['wrk', 'dsh'])('keeps an unproven %s alias as a draft after confirmed d
     jest.mocked(request).mockReset().mockImplementation(async (config: any) => config.method === 'DELETE'
         ? {success: true} as any
         : {status: 500, headers: {}, data: {success: false, reason: 'identity listing unavailable'}} as any);
-    const view = renderHook(() => ({handlers: useFileMutationTabs(), state: useRecoilState(gBoardList)}), {
-        wrapper: ({children}) => <RecoilRoot initializeState={({set}) => {set(gBoardList, [alias, draft] as any); set(gSelectedTab, alias.id);}}>{children}</RecoilRoot>,
+    const view = renderHook(() => ({ handlers: useFileMutationTabs(), state: [useTabBoards(), useTabRuntimeCommands().updateBoards] as const }), {
+        wrapper: ({children}) => <TabsTestRoot initialBoards={[alias, draft] as any} initialSelectedTab={alias.id}>{children}</TabsTestRoot>,
     });
     await act(async () => {await deleteFile('/', 'a.' + type, {handlers: view.result.current.handlers('/a.' + type)});});
-    expect(view.result.current.state[0]).toEqual([{...alias, path: '', savedCode: false}, draft]);
+    expect(view.result.current.state[0]).toEqual([{...alias, path: '', savedCode: false, savedBaseline: {status: 'none'}}, draft]);
     view.unmount();
 });
 
@@ -103,10 +109,10 @@ it.each(['wrk', 'dsh'])('keeps edited same-file %s aliases without their deleted
         if (config.url === '/api/files/') return {success: true, data: {isDir: true, children: [{name, isDir: false}]}} as any;
         return JSON.stringify(type === 'wrk' ? {data: [{contents: 'STORED'}]} : {dashboard: {title: 'STORED', panels: []}}) as any;
     });
-    const view = renderHook(() => ({handlers: useFileMutationTabs(), state: useRecoilState(gBoardList)}), {
-        wrapper: ({children}) => <RecoilRoot initializeState={({set}) => {set(gBoardList, [alias, draft] as any); set(gSelectedTab, alias.id);}}>{children}</RecoilRoot>,
+    const view = renderHook(() => ({ handlers: useFileMutationTabs(), state: [useTabBoards(), useTabRuntimeCommands().updateBoards] as const }), {
+        wrapper: ({children}) => <TabsTestRoot initialBoards={[alias, draft] as any} initialSelectedTab={alias.id}>{children}</TabsTestRoot>,
     });
     await act(async () => {await deleteFile('/', name, {handlers: view.result.current.handlers('/' + name)});});
-    expect(view.result.current.state[0]).toEqual([{...alias, path: '', savedCode: false}, draft]);
+    expect(view.result.current.state[0]).toEqual([{...alias, path: '', savedCode: false, savedBaseline: {status: 'none'}}, draft]);
     view.unmount();
 });

@@ -1,5 +1,5 @@
 import { getTutorial } from '@/api/repository/api';
-import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
+import { readDshContent } from './openFileContent';
 import { STATZ_TABLE } from './serverMetrics';
 
 /**
@@ -27,16 +27,13 @@ export const NEO_STATZ_DASHBOARD = { title: 'neo_statz', address: './tutorials/n
 
 export const loadNeoStatzDashboard = async (): Promise<Record<string, any>> => {
     const sContent: any = await getTutorial(NEO_STATZ_DASHBOARD.address);
-    // Served from /web/tutorials, so axios has usually parsed the JSON already; the loader takes text.
-    const sRaw = typeof sContent === 'string' ? sContent : JSON.stringify(sContent);
-    const sParsed = JSON.parse(sRaw);
+    const sParsed = typeof sContent === 'string' ? JSON.parse(sContent) : sContent;
     if (!sParsed?.dashboard) throw new Error(sParsed?.reason ?? 'The server did not return the neo_statz dashboard.');
     return {
-        ...CheckDataCompatibility(sRaw, 'dsh'),
+        ...readDshContent(sParsed),
         type: 'dsh',
         name: NEO_STATZ_DASHBOARD.title,
         path: '',
-        savedCode: JSON.stringify(sParsed.dashboard),
         _CHEAT_SHEET: true,
     };
 };

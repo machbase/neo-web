@@ -4,20 +4,23 @@
  * trimming, extension comparison or segment splitting on the caller side.
  */
 
-export const FileType = ['sql', 'tql', 'json', 'csv', 'md', 'txt', 'wrk', 'taz', 'dsh', 'html', 'css', 'js'];
+import {
+    EDITABLE_FILE_EXTENSIONS,
+    SERVER_SUPPORTED_EXTENSIONS,
+    URL_BINARY_EXTENSIONS,
+} from '@/features/tabs/core/fileCapabilities';
+
+export const FileType: string[] = [...EDITABLE_FILE_EXTENSIONS];
 
 // Extensions the server stores as a FILE on POST /api/files (measured in a sandbox 2026-10-07, case-insensitive; the
 // same 29 as the server's contentTypeOfFile). Any other extension (pdf, yaml, zip, tif, ...) makes the server create a
 // DIRECTORY of that name instead. URL download accepts these; New file / Save As keep FileType (what the app can open
 // in an editor tab).
-export const SERVER_FILE_EXTENSIONS: readonly string[] = [
-    'sql', 'tql', 'taz', 'wrk', 'dsh', 'json', 'csv', 'md', 'markdown', 'txt', 'html', 'htm', 'css', 'js', 'mjs',
-    'png', 'apng', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'bmp', 'ico', 'tiff', 'sh', 'py', 'ipynb',
-];
+export const SERVER_FILE_EXTENSIONS: readonly string[] = SERVER_SUPPORTED_EXTENSIONS;
 
 // Raster images among SERVER_FILE_EXTENSIONS: their bytes are binary, so a download reads them as an ArrayBuffer and
 // the upload POST goes out as application/octet-stream (svg is text and is not in this list).
-export const RASTER_IMAGE_EXTENSIONS: readonly string[] = ['png', 'apng', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'tiff'];
+export const RASTER_IMAGE_EXTENSIONS: readonly string[] = URL_BINARY_EXTENSIONS;
 
 // One character set for every name check: the union of the two validators it replaces (they differed only in
 // the parentheses). '-' is literal (escaped). Whitespace is `\s` minus the line terminators (\n \r U+2028 U+2029):

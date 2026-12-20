@@ -1,22 +1,20 @@
 import './TableInfo.scss';
 import { isMountedDatabaseName, normalizeDatabaseId } from '@/utils/currentDatabaseState';
-import { getTableInfo, getColumnIndexInfo, getRecordCount, unMountDB, mountDB, backupStatus } from '@/api/repository/api';
+import { getTableInfo, getColumnIndexInfo, getRecordCount, unMountDB, mountDB } from '@/api/repository/api';
 import React, { useEffect, useRef, useState } from 'react';
 import { FaDatabase, TfiLayoutColumn3Alt, FaUser } from '@/assets/icons/Icon';
 import MaterialIcon from '@/components/common/MaterialIcon';
-import { generateUUID, getUserName, isCurUserEqualAdmin } from '@/utils';
+import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { TbDatabaseMinus, TbDatabasePlus, TbFileDatabase } from 'react-icons/tb';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import { Loader } from '@/components/loader';
 import { ErrorBoundary, Toast } from '@/design-system/components';
 import { IsKeyword, MountNameRegEx } from '@/utils/database';
 import { LuDatabaseBackup } from 'react-icons/lu';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
-import { normalizeBackupStatus } from '@/components/database/backup/backupPayload';
-import { useRecoilState, useSetRecoilState } from 'recoil';
+import { useExplorerTabs } from './useExplorerTabs';
 import {
     CheckIndexFlag, CheckTableFlag, E_TABLE_INFO, E_TABLE_TYPE, TableTypeOrderList,
-    buildDataViewerColumnConfigFromColumnRows, buildQualifiedTableName, describeTablePrivilege, formatDisplayColumnType, getIndexRowKey, getTableTypeIconColor,
+    buildQualifiedTableName, describeTablePrivilege, formatDisplayColumnType, getIndexRowKey, getTableTypeIconColor,
 } from './utils';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { Tooltip } from 'react-tooltip';
@@ -27,60 +25,16 @@ import { DbFilterStat, formatCount, normalizeQuery } from './explorerFilter';
 import { HighlightedName } from './HighlightedName';
 import { TableTypeFilterMenu } from './TableTypeFilterMenu';
 
-const TAB_TYPE = 'DBTable';
 /** The type menu's outer width — its 184px body plus the shared Popover's 8px side padding. */
 const TYPE_MENU_WIDTH = 200;
 
 export const BackupTableInfo = ({ pValue, pRefresh, pBackupRefresh }: any) => {
     const [sBkCollapseTree, setBkCollapseTree] = useState(true);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
+    const { openBackup } = useExplorerTabs();
 
-    const handleBackup = async (e: React.MouseEvent) => {
+    const handleBackup = (e: React.MouseEvent) => {
         e.stopPropagation();
-
-        const sResBackupStatus: any = await backupStatus();
-        const sStatusCode = normalizeBackupStatus(sResBackupStatus?.success ? sResBackupStatus?.data : undefined);
-
-        if (sStatusCode.path === '') pBackupRefresh();
-
-        const sExistKeyTab = sBoardList.reduce((prev: boolean, cur: any) => {
-            return prev || cur.type === 'backupdb';
-        }, false);
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'backupdb');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `DATABASE: backup`,
-                            code: sStatusCode,
-                            savedCode: undefined,
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(aTarget.id);
-            return;
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: 'backupdb',
-                    name: `DATABASE: backup`,
-                    code: sStatusCode,
-                    savedCode: undefined,
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-            return;
-        }
+        return openBackup(pBackupRefresh);
     };
 
     return (
@@ -213,8 +167,7 @@ export const TableInfo = ({
     pOnSelectAllTypes,
     pOnClearTypes,
 }: any) => {
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
+    const { openTable, openDataViewer } = useExplorerTabs();
     const [sCollapseTree, setCollapseTree] = useState(true);
     const [isUnmount, setIsUnmount] = useState<boolean>(false);
     const [sFilterMenu, setFilterMenu] = useState<{ open: boolean; x: number; y: number }>({ open: false, x: 0, y: 0 });
@@ -245,100 +198,9 @@ export const TableInfo = ({
         setFilterMenu({ open: true, x: sRect.right - TYPE_MENU_WIDTH, y: sRect.bottom + 4 });
     };
 
-    const handleDBTablePage = (aCurLoginUserNm: string, aTableInfo: (number | string)[]) => {
-        const sExistKeyTab = sBoardList.reduce((prev: boolean, cur: any) => {
-            return prev || cur.type === TAB_TYPE;
-        }, false);
-
-        let sApplyTabID = generateUUID();
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === TAB_TYPE);
-            sApplyTabID = aTarget.id;
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `TABLE: ${aTableInfo[3]}`,
-                            code: { curUserNm: aCurLoginUserNm, tableInfo: aTableInfo },
-                            savedCode: false,
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-        } else {
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sApplyTabID,
-                    type: TAB_TYPE,
-                    name: `TABLE: ${aTableInfo[3]}`,
-                    code: { curUserNm: aCurLoginUserNm, tableInfo: aTableInfo },
-                    savedCode: false,
-                    path: '',
-                },
-            ]);
-        }
-        setSelectedTab(sApplyTabID);
-    };
-
-    const handleOpenDataViewer = async (e: React.MouseEvent, aTableInfo: (number | string)[]) => {
+    const handleOpenDataViewer = (e: React.MouseEvent, table: (number | string)[]) => {
         e.stopPropagation();
-        if (CheckTableFlag(Number(aTableInfo[E_TABLE_INFO.TB_TYPE])) !== E_TABLE_TYPE.TAG) return;
-
-        let columnConfig = buildDataViewerColumnConfigFromColumnRows();
-        try {
-            const res = await getTableInfo(String(aTableInfo[E_TABLE_INFO.DB_ID] ?? ''), String(aTableInfo[E_TABLE_INFO.TB_ID] ?? ''));
-            columnConfig = buildDataViewerColumnConfigFromColumnRows(res.data?.rows);
-        } catch (err) {
-            Toast.error(err instanceof Error ? err.message : 'Failed to load table columns.');
-        }
-
-        const code = {
-            dbName: String(aTableInfo[E_TABLE_INFO.DB_NM] ?? ''),
-            userName: String(aTableInfo[E_TABLE_INFO.USER_NM] ?? ''),
-            tableName: String(aTableInfo[E_TABLE_INFO.TB_NM] ?? ''),
-            tableType: E_TABLE_TYPE.TAG,
-            databaseId: String(aTableInfo[E_TABLE_INFO.DB_ID] ?? ''),
-            ...columnConfig,
-        };
-        const existing = sBoardList.find((board) => board.type === 'DataViewer');
-        if (existing) {
-            setBoardList((boardList) =>
-                boardList.map((board) =>
-                    board.id === existing.id
-                        ? {
-                              ...board,
-                              name: `DATA: ${code.tableName}`,
-                              code,
-                              savedCode: false,
-                          }
-                        : board,
-                ),
-            );
-            setSelectedTab(existing.id);
-            return;
-        }
-
-        const id = generateUUID();
-        setBoardList([
-            ...sBoardList,
-            {
-                id,
-                type: 'DataViewer',
-                name: `DATA: ${code.tableName}`,
-                path: '',
-                code,
-                panels: [],
-                range_bgn: '',
-                range_end: '',
-                sheet: [],
-                savedCode: false,
-            },
-        ]);
-        setSelectedTab(id);
+        return openDataViewer(table);
     };
 
     const handleUnmountModal = (e: React.MouseEvent) => {
@@ -456,7 +318,7 @@ export const TableInfo = ({
                             pUserData={aUser}
                             pShowHiddenObj={pShowHiddenObj}
                             pRefresh={pRefresh}
-                            pHandleDBTablePage={handleDBTablePage}
+                            pHandleDBTablePage={openTable}
                             pHandleOpenDataViewer={handleOpenDataViewer}
                             pContextMenu={pContextMenu}
                             pQuery={sNormalizedQuery}

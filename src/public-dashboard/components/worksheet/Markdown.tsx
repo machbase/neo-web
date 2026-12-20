@@ -1,4 +1,4 @@
-import { currentScheme } from '@/design-system/theme';
+import { type MarkdownSource, useMarkdownContent } from '@/components/dashboard/useMarkdownContent';
 import { useState, useEffect, useRef } from 'react';
 import { rpcMarkdownRender } from '../../api/repository/api';
 import '../../assets/md/md.css';
@@ -7,42 +7,30 @@ import '../../assets/md/mdDark.css';
 import setMermaid from '../../plugin/mermaid';
 import setChartext, { disposeChartext, resizeChartext } from '../../../plugin/chartext';
 import setGeomap, { disposeGeomap, resizeGeomap } from '../../../plugin/geomap';
-import { useRecoilState, useRecoilValue } from 'recoil';
-import { gBoardList, gSelectedTab } from '../../recoil/recoil';
 import { generateUUID, parseCodeBlocks } from '../../utils';
 import { ClipboardCopy } from '../../utils/ClipboardCopy';
 import { Toast } from '@/design-system/components';
 
-interface MarkdownProps {
-    pContents?: any;
-    pType?: string;
+interface MarkdownProps extends MarkdownSource {
     pIdx: number;
     pData?: string;
 }
 
 export const Markdown = (props: MarkdownProps) => {
-    const { pContents, pIdx, pType, pData } = props;
-    const [sMdxText, setMdxText] = useState<string>('');
-    const [sBoardList] = useRecoilState(gBoardList);
-    const [sMarkdownId, setMarkdownId] = useState<string>('');
-    const [sCodeBlocks, setCodeBlocks] = useState<string[]>([]);
+    const { pContents, pIdx, isActiveTab = true } = props;
+    const { html: sMdxText } = useMarkdownContent(props, rpcMarkdownRender);
+    const [sMarkdownId] = useState(generateUUID);
     const sCheckMermaid: RegExp = new RegExp('([```mermaid]*```mermaid[^```]*```)', 'igm');
     const sBodyRef: any = useRef(null);
-    const sSelectedTab = useRecoilValue<any>(gSelectedTab);
 
-    useEffect(() => {
-        init();
-        setMarkdownId(generateUUID());
-        if (typeof pContents === 'string') setCodeBlocks(parseCodeBlocks(pContents));
-    }, [pContents]);
     useEffect(() => {
         if (typeof pContents !== 'string') return;
         drawMermaid();
         drawChartext();
         drawGeomap();
-        if (!sMarkdownId) return;
         const blocks = document.querySelectorAll(`div.mrk${sMarkdownId} pre:not(.mermaid)`);
         if (!blocks) return;
+        const sCodeBlocks = parseCodeBlocks(pContents);
         const clickHandlers: any = [];
         blocks.forEach((block: any, aIndex: number) => {
             const button = document.createElement('div');
@@ -72,14 +60,14 @@ export const Markdown = (props: MarkdownProps) => {
     }, [sMdxText]);
     useEffect(() => {
         const sMermaidNodeList = document.getElementsByClassName('mermaid');
-        if (sSelectedTab === pData && sMermaidNodeList.length > 0) {
+        if (isActiveTab && sMermaidNodeList.length > 0) {
             (sMermaidNodeList[0] as any)?.dataset?.processed === 'true' ? null : drawMermaid();
         }
-        if (sSelectedTab === pData && sBodyRef?.current) {
+        if (isActiveTab && sBodyRef?.current) {
             resizeChartext(sBodyRef.current);
             resizeGeomap(sBodyRef.current);
         }
-    }, [sSelectedTab]);
+    }, [isActiveTab]);
 
     useEffect(() => {
         // Capture the host node now: sBodyRef is a React host ref, so React nulls sBodyRef.current
@@ -89,7 +77,7 @@ export const Markdown = (props: MarkdownProps) => {
         return () => {
             if (sHost) {
                 disposeChartext(sHost);
-                disposeGeomap(sBodyRef.current);
+                disposeGeomap(sHost);
             }
         };
     }, []);
@@ -97,7 +85,7 @@ export const Markdown = (props: MarkdownProps) => {
     const drawMermaid = () => {
         if (
             sMdxText &&
-            pContents &&
+            typeof pContents === 'string' &&
             pContents.match(sCheckMermaid) &&
             sBodyRef &&
             sBodyRef?.current &&
@@ -125,40 +113,6 @@ export const Markdown = (props: MarkdownProps) => {
     const handleCopy = (aText: string) => {
         ClipboardCopy(aText);
         Toast.success('copied content');
-    };
-
-    const fetchMrk = async (aContents: string, aReperer: string) => {
-        // pikchr is drawn by the server for one scheme: the page's (a light theme draws dark lines).
-        const sData = await rpcMarkdownRender(aContents, currentScheme() !== 'light', aReperer);
-        setMdxText(`<article>${sData}</article>`);
-    };
-
-    const init = async () => {
-        if (pContents) {
-            const sList = window.location.href;
-            let sReperer = sList.replace('/ui', '/api/tql');
-            if (pType === 'mrk') {
-                const targetBoard = sBoardList.find(
-                    (aItem) =>
-                        JSON.stringify(aItem.savedCode) === JSON.stringify(pContents) ||
-                        JSON.stringify(aItem.code) === JSON.stringify(pContents),
-                );
-                if (targetBoard && targetBoard.path !== '') {
-                    sReperer += targetBoard.path + targetBoard.name;
-                }
-                fetchMrk(pContents, sReperer);
-            } else if (pType === 'wrk-mrk') {
-                const targetBoard = sBoardList.find(
-                    (aBoard) => aBoard.type === 'wrk' && aBoard.id === pData,
-                );
-                if (targetBoard && targetBoard.path !== '') {
-                    sReperer += targetBoard.path + targetBoard.name;
-                }
-                fetchMrk(pContents, sReperer);
-            } else {
-                setMdxText(`<article>${pContents}</article>`);
-            }
-        } else setMdxText('');
     };
 
     return (

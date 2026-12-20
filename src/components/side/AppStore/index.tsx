@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecoilValue, useRecoilState, useSetRecoilState } from 'recoil';
 import { resetPkgHubBackoff, SEARCH_RES } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
-import { gSearchPkgs, gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gCatalogAll } from '@/recoil/appStore';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { gSearchPkgs, gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gCatalogAll, gActivePkgView } from '@/recoil/appStore';
+import { useAtomTransaction } from '@/recoil/useAtomTransaction';
+import { useTabTransaction } from '@/features/tabs/runtime';
 import { AppList } from './item';
 import useDebounce from '@/hooks/useDebounce';
 import { Side, Button } from '@/design-system/components';
@@ -30,8 +31,8 @@ export const AppStoreSide = () => {
     const setPkgs = useSetRecoilState<SEARCH_RES>(gSearchPkgs);
     const setCatalogAll = useSetRecoilState(gCatalogAll);
     const setSearchPkgName = useSetRecoilState(gSearchPkgName);
-    const sBoardList = useRecoilValue<any[]>(gBoardList);
-    const [sSelectedTab, setSelectedTab] = useRecoilState<any>(gSelectedTab);
+    const transact = useAtomTransaction();
+    const runTabCommand = useTabTransaction();
     const [sPkgHealth, setPkgHealth] = useRecoilState(gPkgHealth);
     const [sCatalogStatus, setCatalogStatus] = useRecoilState(gCatalogStatus);
     // issue #1452 — per-archive scan findings, held apart from gCatalogStatus so
@@ -94,12 +95,12 @@ export const AppStoreSide = () => {
     useEffect(() => {
         if (!activeView) return;
         const activateMainTab = () => {
-            const mainTab = sBoardList.find(
-                (b: any) => b.type === 'appView' && b.code?.appName === activeView,
-            );
-            if (mainTab && sSelectedTab !== mainTab.id) {
-                setSelectedTab(mainTab.id);
-            }
+            if (transact(({ get }) => get(gActivePkgView)) !== activeView) return;
+            runTabCommand(tx => {
+                tx.updateTabs(boards => ({
+                    selectedTabId: boards.find(board => board.type === 'appView' && board.code?.appName === activeView)?.id,
+                }));
+            });
         };
         const handleBlur = () => {
             // activeElement update happens asynchronously, wait one frame
@@ -111,7 +112,7 @@ export const AppStoreSide = () => {
         };
         window.addEventListener('blur', handleBlur);
         return () => window.removeEventListener('blur', handleBlur);
-    }, [activeView, sBoardList, sSelectedTab, setSelectedTab]);
+    }, [activeView, runTabCommand, transact]);
 
     // pkgs search
     //

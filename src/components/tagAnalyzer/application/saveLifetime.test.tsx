@@ -1,7 +1,7 @@
 import React from 'react';
 import {render,screen,fireEvent,waitFor,act} from '@testing-library/react';
-import {RecoilRoot,useRecoilValue} from 'recoil';
-import {gBoardList,gSelectedTab} from '@/recoil/recoil';
+import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import {useTagAnalyzerAppState} from '@/components/tagAnalyzer/application/useTagAnalyzerAppState';
 import {useBoardSave} from '@/components/tagAnalyzer/board/useBoardSave';
 import {SaveAsModal} from '@/components/tagAnalyzer/persistence/SaveAsModal';
@@ -13,7 +13,7 @@ const owner:any={id:'owner',type:'taz',name:'a.taz',path:'/',code:'',panels:[],b
 const draft:any={id:'draft',type:'sql',name:'draft.sql',path:'',code:'KEEP DRAFT',savedCode:false};
 let state:any,live:any;
 function App(){
- const boards=useRecoilValue(gBoardList);live=boards;const board:any=boards.find(b=>b.id==='owner');const app=useTagAnalyzerAppState(board);
+ const boards=useTabBoards();live=boards;const board:any=boards.find(b=>b.id==='owner');const app=useTagAnalyzerAppState(board);
  const hook=useBoardSave({board,isActive:true,applySaveResult:()=>{},onSavedBoard:app.updateSavedBoard,onFileSaved:app.handleFileSaved,getSaveBoards:app.getSaveBoards});state=hook;
  return <><button onClick={hook.openSaveAs}>Open Save As</button>{hook.isSaveAsOpen&&<SaveAsModal initialDirectoryPath={board.path} initialFileName={board.name} onClose={hook.closeSaveAs} onSaveAs={hook.saveAs} getSaveBoards={app.getSaveBoards}/>}</>;
 }
@@ -28,7 +28,7 @@ test('old completed Save As cannot close a new dialog after Cancel during slow t
   }
   return {success:true} as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[owner,draft]);set(gSelectedTab,'owner')}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[owner,draft]} initialSelectedTab="owner"><App/></TabsTestRoot>);
  fireEvent.click(screen.getByRole('button',{name:'Open Save As'}));await screen.findByTestId('tag-analyzer-save-as-file-name-input');
  fireEvent.change(screen.getByTestId('tag-analyzer-save-as-file-name-input'),{target:{value:'b.taz'}});fireEvent.click(screen.getByTestId('tag-analyzer-save-as-submit-button'));
  await waitFor(()=>expect(held).toBe(true));expect(writes).toEqual(['b.taz']);expect(live.find((b:any)=>b.id==='owner').name).toBe('b.taz');
@@ -39,13 +39,13 @@ test('old completed Save As cannot close a new dialog after Cancel during slow t
  expect(state.isSaveAsOpen).toBe(true);expect(screen.getByTestId('tag-analyzer-save-as-file-name-input')).toHaveValue('c.taz');
 });
 
-import {useRecoilState} from 'recoil';
+import { useRecoilState } from 'recoil';
 import {gFileTree} from '@/recoil/fileTree';
 import {cancelAllPendingFileWrites} from '@/api/repository/fileWriteQueue';
 let hideOld:any,setNewBoards:any,setNewTree:any,currentTree:any;
 function SessionShell(){
  const [visible,setVisible]=React.useState(true);hideOld=()=>setVisible(false);
- const [,boardsSet]=useRecoilState(gBoardList);setNewBoards=boardsSet;
+ setNewBoards=useTabRuntimeCommands().updateBoards;
  const [tree,treeSet]=useRecoilState(gFileTree);setNewTree=treeSet;currentTree=tree;
  return visible?<App/>:null;
 }
@@ -62,11 +62,11 @@ test('old TAZ Save As tree read cannot overwrite the new-login explorer after un
   }
   return {success:true} as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[owner,draft]);set(gSelectedTab,'owner')}}><SessionShell/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[owner,draft]} initialSelectedTab="owner"><SessionShell/></TabsTestRoot>);
  fireEvent.click(screen.getByRole('button',{name:'Open Save As'}));await screen.findByTestId('tag-analyzer-save-as-file-name-input');
  fireEvent.change(screen.getByTestId('tag-analyzer-save-as-file-name-input'),{target:{value:'old-b.taz'}});fireEvent.click(screen.getByTestId('tag-analyzer-save-as-submit-button'));await waitFor(()=>expect(held).toBe(true));
  const newTree:any={depth:0,dirs:[],files:[{id:'new-file.sql',name:'new-file.sql',path:'/',type:0}],id:'new-root',name:'NEW LOGIN ROOT',type:1,path:'/'};
- await act(async()=>{cancelAllPendingFileWrites();hideOld();setNewBoards([{...draft,id:'new-draft',code:'NEW LOGIN DRAFT'}]);setNewTree(newTree);});
+ await act(async()=>{cancelAllPendingFileWrites();hideOld();setNewBoards(() => [{...draft,id:'new-draft',code:'NEW LOGIN DRAFT'}]);setNewTree(newTree);});
  expect(currentTree).toEqual(newTree);
  await act(async()=>{release();for(let i=0;i<100;i++)await Promise.resolve();});
  expect(currentTree).toEqual(newTree);
@@ -86,7 +86,7 @@ test.each(['created', 'deleted'])('cancelled TAZ post-save lookup preserves same
   }
   return {success:true} as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[owner,draft]);set(gSelectedTab,'owner')}}><SessionShell/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[owner,draft]} initialSelectedTab="owner"><SessionShell/></TabsTestRoot>);
  fireEvent.click(screen.getByRole('button',{name:'Open Save As'}));await screen.findByTestId('tag-analyzer-save-as-file-name-input');
  fireEvent.change(screen.getByTestId('tag-analyzer-save-as-file-name-input'),{target:{value:'b.taz'}});fireEvent.click(screen.getByTestId('tag-analyzer-save-as-submit-button'));await waitFor(()=>expect(held).toBe(true));
  expect(live.find((b:any)=>b.id==='owner').name).toBe('b.taz');
@@ -100,7 +100,7 @@ test.each(['created', 'deleted'])('cancelled TAZ post-save lookup preserves same
  expect(live.find((b:any)=>b.id==='draft').code).toBe('KEEP DRAFT');expect(disk.has('b.taz')).toBe(true);expect(disk.has('peer.sql')).toBe(change==='created');
 });
 
-import {useSetRecoilState} from 'recoil';
+import { useSetRecoilState } from 'recoil';
 import {gDeleteFileTree} from '@/recoil/fileTree';
 import {deleteFile as deletePhysicalFile} from '@/api/repository/fileTree';
 import {getFileRequestFailure} from '@/utils/fileRequestResult';
@@ -123,7 +123,13 @@ test('live accepted TAZ tree refresh cannot restore a separately deleted file',a
   return {success:true} as any;
  });
  const initialTree:any={depth:0,dirs:[],files:[{id:'peer.sql',name:'peer.sql',path:'/',depth:1,type:0,parentId:'0'}],id:'0',name:'0',type:1,path:'/'};
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[owner,draft]);set(gSelectedTab,'owner');set(gFileTree,initialTree)}}><SessionShell/><DeletePublisher/></RecoilRoot>);
+ render(
+     <TabsTestRoot initialBoards={[owner,draft]} initialSelectedTab="owner"
+         initializeState={({ set }) => set(gFileTree,initialTree)}>
+         <SessionShell />
+         <DeletePublisher />
+     </TabsTestRoot>
+ );
  let deleting!:Promise<any>;
  act(()=>{deleting=deletePhysicalFile('/','peer.sql').then(result=>{if(!getFileRequestFailure(result))removeListedPeer({path:'/',name:'peer.sql',depth:1,type:0});});});
  await waitFor(()=>expect(deleteSent).toBe(true));

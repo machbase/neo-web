@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MonacoEditor } from '@/components/monaco/MonacoEditor';
+import { MonacoEditor, type MonacoEditorProps } from '@/components/monaco/MonacoEditor';
 import { getTqlChart } from '@/api/repository/machiot';
 import { useAbortController } from '@/hooks/useAbortController';
+import { useStableCallback } from '@/components/tagAnalyzer/hooks/useStableCallback';
 import { Markdown } from '@/components/worksheet/Markdown';
-import { getId, isValidJSON, getMonacoLines } from '@/utils';
+import { isValidJSON, getMonacoLines } from '@/utils';
+import { resolveDisplayCellKind, type patchCellAt, type WorksheetCell } from '@/features/tabs/codecs/wrkCodec';
 import { stringifyJsonSafely } from '@/utils/safeJson';
 import { envDirectiveWarning, sqlSheetFormatter, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { applyTargetDatabase } from '@/utils/sqlTargetDatabase';
 import { isKnownDatabase } from '@/components/database/targetDatabase';
-import { CommonTable } from '@/design-system/components';
 import './WorkSheetEditor.scss';
 import { Delete, Play, ArrowUpDouble, ArrowDown, InsertRowTop, HideOn, HideOff } from '@/assets/icons/Icon';
-import { Button, DragHandle, ErrorBoundary, Menu, Page } from '@/design-system/components';
+import { Button, CommonTable, DragHandle, ErrorBoundary, Menu, Page } from '@/design-system/components';
 import { useSetRecoilState } from 'recoil';
 import { TqlCsvParser, tqlCsvColumnTypes } from '@/utils/tqlCsvParser';
 import { ConfirmModal } from '../modal/ConfirmModal';
@@ -24,33 +25,37 @@ import { DetermineTqlResultType, E_TQL_SCR, TqlResType } from '@/utils/TQL/TqlRe
 import { LocationType, PositionType, SelectionType, SplitItemType, SqlSplitHelper } from '@/utils/TQL/SqlSplitHelper';
 import { gWsLog } from '@/recoil/websocket';
 import { FaStop } from 'react-icons/fa';
-import { useExperiment } from '@/hooks/useExperiment';
+import { isExperimentOn } from '@/hooks/useExperiment';
 
-type Lang = 'SQL' | 'TQL' | 'Markdown' | 'Shell';
-type MonacoLang = 'sql' | 'markdown' | 'go' | 'shell' | 'tql';
-type ServerLang = 'markdown' | 'SQL' | 'go' | 'shell';
-type ServerLangType = 'tql' | 'mrk' | 'sql' | 'shell';
-type CallbackEventType = 'LocUp' | 'LocDown' | 'AddTop' | 'AddBottom' | 'Delete';
-type ShowResultType = 'brief' | 'all';
+const languages = [
+    { type: 'mrk', label: 'Markdown', monaco: 'markdown' },
+    { type: 'sql', label: 'SQL', monaco: 'sql' },
+    { type: 'tql', label: 'TQL', monaco: 'tql' },
+    { type: 'shell', label: 'Shell', monaco: 'go' },
+] as const;
+
+export type WorksheetCellAction =
+    | { event: 'LocUp' | 'LocDown' | 'AddTop' | 'AddBottom' | 'Delete' }
+    | { event: 'Edit'; patch: Parameters<typeof patchCellAt>[2] }
+    | { event: 'Resize'; height: number; lineHeight: number };
 
 interface WorkSheetEditorProps {
+    owner?: MonacoEditorProps['owner'];
+    pBasePath?: string;
     pTimeRange: string;
     pTimeZone: string;
     /** The worksheet header's target database, applied to every SQL cell that does not say otherwise. */
     pTargetDb: string | null;
     pIsActiveTab: boolean;
-    pData: any;
+    pData: Extract<WorksheetCell, Record<string, unknown>>;
     pIdx: number;
     pWrkId: string;
-    pWorkSheets: any[];
-    pAllRunCodeStatus: boolean;
-    pAllRunCodeList: boolean[];
-    pAllRunCodeTargetIdx: number | undefined;
-    pStopState: boolean[];
-    pSetStopState: React.Dispatch<React.SetStateAction<any>>;
+    pViewKey: string;
+    pCellCount: number;
+    pRunQueue: readonly string[];
+    pOnProcessing: (viewKey: string, running: boolean) => void;
     pAllRunCodeCallback: (aStatus: boolean) => void;
-    setSheet: React.Dispatch<React.SetStateAction<any>>;
-    pCallback: (aData: { id: string; event: CallbackEventType }) => void;
+    pCallback: (action: WorksheetCellAction) => void;
     pScrollToElement: (targetScrollTop: number, isLastChild?: boolean, forceScroll?: boolean) => void;
     pScrollContainerRef: React.RefObject<HTMLDivElement>;
 }
@@ -78,47 +83,46 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
         pData,
         pWrkId,
         pIdx,
-        pAllRunCodeStatus,
-        pAllRunCodeTargetIdx,
-        pAllRunCodeList,
-        pStopState,
-        pSetStopState,
+        pViewKey,
+        pCellCount,
+        pRunQueue,
+        pOnProcessing,
         pCallback,
         pAllRunCodeCallback,
-        setSheet,
-        pWorkSheets,
         pScrollToElement,
         pScrollContainerRef,
     } = props;
-    const sInitHeight = 200;
+    const pAllRunCodeStatus = pRunQueue[0] === pViewKey;
     const resizeRef = useRef<HTMLDivElement | null>(null);
+    const dragStart = useRef<{ y: number; height: number; nextHeight?: number }>();
     const sScrollSpyRef = useRef<HTMLDivElement | null>(null);
-    const [sText, setText] = useState<string>(pData.contents);
-    const [initialPos, setInitialPos] = useState<number>(0);
-    const [initialSize, setInitialSize] = useState<number>(pData.height ?? sInitHeight);
-    const [sSelectedLang, setSelectedLang] = useState<Lang | undefined>(undefined);
-    const [sTqlResultType, setTqlResultType] = useState<'html' | TqlResType>(pData.tqlType ?? 'text');
+    const sText = typeof pData.contents === 'string' ? pData.contents : '';
+    const displayKind = resolveDisplayCellKind(pData, isExperimentOn());
+    const language = languages.find(({ type }) => type === displayKind) ?? languages[0];
+    const { label: sSelectedLang, monaco: sMonacoLanguage } = language;
+    const [sTqlResultType, setTqlResultType] = useState(pData.tqlType ?? 'text');
     const [sTqlTextResult, setTqlTextResult] = useState<string>('');
     // Undefined when the result is not JSON, or is JSON nested too deeply to print back — the raw
     // text is shown either way.
     const sTqlPrettyText = useMemo(() => (isValidJSON(sTqlTextResult) ? stringifyJsonSafely(JSON.parse(sTqlTextResult), 4) : undefined), [sTqlTextResult]);
     const [sShellResult, setShellTextResult] = useState<string[] | undefined>(undefined);
     const [sTqlVisualData, setTqlVisualData] = useState<string>('');
+    const markdownProps = { ownerTabId: pWrkId, pBasePath: props.pBasePath, isActiveTab: pIsActiveTab };
     const [sTqlMarkdown, setTqlMarkdown] = useState<any>('');
     const [sTqlCsv, setTqlCsv] = useState<string[][]>([]);
     const [sTqlCsvHeader, setTqlCsvHeader] = useState<string[]>([]);
     const sTqlCsvTypes = useMemo(() => tqlCsvColumnTypes(sTqlCsv), [sTqlCsv]);
-    const [sMonacoLanguage, setMonacoLanguage] = useState<MonacoLang | undefined>(undefined);
-    const [sMarkdown, setMarkdown] = useState<string>('');
+    const [sMarkdown, setMarkdown] = useState(sSelectedLang === 'Markdown' ? sText : '');
     const [sSql, setSql] = useState<any>(null);
-    const [sCollapse, setCollapse] = useState<boolean>(pData.minimal ?? false);
+    const sCollapse = pData.minimal ?? false;
     const [sShouldRenderResult, setShouldRenderResult] = useState<boolean>(pData.minimal ?? false);
-    const [sResultContentType, setResultContentType] = useState<ShowResultType>(pData.brief ? 'brief' : pData.brief === undefined ? 'brief' : 'all');
+    const sResultContentType = pData.brief === false ? 'all' : 'brief';
     const [sSqlLocation, setSqlLocation] = useState<LocationType>(defaultSqlLocation);
     const [sSqlReason, setSqlReason] = useState<string>('');
     // `-- env:` directives the splitter could not apply. Non-blocking: shown next to the result, never instead of it.
     const [sEnvWarnLog, setEnvWarnLog] = useState<string>('');
-    const [sMonacoLineHeight, setMonacoLineHeight] = useState<number>(pData.lineHeight ?? 19);
+    const [measuredLineHeight, setMonacoLineHeight] = useState(0);
+    const sMonacoLineHeight = measuredLineHeight > 0 ? measuredLineHeight : pData.lineHeight || 19;
     const setConsoleList = useSetRecoilState<any>(gWsLog);
     const wrkEditorRef = useRef<HTMLDivElement>(null);
     const worksheetContentRef = useRef<HTMLDivElement>(null);
@@ -129,76 +133,15 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
     const [sHasRun, setHasRun] = useState<boolean>(false);
     const [sIsInitialLoad, setIsInitialLoad] = useState<boolean>(true);
     const sHasHandledInitialCollapsedRun = useRef<boolean>(false);
-    const { getExperiment } = useExperiment();
     const { createSignal, abort } = useAbortController();
 
-    const LANG = getExperiment()
-        ? [
-              ['markdown', 'Markdown'],
-              ['SQL', 'SQL'],
-              ['go', 'TQL'],
-              ['shell', 'Shell'],
-          ]
-        : [
-              ['markdown', 'Markdown'],
-              ['SQL', 'SQL'],
-              ['go', 'TQL'],
-              ['shell', 'Shell'],
-          ];
+    useEffect(() => {
+        if (!sProcessing) return;
+        pOnProcessing(pViewKey, true);
+        return () => pOnProcessing(pViewKey, false);
+    }, [sProcessing, pOnProcessing, pViewKey]);
 
     useEffect(() => {
-        if (pAllRunCodeList.length > 0 && pAllRunCodeStatus && typeof pAllRunCodeTargetIdx === 'number' && pAllRunCodeList[pIdx] && pIdx === pAllRunCodeTargetIdx) {
-            handleRunCode(sText);
-        } else {
-            abort();
-            setProcessing(false);
-            switch (sSelectedLang) {
-                case 'Markdown':
-                case 'TQL':
-                case 'Shell':
-                case 'SQL':
-                    break;
-            }
-        }
-    }, [pAllRunCodeList]);
-    useEffect(() => {
-        if (sSelectedLang === undefined) return;
-        if (sMonacoLanguage === undefined) return;
-        const sCopyWorkSheets = JSON.parse(JSON.stringify(pWorkSheets));
-        const sIndex = sCopyWorkSheets.findIndex((aSheet: any) => aSheet?.id === pData.id);
-        const sPayload: any = {
-            id: pData.id ?? getId(),
-            contents: sText,
-            height: initialSize,
-            lineHeight: sMonacoLineHeight,
-            minimal: sCollapse,
-            type: sSelectedLang === 'Markdown' ? 'mrk' : sSelectedLang.toLowerCase(),
-            tqlType: sSelectedLang === 'TQL' ? sTqlResultType : null,
-            lang: LANG,
-            result: '',
-            status: true,
-        };
-
-        if (sMonacoLanguage === 'sql') sPayload.brief = sResultContentType === 'brief';
-        if (sIndex !== -1) {
-            sCopyWorkSheets[sIndex] = sPayload;
-            setSheet(sCopyWorkSheets);
-        }
-    }, [sText, initialSize, sCollapse, sSelectedLang, sResultContentType, sMonacoLineHeight]);
-    useEffect(() => {
-        if (resizeRef.current) {
-            const sLines = getMonacoLines(pData.height ? pData.height : sInitHeight, pData.lineHeight ? pData.lineHeight : sMonacoLineHeight);
-            const sCurrentHeight = sLines * sMonacoLineHeight;
-            resizeRef.current.style.height = sCurrentHeight + 'px';
-        }
-    }, [sMonacoLineHeight]);
-    useEffect(() => {
-        if (resizeRef.current) {
-            resizeRef.current.style.height = pData.height ? pData.height + 'px' : sInitHeight + 'px';
-            langConverter(pData.type);
-        }
-
-        // Mark initial load as complete after mount
         setIsInitialLoad(false);
 
         // Reset editorFocusRef when clicking outside worksheet-content
@@ -214,50 +157,34 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
         };
     }, []);
 
-    const langConverter = (aTxt: ServerLangType) => {
-        switch (aTxt) {
-            case 'sql':
-                setSelectedLang('SQL');
-                setMonacoLanguage('sql');
-                setSql('');
-                setSqlReason('');
-                setEnvWarnLog('');
-                return;
-            case 'tql':
-                setSelectedLang('TQL');
-                setMonacoLanguage('tql');
-                return;
-            case 'shell':
-                setSelectedLang('Shell');
-                setMonacoLanguage('go');
-                return;
-            default:
-                setSelectedLang('Markdown');
-                setMonacoLanguage('markdown');
-                setMarkdown(pData.contents);
-                return;
-        }
+    // Preserve the saved pixel height exactly at the same font size. Only scale when the
+    // measured line height differs, and keep that adjustment out of the file until a drag.
+    const savedHeight = pData.height || 200;
+    const displayHeight = pData.lineHeight && pData.lineHeight !== sMonacoLineHeight
+        ? getMonacoLines(savedHeight, pData.lineHeight) * sMonacoLineHeight
+        : savedHeight;
+    const initValue = (event: React.MouseEvent<HTMLDivElement>) => {
+        dragStart.current = { y: event.clientY, height: displayHeight };
     };
-    const initValue = (aEvent: React.MouseEvent<HTMLDivElement>) => {
-        if (resizeRef.current) {
-            setInitialPos(aEvent.clientY);
-            setInitialSize(resizeRef.current.offsetHeight);
-        }
+    const resize = (event: MouseEvent) => {
+        const start = dragStart.current;
+        if (!start || !resizeRef.current) return;
+        start.nextHeight = Math.max(1, start.height + (event.clientY - start.y));
+        resizeRef.current.style.height = `${start.nextHeight}px`;
     };
-    const resize = (aEvent: MouseEvent) => {
-        if (aEvent.clientY && resizeRef.current) {
-            const sHeight = initialSize + (aEvent.clientY - initialPos);
-            resizeRef.current.style.height = `${sHeight}px`;
-        }
+    const setHeight = () => {
+        const start = dragStart.current;
+        dragStart.current = undefined;
+        if (start?.nextHeight === undefined || start.nextHeight === start.height) return;
+        // MonacoEditor measures .view-line only on mount. A collapsed editor may not
+        // have a rendered line until it is expanded, so read it again on release.
+        const line = resizeRef.current?.querySelector<HTMLElement>('.view-line');
+        const lineHeight = parseFloat(line?.style.height ?? '') || sMonacoLineHeight;
+        setMonacoLineHeight(lineHeight);
+        pCallback({ event: 'Resize', height: start.nextHeight, lineHeight });
     };
-    const setHeight = (aEvent: MouseEvent) => {
-        if (aEvent.clientY && resizeRef.current) {
-            const sHeight = Number(resizeRef.current.style.height.replace(/[^0-9.]/g, ''));
-            setInitialSize(sHeight);
-        }
-    };
-    const handleText = (aText: any) => {
-        setText(aText);
+    const handleText = (contents: string | undefined) => {
+        if (contents !== undefined) pCallback({ event: 'Edit', patch: { contents } });
     };
     const handleSelectLine = (aLocation: LocationType) => {
         setSqlLocation(aLocation);
@@ -274,14 +201,12 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
         }
     ) => {
         setShouldRenderResult(true);
-        handleStopState(true);
         if (sSelectedLang === 'TQL') {
             setProcessing(true);
             getTqlData(aText);
         }
         if (sSelectedLang === 'Markdown') {
             setMarkdown(aText);
-            handleStopState(false);
             if (pAllRunCodeStatus) {
                 pAllRunCodeCallback(true);
             }
@@ -292,33 +217,31 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
             getShellData(aText);
         }
     };
-    const handleRunCodeAll = (aText: string) => {
-        if (sSelectedLang === 'SQL') {
-            setShouldRenderResult(true);
-            getSqlData(aText, { aRunAll: true });
-        }
-        return;
-    };
+    // Read the latest text and settings only when a run starts. Typing or moving a cell
+    // during a request must never start that request again.
+    const runCurrentCell = useStableCallback(() => handleRunCode(sText));
     useEffect(() => {
-        if (sHasHandledInitialCollapsedRun.current) return;
-        if (!pData.minimal) {
-            sHasHandledInitialCollapsedRun.current = true;
-            return;
+        if (pAllRunCodeStatus) {
+            runCurrentCell();
+        } else {
+            abort();
+            setProcessing(false);
         }
-        if (!sSelectedLang) return;
+    }, [pRunQueue, pAllRunCodeStatus, runCurrentCell, abort]);
 
-        sHasHandledInitialCollapsedRun.current = true;
-
-        if (!sText.trim()) return;
-
+    const runCollapsedCell = useStableCallback(() => {
+        if (!sCollapse || !sText.trim()) return;
         if (sSelectedLang === 'SQL') {
-            handleRunCodeAll(sText);
-            return;
-        }
-        if (sSelectedLang === 'TQL' || sSelectedLang === 'Shell') {
+            getSqlData(sText, { aRunAll: true });
+        } else if (sSelectedLang === 'TQL' || sSelectedLang === 'Shell') {
             handleRunCode(sText);
         }
-    }, [pData.minimal, sSelectedLang, sText]);
+    });
+    useEffect(() => {
+        if (sHasHandledInitialCollapsedRun.current || !pIsActiveTab) return;
+        sHasHandledInitialCollapsedRun.current = true;
+        runCollapsedCell();
+    }, [pIsActiveTab, runCollapsedCell]);
     const getShellData = async (aText: string) => {
         const signal = createSignal();
         const sShellQuery = `FAKE(once(1))\nSHELL(${'`' + aText + '`'})\nJSON(rowsFlatten(true))`;
@@ -327,10 +250,10 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
             const sResult: any = await getTqlChart(sShellQuery, undefined, signal);
             if (sResult?.data && typeof sResult?.data === 'object' && sResult?.data?.success && sResult?.data?.data?.rows) {
                 setShellTextResult(sResult?.data?.data?.rows);
-                pAllRunCodeCallback(true);
+                if (pAllRunCodeStatus) pAllRunCodeCallback(true);
             } else {
                 setShellTextResult([sResult?.data]);
-                pAllRunCodeCallback(false);
+                if (pAllRunCodeStatus) pAllRunCodeCallback(false);
             }
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
@@ -338,28 +261,17 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
             } else {
                 setShellTextResult([e?.message || 'Error']);
             }
-            pAllRunCodeCallback(false);
+            if (pAllRunCodeStatus) pAllRunCodeCallback(false);
         } finally {
             setProcessing(false);
         }
     };
-    const changeLanguage = (aLang: ServerLang) => {
+    const changeLanguage = (type: (typeof languages)[number]['type']) => {
+        if (type === language.type) return;
         setSqlReason('');
         setEnvWarnLog('');
         setTqlTextResult('');
-        if (aLang === 'SQL') {
-            setSelectedLang('SQL');
-            setMonacoLanguage('sql');
-        } else if (aLang === 'go') {
-            setSelectedLang('TQL');
-            setMonacoLanguage('tql');
-        } else if (aLang === 'shell') {
-            setSelectedLang('Shell');
-            setMonacoLanguage('go');
-        } else {
-            setSelectedLang('Markdown');
-            setMonacoLanguage('markdown');
-        }
+        pCallback({ event: 'Edit', patch: { type } });
     };
     const fetchSplitter = async (atxt: string, signal?: AbortSignal) => {
         const splitRes: any = await postSplitter(atxt, signal);
@@ -516,7 +428,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
             <div className={`result scrollbar-dark${sProcessing ? ' result-processed' : ''}`}>
                 {sSelectedLang === 'TQL' ? TqlResult() : null}
                 {sSelectedLang === 'SQL' ? SqlResult() : null}
-                {sSelectedLang === 'Markdown' ? <Markdown pIdx={pIdx} pContents={sMarkdown} pType="wrk-mrk" pData={pWrkId} /> : null}
+                {sSelectedLang === 'Markdown' ? <Markdown {...markdownProps} pIdx={pIdx} pContents={sMarkdown} pType="wrk-mrk" pData={pWrkId} /> : null}
                 {sSelectedLang === 'Shell' ? ShellResult() : null}
             </div>
         );
@@ -604,10 +516,10 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                         pSize={{ w: wrkEditorRef && wrkEditorRef.current && wrkEditorRef.current.clientWidth ? wrkEditorRef.current.clientWidth - 40 : 500, h: 300 }}
                     />
                 ) : null}
-                {sTqlResultType === 'mrk' ? <Markdown pIdx={pIdx} pContents={sTqlMarkdown} pType="wrk-mrk" /> : null}
+                {sTqlResultType === 'mrk' ? <Markdown {...markdownProps} pIdx={pIdx} pContents={sTqlMarkdown} pType="wrk-mrk" /> : null}
                 {sTqlResultType === 'xhtml'
                     ? sTqlMarkdown && String(sTqlMarkdown).trim() !== '' ? (
-                          <Markdown pIdx={pIdx} pContents={sTqlMarkdown} />
+                          <Markdown {...markdownProps} pIdx={pIdx} pContents={sTqlMarkdown} />
                       ) : sHasRun ? (
                           <div className="result-worksheet-total">
                               <span>No record</span>
@@ -650,9 +562,9 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                     </Button>
                 </Menu.Trigger>
                 <Menu.Content>
-                    {LANG.map((aLang: string[]) => (
-                        <Menu.Item key={aLang[0]} className={sSelectedLang === aLang[1] ? 'selected' : ''} onClick={() => changeLanguage(aLang[0] as ServerLang)}>
-                            {aLang[1]}
+                    {languages.map(({ type, label }) => (
+                        <Menu.Item key={type} className={sSelectedLang === label ? 'selected' : ''} onClick={() => changeLanguage(type)}>
+                            {label}
                         </Menu.Item>
                     ))}
                 </Menu.Content>
@@ -670,10 +582,10 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                         </Button>
                     </Menu.Trigger>
                     <Menu.Content>
-                        <Menu.Item className={sResultContentType === 'all' ? 'selected' : ''} onClick={() => setResultContentType('all')}>
+                        <Menu.Item className={sResultContentType === 'all' ? 'selected' : ''} onClick={() => pCallback({ event: 'Edit', patch: { brief: false } })}>
                             Show result all
                         </Menu.Item>
-                        <Menu.Item className={sResultContentType === 'brief' ? 'selected' : ''} onClick={() => setResultContentType('brief')}>
+                        <Menu.Item className={sResultContentType === 'brief' ? 'selected' : ''} onClick={() => pCallback({ event: 'Edit', patch: { brief: true } })}>
                             Show result brief
                         </Menu.Item>
                     </Menu.Content>
@@ -695,34 +607,16 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
         setTqlCsvHeader([]);
         setTqlCsv([]);
     };
-    const handleStopState = (aState: boolean) => {
-        pSetStopState((prev: boolean[]) => {
-            const sTmp = JSON.parse(JSON.stringify(prev));
-            sTmp[pIdx] = aState;
-            return sTmp;
-        });
-    };
     const handleInterrupt = () => {
         abort();
         setProcessing(false);
-        handleStopState(false);
+        if (pAllRunCodeStatus) pAllRunCodeCallback(false);
     };
 
-    useEffect(() => {
-        if (!sProcessing) {
-            handleStopState(false);
-        }
-    }, [sProcessing]);
-    useEffect(() => {
-        if (!pStopState[pIdx]) {
-            handleStopState(false);
-        }
-    }, [pStopState[pIdx]]);
-
-    // Notify parent to scroll after result is rendered
-    useEffect(() => {
+    // Scroll on result changes, using the current position even if the cell has moved.
+    const scrollAfterResult = useStableCallback(() => {
         // Skip auto-scroll on initial load, only scroll after actual code execution
-        if (!sIsInitialLoad && pAllRunCodeStatus && !sProcessing && sScrollSpyRef?.current) {
+        if (!sIsInitialLoad && pRunQueue.length > 0 && !sProcessing && sScrollSpyRef?.current) {
             // Use requestAnimationFrame to ensure DOM is fully updated before calculating scroll position
             requestAnimationFrame(() => {
                 if (sScrollSpyRef?.current) {
@@ -732,7 +626,10 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                 }
             });
         }
-    }, [sProcessing, sSql, sTqlTextResult, sTqlVisualData, sTqlCsv, sMarkdown, sShellResult]);
+    });
+    useEffect(() => {
+        scrollAfterResult();
+    }, [scrollAfterResult, sProcessing, sSql, sTqlTextResult, sTqlVisualData, sTqlCsv, sMarkdown, sShellResult]);
 
     // Calculate scroll position to element relative to parent container
     const getScrollTopToElement = (element: HTMLElement | null): number => {
@@ -746,7 +643,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
 
     // Check if this is the last child
     const isLastChild = (): boolean => {
-        return pIdx + 1 === pWorkSheets?.length;
+        return pIdx + 1 === pCellCount;
     };
 
     return (
@@ -774,7 +671,6 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                                             : () => {
                                                   if (sSelectedLang === 'SQL' && !focusSnapshotRef.current) {
                                                       setShouldRenderResult(true);
-                                                      handleStopState(true);
                                                       getSqlData(sText, { aRunAll: true });
                                                   } else {
                                                       handleRunCode(sText);
@@ -790,7 +686,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                                     isToolTip
                                     toolTipContent="Move to upper"
                                     icon={<ArrowUpDouble size={16} />}
-                                    onClick={() => pCallback({ id: pData.id, event: 'LocUp' })}
+                                    onClick={() => pCallback({ event: 'LocUp' })}
                                     style={{ padding: '10px' }}
                                 />
                                 <Button
@@ -799,7 +695,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                                     isToolTip
                                     toolTipContent="Move to down"
                                     icon={<ArrowUpDouble size={16} style={{ transform: 'rotate(180deg)' }} />}
-                                    onClick={() => pCallback({ id: pData.id, event: 'LocDown' })}
+                                    onClick={() => pCallback({ event: 'LocDown' })}
                                     style={{ padding: '10px' }}
                                 />
                                 {VerticalDivision()}
@@ -809,7 +705,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                                     isToolTip
                                     toolTipContent="Add to upper"
                                     icon={<InsertRowTop size={16} />}
-                                    onClick={() => pCallback({ id: pData.id, event: 'AddTop' })}
+                                    onClick={() => pCallback({ event: 'AddTop' })}
                                     style={{ padding: '10px' }}
                                 />
                                 <Button
@@ -818,7 +714,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                                     isToolTip
                                     toolTipContent="Add to down"
                                     icon={<InsertRowTop size={16} style={{ transform: 'rotate(180deg)' }} />}
-                                    onClick={() => pCallback({ id: pData.id, event: 'AddBottom' })}
+                                    onClick={() => pCallback({ event: 'AddBottom' })}
                                     style={{ padding: '10px' }}
                                 />
 
@@ -829,17 +725,18 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                                     isToolTip
                                     toolTipContent="Delete"
                                     icon={<Delete size={16} />}
-                                    disabled={!(pWorkSheets.length > 1)}
-                                    onClick={pWorkSheets.length > 1 ? handleDelete : () => null}
+                                    disabled={pCellCount <= 1}
+                                    onClick={handleDelete}
                                     style={{ padding: '10px' }}
                                 />
                             </Button.Group>
                         </div>
-                        <div ref={resizeRef} className="editor">
+                        <div ref={resizeRef} className="editor" style={{ height: displayHeight }}>
                             <MonacoEditor
+                                owner={props.owner}
                                 pIsActiveTab={pIsActiveTab}
                                 pText={sText}
-                                pLang={sMonacoLanguage ?? 'Markdown'}
+                                pLang={sMonacoLanguage}
                                 onChange={handleText}
                                 onRunCode={handleRunCode}
                                 onSelectLine={sMonacoLanguage === 'sql' ? handleSelectLine : () => {}}
@@ -856,7 +753,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                             toolTipContent={`${!sCollapse ? 'Collapse' : 'Expand'}`}
                             active={sCollapse}
                             icon={!sCollapse ? <HideOn size={18} /> : <HideOff size={18} style={{ transform: 'rotate(90deg)' }} />}
-                            onClick={() => setCollapse(!sCollapse)}
+                            onClick={() => pCallback({ event: 'Edit', patch: { minimal: !sCollapse } })}
                         />
                     </div>
                 </div>
@@ -891,7 +788,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                 <ConfirmModal
                     pIsDarkMode
                     setIsOpen={setIsDeleteModal}
-                    pCallback={() => pCallback({ id: pData.id, event: 'Delete' })}
+                    pCallback={() => pCallback({ event: 'Delete' })}
                     pContents={<div className="body-content">{`Do you want to delete this panel?`}</div>}
                 />
             )}

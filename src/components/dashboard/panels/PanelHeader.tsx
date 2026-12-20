@@ -1,12 +1,13 @@
 import moment from 'moment';
 import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, VscSync, Duplicate, ZoomPan, Checkmark, VscMultipleWindows, VscScreenFull } from '@/assets/icons/Icon';
-import { gBoardList, GBoardListType, gSelectedTab, gRollupTableList } from '@/recoil/recoil';
-import { useRecoilState, useRecoilValue } from 'recoil';
+import { gRollupTableList } from '@/recoil/recoil';
+import { type GBoardListType, useSelectedTabId, useTabOwner, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useRecoilValue } from 'recoil';
 import './PanelHeader.scss';
 import { Tooltip } from 'react-tooltip';
 import { generateRandomString, generateUUID } from '@/utils';
 import { Button, Menu, Page, Toast } from '@/design-system/components';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChartThemeTextColor } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
 import { MuiTagAnalyzerGray } from '@/assets/icons/Mui';
@@ -35,16 +36,31 @@ import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 import { tqlString } from '@/utils/queryText';
 import { literalReplacement } from '@/utils/dashboardVariableText';
 
-const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pBoardInfo, pOnFullscreen, pResolvedTheme, pRefreshCycleId }: any) => {
-    const [sBoardList, setBoardList] = useRecoilState<GBoardListType[]>(gBoardList);
+const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscreen, pResolvedTheme, pRefreshCycleId, zoomEnabled, onToggleZoom }: any) => {
+    const owner = useTabOwner(pBoardInfo.id);
+    const { appendAndSelectTab, allocateTabId, updateTabs } = useTabRuntimeCommands();
     const saveBoard = useBoardFileSave();
-    const [sSelectedTab, setSelectedTab] = useRecoilState(gSelectedTab);
+    const active = useSelectedTabId() === owner.ownerTabId;
     const sRollupTableList = useRecoilValue(gRollupTableList);
-    const sHeaderId = generateRandomString();
     const [sDownloadModal, setDownloadModal] = useState<boolean>(false);
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
 
-    const getDashboardTimeRange = () => sBoardList.find((aItem: any) => aItem.id === sSelectedTab)?.dashboard.timeRange;
+    useEffect(() => {
+        if (!active) setIsDeleteModal(false);
+    }, [active]);
+
+    const updatePanels = (edit: (panels: any[]) => any[]) => {
+        let updated: GBoardListType | undefined;
+        updateTabs((boards, activeId, meta) => {
+            if (activeId !== owner.ownerTabId || !owner.matches(meta)) return {};
+            return { boards: boards.map(board => {
+                if (board.id !== owner.ownerTabId) return board;
+                updated = { ...board, dashboard: { ...board.dashboard, panels: edit(board.dashboard.panels) } };
+                return updated;
+            }) };
+        });
+        return updated;
+    };
 
     // The panel's own auto-refresh interval, set and shown right here. Drawn wherever it can actually
     // run: the editor's preview never auto-refreshes (`pType` is set there, and LineChart returns no
@@ -68,48 +84,24 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
     // Panel-level, so it goes in the panel rather than in the board — the same field the panel
     // editor's Time/Distance tab writes, kept in sync by editing the same board list entry.
     const changePanelRefresh = (aRefresh: string) => {
-        setBoardList((aPrev: any) =>
-            aPrev.map((aBoard: any) =>
-                aBoard.id === sSelectedTab
-                    ? {
-                          ...aBoard,
-                          dashboard: {
-                              ...aBoard.dashboard,
-                              panels: aBoard.dashboard.panels.map((aPanel: any) =>
-                                  aPanel.id === pPanelInfo.id ? { ...aPanel, timeRange: { ...aPanel.timeRange, refresh: aRefresh } } : aPanel
-                              ),
-                          },
-                      }
-                    : aBoard
-            )
-        );
+        updatePanels(panels => panels.map(panel =>
+            panel.id === pPanelInfo.id ? { ...panel, timeRange: { ...panel.timeRange, refresh: aRefresh } } : panel
+        ));
     };
 
-    const removePanel = () => {
-        setBoardList(
-            sBoardList.map((aItem: any) => {
-                return aItem.id === sSelectedTab
-                    ? {
-                          ...aItem,
-                          dashboard: {
-                              ...aItem.dashboard,
-                              panels: aItem.dashboard.panels.filter((aItem: any) => aItem.id !== pPanelInfo.id),
-                          },
-                      }
-                    : aItem;
-            })
-        );
-    };
+    const removePanel = () => updatePanels(panels => panels.filter(panel => panel.id !== pPanelInfo.id));
     const handleDeleteOnMenu = () => {
         removePanel();
     };
     const handleDelete = () => {
-        setIsDeleteModal(true);
+        if (owner.read(true)) setIsDeleteModal(true);
     };
     const handleMoveEditOnMenu = (aPanelId: string) => {
-        pShowEditPanel('edit', aPanelId);
+        if (owner.read(true)) pShowEditPanel('edit', aPanelId);
     };
     const handleMoveTagz = () => {
+        const sBoard = owner.read(true);
+        if (!sBoard) return;
         const sTags: Parameters<typeof createTagAnalyzerBoardFromDashboard>[0]['seriesList'] = pPanelInfo.blockList
             .filter(isTagAnalyzerEligibleBlock)
             .map((aPanel: any) => ({
@@ -124,12 +116,11 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
             }));
 
         if (sTags.length > 0) {
-            const sBoard = sBoardList.filter((aBoard) => aBoard.id === sSelectedTab)[0];
             const sTime = pPanelInfo.useCustomTime ? pPanelInfo.timeRange : sBoard.dashboard.timeRange;
             let sSeriesList = sTags;
 
-            if (pBoardInfo.dashboard.variables.length > 0) {
-                const sParsedVar = VariableParserForTql(pBoardInfo.dashboard.variables);
+            if (sBoard.dashboard.variables.length > 0) {
+                const sParsedVar = VariableParserForTql(sBoard.dashboard.variables);
                 sSeriesList = sTags.map((aTag) => {
                     if (aTag.sourceTagName.match(VARIABLE_REGEX)) {
                         const sTargetVar = sParsedVar.find((parsedItem) => aTag.sourceTagName.match(parsedItem.regEx));
@@ -148,14 +139,13 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
                 seriesList: sSeriesList,
                 timeRange: sTime,
             });
-            setBoardList((aPrev: any) => [...aPrev, sTazBoard]);
-            setSelectedTab(sTazBoard.id);
+            appendAndSelectTab({ ...sTazBoard, id: allocateTabId() } as unknown as GBoardListType);
         } else {
             Toast.error('Cannot view taganalyzer because there is no tag. (Custom tags are not supported in the TagAnalyzer)', { testId: 'dashboard-panel-toast' });
         }
     };
     const HandleDownload = () => {
-        setDownloadModal(true);
+        if (owner.read(true)) setDownloadModal(true);
     };
     // Helper functions for data download (moved from PanelDataDownloadModal)
     const defaultMinMax = () => {
@@ -179,7 +169,7 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
 
     const resolveTimeRange = async () => {
         // Determine which time strings to use (panel custom vs dashboard)
-        const pDashboardTime = sBoardList.find((aItem: any) => aItem.id === sSelectedTab)?.dashboard.timeRange;
+        const pDashboardTime = pBoardInfo.dashboard.timeRange;
         const startRaw = pPanelInfo.useCustomTime ? pPanelInfo.timeRange.start ?? '' : pDashboardTime.start;
         const endRaw = pPanelInfo.useCustomTime ? pPanelInfo.timeRange.end ?? '' : pDashboardTime.end;
 
@@ -216,6 +206,7 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
 
     const GetSaveDataText = async (blockIndex: number) => {
         const [sParsedQuery, sAliasList] = await GetQuery();
+        if (!owner.read(true)) return;
         const { min, max } = await resolveTimeRange();
         const sIntervalInfo = pPanelInfo.isAxisInterval ? pPanelInfo.axisInterval : calcInterval(min, max, pPanelInfo.w * 50, isNumericBaseTimeBlock(pPanelInfo.blockList?.[0]));
 
@@ -250,8 +241,10 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
     };
 
     const HandleDataDownload = async () => {
+        if (!owner.read(true)) return;
         try {
             const [, sAliasList] = await GetQuery();
+            if (!owner.read(true)) return;
             const sBlockList = sAliasList as any[];
 
             if (sBlockList.length === 0) {
@@ -273,6 +266,7 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
             if (blocksToDownload.length === 1) {
                 const blockIndex = blocksToDownload[0];
                 const tqlQuery = await GetSaveDataText(blockIndex);
+                if (!tqlQuery || !owner.read(true)) return;
                 const blockInfo = sBlockList[blockIndex];
                 const encodedQuery = fixedEncodeURIComponent(tqlQuery);
                 const downloadUrl = `${url}?$=${encodedQuery}&$token=${token}`;
@@ -285,6 +279,7 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
             const subQueries: { tql: string; name: string }[] = [];
             for (const blockIndex of blocksToDownload) {
                 const tql = await GetSaveDataText(blockIndex);
+                if (!tql || !owner.read(true)) return;
                 const blockInfo = sBlockList[blockIndex];
                 subQueries.push({ tql, name: blockInfo.name || `block_${blockIndex + 1}` });
             }
@@ -313,19 +308,15 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
             const filename = `${datePrefix}_${titlePart}`;
             sqlOriginDataDownloader(downloadUrl, DOWNLOADER_EXTENSION.CSV, filename);
         } catch (error) {
+            if (!owner.read(true)) return;
             Toast.error('Download failed. Please try again.', { testId: 'dashboard-panel-toast' });
         }
     };
     // Writes a panel-menu change to the board's file, as saving a panel does; a board that has no
     // file yet only keeps the change and stays unsaved.
     const savePanelList = (aUpdatePanels: (aPanels: any[]) => any[]) => {
-        const sBoard: any = sBoardList.find((aItem) => aItem.id === pBoardInfo.id);
-        if (!sBoard) return;
-        const sDashboard = { ...sBoard.dashboard, panels: aUpdatePanels(sBoard.dashboard.panels) };
-        const sHasFile = sBoard.path !== '';
-        const sSaveTarget = { ...sBoard, dashboard: sDashboard };
-        setBoardList(sBoardList.map((aItem) => (aItem.id === pBoardInfo.id ? sSaveTarget : aItem)));
-        if (sHasFile) void saveBoard(sSaveTarget);
+        const target = updatePanels(aUpdatePanels);
+        if (target?.path && owner.read()) void saveBoard(target);
     };
     const handleCopyPanel = (aPanelInfo: any) => {
         // The copy keeps the source's x/y/w/h and goes right after it in the panel list, so the
@@ -336,28 +327,7 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
         savePanelList((aPanels) => insertPanelAfterSource(aPanels, aPanelInfo.id, sTmpPanel));
     };
     const handleGeomapZoom = () => {
-        const sTmpPanel = JSON.parse(JSON.stringify(pPanelInfo));
-        sTmpPanel.chartOptions.useZoomControl = !sTmpPanel.chartOptions.useZoomControl;
-        sTmpPanel.id = generateUUID();
-        let sSaveTarget: any = sBoardList.find((aItem) => aItem.id === pBoardInfo.id);
-        const sTabList = sBoardList.map((aItem) => {
-            if (aItem.id === pBoardInfo.id) {
-                const sTmpDashboard = {
-                    ...aItem.dashboard,
-                    panels: aItem.dashboard.panels.map((aPanel: any) => {
-                        if (aPanel.id === pPanelInfo.id) return sTmpPanel;
-                        else return aPanel;
-                    }),
-                };
-                sSaveTarget = {
-                    ...aItem,
-                    dashboard: sTmpDashboard,
-                    savedCode: JSON.stringify(sTmpDashboard),
-                };
-                return sSaveTarget;
-            } else return aItem;
-        });
-        setBoardList(() => sTabList);
+        if (owner.read(true)) onToggleZoom?.();
     };
     const handleVideoSyncOpt = () => {
         const sTmpPanel = JSON.parse(JSON.stringify(pPanelInfo));
@@ -384,103 +354,120 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
 
     return (
         <>
-            {!pIsView && (
-                // <div className={`draggable-panel-header ${pIsHeader || pType !== undefined ? 'display-none' : ''}`}>
-                <div className={`draggable-panel-header ${pType !== undefined ? 'display-none' : ''}`} data-testid="toolbar">
-                    {/* The panel's own refresh interval, in the same countdown ring the board header
-                        uses and with the same menu — until now the setting existed only inside the
-                        panel editor, so a panel refreshing on its own schedule looked identical to one
-                        that never did, and changing it meant opening the editor. */}
-                    {sShowPanelRefresh && (
-                        <div className="draggable-panel-header-refresh">
-                            <AutoRefreshControl
-                                pValue={sPanelRefresh}
-                                pOnChange={changePanelRefresh}
-                                pCompact
-                                pInk={ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]}
-                                pCycleId={pRefreshCycleId}
-                                pTitle={`Panel auto refresh: ${sPanelRefresh}`}
-                                pMenuTestIdPrefix="dashboard-panel-"
-                            />
-                        </div>
-                    )}
-                    <div className="draggable-panel-header-menu">
-                        <Menu.Root>
-                            <Menu.Trigger>
-                                <Button
-                                    size="side"
-                                    variant="ghost"
-                                    data-testid="menu-trigger"
-                                    icon={
-                                        <GoGrabber
-                                            size={20}
-                                            color={
-                                                pPanelInfo.type === 'Geomap'
-                                                    ? pPanelInfo?.titleColor && pPanelInfo?.titleColor !== ''
-                                                        ? pPanelInfo?.titleColor
-                                                        : '#000000'
-                                                    : ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]
-                                            }
-                                        />
-                                    }
-                                />
-                            </Menu.Trigger>
-                            <Menu.Content data-testid="dashboard-panel-menu">
-                                <Menu.Item data-testid="setting" onClick={() => handleMoveEditOnMenu(pPanelInfo.id)} icon={<GearFill />}>
-                                    Setting
-                                </Menu.Item>
-                                {pPanelInfo.type === 'Video' ? (
-                                    <>
-                                        <Menu.Item
-                                            data-testid="sync"
-                                            onClick={handleVideoSyncOpt}
-                                            icon={<VscSync size={16} />}
-                                            rightIcon={<Page.Switch pState={pPanelInfo?.chartOptions?.source?.enableSync ?? false} pCallback={() => {}} />}
-                                        >
-                                            Synchronization
-                                        </Menu.Item>
-                                        {/* <Menu.Item onClick={handleDetailBoard} icon={<VscMultipleWindows size={16} />}>
-                                            Detail board
-                                        </Menu.Item> */}
-                                        <Menu.Item data-testid="child-board" onClick={handleChildBoard} icon={<VscMultipleWindows size={16} />}>
-                                            Child board
-                                        </Menu.Item>
-                                        <Menu.Item data-testid="fullscreen" onClick={pOnFullscreen} icon={<VscScreenFull />}>
-                                            Fullscreen
-                                        </Menu.Item>
-                                    </>
-                                ) : null}
-                                {pPanelInfo.type === 'Geomap' && (
-                                    <Menu.Item data-testid="geomap-zoom" onClick={handleGeomapZoom} icon={<ZoomPan />} rightIcon={pPanelInfo.chartOptions.useZoomControl ? <Checkmark /> : undefined}>
-                                        Use zoom control
-                                    </Menu.Item>
-                                )}
-                                <Menu.Item data-testid="duplicate" onClick={() => handleCopyPanel(pPanelInfo)} icon={<Duplicate />}>
-                                    Duplicate
-                                </Menu.Item>
-                                {sCanShowTagAnalyzer && pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
-                                    <Menu.Item data-testid="tag-analyzer" onClick={handleMoveTagz} icon={<MuiTagAnalyzerGray className="mui-svg-hover" width={13} />}>
-                                        Show Taganalyzer
-                                    </Menu.Item>
-                                )}
-                                {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
-                                    <Menu.Item data-testid="download-data" onClick={HandleDataDownload} icon={<Download />}>
-                                        Download data
-                                    </Menu.Item>
-                                )}
-                                <Menu.Item data-testid="delete" onClick={handleDelete} icon={<Delete />}>
-                                    Delete
-                                </Menu.Item>
-                                {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
-                                    <Menu.Item data-testid="save-to-tql" onClick={HandleDownload} icon={<VscGraphScatter />}>
-                                        Save to tql
-                                    </Menu.Item>
-                                )}
-                            </Menu.Content>
-                        </Menu.Root>
+            <div className={`draggable-panel-header ${pType !== undefined ? 'display-none' : ''}`} data-testid="toolbar">
+                {/* The panel's own refresh interval, in the same countdown ring the board header
+                    uses and with the same menu — until now the setting existed only inside the
+                    panel editor, so a panel refreshing on its own schedule looked identical to one
+                    that never did, and changing it meant opening the editor. */}
+                {sShowPanelRefresh && (
+                    <div className="draggable-panel-header-refresh">
+                        <AutoRefreshControl
+                            pValue={sPanelRefresh}
+                            pOnChange={changePanelRefresh}
+                            pCompact
+                            pInk={ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]}
+                            pCycleId={pRefreshCycleId}
+                            pTitle={`Panel auto refresh: ${sPanelRefresh}`}
+                            pMenuTestIdPrefix="dashboard-panel-"
+                        />
                     </div>
+                )}
+                <div className="draggable-panel-header-menu">
+                    <Menu.Root>
+                        <Menu.Trigger>
+                            <Button
+                                size="side"
+                                variant="ghost"
+                                data-testid="menu-trigger"
+                                icon={
+                                    <GoGrabber
+                                        size={20}
+                                        color={
+                                            pPanelInfo.type === 'Geomap'
+                                                ? pPanelInfo?.titleColor && pPanelInfo?.titleColor !== ''
+                                                    ? pPanelInfo?.titleColor
+                                                    : '#000000'
+                                                : ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]
+                                        }
+                                    />
+                                }
+                            />
+                        </Menu.Trigger>
+                        <Menu.Content data-testid="dashboard-panel-menu">
+                            <Menu.Item data-testid="setting" onClick={() => handleMoveEditOnMenu(pPanelInfo.id)} icon={<GearFill />}>
+                                Setting
+                            </Menu.Item>
+                            {pPanelInfo.type === 'Video' ? (
+                                <>
+                                    <Menu.Item
+                                        data-testid="sync"
+                                        onClick={handleVideoSyncOpt}
+                                        icon={<VscSync size={16} />}
+                                        rightIcon={<Page.Switch pState={pPanelInfo?.chartOptions?.source?.enableSync ?? false} pCallback={() => {}} />}
+                                    >
+                                        Synchronization
+                                    </Menu.Item>
+                                    {/* <Menu.Item onClick={handleDetailBoard} icon={<VscMultipleWindows size={16} />}>
+                                        Detail board
+                                    </Menu.Item> */}
+                                    <Menu.Item data-testid="child-board" onClick={handleChildBoard} icon={<VscMultipleWindows size={16} />}>
+                                        Child board
+                                    </Menu.Item>
+                                    <Menu.Item data-testid="fullscreen" onClick={pOnFullscreen} icon={<VscScreenFull />}>
+                                        Fullscreen
+                                    </Menu.Item>
+                                </>
+                            ) : null}
+                            {pPanelInfo.type === 'Geomap' && (
+                                <Menu.Item data-testid="geomap-zoom" onClick={handleGeomapZoom} icon={<ZoomPan />} rightIcon={zoomEnabled ? <Checkmark /> : undefined}>
+                                    Use zoom control
+                                </Menu.Item>
+                            )}
+                            <Menu.Item data-testid="duplicate" onClick={() => handleCopyPanel(pPanelInfo)} icon={<Duplicate />}>
+                                Duplicate
+                            </Menu.Item>
+                            {sCanShowTagAnalyzer && pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
+                                <Menu.Item data-testid="tag-analyzer" onClick={handleMoveTagz} icon={<MuiTagAnalyzerGray className="mui-svg-hover" width={13} />}>
+                                    Show Taganalyzer
+                                </Menu.Item>
+                            )}
+                            {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
+                                <Menu.Item data-testid="download-data" onClick={HandleDataDownload} icon={<Download />}>
+                                    Download data
+                                </Menu.Item>
+                            )}
+                            <Menu.Item data-testid="delete" onClick={handleDelete} icon={<Delete />}>
+                                Delete
+                            </Menu.Item>
+                            {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
+                                <Menu.Item data-testid="save-to-tql" onClick={HandleDownload} icon={<VscGraphScatter />}>
+                                    Save to tql
+                                </Menu.Item>
+                            )}
+                        </Menu.Content>
+                    </Menu.Root>
                 </div>
+            </div>
+            {sDownloadModal && <SaveDashboardModal ownerTabId={owner.ownerTabId} pDashboardTime={pBoardInfo.dashboard.timeRange} setIsOpen={setDownloadModal} pPanelInfo={pPanelInfo} />}
+            {sIsDeleteModal && active && (
+                <ConfirmModal
+                    pIsDarkMode
+                    data-testid="dashboard-panel-delete-confirm"
+                    setIsOpen={setIsDeleteModal}
+                    pCallback={handleDeleteOnMenu}
+                    pContents={<div className="body-content">{`Do you want to delete this panel?`}</div>}
+                />
             )}
+        </>
+    );
+};
+
+const PanelHeader = (props: any) => {
+    const { pIsView, pIsHeader, pPanelInfo, pResolvedTheme, pType } = props;
+    const sHeaderId = generateRandomString();
+    return (
+        <>
+            {!pIsView && <PanelMenu {...props} />}
             <div
                 className={`board-panel-header${!pIsHeader ? ' display-none' : ''}${(pResolvedTheme ?? pPanelInfo.theme) !== 'dark' ? ' panel-theme-white' : ''}${
                     pType === undefined ? ' cursor-grab' : ''
@@ -509,33 +496,8 @@ const PanelHeader = ({ pShowEditPanel, pType, pPanelInfo, pIsView, pIsHeader, pB
                             }
                         />
                     </a>
-                    {/* {!pIsView && (
-                        <>
-                            <IconButton pWidth={25} pIcon={<VscGraphScatter className="mui-svg-hover" width={16} />} onClick={HandleDownload} />
-                            <IconButton pWidth={25} pIcon={<MuiTagAnalyzerGray className="mui-svg-hover" width={16} />} onClick={handleMoveTagz} />
-                            <IconButton
-                                pWidth={25}
-                                pIcon={<GearFill size={14} />}
-                                onClick={(aEvent: any) => {
-                                    aEvent.stopPropagation();
-                                    pShowEditPanel('edit', pPanelInfo.id);
-                                }}
-                            />
-                            <IconButton pWidth={25} pIcon={<Delete size={18} />} onClick={() => removePanel()} />
-                        </>
-                    )} */}
                 </div>
             </div>
-            {sDownloadModal && <SaveDashboardModal pDashboardTime={getDashboardTimeRange()} setIsOpen={setDownloadModal} pPanelInfo={pPanelInfo} />}
-            {sIsDeleteModal && (
-                <ConfirmModal
-                    pIsDarkMode
-                    data-testid="dashboard-panel-delete-confirm"
-                    setIsOpen={setIsDeleteModal}
-                    pCallback={handleDeleteOnMenu}
-                    pContents={<div className="body-content">{`Do you want to delete this panel?`}</div>}
-                />
-            )}
         </>
     );
 };

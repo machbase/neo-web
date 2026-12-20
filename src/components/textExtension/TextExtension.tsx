@@ -1,17 +1,20 @@
-import { useState, Dispatch, SetStateAction, useEffect } from 'react';
-import { useRecoilState, useRecoilValue } from 'recoil';
+import { useState, Dispatch, SetStateAction } from 'react';
+import type { EditableTextKind } from '@/features/tabs/core/fileCapabilities';
+import { useFileEditor } from '@/components/monaco/useFileEditor';
 import { MonacoEditor } from '@/components/monaco/MonacoEditor';
 import { Save, SaveAs, BiSolidEdit, Play, MdLink } from '@/assets/icons/Icon';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { Markdown } from '@/components/worksheet/Markdown';
-import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { Button, Page, ErrorBoundary } from '@/design-system/components';
-import { toTqlFileUrlPath } from '@/utils/filePath';
 import { useShareAvailability } from '@/hooks/useShareAvailability';
 
 type EditorLangType = 'json' | 'go' | 'typescript' | 'markdown' | 'css' | 'html' | 'javascript' | 'jsh';
 
+export const textEditorLanguages = {
+    json: 'json', csv: 'go', md: 'markdown', txt: 'go', html: 'html', css: 'css', js: 'jsh',
+} as const satisfies Record<Exclude<EditableTextKind, 'sql' | 'tql'>, EditorLangType>;
+
 export interface TextExtensionProps {
+    ownerTabId?: string;
     pIsActiveTab: boolean;
     pLang: EditorLangType;
     pCode: string | object;
@@ -21,61 +24,15 @@ export interface TextExtensionProps {
 
 export const TextExtension = (props: TextExtensionProps) => {
     const { pIsActiveTab, pLang, pCode, pHandleSaveModalOpen, setIsOpenModal } = props;
-    const [sText, setText] = useState<string>('');
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
-    const sSelectedTab = useRecoilValue(gSelectedTab);
+    const sText = typeof pCode === 'object' ? JSON.stringify(pCode, null, 4) : pCode;
+    const { owner, markdownProps, packagePage, handleChangeText, handleCopyLink, handleWindowOpen } = useFileEditor(props.ownerTabId, pIsActiveTab);
     // The copied /db/tql link answers 401 on a server with HTTP token auth on (#1576): no Copy link there.
     const sShareAvailable = useShareAvailability();
-    const [sCurrentLang, setCurrentLang] = useState<string>('');
     const [sIsPreview, setIsPreView] = useState<boolean>(pLang === 'markdown' ? true : false);
-
-    useEffect(() => {
-        if (typeof pCode === 'object') {
-            setText(JSON.stringify(pCode, null, 4));
-        } else {
-            setText(pCode);
-        }
-        setCurrentLang(pLang);
-    }, []);
-
-    const handleChangeText = (aValue: any) => {
-        setText(aValue);
-
-        setBoardList(
-            sBoardList.map((aItem) => {
-                return aItem.id === sSelectedTab ? { ...aItem, code: aValue } : aItem;
-            })
-        );
-    };
-
-    const handleCopyLink = () => {
-        const sTargetBoard = sBoardList.find((aBoard) => aBoard.id === sSelectedTab);
-        if (!sTargetBoard) {
-            return;
-        }
-
-        const sTargetPath = window.location.origin + toTqlFileUrlPath(sTargetBoard.path + sTargetBoard.name);
-        ClipboardCopy(sTargetPath);
-    };
 
     // A package page opens from /web/apps/...; any other file runs from /db/tql/<path>, which a server with
     // HTTP token auth on answers with 401 (#1576), so Run is off there and says why.
-    const isPkgPath = (aPath: string) => /\/apps\//.test(aPath);
-    const sRunUnavailable = pLang === 'html' && sShareAvailable === false && !isPkgPath(sBoardList.find((aBoard) => aBoard.id === sSelectedTab)?.path ?? '');
-
-    const handleWindowOpen = () => {
-        const sTargetBoard = sBoardList.find((aBoard) => aBoard.id === sSelectedTab);
-        if (!sTargetBoard) {
-            return;
-        }
-
-        const isPkg = isPkgPath(sTargetBoard.path);
-        let sOpenUrl: string = '';
-        if (isPkg) sOpenUrl = window.location.origin + '/web' + sTargetBoard.path;
-        else sOpenUrl = window.location.origin + toTqlFileUrlPath(sTargetBoard.path + sTargetBoard.name);
-        // url, target
-        window.open(sOpenUrl, sOpenUrl);
-    };
+    const sRunUnavailable = pLang === 'html' && sShareAvailable === false && !packagePage;
 
     return (
         <Page>
@@ -114,12 +71,12 @@ export const TextExtension = (props: TextExtensionProps) => {
             </Page.Header>
             <Page.Body>
                 {!sIsPreview ? (
-                    <MonacoEditor pIsActiveTab={pIsActiveTab} pText={sText} pLang={sCurrentLang} onSelectLine={() => null} onChange={handleChangeText} onRunCode={() => null} />
+                    <MonacoEditor owner={owner} pIsActiveTab={pIsActiveTab} pText={sText} pLang={pLang} onSelectLine={() => null} onChange={handleChangeText} onRunCode={() => null} />
                 ) : null}
                 {pLang === 'markdown' && sIsPreview ? (
                     // A preview that cannot be shown keeps the header, so the editor is one click away.
                     <ErrorBoundary name="tab-result:md-preview" variant="region" resetKeys={[sText]}>
-                        <Markdown pIdx={1} pContents={sText} pType="mrk" />
+                        <Markdown {...markdownProps} pIdx={1} pContents={sText} pType="mrk" />
                     </ErrorBoundary>
                 ) : null}
             </Page.Body>

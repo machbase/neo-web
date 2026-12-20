@@ -1,16 +1,16 @@
 import { MdRefresh } from 'react-icons/md';
 import { Badge, Button, ContextMenu, Side, StatusIndicator } from '@/design-system/components';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GoPlus } from 'react-icons/go';
 import { useRecoilState, useRecoilValue } from 'recoil';
-import { gActiveCamera, gBoardList, gCameraList, gSelectedTab, gCameraHealthTrigger } from '@/recoil/recoil';
-import { generateUUID } from '@/utils';
+import { gCameraList, gCameraHealthTrigger } from '@/recoil/recoil';
+import { useTabSelector, useActiveCamera, useManagementTabs, useManagementWrite, useTabTransaction } from '@/features/tabs/runtime';
+import { cameraDetail, pendingCameraLoads } from './cameraTab';
 import icons from '@/utils/icons';
 import { loadCameras, getCameraEventCount, buildBaseUrl, type CameraItem } from '@/components/dashboard/panels/video/utils/api';
 import type { CameraPageMode } from './cameraPage';
 import {
     deleteCamera,
-    getCamera,
     getCamerasHealth,
     getMediaServerConfig,
     type MediaServerConfigItem,
@@ -22,11 +22,12 @@ import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import { Delete } from '@/assets/icons/Icon';
 
 export const CameraSide = () => {
-    const [sSelectedTab, setSelectedTab] = useRecoilState<any>(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
+    const { open, load, pendingLoadTicket } = useManagementTabs();
+    const write = useManagementWrite();
+    const run = useTabTransaction();
     const [sIsCollapse, setIsCollapse] = useState<boolean>(true);
     const [serverCameraMap, setServerCameraMap] = useRecoilState(gCameraList);
-    const [sActiveName, setActiveName] = useRecoilState<any>(gActiveCamera);
+    const sActiveName = useActiveCamera();
     const [sIsLoading, setIsLoading] = useState<boolean>(false);
     const [serverEventCountMap, setServerEventCountMap] = useState<Record<string, number>>({});
     const cameraHealthTrigger = useRecoilValue(gCameraHealthTrigger);
@@ -50,14 +51,13 @@ export const CameraSide = () => {
     const [deleteCameraTarget, setDeleteCameraTarget] = useState<{ camera: CameraItem; config: MediaServerConfigItem } | null>(null);
 
     // Determine which server the currently active tab belongs to
-    const activeServerAlias = useMemo(() => {
-        const currentBoard = sBoardList.find((b: any) => b.id === sSelectedTab);
-        if (!currentBoard) return '';
-        if (currentBoard.type === 'camera' || currentBoard.type === 'event' || currentBoard.type === 'blackboxsvr') {
-            return currentBoard.code?.alias || '';
+    const activeServerAlias = useTabSelector<string>(({ tabById, activeTabId }) => {
+        const current = tabById[activeTabId]?.payload;
+        if (current?.kind === 'camera' || current?.kind === 'event' || current?.kind === 'blackboxsvr') {
+            return current.page.alias || '';
         }
         return '';
-    }, [sBoardList, sSelectedTab]);
+    });
 
     const handleServerClick = (config: MediaServerConfigItem) => {
         // Toggle collapse
@@ -111,67 +111,17 @@ export const CameraSide = () => {
         setIsLoading(false);
     };
 
-    const checkExistTab = (aType: string) => {
-        return sBoardList.some((aBoard: any) => aBoard.type === aType);
-    };
-
-    const fetchCameraDetail = useCallback(async (id: string, baseUrl?: string) => {
-        try {
-            const res = await getCamera(id, baseUrl);
-            if (res.success && res.data) {
-                return res.data;
-            }
-        } catch (err) {
-        }
-    }, []);
-
-    // Open camera info tab
-    const openInfo = async (aInfo: CameraItem, config: MediaServerConfigItem, openMode: CameraPageMode = 'readonly') => {
-        const sExistKeyTab = checkExistTab(PAGE_TYPE);
-        let sCode = undefined;
-        setActiveName(`${config.alias}::${aInfo.id}`);
-
-        if (aInfo?.id) {
-            const baseUrl = buildBaseUrl(config.ip, config.port);
-            sCode = await fetchCameraDetail(aInfo.id, baseUrl);
-        }
-
-        // Merge server config into camera data so CameraPage has ip/port/alias
-        const codeWithServer = sCode ? { ...sCode, ip: config.ip, port: config.port, alias: config.alias } : sCode;
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === PAGE_TYPE);
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `CAMERA: ${aInfo.id}`,
-                            mode: openMode,
-                            code: codeWithServer,
-                            savedCode: codeWithServer,
-                        };
-                    }
-                    return aBoard;
-                });
+    const openInfo = (camera: CameraItem, config: MediaServerConfigItem, mode: CameraPageMode = 'readonly') => {
+        const promise = load(PAGE_TYPE, () => cameraDetail(config, camera.id, mode));
+        const requests = run(tx => tx.getLatestRequestController());
+        const ticket = pendingLoadTicket(PAGE_TYPE);
+        if (ticket) {
+            pendingCameraLoads.set(requests, { ticket, alias: config.alias, cameraId: camera.id });
+            promise.finally(() => {
+                if (pendingCameraLoads.get(requests)?.ticket === ticket) pendingCameraLoads.delete(requests);
             });
-            setSelectedTab(aTarget.id);
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: PAGE_TYPE,
-                    name: `CAMERA: ${aInfo.id}`,
-                    mode: openMode,
-                    code: codeWithServer,
-                    savedCode: codeWithServer,
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
         }
+        return promise;
     };
 
     const reloadConfigs = () => {
@@ -230,122 +180,50 @@ export const CameraSide = () => {
         const cameraId = camera.id;
         const baseUrl = buildBaseUrl(config.ip, config.port);
 
-        try {
-            const res = await deleteCamera(cameraId, baseUrl);
-            if (res.success) {
-                setIsDeleteCameraModalOpen(false);
-                setDeleteCameraTarget(null);
-
-                // Remove camera from gCameraList
-                setServerCameraMap((prev) => ({
-                    ...prev,
-                    [config.alias]: (prev[config.alias] ?? []).filter((c: any) => c.id !== cameraId),
-                }));
-
-                // Close camera tab if it's currently showing the deleted camera
-                const cameraTab = sBoardList.find((b: any) => b.type === PAGE_TYPE && b.code?.id === cameraId);
-                if (cameraTab) {
-                    const updatedBoardList = sBoardList.filter((b: any) => b.id !== cameraTab.id);
-                    setBoardList(updatedBoardList);
-                    if (updatedBoardList.length > 0) {
-                        setSelectedTab(updatedBoardList[0].id);
-                    }
+        const target = run(tx => {
+            const tab = tx.getBoards().find(board => board.type === PAGE_TYPE && board.code?.alias === config.alias && board.code?.camera_id === cameraId);
+            return {
+                id: tab?.id,
+                revision: tab && tx.getTabMeta(tab.id)?.remountRevision,
+                session: tx.getSessionRevision(),
+                pendingLoad: pendingLoadTicket(PAGE_TYPE),
+            };
+        });
+        await write(PAGE_TYPE, [config.alias, cameraId], async () => {
+            const res = await deleteCamera(cameraId, baseUrl).catch(() => undefined);
+            if (!res?.success || run(tx => tx.getSessionRevision()) !== target.session) return;
+            setIsDeleteCameraModalOpen(false);
+            setDeleteCameraTarget(null);
+            setServerCameraMap(prev => ({
+                ...prev, [config.alias]: (prev[config.alias] ?? []).filter(camera => camera.id !== cameraId),
+            }));
+            run(tx => {
+                const requests = tx.getLatestRequestController();
+                const pendingLoad = pendingLoadTicket(PAGE_TYPE);
+                const loading = pendingLoad ? pendingCameraLoads.get(requests) : undefined;
+                const matchedLoad = loading && loading.ticket === pendingLoad ? loading : undefined;
+                const loadingDeletedCamera = matchedLoad?.alias === config.alias && matchedLoad.cameraId === cameraId;
+                const loadingOtherCamera = !!pendingLoad && !loadingDeletedCamera
+                    && (!!matchedLoad || pendingLoad !== target.pendingLoad);
+                if (loadingOtherCamera) return;
+                if (target.id && tx.getTabMeta(target.id)?.remountRevision === target.revision) {
+                    tx.closeTab(target.id, false);
+                } else if (loadingDeletedCamera) {
+                    requests.invalidate(['singletonTab', PAGE_TYPE]);
                 }
-
-                // Clear active name if it was the deleted camera
-                if (sActiveName === `${config.alias}::${cameraId}`) {
-                    setActiveName('');
-                }
-            } else {
-            }
-        } catch (err) {
-        }
+            });
+        });
     };
 
-    // ADD CAMERA
     const handleAddCamera = (e: React.MouseEvent, config: MediaServerConfigItem) => {
         e.stopPropagation();
-
-        const sExistKeyTab = checkExistTab(PAGE_TYPE);
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === PAGE_TYPE);
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `CAMERA: New`,
-                            mode: 'create',
-                            code: config,
-                            savedCode: config,
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(aTarget.id);
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: PAGE_TYPE,
-                    name: `CAMERA: New`,
-                    mode: 'create',
-                    code: config,
-                    savedCode: config,
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-        }
-        setActiveName('');
+        open(PAGE_TYPE, { name: 'CAMERA: New', mode: 'create', code: config, savedCode: config });
     };
 
-    // EVENT
     const handleEvent = (e: React.MouseEvent, config: MediaServerConfigItem) => {
-        e && e.stopPropagation();
-
-        const sExistKeyTab = checkExistTab(EVENT_PAGE);
-        setActiveName(`${config.alias}::__events__`);
-        // Reset event count badge when user opens events page
-        setServerEventCountMap((prev) => ({ ...prev, [config.alias]: 0 }));
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === EVENT_PAGE);
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `EVENT: ${config.alias}`,
-                            code: config,
-                            savedCode: config,
-                            refreshKey: Date.now(),
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(aTarget.id);
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: EVENT_PAGE,
-                    name: `EVENT: ${config.alias}`,
-                    code: config,
-                    savedCode: config,
-                    refreshKey: Date.now(),
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-        }
+        e.stopPropagation();
+        setServerEventCountMap(prev => ({ ...prev, [config.alias]: 0 }));
+        open(EVENT_PAGE, { name: 'EVENT: ' + config.alias, code: config, savedCode: config });
     };
 
     /** Load media server configs from file on mount */
@@ -363,22 +241,6 @@ export const CameraSide = () => {
             }
         });
     }, []);
-
-    /** Sync sidebar active state when the selected tab changes (e.g. clicking tabs directly) */
-    useEffect(() => {
-        const currentBoard = sBoardList.find((b: any) => b.id === sSelectedTab);
-        if (!currentBoard) return;
-
-        if (currentBoard.type === PAGE_TYPE && currentBoard.code?.camera_id) {
-            const alias = currentBoard.code?.alias ?? '';
-            setActiveName(`${alias}::${currentBoard.code.camera_id}`);
-        } else if (currentBoard.type === EVENT_PAGE) {
-            const alias = currentBoard.code?.alias ?? '';
-            setActiveName(`${alias}::__events__`);
-        } else {
-            setActiveName('');
-        }
-    }, [sSelectedTab]);
 
     /** Re-fetch health when camera status is toggled */
     useEffect(() => {

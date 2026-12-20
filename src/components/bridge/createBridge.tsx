@@ -1,65 +1,62 @@
+import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useRef, useState } from 'react';
-import { useRecoilState, useSetRecoilState } from 'recoil';
+import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Button, Toast } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
-import { gBoardList, gBridgeList } from '@/recoil/recoil';
+import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
 import { LuFlipVertical } from 'react-icons/lu';
-import { BridgeItemType, CreatePayloadType, bridgeServerName, genBridge } from '@/api/repository/bridge';
+import { BridgeItemType, CreatePayloadType, bridgeServerName, genBridge, getBridge } from '@/api/repository/bridge';
 import { SELECTE_TYPE } from './content';
 import { resMessage } from '@/utils/resMessage';
 
-export const CreateBridge = () => {
-    const [sBridgeList, setBridgeList] = useRecoilState<BridgeItemType[]>(gBridgeList);
+export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
+    const setBridgeList = useSetRecoilState<BridgeItemType[]>(gBridgeList);
     const sBodyRef: any = useRef(null);
-    const [sGroupWidth, setGroupWidth] = useState<any[]>(['50', '50']);
+    const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
     const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
-    const setBoardList = useSetRecoilState<any[]>(gBoardList);
-    const [isVertical, setIsVertical] = useState<boolean>(true);
+    const { owner, write, edited } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
     const [sCreatePayload, setCreatePayload] = useState<CreatePayloadType>({
         name: '',
         type: '',
         path: '',
     });
-    const TYPE = 'bridge';
 
     /** create item */
-    const createItem = async () => {
+    const createItem = () => write(async ({ current, unchanged }) => {
+        const startSession = read.getSessionRevision();
         const sRes = await genBridge(sCreatePayload);
-
+        if (read.getSessionRevision() !== startSession) return;
         if (sRes.success) {
             const sName = bridgeServerName(sCreatePayload.name);
-            setBridgeList([...sBridgeList, { ...sCreatePayload, name: sName, type: sCreatePayload.type.toLowerCase() }] as any);
-            handleSavedCode(true);
+            const refreshed = await getBridge();
+            if (read.getSessionRevision() !== startSession) return;
+            // bridge.list has no subscribers. Retain the current children when rebuilding the tree.
+            if (refreshed.success) {
+                setBridgeList(list => setBridgeTree(refreshed.data, list.flatMap(bridge => bridge.childs ?? [])));
+            } else {
+                Toast.error(resMessage(refreshed, 'Failed to load bridges'), { id: 'bridge-list' });
+            }
+            if (!current()) return;
+            if (unchanged()) owner.update(board => ({ ...board, savedCode: true }));
             setResErrMessage(undefined);
             Toast.success(`Bridge '${sName}' created`, { id: 'bridge-create' });
-        } else {
+        } else if (current()) {
             // failure stays inline: the fix is in the form right next to it, and a 3s toast would be
             // gone before the user finished reading the reason
             setResErrMessage(resMessage(sRes, 'Failed to create bridge'));
         }
-    };
+    });
     /** handle info */
     const handlePayload = (aTarget: string, aEvent: React.FormEvent<HTMLInputElement>) => {
         const sTarget = aEvent.target as HTMLInputElement;
         const sTempPayload = JSON.parse(JSON.stringify(sCreatePayload));
         sTempPayload[aTarget] = sTarget.value;
         setCreatePayload(sTempPayload);
-        handleSavedCode(false);
-    };
-    /** Saved status */
-    const handleSavedCode = (aSavedStatus: boolean) => {
-        setBoardList((aBoardList: any) => {
-            return aBoardList.map((aBoard: any) => {
-                if (aBoard.type === TYPE) {
-                    return {
-                        ...aBoard,
-                        name: `${TYPE.toUpperCase()}: create`,
-                        savedCode: aSavedStatus,
-                    };
-                }
-                return aBoard;
-            });
-        });
+        edited();
+        owner.update(board => ({ ...board, savedCode: false }));
     };
     const Resizer = () => {
         return <SashContent className={`security-key-sash-style`} />;

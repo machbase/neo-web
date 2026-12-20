@@ -1,7 +1,10 @@
+import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useRef, useState } from 'react';
 import { CreatePayloadType, GenKeyResType, KeyItemType, genKey, getKeyList } from '@/api/repository/key';
 import { resMessage } from '@/utils/resMessage';
-import { gBoardList, gKeyList } from '@/recoil/recoil';
+import { gKeyList } from '@/recoil/recoil';
 import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Toast } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
@@ -28,15 +31,15 @@ const NAME_RULE = /^[a-z][a-z0-9_.@-]*$/;
 const RESPONSE_CAUTION = 'certificate · privateKey · zip are in this response only — they cannot be fetched again.';
 
 /** @param pInitialName prefilled client id, handed over by the detail view's Reissue action */
-export const CreateKey = ({ pInitialName }: { pInitialName?: string }) => {
+export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pInitialName?: string }) => {
     const [sGenKeyInfo, setGenKeyInfo] = useState<GenKeyResType | undefined>(undefined);
     const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
-    const sGeneratingRef = useRef<boolean>(false);
     const [sIsGenerating, setIsGenerating] = useState<boolean>(false);
     const setCertList = useSetRecoilState<KeyItemType[] | undefined>(gKeyList);
-    const setBoardList = useSetRecoilState<any[]>(gBoardList);
+    const { owner, edited, write } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
     const sBodyRef: any = useRef(null);
-    const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
+    const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
     const [sStartTime, setStartTime] = useState<string>('');
     const [sEndTime, setEndTime] = useState<string>('');
     const [sCreatePayload, setCreatePayload] = useState<CreatePayloadType>({
@@ -78,11 +81,9 @@ export const CreateKey = ({ pInitialName }: { pInitialName?: string }) => {
     const sCanSubmit = sName.length > 0 && !sNameError && !sRangeError;
 
     /** create certificate — `key.generate(name, typ, notBefore, notAfter, store)` */
-    const createKey = async () => {
-        // one request at a time: a double click generated two certificates, and the first one's
-        // private key was gone for good (issue #1570 F-149)
-        if (!sCanSubmit || sGeneratingRef.current) return;
-        sGeneratingRef.current = true;
+    const createKey = () => write(async ({ current, unchanged }) => {
+        if (!sCanSubmit) return;
+        const startSession = read.getSessionRevision();
         setIsGenerating(true);
         try {
             const sRes = await genKey({
@@ -92,32 +93,35 @@ export const CreateKey = ({ pInitialName }: { pInitialName?: string }) => {
                 notAfter: sNotAfter,
                 store: sCreatePayload.store,
             });
+            if (read.getSessionRevision() !== startSession) return;
             if (sRes.success) {
                 // the server lowercases the name; keep its value rather than the raw form input
-                setGenKeyInfo(sRes);
+                if (current()) setGenKeyInfo(sRes);
                 const sList = await getKeyList();
+                if (read.getSessionRevision() !== startSession) return;
                 setCertList(sList.success ? sList.data : undefined);
-                handleSavedCode(true);
+                if (!current()) return;
+                if (unchanged()) handleSavedCode(true);
                 setResErrMessage(undefined);
                 // name only — the private key / zip must never ride in a toast
                 Toast.success(`Certificate '${sRes.name ?? sName}' issued`, { id: 'cert-create' });
-            } else {
+            } else if (current()) {
                 setGenKeyInfo(undefined);
                 // failure stays inline next to the name and validity fields it refers to
                 setResErrMessage(resMessage(sRes, 'Failed to issue certificate'));
             }
         } finally {
-            sGeneratingRef.current = false;
-            setIsGenerating(false);
+            if (current()) setIsGenerating(false);
         }
-    };
+    });
     const handlePayload = (aTarget: string, aValue: string | boolean) => {
         setCreatePayload((prev) => ({ ...prev, [aTarget]: aValue }));
         handleSavedCode(false);
     };
     /** Saved status */
     const handleSavedCode = (aSavedStatus: boolean) => {
-        setBoardList((aBoardList: any) => aBoardList.map((aBoard: any) => (aBoard.type === 'key' ? { ...aBoard, name: 'CERT: create', savedCode: aSavedStatus } : aBoard)));
+        if (!aSavedStatus) edited();
+        owner.update(board => ({ ...board, savedCode: aSavedStatus }));
     };
     /** download zip (server.pem, {name}_cert.pem, {name}_key.pem) — store=true only */
     const handleDownloadFile = () => {

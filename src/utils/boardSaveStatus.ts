@@ -1,9 +1,12 @@
 import {hasPendingBoardSave, hasPendingFileWrite, isFileSnapshotCurrent} from '@/api/repository/fileWriteQueue';
-import { isValidJSON } from '@/utils';
-import { isTazBoardSaved as isTagAnalyzerBoardSaved } from '@/components/tagAnalyzer/persistence/tazDocumentService';
+import { isDshContentEqual } from '@/features/tabs/codecs/dshCodec';
+import { isTextContentEqual } from '@/features/tabs/codecs/textCodec';
+import { EDITABLE_FILE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
+import { isWorksheetContentEqual } from '@/features/tabs/core/concurrency';
+import { isTazBoardSaved as isTagAnalyzerBoardSaved } from '@/components/tagAnalyzer/persistence/tazBoardSnapshot';
 
 // Tab types that are always considered "saved" (no unsaved indicator)
-const ALWAYS_SAVED_TYPES = ['appStore', 'appView', 'DBTable', 'camera', 'blackboxsvr', 'event', 'unknown'];
+const ALWAYS_SAVED_TYPES = ['appStore', 'appView', 'DBTable', 'camera', 'blackboxsvr', 'event'];
 
 /**
  * Determine whether a board (tab) has unsaved changes.
@@ -13,6 +16,8 @@ export const isBoardContentSaved = (board: any): boolean => {
     if (ALWAYS_SAVED_TYPES.includes(board.type)) return true;
 
     switch (board.type) {
+        case 'unknown':
+            return typeof board.code !== 'string' || board.code === board.savedCode;
         case 'sql':
         case 'tql':
         case 'json':
@@ -22,14 +27,13 @@ export const isBoardContentSaved = (board: any): boolean => {
         case 'txt':
         case 'css':
         case 'js':
-            return board.code === board.savedCode;
+            return typeof board.code === 'string' && typeof board.savedCode === 'string'
+                ? isTextContentEqual(board.code, board.savedCode)
+                : board.code === board.savedCode;
         case 'wrk':
-            return JSON.stringify(board.sheet) === board.savedCode;
+            return isWorksheetContentEqual(board.sheet, board.savedCode);
         case 'dsh':
-            if (board.savedCode && typeof board.savedCode === 'string' && isValidJSON(board.savedCode)) {
-                return JSON.stringify(board.dashboard) === board.savedCode;
-            }
-            return false;
+            return typeof board.savedCode === 'string' && board.dashboard != null && isDshContentEqual(board.dashboard, board.savedCode);
         case 'taz':
             return isTagAnalyzerBoardSaved(board);
         case 'new':
@@ -70,12 +74,29 @@ export const isBoardContentSaved = (board: any): boolean => {
     }
 };
 
+// A row is checked on every store notification. Keep only the inputs of the
+// last content comparison, never the pending operations or TAZ UI flag.
+export function createBoardContentSaved() {
+    let previous: unknown[] = [];
+    let saved = false;
+    return (board: any) => {
+        const document = board.type === 'taz'
+            ? [board.documentId, board.version, board.versionFloor, board.panels, board.boardTimeRange, board.boardNumericRange, board.unreadablePanels]
+            : [board.type === 'wrk' ? board.sheet : board.type === 'dsh' ? board.dashboard : board.code];
+        const inputs = [board.type, board.savedCode, board.savedBaseline, ...document];
+        if (inputs.length !== previous.length || inputs.some((value, i) => !Object.is(value, previous[i]))) {
+            saved = isBoardContentSaved(board);
+            previous = inputs;
+        }
+        return saved;
+    };
+}
+
 /** The comparison remains pure for editor reconciliation. A rendered saved
  * indicator additionally requires that no tracked operation can change it. */
-export const isBoardSaved = (board: any): boolean => {
+export const isBoardSaved = (board: any, contentSaved = isBoardContentSaved): boolean => {
     if (board.type === 'taz' && board.hasUnsavedTazChanges === true) return false;
-    const fileTypes = ['sql','tql','json','csv','md','html','txt','css','js','wrk','dsh','taz'];
-    if (fileTypes.includes(board.type) && (hasPendingBoardSave(board.id) ||
+    if (EDITABLE_FILE_EXTENSIONS.includes(board.type) && (hasPendingBoardSave(board.id) ||
         board.path && (hasPendingFileWrite(board.path + board.name) || !isFileSnapshotCurrent(board, board.path + board.name)))) return false;
-    return isBoardContentSaved(board);
+    return contentSaved(board);
 };

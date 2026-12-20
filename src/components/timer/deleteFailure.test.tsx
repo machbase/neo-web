@@ -2,11 +2,11 @@
 // contract asserted here: a rejected delete has to reach the user, a successful one has to confirm.
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Timer } from './index';
 import { delTimer, getTimer } from '@/api/repository/timer';
 import { Toast } from '@/design-system/components';
-import { gActiveTimer, gBoardList, gTimerList } from '@/recoil/recoil';
+import { gTimerList } from '@/recoil/recoil';
 
 jest.mock('@/api/repository/timer', () => ({
     delTimer: jest.fn(),
@@ -34,16 +34,13 @@ const TIMER: any = { id: 7, name: 'daily-backup', type: 'TIMER', state: 'STOP', 
 
 const renderTimer = () =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveTimer, TIMER.id);
-                set(gTimerList, [TIMER]);
-                // `as any`: GBoardListType also demands dashboard-only fields no timer board carries
-                set(gBoardList, [{ id: 'board-1', type: 'timer', name: `TIMER: ${TIMER.name}`, code: TIMER, savedCode: TIMER, path: '' }] as any);
-            }}
+        <TabsTestRoot
+            // `as any`: GBoardListType also demands dashboard-only fields no timer board carries
+            initialBoards={[{ id: 'board-1', type: 'timer', mode: 'detail', name: `TIMER: ${TIMER.name}`, code: TIMER, savedCode: TIMER, path: '' }] as any}
+            initializeState={({ set }) => set(gTimerList, [TIMER])}
         >
-            <Timer pCode={TIMER} />
-        </RecoilRoot>
+            <Timer ownerTabId="board-1" pCode={TIMER} />
+        </TabsTestRoot>
     );
 
 const confirmDelete = async () => {

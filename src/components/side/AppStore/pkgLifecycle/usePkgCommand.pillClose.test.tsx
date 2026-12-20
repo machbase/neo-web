@@ -10,11 +10,18 @@
 // the subject is the two atom writes, not the lifecycle steps.
 
 import { renderHook, act } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue, useSetRecoilState, type MutableSnapshot } from 'recoil';
+import { exitTabSession, SessionExitReason, useTabBoards, useSelectedTabId, useTabRuntimeCommands, type GBoardListType } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useRecoilValue, useSetRecoilState, type MutableSnapshot } from 'recoil';
 import type { ReactNode } from 'react';
 import { usePkgCommand } from './usePkgCommand';
-import { runUninstall } from '.';
-import { gActivePkgView, gOpenPkgViews } from '@/recoil/appStore';
+import { readManifest, runInstall, runUninstall } from '.';
+import { gActivePkgView, gOpenPkgViews, gPkgBusy } from '@/recoil/appStore';
+import { useAppStoreTabs } from '../appTabs';
+import { useOpenPkgView } from '../pkgViews';
+import { listInstalledNames } from '../catalog';
+import { getFiles } from '@/api/repository/fileTree';
+import { Toast } from '@/design-system/components';
 
 jest.mock('../catalog', () => ({
     buildCatalog: jest.fn(async () => ({ pkgs: [], mode: 'online', hubError: undefined, lastSyncAt: 1, scanWarnings: [] })),
@@ -39,7 +46,6 @@ jest.mock('@/utils/fileTreeParser', () => ({ fileTreeParser: jest.fn(() => []) }
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn(() => true) }));
 jest.mock('@/hooks/useExperiment', () => ({ useExperiment: () => ({ getExperiment: () => false }), isExperimentOn: () => true, EXPERIMENT_CHANGE_EVENT: 'experiment-change', LOCAL_STORAGE_EXPERIMENT_KEY: 'experimentMode' }));
 jest.mock('@/design-system/theme', () => ({ ...jest.requireActual('@/design-system/theme'), checkThemeOwner: jest.fn(async () => undefined) }));
-jest.mock('@/components/mainContent/tabCloseUtils', () => ({ closeTabState: jest.fn(() => ({ nextBoardList: [], nextSelectedTabId: '' })) }));
 jest.mock('@/design-system/components', () => ({
     Toast: { warning: jest.fn(), success: jest.fn(), error: jest.fn(), info: jest.fn() },
 }));
@@ -51,10 +57,15 @@ const renderCommand = (open: string[], active: string | null) => {
         set(gOpenPkgViews, open);
         set(gActivePkgView, active);
     };
-    const wrapper = ({ children }: { children: ReactNode }) => <RecoilRoot initializeState={init}>{children}</RecoilRoot>;
+    const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot initializeState={init}>{children}</TabsTestRoot>;
     return renderHook(
         () => ({
             run: usePkgCommand(),
+            ...useAppStoreTabs(),
+            boards: useTabBoards(),
+            openView: useOpenPkgView(),
+            busy: useRecoilValue(gPkgBusy),
+            setBusy: useSetRecoilState(gPkgBusy),
             openViews: useRecoilValue(gOpenPkgViews),
             activeView: useRecoilValue(gActivePkgView),
             setOpen: useSetRecoilState(gOpenPkgViews),
@@ -64,6 +75,98 @@ const renderCommand = (open: string[], active: string | null) => {
 };
 
 beforeEach(() => jest.clearAllMocks());
+
+test.each(['uninstall', 'files'])('%s 응답 전에 다시 로그인하면 새 앱 탭과 표시와 작업 상태를 유지한다', async step => {
+    const { result } = renderCommand(['demo'], 'demo');
+    const delayed = step === 'uninstall' ? runUninstall : getFiles;
+    let finish!: () => void;
+    const started = new Promise<void>(notify => {
+        (delayed as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+            finish = () => resolve(step === 'uninstall' ? { ok: true, log: '' } : { data: { children: [] } });
+            notify();
+        }));
+    });
+    let pending!: ReturnType<typeof result.current.run>;
+    await act(async () => {
+        pending = result.current.run(appNamed('demo'), 'uninstall');
+        await started;
+    });
+    act(() => exitTabSession(SessionExitReason.Logout));
+    const afterLogout = result.current.busy.demo;
+    act(() => {
+        result.current.openAppViewTab('demo');
+        result.current.openView('demo');
+        result.current.setBusy({ demo: 'start' });
+    });
+    const next = result.current.boards;
+    expect(next[1]).toMatchObject({ type: 'appView', code: { appName: 'demo' } });
+    await act(async () => {
+        finish();
+        await pending;
+    });
+    expect(result.current.boards).toBe(next);
+    expect(result.current.openViews).toEqual(['demo']);
+    expect(result.current.activeView).toBe('demo');
+    expect(afterLogout).toBeFalsy();
+    expect(result.current.busy).toEqual({ demo: 'start' });
+    expect(Toast.success).not.toHaveBeenCalled();
+});
+
+test('설치 도중 처음 연 상세 탭에는 설치가 끝난 상태를 표시한다', async () => {
+    const { result } = renderCommand([], null);
+    const app = { ...appNamed('demo'), installed_frontend: false };
+    let finish!: () => void;
+    (runInstall as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ ok: true, log: '' });
+    }));
+    jest.mocked(listInstalledNames).mockResolvedValueOnce(new Set(['demo']));
+    await act(async () => {
+        const pending = result.current.run(app, 'install');
+        result.current.openPkgDetailTab({ ...app, latest_version: '2.0.0' }, 'EXACT');
+        finish();
+        await pending;
+    });
+    const detail = result.current.boards.find(board => board.type === 'appStore')!;
+    expect(detail.code).toMatchObject({ app: { name: 'demo', installed_frontend: true, latest_version: '2.0.0' }, status: 'EXACT' });
+    expect(detail.savedCode).toEqual(detail.code);
+});
+
+test('설치를 시작한 상세 탭을 다른 앱으로 바꾼 뒤 다시 열면 새 상세 정보와 설치 버전을 함께 반영한다', async () => {
+    const { result } = renderCommand([], null);
+    const app = { ...appNamed('demo'), installed_frontend: false };
+    const newer = { ...app, latest_version: '2.0.0' };
+    jest.mocked(listInstalledNames).mockResolvedValueOnce(new Set(['demo']));
+    jest.mocked(readManifest).mockResolvedValueOnce({ version: '1.0.0' } as any);
+    act(() => result.current.openPkgDetailTab(app, 'POSSIBLE'));
+    await act(async () => {
+        const pending = result.current.run(app, 'install', '1.0.0');
+        result.current.openPkgDetailTab(appNamed('other'), 'POSSIBLE');
+        result.current.openPkgDetailTab(newer, 'EXACT');
+        await pending;
+    });
+    const detail = result.current.boards.find(board => board.type === 'appStore')!;
+    expect(detail.code).toMatchObject({
+        app: { name: 'demo', latest_version: '2.0.0', installed_frontend: true, installed_version: '1.0.0' },
+        status: 'EXACT',
+    });
+    expect(detail.savedCode).toEqual(detail.code);
+});
+
+test('설치 중 다른 앱 상세 탭으로 이동해 머무르면 다른 앱 상세를 덮어쓰지 않는다', async () => {
+    const { result } = renderCommand([], null);
+    const app = { ...appNamed('demo'), installed_frontend: false };
+    const other = appNamed('other');
+    jest.mocked(listInstalledNames).mockResolvedValueOnce(new Set(['demo']));
+    jest.mocked(readManifest).mockResolvedValueOnce({ version: '1.0.0' } as any);
+    act(() => result.current.openPkgDetailTab(app, 'POSSIBLE'));
+    await act(async () => {
+        const pending = result.current.run(app, 'install', '1.0.0');
+        result.current.openPkgDetailTab(other, 'POSSIBLE');
+        await pending;
+    });
+    const detail = result.current.boards.find(board => board.type === 'appStore')!;
+    expect(detail.code).toEqual({ app: other, status: 'POSSIBLE' });
+});
 
 test('uninstalling the package the panel is showing closes its pill and returns to the catalog', async () => {
     const { result } = renderCommand(['neo-pkg-a', 'neo-pkg-b'], 'neo-pkg-b');
@@ -136,4 +239,37 @@ test.each(['start', 'stop', 'install', 'update'] as const)('%s leaves the pill a
 
     expect(result.current.openViews).toEqual(['neo-pkg-b']);
     expect(result.current.activeView).toBe('neo-pkg-b');
+});
+
+test('앱 제거를 기다리는 동안 사용자가 선택한 다른 탭과 초안을 유지한다', async () => {
+    const base = { type: 'sql', name: 'draft.sql', path: '', savedCode: false, panels: [], range_bgn: '', range_end: '' };
+    const draft: GBoardListType = { ...base, id: 'draft', code: 'select 42' };
+    const view = { ...base, id: 'view', type: 'appView', code: { appName: 'demo' } };
+    const neighbor = { ...base, id: 'neighbor', code: 'select 1' };
+    const { result } = renderHook(() => ({
+        run: usePkgCommand(), select: useTabRuntimeCommands().selectTab,
+        boards: useTabBoards(), selected: useSelectedTabId(),
+    }), {
+        wrapper: ({ children }) => (
+            <TabsTestRoot initialBoards={[view, neighbor, draft]} initialSelectedTab={view.id}>{children}</TabsTestRoot>
+        ),
+    });
+
+    let complete!: () => void;
+    const started = new Promise<void>(notify => {
+        jest.mocked(runUninstall).mockImplementationOnce(() => new Promise(done => {
+            complete = () => done({ ok: true, log: '' });
+            notify();
+        }));
+    });
+    await act(async () => {
+        const pending = result.current.run(appNamed('demo'), 'uninstall');
+        await started;
+        result.current.select(draft.id);
+        complete();
+        await pending;
+    });
+    expect(result.current.selected).toBe(draft.id);
+    expect(result.current.boards).toEqual([neighbor, draft]);
+    expect(result.current.boards[1]).toBe(draft);
 });

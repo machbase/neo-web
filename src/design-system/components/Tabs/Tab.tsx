@@ -1,29 +1,36 @@
-import {subscribeFileOperations, getFileOperationVersion, isFileStateUnconfirmed} from '@/api/repository/fileWriteQueue';
+import { useTabListItem } from '@/features/tabs/runtime/hooks';
+import type { GBoardListType } from '@/features/tabs/runtime/types';
 import icons from '@/utils/icons';
-import { isBoardSaved } from '@/utils/boardSaveStatus';
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { memo, useState } from 'react';
 import { SaveCricle } from '@/assets/icons/Icon';
 import styles from './Tab.module.scss';
 
-interface TabProps {
-    pBoard: any;
-    pSelectedTab: string;
-    pIdx: number;
-    pTabDragInfo: any;
-    pSetSelectedTab: (boardId: string) => void;
-    pSetTabDragInfo: (info: any) => void;
-    pOnCloseTab: (boardId: string) => void;
-    pOnContextMenu: (event: React.MouseEvent<HTMLButtonElement>, boardId: string) => void;
+export interface TabDragState {
+    draggedTabId: string | null;
+    targetTabId: string | null;
+    end: boolean;
 }
 
-const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTabDragInfo, pOnCloseTab, pOnContextMenu }: TabProps) => {
+type TabProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoard: GBoardListType }) & {
+    pSelectedTab?: string;
+    pIdx: number;
+    pTabDragInfo: { start?: number; over?: number };
+    pSetSelectedTab: (boardId: string) => void;
+    pSetTabDragInfo: React.Dispatch<React.SetStateAction<TabDragState>>;
+    pOnCloseTab: (boardId: string) => void;
+    pOnContextMenu: (event: React.MouseEvent<HTMLButtonElement>, boardId: string) => void;
+};
+
+const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTabDragInfo, pOnCloseTab, pOnContextMenu }: TabProps) => {
     const [sHover, setHover] = useState(false);
-    useSyncExternalStore(subscribeFileOperations, getFileOperationVersion, getFileOperationVersion);
-    const sIsSaved = isBoardSaved(pBoard);
+    const id = tabId ?? pBoard.id;
+    const item = useTabListItem(id, 'tabBar', pBoard);
+    if (!item) return null;
+    const isActive = pSelectedTab === undefined ? item.isActive : pSelectedTab === id;
 
     const closeTab = (aEvent: React.MouseEvent) => {
         aEvent.stopPropagation();
-        pOnCloseTab(pBoard.id);
+        pOnCloseTab(id);
     };
 
     const handleHover = (aValue: boolean) => {
@@ -31,12 +38,12 @@ const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTa
     };
 
     const handleDragStart = () => {
-        pSetSelectedTab(pBoard.id);
-        pSetTabDragInfo((prev: any) => ({ ...prev, start: pIdx }));
+        pSetSelectedTab(id);
+        pSetTabDragInfo({ draggedTabId: id, targetTabId: null, end: false });
     };
     const handleDragEnd = (e: any) => {
         e.stopPropagation();
-        pSetTabDragInfo((prev: any) => ({ ...prev, end: true }));
+        pSetTabDragInfo(prev => ({ ...prev, end: true }));
     };
     const handleDragOver = (e: any) => {
         e.preventDefault();
@@ -51,7 +58,7 @@ const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTa
     const getDragStyle = (): React.CSSProperties => {
         const start = pTabDragInfo.start;
         const over = pTabDragInfo.over;
-        if (start === undefined || over === undefined || start === over) return {};
+        if (start == null || over == null || start < 0 || over < 0 || start === over) return {};
 
         if (pIdx === start) {
             return { visibility: 'hidden' as const };
@@ -70,13 +77,13 @@ const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTa
 
     return (
         <button
-            data-testid={`main-tab-${pBoard.id}`}
-            data-file-state={pBoard.path && isFileStateUnconfirmed(pBoard.path + pBoard.name) ? 'unconfirmed' : sIsSaved ? 'saved' : 'unsaved'}
-            onClick={() => pSetSelectedTab(pBoard.id)}
-            onContextMenu={(event) => pOnContextMenu(event, pBoard.id)}
+            data-testid={`main-tab-${id}`}
+            data-file-state={item.isUnconfirmed ? 'unconfirmed' : item.isSaved ? 'saved' : 'unsaved'}
+            onClick={() => pSetSelectedTab(id)}
+            onContextMenu={(event) => pOnContextMenu(event, id)}
             onMouseEnter={() => handleHover(true)}
             onMouseLeave={() => handleHover(false)}
-            className={pSelectedTab === pBoard.id ? `${styles.tab_button} ${styles.tab_select}` : `${styles.tab_button} ${styles.tab_none_select}`}
+            className={isActive ? `${styles.tab_button} ${styles.tab_select}` : `${styles.tab_button} ${styles.tab_none_select}`}
             style={getDragStyle()}
         >
             <div
@@ -89,9 +96,9 @@ const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTa
                 className={styles['tab-inner']}
             >
                 <span className={styles['tab-name']}>
-                    <div style={{ display: 'flex', alignItems: 'center', width: '19px' }}>{icons(pBoard.type === 'term' ? pBoard.shell.icon : pBoard.type)}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', width: '19px' }}>{icons(item.iconKey)}</div>
                     <div style={{ display: 'flex', alignItems: 'center', paddingLeft: '0 !important' }}>
-                        <span className={styles['tab-text']}>{pBoard.name}</span>
+                        <span className={styles['tab-text']}>{item.title}</span>
                     </div>
                 </span>
                 <span style={{ width: '16px' }}>
@@ -99,7 +106,7 @@ const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTa
                         <span className={styles['tab_close']} onClick={closeTab} data-testid="close">
                             {icons('close')}
                         </span>
-                    ) : sIsSaved ? (
+                    ) : item.isSaved ? (
                         <span className={styles['default-form']} data-testid="saved" />
                     ) : (
                         <span className={styles['off-saved']} data-testid="unsaved">
@@ -111,4 +118,4 @@ const Tab = ({ pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTa
         </button>
     );
 };
-export default Tab;
+export default memo(Tab);

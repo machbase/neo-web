@@ -1,8 +1,7 @@
 import {act,fireEvent,render,waitFor} from '@testing-library/react';
-import {RecoilRoot} from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
 import {FileTree} from '@/components/fileTree/file-tree';
-import {gBoardList} from '@/recoil/recoil';
 import {gFileTree,gDeleteFileList} from '@/recoil/fileTree';
 import {cancelAllPendingFileWrites} from '@/api/repository/fileWriteQueue';
 import {getRequestSession} from '@/api/core/requestSession';
@@ -28,7 +27,14 @@ for(const [logout,unmount] of [[false,false],[true,false],[true,true]])test('old
   if(path==='/src/'||path==='/dest/')return ok({data:{isDir:true,children:[...disk.keys()].filter(k=>k.startsWith(path)).map(k=>({name:k.slice(path.length)}))}});
   return ok(disk.get(path));
  };
- const view=render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[]);set(gFileTree,root as any);set(gDeleteFileList,files as any);}}><FileTree rootDir={root as any} selectedFile={undefined} onSelect={()=>{}} onFetchDir={()=>{}} onContextMenu={()=>{}} onSetFileTree={v=>treeUpdates.push(v)} onRename={()=>{}}/></RecoilRoot>);
+ const view = render(
+     <TabsTestRoot initialBoards={[]} initializeState={({ set }) => {
+         set(gFileTree, root as any);
+         set(gDeleteFileList, files as any);
+     }}>
+         <FileTree rootDir={root as any} selectedFile={undefined} onSelect={()=>{}} onFetchDir={()=>{}} onContextMenu={()=>{}} onSetFileTree={v=>treeUpdates.push(v)} onRename={()=>{}}/>
+     </TabsTestRoot>
+ );
  const item=view.container.querySelector('[id="/src/a.wrk-2"]')!;const target=view.container.querySelector('[id="/dest-1"]')!;
  fireEvent.dragStart(item);fireEvent.dragEnter(target);fireEvent.dragEnd(item);
  await waitFor(()=>expect(calls).toHaveLength(1));

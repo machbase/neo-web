@@ -17,8 +17,7 @@ jest.mock('@/api/repository/machiot', () => ({
 }));
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { checkShareAvailable, getKnownShareAvailable } from '@/utils/shareAvailability';
 import Dashboard from '@/components/dashboard';
 import Tql from '@/components/tql';
@@ -59,7 +58,7 @@ const renders = {
 describe.each(Object.entries(renders))('%s', (_aName, aCase) => {
     it('is hidden while the server is asked, shown once it says yes', async () => {
         const answer = mockAnswer();
-        render(<RecoilRoot>{aCase.render()}</RecoilRoot>);
+        render(<TabsTestRoot>{aCase.render()}</TabsTestRoot>);
         await act(async () => {});
         expect(screen.queryByTestId(aCase.testId)).toBeNull();
         await answer(true);
@@ -68,7 +67,7 @@ describe.each(Object.entries(renders))('%s', (_aName, aCase) => {
 
     it('stays hidden when it says no', async () => {
         const answer = mockAnswer();
-        render(<RecoilRoot>{aCase.render()}</RecoilRoot>);
+        render(<TabsTestRoot>{aCase.render()}</TabsTestRoot>);
         await answer(false);
         expect(screen.queryByTestId(aCase.testId)).toBeNull();
     });
@@ -76,7 +75,7 @@ describe.each(Object.entries(renders))('%s', (_aName, aCase) => {
     it('a screen opened after the answer starts from it without asking again', async () => {
         jest.mocked(checkShareAvailable).mockClear();
         jest.mocked(getKnownShareAvailable).mockReturnValueOnce(true);
-        render(<RecoilRoot>{aCase.render()}</RecoilRoot>);
+        render(<TabsTestRoot>{aCase.render()}</TabsTestRoot>);
         await act(async () => {});
         expect(screen.getByTestId(aCase.testId)).toBeInTheDocument();
         expect(checkShareAvailable).not.toHaveBeenCalled();
@@ -88,14 +87,12 @@ describe.each(Object.entries(renders))('%s', (_aName, aCase) => {
 describe('HTML Run code', () => {
     const renderHtml = (aPath: string) =>
         render(
-            <RecoilRoot
-                initializeState={({ set }) => {
-                    set(gBoardList, [{ id: 'tab-1', type: 'html', name: 'page.html', path: aPath, code: '' }] as any);
-                    set(gSelectedTab, 'tab-1');
-                }}
+            <TabsTestRoot
+                initialBoards={[{ id: 'tab-1', type: 'html', name: 'page.html', path: aPath, code: '' }] as any}
+                initialSelectedTab="tab-1"
             >
                 <TextExtension pIsActiveTab pLang="html" pCode="" pHandleSaveModalOpen={jest.fn()} setIsOpenModal={jest.fn()} />
-            </RecoilRoot>
+            </TabsTestRoot>
         );
 
     it('is off, saying why, where shared links cannot work', async () => {

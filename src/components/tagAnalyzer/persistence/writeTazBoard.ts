@@ -1,13 +1,14 @@
-import type { BoardInfo } from '../board/boardModel';
+import type { TazBoardSnapshot } from './tazBoardSnapshot';
 import { tazFileApi } from './tazFileApi';
-import { encodeTazBoard } from './tazFormat';
 import type { FileWriteOptions } from '@/api/repository/fileWriteQueue';
 
-export function writeTazBoard(boardInfo: BoardInfo, writeOptions?: FileWriteOptions): Promise<boolean> {
+export function writeTazBoard(snapshot: TazBoardSnapshot, writeOptions?: FileWriteOptions): Promise<boolean> {
+    // The repository accepts an object. Submit the exact snapshot encoded before
+    // entering the file queue, without serializing the live board a second time.
     return tazFileApi.saveTazFile({
-        payload: encodeTazBoard(boardInfo),
-        directoryPath: boardInfo.path,
-        fileName: boardInfo.name,
+        payload: JSON.parse(snapshot.savedCode),
+        directoryPath: snapshot.path,
+        fileName: snapshot.name,
         ...(writeOptions ? {writeOptions} : {}),
     });
 }

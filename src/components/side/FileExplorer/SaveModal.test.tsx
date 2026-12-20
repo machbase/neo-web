@@ -1,12 +1,15 @@
+import { useTabRuntimeCommands, useTabBoards, useSelectedTabId, useTabOwner } from '@/features/tabs/runtime';
+import { createNewBoardTab } from '@/components/mainContent/tabCloseUtils';
+import { useOpenFileTab } from './useOpenFileTab';
+import { TabsTestRoot, withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 // Save as judged "already exists" from the dialog's cached, extension-filtered listing and used
 // window.confirm. It missed files the filter hides or that appeared meanwhile, and after an
 // overwrite its tab filter (`name !== x && path !== y`) dropped unrelated tabs (issue-1544).
 
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { RecoilRoot, useRecoilState } from 'recoil';
+import { useRecoilState } from 'recoil';
 import { SaveModal } from './SaveModal';
 import { getFiles } from '@/api/repository/fileTree';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { useAbortController } from '@/hooks/useAbortController';
 import { queueFileWrite, UncertainFileWriteError, cancelAllPendingFileWrites } from '@/api/repository/fileWriteQueue';
 
@@ -34,16 +37,13 @@ jest.mock('@/utils/recentFiles', () => ({
 
 
 let sLatestBoards: any[] = [];
-let updateBoards: (updater: any) => void;
+let updateBoards: ReturnType<typeof useTabRuntimeCommands>['updateBoards'];
 let selectTab: (id: string) => void;
 let latestSelectedTab: string;
 const BoardSpy = () => {
-    const [boards, setBoards] = useRecoilState(gBoardList);
-    sLatestBoards = boards;
-    updateBoards = setBoards;
-    const [selected, setSelected] = useRecoilState(gSelectedTab);
-    latestSelectedTab = selected;
-    selectTab = setSelected;
+    sLatestBoards = useTabBoards();
+    latestSelectedTab = useSelectedTabId();
+    ({ updateBoards, selectTab } = useTabRuntimeCommands());
     return null;
 };
 
@@ -59,15 +59,10 @@ const mockListing = (aVisible: any[], aServerTruth: any[]) => {
 
 const renderSave = (aBoards: any[], aSelected: string) => {
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gBoardList, aBoards as any);
-                set(gSelectedTab, aSelected);
-            }}
-        >
+        <TabsTestRoot initialBoards={aBoards} initialSelectedTab={aSelected}>
             <SaveModal setIsOpen={jest.fn()} pIsSave={true} />
             <BoardSpy />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 };
 
@@ -96,9 +91,7 @@ it.each(['sql', 'wrk'].flatMap(type => ['unchanged', 'closed', 'renamed', 'super
         requests = useAbortController();
         return <SaveModal pIsSave setIsOpen={jest.fn()} saveRequests={requests} />;
     };
-    render(<RecoilRoot initializeState={({ set }) => {
-        set(gBoardList, [source, destination] as any); set(gSelectedTab, source.id);
-    }}><SharedSave /><BoardSpy /></RecoilRoot>);
+    render(<TabsTestRoot initialBoards={[source, destination] as any} initialSelectedTab={source.id}><SharedSave /><BoardSpy /></TabsTestRoot>);
     await screen.findByDisplayValue(source.name);
     typeName(source.name, destination.name); await clickApply();
     await act(async () => fireEvent.click(within(await screen.findByTestId('file-overwrite-dialog')).getByTestId('confirm')));
@@ -113,7 +106,7 @@ it.each(['sql', 'wrk'].flatMap(type => ['unchanged', 'closed', 'renamed', 'super
     act(() => {
         if (change !== 'superseded-only') requests.createSignal(destination.id);
         selectTab(destination.id);
-        updateBoards(change === 'closed' ? [destination] : [currentSource, destination]);
+        updateBoards(() => change === 'closed' ? [destination] : [currentSource, destination]);
         if (change.startsWith('superseded')) requests.createSignal(source.id);
         if (change === 'ended-lifetime') requests.abort();
         if (change === 'released-dialog') {
@@ -124,9 +117,9 @@ it.each(['sql', 'wrk'].flatMap(type => ['unchanged', 'closed', 'renamed', 'super
     });
     await act(async () => finish({ success: true }));
     if (pendingDestination) { finishDestination(); await pendingDestination; }
-    expect(sLatestBoards).toEqual([...(change === 'closed' ? [] : [currentSource]), { ...destination,
+    expect(sLatestBoards).toEqual([...(change === 'closed' ? [] : [currentSource]), withConfirmedBaseline({ ...destination,
         savedCode: type === 'wrk' ? JSON.stringify(source.sheet) : source.code,
-    }]);
+    })]);
     expect(latestSelectedTab).toBe(destination.id);
 });
 
@@ -138,6 +131,54 @@ describe('SaveModal — overwrite check', () => {
         sConfirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
     });
     afterEach(() => sConfirmSpy.mockRestore());
+
+    it('honours the editable extensions for both the proposed name and Apply', async () => {
+        const rules = jest.requireActual<Record<string, readonly string[]>>('@/features/tabs/core/fileCapabilities');
+        const editable = jest.replaceProperty(rules, 'EDITABLE_FILE_EXTENSIONS', ['sample']);
+        try {
+            mockListing([], []);
+            await act(async () => { renderSave([{ ...SQL_TAB, type: 'sample', name: 'gap-03.SAMPLE' }], SQL_TAB.id); });
+            expect(screen.getByTestId('file-name-input')).toHaveValue('gap-03.SAMPLE');
+            expect(screen.getByText('Apply').closest('button')).toBeEnabled();
+        } finally { editable.restore(); }
+    });
+
+    it('preserves a New tab file open when a background Save As finishes', async () => {
+        const blank = createNewBoardTab('b');
+        let replace!: ReturnType<typeof useTabOwner>;
+        let open!: ReturnType<typeof useOpenFileTab>;
+        function OpenTab() {
+            replace = useTabOwner(blank.id);
+            open = useOpenFileTab();
+            return null;
+        }
+        mockListing([], []);
+        let saved!: () => void;
+        postFileList.mockImplementationOnce(() => new Promise(resolve => { saved = () => resolve({ success: true }); }));
+        render(
+            <TabsTestRoot initialBoards={[SQL_TAB, blank]} initialSelectedTab={SQL_TAB.id}>
+                <SaveModal setIsOpen={jest.fn()} pIsSave />
+                <BoardSpy />
+                <OpenTab />
+            </TabsTestRoot>
+        );
+        await screen.findByDisplayValue(SQL_TAB.name);
+        typeName(SQL_TAB.name, 'gap-01.sql');
+        await clickApply();
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        act(() => selectTab(blank.id));
+        let release!: () => void;
+        (getFiles as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { release = () => resolve('SELECT 3'); }));
+        const pending = open({ name: 'gap-03.SQL', path: '/' }, { replace });
+        await act(async () => { saved(); });
+        expect(sLatestBoards[0]).toMatchObject({ id: SQL_TAB.id, name: 'gap-01.sql', savedCode: SQL_TAB.code });
+        await act(async () => {
+            release();
+            expect(await pending).toEqual({ status: 'opened', focused: true });
+        });
+        expect(latestSelectedTab).toBe(blank.id);
+        expect(sLatestBoards[1]).toMatchObject({ id: blank.id, name: 'gap-03.SQL', code: 'SELECT 3', savedCode: 'SELECT 3' });
+    });
 
     it('asks even for Save As onto the tab\'s own file (no original-location exception, r12)', async () => {
         mockListing([{ name: 'q.sql', type: '.sql' }], [{ name: 'q.sql', type: '.sql' }]);
@@ -243,6 +284,7 @@ describe('SaveModal — overwrite check', () => {
             fireEvent.click(within(sDialog).getByTestId('confirm'));
         });
         await waitFor(() => expect(postFileList).toHaveBeenCalledTimes(1));
+        expect(postFileList.mock.calls[0][0]).toStrictEqual({ dashboard: sDash });
         await waitFor(() => expect(sLatestBoards[0].savedCode).toBe(JSON.stringify(sDash)));
     });
 
@@ -376,7 +418,7 @@ it('Save As applies its submitted snapshot to the current tabs and keeps later s
     await clickApply();
     await waitFor(() => expect(resolveSave).toBeDefined());
     const draft = { ...SQL_TAB, id: 'draft', path: '', name: 'SQL', code: 'NEW TAB DRAFT', savedCode: '' };
-    act(() => updateBoards((boards: any[]) => [...boards.map((board) => ({ ...board, code: 'LATER SOURCE EDIT' })), draft]));
+    act(() => { updateBoards((boards: any[]) => [...boards.map((board) => ({ ...board, code: 'LATER SOURCE EDIT' })), draft]); });
     await act(async () => resolveSave({ success: true }));
     await waitFor(() => expect(sLatestBoards[0].name).toBe('new.sql'));
     expect(sLatestBoards.map((board) => board.id)).toEqual([SQL_TAB.id, 'draft']);
@@ -393,10 +435,13 @@ it.each(['closed', 'renamed'])('Save As does not restore or rename a source tab 
     typeName('q.sql', 'new.sql');
     await clickApply();
     await waitFor(() => expect(resolveSave).toBeDefined());
-    const current = change === 'closed' ? [] : [{ ...SQL_TAB, name: 'renamed.sql', code: 'LATER EDIT' }];
-    act(() => updateBoards(current));
+    const current = change === 'closed' ? [createNewBoardTab('s1-t1')] : [{ ...SQL_TAB, name: 'renamed.sql', code: 'LATER EDIT' }];
+    act(() => { updateBoards(() => change === 'closed' ? [] : current); });
+    expect(sLatestBoards).toEqual(current);
+    expect(latestSelectedTab).toBe(current[0].id);
     await act(async () => resolveSave({ success: true }));
     expect(sLatestBoards).toEqual(current);
+    expect(latestSelectedTab).toBe(current[0].id);
 });
 
 it('Save As keeps the opening worksheet when another file type becomes selected', async () => {
@@ -407,11 +452,11 @@ it('Save As keeps the opening worksheet when another file type becomes selected'
     const other = { ...SQL_TAB, id: 'other', name: 'b.sql', code: 'SELECT B' };
     renderSave([source, other], source.id);
     await screen.findByDisplayValue('a.wrk');
-    act(() => selectTab(other.id));
+    act(() => { selectTab(other.id); });
     typeName('a.wrk', 'copy.wrk');
     await clickApply();
     await waitFor(() => expect(postFileList).toHaveBeenCalledWith({ data: source.sheet }, '/', 'copy.wrk'));
-    expect(sLatestBoards).toEqual([{ ...source, name: 'copy.wrk', savedCode: JSON.stringify(source.sheet) }, other]);
+    expect(sLatestBoards).toEqual([withConfirmedBaseline({ ...source, name: 'copy.wrk', savedCode: JSON.stringify(source.sheet) }), other]);
     expect(latestSelectedTab).toBe(other.id);
 });
 
@@ -422,7 +467,7 @@ it('selects the saving tab if a confirmed overwrite closes the active destinatio
     const other = { ...SQL_TAB, id: 'other', name: 'b.sql', code: 'SELECT B' };
     renderSave([SQL_TAB, other], SQL_TAB.id);
     await screen.findByDisplayValue('q.sql');
-    act(() => selectTab(other.id));
+    act(() => { selectTab(other.id); });
     typeName('q.sql', 'b.sql'); await clickApply();
     const dialog = await screen.findByTestId('file-overwrite-dialog');
     await act(async () => fireEvent.click(within(dialog).getByTestId('confirm')));
@@ -438,7 +483,7 @@ it.each(['closed', 'renamed'])('Save As refuses to save an opening tab that was 
     renderSave([SQL_TAB, other], SQL_TAB.id);
     await screen.findByDisplayValue('q.sql');
     const current = change === 'closed' ? [other] : [{ ...SQL_TAB, name: 'renamed.sql' }, other];
-    act(() => { updateBoards(current); selectTab(other.id); });
+    act(() => { updateBoards(() => current); selectTab(other.id); });
     typeName('q.sql', 'copy.sql');
     await clickApply();
     expect(postFileList).not.toHaveBeenCalled();
@@ -457,9 +502,12 @@ it.each(['later-edit', 'new-tab'])('preserves a destination %s after overwrite a
     await act(async () => fireEvent.click(within(await screen.findByTestId('file-overwrite-dialog')).getByTestId('confirm')));
     await waitFor(() => expect(finish).toBeDefined());
     const draft = { ...other, code: 'B AFTER CONFIRM' };
-    act(() => { updateBoards([SQL_TAB, draft]); selectTab(other.id); });
+    act(() => { updateBoards(() => [SQL_TAB, draft]); selectTab(other.id); });
     await act(async () => finish({ success: true }));
-    expect(sLatestBoards).toEqual([{ ...SQL_TAB, name: 'b.sql', savedCode: SQL_TAB.code }, { ...draft, path: '', savedCode: false }]);
+    expect(sLatestBoards).toEqual([
+        withConfirmedBaseline({ ...SQL_TAB, name: 'b.sql', savedCode: SQL_TAB.code }),
+        { ...draft, path: '', savedCode: false, savedBaseline: { status: 'none' } },
+    ]);
     expect(latestSelectedTab).toBe(other.id);
 });
 
@@ -477,7 +525,7 @@ describe('Save As preflight still belongs to its open source', () => {
         await clickApply(); await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
         await act(async () => {
             if (action === 'cancel') fireEvent.click(within(screen.getByTestId('file-save-dialog')).getByRole('button', { name: /^Cancel$/ }));
-            else if (action === 'close-source') updateBoards([]);
+            else if (action === 'close-source') updateBoards(() => []);
             else updateBoards((boards: any[]) => boards.map(board => ({ ...board, ...(action === 'rename-source' ? { name: 'renamed.sql' } : { type: 'tql' }) })));
         });
         await act(async () => { finish({ success: true, data: { isDir: true, children: [] } }); });
@@ -512,7 +560,7 @@ it('own-file Save As with a lost response invalidates only that file and keeps a
     await screen.findByDisplayValue(source.name); await clickApply();
     await act(async () => fireEvent.click(within(await screen.findByTestId('file-overwrite-dialog')).getByTestId('confirm')));
     await waitFor(() => expect(sLatestBoards[0].savedCode).toBe(false));
-    expect(sLatestBoards).toEqual([{...source, savedCode: false}, neighbour]);
+    expect(sLatestBoards).toEqual([{...source, savedCode: false, savedBaseline: {status: 'unconfirmed'}}, neighbour]);
     expect(screen.getByTestId('file-save-dialog')).toBeInTheDocument();
 });
 
@@ -529,13 +577,13 @@ it.each(['cancel','close-source'])('extra alias preflight after %s must not POST
         return {success:true,data:{isDir:true,children:path==='/'?[{name:'Reports',type:'dir',isDir:true}]:[{name:'b.sql',type:'.sql'}]}};
     });
     const SharedSave=()=>{const requests=useAbortController();return <SaveModal pIsSave setIsOpen={jest.fn()} saveRequests={requests}/>;};
-    render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[source,peer] as any);set(gSelectedTab,source.id);}}><SharedSave/><BoardSpy/></RecoilRoot>);
+    render(<TabsTestRoot initialBoards={[source,peer] as any} initialSelectedTab={source.id}><SharedSave/><BoardSpy/></TabsTestRoot>);
     await screen.findByDisplayValue(source.name);typeName(source.name,'b.sql');await clickApply();
     await act(async()=>fireEvent.click(within(await screen.findByTestId('file-overwrite-dialog')).getByTestId('confirm')));
     await waitFor(()=>expect(releaseAlias).toBeDefined());
     await act(async()=>{
         if(action==='cancel') fireEvent.click(within(screen.getByTestId('file-save-dialog')).getByRole('button',{name:/^Cancel$/}));
-        else updateBoards([peer]);
+        else updateBoards(() => [peer]);
     });
     await act(async()=>releaseAlias());
     expect(postFileList).not.toHaveBeenCalled();
@@ -562,7 +610,7 @@ it.each(['wrk', 'dsh'].flatMap(type => ['cancel', 'logout'].map(action => [type,
     const next = {...SQL_TAB, id:'new-login', code:'NEW LOGIN DRAFT', savedCode:''};
     await act(async () => {
         if (action === 'cancel') fireEvent.click(within(screen.getByTestId('file-save-dialog')).getByRole('button',{name:/^Cancel$/}));
-        else {cancelAllPendingFileWrites(); updateBoards([next]); selectTab(next.id);}
+        else {cancelAllPendingFileWrites(); updateBoards(() => [next]); selectTab(next.id);}
         // A current lookup observed the folder's new actual spelling.
         rememberDirectoryIdentity('/target/', '/TARGET/');
         rememberDirectoryIdentity('/TARGET/', '/TARGET/');
@@ -588,7 +636,12 @@ it('closed-dialog tree refresh preserves a newer successful listing', async () =
  getFileList.mockImplementation(()=>{if(afterPost&&firstRead){firstRead=false;return new Promise(resolve=>{release=resolve;});}return Promise.resolve({success:true,data:{isDir:true,name:'/',children:afterPost?[{name:'b.sql',type:'.sql'},{name:'c.sql',type:'.sql'}]:[]}});});
  let tree:any,setTree:any;
  function Shared(){const requests=useAbortController();const[open,setOpen]=React.useState(true);[tree,setTree]=useRecoilState(gFileTree);return <>{open?<SaveModal pIsSave setIsOpen={setOpen} saveRequests={requests}/>:<span>closed</span>}<BoardSpy/></>;}
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[SQL_TAB] as any);set(gSelectedTab,SQL_TAB.id);set(gFileTree,{name:'/',files:[],dirs:[]} as any);}}><Shared/></RecoilRoot>);
+ render(
+     <TabsTestRoot initialBoards={[SQL_TAB] as any} initialSelectedTab={SQL_TAB.id}
+         initializeState={({ set }) => set(gFileTree,{name:'/',files:[],dirs:[]} as any)}>
+         <Shared />
+     </TabsTestRoot>
+ );
  await screen.findByDisplayValue('q.sql');typeName('q.sql','b.sql');await clickApply();
  await screen.findByText('closed');await waitFor(()=>expect(release).toBeDefined());
  act(()=>setTree(newTree));expect(tree).toEqual(newTree);
@@ -596,4 +649,21 @@ it('closed-dialog tree refresh preserves a newer successful listing', async () =
  expect(tree.files.map((file:any)=>file.name)).toEqual(['b.sql','c.sql']);
  expect(sLatestBoards[0].name).toBe('b.sql');
 
+});
+
+it('rejects the old dialog after moving the source away and back to the same path', async () => {
+    jest.clearAllMocks();
+    mockListing([], []);
+    let commands!: ReturnType<typeof useTabRuntimeCommands>;
+    function Controller() { commands = useTabRuntimeCommands(); return null; }
+    render(<TabsTestRoot initialBoards={[SQL_TAB]} initialSelectedTab={SQL_TAB.id}><Controller /><SaveModal pIsSave setIsOpen={jest.fn()} /></TabsTestRoot>);
+    await screen.findByDisplayValue('q.sql');
+    typeName('q.sql', 'fresh.sql');
+    act(() => {
+        commands.updateBoards(() => [{...SQL_TAB, path: '/other/'}]);
+        commands.updateBoards(() => [SQL_TAB]);
+    });
+    await clickApply();
+    expect(postFileList).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('fresh.sql')).toBeInTheDocument();
 });

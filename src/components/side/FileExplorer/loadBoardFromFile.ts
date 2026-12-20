@@ -2,11 +2,13 @@ import {observeFileAccess} from '@/utils/fileTargetInspection';
 import {getRequestSession} from '@/api/core/requestSession';
 import axios from 'axios';
 import { getFiles } from '@/api/repository/fileTree';
-import { getId, isImage, binaryCodeEncodeBase64, extractionExtension } from '@/utils';
-import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
+import { getId, isImage, extractionExtension } from '@/utils';
+import { useExperiment } from '@/hooks/useExperiment';
+import { decodeWrk, toWorksheetDocument } from '@/features/tabs/codecs/wrkCodec';
+import { decodeImage, decodeText, decodeUnknown } from '@/features/tabs/codecs/textCodec';
 import { loadTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
-import { validateBoardContent } from '@/components/newBoard/openFileContent';
-import { ConsistentFileReader, readFileConsistently, getFileObservationClock, stampFileSnapshot } from '@/api/repository/fileWriteQueue';
+import { readDshContent } from '@/components/newBoard/openFileContent';
+import { ConsistentFileReader, readFileConsistently, captureFileObservation, type FileObservation } from '@/api/repository/fileWriteQueue';
 
 const hasOwn = (aValue: unknown, aKey: string) => typeof aValue === 'object' && aValue !== null && Object.prototype.hasOwnProperty.call(aValue, aKey);
 
@@ -14,7 +16,7 @@ const hasOwn = (aValue: unknown, aKey: string) => typeof aValue === 'object' && 
 // rejects) and does NOT toast a network failure, so callers must report it themselves.
 // `invalid` marks a file that exists but whose content is corrupt or not a board of its type, so
 // callers can tell it apart from a missing file (keep it in Recent, say it is damaged).
-export type LoadBoardResult = { board: any; error?: undefined } | { board?: undefined; error: string; transport?: boolean; invalid?: boolean; blocked?: boolean };
+export type LoadBoardResult = { board: any; observation: FileObservation; error?: undefined } | { board?: undefined; error: string; transport?: boolean; invalid?: boolean; blocked?: boolean };
 
 /**
  * Read a saved file and turn it into a tab (board) the way the file explorer opens it.
@@ -32,10 +34,10 @@ export const loadBoardFromFile = async (aFile: { name: string; path: string; id?
     const session = getRequestSession();
     await observeFileAccess(filePath, () => session === getRequestSession());
     if (session !== getRequestSession()) return {error: 'File lookup cancelled.', blocked: true};
-    let observed = getFileObservationClock();
+    let observation!: FileObservation;
     const sContentResult: any = await read(filePath, async () => {
         const result = await getFiles(filePath, {rawText: true});
-        observed = getFileObservationClock(); return result;
+        observation = captureFileObservation(); return result;
     });
     const sFileExtension = extractionExtension(sId);
     if (axios.isAxiosError(sContentResult)) return { error: sContentResult.message || 'Failed to open the file.', transport: true };
@@ -52,44 +54,18 @@ export const loadBoardFromFile = async (aFile: { name: string; path: string; id?
     }
 
     let sTmpBoard: any = { id: aBoardId, name: aFile.name, type: sFileExtension, path: aFile.path, savedCode: sContentResult, code: '' };
-    if (sFileExtension === 'wrk' || sFileExtension === 'dsh') {
-        // Parse and shape-check first (same required keys as the New tab), so a corrupt or
-        // structurally wrong board becomes `{error}` instead of a throw or a broken tab.
-        try {
-            const sParsed = typeof sContentResult === 'string' ? JSON.parse(sContentResult) : sContentResult;
-            const sShapeError = validateBoardContent(sFileExtension, sParsed);
-            if (sShapeError) return { error: sShapeError, invalid: true };
-        } catch (error) {
-            return { error: error instanceof Error ? error.message : `Failed to load ${sFileExtension.toUpperCase()} file.`, invalid: true };
-        }
-    }
     if (sFileExtension === 'wrk') {
         try {
-            const sTmpData: any = CheckDataCompatibility(sContentResult, sFileExtension);
-            if (sTmpData.data) {
-                sTmpBoard.sheet = sTmpData.data;
-                sTmpBoard.savedCode = JSON.stringify(sTmpData.data);
-            } else if (sTmpData.sheet) {
-                sTmpBoard.sheet = sTmpData.sheet;
-                sTmpBoard.savedCode = JSON.stringify(sTmpData.sheet);
-            } else {
-                sTmpBoard.sheet = sTmpData;
-                sTmpBoard.savedCode = JSON.stringify(sTmpData);
-            }
+            const { getExperiment } = useExperiment();
+            const sCells = toWorksheetDocument(decodeWrk(sContentResult, { experimentEnabled: getExperiment() }));
+            sTmpBoard.sheet = sCells;
+            sTmpBoard.savedCode = JSON.stringify(sCells);
         } catch (error) {
             return { error: error instanceof Error ? error.message : 'Failed to load WRK file.', invalid: true };
         }
     } else if (sFileExtension === 'dsh') {
         try {
-            const sTmpData: any = CheckDataCompatibility(sContentResult, sFileExtension);
-            sTmpBoard = {
-                ...sTmpData,
-                id: sTmpBoard.id,
-                name: sTmpBoard.name,
-                type: sFileExtension,
-                path: sTmpBoard.path,
-                savedCode: JSON.stringify(JSON.parse(sContentResult).dashboard),
-            };
+            sTmpBoard = { ...sTmpBoard, ...readDshContent(sContentResult) };
         } catch (error) {
             return { error: error instanceof Error ? error.message : 'Failed to load DSH file.', invalid: true };
         }
@@ -101,25 +77,29 @@ export const loadBoardFromFile = async (aFile: { name: string; path: string; id?
             return { error: error instanceof Error ? error.message : 'Failed to load TAZ file.', invalid: true };
         }
     } else if (isImage(sId)) {
-        const base64 = binaryCodeEncodeBase64(sContentResult);
+        const base64 = decodeImage(sContentResult);
         sTmpBoard = {
             ...sTmpBoard,
             code: base64,
             savedCode: base64,
             type: extractionExtension(sId),
         };
-    } else sTmpBoard.code = sContentResult;
+    } else {
+        const sDecoded = typeof sContentResult === 'string' ? decodeText(sContentResult) : decodeUnknown(sContentResult);
+        sTmpBoard.code = sDecoded;
+        sTmpBoard.savedCode = sDecoded;
+    }
 
-    return { board: stampFileSnapshot(sTmpBoard, filePath, observed) };
+    return { board: sTmpBoard, observation };
 };
 
 /** Reconcile confirmed file snapshots without replacing any current editor. */
-export const readBoardSnapshots = async (paths: Iterable<string>, context: {read: ConsistentFileReader; isCurrent: () => boolean}, onRead: (board: any) => void): Promise<void> => {
+export const readBoardSnapshots = async (paths: Iterable<string>, context: {read: ConsistentFileReader; isCurrent: () => boolean}, onRead: (board: any, observation: FileObservation) => void): Promise<void> => {
     for (const path of new Set(paths)) {
         if (!context.isCurrent()) return;
         const separator = path.lastIndexOf('/');
         const loaded = await loadBoardFromFile({path: path.slice(0, separator + 1), name: path.slice(separator + 1)}, undefined, context.read);
         if (!context.isCurrent()) return;
-        if (loaded.board) onRead(loaded.board);
+        if (loaded.error === undefined) onRead(loaded.board, loaded.observation);
     }
 };

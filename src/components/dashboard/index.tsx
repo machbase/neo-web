@@ -3,8 +3,9 @@ import { useState, useEffect, useRef } from 'react';
 import '/node_modules/react-grid-layout/css/styles.css';
 import '/node_modules/react-resizable/css/styles.css';
 import './index.scss';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
-import { gBoardList, gRollupTableList, gSelectedTab } from '@/recoil/recoil';
+import { useSetRecoilState } from 'recoil';
+import { useSelectedTabId, useTabOwner } from '@/features/tabs/runtime';
+import { gRollupTableList } from '@/recoil/recoil';
 import Panel from './panels/Panel';
 import CreatePanel from './createPanel/CreatePanel';
 import { TbSquarePlus, Save, SaveAs, MdRefresh, Share } from '@/assets/icons/Icon';
@@ -42,7 +43,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     const boardIdRef = useRef<string>(pInfo?.id);
     const [sTimeRangeModal, setTimeRangeModal] = useState<boolean>(false);
     const [sInitialRangeTab, setInitialRangeTab] = useState<'time' | 'distance'>('time');
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
+    const owner = useTabOwner(pInfo.id);
     const setRollupTabls = useSetRecoilState(gRollupTableList);
     // A shared board does not open on a server with HTTP token auth on (#1576): no Share there.
     const sShareAvailable = useShareAvailability();
@@ -56,7 +57,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
     const [sIsPanelHeader, setIsPanelHeader] = useState<boolean>(true);
     const [sChartVariableId, setChartVariableId] = useState<string>('');
     const [sBoardTimeMinMax, setBoardTimeMinMax] = useState<any>(undefined);
-    const sActiveTabId = useRecoilValue<any>(gSelectedTab);
+    const sActiveTabId = useSelectedTabId();
     const [sVariableModal, setVariableModal] = useState<boolean>(false);
     const [sVariableCollapse, setVariableCollapse] = useState<boolean>(false);
     const [sSelectVariable, setSelectVariable] = useState<string>('ALL');
@@ -88,17 +89,9 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         const sCalcTime = (Number(sStartTimeBeforeEnd) - Number(sStartTimeBeforeStart)) / 2;
         const sStartTime = aItem === 'l' ? Math.round(sStartTimeBeforeStart - sCalcTime) : Math.round(sStartTimeBeforeStart + sCalcTime);
         const sEndTime = aItem === 'l' ? Math.round(sStartTimeBeforeEnd - sCalcTime) : Math.round(sStartTimeBeforeEnd + sCalcTime);
-        setBoardList(
-            sBoardList.map((aItem: any) => {
-                return aItem.id === pInfo.id
-                    ? {
-                          ...aItem,
-                          dashboard: { ...aItem.dashboard, timeRange: { ...aItem.dashboard.timeRange, start: sStartTime, end: sEndTime } },
-                      }
-                    : aItem;
-            })
-        );
-
+        owner.update(board => ({
+            ...board, dashboard: { ...board.dashboard, timeRange: { ...board.dashboard.timeRange, start: sStartTime, end: sEndTime } },
+        }));
         handleDashboardTimeRange(sStartTime, sEndTime);
     };
     // Shift only the distance axis by its current span (default/full range resolves to [first, last] first).
@@ -125,18 +118,16 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         const sShift = ((sTo - sFrom) / 2) * (aDir === 'l' ? -1 : 1);
         const sNewFrom = Math.round(sFrom + sShift);
         const sNewTo = Math.round(sTo + sShift);
-        setBoardList(
-            sBoardList.map((aItem: any) => (aItem.id === pInfo.id ? { ...aItem, dashboard: { ...aItem.dashboard, distanceRange: { start: sNewFrom, end: sNewTo } } } : aItem))
-        );
+        owner.update(board => ({
+            ...board, dashboard: { ...board.dashboard, distanceRange: { start: sNewFrom, end: sNewTo } },
+        }));
     };
     // Way out of a panel that keeps failing to render: its header (and the delete button in it) is
     // gone along with the rest of the panel, so the error card offers this instead.
     const removePanel = (aPanelId: string) => {
-        setBoardList((aPrev: any) =>
-            aPrev.map((aItem: any) =>
-                aItem.id === pInfo.id ? { ...aItem, dashboard: { ...aItem.dashboard, panels: aItem.dashboard.panels.filter((aPanel: any) => aPanel.id !== aPanelId) } } : aItem
-            )
-        );
+        owner.update(board => ({
+            ...board, dashboard: { ...board.dashboard, panels: board.dashboard.panels.filter((panel: any) => panel.id !== aPanelId) },
+        }), true);
     };
     const showEditPanel = (aType: 'create' | 'edit' | undefined, aId?: string) => {
         setThisPanelStatus(aType);
@@ -145,38 +136,19 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         }
         setCreateModal(!sCreateModal);
     };
-    // const HandlePanelHeader = () => {
-    //     setBoardList(
-    //         sBoardList.map((aItem: any) => {
-    //             return aItem.id === pInfo.id
-    //                 ? {
-    //                       ...aItem,
-    //                       panelHeader: !sIsPanelHeader,
-    //                   }
-    //                 : aItem;
-    //         })
-    //     );
-    //     setIsPanelHeader(!sIsPanelHeader);
-    // };
     const draging = (aValue: any, aEvent: any) => {
         !aValue && changeLayout(aEvent);
     };
     const changeLayout = (aLayout: any) => {
-        const sTempBoardList = sBoardList.map((aItem: any) => {
-            return aItem.id === pInfo.id
-                ? {
-                      ...aItem,
-                      dashboard: {
-                          ...aItem.dashboard,
-                          panels: aItem.dashboard.panels.map((bItem: any) => {
-                              const sValue = aLayout.find((cItem: any) => cItem.i === bItem.id);
-                              return { ...bItem, h: sValue.h, w: sValue.w, x: sValue.x, y: sValue.y };
-                          }),
-                      },
-                  }
-                : aItem;
+        owner.update(board => {
+            const panels = board.dashboard.panels.map((panel: any) => {
+                const layout = aLayout.find((item: any) => item.i === panel.id);
+                if (!layout) return panel;
+                const { h, w, x, y } = layout;
+                return { ...panel, h, w, x, y };
+            });
+            return { ...board, dashboard: { ...board.dashboard, panels } };
         });
-        setBoardList(sTempBoardList);
     };
     const GetRollupTables = async () => {
         const sResult: any = await getRollupTableList();
@@ -187,29 +159,13 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         setChartVariableId(getId());
     };
     const changeDashboardName = (e: any) => {
-        setBoardList(
-            sBoardList.map((aItem: any) => {
-                return aItem.id === pInfo.id
-                    ? {
-                          ...aItem,
-                          dashboard: { ...aItem.dashboard, title: e.target.value },
-                      }
-                    : aItem;
-            })
-        );
+        owner.update(board => ({ ...board, dashboard: { ...board.dashboard, title: e.target.value } }));
     };
     // Board-wide auto refresh (relocated out of the Time Range modal). Applies to time + distance axes.
     const changeAutoRefresh = (aRefresh: string) => {
-        setBoardList(
-            sBoardList.map((aItem: any) => {
-                return aItem.id === pInfo.id
-                    ? {
-                          ...aItem,
-                          dashboard: { ...aItem.dashboard, timeRange: { ...aItem.dashboard.timeRange, refresh: aRefresh } },
-                      }
-                    : aItem;
-            })
-        );
+        owner.update(board => ({
+            ...board, dashboard: { ...board.dashboard, timeRange: { ...board.dashboard.timeRange, refresh: aRefresh } },
+        }));
     };
     const HandleRefresh = async (aTimeRange: any) => {
         if (pInfo.dashboard.panels.length < 1) return;
@@ -477,7 +433,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                     )}
                 </Page>
                 {sTimeRangeModal && (
-                    <TimeRangeModal pUseRecoil={true} pType={'dashboard'} pInitialTab={sInitialRangeTab} pSetTimeRangeModal={setTimeRangeModal} pSaveCallback={handleSaveTimeRange} />
+                    <TimeRangeModal ownerTabId={owner.ownerTabId} pUseRecoil={true} pType={'dashboard'} pInitialTab={sInitialRangeTab} pSetTimeRangeModal={setTimeRangeModal} pSaveCallback={handleSaveTimeRange} />
                 )}
                 {sDeletePanelId !== undefined && (
                     <ConfirmModal

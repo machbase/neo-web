@@ -1,3 +1,4 @@
+import { withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
 import { cancelAllPendingFileWrites, UncertainFileWriteError, queueFileWrite } from '@/api/repository/fileWriteQueue';
 import { hasPendingBoardSave, saveBoardFile } from './boardFileSave';
@@ -48,7 +49,10 @@ test('preserves a destination tab that is saving to another file even when that 
             sourceIsCurrent:true,confirmed:true,previousBoards:new Map(boards.map(b=>[b.id,b])),isSaving:context.isSaving});
     }});
     first.resolve({success:false});await a;
-    expect(boards).toEqual([board('a','a.sql','DRAFT A'),board('b','b.sql','DRAFT B')].map(b=>b.id==='a'?{...b,savedCode:'DRAFT B'}:b));
+    expect(boards).toEqual([
+        withConfirmedBaseline({...board('a','a.sql','DRAFT A'), savedCode:'DRAFT B'}),
+        board('b','b.sql','DRAFT B'),
+    ]);
 });
 
 test('freezes an object payload before waiting in the queue', async () => {
