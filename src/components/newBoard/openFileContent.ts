@@ -101,7 +101,7 @@ export const parseOpenedFile = (aExt: string, aText: string, aFileName: string, 
 export const localizeOpenFileError = (result: Extract<OpenedFileResult, { ok: false }>, t: TFunction): string => {
     if (result.tazError) return localizeTazDocumentError(result.tazError, t);
     if (result.code === 'invalid-json') return result.detail ? t('open-file-error.invalid-detail.error', { reason: result.detail }) : t('open-file-error.invalid.error');
-    if (result.code === 'dashboard-shape') return t(result.invalidPanels ? 'dashboard-view.damaged-file.error' : 'open-file-error.dashboard.error');
+    if (result.code === 'dashboard-shape') return t(result.invalidPanels ? 'open-file-error.panels.error' : 'open-file-error.dashboard.error');
     if (result.code === 'worksheet-shape') return t('open-file-error.worksheet.error');
     if (result.code === 'unsupported-extension') return t('open-file-error.unsupported-extension.error', { extension: result.detail });
     if (result.code === 'load-taz' || result.code === 'load-dsh' || result.code === 'load-wrk') {

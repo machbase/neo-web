@@ -113,7 +113,7 @@ export function useOpenTemplate() {
                     } else if (error instanceof DshFormatError) {
                         reason = error.code === 'missing-dashboard'
                             ? t('open-file-error.dashboard.error')
-                            : t('dashboard-view.damaged-file.error');
+                            : t('open-file-error.panels.error');
                     } else {
                         const fallback = decoding && item.type === 'taz' ? t('reference-install.taz-failed.message') : String(error);
                         reason = localizeCaughtTazError(error, t, fallback);

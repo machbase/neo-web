@@ -925,7 +925,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                     }
                                     onClick={handleFormulaIconBtn}
                                     data-testid="formula-toggle"
-                                    aria-label={t('panel-block.formula.label')}
+                                    aria-label={t('panel-help.formula.label')}
                                     isToolTip
                                     toolTipContent={!pBlockInfo?.math || pBlockInfo?.math === '' ? t('panel-block.formula.label') : pBlockInfo?.math}
                                 />

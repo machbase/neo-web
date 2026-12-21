@@ -3371,7 +3371,8 @@
             "label": "テーブル名"
         },
         "duration": {
-            "label": "対象期間"
+            "label": "対象期間",
+            "title": "対象期間"
         },
         "full": {
             "label": "完全"
@@ -7685,6 +7686,9 @@
         },
         "dashboard": {
             "error": "「dashboard」がないためダッシュボードファイルとして開けません。"
+        },
+        "panels": {
+            "error": "「panels」がリスト形式でないためダッシュボードファイルとして開けません。"
         },
         "worksheet": {
             "error": "「data」がないためワークシートファイルとして開けません。"

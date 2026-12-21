@@ -3371,7 +3371,8 @@
             "label": "表名"
         },
         "duration": {
-            "label": "时间段"
+            "label": "时间段",
+            "title": "时间段"
         },
         "full": {
             "label": "完整"
@@ -7685,6 +7686,9 @@
         },
         "dashboard": {
             "error": "缺少“dashboard”，无法作为仪表板文件打开。"
+        },
+        "panels": {
+            "error": "“panels”不是列表，无法作为仪表板文件打开。"
         },
         "worksheet": {
             "error": "缺少“data”，无法作为工作表文件打开。"

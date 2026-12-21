@@ -110,7 +110,8 @@ describe('Block full typing mode', () => {
             for (const language of ['en', 'ko', 'en']) {
                 await act(async () => { await i18n.changeLanguage(language); });
                 const ko = language === 'ko';
-                expect(screen.getByTestId('formula-toggle')).toHaveAccessibleName(ko ? '수식 입력' : 'Enter formula');
+                expect(screen.getByTestId('formula-toggle')).toHaveAccessibleName(ko ? '수식' : 'Formula');
+                expect(screen.getByText(ko ? '수식 입력' : 'Enter formula')).toBeInTheDocument();
                 expect(screen.getByTestId('visibility-toggle')).toHaveAccessibleName(linked ? (ko ? '계열 표시' : 'Show series') : (ko ? '계열 숨기기' : 'Hide series'));
                 expect(screen.getByTestId('fold-toggle')).toHaveAccessibleName(ko ? '펼치기' : 'Expand');
                 const remove = screen.getByTestId('delete');

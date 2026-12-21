@@ -293,7 +293,12 @@ it('distinguishes a damaged panel list from a missing dashboard', async () => {
     const damaged = await open('x.DSH', '{"dashboard":{"panels":{}}}');
     if (damaged.error === undefined) throw new Error('expected a damaged file');
     expect(damaged).toMatchObject({ invalid: true, code: 'dashboard-shape' });
-    expect(localizeLoadedBoardError(damaged, i18n.getFixedT('ko'))).toBe('대시보드 파일을 읽을 수 없습니다. 파일이 손상되었을 수 있습니다.');
+    const message = 'Not a dashboard file: "panels" is not a list.';
+    expect(localizeLoadedBoardError(damaged, i18n.getFixedT('en'))).toBe(message);
+    expect(localizeLoadedBoardError(damaged, i18n.getFixedT('ko'))).toBe('Dashboard 파일이 아닙니다: "panels" 항목은 목록이어야 합니다.');
+    const server = await open('x.DSH', { status: 400, headers: {}, data: { reason: message } });
+    if (server.error === undefined) throw new Error('expected a server error');
+    expect(localizeLoadedBoardError(server, i18n.getFixedT('ko'))).toBe(message);
 });
 
 it.each(['x.DSH', 'x.WRK', 'x.TAZ'])('localizes invalid JSON parse failures for %s while keeping an identical server HTTP error verbatim', async (name) => {

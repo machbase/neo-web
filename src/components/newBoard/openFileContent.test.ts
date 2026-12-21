@@ -30,7 +30,7 @@ describe('parseOpenedFile', () => {
         const result = parseOpenedFile('dsh', '{"dashboard":{"panels":{}}}', 'broken.DSH', 'tab');
         if (result.ok) throw new Error('expected a damaged dashboard');
         expect(result.code).toBe('dashboard-shape');
-        expect(localizeOpenFileError(result, i18n.t.bind(i18n))).toBe(i18n.t('dashboard-view.damaged-file.error'));
+        expect(localizeOpenFileError(result, i18n.getFixedT('en'))).toBe('Not a dashboard file: "panels" is not a list.');
     });
 
     it('rejects a .wrk without a data array', () => {

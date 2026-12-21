@@ -17,10 +17,13 @@ function renderBackup() {
 
 test('translates backup labels while keeping path and request values', async () => {
     renderBackup();
+    expect(screen.getByText('time duration')).toBeInTheDocument();
+    expect(screen.getByText('Time Duration')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '/backup/Plant_A' } });
     try {
         await act(async () => { await i18n.changeLanguage('ko'); });
         expect(screen.getAllByText('백업 방식')).toHaveLength(2);
+        expect(screen.getAllByText('백업 기간')).toHaveLength(2);
         expect(screen.getByDisplayValue('/backup/Plant_A')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: '백업' }));
         await waitFor(() => expect(databaseBackup).toHaveBeenCalledWith(expect.objectContaining({ type: 'database', path: '/backup/Plant_A', duration: expect.objectContaining({ type: 'full' }) })));

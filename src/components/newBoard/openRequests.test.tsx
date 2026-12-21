@@ -563,7 +563,7 @@ it('translates broken DSH template errors and falls back to taz-failed on non-Er
 
         (getTutorial as jest.Mock).mockResolvedValueOnce('{"dashboard":{"panels":{}}}');
         await act(async () => { await open({ title: 'Broken2', type: 'dsh', address: '/tutorials/broken2.dsh' } as never); });
-        expect(error).toHaveBeenLastCalledWith(i18n.t('dashboard-view.damaged-file.error'), expect.any(Object));
+        expect(error).toHaveBeenLastCalledWith('Dashboard 파일이 아닙니다: "panels" 항목은 목록이어야 합니다.', expect.any(Object));
 
         const throwingTaz = Object.defineProperty({}, 'version', {
             enumerable: true,

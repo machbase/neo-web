@@ -158,7 +158,7 @@ const loadKeys: Record<LoadBoardErrorCode, keyof (typeof en)['open-file-error']>
 
 export const localizeLoadedBoardError = (result: LoadBoardError, t: TFunction) => {
     if (result.cancelled) return t('file-explorer-errors.cancelled.error');
-    if (result.invalidPanels) return t('dashboard-view.damaged-file.error');
+    if (result.invalidPanels) return t('open-file-error.panels.error');
     if (result.tazError) return localizeTazDocumentError(result.tazError, t);
     return result.code ? t(`open-file-error.${loadKeys[result.code]}.error`, { extension: result.extension, reason: result.error }) : result.error;
 };

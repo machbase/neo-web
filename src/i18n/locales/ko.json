@@ -3779,7 +3779,8 @@
             "label": "테이블 이름"
         },
         "duration": {
-            "label": "백업 기간"
+            "label": "백업 기간",
+            "title": "백업 기간"
         },
         "full": {
             "label": "전체"
@@ -7686,6 +7687,9 @@
         },
         "dashboard": {
             "error": "Dashboard 파일이 아닙니다: \"dashboard\" 항목이 없습니다."
+        },
+        "panels": {
+            "error": "Dashboard 파일이 아닙니다: \"panels\" 항목은 목록이어야 합니다."
         },
         "worksheet": {
             "error": "Worksheet 파일이 아닙니다: \"data\" 항목이 없습니다."

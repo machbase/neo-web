@@ -493,7 +493,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                     <Page.ContentDesc>{t('backup-ui.explain-type.description')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>{t('backup-ui.duration.label')}</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('backup-ui.duration.title')}</Page.ContentTitle>
                                     <Page.ContentDesc>{t('backup-ui.explain-duration.label')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>

@@ -3374,7 +3374,8 @@
             "label": "table name"
         },
         "duration": {
-            "label": "time duration"
+            "label": "time duration",
+            "title": "Time Duration"
         },
         "full": {
             "label": "full"
@@ -7690,6 +7691,9 @@
         },
         "dashboard": {
             "error": "Not a dashboard file: \"dashboard\" is missing."
+        },
+        "panels": {
+            "error": "Not a dashboard file: \"panels\" is not a list."
         },
         "worksheet": {
             "error": "Not a worksheet file: \"data\" is missing."
