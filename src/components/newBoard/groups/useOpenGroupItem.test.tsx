@@ -7,11 +7,15 @@ import { ReactNode } from 'react';
 import { useOpenGroupItem } from './useOpenGroupItem';
 import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { Toast } from '@/design-system/components';
+import { useSelectedTabId, useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { probePkgHtml } from '@/components/side/AppStore/pkgHtml';
+import { resolveItem } from './groupResources';
 
 jest.mock('@/components/side/FileExplorer/loadBoardFromFile', () => ({ loadBoardFromFile: jest.fn() }));
-jest.mock('@/components/side/AppStore/appTabs', () => ({ useAppStoreTabs: () => ({ openAppViewTab: jest.fn() }) }));
 jest.mock('@/components/side/AppStore/pkgHtml', () => ({ probePkgHtml: jest.fn() }));
-jest.mock('@/components/side/AppStore/pkgViews', () => ({ useOpenPkgView: () => jest.fn() }));
+const mockOpenPkgView = jest.fn();
+jest.mock('@/components/side/AppStore/pkgViews', () => ({ useOpenPkgView: () => mockOpenPkgView }));
 jest.mock('./groupResources', () => ({
     KIND_LABELS: { file: { one: 'File', many: 'Files', action: 'Open' } },
     resolveItem: jest.fn(),
@@ -27,6 +31,73 @@ jest.mock('@/design-system/components/Toast', () => ({
 
 const wrapper = ({ children }: { children: ReactNode }) => <RecoilRoot>{children}</RecoilRoot>;
 const ITEM = { kind: 'file' as const, ref: '/d/broken.dsh', label: 'broken.dsh' };
+
+test.each(['resolve', 'probe'])('그룹의 앱을 여는 중(%s) 닫은 탭과 옆 패널을 다시 열지 않는다', async step => {
+    jest.clearAllMocks();
+    const item = { kind: 'package' as const, ref: 'demo', label: 'Demo' };
+    const boards = [
+        { id: 'group', type: 'new', name: 'new' },
+        { id: 'view', type: 'appView', name: 'APP: demo', code: { appName: 'demo' } },
+    ];
+    const { result } = renderHook(() => ({
+        open: useOpenGroupItem(), close: useTabRuntimeCommands().closeTab, boards: useTabBoards(),
+    }), { wrapper: ({ children }) => <TabsTestRoot initialBoards={boards as any} initialSelectedTab="group">{children}</TabsTestRoot> });
+    const html = { main: true, side: true };
+    (resolveItem as jest.Mock).mockResolvedValue(item);
+    jest.mocked(probePkgHtml).mockResolvedValue(html);
+    let finish!: () => void;
+    const started = new Promise<void>(notify => {
+        const delayed = step === 'resolve' ? resolveItem : probePkgHtml;
+        (delayed as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+            finish = () => resolve(step === 'resolve' ? item : html);
+            notify();
+        }));
+    });
+    await act(async () => {
+        const pending = result.current.open(item);
+        await started;
+        result.current.close('view');
+        finish();
+        await pending;
+    });
+    expect(result.current.boards).toEqual([boards[0]]);
+    expect(mockOpenPkgView).not.toHaveBeenCalled();
+    expect(probePkgHtml).toHaveBeenCalledTimes(step === 'resolve' ? 0 : 1);
+});
+
+test.each([
+    [false, true],
+    [true, false],
+] as const)('그룹에서 앱을 여는 중 옆 패널을 바꿀 때 side=%s이면 활성=%s다', async (hasSide, shouldActivate) => {
+    jest.clearAllMocks();
+    const item = { kind: 'package' as const, ref: 'demo', label: 'Demo' };
+    const boards = [{ id: 'group', type: 'new', name: 'new' }];
+    const { result } = renderHook(() => ({
+        open: useOpenGroupItem(),
+        selectSidePanel: useTabRuntimeCommands().selectSidePanel,
+        boards: useTabBoards(),
+        selected: useSelectedTabId(),
+    }), { wrapper: ({ children }) => <TabsTestRoot initialBoards={boards as any} initialSelectedTab="group">{children}</TabsTestRoot> });
+    (resolveItem as jest.Mock).mockResolvedValueOnce(item);
+    let finishProbe!: () => void;
+    const probing = new Promise<void>(notify => {
+        jest.mocked(probePkgHtml).mockImplementationOnce(() => new Promise(resolve => {
+            finishProbe = () => resolve({ main: true, side: hasSide });
+            notify();
+        }));
+    });
+    await act(async () => {
+        const pending = result.current.open(item);
+        await probing;
+        result.current.selectSidePanel('file');
+        finishProbe();
+        await pending;
+    });
+    const appTab = result.current.boards.find(board => board.type === 'appView');
+    expect(appTab).toBeDefined();
+    expect(result.current.selected).toBe(shouldActivate ? appTab!.id : 'group');
+    expect(mockOpenPkgView).not.toHaveBeenCalled();
+});
 
 describe('useOpenGroupItem — damaged file', () => {
     beforeEach(() => jest.clearAllMocks());

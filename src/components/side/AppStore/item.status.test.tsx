@@ -3,7 +3,8 @@
 // serious ones, and the fix as a button that opens the plan window.
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { RecoilRoot, type MutableSnapshot } from 'recoil';
+import { type MutableSnapshot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { AppList } from './item';
 import { gCatalogAll, gCatalogStatus, gServerVersion } from '@/recoil/appStore';
 
@@ -41,9 +42,9 @@ const renderCards = (cards: any[]) => {
         set(gCatalogStatus, { mode: 'online' });
     };
     return render(
-        <RecoilRoot initializeState={init}>
+        <TabsTestRoot initializeState={init}>
             <AppList pList={cards} pStatus="POSSIBLE" />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 };
 const card = (name: string) => screen.getByTestId(`package-item-${encodeURIComponent(name)}`);

@@ -7,7 +7,7 @@ import { ChartThemeBackgroundColor, DARK_CHART_THEMES, ChartThemeTextColor } fro
 import { ChartTheme } from '../../type/eChart';
 import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 
-const Panel = ({ pLoopMode, pChartVariableId, pBoardInfo, pPanelInfo, pParentWidth, pIsHeader, pBoardTimeMinMax, pIsActiveTab, pOnChangePanelRefresh }: any) => {
+const Panel = ({ ownerBasePath, pLoopMode, pChartVariableId, pBoardInfo, pPanelInfo, pParentWidth, pIsHeader, pBoardTimeMinMax, pIsActiveTab, pOnChangePanelRefresh }: any) => {
     // Match panel chrome to the theme the chart actually renders (issue #1435). TQL charts own their
     // theme in the .tql, so seed the chrome as undetermined (never the hardcoded 'dark' default) and
     // let LineChart lift the server-resolved theme. Non-TQL keep their explicit panel theme.
@@ -53,6 +53,7 @@ const Panel = ({ pLoopMode, pChartVariableId, pBoardInfo, pPanelInfo, pParentWid
                     />
                 ) : (
                     <LineChart
+                        ownerBasePath={ownerBasePath}
                         pLoopMode={pLoopMode}
                         pBoardInfo={pBoardInfo}
                         pPanelInfo={pPanelInfo}

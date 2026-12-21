@@ -1,10 +1,10 @@
+import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { getLogin as getShellList } from '@/api/repository/login';
 import { MouseEvent, useEffect, useState } from 'react';
 import { MdRefresh } from 'react-icons/md';
 
-import { gActiveShellManage, gBoardList, gSelectedTab, gShellList, gShowShellList } from '@/recoil/recoil';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
-import { generateUUID } from '@/utils';
+import { gShellList, gShowShellList } from '@/recoil/recoil';
+import { useRecoilValue, useSetRecoilState } from 'recoil';
 import { resMessage } from '@/utils/resMessage';
 import { useOpenShellCreate } from './useOpenShellCreate';
 import { GoPlus } from 'react-icons/go';
@@ -12,12 +12,9 @@ import icons from '@/utils/icons';
 import { Button, Side, Toast } from '@/design-system/components';
 
 export const ShellSide = () => {
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
     const getShowShellList = useRecoilValue<any>(gShowShellList);
     const setShellList = useSetRecoilState<any>(gShellList);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
     const [sCollapseTree, setCollapseTree] = useState(true);
-    const [, setActiveShellName] = useRecoilState<any>(gActiveShellManage);
 
     /** Set key list */
     const shellList = async (aEvent?: MouseEvent) => {
@@ -29,48 +26,8 @@ export const ShellSide = () => {
             setShellList(sTermTypeList);
         } else Toast.error(resMessage(sResShellList, 'Failed to load shells'), { id: 'shell-list' });
     };
-    /** Update global tab list & board list */
-    const openShell = async (aValue: any) => {
-        const sExistKeyTab = sBoardList.reduce((prev: boolean, cur: any) => {
-            return prev || cur.type === 'shell-manage';
-        }, false);
-
-        setActiveShellName(aValue.id);
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'shell-manage');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `SHELL: ${aValue.label}`,
-                            code: aValue,
-                            savedCode: aValue,
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(aTarget.id);
-            return;
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: 'shell-manage',
-                    name: `SHELL: ${aValue.label}`,
-                    code: aValue,
-                    savedCode: aValue,
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-            return;
-        }
-    };
+    const { open } = useManagementTabs();
+    const openShell = (shell: any) => open('shell-manage', detailFields('SHELL', shell));
     const openShellCreate = useOpenShellCreate();
     /** Handle create shell — opens the create form (see useOpenShellCreate). */
     const handleCreateShell = (aEvent?: MouseEvent) => {

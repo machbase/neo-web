@@ -1,7 +1,9 @@
 import {act, renderHook} from '@testing-library/react';
-import {RecoilRoot, useRecoilState} from 'recoil';
+import { exitTabSession, SessionExitReason, useTabBoards, useTabRuntimeCommands, useTabsRuntimeStore } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
-import {gBoardList} from '@/recoil/recoil';
+import { subscribeFileOperations } from '@/api/repository/fileWriteQueue';
+import { useDashboardVariables } from '@/components/dashboard/variable/useDashboardVariables';
 import {useBoardFileSave} from './useBoardFileSave';
 import {saveBoardFile} from '@/utils/boardFileSave';
 import {applyFileReadResult, applyFileSaveResult, invalidateFileSaveResult} from '@/utils/boardSaveResult';
@@ -38,8 +40,8 @@ for (const manualSucceeds of [false, true]) {
                 if (outcome === 'success' || outcome === 'rejected-after-write') disk = bytes;
                 return (outcome === 'success' ? {success: true} : {status: 500, headers: {}, data: {success: false, reason: outcome}}) as any;
             });
-            const view = renderHook(() => ({automatic: useBoardFileSave(), boards: useRecoilState(gBoardList)}), {
-                wrapper: ({children}) => <RecoilRoot initializeState={({set}) => set(gBoardList, [original, draft] as any)}>{children}</RecoilRoot>,
+            const view = renderHook(() => ({ automatic: useBoardFileSave(), boards: [useTabBoards(), useTabRuntimeCommands().updateBoards] as const }), {
+                wrapper: ({children}) => <TabsTestRoot initialBoards={[original, draft] as any}>{children}</TabsTestRoot>,
             });
             let manual!: Promise<boolean>, automatic!: Promise<void>;
             act(() => {manual = saveBoardFile({board: original, getSaveBoards: () => view.result.current.boards[0],
@@ -49,7 +51,7 @@ for (const manualSucceeds of [false, true]) {
             });});
             await started;
             const edited = {...original, dashboard: {...original.dashboard, panels: [...original.dashboard.panels, panel('two')]}};
-            act(() => view.result.current.boards[1]([edited, draft, {...draft, id: 'later-draft'}] as any));
+            act(() => { view.result.current.boards[1](() => [edited, draft, {...draft, id: 'later-draft'}] as any); });
             act(() => {automatic = view.result.current.automatic(edited);});
             expect(posts).toBe(1);
             await act(async () => {release(); await manual; await automatic;});
@@ -66,3 +68,48 @@ for (const manualSucceeds of [false, true]) {
         },
     );
 }
+
+it.each(['store.subscribe', 'subscribeFileOperations', 'none'] as const)(
+    'variable auto-save blocks POST when exitTabSession runs synchronously in %s',
+    async trigger => {
+        let posts = 0;
+        rememberFileIdentity('/auto.dsh', '/auto.dsh');
+        jest.mocked(request).mockImplementation(async (config: any) => {
+            if (config.method === 'GET') return { success: true, data: { isDir: true, children: [{ name: 'auto.dsh' }] } } as any;
+            posts++;
+            return { success: true } as any;
+        });
+        const view = renderHook(() => ({
+            editVariables: useDashboardVariables(original.id),
+            store: useTabsRuntimeStore(),
+        }), {
+            wrapper: ({ children }) => <TabsTestRoot initialBoards={[original] as any} initialSelectedTab={original.id}>{children}</TabsTestRoot>,
+        });
+        let exited = false;
+        const unsubs: Array<() => void> = [];
+        if (trigger === 'store.subscribe') {
+            unsubs.push(view.result.current.store.subscribe(() => {
+                if (exited) return;
+                exited = true;
+                exitTabSession(SessionExitReason.Logout);
+            }));
+        } else if (trigger === 'subscribeFileOperations') {
+            unsubs.push(subscribeFileOperations(() => {
+                if (exited) return;
+                exited = true;
+                exitTabSession(SessionExitReason.Logout);
+            }));
+        }
+        try {
+            await act(async () => {
+                view.result.current.editVariables(vars => [...vars, { name: 'from_str', type: 'constant', value: '1' } as any]);
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+            expect(posts).toBe(trigger === 'none' ? 1 : 0);
+        } finally {
+            unsubs.forEach(fn => fn());
+            view.unmount();
+        }
+    },
+);

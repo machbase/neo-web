@@ -1,4 +1,4 @@
-import type { GBoardListType } from '@/recoil/recoil';
+import type { GBoardListType } from '@/features/tabs/runtime';
 import { getId } from '@/utils';
 
 export interface CloseTabStateResult {
@@ -7,8 +7,8 @@ export interface CloseTabStateResult {
     closedBoards: GBoardListType[];
 }
 
-export const createNewBoardTab = (): GBoardListType => ({
-    id: getId(),
+export const createNewBoardTab = (id = getId()): GBoardListType => ({
+    id,
     type: 'new',
     name: 'new',
     path: '',
@@ -20,7 +20,7 @@ export const createNewBoardTab = (): GBoardListType => ({
     savedCode: false,
 });
 
-export const closeTabState = (boardList: GBoardListType[], selectedTabId: string, targetTabId: string): CloseTabStateResult => {
+export const closeTabState = (boardList: GBoardListType[], selectedTabId: string, targetTabId: string, allocateId: () => string): CloseTabStateResult => {
     const targetIndex = boardList.findIndex((board) => board.id === targetTabId);
 
     if (targetIndex === -1) {
@@ -35,7 +35,7 @@ export const closeTabState = (boardList: GBoardListType[], selectedTabId: string
     const nextBoardList = boardList.filter((board) => board.id !== targetTabId);
 
     if (nextBoardList.length === 0) {
-        const newBoard = createNewBoardTab();
+        const newBoard = createNewBoardTab(allocateId());
 
         return {
             nextBoardList: [newBoard],
@@ -53,13 +53,13 @@ export const closeTabState = (boardList: GBoardListType[], selectedTabId: string
     };
 };
 
-export const closeOtherTabsState = (boardList: GBoardListType[], targetTabId: string): CloseTabStateResult => {
+export const closeOtherTabsState = (boardList: GBoardListType[], targetTabId: string, selectedTabId: string): CloseTabStateResult => {
     const targetBoard = boardList.find((board) => board.id === targetTabId);
 
     if (!targetBoard) {
         return {
             nextBoardList: boardList,
-            nextSelectedTabId: '',
+            nextSelectedTabId: selectedTabId,
             closedBoards: [],
         };
     }

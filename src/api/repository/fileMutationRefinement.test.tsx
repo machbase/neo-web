@@ -1,11 +1,11 @@
 import {act, renderHook} from '@testing-library/react';
-import {RecoilRoot, useRecoilState} from 'recoil';
+import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
 import {moveFile} from './fileTree';
 import {cancelAllPendingFileWrites} from './fileWriteQueue';
 import {loadBoardFromFile} from '@/components/side/FileExplorer/loadBoardFromFile';
 import {useFileMoveTabs} from '@/hooks/useFileMoveTabs';
-import {gBoardList} from '@/recoil/recoil';
 import {saveBoardFile} from '@/utils/boardFileSave';
 import {applyFileSaveResult, applySaveAsResult, getBoardSaveData, invalidateFileSaveResult, applyFileReadResult} from '@/utils/boardSaveResult';
 import {getFileMutationRelation, rememberDirectoryIdentity} from '@/utils/fileIdentity';
@@ -38,8 +38,8 @@ function storage(distinct: boolean, destinationPeer = false) {
     return {disk, calls, move: (callback: typeof put) => {put = callback;}};
 }
 function app(type: string) {
-    return renderHook(() => ({moves: useFileMoveTabs(), state: useRecoilState(gBoardList)}), {
-        wrapper: ({children}) => <RecoilRoot initializeState={({set}) => set(gBoardList, [owner(type), draft] as any)}>{children}</RecoilRoot>,
+    return renderHook(() => ({ moves: useFileMoveTabs(), state: [useTabBoards(), useTabRuntimeCommands().updateBoards] as const }), {
+        wrapper: ({children}) => <TabsTestRoot initialBoards={[owner(type), draft] as any}>{children}</TabsTestRoot>,
     });
 }
 function requestSave(view: ReturnType<typeof app>, id: string, target?: {path: string; name: string}) {
@@ -76,7 +76,7 @@ for(const type of ['wrk','dsh'])for(const distinct of [false,true])for(const sid
   // Ordinary Save observes the same peer directory through the shared resolver.
   const other={...owner(type),id:'other',name:'other.'+type,path:side==='source'?'/SRC/':'/DEST/'};
   model.disk.set(other.path+other.name,doc(type,'OTHER_ORIGINAL'));
-  await act(async()=>view.result.current.state[1](boards=>[...boards,other]));
+  await act(async()=>{view.result.current.state[1](boards=>[...boards,other]);});
   const base=jest.mocked(request).getMockImplementation()!;
   if(rejectOther)jest.mocked(request).mockImplementation(async(c:any)=>c.method==='POST'&&c.url.endsWith(other.name)?{status:500,headers:{},data:{success:false,reason:'rejected'}} as any:base(c));
   // When the folder is itself a source alias it correctly remains protected.

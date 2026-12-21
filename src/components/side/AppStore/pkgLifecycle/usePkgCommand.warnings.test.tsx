@@ -11,7 +11,8 @@
 // buildCatalog's result and the recoil atom, not the lifecycle steps.
 
 import { renderHook, act } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
+import { useRecoilValue } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { ReactNode } from 'react';
 import { usePkgCommand } from './usePkgCommand';
 import { buildCatalog } from '../catalog';
@@ -37,11 +38,8 @@ jest.mock('@/api/repository/onpremCatalog', () => ({
 }));
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn(async () => ({ data: { children: [] } })) }));
 jest.mock('@/utils/fileTreeParser', () => ({ fileTreeParser: jest.fn(() => []) }));
-// `@/utils` is a barrel; `getId` is pulled in by `@/recoil/recoil` at module load,
-// so the real exports have to stay in place around the one that is overridden.
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn(() => true) }));
 jest.mock('@/hooks/useExperiment', () => ({ useExperiment: () => ({ getExperiment: () => false }) }));
-jest.mock('@/components/mainContent/tabCloseUtils', () => ({ closeTabState: jest.fn(() => ({ nextBoardList: [], nextSelectedTabId: '' })) }));
 jest.mock('@/design-system/components', () => ({
     Toast: { warning: jest.fn(), success: jest.fn(), error: jest.fn(), info: jest.fn() },
 }));
@@ -50,7 +48,7 @@ const mockBuildCatalog = buildCatalog as jest.MockedFunction<typeof buildCatalog
 
 const APP: any = { name: 'neo-pkg-foo', latest_version: '1.0.0', github: { full_name: 'machbase/neo-pkg-foo' } };
 
-const wrapper = ({ children }: { children: ReactNode }) => <RecoilRoot>{children}</RecoilRoot>;
+const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot>{children}</TabsTestRoot>;
 
 /** Renders the hook next to a reader of the atom it is supposed to write. */
 const renderCommand = () => renderHook(() => ({ run: usePkgCommand(), warnings: useRecoilValue(gCatalogScanWarnings) }), { wrapper });

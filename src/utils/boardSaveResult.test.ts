@@ -1,10 +1,11 @@
-import { applyBoardSaveResult, applyFileReadResult, applyFileSaveResult, getBoardSaveData, hasBoardContentChanged, invalidateFileSaveResult } from './boardSaveResult';
+import { withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
+import { applyBoardSaveResult, applyFileReadResult, applyFileSaveResult, applySaveAsResult, getBoardSaveData, hasBoardContentChanged, invalidateFileSaveResult } from './boardSaveResult';
 
 it.each(['dsh', 'taz'])('%s readback retains the loader baseline and every current editor field', type => {
     const current = { id: 'current', type, path: '/', name: `a.${type}`, code: 'CURRENT_CODE', savedCode: 'OLD', dashboard: { title: 'CURRENT' }, panels: [{ title: 'CURRENT' }], boardTimeRange: { start: 'now-3h', end: 'now' } };
     const other = { ...current, id: 'other', name: `other.${type}` };
     const loaded = { ...current, id: 'read-snapshot', code: 'LOADED_CODE', savedCode: 'ORIGINAL_FILE_BASELINE', dashboard: { title: 'LOADED', compatibilityDefault: true }, panels: [] };
-    expect(applyFileReadResult([current, other], loaded)).toEqual([{ ...current, savedCode: loaded.savedCode }, other]);
+    expect(applyFileReadResult([current, other], loaded)).toEqual([withConfirmedBaseline({ ...current, savedCode: loaded.savedCode }), other]);
 });
 import { isBoardSaved } from './boardSaveStatus';
 import { createTazBoardSnapshot } from '@/components/tagAnalyzer/persistence/tazBoardSnapshot';
@@ -29,6 +30,45 @@ it('normalizes an unchanged JSON object, while preserving later text edits', () 
     expect(isBoardSaved(edited)).toBe(false);
     const laterObject = { value: 2 };
     expect(applyBoardSaveResult({ ...current, code: laterObject }, 'json', { ...submitted }).code).toBe(laterObject);
+});
+
+it('strips only cell view keys from the WRK payload without changing the live worksheet', () => {
+    const stored = { type: 'sql', contents: 'SELECT 1', extra: { viewKey: 'nested' } };
+    const sheet = [{ ...stored, viewKey: 'screen-only' }, null, 0, { type: 'mrk', contents: 'last' }];
+    const saved = getBoardSaveData({ type: 'wrk', sheet });
+    expect(saved).toEqual({ data: [stored, null, 0, sheet[3]] });
+    expect(sheet[0]).toEqual({ ...stored, viewKey: 'screen-only' });
+});
+
+it('오래된 WRK의 셀 표시 키만 빼고 저장하면 변경이 없고 셀 안쪽 데이터는 계속 비교한다', () => {
+    const cell = { contents: 'SELECT 1', viewKey: 'old', extra: { viewKey: 'keep' } };
+    const sheet = [cell, null, 0, ['tail']];
+    const board = { type: 'wrk', code: '', savedCode: JSON.stringify(sheet), sheet };
+    expect(isBoardSaved(board)).toBe(true);
+    const saved = applyBoardSaveResult(board, 'wrk', getBoardSaveData(board));
+    expect(isBoardSaved(saved)).toBe(true);
+    expect(hasBoardContentChanged(board, board)).toBe(false);
+    expect(hasBoardContentChanged({ ...board, sheet: [{ ...cell, viewKey: 'new' }, ...sheet.slice(1)] }, board)).toBe(false);
+    expect(hasBoardContentChanged({ ...board, sheet: [{ ...cell, extra: {} }, ...sheet.slice(1)] }, board)).toBe(true);
+    expect(saved.sheet).toBe(sheet);
+    expect(cell.viewKey).toBe('old');
+});
+
+it('다른 이름으로 저장할 때 원본 탭을 바꾸지 않고 연결한 파일에서만 예제 표시를 지운다', () => {
+    const owner = {
+        id: 'example', name: 'Example', path: '', type: 'sql', code: 'SELECT 1', savedCode: false,
+        templateKey: 'example.sql', _CHEAT_SHEET: true, template: { canonicalKey: 'example.sql', origin: 'reference' },
+    };
+    const other = { ...owner, id: 'other' };
+    const [linked, unchanged] = applySaveAsResult([owner, other], {
+        owner, target: { path: '/', name: 'mine.sql' }, fileType: 'sql', submitted: owner.code,
+        confirmed: true, sourceIsCurrent: true, isSaving: () => false,
+    });
+    expect(linked).not.toHaveProperty('template');
+    expect(linked).not.toHaveProperty('templateKey');
+    expect(linked).not.toHaveProperty('_CHEAT_SHEET');
+    expect(owner.templateKey).toBe('example.sql');
+    expect(unchanged).toBe(other);
 });
 
 it('keeps current worksheet cells instead of restoring the submitted cells', () => {
@@ -92,7 +132,7 @@ it('acknowledges the actual file without replacing edits, reopening a closed wri
     const elsewhere = { ...reopened, id: 'elsewhere', path: '/other/' };
     const otherName = { ...reopened, id: 'other-name', name: 'other.sql' };
     const result = applyFileSaveResult([reopened, elsewhere, otherName], { path: '/files/', name: 'a.sql' }, 'sql', 'FIRST');
-    expect(result).toEqual([{ ...reopened, savedCode: 'FIRST' }, elsewhere, otherName]);
+    expect(result).toEqual([withConfirmedBaseline({ ...reopened, savedCode: 'FIRST' }), elsewhere, otherName]);
     expect(isBoardSaved(result[0])).toBe(false);
     expect(result[1]).toBe(elsewhere);
     expect(result[2]).toBe(otherName);
@@ -123,6 +163,6 @@ it.each(['sql', 'wrk', 'dsh', 'taz'])('%s marks an unknown write dirty without r
     const board = { id: 'one', name: 'a.'+type, path: '/', type, code: 'OLD', savedCode: 'OLD', sheet: [], dashboard: {}, panels: [] };
     const neighbour = {...board, id:'two', name: 'A.'+type};
     const [unknown, untouched] = invalidateFileSaveResult([board, neighbour], board);
-    expect(unknown).toEqual({...board, savedCode: false}); expect(isBoardSaved(unknown)).toBe(false);
+    expect(unknown).toEqual({...board, savedCode: false, savedBaseline: {status: 'unconfirmed'}}); expect(isBoardSaved(unknown)).toBe(false);
     expect(untouched).toBe(neighbour);
 });

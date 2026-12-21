@@ -70,7 +70,7 @@ export const ShowVisualization = (props: ShowChartProps) => {
             : E_VISUAL_LOAD_ID.MAP;
     const GetPanelSize = () => {
         let size = { w: pData.style?.width, h: pData.style?.height };
-        if (pPanelRef)
+        if (pPanelRef?.current)
             size = {
                 w: pPanelRef.current.clientWidth + 'px',
                 h: pPanelRef.current.clientHeight + 'px',
@@ -170,11 +170,14 @@ export const ShowVisualization = (props: ShowChartProps) => {
     // The runtime is awaited here even when the response carries no jsAssets: OverrideChartTheme
     // and EchartInstance below both need `window.echarts`, and a panel whose assets were already
     // loaded by an earlier panel still arrives with the full list filtered out downstream.
-    const LoadCommonScripts = async () => {
+    const LoadCommonScripts = async (isCurrent: () => boolean) => {
         // A chart payload needs the runtime even beyond its own assets: OverrideChartTheme and
         // EchartInstance below reach for it directly. A geomap payload never does, and asking for
         // it there would pull a megabyte this panel has no use for.
-        if (CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART)) await loadEcharts();
+        if (CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART)) {
+            await loadEcharts();
+            if (!isCurrent()) return;
+        }
         await loadChartAssets(pData?.jsAssets, []);
     };
     const LoadCodeScripts = async () => {
@@ -182,7 +185,7 @@ export const ShowVisualization = (props: ShowChartProps) => {
         // Excluding _opt.js = initialize skip
         if (
             CheckObjectKey(pData, E_VISUAL_LOAD_ID.MAP) &&
-            pPanelRef?.current.getAttribute('data-processed')
+            pPanelRef?.current?.getAttribute('data-processed')
         ) {
             if (
                 GetIsTqlType() &&
@@ -413,7 +416,7 @@ export const ShowVisualization = (props: ShowChartProps) => {
         }
     };
 
-    const LoadScript = async () => {
+    const LoadScript = async (isCurrent: () => boolean) => {
         // Discard captured legend state when the panel identity changed (series re-keyed)
         // or when the parent explicitly signals a reset (Refresh button click).
         if (selectedLegendPanelKeyRef.current !== pPanelId) {
@@ -424,7 +427,8 @@ export const ShowVisualization = (props: ShowChartProps) => {
             selectedLegendRef.current = null;
         }
 
-        await LoadCommonScripts();
+        await LoadCommonScripts(isCurrent);
+        if (!isCurrent()) return;
 
         if (IsExistElement()) InstanceController();
         else AppendElement(CreateElement());
@@ -436,6 +440,7 @@ export const ShowVisualization = (props: ShowChartProps) => {
         CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART) && !GetIsTqlType() && OverrideChartTheme();
         (CheckObjectKey(pData, E_VISUAL_LOAD_ID.MAP) || !pLoopMode) && ShakeNode();
         await LoadCodeScripts();
+        if (!isCurrent()) return;
         pPanelRef && AddRenderCompleteAttr();
         pLoopMode && CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART) && ShakeNode();
 
@@ -458,7 +463,11 @@ export const ShowVisualization = (props: ShowChartProps) => {
     };
 
     useEffect(() => {
-        if (pData) LoadScript();
+        const host = wrapRef.current;
+        if (!pData || !host) return;
+        let live = true;
+        void LoadScript(() => live && wrapRef.current === host && (!pPanelRef || !!pPanelRef.current));
+        return () => { live = false; };
     }, [pData]);
 
     // Detach legend listener on unmount to avoid leaking handlers on the cached

@@ -1,10 +1,11 @@
+import { useActiveKey, useActiveToken } from '@/features/tabs/runtime';
+import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { KeyItemType, getKeyList } from '@/api/repository/key';
 import { ApiTokenItemType, getApiTokens } from '@/api/repository/token';
 import { MouseEvent, useEffect, useState } from 'react';
 import { MdRefresh } from 'react-icons/md';
-import { gActiveKey, gActiveToken, gBoardList, gKeyList, gSelectedTab, gTokenList } from '@/recoil/recoil';
-import { useRecoilState, useSetRecoilState } from 'recoil';
-import { getId } from '@/utils';
+import { gKeyList, gTokenList } from '@/recoil/recoil';
+import { useRecoilState } from 'recoil';
 import { resMessage } from '@/utils/resMessage';
 import { GoPlus } from 'react-icons/go';
 import moment from 'moment';
@@ -29,12 +30,10 @@ const expiryState = (aNotAfter: number): 'expired' | 'soon' | 'ok' => {
 const asDate = (aUnixSec: number): string => (aUnixSec ? moment.unix(aUnixSec).format('YYYY-MM-DD') : '—');
 
 export const SecurityKeySide = () => {
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
-    const [sActiveKey, setActiveKey] = useRecoilState<any>(gActiveKey);
-    const [sActiveToken, setActiveToken] = useRecoilState<any>(gActiveToken);
+    const sActiveKey = useActiveKey();
+    const sActiveToken = useActiveToken();
     const [sCertList, setCertList] = useRecoilState<KeyItemType[] | undefined>(gKeyList);
     const [sTokenList, setTokenList] = useRecoilState<ApiTokenItemType[] | undefined>(gTokenList);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
     const [sCollapseCert, setCollapseCert] = useState(true);
     const [sCollapseToken, setCollapseToken] = useState(true);
 
@@ -56,41 +55,16 @@ export const SecurityKeySide = () => {
         else Toast.error(resMessage(sRes, 'Failed to load tokens'), { id: 'token-list' });
     };
 
-    /**
-     * Open (or reuse) the single tab of a board type. Certificates and tokens each own one tab,
-     * so selecting a second item replaces the contents rather than piling up tabs.
-     */
-    const openBoard = (aType: string, aName: string, aCode: any) => {
-        const sTarget = sBoardList.find((aBoard: any) => aBoard.type === aType);
-        if (sTarget) {
-            setBoardList((aBoardList: any) =>
-                aBoardList.map((aBoard: any) => (aBoard.id === sTarget.id ? { ...sTarget, name: aName, code: aCode, savedCode: aCode ?? false } : aBoard))
-            );
-            setSelectedTab(sTarget.id);
-            return;
-        }
-        const sId = getId();
-        setBoardList([...sBoardList, { id: sId, type: aType, name: aName, code: aCode, savedCode: aCode ?? false, path: '' }]);
-        setSelectedTab(sId);
+    const { open } = useManagementTabs();
+    const openCert = (cert: KeyItemType) => open(CERT_BOARD, detailFields('CERT', cert));
+    const createCert = (event?: MouseEvent) => {
+        event?.stopPropagation();
+        open(CERT_BOARD, detailFields('CERT'));
     };
-
-    const openCert = (aCert: KeyItemType) => {
-        setActiveKey(aCert.id);
-        openBoard(CERT_BOARD, `CERT: ${aCert.name}`, aCert);
-    };
-    const createCert = (aEvent?: MouseEvent) => {
-        if (aEvent) aEvent.stopPropagation();
-        setActiveKey('');
-        openBoard(CERT_BOARD, 'CERT: create', undefined);
-    };
-    const openToken = (aToken: ApiTokenItemType) => {
-        setActiveToken(aToken.id);
-        openBoard(TOKEN_BOARD, `TOKEN: ${aToken.name}`, aToken);
-    };
-    const createToken = (aEvent?: MouseEvent) => {
-        if (aEvent) aEvent.stopPropagation();
-        setActiveToken('');
-        openBoard(TOKEN_BOARD, 'TOKEN: create', undefined);
+    const openToken = (token: ApiTokenItemType) => open(TOKEN_BOARD, detailFields('TOKEN', token));
+    const createToken = (event?: MouseEvent) => {
+        event?.stopPropagation();
+        open(TOKEN_BOARD, detailFields('TOKEN'));
     };
 
     useEffect(() => {

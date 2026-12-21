@@ -9,30 +9,49 @@ jest.mock('@/design-system/components/Toast', () => ({
 }));
 
 import { renderHook, act } from '@testing-library/react';
-import { createElement, type ReactNode } from 'react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import type { ReactNode } from 'react';
+import { useTabBoards, useTabOwner, type GBoardListType } from '@/features/tabs/runtime';
+import { createNewBoardTab } from '@/components/mainContent/tabCloseUtils';
+import { useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
+import * as fileTree from '@/api/repository/fileTree';
+import { TabsTestRoot, withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
+import type { BoardInfo } from '../board/boardModel';
 import { createTazBoardSnapshot } from '../persistence/tazBoardSnapshot';
 import { useTagAnalyzerAppState } from './useTagAnalyzerAppState';
 
 const tab = (id: string, name: string, path: string) => createTazBoardSnapshot({ id, type: 'taz', name, path, code: '', panels: [], boardTimeRange: {start:'now-1h',end:'now'}, boardNumericRange:{start:'',end:''}, savedCode: false }) as any;
 
 const setup = (aTabs: any[]) => {
-    const wrapper = ({ children }: { children: ReactNode }) =>
-        createElement(
-            RecoilRoot,
-            {
-                initializeState: ({ set }: any) => {
-                    set(gBoardList, aTabs);
-                    set(gSelectedTab, 'other-tab');
-                },
-            } as any,
-            children
-        );
-    return renderHook(() => ({ app: useTagAnalyzerAppState(aTabs[0]), boards: useRecoilValue(gBoardList) as any[] }), { wrapper });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <TabsTestRoot initialBoards={aTabs} initialSelectedTab="other-tab">{children}</TabsTestRoot>
+    );
+    return renderHook(() => ({
+        app: useTagAnalyzerAppState(aTabs[0]),
+        boards: useTabBoards() as (GBoardListType & BoardInfo)[],
+    }), { wrapper });
 };
 
 const sTabs = [tab('cur', 'mine.taz', '/'), tab('stale', 'b.taz', '/d/'), tab('caseOnly', 'B.TAZ', '/d/'), tab('elsewhere', 'b.taz', '/x/')];
+
+it('keeps the selected New tab opening its file when a background TAZ save completes', async () => {
+    const owner = tab('a', 'mine.taz', '/');
+    const blank = createNewBoardTab('b');
+    const get = jest.spyOn(fileTree, 'getFiles').mockResolvedValueOnce('SELECT 3' as any);
+    const { result } = renderHook(() => ({
+        app: useTagAnalyzerAppState(owner), open: useOpenFileTab(), replace: useTabOwner(blank.id), boards: useTabBoards(),
+    }), { wrapper: ({ children }) => (
+        <TabsTestRoot initialBoards={[owner, blank]} initialSelectedTab={blank.id}>{children}</TabsTestRoot>
+    ) });
+    try {
+        await act(async () => {
+            const pending = result.current.open({ path: '/', name: 'gap-03.SQL' }, { replace: result.current.replace });
+            result.current.app.updateSavedBoard(owner);
+            expect(await pending).toEqual({ status: 'opened', focused: true });
+        });
+        expect(result.current.boards[0]).toEqual(withConfirmedBaseline(owner));
+        expect(result.current.boards[1]).toMatchObject({ id: blank.id, name: 'gap-03.SQL', code: 'SELECT 3', savedCode: 'SELECT 3' });
+    } finally { get.mockRestore(); }
+});
 
 it('confirmed overwrite (r20): keeps the saving tab, closes other tabs on the confirmed file (case-insensitive name, same path), leaves other-path tabs', async () => {
     const { result } = setup(sTabs);
@@ -84,7 +103,7 @@ it('acknowledgement-only results preserve tabs and later runtime content without
     const {result} = setup([writer,target,neighbour]);
     await act(async () => result.current.app.updateSavedBoard({...writer,name:'old.taz',path:'/',savedCode:'first snapshot'}, {overwritten:false,acknowledgementOnly:true}));
     expect(result.current.boards[0]).toBe(writer);
-    expect(result.current.boards[1]).toEqual({...target,savedCode:'first snapshot',version:undefined,loadWarning:undefined});
+    expect(result.current.boards[1]).toEqual(withConfirmedBaseline({...target,savedCode:'first snapshot',version:undefined,loadWarning:undefined}));
     expect(result.current.boards[2]).toBe(neighbour);
 });
 

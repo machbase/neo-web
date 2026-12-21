@@ -1,5 +1,5 @@
-import { useRecoilCallback } from 'recoil';
-import { gBoardList } from '@/recoil/recoil';
+import { useCallback } from 'react';
+import { getTabSessionRevision, useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { saveBoardFile } from '@/utils/boardFileSave';
 import { applyFileReadResult, applyFileSaveResult, invalidateFileSaveResult } from '@/utils/boardSaveResult';
 import { Toast } from '@/design-system/components';
@@ -7,20 +7,24 @@ import { Toast } from '@/design-system/components';
 /** Automatic changes keep their draft immediately; only successful writes mark
  * it saved. This callback survives the panel editor that initiated the write. */
 export const useBoardFileSave = () => {
-    const getSaveBoards = useRecoilCallback(({snapshot}) => () => snapshot.getLoadable(gBoardList).getValue(), []);
-    return useRecoilCallback(({set}) => async (board: any): Promise<void> => {
+    const { getBoards: getSaveBoards, getSessionRevision } = useReadTabsTransaction();
+    const { updateBoards } = useTabRuntimeCommands();
+    return useCallback(async (board: any): Promise<void> => {
         if (!board.path) return;
+        const expectedSession = getSessionRevision();
+        if (expectedSession !== getTabSessionRevision()) return;
         try {
             const success = await saveBoardFile({
                 board,
+                sessionRevision: expectedSession,
                 getSaveBoards,
-                onSuccess: submitted => set(gBoardList, boards => applyFileSaveResult(boards, board, board.type, submitted)),
-                onRead: loaded => set(gBoardList, boards => applyFileReadResult(boards, loaded)),
-                onUncertain: (target = board) => set(gBoardList, boards => invalidateFileSaveResult(boards, target)),
+                onSuccess: (submitted, context) => updateBoards(boards => applyFileSaveResult(boards, board, board.type, submitted, context.observation)),
+                onRead: (loaded, observation) => updateBoards(boards => applyFileReadResult(boards, loaded, observation)),
+                onUncertain: (target = board) => updateBoards(boards => invalidateFileSaveResult(boards, target)),
             });
-            if (!success) Toast.error('Failed to save file. Please try again.');
+            if (!success && expectedSession === getTabSessionRevision()) Toast.error('Failed to save file. Please try again.');
         } catch {
-            Toast.error('Failed to save file. Please try again.');
+            if (expectedSession === getTabSessionRevision()) Toast.error('Failed to save file. Please try again.');
         }
-    }, [getSaveBoards]);
+    }, [getSaveBoards, getSessionRevision, updateBoards]);
 };

@@ -5,6 +5,8 @@ import {
     type PanelInfo,
 } from '../panel/panelModel';
 import type { BoardInfo } from './boardModel';
+import { generateUUID } from '@/utils';
+import { getTazVersionFloor } from '../persistence/tazFormat';
 import { hasBoardContentChanged } from '@/utils/boardSaveResult';
 import { isSameRange } from '../rangeExpression/rangeArithmetic';
 import {
@@ -65,13 +67,17 @@ export function useBoardState(boardInfo: BoardInfo) {
             }, current);
         }),
         // A panel the loader could not read, removed from its error card (#1547).
-        removeUnreadablePanel: (index: number) => setState((current) => ({
-            ...current,
-            info: {
-                ...current.info,
-                unreadablePanels: current.info.unreadablePanels?.filter((panel) => panel.index !== index),
-            },
-        })),
+        removeUnreadablePanel: (index: number) => setState((current) => {
+            const unreadablePanels = current.info.unreadablePanels?.filter(panel => panel.index !== index);
+            return {
+                ...current,
+                info: {
+                    ...current.info,
+                    unreadablePanels,
+                    versionFloor: getTazVersionFloor(current.info.versionFloor, unreadablePanels),
+                },
+            };
+        }),
         setPanelOverlapSelected: (
             panelKey: string,
             isSelected: boolean,
@@ -155,6 +161,7 @@ function createBoardRuntimeState(
     return {
         info: {
             ...boardInfo,
+            documentId: boardInfo.documentId ?? sPreviousState?.info.documentId ?? generateUUID(),
             panels: sPanels,
         },
         panelRanges: sPanelRanges,
@@ -189,6 +196,8 @@ function mergeSavedBoardMetadata(
 
     return {
         ...savedInfo,
+        documentId: currentInfo.documentId,
+        versionFloor: currentInfo.versionFloor,
         panels,
         boardTimeRange,
         boardNumericRange,

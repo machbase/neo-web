@@ -2,7 +2,7 @@
 // field was blank right after switching to DATA (`namne`).
 
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { SaveDashboardModal } from './SaveDashboardModal';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { getFiles } from '@/api/repository/fileTree';
@@ -49,9 +49,9 @@ describe('SaveDashboardModal — Save to tql block', () => {
         (getFiles as jest.Mock).mockResolvedValue({ success: true, data: { isDir: true, children: [] } });
         (postFileList as jest.Mock).mockResolvedValue({ success: true });
         render(
-            <RecoilRoot>
+            <TabsTestRoot initialBoards={[{ id: 'd', type: 'dsh', dashboard: { panels: [PANEL] } }] as any} initialSelectedTab="d">
                 <SaveDashboardModal setIsOpen={jest.fn()} pPanelInfo={PANEL} pDashboardTime={{ start: '1000', end: '2000' }} />
-            </RecoilRoot>
+            </TabsTestRoot>
         );
     });
 

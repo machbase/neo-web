@@ -1,3 +1,4 @@
+import { useTabSelector, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import './item.scss';
 import { APP_INFO, PKG_STATUS } from '@/api/repository/appStore';
 import { useMemo, useState } from 'react';
@@ -5,7 +6,6 @@ import { MdVerified } from 'react-icons/md';
 import { VscArchive, VscChevronDown, VscWarning } from 'react-icons/vsc';
 import { useRecoilValue } from 'recoil';
 import { isCurUserEqualAdmin } from '@/utils';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { gCatalogAll, gActivePkgView, gCatalogStatus, gOpenPkgViews, gPkgBusy, gPkgHealth, gServerVersion } from '@/recoil/appStore';
 import { Loader } from '@/components/loader';
 import { Side } from '@/design-system/components';
@@ -561,15 +561,16 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
 };
 
 export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pStatus: PKG_STATUS }) => {
-    const sBoardList = useRecoilValue<any[]>(gBoardList);
-    const sSelectedTab = useRecoilValue<any>(gSelectedTab);
+    const sSelectedAppName = useTabSelector<string | undefined>(({ tabById, activeTabId }) => {
+        const selected = tabById[activeTabId]?.payload;
+        if (selected?.kind === APP_STORE_TAB_TYPE) return selected.page.app.name;
+        if (selected?.kind === APP_VIEW_TAB_TYPE) return selected.page.appName;
+    });
     const sOpenPkgViews = useRecoilValue(gOpenPkgViews);
     const sActivePkgView = useRecoilValue(gActivePkgView);
     const openPkgView = useOpenPkgView();
     const { openPkgDetailTab, openAppViewTab } = useAppStoreTabs();
-    const sSelectedBoard = sBoardList.find((b: any) => b.id === sSelectedTab);
-    const sSelectedAppName = sSelectedBoard?.type === APP_STORE_TAB_TYPE ? sSelectedBoard?.code?.app?.name : undefined;
-    const sSelectedAppViewName = sSelectedBoard?.type === APP_VIEW_TAB_TYPE ? sSelectedBoard?.code?.appName : undefined;
+    const { getLatestRequestController } = useTabRuntimeCommands();
 
     const handleSelectApp = async (app: APP_INFO) => {
         // issue #1452 — A STRAY CARD IS NOT SELECTABLE, and this guard is the
@@ -597,20 +598,24 @@ export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pSta
         // drawer (components/appView/AppReadmePanel.tsx), and Update / Uninstall /
         // the version menu are on the card itself. Opening it anyway spent a
         // main-area tab, every click, on a page the user did not ask for.
-        const { main, side } = await probePkgHtml(app.name);
-        if (main) openAppViewTab(app.name);
-        // A PILL ONLY EXISTS FOR A PACKAGE THAT SHIPS `side.html`. The panel's
-        // package view IS that file; without one there is nothing for the pill to
-        // show, and opening it anyway parks an empty panel in the switcher that
-        // the user has to close again.
-        if (side) openPkgView(app.name);
-
-        // AN INSTALLED PACKAGE THAT SHIPS NEITHER still has to answer the click.
-        // `installed_frontend` only means the directory exists — a package can be
-        // installed with no HTML at all, and for that one the detail tab is the
-        // only surface there is. Without this the card would be inert: no tab, no
-        // pill, nothing.
-        if (!main && !side) openPkgDetailTab(app, pStatus);
+        const requests = getLatestRequestController();
+        const appTicket = requests.issue(['appView', app.name]);
+        const detail = requests.issue(['singletonTab', APP_STORE_TAB_TYPE]);
+        const mainFocus = requests.issue(['focus', 'main']);
+        const sideFocus = requests.issue(['focus', 'sidePanel']);
+        try {
+            const { main, side } = await probePkgHtml(app.name);
+            if (!requests.isCurrent(appTicket)) return;
+            // Activating a side-backed app tab would also reveal its sidebar over a newer catalog selection.
+            if (main) openAppViewTab(app.name, requests.isCurrent(mainFocus) && (!side || requests.isCurrent(sideFocus)));
+            if (side && requests.isCurrent(sideFocus)) openPkgView(app.name);
+            if (!main && !side && requests.isCurrent(detail)) openPkgDetailTab(app, pStatus, requests.isCurrent(mainFocus));
+        } finally {
+            requests.release(appTicket);
+            requests.release(detail);
+            requests.release(mainFocus);
+            requests.release(sideFocus);
+        }
     };
     // THE "CATALOG" / "SEARCH RESULTS" COLLAPSE ROW IS GONE.
     //
@@ -646,7 +651,7 @@ export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pSta
                 // currently looking at — now with the panel's own package view as a
                 // third way to be looking at one.
                 const isSelected =
-                    !isStray && (sActivePkgView === aItem?.name || sSelectedAppViewName === aItem?.name || sSelectedAppName === aItem?.name);
+                    !isStray && (sActivePkgView === aItem?.name || sSelectedAppName === aItem?.name);
                 return (
                     <div
                         data-testid={`package-item-${encodeURIComponent(aItem.name)}`}

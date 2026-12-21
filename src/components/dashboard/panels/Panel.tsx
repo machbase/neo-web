@@ -2,7 +2,7 @@ import LineChart from './chart/LineChart';
 import VideoPanel from './video/VideoPanel';
 import PanelHeader from './PanelHeader';
 import './Panel.scss';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import { ChartThemeBackgroundColor, DARK_CHART_THEMES } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
 
@@ -22,7 +22,16 @@ const Panel = ({
     pIsHeader,
     pBoardTimeMinMax,
     pIsActiveTab,
+    ownerBasePath = pBoardInfo?.path ? pBoardInfo.path + pBoardInfo.name : '',
 }: any) => {
+    // Map scripts address both a DOM node and a window property by ID. A new
+    // render must own both, even if a previous script is still downloading.
+    const mapScope = useId().replaceAll(':', '');
+    const [{ zoomEnabled, zoomRenderSeq }, setZoom] = useState<{ zoomEnabled?: boolean; zoomRenderSeq: number }>({ zoomRenderSeq: 0 });
+    const toggleZoom = () => setZoom(previous => ({
+        zoomEnabled: !(previous.zoomEnabled ?? pPanelInfo.chartOptions.useZoomControl),
+        zoomRenderSeq: previous.zoomRenderSeq + 1,
+    }));
     const [sRefreshCount, setRefreshCount] = useState<number>(0);
     // Bumped by the chart every time its own refresh timer fires. The header's countdown ring restarts
     // on it, so the animation is anchored to the real fetch instead of free-running from mount: a CSS
@@ -52,6 +61,8 @@ const Panel = ({
     return (
         <div className={`panel-wrap${sResolvedTheme && DARK_CHART_THEMES.has(sResolvedTheme) ? ' neo-dark-island' : ''}`} data-testid="wrap" style={{ backgroundColor: sResolvedTheme ? ChartThemeBackgroundColor[sResolvedTheme as ChartTheme] : 'var(--neo-bg-secondary, #252525)' }}>
             <PanelHeader
+                zoomEnabled={zoomEnabled ?? pPanelInfo.chartOptions?.useZoomControl}
+                onToggleZoom={toggleZoom}
                 pRefreshCycleId={sRefreshCycleId}
                 pRefreshCount={sRefreshCount}
                 pSetRefreshCount={setRefreshCount}
@@ -80,6 +91,10 @@ const Panel = ({
                     />
                 ) : (
                     <LineChart
+                        key={zoomRenderSeq}
+                        mapRenderSuffix={`-${mapScope}-${zoomRenderSeq}`}
+                        zoomEnabled={zoomEnabled}
+                        ownerBasePath={ownerBasePath}
                         pLoopMode={pLoopMode}
                         pDragStat={pDragStat}
                         pInsetDraging={pInsetDraging}

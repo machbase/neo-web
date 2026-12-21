@@ -1,7 +1,10 @@
-import { useRef, useState } from 'react';
+import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
+import { useState } from 'react';
 import { ApiTokenItemType, GenApiTokenResType, genApiToken, getApiTokens } from '@/api/repository/token';
 import { resMessage } from '@/utils/resMessage';
-import { gBoardList, gTokenList } from '@/recoil/recoil';
+import { gTokenList } from '@/recoil/recoil';
 import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Toast } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
@@ -20,14 +23,14 @@ const EXPIRE_LIST: { name: string; data: string }[] = [
 const RESPONSE_CAUTION = 'The plaintext token appears in this response only — the list keeps just the hint.';
 
 /** @param pInitialName prefilled name, handed over by the detail view's Reissue action */
-export const CreateToken = ({ pInitialName }: { pInitialName?: string }) => {
+export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pInitialName?: string }) => {
     const [sGenInfo, setGenInfo] = useState<GenApiTokenResType | undefined>(undefined);
     const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
-    const sIssuingRef = useRef<boolean>(false);
     const [sIsIssuing, setIsIssuing] = useState<boolean>(false);
     const setTokenList = useSetRecoilState<ApiTokenItemType[] | undefined>(gTokenList);
-    const setBoardList = useSetRecoilState<any[]>(gBoardList);
-    const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
+    const { owner, edited, write } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
+    const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
     const [sName, setName] = useState<string>(pInitialName ?? '');
     const [sExpireMode, setExpireMode] = useState<string>('default');
     const [sEndDate, setEndDate] = useState<string>('');
@@ -53,36 +56,37 @@ export const CreateToken = ({ pInitialName }: { pInitialName?: string }) => {
     const sCanSubmit = sName.trim().length > 0 && !sExpireError;
 
     const handleSavedCode = (aSavedStatus: boolean) => {
-        setBoardList((aBoardList: any) => aBoardList.map((aBoard: any) => (aBoard.type === 'token' ? { ...aBoard, name: 'TOKEN: create', savedCode: aSavedStatus } : aBoard)));
+        if (!aSavedStatus) edited();
+        owner.update(board => ({ ...board, savedCode: aSavedStatus }));
     };
 
     /** issue token — `token.generate(name, notAfter)` */
-    const issueToken = async () => {
-        // one request at a time: a double click issued two tokens, and the first one's plaintext
-        // was gone for good (issue #1570 F-149)
-        if (!sCanSubmit || sIssuingRef.current) return;
-        sIssuingRef.current = true;
+    const issueToken = () => write(async ({ current, unchanged }) => {
+        if (!sCanSubmit) return;
+        const startSession = read.getSessionRevision();
         setIsIssuing(true);
         try {
             const sRes = await genApiToken(sName, notAfterUnix());
+            if (read.getSessionRevision() !== startSession) return;
             if (sRes.success && sRes.data) {
-                setGenInfo(sRes.data);
+                if (current()) setGenInfo(sRes.data);
                 const sList = await getApiTokens();
+                if (read.getSessionRevision() !== startSession) return;
                 setTokenList(sList.success ? sList.data : undefined);
-                handleSavedCode(true);
+                if (!current()) return;
+                if (unchanged()) handleSavedCode(true);
                 setResErrMessage(undefined);
                 // name only — the plaintext token stays in the panel below, never in a toast
                 Toast.success(`Token '${sRes.data.name || sName.trim()}' issued`, { id: 'token-create' });
-            } else {
+            } else if (current()) {
                 setGenInfo(undefined);
                 // failure stays inline next to the name / expiry fields
                 setResErrMessage(resMessage(sRes, 'Failed to issue token'));
             }
         } finally {
-            sIssuingRef.current = false;
-            setIsIssuing(false);
+            if (current()) setIsIssuing(false);
         }
-    };
+    });
 
     const Resizer = () => <SashContent className={`security-key-sash-style`} />;
 

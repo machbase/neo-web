@@ -1,13 +1,14 @@
+import { exitTabSession, SessionExitReason, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { useState, useEffect } from 'react';
 import { Cmd, VscSymbolFile, VscThreeBars, VscNote, VscGraphLine, Gear, VscFiles, Logout, Key, VscLibrary, GoDatabase, VscKey, GoTerminal, TableHeader } from '@/assets/icons/Icon';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
-import { BADGE_KEYWORD, gBoardList, gExtensionList, gLicense, gSelectedExtension, gSelectedTab } from '@/recoil/recoil';
+import { useRecoilState, useRecoilValue } from 'recoil';
+import { BADGE_KEYWORD, gExtensionList, gLicense, gSelectedExtension } from '@/recoil/recoil';
 import { GNB, Menu } from '@/design-system/components';
 import { logOut } from '@/api/repository/login';
 import { setUserInitiatedLogout } from '@/api/core';
 import { useNavigate } from 'react-router-dom';
 import { RxLapTimer } from 'react-icons/rx';
-import { generateUUID, getId } from '@/utils';
+import { useManagementTabs } from '@/features/tabs/runtime/managementTabs';
 import { GiTallBridge } from 'react-icons/gi';
 import { RiLockPasswordLine } from 'react-icons/ri';
 import { BsShieldLock } from 'react-icons/bs';
@@ -28,12 +29,12 @@ interface GNBPanelProps {
 const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPanelProps) => {
     const sNavigate = useNavigate();
     const [sExtensionList] = useRecoilState<any>(gExtensionList);
-    const [sSelectedExtension, setSelectedExtension] = useRecoilState<string>(gSelectedExtension);
+    const sSelectedExtension = useRecoilValue(gSelectedExtension);
+    const { selectSidePanel } = useTabRuntimeCommands();
     const [sIsLicenseModal, setIsLicenseModal] = useState<boolean>(false);
     const [sIsPWDModal, setIsPWDModal] = useState<boolean>(false);
     const [sIsStatzTableModal, setIsStatzTableModal] = useState<boolean>(false);
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
+    const { open } = useManagementTabs();
     const getGLicense = useRecoilValue(gLicense);
     const { disconnectWebSocket } = useWebSocket();
 
@@ -46,7 +47,7 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
     const closeExtension = () => {
         if (!canChangeExtension()) return;
 
-        setSelectedExtension('');
+        selectSidePanel('');
         pCloseSideBar();
     };
 
@@ -54,7 +55,7 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
         if (!canChangeExtension()) return;
 
         if (aItem.id === sSelectedExtension && pIsSidebar) {
-            setSelectedExtension('');
+            selectSidePanel('');
             pCloseSideBar();
             return;
         }
@@ -63,22 +64,18 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
             pOpenSideBar();
         }
 
-        setSelectedExtension(aItem.id);
+        selectSidePanel(aItem.id);
     };
 
     const logout = async () => {
         // Must be set before logOut() so any 401 on inflight requests stays silent
         setUserInitiatedLogout(true);
 
-        logOut().catch(() => {});
+        exitTabSession(SessionExitReason.Logout);
+        logOut({ sessionAlreadyEnded: true }).catch(() => {});
 
         // Disconnect WebSocket before navigating to prevent "Unable to connect to server." toast
         disconnectWebSocket();
-
-        // Apply default board (new board)
-        const sNewTab = { id: getId(), type: 'new', name: 'new', path: '', code: '', panels: [], range_bgn: '', range_end: '', sheet: [], savedCode: false };
-        setBoardList([sNewTab]);
-        setSelectedTab(sNewTab.id);
 
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
@@ -123,45 +120,7 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
         }
     };
 
-    const handleSSHKeys = () => {
-        const sExistKeyTab = sBoardList.reduce((prev: boolean, cur: any) => {
-            return prev || cur.type === 'ssh-key';
-        }, false);
-
-        if (sExistKeyTab) {
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'ssh-key');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `SSH KEYS`,
-                            code: '',
-                            savedCode: '',
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setSelectedTab(aTarget.id);
-            return;
-        } else {
-            const sId = generateUUID();
-            setBoardList([
-                ...sBoardList,
-                {
-                    id: sId,
-                    type: 'ssh-key',
-                    name: `SSH KEYS`,
-                    code: '',
-                    savedCode: '',
-                    path: '',
-                },
-            ]);
-            setSelectedTab(sId);
-            return;
-        }
-    };
+    const handleSSHKeys = () => open('ssh-key', { name: 'SSH KEYS', code: '', savedCode: '' });
 
     const handlePWD = () => {
         setIsPWDModal(true);
@@ -176,12 +135,8 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
     };
 
     useEffect(() => {
-        if (pIsSidebar) {
-            setSelectedExtension(sSelectedExtension);
-        } else {
-            setSelectedExtension('');
-        }
-    }, [pIsSidebar]);
+        if (!pIsSidebar) selectSidePanel('');
+    }, [pIsSidebar, selectSidePanel]);
 
     return (
         <>

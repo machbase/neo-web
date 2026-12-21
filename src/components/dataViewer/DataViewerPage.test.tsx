@@ -3,7 +3,11 @@ import { join } from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
-import { RecoilRoot } from 'recoil';
+import { Profiler } from 'react';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useTabBoards, useReadTabsTransaction, useTabPanels, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useExplorerTabs } from '@/components/side/DBExplorer/useExplorerTabs';
+import { ErrorBoundary } from '@/design-system/components';
 import DataViewerPage from './DataViewerPage';
 import { buildRawColumnWidths, buildRawResultColumns, buildRawRowNameColors } from './dataViewerModel';
 import { __setEchartsRuntimeForTest } from '@/plugin/echartsRuntime';
@@ -142,7 +146,7 @@ jest.mock('echarts', () => {
 // asserting on this mock is the difference between "the button did not open a board" and "the
 // button was not there", and only the first of those is the guarantee.
 jest.mock('@/components/tagAnalyzer/application/adapters', () => ({
-    createTagAnalyzerBoardFromPayload: jest.fn(() => ({ status: 'ok', board: { id: 'board-1' } })),
+    createTagAnalyzerBoardFromPayload: jest.fn(() => ({ status: 'ok', board: { id: 'board-1', type: 'taz', documentId: 'doc-1' } })),
 }));
 
 // react-virtuoso observes its scroll parent; jsdom does not implement ResizeObserver.
@@ -223,11 +227,11 @@ const advancingBoundaryTime = () => {
 
 const renderPage = (pCode: Record<string, string> = {}) =>
     render(
-        <RecoilRoot>
+        <TabsTestRoot>
             <MemoryRouter>
                 <DataViewerPage pCode={{ dbName: 'MACHBASEDB', userName: 'SYS', tableName: 'TAG', ...pCode }} />
             </MemoryRouter>
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 
 const queryTagDataArgs = () => dataViewerApi.queryTagData.mock.calls.map((call) => call[0] as { from?: string | number; to?: string | number; page?: number });
@@ -2925,18 +2929,18 @@ describe('DataViewerPage table switch', () => {
 
     const renderTable = (pCode: Record<string, string>) =>
         render(
-            <RecoilRoot>
+            <TabsTestRoot>
                 <MemoryRouter>
                     <DataViewerPage pCode={pCode} />
                 </MemoryRouter>
-            </RecoilRoot>
+            </TabsTestRoot>
         );
     const tree = (pCode: Record<string, string>) => (
-        <RecoilRoot>
+        <TabsTestRoot>
             <MemoryRouter>
                 <DataViewerPage pCode={pCode} />
             </MemoryRouter>
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 
     // Everything any read was aimed at, in call order, across every stubbed endpoint that talks to a
@@ -3143,6 +3147,202 @@ describe('DataViewerPage table switch', () => {
         expect(Number(mainAxis.min)).toBeGreaterThanOrEqual(0);
         expect(Number(mainAxis.max)).toBeLessThanOrEqual(1000);
         expect(container.querySelector('.data-viewer-chart')).not.toBeNull();
+    });
+});
+
+describe('DataViewer 표 전환', () => {
+    let commands: ReturnType<typeof useTabRuntimeCommands>;
+    let read: ReturnType<typeof useReadTabsTransaction>;
+    let open: ReturnType<typeof useExplorerTabs>['openDataViewer'];
+    const dialogs: boolean[] = [];
+    const analyses = () => read.getBoards().filter(board => board.type === 'taz');
+    const table = (name: string) => open(['MACHBASEDB', 'SYS', name === 'A' ? 1 : 2, name, 6, 0, -1, 15], []);
+    const dialogSelector = '.neo-data-viewer-portal, [data-testid="negative-time-opt-in"]';
+
+    function Workspace() {
+        commands = useTabRuntimeCommands();
+        read = useReadTabsTransaction();
+        open = useExplorerTabs().openDataViewer;
+        const panel = useTabPanels(useTabBoards()).find(({ board }) => board.type === 'DataViewer');
+        if (!panel) return null;
+        const { board, tabMeta } = panel;
+        return (
+            <ErrorBoundary name="viewer" variant="unit" resetKeys={[tabMeta.remountRevision, tabMeta.selectedTableRevision, tabMeta.externalSyncRevision]}>
+                <Profiler id="viewer" onRender={() => dialogs.push(!!document.querySelector(dialogSelector))}>
+                    <DataViewerPage key={tabMeta.remountRevision} pCode={board.code} embedded />
+                </Profiler>
+            </ErrorBoundary>
+        );
+    }
+
+    const mount = async () => {
+        const result = render(<TabsTestRoot><MemoryRouter><Workspace /></MemoryRouter></TabsTestRoot>);
+        await act(async () => { await table('A'); });
+        return result.container;
+    };
+    const change = async (back: boolean) => {
+        dialogs.length = 0;
+        await act(async () => { await table('B'); });
+        expect(dialogs[0]).toBe(false);
+        if (back) await act(async () => { await table('A'); });
+        expect(dialogs).not.toContain(true);
+    };
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([false, true])('표를 바꾼 첫 화면에 시간 창이 닫히며 이전 저장을 무시한다 (복귀 %s)', async back => {
+        const modal = jest.spyOn(jest.requireMock('@/components/modal/TimeRangeModal'), 'default');
+        await mount();
+        fireEvent.click(screen.getByLabelText('Set time range'));
+        const { pSaveCallback: save } = modal.mock.calls.at(-1)![0] as { pSaveCallback: (from: number, to: number) => void };
+        expect(screen.getByText('apply-both')).toBeInTheDocument();
+        await change(back);
+        dataViewerApi.queryTagData.mockClear();
+        await act(async () => { save(0, 1000); });
+        expect(screen.getByLabelText('Set time range')).toHaveTextContent('last-1h ~ last');
+        expect(dataViewerApi.queryTagData).not.toHaveBeenCalled();
+    });
+
+    test('다른 탭으로 이동한 뒤 돌아와도 시간 창이 다시 열리지 않는다', async () => {
+        await mount();
+        const viewer = read.getSelectedTabId();
+        fireEvent.click(screen.getByLabelText('Set time range'));
+        expect(screen.getByText('apply-both')).toBeInTheDocument();
+        act(() => { commands.selectTabAt(0); });
+        expect(screen.queryByText('apply-both')).toBeNull();
+        act(() => { commands.selectTab(viewer); });
+        expect(screen.queryByText('apply-both')).toBeNull();
+    });
+
+    test.each([
+        ['선택', false], ['상세', false], ['선택', true], ['상세', true],
+    ] as const)('JSON %s 창은 이전 선택과 조회를 넘기지 않고 새 분석만 한 번 연다 (복귀 %s)', async (step, back) => {
+        const picker = jest.spyOn(jest.requireActual<typeof import('./JsonKeyPickerModal')>('./JsonKeyPickerModal'), 'default');
+        const detail = jest.spyOn(jest.requireActual<typeof import('./JsonKeyDetailModal')>('./JsonKeyDetailModal'), 'default');
+        dataViewerApi.listTableColumns.mockResolvedValue(JSON_VALUE_COLUMNS);
+        dataViewerApi.queryTagData.mockResolvedValue({ rows: [{ ...ROWS[0], value: '{"temp":21}' }] });
+        dataViewerApi.queryTagJsonKeyData.mockResolvedValue({ rows: [{ base: ROWS[0].time, values: [21] }] });
+        const container = await mount();
+        const choose = () => {
+            fireEvent.click(getDataRows(container)[0]);
+            const key = screen.getByRole('checkbox', { name: 'temp' });
+            expect(key).not.toBeChecked();
+            fireEvent.click(key);
+        };
+        choose();
+        const confirm = picker.mock.calls.at(-1)![0].onConfirm;
+        if (step === '상세') {
+            fireEvent.click(screen.getByText('View detail'));
+            await waitFor(() => expect(screen.getByLabelText('Open in Tag Analyzer')).toBeEnabled());
+        }
+        const analyze = detail.mock.calls.at(-1)?.[0].onOpenTagAnalyzer;
+        const signal = dataViewerApi.queryTagJsonKeyData.mock.calls.at(-1)?.[0].signal;
+        dataViewerApi.queryTagJsonKeyData.mockClear();
+        await change(back);
+        if (signal) expect(signal.aborted).toBe(true);
+        await act(async () => {
+            confirm(['[temp]']);
+            analyze?.(['[temp]'], { from: 0, to: 1000 });
+        });
+        expect(dataViewerApi.queryTagJsonKeyData).not.toHaveBeenCalled();
+        expect(tagAnalyzerBridge.createTagAnalyzerBoardFromPayload).not.toHaveBeenCalled();
+        expect(analyses()).toHaveLength(0);
+        choose();
+        fireEvent.click(screen.getByText('View detail'));
+        await waitFor(() => expect(screen.getByLabelText('Open in Tag Analyzer')).toBeEnabled());
+        fireEvent.click(screen.getByLabelText('Open in Tag Analyzer'));
+        expect(analyses()).toMatchObject([{ id: read.getSelectedTabId(), documentId: 'doc-1' }]);
+        expect(tagAnalyzerBridge.createTagAnalyzerBoardFromPayload).toHaveBeenCalledTimes(1);
+        expect(tagAnalyzerBridge.createTagAnalyzerBoardFromPayload.mock.calls[0][0].tags[0].table).toMatch(back ? /A$/ : /B$/);
+    });
+
+    test('렌더가 합쳐진 A → B → A도 이전 JSON 상세의 분석을 즉시 거부한다', async () => {
+        const detail = jest.spyOn(jest.requireActual<typeof import('./JsonKeyDetailModal')>('./JsonKeyDetailModal'), 'default');
+        dataViewerApi.listTableColumns.mockResolvedValue(JSON_VALUE_COLUMNS);
+        dataViewerApi.queryTagData.mockResolvedValue({ rows: [{ ...ROWS[0], value: '{"temp":21}' }] });
+        const container = await mount();
+        fireEvent.click(getDataRows(container)[0]);
+        fireEvent.click(screen.getByRole('checkbox', { name: 'temp' }));
+        fireEvent.click(screen.getByText('View detail'));
+        const analyze = detail.mock.calls.at(-1)![0].onOpenTagAnalyzer!;
+        await act(async () => {
+            void table('B');
+            void table('A');
+            analyze(['[temp]'], { from: 0, to: 1000 });
+        });
+        expect(analyses()).toHaveLength(0);
+        expect(document.querySelector(dialogSelector)).toBeNull();
+    });
+
+    test('원본 행 창은 표 전환 즉시 닫히고 새 행이 와도 다시 열리지 않는다', async () => {
+        const container = await mount();
+        fireEvent.click(getDataRows(container)[0]);
+        expect(screen.getByText(/row 1 of/)).toBeInTheDocument();
+        await change(true);
+    });
+
+    test.each(['선택', '상세'])('배열 %s 창을 닫고 이전 조회와 분석을 넘기지 않는다', async step => {
+        const detail = jest.spyOn(jest.requireActual<typeof import('./ArrayElementDetailModal')>('./ArrayElementDetailModal'), 'default');
+        dataViewerApi.listTableColumns.mockResolvedValue([['NAME', 5, 0], ['TIME', 6, BASETIME_FLAG], ['VALUE', 165, 0]]);
+        dataViewerApi.fetchDataViewerArrayMetadata.mockResolvedValue({ kind: 'array', elementType: 20, cardinality: 2 });
+        const time = String(BigInt(BOUNDARY_BASE_MS) * 1_000_000n);
+        dataViewerApi.queryTagBoundaryTime.mockResolvedValue(time);
+        dataViewerApi.queryTagData.mockResolvedValue({ rows: [{ ...ROWS[0], time, value: ['12', '34'] }] });
+        dataViewerApi.queryTagArrayElementData.mockResolvedValue({ rows: [], hasMore: false });
+        const container = await mount();
+        fireEvent.click(getDataRows(container)[0]);
+        fireEvent.click(screen.getByText('Select all 2'));
+        if (step === '상세') {
+            fireEvent.click(screen.getByText('View detail'));
+            await waitFor(() => expect(screen.getByLabelText('Open in Tag Analyzer')).toBeEnabled());
+        }
+        const analyze = detail.mock.calls.at(-1)?.[0].onOpenTagAnalyzer;
+        dataViewerApi.queryTagArrayElementData.mockClear();
+        await change(true);
+        await act(async () => { analyze?.([0], { from: 0, to: 1000 }); });
+        expect(dataViewerApi.queryTagArrayElementData).not.toHaveBeenCalled();
+        expect(tagAnalyzerBridge.createTagAnalyzerBoardFromPayload).not.toHaveBeenCalled();
+        fireEvent.click(getDataRows(container)[0]);
+        expect(screen.getByText('View detail')).toBeDisabled();
+    });
+
+    test('공통 태그의 분할과 Chart는 유지하고 JSON으로 바꾸면 Raw를 표시한다', async () => {
+        dataViewerApi.listTableTags.mockResolvedValue({ tags: [{ name: TAG_NAME }, { name: OTHER_TAG_NAME }] });
+        const container = await mount();
+        const id = read.getSelectedTabId();
+        fireEvent.click(screen.getByLabelText(OTHER_TAG_NAME + ' select'));
+        fireEvent.click(screen.getByRole('tab', { name: /^Chart/ }));
+        fireEvent.click(screen.getByTitle('Split ' + OTHER_TAG_NAME));
+        expect(container.querySelectorAll('.data-viewer-chart-card')).toHaveLength(2);
+        await change(true);
+        expect(read.getTabMeta(id)).toMatchObject({ selectedTableRevision: 2, remountRevision: 0 });
+        expect(screen.getByRole('tab', { name: /^Chart/ })).toHaveAttribute('aria-selected', 'true');
+        expect(container.querySelectorAll('.data-viewer-chart-card')).toHaveLength(2);
+        dataViewerApi.listTableColumns.mockResolvedValue(JSON_VALUE_COLUMNS);
+        await change(false);
+        expect(screen.getByRole('tab', { name: /^Raw/ })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    test('늦게 도착한 A의 행이 돌아온 A의 새 데이터를 바꾸지 않는다', async () => {
+        let finish!: () => void;
+        dataViewerApi.queryTagData.mockImplementationOnce(() => new Promise(resolve => {
+            finish = () => resolve({ rows: [{ ...ROWS[0], value: 'STALE' }] });
+        }));
+        dataViewerApi.queryTagData.mockResolvedValue({ rows: [{ ...ROWS[0], value: 'FRESH' }] });
+        await mount();
+        await change(true);
+        await act(async () => { finish(); });
+        expect(screen.getByText('FRESH')).toBeInTheDocument();
+        expect(screen.queryByText('STALE')).not.toBeInTheDocument();
+    });
+
+    test('표 A의 열 렌더 오류가 같은 탭에서 표 B로 전환하면 복구된다', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        dataViewerApi.listTableColumns.mockResolvedValueOnce([[null, 5, 0]]);
+        const container = await mount();
+        expect(screen.getByTestId('error-boundary-viewer')).toBeInTheDocument();
+        await act(async () => { await table('B'); });
+        expect(screen.queryByTestId('error-boundary-viewer')).toBeNull();
+        expect(getDataRows(container).length).toBeGreaterThan(0);
     });
 });
 

@@ -6,7 +6,7 @@ import moment from 'moment';
 import { MdRefresh } from '../../assets/icons/Icon';
 import { calcRefreshTime, setUnitTime } from '../../utils/dashboardUtil';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '../../utils/constants';
-import { getId, isMobile } from '../../utils';
+import { generateUUID, getId, isMobile } from '../../utils';
 import TimeRangeModal from '../../components/modal/TimeRangeModal';
 import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 import RangeChips from '@/components/dashboard/RangeChips';
@@ -19,7 +19,7 @@ import { executeQuery, fetchBlockTimeMinMax } from '../../api/repository/machiot
 import { pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { CheckDataCompatibility, getPanelLoadError } from '../../utils/CheckDataCompatibility';
-import { toDshUrlPath } from '@/utils/filePath';
+import { toDshPath, toDshUrlPath } from '@/utils/filePath';
 import { VariableHeader } from '../variable/VariableHeader';
 import { VARIABLE_TYPE } from '../variable';
 import { IoMdOptions } from 'react-icons/io';
@@ -37,7 +37,7 @@ const DashboardView = () => {
     const sParams = useParams();
     const [sSearchParams] = useSearchParams();
     const sBodyRef = useRef<HTMLDivElement>(null);
-    const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean }>();
+    const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean; ownerBasePath: string }>();
     const [sNotfound, setNotFound] = useState<boolean>(false);
     // The file exists but is not a board that can be read — told apart from a missing one (#1561).
     const [sUnreadable, setUnreadable] = useState<boolean>(false);
@@ -82,7 +82,7 @@ const DashboardView = () => {
                     }
                 }
 
-                setBoardInformation(sParsedRes);
+                setBoardInformation({ ...sParsedRes, id: sParsedRes.id ?? generateUUID(), ownerBasePath: toDshPath(cleanFileName) });
                 setNotFound(false);
             } else {
                 setNotFound(true);
@@ -441,6 +441,7 @@ const DashboardView = () => {
                                             ) : (
                                                 <ErrorBoundary name={`dsh-panel:${aItem.id}`} variant="unit" resetKeys={[aItem]}>
                                                     <Panel
+                                                        ownerBasePath={sBoardInformation.ownerBasePath}
                                                         pBoardInfo={sBoardInformation}
                                                         pPanelInfo={aItem}
                                                         pParentWidth={!sIsMobile && sBodyRef?.current?.clientWidth ? sBodyRef.current.clientWidth : aItem.w}

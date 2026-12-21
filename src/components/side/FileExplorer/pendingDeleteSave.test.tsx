@@ -1,7 +1,7 @@
 import {render,screen,fireEvent,waitFor,act} from '@testing-library/react';
-import {RecoilRoot,useRecoilState} from 'recoil';
+import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import {FileExplorer} from '@/components/side/FileExplorer';
-import {gBoardList,gSelectedTab} from '@/recoil/recoil';
 import request from '@/api/core';
 import {saveBoardFile} from '@/utils/boardFileSave';
 import {applyFileSaveResult,applyFileReadResult,invalidateFileSaveResult} from '@/utils/boardSaveResult';
@@ -10,7 +10,11 @@ import {isBoardSaved} from '@/utils/boardSaveStatus';
 jest.mock('@/api/core',()=>({__esModule:true,default:jest.fn()}));
 jest.mock('@/design-system/components/Toast',()=>({Toast:{success:jest.fn(),error:jest.fn(),info:jest.fn(),warning:jest.fn()},success:jest.fn(),error:jest.fn(),info:jest.fn(),warning:jest.fn()}));
 let latest:any[],setBoards:any;
-function App(){const [boards,set]=useRecoilState(gBoardList);latest=boards;setBoards=set;return <FileExplorer pGetInfo={jest.fn()} pDisplay/>;}
+function App() {
+    latest = useTabBoards();
+    setBoards = useTabRuntimeCommands().updateBoards;
+    return <FileExplorer pGetInfo={jest.fn()} pDisplay/>;
+}
 const body=(format:string,text:string)=>format==='wrk'?{data:[{id:'cell',type:'mrk',contents:text,height:200}]}:{dashboard:{title:text,panels:[],variables:[],timeRange:{start:'now-1h',end:'now'}}};
 for(const format of ['wrk','dsh'])for(const saveDuringWait of [false,true])test(format+' later edit survives an old delete batch; save during wait='+saveDuringWait,async()=>{
  const names=['first.txt','second.'+format],original=body(format,'OLD'),edited=body(format,'NEWER SAVE');
@@ -24,7 +28,7 @@ for(const format of ['wrk','dsh'])for(const saveDuringWait of [false,true])test(
   if(c.method==='POST'){calls.push('POST '+name);disk.set(name,JSON.stringify(c.data));return {success:true} as any;}
   return {success:true} as any;
  });
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[board,draft]);set(gSelectedTab,board.id);}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[board,draft]} initialSelectedTab={board.id}><App/></TabsTestRoot>);
  await screen.findByTestId('file-tree-item-%2Ffirst.txt');for(const name of names)fireEvent.click(screen.getByTestId('file-tree-item-'+encodeURIComponent('/'+name)),{metaKey:true});
  fireEvent.contextMenu(screen.getByTestId('file-tree-item-%2Ffirst.txt'));fireEvent.click(await screen.findByTestId('delete'));fireEvent.click(await screen.findByTestId('file-delete-confirm'));await waitFor(()=>expect(held).toBe(true));
  await act(async()=>{setBoards((boards:any[])=>boards.map(b=>b.id===board.id?{...b,...(format==='wrk'?{sheet:(edited as any).data}:edited)}:b));});

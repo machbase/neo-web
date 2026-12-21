@@ -29,7 +29,10 @@ describe('loadNeoStatzDashboard', () => {
         expect(mockGetTutorial).toHaveBeenCalledWith(NEO_STATZ_DASHBOARD.address);
         expect(sBoard).toMatchObject({ type: 'dsh', name: 'neo_statz', path: '', _CHEAT_SHEET: true });
         expect(sBoard.dashboard.title).toBe('NEO STATZ');
-        expect(JSON.parse(sBoard.savedCode).title).toBe('NEO STATZ');
+        expect(sBoard).not.toHaveProperty('id');
+        expect(sBoard.savedCode).toBe(JSON.stringify(NEO_STATZ_FILE.dashboard));
+        expect(sBoard.dashboard.distanceRange).toEqual({ start: '', end: '' });
+        expect(NEO_STATZ_FILE.dashboard).not.toHaveProperty('distanceRange');
     });
 
     it('accepts the file as text too', async () => {

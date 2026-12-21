@@ -78,6 +78,9 @@ describe('tabFromWrittenContent (r20 M3 — New file / URL download / .tql expor
     it('an object payload is what axios sends: JSON.stringify', () => {
         expect(tabFromWrittenContent({ a: 1 }, 'x.json')(tab('t', 'x.json', '/'))).toMatchObject({ code: '{"a":1}', savedCode: '{"a":1}' });
     });
+    it.each(['x.avif', 'x.APNG', 'x.TIFF'])('closes binary unknown %s even when the new file is empty', name => {
+        expect(tabFromWrittenContent(undefined, name)(tab('t', name, '/'))).toBeNull();
+    });
     it('binary content, an image tab, or a board tab (dsh/wrk/taz) → null (closed)', () => {
         expect(tabFromWrittenContent(new ArrayBuffer(4), 'p.png')(tab('t', 'p.png', '/'))).toBeNull();
         expect(tabFromWrittenContent('<svg/>', 'i.svg')(tab('t', 'i.svg', '/'))).toBeNull();

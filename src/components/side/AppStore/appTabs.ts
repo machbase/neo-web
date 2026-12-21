@@ -7,10 +7,8 @@
 // drift into disagreeing about tab identity.
 
 import { useCallback } from 'react';
-import { useRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
-import { closeTabState } from '@/components/mainContent/tabCloseUtils';
-import { generateUUID } from '@/utils';
+import { useTabCommands } from '@/features/tabs/store';
+import { useManagementTabs } from '@/features/tabs/runtime';
 import type { APP_INFO, PKG_STATUS } from '@/api/repository/appStore';
 
 /** The package DETAIL tab (README, versions, uninstall). At most one, reused. */
@@ -33,75 +31,18 @@ export const checkHtmlExists = async (url: string): Promise<boolean> => {
 };
 
 export const useAppStoreTabs = () => {
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const [sSelectedTab, setSelectedTab] = useRecoilState<any>(gSelectedTab);
+    const { openTab } = useTabCommands();
 
-    /**
-     * ONE detail tab for the whole App Store, retargeted rather than duplicated.
-     * Opening a second package's details replaces the contents of the existing
-     * tab; that is the behaviour the panel has always had and the reason the tab
-     * is found by TYPE and not by package name.
-     */
-    const openPkgDetailTab = useCallback(
-        (app: APP_INFO, status: PKG_STATUS) => {
-            const existing = sBoardList.find((board: any) => board.type === APP_STORE_TAB_TYPE);
-            if (existing) {
-                setBoardList((prev: any[]) =>
-                    prev.map((board: any) =>
-                        board.id === existing.id
-                            ? { ...existing, name: `PKG: ${app.name}`, code: { app, status }, savedCode: { app, status } }
-                            : board
-                    )
-                );
-                setSelectedTab(existing.id);
-                return;
-            }
-            const id = generateUUID();
-            setBoardList((prev: any[]) => [
-                ...prev,
-                { id, type: APP_STORE_TAB_TYPE, name: `PKG: ${app.name}`, code: { app, status }, savedCode: { app, status }, path: '' },
-            ]);
-            setSelectedTab(id);
-        },
-        [sBoardList, setBoardList, setSelectedTab]
-    );
+    const { open } = useManagementTabs();
+    const openPkgDetailTab = useCallback((app: APP_INFO, status: PKG_STATUS, activate = true) => {
+        const code = { app, status };
+        open(APP_STORE_TAB_TYPE, { name: 'PKG: ' + app.name, code, savedCode: code }, activate);
+    }, [open]);
 
     /** One tab PER PACKAGE — these are different applications, not one viewer. */
-    const openAppViewTab = useCallback(
-        (appName: string) => {
-            const existing = sBoardList.find((board: any) => board.type === APP_VIEW_TAB_TYPE && board.code?.appName === appName);
-            if (existing) {
-                setSelectedTab(existing.id);
-                return;
-            }
-            const id = generateUUID();
-            setBoardList((prev: any[]) => [
-                ...prev,
-                { id, type: APP_VIEW_TAB_TYPE, name: `APP: ${appName}`, code: { appName }, savedCode: { appName }, path: '' },
-            ]);
-            setSelectedTab(id);
-        },
-        [sBoardList, setBoardList, setSelectedTab]
-    );
+    const openAppViewTab = useCallback((appName: string, activate = true) => {
+        openTab({ kind: 'appView', page: { appName } }, activate);
+    }, [openTab]);
 
-    /**
-     * Closes a package's `APP:` tab, if it has one. A no-op otherwise, so callers
-     * do not have to look first.
-     *
-     * Goes through `closeTabState` — the same helper the tab strip's own close
-     * button uses — so the fallback selection and the "last tab becomes a new
-     * empty one" rule stay in one place.
-     */
-    const closeAppViewTab = useCallback(
-        (appName: string) => {
-            const existing = sBoardList.find((board: any) => board.type === APP_VIEW_TAB_TYPE && board.code?.appName === appName);
-            if (!existing) return;
-            const { nextBoardList, nextSelectedTabId } = closeTabState(sBoardList as any, sSelectedTab, existing.id);
-            setBoardList(nextBoardList as any);
-            setSelectedTab(nextSelectedTabId);
-        },
-        [sBoardList, sSelectedTab, setBoardList, setSelectedTab]
-    );
-
-    return { openPkgDetailTab, openAppViewTab, closeAppViewTab };
+    return { openPkgDetailTab, openAppViewTab };
 };

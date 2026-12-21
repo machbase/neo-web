@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { exitTabSession, getTabSessionRevision, SessionExitReason } from '@/features/tabs/runtime/sessionExit';
+import { useEffect, useRef, useState } from 'react';
 import { Routes as Switch, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import Home from '@/view/Home/Home';
 import DashboardView from './view/Dashboard/DashboardView';
@@ -17,10 +18,16 @@ export const Routes = () => {
     const [sHome, setHome] = useState<boolean | undefined>(undefined);
     const sNavigate = useNavigate();
 
+    const checkedSession = useRef(getTabSessionRevision());
     useToken(setHome);
 
     useEffect(() => {
-        if (sHome !== undefined && !sHome) {
+        if (sHome) checkedSession.current = getTabSessionRevision();
+        if (sHome === false) {
+            // Another exit path may already have cleared the tokens.
+            if (location.pathname !== '/login' && checkedSession.current === getTabSessionRevision()) {
+                exitTabSession(SessionExitReason.TokenCheckFailed);
+            }
             localStorage.removeItem('accessToken');
             localStorage.removeItem('refreshToken');
             localStorage.removeItem('V$ROLLUP_VER');

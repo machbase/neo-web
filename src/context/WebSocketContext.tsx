@@ -1,3 +1,4 @@
+import { exitTabSession, getTabSessionRevision, SessionExitReason } from '@/features/tabs/runtime/sessionExit';
 import { createContext, useContext, ReactNode, useRef, useCallback, useState, useEffect } from 'react';
 import { useSetRecoilState } from 'recoil';
 import { E_WS_TYPE, gWsLog } from '@/recoil/websocket';
@@ -203,9 +204,13 @@ export const WebSocketProvider = ({ children }: WebSocketProviderProps) => {
         const protocol = window.location.protocol.indexOf('https') === -1 ? 'ws' : 'wss';
         const wsUrl = `${protocol}://${window.location.host}/web/api/console/${sId}/data?token=${localStorage.getItem('accessToken')}`;
 
-        socketRef.current = new WebSocket(wsUrl);
+        const revision = getTabSessionRevision();
+        const socket = new WebSocket(wsUrl);
+        socketRef.current = socket;
+        const isCurrent = () => socketRef.current === socket && revision === getTabSessionRevision();
 
-        socketRef.current.onmessage = (event: MessageEvent) => {
+        socket.onmessage = (event: MessageEvent) => {
+            if (!isCurrent()) return;
             // Intercept RPC_RSP frames that match a pending JSON-RPC request first.
             // If resolvePendingRpc returns false (unknown id, mismatched method, or
             // not RPC_RSP), fall through to the existing router so legacy RPC
@@ -232,13 +237,15 @@ export const WebSocketProvider = ({ children }: WebSocketProviderProps) => {
             }
         };
 
-        socketRef.current.onopen = () => {
+        socket.onopen = () => {
+            if (!isCurrent()) return;
             localStorage.setItem('consoleId', sId);
             isConnectingRef.current = false;
             setConsoleList((prevData: any) => [...prevData, { timestamp: new Date().getTime(), level: '', task: '', message: 'Connection established' }]);
         };
 
-        socketRef.current.onclose = () => {
+        socket.onclose = () => {
+            if (!isCurrent()) return;
             socketRef.current = null;
             isConnectingRef.current = false;
             // Reject every pending JSON-RPC call so callers (LSP, etc.) fail
@@ -249,13 +256,15 @@ export const WebSocketProvider = ({ children }: WebSocketProviderProps) => {
                 return;
             }
             setConsoleList((prevData: any) => [...prevData, { timestamp: new Date().getTime(), level: '', task: '', message: 'Connection lost' }]);
+            exitTabSession(SessionExitReason.SocketClosed);
             showSessionExpiredToast('Unable to connect to server.');
             localStorage.removeItem('accessToken');
             localStorage.removeItem('refreshToken');
             navigate('/login');
         };
 
-        socketRef.current.onerror = () => {
+        socket.onerror = () => {
+            if (!isCurrent()) return;
             isConnectingRef.current = false;
         };
     }, [setConsoleList, navigate, resolvePendingRpc, rejectPendingRpc]);

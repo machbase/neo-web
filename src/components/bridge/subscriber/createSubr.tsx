@@ -1,14 +1,12 @@
+import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useEffect, useRef, useState } from 'react';
-import { useRecoilState, useSetRecoilState } from 'recoil';
+import { useRecoilState } from 'recoil';
 import { SplitPane, Pane, Alert, Button, Toast } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
-import {
-    gActiveSubr,
-    gBoardList,
-    gBridgeList,
-    setBridgeTree,
-    // gBridgeNameList
-} from '@/recoil/recoil';
+import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
+import { subscriberFields } from './useSubscriberTabActions';
 import { LuFlipVertical } from 'react-icons/lu';
 import { Page, CommonTable } from '@/design-system/components';
 import { SelectFileBtn } from '@/components/buttons/SelectFileBtn';
@@ -22,17 +20,16 @@ import {
     SUBR_OPTIONS_TABLE,
 } from './content';
 
-export const CreateSubr = ({ pInit }: { pInit: any }) => {
-    const setBoardList = useSetRecoilState<any[]>(gBoardList);
-    const setActiveSubr = useSetRecoilState<any>(gActiveSubr);
+export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any }) => {
+    const { owner, edited, write } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
     const [sBridgeList, setBridge] = useRecoilState(gBridgeList);
     const sBodyRef: any = useRef(null);
     const [sTaskSelect, setTaskSelect] = useState<'Writing Descriptor' | 'TQL Script'>(
         'Writing Descriptor',
     );
-    const [sGroupWidth, setGroupWidth] = useState<any[]>(['50', '50']);
+    const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
     const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
-    const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sCreatePayload, setCreatePayload] = useState<any>({
         autoStart: false,
         name: '',
@@ -52,7 +49,8 @@ export const CreateSubr = ({ pInit }: { pInit: any }) => {
     const [sResOpenFile, setResOpenFile] = useState<string | undefined>(undefined);
 
     /** create item */
-    const createItem = async () => {
+    const createItem = () => write(async ({ current, unchanged }) => {
+        const startSession = read.getSessionRevision();
         let sParsedPayload: any = {};
         if (sTaskSelect === 'TQL Script') {
             sParsedPayload = {
@@ -80,25 +78,30 @@ export const CreateSubr = ({ pInit }: { pInit: any }) => {
         if (sCreatePayload.bridge_type === 'nats' && sCreatePayload.queue !== '')
             sParsedPayload.queue = sCreatePayload.queue;
 
-        const sGenRes: any = await genSubr(sParsedPayload);
-        if (sGenRes.success) {
+        const sGenRes = await genSubr(sParsedPayload);
+        if (read.getSessionRevision() !== startSession) return;
+        if (!sGenRes.success) {
+            if (current()) setResErrMessage(resMessage(sGenRes, 'Failed to create subscriber'));
+            return;
+        }
+        if (current()) {
             setResErrMessage(undefined);
             Toast.success(`Subscriber '${sParsedPayload.name}' created`, { id: 'subr-create' });
-        } else {
-            // failure stays inline next to the form fields that have to change
-            setResErrMessage(resMessage(sGenRes, 'Failed to create subscriber'));
         }
 
+        // The sidebar belongs to the session even after a different subscriber replaces the form.
         const sResBridge = await getBridge();
+        if (read.getSessionRevision() !== startSession) return;
         if (sResBridge?.success) {
             const sResSubr = await getSubr();
+            if (read.getSessionRevision() !== startSession) return;
             if (sResSubr?.success) setBridge(setBridgeTree(sResBridge.data, sResSubr.data));
-            else setBridge(setBridgeTree(sResBridge.data, []));
-            if (sGenRes.success && sResSubr?.success) {
+            if (!unchanged()) return;
+            if (sResSubr?.success) {
                 // `subscriber.add` answers with the created id, so match on that; the server also
                 // normalizes the name's case, hence the case-insensitive fallback.
                 const sNewSubr =
-                    (sGenRes.id ? sResSubr.data.find((aSubr: any) => aSubr?.id === sGenRes.id) : undefined) ??
+                    (sGenRes.id != null ? sResSubr.data.find((aSubr: any) => aSubr?.id === sGenRes.id) : undefined) ??
                     sResSubr.data.find(
                         (aSubr: any) =>
                             aSubr?.name?.toLowerCase() === String(sParsedPayload.name).toLowerCase(),
@@ -108,34 +111,17 @@ export const CreateSubr = ({ pInit }: { pInit: any }) => {
                         sResBridge.data.find(
                             (aBridge: any) => aBridge.name === sParsedPayload.bridge,
                         ) ?? pInit.bridge;
-                    openCreatedSubrDetail(sBridgeItem, sNewSubr);
+                    owner.commitSave(board => ({ ...board, ...subscriberFields(sBridgeItem, sNewSubr) }));
                     return;
                 }
             }
             handleSavedCode(true);
-        } else {
+        } else if (current()) {
             // keep the tree it already shows — blanking it reads as "every bridge was deleted" — and
             // say why it is not refreshed (same as the side panel's Refresh)
             Toast.error(resMessage(sResBridge, 'Failed to load bridges'), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
         }
-    };
-    /** switch this tab to the created item's detail page (same board shape the side tree's openSubrInfo builds) */
-    const openCreatedSubrDetail = (aBridge: any, aSubr: any) => {
-        setActiveSubr(aSubr.id);
-        setBoardList((aBoardList: any) => {
-            return aBoardList.map((aBoard: any) => {
-                if (aBoard.type === 'subscriber') {
-                    return {
-                        ...aBoard,
-                        name: `SUBR: ${aSubr.name}`,
-                        code: { bridge: aBridge, subr: aSubr },
-                        savedCode: { bridge: aBridge, subr: aSubr },
-                    };
-                }
-                return aBoard;
-            });
-        });
-    };
+    });
     /** handle info */
     const handlePayload = (aTarget: string, aEvent: React.FormEvent<HTMLInputElement>) => {
         const sTarget = aEvent.target as HTMLInputElement;
@@ -150,30 +136,14 @@ export const CreateSubr = ({ pInit }: { pInit: any }) => {
         setCreatePayload(sTempPayload);
         handleSavedCode(false);
     };
-    /** Saved status (Tab state) */
-    const handleSavedCode = (aSavedStatus: boolean) => {
-        setBoardList((aBoardList: any) => {
-            return aBoardList.map((aBoard: any) => {
-                if (aBoard.type === 'subscriber') {
-                    return {
-                        ...aBoard,
-                        name: `SUBR: create`,
-                        savedCode: aSavedStatus,
-                    };
-                }
-                return aBoard;
-            });
-        });
+    const handleSavedCode = (savedCode: boolean) => {
+        if (!savedCode) edited();
+        owner.update(board => ({ ...board, savedCode }));
     };
     const Resizer = () => {
         return <SashContent className={`security-key-sash-style`} />;
     };
 
-    useEffect(() => {
-        if (sBodyRef && sBodyRef.current && sBodyRef.current.offsetWidth !== 0) {
-            setGroupWidth([sBodyRef.current.offsetWidth / 2, sBodyRef.current.offsetWidth / 2]);
-        }
-    }, [sBodyRef]);
     useEffect(() => {
         setCreatePayload((preV: any) => {
             return { ...preV, bridge: pInit.bridge.name, bridge_type: pInit.bridge.type };
@@ -332,6 +302,7 @@ export const CreateSubr = ({ pInit }: { pInit: any }) => {
                                 pSelectedItem={sTaskSelect}
                                 pCallback={(aSelectedItem: any) => {
                                     setTaskSelect(aSelectedItem);
+                                    handleSavedCode(false);
                                 }}
                             />
                             <Page.Space pHeight="16px" />
@@ -373,6 +344,7 @@ export const CreateSubr = ({ pInit }: { pInit: any }) => {
                                             <div style={{ marginLeft: '4px' }}>
                                                 <OpenFileBtn
                                                     pType="tql"
+                                                    canApply={() => !!owner.read()}
                                                     pFileInfo={{ path: sCreatePayload.task }}
                                                     btnWidth={'80px'}
                                                     btnHeight="26px"

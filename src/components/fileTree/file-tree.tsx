@@ -1,3 +1,4 @@
+import { filePathOf } from '@/features/tabs/runtime/hooks';
 import React, { useState, useEffect, useRef } from 'react';
 import styled from '@emotion/styled';
 import icons from '@/utils/icons';
@@ -5,7 +6,7 @@ import { FileTreeType, FileType, sortDir, sortFile } from '@/utils/fileTreeParse
 import { useRecoilState, useSetRecoilState, useRecoilCallback } from 'recoil';
 import { getRequestSession } from '@/api/core/requestSession';
 import { isSameFilePath } from '@/utils/fileIdentity';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { useTabSelector } from '@/features/tabs/runtime';
 import { gDeleteFileList, gFileTree, gRecentDirectory, gRenameFile } from '@/recoil/fileTree';
 import { extractionExtension } from '@/utils';
 import { getFileNameAndExtension, getFileNameOnly } from '@/utils/fileNameUtils';
@@ -623,12 +624,10 @@ const FileDiv = ({
     onRename: (file: any, name: string) => void;
     onDragOver: (key: string) => void;
 }) => {
-    const [sSelectedTab] = useRecoilState(gSelectedTab);
-    const [sBoardList] = useRecoilState(gBoardList);
+    const rowPath = file.path + file.id;
+    const isSelected = useTabSelector(({ tabById, activeTabId }) => filePathOf(tabById[activeTabId]!) === rowPath);
     const setRecentDirectory = useSetRecoilState(gRecentDirectory);
     const [sRenameItem, setRenameItem] = useRecoilState(gRenameFile);
-    const selectBoard: any = sBoardList.find((aItem) => aItem.id === sSelectedTab);
-    const isSelected = selectBoard?.path + selectBoard?.name === file.path + file.id;
     const depth = file.depth;
     const [sIsRename, setIsRename] = useState<boolean>(false);
     const [sName, setName] = useState<string>(getFileNameOnly(file.name));

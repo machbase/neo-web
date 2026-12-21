@@ -1,9 +1,9 @@
 // UrlDownloadModal takes the file name from the URL's last segment. That segment is already percent-encoded,
 // and the /api/files builder encodes once more — so it must be decoded once first (issue-1544 r6).
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
-import { gBoardList } from '@/recoil/recoil';
-import { UrlDownloadModal } from './UrlDownloadModal';
+import { TabsTestRoot, TabsStateObserver } from '@/features/tabs/runtime/testUtils';
+import { UrlDownloadModal, readDownloadBody } from './UrlDownloadModal';
+import { SERVER_SUPPORTED_EXTENSIONS, URL_BINARY_EXTENSIONS, URL_JSON_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import * as api from '@/api/repository/api';
 import request from '@/api/core';
 import { gRecentDirectory } from '@/recoil/fileTree';
@@ -17,24 +17,15 @@ jest.mock('@/api/core', () => ({
 const okRequest = (aReq: any) => Promise.resolve(aReq?.method === 'GET' ? { success: true, data: { isDir: true, children: [] } } : { success: true });
 
 let sBoards: any[] = [];
-const BoardProbe = () => {
-    sBoards = useRecoilValue(gBoardList) as any[];
-    return null;
-};
 
 const renderModal = (aTabs?: any[]) => {
     const setIsOpen = jest.fn();
     const pCallback = jest.fn();
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gRecentDirectory, '/d/');
-                if (aTabs) set(gBoardList, aTabs as any);
-            }}
-        >
+        <TabsTestRoot initialBoards={aTabs} initializeState={({ set }) => set(gRecentDirectory, '/d/')}>
             <UrlDownloadModal setIsOpen={setIsOpen} pCallback={pCallback} />
-            <BoardProbe />
-        </RecoilRoot>
+            <TabsStateObserver onChange={({ boards }) => { sBoards = boards; }} />
+        </TabsTestRoot>
     );
     return { setIsOpen, pCallback };
 };
@@ -161,6 +152,32 @@ describe('UrlDownloadModal — file name from url', () => {
 
     // r17: the allowed extensions are the ones the server stores as files (SERVER_FILE_EXTENSIONS, measured), not FileType
     describe('server file extensions (r17)', () => {
+        it('reads every supported extension using the shared JSON, binary and text rules', async () => {
+            const binary = new ArrayBuffer(4);
+            const body = { json: async () => 'json', arrayBuffer: async () => binary, text: async () => 'text' };
+            for (const ext of SERVER_SUPPORTED_EXTENSIONS) {
+                const expected = URL_JSON_EXTENSIONS.some(kind => kind === ext) ? 'json'
+                    : URL_BINARY_EXTENSIONS.some(kind => kind === ext) ? binary : 'text';
+                expect(await readDownloadBody(body, ext.toUpperCase())).toBe(expected);
+            }
+        });
+
+        it.each(['json', 'binary'])('uses new server and %s capabilities together', async kind => {
+            const rules = jest.requireActual<Record<string, readonly string[]>>('@/features/tabs/core/fileCapabilities');
+            const supported = jest.replaceProperty(rules, 'SERVER_SUPPORTED_EXTENSIONS', ['sample']);
+            const format = jest.replaceProperty(rules, kind === 'json' ? 'URL_JSON_EXTENSIONS' : 'URL_BINARY_EXTENSIONS', ['sample']);
+            try {
+                const binary = new ArrayBuffer(4);
+                sFetch.mockResolvedValue({ status: 200, json: async () => ({ id: 3 }), arrayBuffer: async () => binary, text: async () => 'text' });
+                renderModal();
+                await download('https://h/gap-03.SAMPLE');
+                expect(sPostSpy).toHaveBeenCalledWith(kind === 'json' ? { id: 3 } : binary, '/d/', 'gap-03.SAMPLE');
+            } finally {
+                format.restore();
+                supported.restore();
+            }
+        });
+
         const realisticFetch = () =>
             jest.fn(() =>
                 Promise.resolve({

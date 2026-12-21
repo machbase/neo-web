@@ -13,7 +13,6 @@ import { Refresh } from '@/assets/icons/Icon';
 import MaterialIcon from '@/components/common/MaterialIcon';
 import { MetaTablePage } from './metaTablePage';
 import {
-    buildDataViewerColumnConfigFromColumnRows,
     buildQualifiedTableName,
     buildRetentionQuery,
     CheckIndexFlag,
@@ -30,10 +29,10 @@ import {
 } from './utils';
 import { Tooltip } from 'react-tooltip';
 import { BiInfoCircle } from 'react-icons/bi';
-import { generateUUID, getUserName } from '@/utils';
+import { getUserName } from '@/utils';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
-import { useRecoilState, useSetRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { useTabMetaById, useTabOwner } from '@/features/tabs/runtime';
+import { useExplorerTabs } from './useExplorerTabs';
 
 const BadgeSelectorItem = ({ item }: { item: { name: string; color: string } }) => {
     return (
@@ -242,13 +241,15 @@ type DBTablePageProps = { pCode: any; pIsActiveTab: boolean };
 // from the previous table must not write into the next table's state.
 export const DBTablePage = (props: DBTablePageProps) => {
     const info = props.pCode?.code?.tableInfo;
-    const identity = info ? `${info[E_TABLE_INFO.DB_ID]}:${info[E_TABLE_INFO.TB_ID]}` : 'none';
+    // A → B → A may be batched into a single render with the original row.
+    const revision = useTabMetaById(props.pCode?.id)?.remountRevision ?? 0;
+    const identity = JSON.stringify([revision, info]);
     return <DBTableContent key={identity} {...props} />;
 };
 
 const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
+    const owner = useTabOwner(pCode?.id ?? '');
+    const { openDataViewer } = useExplorerTabs();
     const [sLastFetchTime, setLastFetchTime] = useState<string>('');
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sMetaView, setMetaView] = useState<'table' | 'hierarchy'>('table');
@@ -322,50 +323,7 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
     };
     const handleOpenDataViewer = () => {
         if (!mTableInfo || !mIsTagTable) return;
-        const columnConfig = buildDataViewerColumnConfigFromColumnRows(mColList?.rows);
-        const code = {
-            dbName: String(mTableInfo[E_TABLE_INFO.DB_NM] ?? ''),
-            userName: String(mTableInfo[E_TABLE_INFO.USER_NM] ?? ''),
-            tableName: String(mTableInfo[E_TABLE_INFO.TB_NM] ?? ''),
-            tableType: String(CheckTableFlag(mTableInfo[E_TABLE_INFO.TB_TYPE]) ?? ''),
-            databaseId: String(mTableInfo[E_TABLE_INFO.DB_ID] ?? ''),
-            ...columnConfig,
-        };
-        const existing = sBoardList.find((board) => board.type === 'DataViewer');
-        if (existing) {
-            setBoardList((boardList) =>
-                boardList.map((board) =>
-                    board.id === existing.id
-                        ? {
-                              ...board,
-                              name: `DATA: ${code.tableName}`,
-                              code,
-                              savedCode: false,
-                          }
-                        : board,
-                ),
-            );
-            setSelectedTab(existing.id);
-            return;
-        }
-
-        const id = generateUUID();
-        setBoardList([
-            ...sBoardList,
-            {
-                id,
-                type: 'DataViewer',
-                name: `DATA: ${code.tableName}`,
-                path: '',
-                code,
-                panels: [],
-                range_bgn: '',
-                range_end: '',
-                sheet: [],
-                savedCode: false,
-            },
-        ]);
-        setSelectedTab(id);
+        return openDataViewer(mTableInfo, mColList?.rows, pCode?.id ? () => !!owner.read() : undefined);
     };
     // Memoization column list
     const mMainColumnSection = useMemo(() => {
@@ -1225,6 +1183,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                     </Page.Header>
                     {mColList ? (
                         <MetaTablePage
+                            ownerTabId={pCode.id}
                             pIsActiveTab={pIsActiveTab}
                             pMTableInfo={mTableInfo}
                             pMColInfo={mColList}

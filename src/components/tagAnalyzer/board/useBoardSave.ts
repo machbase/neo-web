@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useReadTabsTransaction, useTabOwner } from '@/features/tabs/runtime';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Toast } from '@/design-system/components';
 import { useAbortController } from '@/hooks/useAbortController';
 import { saveBoardFile } from '@/utils/boardFileSave';
@@ -7,21 +8,36 @@ import { applyBoardSaveResult } from '@/utils/boardSaveResult';
 import { isTabOnFile } from '@/utils/boardAfterOverwrite';
 import type { BoardInfo } from './boardModel';
 import {isBoardSaved} from '@/utils/boardSaveStatus';
-import {subscribeFileOperations, getFileOperationVersion} from '@/api/repository/fileWriteQueue';
+import { type FileObservation, useTabFileQueueState } from '@/api/repository/fileWriteQueue';
 
 export function useBoardSave({
     board,
     isActive,
+    pendingShortcut,
     applySaveResult,
     onSavedBoard,
     onFileSaved,
     getSaveBoards,
 }: UseBoardSaveParams) {
-    useSyncExternalStore(subscribeFileOperations, getFileOperationVersion, getFileOperationVersion);
+    useTabFileQueueState(board.id, board.path ? board.path + board.name : '');
     const [isSaveAsOpen, setIsSaveAsOpen] = useState(false);
     const { createSignal, releaseSignal, isCurrentLifetime, abort } = useAbortController();
     const currentBoard = useRef(board);
     currentBoard.current = board;
+
+    const owner = useTabOwner(board.id);
+    const { getTabMeta } = useReadTabsTransaction();
+    const dialog = useRef<{dialogInstanceId: symbol; fileLinkRevision: number}>();
+    const openSaveAs = useCallback(() => {
+        const meta = getTabMeta(owner.ownerTabId);
+        if (!meta || !owner.read() || dialog.current) return;
+        dialog.current = { dialogInstanceId: Symbol('taz-save-as'), fileLinkRevision: meta.fileLinkRevision };
+        setIsSaveAsOpen(true);
+    }, [getTabMeta, owner]);
+    const closeSaveAs = useCallback(() => {
+        dialog.current = undefined;
+        setIsSaveAsOpen(false);
+    }, []);
 
     useLayoutEffect(() => abort, [abort, board.id]);
 
@@ -29,23 +45,25 @@ export function useBoardSave({
         destination?: SaveDestination,
     ): Promise<boolean> => {
         if (!destination && !board.path) {
-            setIsSaveAsOpen(true);
+            openSaveAs();
             return false;
         }
 
+        const opened = dialog.current;
+        const fileLinkRevision = opened?.fileLinkRevision ?? getTabMeta(board.id)?.fileLinkRevision;
+        const sameLink = () => getTabMeta(board.id)?.fileLinkRevision === fileLinkRevision;
+        if (destination && !sameLink()) return false;
         const signal = createSignal();
         const before = destination?.before ?? (destination && getSaveBoards ? new Map(getSaveBoards().map(info => [info.id, info])) : undefined);
-        const boardToSave: BoardInfo = destination
-            ? {
-                  ...board,
-                  path: destination.directoryPath,
-                  name: destination.fileName,
-              }
-            : board;
+        const target = destination
+            ? { path: destination.directoryPath, name: destination.fileName }
+            : { path: board.path, name: board.name };
         // The dialog's intent survives neither Cancel nor a newer save. Unlike
         // the pre-write owner check, this remains valid after a normal rebind.
-        const canFinishSave = () => isCurrentLifetime(signal) && !signal.aborted && (destination?.canWrite?.() ?? true);
-        const canWrite = () => isCurrentLifetime(signal) && (!destination || (
+        const alive = () => isCurrentLifetime(signal) && owner.read()?.type === 'taz';
+        const canFinishSave = () => alive() && !signal.aborted &&
+            (!destination || (opened?.dialogInstanceId === dialog.current?.dialogInstanceId && (destination.canWrite?.() ?? true)));
+        const canWrite = () => alive() && (!destination || (sameLink() &&
             canFinishSave() &&
             currentBoard.current.id === board.id && currentBoard.current.name === board.name && currentBoard.current.path === board.path
         ));
@@ -54,7 +72,8 @@ export function useBoardSave({
             let latestAction = true;
             let failureReason: string | undefined;
             const success = await saveBoardFile({
-                board: boardToSave,
+                board,
+                target,
                 saveAs: !!destination,
                 beforeWrite: async () => {
                     if (!canWrite()) return false;
@@ -71,19 +90,20 @@ export function useBoardSave({
                 canApply: () => isCurrentLifetime(signal),
                 canWrite,
                 getSaveBoards,
-                onRead: loaded => {
-                    const actualOwner = onSavedBoard(loaded, { overwritten: false, acknowledgementOnly: true });
-                    if (isCurrentLifetime(signal) && isTabOnFile(currentBoard.current, loaded, true)) {
+                onRead: (loaded, observation) => {
+                    const actualOwner = onSavedBoard(loaded, { overwritten: false, acknowledgementOnly: true, observation });
+                    if (alive() && isTabOnFile(currentBoard.current, loaded, true)) {
                         applySaveResult(actualOwner || applyBoardSaveResult(currentBoard.current, 'taz', loaded));
                     }
                 },
                 onSuccess: (savedBoard, context) => {
                     latestAction = context.isLatestAction;
-                    if (!canFinishSave() || !latestAction) {
+                    if (!canFinishSave() || !latestAction || (destination && !sameLink())) {
+                        latestAction = false;
                         const acknowledged = isTabOnFile(currentBoard.current, savedBoard, true)
                             ? applyBoardSaveResult(currentBoard.current, 'taz', savedBoard) : savedBoard;
-                        const actualOwner = onSavedBoard(acknowledged, { overwritten: false, acknowledgementOnly: true });
-                        if (isCurrentLifetime(signal) && isTabOnFile(currentBoard.current, savedBoard, true)) applySaveResult(actualOwner || acknowledged);
+                        const actualOwner = onSavedBoard(acknowledged, { overwritten: false, acknowledgementOnly: true, observation: context.observation });
+                        if (alive() && isTabOnFile(currentBoard.current, savedBoard, true)) applySaveResult(actualOwner || acknowledged);
                         return;
                     }
                     const acknowledged = {
@@ -91,17 +111,19 @@ export function useBoardSave({
                         name: savedBoard.name, path: savedBoard.path,
                     };
                     const actualOwner = onSavedBoard(acknowledged, {
-                        overwritten, isSaving: context.isSaving,
+                        overwritten, isSaving: context.isSaving, observation: context.observation,
                         ...(destination ? {saveAs: true, owner: board, before} : {}),
                     });
                     applySaveResult(actualOwner || acknowledged);
                 },
-                onUncertain: (target = boardToSave) => {
-                    const unknownFile = { ...boardToSave, name: target.name, path: target.path, savedCode: false as const };
-                    const unknownBoard = isTabOnFile(currentBoard.current, unknownFile, true)
-                        ? applyBoardSaveResult(currentBoard.current, 'taz', unknownFile) : unknownFile;
+                onUncertain: (file = target) => {
+                    const current = currentBoard.current;
+                    const onTarget = isTabOnFile(current, file, true);
+                    const unknownBoard: BoardInfo = onTarget
+                        ? { ...current, savedCode: false }
+                        : { ...board, name: file.name, path: file.path, savedCode: false };
                     const actualOwner = onSavedBoard(unknownBoard, { overwritten: false, acknowledgementOnly: true });
-                    if (isCurrentLifetime(signal) && isTabOnFile(currentBoard.current, unknownBoard, true)) applySaveResult(actualOwner || unknownBoard);
+                    if (alive() && onTarget) applySaveResult(actualOwner || unknownBoard);
                 },
             });
             if (!success || !canFinishSave() || !latestAction) {
@@ -127,11 +149,11 @@ export function useBoardSave({
         } finally {
             releaseSignal(signal);
         }
-    }, [applySaveResult, board, createSignal, isCurrentLifetime, onFileSaved, onSavedBoard, releaseSignal, getSaveBoards]);
+    }, [applySaveResult, board, createSignal, isCurrentLifetime, onFileSaved, onSavedBoard, releaseSignal, getSaveBoards, getTabMeta, owner, openSaveAs]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!isActive) {
-            setIsSaveAsOpen(false);
+            closeSaveAs();
             return undefined;
         }
 
@@ -149,6 +171,10 @@ export function useBoardSave({
             void save();
         }
 
+        if (pendingShortcut?.current) {
+            pendingShortcut.current = false;
+            void save();
+        }
         document.addEventListener('keydown', handleSaveShortcut, true);
         return () =>
             document.removeEventListener(
@@ -156,15 +182,17 @@ export function useBoardSave({
                 handleSaveShortcut,
                 true,
             );
-    }, [isActive, save]);
+    }, [isActive, save, closeSaveAs, pendingShortcut]);
 
+    // An old dialog callback must not borrow a newly opened dialog's link.
+    const dialogInstanceId = dialog.current?.dialogInstanceId;
     const saveAs = useCallback(
         (directoryPath: string, fileName: string, overwritten?: boolean, before?: ReadonlyMap<string, BoardInfo>, prepare?: (canWrite: () => boolean) => Promise<OverwriteDecision>, canWrite?: () => boolean) =>
-            save({ directoryPath, fileName, overwritten, before, prepare, canWrite }),
-        [save],
+            dialogInstanceId === dialog.current?.dialogInstanceId
+                ? save({ directoryPath, fileName, overwritten, before, prepare, canWrite })
+                : Promise.resolve(false),
+        [dialogInstanceId, save],
     );
-    const openSaveAs = useCallback(() => setIsSaveAsOpen(true), []);
-    const closeSaveAs = useCallback(() => setIsSaveAsOpen(false), []);
 
     return {
         // This value produces the shared tab flag; do not feed that flag back into its own comparison.
@@ -196,6 +224,7 @@ type SaveDestination = {
 type UseBoardSaveParams = {
     board: BoardInfo;
     isActive: boolean;
+    pendingShortcut?: { current: boolean };
     applySaveResult: (savedBoard: BoardInfo) => void;
     onSavedBoard: (savedBoard: BoardInfo, opts: SavedBoardOptions) => BoardInfo | void;
     getSaveBoards?: () => BoardInfo[];
@@ -204,6 +233,7 @@ type UseBoardSaveParams = {
 
 
 export type SavedBoardOptions = {
+    observation?: FileObservation;
     overwritten: boolean;
     acknowledgementOnly?: boolean;
     isSaving?: (board: {id: string}) => boolean;

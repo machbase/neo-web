@@ -60,10 +60,16 @@ export enum TazVersion {
 // Default for new/compatible boards. ARRAY boards select V220 at save time.
 export const TAZ_FORMAT_VERSION = TazVersion.V210;
 
-export function getTazFormatVersion(board: Pick<BoardInfo, 'panels'>): TazVersion.V210 | TazVersion.V220 {
+// A damaged panel can hide ARRAY columns. Keep its original file format until
+// the last such panel has been explicitly removed.
+export function getTazVersionFloor(version: string | undefined, unreadablePanels: BoardInfo['unreadablePanels']) {
+    return version === TazVersion.V220 && unreadablePanels?.length ? TazVersion.V220 : TazVersion.V210;
+}
+
+export function getTazFormatVersion(board: Pick<BoardInfo, 'panels' | 'versionFloor' | 'unreadablePanels'>): TazVersion.V210 | TazVersion.V220 {
     return board.panels.some((panel) => panel.query.tagSet.some(
         (series) => series.sourceColumns.arrayIndex !== undefined,
-    )) ? TazVersion.V220 : TazVersion.V210;
+    )) ? TazVersion.V220 : getTazVersionFloor(board.versionFloor, board.unreadablePanels);
 }
 
 // Saved files retain this fallback independently of defaults for new panels.
@@ -305,7 +311,7 @@ export function encodeTazBoard(
     boardInfo: BoardInfo,
 ): PersistedTazBoardInfoV210 {
     return {
-        id: boardInfo.id,
+        id: boardInfo.documentId ?? boardInfo.id,
         type: boardInfo.type,
         version: getTazFormatVersion(boardInfo),
         boardTimeRange: { ...boardInfo.boardTimeRange },

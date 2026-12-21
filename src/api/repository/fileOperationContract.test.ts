@@ -78,17 +78,31 @@ test('a fresh read stays saved when later parent identity proves an older write 
  const lower='/history-contract/src/',upper='/history-contract/SRC/';
  rememberDirectoryIdentity(lower,lower);
  await queueFileWrite(lower+'a.sql',async()=>({success:true}));
- const board={id:'fresh-history-read',path:upper,name:'a.sql',type:'sql',code:'UPPER',savedCode:'UPPER'};
- stampFileSnapshot(board,upper+'a.sql');expect(isBoardSaved(board)).toBe(true);
+ const board=stampFileSnapshot({id:'fresh-history-read',path:upper,name:'a.sql',type:'sql',code:'UPPER',savedCode:'UPPER'},upper+'a.sql');
+ expect(isBoardSaved(board)).toBe(true);
  rememberDirectoryIdentity(upper,upper);
  expect(isBoardSaved(board)).toBe(true);
 });
 
 test('a real file change after a snapshot still invalidates that snapshot',async()=>{
- const {queueFileWrite,stampFileSnapshot}=await import('./fileWriteQueue');
+ const {queueFileWrite,stampFileSnapshot,captureFileObservation}=await import('./fileWriteQueue');
  const {isBoardSaved}=await import('@/utils/boardSaveStatus');
- const board={id:'before-later-write',path:'/',name:'later-change.sql',type:'sql',code:'OLD',savedCode:'OLD'};
- stampFileSnapshot(board,'/later-change.sql');expect(isBoardSaved(board)).toBe(true);
- await queueFileWrite('/later-change.sql',async()=>({success:true}));
+ const input=Object.freeze({id:'before-later-write',path:'/',name:'later-change.sql',type:'sql',code:'OLD',savedCode:'OLD'});
+ const file=input.path+input.name;
+ const read=captureFileObservation();
+ const board=stampFileSnapshot(input,file,read);
+ expect(board).not.toBe(input);
+ expect(input).not.toHaveProperty('savedBaseline');
+ expect(board).toHaveProperty('savedBaseline', {status:'confirmed',value:'OLD',fileRef:{path:'/',name:input.name},...read});
+ expect(stampFileSnapshot(board,file,read)).toBe(board);
+ expect(isBoardSaved(board)).toBe(true);
+ await queueFileWrite(file,async()=>({success:true}));
+ const recent=captureFileObservation();
+ expect(recent.observedAt).toBeGreaterThan(read.observedAt);
+ const fresh=stampFileSnapshot(board,file,recent);
+ expect(isBoardSaved(fresh)).toBe(true);
+ // 탭 번호와 저장된 글이 같아도, 나중에 읽은 결과가 예전 기록을 바꾸면 안 된다.
  expect(isBoardSaved(board)).toBe(false);
+ expect(isBoardSaved(stampFileSnapshot(input,file,read))).toBe(false);
+ expect(isBoardSaved(fresh)).toBe(true);
 });

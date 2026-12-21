@@ -1,11 +1,17 @@
 import { loadTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
-import { CheckDataCompatibility, dashboardShapeError } from '@/utils/CheckDataCompatibility';
+import { decodeDsh } from '@/features/tabs/codecs/dshCodec';
+import { EDITABLE_TEXT_EXTENSIONS, LOCAL_UPLOAD_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
+import { dashboardShapeError } from '@/utils/CheckDataCompatibility';
 
-export const TEXT_OPEN_EXTENSIONS = ['sql', 'tql', 'json', 'csv', 'md', 'txt'];
+export const OPENABLE_EXTENSIONS = LOCAL_UPLOAD_EXTENSIONS.map(ext => ext.slice(1));
+export const OPEN_FILE_ACCEPT = LOCAL_UPLOAD_EXTENSIONS.join(',');
+export const TEXT_OPEN_EXTENSIONS = OPENABLE_EXTENSIONS.filter(ext => EDITABLE_TEXT_EXTENSIONS.some(kind => kind === ext));
 
-/** Every extension "Open a file" can open — the file picker `accept` is built from this so it never greys out a supported file. */
-export const OPENABLE_EXTENSIONS = ['wrk', 'taz', 'dsh', ...TEXT_OPEN_EXTENSIONS];
-export const OPEN_FILE_ACCEPT = OPENABLE_EXTENSIONS.map((aExt) => '.' + aExt).join(',');
+/** Only the dashboard and its pre-repair baseline come from the file, even for legacy tab dumps. */
+export const readDshContent = (raw: unknown) => {
+    const { document, rawDashboardJson } = decodeDsh(raw);
+    return { dashboard: document, savedCode: rawDashboardJson };
+};
 
 /**
  * Required-key check shared by the New tab ("Open a file") and the file explorer (loadBoardFromFile),
@@ -62,7 +68,7 @@ export const parseOpenedFile = (aExt: string, aText: string, aFileName: string, 
     // kept as saved; only a board it cannot read at all is refused, as the File Explorer refuses it.
     if (aExt === 'dsh') {
         try {
-            return { ok: true, mode: 'replace', board: { ...CheckDataCompatibility(aText, 'dsh'), id: aId, name: aFileName, type: 'dsh', path: '' } };
+            return { ok: true, mode: 'replace', board: { ...readDshContent(sParsed.value), id: aId, name: aFileName, type: 'dsh', path: '' } };
         } catch (aError) {
             return { ok: false, error: aError instanceof Error ? aError.message : 'Failed to load DSH file.' };
         }

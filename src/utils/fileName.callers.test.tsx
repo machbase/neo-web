@@ -4,7 +4,7 @@
 // catch a caller that stopped using it.
 
 import { render, screen, fireEvent, act, waitFor, cleanup } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { FileModal } from '@/components/side/FileExplorer/FileModal';
 import { FolderModal } from '@/components/side/FileExplorer/FolderModal';
 import { SaveModal } from '@/components/side/FileExplorer/SaveModal';
@@ -12,7 +12,6 @@ import { UrlDownloadModal } from '@/components/modal/UrlDownloadModal';
 import { SaveDashboardModal } from '@/components/modal/SaveDashboardModal';
 import { SaveAsModal } from '@/components/tagAnalyzer/persistence/SaveAsModal';
 import { gRecentDirectory } from '@/recoil/fileTree';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { getFiles } from '@/api/repository/fileTree';
 
@@ -57,9 +56,9 @@ const CALLERS: [string, (aBase: string) => Promise<boolean>][] = [
         async (b) => {
             const sName = withExt(b, 'sql');
             render(
-                <RecoilRoot initializeState={({ set }) => set(gRecentDirectory, '/' + sName)}>
+                <TabsTestRoot initializeState={({ set }) => set(gRecentDirectory, '/' + sName)}>
                     <FileModal setIsOpen={jest.fn()} />
-                </RecoilRoot>
+                </TabsTestRoot>
             );
             await act(async () => {
                 fireEvent.click(screen.getByTestId('file-new-confirm'));
@@ -73,14 +72,9 @@ const CALLERS: [string, (aBase: string) => Promise<boolean>][] = [
         'SaveModal (Apply enabled)',
         async (b) => {
             render(
-                <RecoilRoot
-                    initializeState={({ set }) => {
-                        set(gBoardList, [SQL_TAB] as any);
-                        set(gSelectedTab, 't1');
-                    }}
-                >
+                <TabsTestRoot initialBoards={[SQL_TAB] as any} initialSelectedTab="t1">
                     <SaveModal setIsOpen={jest.fn()} pIsSave={true} />
-                </RecoilRoot>
+                </TabsTestRoot>
             );
             fireEvent.change(await screen.findByDisplayValue('q.sql'), { target: { value: withExt(b, 'sql') } });
             return !isDisabled(screen.getByText('Apply'));
@@ -90,9 +84,9 @@ const CALLERS: [string, (aBase: string) => Promise<boolean>][] = [
         'SaveDashboardModal (OK enabled)',
         async (b) => {
             render(
-                <RecoilRoot>
+                <TabsTestRoot>
                     <SaveDashboardModal setIsOpen={jest.fn()} pPanelInfo={PANEL} pDashboardTime={{ start: '1000', end: '2000' }} />
-                </RecoilRoot>
+                </TabsTestRoot>
             );
             fireEvent.change(await screen.findByDisplayValue('X.tql'), { target: { value: withExt(b, 'tql') } });
             return !isDisabled(screen.getByText('OK'));
@@ -112,9 +106,9 @@ const CALLERS: [string, (aBase: string) => Promise<boolean>][] = [
             const sName = withExt(b, 'csv');
             (global as any).fetch = jest.fn(() => Promise.resolve({ status: 200, text: () => Promise.resolve('a,b'), json: () => Promise.resolve({}) }));
             render(
-                <RecoilRoot initializeState={({ set }) => set(gRecentDirectory, '/d/')}>
+                <TabsTestRoot initializeState={({ set }) => set(gRecentDirectory, '/d/')}>
                     <UrlDownloadModal setIsOpen={jest.fn()} pCallback={jest.fn()} />
-                </RecoilRoot>
+                </TabsTestRoot>
             );
             fireEvent.change(screen.getByRole('textbox'), { target: { value: 'https://h/d/' + encodeURIComponent(sName) } });
             await act(async () => {
@@ -128,9 +122,9 @@ const CALLERS: [string, (aBase: string) => Promise<boolean>][] = [
         'FolderModal git clone (URL → folder name, OK → POST)',
         async (b) => {
             render(
-                <RecoilRoot initializeState={({ set }) => set(gRecentDirectory, '/')}>
+                <TabsTestRoot initializeState={({ set }) => set(gRecentDirectory, '/')}>
                     <FolderModal setIsOpen={jest.fn()} pIsGit={true} />
-                </RecoilRoot>
+                </TabsTestRoot>
             );
             fireEvent.change(screen.getByTestId('folder-new-git-url-input'), { target: { value: 'https://h/x/' + encodeURIComponent(b) + '.git' } });
             await flushDebounce();

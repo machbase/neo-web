@@ -18,7 +18,9 @@ jest.mock('./pkgLifecycle/usePkgCommand', () => ({
     usePkgCommand: () => jest.fn(),
 }));
 jest.mock('@/components/worksheet/Markdown', () => ({
-    Markdown: ({ pContents }: { pContents: string }) => <div data-testid="readme">{pContents}</div>,
+    Markdown: ({ pContents, isActiveTab }: { pContents: string; isActiveTab?: boolean }) => (
+        <div data-testid="readme" data-active={String(isActiveTab)}>{pContents}</div>
+    ),
 }));
 
 // The detail view is wrapped in split-pane-react, which observes its container on
@@ -35,15 +37,31 @@ const mockReadLocalReadme = readLocalReadme as jest.MockedFunction<any>;
 
 const GITHUB = { full_name: 'machbase/neo-pkg-demo', default_branch: 'main' };
 
-const renderInfo = (app: any) =>
+const renderInfo = (app: any, isActiveTab?: boolean) =>
     render(
         <RecoilRoot>
-            <AppInfo pCode={{ app }} />
+            <AppInfo pCode={{ app }} pIsActiveTab={isActiveTab} />
         </RecoilRoot>
     );
 
 beforeEach(() => {
     jest.clearAllMocks();
+});
+
+test('background AppInfo forwards isActiveTab=false to Markdown until activated', async () => {
+    mockReadLocalReadme.mockResolvedValue('# background readme');
+    const app = { name: 'neo-pkg-demo', installed_frontend: true, github: GITHUB };
+
+    const view = renderInfo(app, false);
+    await waitFor(() => expect(screen.getByTestId('readme')).toHaveTextContent('background readme'));
+    expect(screen.getByTestId('readme')).toHaveAttribute('data-active', 'false');
+
+    view.rerender(
+        <RecoilRoot>
+            <AppInfo pCode={{ app }} pIsActiveTab />
+        </RecoilRoot>
+    );
+    expect(screen.getByTestId('readme')).toHaveAttribute('data-active', 'true');
 });
 
 test('installed package with a local README never touches the remote path', async () => {

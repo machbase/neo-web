@@ -26,6 +26,7 @@ import {
     decodePanelHighlights,
     decodeSeriesAnnotations,
     createTimeRangeInputFromStoredValues,
+    getTazVersionFloor,
     normalizePersistedPanelChartType,
     normalizePersistedPanelRangeInput,
     normalizePersistedTimeRangeInput,
@@ -75,20 +76,19 @@ export function parseTazDocument(boardInfo: unknown): BoardRestoreInput {
         'boardNumericRange',
     );
 
+    // Only the decoder can identify unreadable slots. Never trust recovery
+    // metadata, a previous savedCode, or other editor state from a file.
     return {
-        ...sBoardInfo,
         version: sVersion,
+        versionFloor: getTazVersionFloor(sVersion, sUnreadablePanels),
         id: normalizeLoadedString(sBoardInfo.id),
-        type: normalizeLoadedString(sBoardInfo.type, 'taz'),
-        name: normalizeLoadedString(sBoardInfo.name),
-        path: normalizeLoadedString(sBoardInfo.path),
-        code: sBoardInfo.code ?? '',
+        type: 'taz',
+        name: '',
+        path: '',
+        code: '',
         panels: sPanels,
         ...(sUnreadablePanels.length > 0 ? { unreadablePanels: sUnreadablePanels } : {}),
-        savedCode:
-            typeof sBoardInfo.savedCode === 'string'
-                ? sBoardInfo.savedCode
-                : false,
+        savedCode: false,
         boardTimeRange: sBoardTimeRange,
         boardNumericRange: sBoardNumericRange,
     };

@@ -2,8 +2,8 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs, Button } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
 import { getTqlChart } from '@/api/repository/machiot';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { useSetRecoilState } from 'recoil';
+import { useFileEditor } from '@/components/monaco/useFileEditor';
 import { Table } from './Table';
 import './index.scss';
 import { Markdown } from '../worksheet/Markdown';
@@ -25,16 +25,16 @@ import {
     MdLink,
 } from '@/assets/icons/Icon';
 import { FaStop } from 'react-icons/fa';
-import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { TqlCsvParser } from '@/utils/tqlCsvParser';
 import { Loader } from '../loader';
 import { ShowVisualization } from './ShowVisualization';
 import { DetermineTqlResultType, E_TQL_SCR, TqlResType } from '@/utils/TQL/TqlResParser';
 import { gWsLog } from '@/recoil/websocket';
 import { useAbortController } from '@/hooks/useAbortController';
-import { toTqlFileUrlPath } from '@/utils/filePath';
 import { useShareAvailability } from '@/hooks/useShareAvailability';
 interface TqlProps {
+    ownerTabId?: string;
+    externalSyncRevision?: number;
     pIsActiveTab: boolean;
     pCode: string;
     pIsSave: any;
@@ -46,11 +46,9 @@ interface TqlProps {
 const Tql = (props: TqlProps) => {
     const { pIsActiveTab, pCode, pHandleSaveModalOpen, setIsSaveModal, pSetDragStat, pIsSave } = props;
     const [isVertical, setIsVertical] = useState<boolean>(true);
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
-    const sSelectedTab = useRecoilValue(gSelectedTab);
+    const { owner, markdownProps, handleChangeText, handleCopyLink } = useFileEditor(props.ownerTabId, pIsActiveTab);
     // The copied /db/tql link answers 401 on a server with HTTP token auth on (#1576): no Copy link there.
     const sShareAvailable = useShareAvailability();
-    const [sText, setText] = useState<string>('');
     const [sCsv, setCsv] = useState<string[][]>([]);
     const [sCsvHeader, setCsvHeader] = useState<string[]>([]);
     const [sIsHeader, setHeader] = useState<boolean>(true);
@@ -68,19 +66,9 @@ const Tql = (props: TqlProps) => {
     }, [sTextField]);
     const sCannotFormatJson = sIsJsonText && sPrettyText === undefined;
     const [sizes, setSizes] = useState<string[] | number[]>(['50%', '50%']);
-    const [sCurrentLang, setCurrentLang] = useState<string>('');
     const setConsoleList = useSetRecoilState<any>(gWsLog);
     const [sLoadState, setLoadState] = useState<boolean>(false);
     const { createSignal, abort } = useAbortController();
-
-    useEffect(() => {
-        setText(pCode);
-        setCurrentLang('tql');
-    }, []);
-
-    useEffect(() => {
-        if (sText !== pCode && sCurrentLang) setText(pCode);
-    }, [pCode]);
 
     const handleSplitVertical = () => {
         setIsVertical(true);
@@ -153,21 +141,11 @@ const Tql = (props: TqlProps) => {
 
     // A tab opened from a New-tab example runs once on arrival, so its result is already showing.
     useEffect(() => {
-        const sBoardId = sSelectedTab;
-        if (!sBoardList.find((aBoard) => aBoard.id === sBoardId)?.autoRun) return;
-        setBoardList((aPrev) => aPrev.map((aBoard) => (aBoard.id === sBoardId ? { ...aBoard, autoRun: false } : aBoard)));
-        getTqlData(pCode);
-    }, []);
-
-    const handleChangeText = (aText: any) => {
-        setText(aText);
-
-        setBoardList(
-            sBoardList.map((aItem) => {
-                return aItem.id === sSelectedTab ? { ...aItem, code: aText } : aItem;
-            })
-        );
-    };
+        const initial = owner.read();
+        if (!initial?.autoRun) return;
+        owner.update(board => ({ ...board, autoRun: false }));
+        getTqlData(initial.code);
+    }, [owner, getTqlData]);
 
     const handleChangeHeader = (aValue: any[]) => {
         if (!aValue?.[0]) return;
@@ -187,12 +165,6 @@ const Tql = (props: TqlProps) => {
         return <SashContent className={`${isVertical ? 'sash-style-vertical' : 'sash-style-horizontal'}`} />;
     };
 
-    const handleCopyLink = () => {
-        const sTargetBoard = sBoardList.find((aBoard) => aBoard.id === sSelectedTab);
-        const sTargetPath = window.location.origin + toTqlFileUrlPath(sTargetBoard!.path + sTargetBoard!.name);
-        ClipboardCopy(sTargetPath);
-    };
-
     return (
         <Page>
             <SplitPane
@@ -204,7 +176,7 @@ const Tql = (props: TqlProps) => {
                 onDragStart={() => pSetDragStat(true)}
                 onChange={setSizes}
             >
-                <Pane minSize={50}>
+                <Pane minSize={50} boundaryResetKeys={[props.externalSyncRevision]}>
                     <Page.Header>
                         <Button
                             variant="ghost"
@@ -212,7 +184,7 @@ const Tql = (props: TqlProps) => {
                             isToolTip
                             toolTipContent={sLoadState ? 'Stop code' : 'Run code'}
                             icon={sLoadState ? <FaStop size={14} /> : <Play size={16} />}
-                            onClick={() => (sLoadState ? abort() : getTqlData(sText))}
+                            onClick={() => (sLoadState ? abort() : getTqlData(pCode))}
                             data-testid="tql-run"
                             aria-label={sLoadState ? 'Stop code' : 'Run code'}
                         />
@@ -242,7 +214,7 @@ const Tql = (props: TqlProps) => {
                         </Button.Group>
                     </Page.Header>
                     <Page.Body>
-                        <MonacoEditor pIsActiveTab={pIsActiveTab} pText={sText} pLang={sCurrentLang} onSelectLine={() => null} onChange={handleChangeText} onRunCode={getTqlData} />
+                        <MonacoEditor owner={owner} pIsActiveTab={pIsActiveTab} pText={pCode} pLang="tql" onSelectLine={() => null} onChange={handleChangeText} onRunCode={getTqlData} />
                     </Page.Body>
                 </Pane>
                 <Pane style={{ overflow: 'initial' }} minSize={50}>
@@ -342,8 +314,8 @@ const Tql = (props: TqlProps) => {
                                 ))}
                             {/* Map & Chart */}
                             {sResultType === 'visual' ? <ShowVisualization pData={sVisualData} pLoopMode={false} /> : null}
-                            {sResultType === 'mrk' ? <Markdown pIdx={1} pContents={sMarkdown} pType="mrk" /> : null}
-                            {sResultType === 'xhtml' ? <Markdown pIdx={1} pContents={sMarkdown} /> : null}
+                            {sResultType === 'mrk' ? <Markdown {...markdownProps} pIdx={1} pContents={sMarkdown} pType="mrk" /> : null}
+                            {sResultType === 'xhtml' ? <Markdown {...markdownProps} pIdx={1} pContents={sMarkdown} /> : null}
                         </Page.Body>
                     </ErrorBoundary>
                 </Pane>

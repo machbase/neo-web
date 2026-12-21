@@ -1,3 +1,4 @@
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { Toast } from '@/design-system/components';
 import type { BoardInfo } from './boardModel';
@@ -44,7 +45,10 @@ function renderBoardSave(board = createBoard(), isActive = true) {
             onSavedBoard,
             onFileSaved,
         }),
-        { initialProps: { currentBoard: board, active: isActive } },
+        {
+            initialProps: { currentBoard: board, active: isActive },
+            wrapper: ({ children }) => <TabsTestRoot initialBoards={[board] as any} initialSelectedTab={board.id}>{children}</TabsTestRoot>,
+        },
     );
 
     return {
@@ -61,7 +65,7 @@ function spyOnSave() {
     const write = jest.fn();
     jest.spyOn(boardSave, 'saveBoardFile').mockImplementation(async options => {
         try {
-            const saved = await write(options.board);
+            const saved = await write({ ...options.board, ...options.target });
             if (saved) options.onSuccess(saved, {isSaving: () => false, isLatestAction: options.canApply?.() !== false});
             return !!saved;
         } catch (error) {
@@ -203,6 +207,10 @@ describe('useBoardSave', () => {
         });
 
         expect(didSave).toBe(true);
+        expect(boardSave.saveBoardFile).toHaveBeenCalledWith(expect.objectContaining({
+            board: expect.objectContaining({ path: '/', name: 'board.taz' }),
+            target: { path: '/reports/', name: 'copy.taz' },
+        }));
         expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
             path: '/reports/',
             name: 'copy.taz',
@@ -387,7 +395,7 @@ it('keeps later TAZ edits and invalidates only the file whose response was lost'
     const hook = renderBoardSave(first);
     let saved!: Promise<boolean>;
     act(() => { saved = hook.result.current.save(); });
-    const later = {...first, boardTimeRange: {start: 'now-4h', end: 'now'}};
+    const later = {...first, boardTimeRange: {start: 'now-4h', end: 'now'}, code: 'later', version: '2.2.0', loadWarning: 'keep'};
     hook.rerender({currentBoard: later, active: true});
     await act(async () => {
         pending.reject(new UncertainFileWriteError(new Error('response lost')));
@@ -416,4 +424,17 @@ it('passes its live canWrite into Save As preparation when the source moves',asy
         expect(canPrepare?.()).toBe(false);
     } finally {await act(async()=>{gate.resolve();await saving;});}
     expect(hook.applySaveResult).not.toHaveBeenCalled();expect(hook.onSavedBoard).not.toHaveBeenCalled();
+});
+
+it('consumes the pending first save once and opens only the TAZ dialog', () => {
+    const board = createBoard({ path: '' });
+    const pendingShortcut = { current: true };
+    const { result, rerender } = renderHook(() => useBoardSave({
+        board, isActive: true, pendingShortcut, applySaveResult: jest.fn(), onSavedBoard: jest.fn(), onFileSaved: jest.fn(),
+    }), {wrapper: ({ children }) => <TabsTestRoot initialBoards={[board] as any} initialSelectedTab={board.id}>{children}</TabsTestRoot>});
+    expect(pendingShortcut.current).toBe(false);
+    expect(result.current.isSaveAsOpen).toBe(true);
+    act(() => result.current.closeSaveAs());
+    rerender();
+    expect(result.current.isSaveAsOpen).toBe(false);
 });

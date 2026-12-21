@@ -1,8 +1,10 @@
+import { useSelectedTabId } from '@/features/tabs/runtime';
+import { useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { isNeoInternalTable } from '@/utils/internalTable';
 import { Alert, Page, CommonTable } from '@/design-system/components';
 import { SplitPane, Pane } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { backupStatus, databaseBackup, getAllowBackupTable, getBackupDBList } from '@/api/repository/api';
 import { IconButton } from '@/components/buttons/IconButton';
 import { LuFlipVertical } from 'react-icons/lu';
@@ -20,8 +22,8 @@ import {
     explainTableNeedsDatabaseFirst,
     explainTagRestore,
 } from './contents';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
-import { gBackupList, gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { useSetRecoilState } from 'recoil';
+import { gBackupList } from '@/recoil/recoil';
 import moment from 'moment';
 import { changeUtcToText } from '@/utils/helpers/date';
 import { useSchedule } from '@/hooks/useSchedule';
@@ -32,6 +34,9 @@ import { buildBackupRequest, createBackupCode, ENTIRE_INSTANCE, normalizeBackupS
 const DATABASE_OPTION_ALL = 'All databases (entire instance)';
 const DATABASE_OPTION_NONE = 'Select a database';
 
+// The API interceptor unwraps successful responses but leaves transport errors intact.
+type BackupResponse = { success?: boolean; data: any; statusText?: string };
+
 export const BackupDatabase = ({ pCode }: { pCode: any }) => {
     const [sPayload, setPayload] = useState<any>(pCode);
     const [sPageMode, setPageMode] = useState<'VIEW' | 'CREATE'>('CREATE');
@@ -39,10 +44,12 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
     const [sGroupWidth, setGroupWidth] = useState<any[]>(['50', '50']);
     const [sTableList, setTableList] = useState<{ database: string | null; rows: any[] }>({ database: undefined as any, rows: [] });
     const [sCreateRes, setCreateRes] = useState<any>(undefined);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
+    const { owner, edited, write } = useManagementForm(pCode.id);
+    const tableRequest = useRef(0);
+    const statusRequest = useRef(0);
     const setBackupList = useSetRecoilState<any[]>(gBackupList);
     const [sTimestampErr, setTimestampErr] = useState<any>({ from: undefined, to: undefined });
-    const sSelectedTab = useRecoilValue<any>(gSelectedTab);
+    const sSelectedTab = useSelectedTabId();
     const [sLastCheckTime, setLastCheckTime] = useState<any>(undefined);
     const { databases: sDatabaseList, reload: reloadDatabases } = useTargetDatabases();
 
@@ -71,11 +78,13 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
     const sTableTypeBlocked = sHasDatabaseChoice && sPayload?.database === ENTIRE_INSTANCE;
 
     const setDurationTypeSelect = (aSelectedItem: 'full' | 'incremental' | 'time range') => {
+        edited();
         setPayload((prev: any) => {
             return { ...prev, duration: { type: aSelectedItem, after: '', from: '', to: '' } };
         });
     };
     const setTypeSelect = (aSelectedItem: 'database' | 'table') => {
+        edited();
         setPayload((prev: any) => {
             // The database is the step above this one, so choosing a type must not touch it. The
             // one pair that cannot be sent — "all databases" with a table backup — is prevented by
@@ -86,6 +95,8 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
         });
     };
     const setTargetDatabase = (aSelectedItem: string) => {
+        tableRequest.current++;
+        edited();
         setPayload((prev: any) => {
             // The table list belongs to a database, so a table picked from the previous one is not
             // a choice any more — it would name a table this backup is not pointed at.
@@ -93,11 +104,13 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
         });
     };
     const setDurationAfter = (aEvent: React.FormEvent<HTMLInputElement>) => {
+        edited();
         setPayload((prev: any) => {
             return { ...prev, duration: { ...prev.duration, after: (aEvent.target as HTMLInputElement).value } };
         });
     };
     const setPath = (aEvent: React.FormEvent<HTMLInputElement>) => {
+        edited();
         setPayload((prev: any) => {
             return { ...prev, path: (aEvent.target as HTMLInputElement).value };
         });
@@ -114,11 +127,13 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                 return { ...prev, [aKey]: undefined };
             });
 
+        edited();
         setPayload((prev: any) => {
             return { ...prev, duration: { ...prev.duration, [aKey]: aTime } };
         });
     };
     const setTableName = (aSelectedItem: string) => {
+        edited();
         setPayload((prev: any) => {
             return { ...prev, tableName: aSelectedItem };
         });
@@ -132,7 +147,9 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
         if (sNeedsDatabaseFirst) return;
         const sDatabase = sPayload?.database ?? null;
         if (sTableList.database === sDatabase) return;
+        const request = ++tableRequest.current;
         const sResTableList = await getAllowBackupTable(sDatabase);
+        if (request !== tableRequest.current || !owner.read()) return;
         const sRows = sResTableList?.data?.rows;
         // `getAllowBackupTable` selects on TYPE and FLAG, which cannot tell neo's own `_NEO_*`
         // tables from a user's — they are TYPE 8 / FLAG 0 like any `CREATE TABLE`. Filtering here
@@ -143,80 +160,44 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
             rows: Array.isArray(sRows) ? sRows.filter((aRow: any) => !isNeoInternalTable(aRow?.[3])) : [],
         });
     };
-    const handleBackup = async () => {
-        const sResBackupStatus: any = await backupStatus();
-        updateLastCheckTime();
-        const sStatusCode = normalizeBackupStatus(sResBackupStatus?.success ? sResBackupStatus?.data : undefined);
-
-        if (!sResBackupStatus || !sResBackupStatus?.success) {
-            setCreateRes(sResBackupStatus?.data?.reason ?? sResBackupStatus?.statusText);
+    // A status change replaces the form without remounting the panel. Reject
+    // responses for an older check or a previous CREATE / VIEW cycle.
+    const checkStatus = async (afterCreate: boolean, unchanged: () => boolean) => {
+        const request = ++statusRequest.current;
+        const result: BackupResponse = await backupStatus();
+        if (request !== statusRequest.current || !unchanged()) return;
+        setLastCheckTime(moment().format('yyyy-MM-DD HH:mm:ss'));
+        if (afterCreate && !result?.success) {
+            setCreateRes(result?.data?.reason ?? result?.statusText);
             return;
         }
+        const code = normalizeBackupStatus(result?.success ? result.data : undefined);
         setCreateRes(undefined);
+        owner.update(board => ({ ...board, name: 'DATABASE: backup', code, savedCode: undefined }));
+        if (!afterCreate && code.path === '') {
+            const list: BackupResponse = await getBackupDBList();
+            if (request === statusRequest.current && owner.read()) setBackupList(list?.success ? list.data || [] : []);
+        }
+    };
+    const handleStatusRefresh = () => checkStatus(false, () => owner.read()?.code === pCode.code);
 
-        const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'backupdb');
-        setBoardList((aBoardList: any) => {
-            return aBoardList.map((aBoard: any) => {
-                if (aBoard.id === aTarget.id) {
-                    return {
-                        ...aTarget,
-                        name: `DATABASE: backup`,
-                        code: sStatusCode,
-                        savedCode: undefined,
-                    };
-                }
-                return aBoard;
-            });
-        });
-        return;
-    };
-    const updateBakcupList = async () => {
-        const sBackupListRes: any = await getBackupDBList();
-        if (sBackupListRes && sBackupListRes?.success) setBackupList(sBackupListRes?.data || []);
-        else setBackupList([]);
-    };
-    const updateLastCheckTime = () => {
-        const sDate = new Date();
-        setLastCheckTime(moment(sDate).format('yyyy-MM-DD HH:mm:ss'));
-    };
-    const handleStatusRefresh = async () => {
-        const sResBackupStatus: any = await backupStatus();
-        const sStatusCode = normalizeBackupStatus(sResBackupStatus?.success ? sResBackupStatus?.data : undefined);
-        updateLastCheckTime();
-        if (sStatusCode.path === '') updateBakcupList();
-
-        const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'backupdb');
-        setBoardList((aBoardList: any) => {
-            return aBoardList.map((aBoard: any) => {
-                if (aBoard.id === aTarget.id) {
-                    return {
-                        ...aTarget,
-                        name: `DATABASE: backup`,
-                        code: sStatusCode,
-                        savedCode: undefined,
-                    };
-                }
-                return aBoard;
-            });
-        });
-    };
-    const createBackup = async () => {
-        // The time pickers report their own error under the field; the rest of the form reports
-        // through the block below the Backup button.
+    const createBackup = () => write(async ({ unchanged }) => {
         if (sTimestampErr.from || sTimestampErr.to) return;
-        const sBuilt = buildBackupRequest(sPayload, sBuildOptions);
-        if ('error' in sBuilt) return setCreateRes(sBuilt.error);
+        const built = buildBackupRequest(sPayload, sBuildOptions);
+        if ('error' in built) return setCreateRes(built.error);
         setCreateRes(undefined);
-        const sResBackup: any = await databaseBackup(sBuilt.request);
-        if (sResBackup && sResBackup?.success) {
-            await handleBackup();
-        } else setCreateRes(sResBackup?.data?.reason ?? sResBackup?.statusText);
-    };
+        const result: BackupResponse = await databaseBackup(built.request);
+        if (!unchanged()) return;
+        if (result?.success) await checkStatus(true, unchanged);
+        else setCreateRes(result?.data?.reason ?? result?.statusText);
+    });
+
     const Resizer = () => {
         return <SashContent className={`security-key-sash-style`} />;
     };
 
     useEffect(() => {
+        tableRequest.current++;
         setCreateRes(undefined);
         setTimestampErr({ from: undefined, to: undefined });
         if (pCode?.code?.path !== '') setPageMode('VIEW');
@@ -225,7 +206,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
         // "not chosen", which is what a fresh form means — not "all databases", which is a choice.
         const sCode = { ...createBackupCode(), ...(pCode?.code ?? {}) };
         setPayload({ ...sCode, database: sCode.database ?? null });
-    }, [pCode]);
+    }, [pCode.code]);
     useEffect(() => {
         if (pCode.id === sSelectedTab && sPageMode === 'VIEW') handleStatusRefresh();
     }, [sSelectedTab]);

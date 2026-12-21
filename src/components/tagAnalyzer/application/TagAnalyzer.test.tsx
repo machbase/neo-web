@@ -1,8 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
-import { useRecoilValue } from 'recoil';
-import { RecoilRoot, useSetRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab, type GBoardListType } from '@/recoil/recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useTabBoards, type GBoardListType, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { isBoardSaved } from '@/utils/boardSaveStatus';
 import { createTazBoardSnapshot } from '../persistence/tazBoardSnapshot';
 import { Toast } from '@/design-system/components';
@@ -33,9 +32,13 @@ function deferredMetadata() {
     return { promise, resolve, reject };
 }
 
+const other = { id: 'other', type: 'new', name: 'New', path: '', code: '', panels: [], range_bgn: '', range_end: '', savedCode: false };
 function Workspace({ isActive, info }: { isActive: boolean; info: BoardInfo }) {
-    const setSelectedTab = useSetRecoilState(gSelectedTab);
-    useEffect(() => { setSelectedTab(isActive ? info.id : ''); }, [isActive, info.id, setSelectedTab]);
+    const { selectTab: setSelectedTab, updateBoards } = useTabRuntimeCommands();
+    useEffect(() => {
+        updateBoards(boards => boards.some(board => board.id === info.id) ? boards : [...boards, info as unknown as GBoardListType]);
+        setSelectedTab(isActive ? info.id : other.id);
+    }, [isActive, info.id, setSelectedTab, updateBoards]);
     return <TagAnalyzer info={info} />;
 }
 
@@ -48,7 +51,7 @@ function renderWorkspace(boardId = 'board-a') {
             boardTimeRange: { start: '', end: '' },
             boardNumericRange: { start: '', end: '' },
         };
-        return <RecoilRoot><Workspace isActive={isActive} info={info} /></RecoilRoot>;
+        return <TabsTestRoot initialBoards={[other]}><Workspace isActive={isActive} info={info} /></TabsTestRoot>;
     };
     const view = render(content(false, boardId));
     return {
@@ -165,14 +168,14 @@ it('marks its board list entry unsaved while the board reports edits (F-171)', (
     });
     let boards: GBoardListType[] = [];
     function BoardList() {
-        boards = useRecoilValue(gBoardList);
+        boards = useTabBoards();
         return null;
     }
     render(
-        <RecoilRoot initializeState={({ set }) => set(gBoardList, [info as unknown as GBoardListType])}>
+        <TabsTestRoot initialBoards={[info as unknown as GBoardListType, other]} initialSelectedTab={other.id}>
             <Workspace isActive={false} info={info} />
             <BoardList />
-        </RecoilRoot>,
+        </TabsTestRoot>,
     );
     const props = jest.mocked(Board).mock.calls.at(-1)?.[0];
     expect(isBoardSaved(boards[0])).toBe(true);
@@ -181,4 +184,25 @@ it('marks its board list entry unsaved while the board reports edits (F-171)', (
     expect(isBoardSaved(boards[0])).toBe(false);
     act(() => props?.onUnsavedChangesChange?.(false));
     expect(isBoardSaved(boards[0])).toBe(true);
+});
+
+it('buffers just one first-save shortcut during metadata lookup and stops it reaching the common dialog', async () => {
+    const metadata = deferredMetadata();
+    fetchMetadata.mockReturnValueOnce(metadata.promise);
+    const workspace = renderWorkspace();
+    workspace.setActive(true);
+    const common = jest.fn();
+    document.addEventListener('keydown', common);
+    try {
+        for (let repeat = 0; repeat < 2; repeat++) {
+            const event = new KeyboardEvent('keydown', {key:'s', ctrlKey:true, bubbles:true, cancelable:true});
+            document.dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(true);
+        }
+        await act(async () => metadata.resolve(ROLLUPS));
+        expect(common).not.toHaveBeenCalled();
+        expect(jest.mocked(Board).mock.calls.at(-1)?.[0].pendingShortcut?.current).toBe(true);
+    } finally {
+        document.removeEventListener('keydown', common);
+    }
 });

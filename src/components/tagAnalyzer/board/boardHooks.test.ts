@@ -47,6 +47,32 @@ function createBoard(panel = createPanel()): BoardInfo {
 }
 
 describe('board runtime hooks', () => {
+    it('assigns a stable document ID to a new tab with no document metadata yet', () => {
+        const board = createBoard();
+        const { result, rerender } = renderHook(({ info }) => useBoardState(info), { initialProps: { info: board } });
+        const id = result.current.infoForSave.documentId;
+        expect(id).toBeTruthy();
+        expect(id).not.toBe(board.id);
+        act(() => result.current.commands.applySaveResult({ ...board, name: 'copy.taz', path: '/', savedCode: 'saved' }));
+        expect(result.current.infoForSave.documentId).toBe(id);
+        rerender({ info: { ...board, id: 'another-tab' } });
+        expect(result.current.infoForSave.documentId).not.toBe(id);
+    });
+
+    it('keeps the format floor with surviving error cards and drops it after removing the last one', () => {
+        const board: BoardInfo = {
+            ...createBoard(), versionFloor: '2.2.0',
+            unreadablePanels: [{ index: 0, raw: null, error: 'a' }, { index: 2, raw: {}, error: 'b' }],
+        };
+        const { result } = renderHook(() => useBoardState(board));
+        act(() => result.current.commands.removeUnreadablePanel(0));
+        expect(result.current.infoForSave.versionFloor).toBe('2.2.0');
+        expect(result.current.infoForSave.unreadablePanels).toEqual([board.unreadablePanels?.[1]]);
+        act(() => result.current.commands.removeUnreadablePanel(2));
+        expect(result.current.infoForSave.versionFloor).toBe('2.1.0');
+        expect(board.unreadablePanels).toHaveLength(2);
+    });
+
     it('keeps runtime panels and ranges when saved metadata arrives', () => {
         const board = createBoard();
         const { result } = renderHook(() => useBoardState(board));

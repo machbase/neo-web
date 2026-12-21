@@ -4,11 +4,13 @@
 // value the server never stored (invalid schedule) stays in the form to be fixed.
 
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
+import { useTabBoards } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useRecoilValue } from 'recoil';
 import { Timer } from './index';
 import { CONTINUE_ON_ERROR_DESC } from './content';
 import { getTimerItem, modTimer } from '@/api/repository/timer';
-import { gActiveTimer, gBoardList, gTimerList } from '@/recoil/recoil';
+import { gTimerList } from '@/recoil/recoil';
 
 jest.mock('@/api/repository/timer', () => ({
     ...jest.requireActual('@/api/repository/timer'),
@@ -32,22 +34,19 @@ const OLD: any = { id: 7, name: 'nightly', type: 'TIMER', state: 'STOP', task: '
 
 let sList: any[] = [];
 const Host = () => {
-    const sBoards = useRecoilValue<any[]>(gBoardList);
+    const sBoards = useTabBoards();
     sList = useRecoilValue<any>(gTimerList);
-    return <Timer pCode={sBoards[0].code} />;
+    return <Timer ownerTabId={sBoards[0].id} mode={sBoards[0].mode} pCode={sBoards[0].code} />;
 };
 
 const renderTimer = () =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveTimer, OLD.id);
-                set(gTimerList, [OLD]);
-                set(gBoardList, [{ id: 'board-1', type: 'timer', name: `TIMER: ${OLD.name}`, code: OLD, savedCode: OLD, path: '' }] as any);
-            }}
+        <TabsTestRoot
+            initialBoards={[{ id: 'board-1', type: 'timer', mode: 'detail', name: `TIMER: ${OLD.name}`, code: OLD, savedCode: OLD, path: '' }] as any}
+            initializeState={({ set }) => set(gTimerList, [OLD])}
         >
             <Host />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 
 const editAndSave = async (aTask: string, aSchedule: string) => {
@@ -93,16 +92,37 @@ test('save sends continue-on-error and displays the last failure', async () => {
     (modTimer as jest.Mock).mockResolvedValue({ success: true });
     (getTimerItem as jest.Mock).mockResolvedValue({ success: true, data: timer });
     render(
-        <RecoilRoot initializeState={({ set }) => {
-            set(gActiveTimer, timer.id);
-            set(gTimerList, [timer]);
-            set(gBoardList, [{ id: 'board-1', type: 'timer', code: timer, savedCode: timer }] as any);
-        }}>
+        <TabsTestRoot
+            initialBoards={[{ id: 'board-1', type: 'timer', mode: 'detail', code: timer, savedCode: timer }] as any}
+            initializeState={({ set }) => set(gTimerList, [timer])}
+        >
             <Host />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
     expect(screen.getByTestId('timer-last-error')).toHaveTextContent('execution failed');
     expect(screen.getByRole('checkbox', { name: CONTINUE_ON_ERROR_DESC })).toBeChecked();
     await act(async () => fireEvent.click(screen.getByText('Save')));
     expect(modTimer).toHaveBeenCalledWith(expect.objectContaining({ continueOnError: true }), timer.id);
+});
+
+test('a mid-save edit keeps the user draft while updating the server status and error banner', async () => {
+    let finishMod!: (res: any) => void;
+    (modTimer as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finishMod = resolve; }));
+    const SERVER = { ...OLD, task: '/missing.tql', schedule: '@every 2h', state: 'FAILED', lastError: 'missing task' };
+    (getTimerItem as jest.Mock).mockResolvedValueOnce({ success: true, data: SERVER });
+
+    renderTimer();
+    fireEvent.change(screen.getByTestId('timer-detail-task'), { target: { value: '/missing.tql' } });
+    fireEvent.change(screen.getByTestId('timer-detail-schedule'), { target: { value: '@every 2h' } });
+    fireEvent.click(screen.getByText('Save'));
+
+    // Edit schedule again while modTimer is still in flight.
+    fireEvent.change(screen.getByTestId('timer-detail-schedule'), { target: { value: '@every 3h' } });
+    await act(async () => { finishMod({ success: false, reason: "not found '/missing.tql'" }); });
+
+    expect(screen.getByText('FAILED')).toBeInTheDocument();
+    expect(screen.getByTestId('timer-last-error')).toHaveTextContent('missing task');
+    expect(value('timer-detail-schedule')).toBe('@every 3h');
+    expect(screen.getByText("not found '/missing.tql'")).toBeInTheDocument();
+    expect(sList[0]).toEqual(SERVER);
 });

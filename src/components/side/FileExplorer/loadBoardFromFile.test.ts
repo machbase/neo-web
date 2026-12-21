@@ -1,6 +1,8 @@
 import { loadBoardFromFile } from './loadBoardFromFile';
 import { getFiles } from '@/api/repository/fileTree';
 import { EXTENSION_SET } from '@/utils/constants';
+import { isBoardContentSaved } from '@/utils/boardSaveStatus';
+import { applyBoardSaveResult, getBoardSaveData } from '@/utils/boardSaveResult';
 
 jest.mock('@/api/repository/fileTree', () => ({
     getFiles: jest.fn(),
@@ -61,10 +63,54 @@ describe('loadBoardFromFile — corrupt boards', () => {
         expect(sOut.board).toMatchObject({ id: 'board-1', name: 'ok.dsh', type: 'dsh', path: '/d/' });
     });
 
+    it('keeps the original dashboard baseline, repairs a private copy and ignores legacy tab fields', async () => {
+        const dashboard = { title: 'Original', panels: [{ id: 'kept', type: 'future', custom: 7 }] };
+        const raw = JSON.stringify({ id: 'old', type: 'sql', name: 'old.sql', path: '/old/', code: 'stale', savedCode: 'stale', sheet: [], injected: true, dashboard });
+        const { board } = await open('File.2.DSH', raw);
+        expect(board).toMatchObject({ id: 'board-1', name: 'File.2.DSH', type: 'dsh', path: '/d/', savedCode: JSON.stringify(dashboard) });
+        expect(board.code).not.toBe('stale');
+        expect(board).not.toHaveProperty('sheet');
+        expect(board).not.toHaveProperty('injected');
+        expect(board.dashboard).toMatchObject({ ...dashboard, variables: [], timeRange: { refresh: 'Off' } });
+        expect(isBoardContentSaved(board)).toBe(false);
+
+        const submitted = getBoardSaveData(board);
+        expect(submitted).toStrictEqual({ dashboard: board.dashboard });
+        const saved = applyBoardSaveResult(board, 'dsh', submitted);
+        expect(saved.savedCode).toBe(JSON.stringify(submitted.dashboard));
+        expect(isBoardContentSaved(saved)).toBe(true);
+        const reopened = await open('File.2.DSH', JSON.stringify(submitted));
+        expect(reopened.board.dashboard).toEqual(saved.dashboard);
+        expect(isBoardContentSaved(reopened.board)).toBe(true);
+    });
+
     it('opens a valid .wrk as a board', async () => {
         const sOut = await open('ok.wrk', JSON.stringify({ data: [{ type: 'mrk', contents: '' }] }));
         expect(sOut.error).toBeUndefined();
         expect(sOut.board).toMatchObject({ name: 'ok.wrk', type: 'wrk' });
+    });
+
+    it('keeps empty .wrk data as [] and preserves original chat cell regardless of experiment mode', async () => {
+        const prev = localStorage.getItem('experimentMode');
+        try {
+            for (const mode of ['false', 'true']) {
+                localStorage.setItem('experimentMode', mode);
+                const emptyRes = await open('empty.wrk', JSON.stringify({ data: [] }));
+                expect(emptyRes.error).toBeUndefined();
+                expect(emptyRes.board.sheet).toEqual([]);
+                expect(emptyRes.board.savedCode).toBe('[]');
+                expect(isBoardContentSaved(emptyRes.board)).toBe(true);
+
+                const chatRaw = { data: [{ type: 'chat', contents: 'keep-me' }] };
+                const chatRes = await open('chat.wrk', JSON.stringify(chatRaw));
+                expect(chatRes.error).toBeUndefined();
+                expect(chatRes.board.sheet).toEqual([{ type: 'chat', contents: 'keep-me' }]);
+                expect(isBoardContentSaved(chatRes.board)).toBe(true);
+            }
+        } finally {
+            if (prev === null) localStorage.removeItem('experimentMode');
+            else localStorage.setItem('experimentMode', prev);
+        }
     });
 
     it('requests the encoded-ready raw path', async () => {
@@ -121,4 +167,30 @@ describe('loadBoardFromFile — file text as stored', () => {
         const sOut = await open('deep.json', sText);
         expect(sOut.board?.code).toBe(sText);
     });
+});
+
+it('publishes once per actual tab and path, keeping the original read time even across repeated acknowledgements', async () => {
+    const { publishLoadedBoard, queueFileWrite, isFileSnapshotCurrent } = await import('@/api/repository/fileWriteQueue');
+    const { applyFileReadResult } = await import('@/utils/boardSaveResult');
+    const { rememberFileIdentity } = await import('@/utils/fileIdentity');
+    const loaded = await open('report.sql', 'old bytes');
+    if (loaded.error !== undefined) throw Error(loaded.error);
+    expect(loaded.board).not.toHaveProperty('savedBaseline');
+    await queueFileWrite('/d/report.sql', async () => ({success: true}));
+    rememberFileIdentity('/d/REPORT.sql', '/d/report.sql');
+    const board = publishLoadedBoard(loaded);
+    expect(loaded.board).not.toHaveProperty('savedBaseline');
+    const peer = { ...board, id: 'peer', name: 'REPORT.sql' };
+    const boards = applyFileReadResult([board, peer], loaded.board, loaded.observation);
+    const repeated = applyFileReadResult(boards, loaded.board, loaded.observation);
+    expect(boards[0]).toBe(board);
+    expect(boards[1]).not.toBe(peer);
+    for (const [index, item] of boards.entries()) {
+        expect(item.savedBaseline).toEqual({
+            status: 'confirmed', value: 'old bytes', ...loaded.observation,
+            fileRef: { path: '/d/', name: index === 0 ? 'report.sql' : 'REPORT.sql' },
+        });
+        expect(repeated[index]).toBe(item);
+        expect(isFileSnapshotCurrent(item, item.path + item.name)).toBe(false);
+    }
 });

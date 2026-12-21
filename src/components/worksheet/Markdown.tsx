@@ -1,16 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { rpcMarkdownRender } from '@/api/repository/markdown';
 import setMermaid, { redrawMermaid } from '@/plugin/mermaid';
-import { currentScheme, useThemeVersion } from '@/design-system/theme';
+import { type MarkdownSource, useMarkdownContent } from '@/components/dashboard/useMarkdownContent';
 import setChartext, { disposeChartext, resizeChartext } from '@/plugin/chartext';
 import setGeomap, { disposeGeomap, resizeGeomap } from '@/plugin/geomap';
-import { useRecoilState, useRecoilValue } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { generateUUID, parseCodeBlocks } from '@/utils';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { Page, Toast } from '@/design-system/components';
 import { ShadowContent } from './ShadowContent';
-import mdCss from '@/assets/md/md.css?inline';
+import mdCss from '../../assets/md/md.css?inline';
 // import mdDarkCss from '@/assets/md/mdDark.css?inline';
 // import markdownScss from '@/components/worksheet/Markdown.scss?inline';
 
@@ -36,9 +34,7 @@ pre { position: relative; }
 .cp-button svg:hover { fill: #f8f8f8; }
 `;
 
-interface MarkdownProps {
-    pContents?: any;
-    pType?: string;
+interface MarkdownProps extends MarkdownSource {
     pIdx: number;
     pData?: string;
     /**
@@ -62,31 +58,23 @@ interface MarkdownProps {
 const LIGHT_SCHEME_CSS = '.markdown-body{color-scheme:light}';
 
 export const Markdown = (props: MarkdownProps) => {
-    const { pContents, pType, pData, pExtraCss } = props;
-    const [sMdxText, setMdxText] = useState<string>('');
-    const [sBoardList] = useRecoilState(gBoardList);
-    const [sMarkdownId, setMarkdownId] = useState<string>('');
-    const [sCodeBlocks, setCodeBlocks] = useState<string[]>([]);
+    const { pContents, pExtraCss, isActiveTab = true } = props;
+    const { html: sMdxText, themeVersion, scheme } = useMarkdownContent(props, rpcMarkdownRender);
+    const [sMarkdownId] = useState(generateUUID);
     const sCheckMermaid: RegExp = new RegExp('([```mermaid]*```mermaid[^```]*```)', 'igm');
     const sBodyRef: any = useRef(null);
     const sShadowRootRef = useRef<ShadowRoot | null>(null);
-    const sSelectedTab = useRecoilValue<any>(gSelectedTab);
 
-    useEffect(() => {
-        init();
-        setMarkdownId(generateUUID());
-        if (typeof pContents === 'string') setCodeBlocks(parseCodeBlocks(pContents));
-    }, [pContents]);
     useEffect(() => {
         if (typeof pContents !== 'string') return;
         drawMermaid();
         drawChartext();
         drawGeomap();
-        if (!sMarkdownId) return;
         // Query INSIDE the shadow root — the rendered markdown lives in the shadow DOM, so a
         // document-level query never matches it and the copy buttons would never attach.
         const blocks = sShadowRootRef.current?.querySelectorAll('pre:not(.mermaid)');
         if (!blocks || blocks.length === 0) return;
+        const sCodeBlocks = parseCodeBlocks(pContents);
         const clickHandlers: any = [];
         blocks.forEach((block: any, aIndex: number) => {
             const button = document.createElement('div');
@@ -115,29 +103,25 @@ export const Markdown = (props: MarkdownProps) => {
         };
     }, [sMdxText]);
     useEffect(() => {
-        if (sSelectedTab === pData && sShadowRootRef.current) {
+        if (isActiveTab && sShadowRootRef.current) {
             // Render any mermaid nodes that were skipped while the tab was hidden (offsetWidth=0)
             // and resize echarts charts that may have booted at 0 width. setMermaid skips
             // already-processed nodes, so this only renders the still-pending ones.
             drawMermaid();
             resizeChartext(sShadowRootRef.current);
-        }
-        if (sSelectedTab === pData && sShadowRootRef.current) {
-            resizeChartext(sShadowRootRef.current);
             resizeGeomap(sShadowRootRef.current);
         }
-    }, [sSelectedTab]);
+    }, [isActiveTab]);
 
     // The server draws pikchr (and the rest of the HTML) for one scheme: a theme of the other
     // scheme renders the markdown again. Within a scheme only mermaid, re-initialised with the
     // theme's palette, draws its diagrams again.
-    const sThemeVersion = useThemeVersion();
-    const sRenderedSchemeRef = useRef(currentScheme());
+    const previousScheme = useRef(scheme);
     useEffect(() => {
-        if (sThemeVersion === 0) return;
-        if (currentScheme() !== sRenderedSchemeRef.current) init();
-        else redrawMermaid(sShadowRootRef.current);
-    }, [sThemeVersion]);
+        if (!isActiveTab) return;
+        if (themeVersion > 0 && previousScheme.current === scheme) redrawMermaid(sShadowRootRef.current);
+        previousScheme.current = scheme;
+    }, [themeVersion, isActiveTab]);
 
     useEffect(() => {
         return () => {
@@ -151,7 +135,7 @@ export const Markdown = (props: MarkdownProps) => {
     const drawMermaid = () => {
         if (
             sMdxText &&
-            pContents &&
+            typeof pContents === 'string' &&
             pContents.match(sCheckMermaid) &&
             sBodyRef &&
             sBodyRef?.current &&
@@ -178,7 +162,7 @@ export const Markdown = (props: MarkdownProps) => {
         // mermaid is intentionally NOT booted here: it has no resize path and marks nodes
         // data-processed right after render, so rendering at offsetWidth=0 (hidden tab) would
         // freeze a 0-width diagram permanently. drawMermaid() (offsetWidth-guarded) owns the
-        // mermaid boot — from the [sMdxText] effect when visible, and from the [sSelectedTab]
+        // mermaid boot — from the [sMdxText] effect when visible, and from the [isActiveTab]
         // effect when a hidden tab becomes active.
     };
     const handleCopy = (aText: string) => {
@@ -186,45 +170,11 @@ export const Markdown = (props: MarkdownProps) => {
         Toast.success('copied content');
     };
 
-    const fetchMrk = async (aContents: string, aReperer: string) => {
-        sRenderedSchemeRef.current = currentScheme();
-        const sData = await rpcMarkdownRender(aContents, sRenderedSchemeRef.current !== 'light', aReperer);
-        setMdxText(`<article>${sData}</article>`);
-    };
-
-    const init = async () => {
-        if (pContents) {
-            const sList = window.location.href;
-            let sReperer = sList.replace('/ui', '/api/tql');
-            if (pType === 'mrk') {
-                const targetBoard = sBoardList.find(
-                    (aItem) =>
-                        JSON.stringify(aItem.savedCode) === JSON.stringify(pContents) ||
-                        JSON.stringify(aItem.code) === JSON.stringify(pContents),
-                );
-                if (targetBoard && targetBoard.path !== '') {
-                    sReperer += targetBoard.path + targetBoard.name;
-                }
-                fetchMrk(pContents, sReperer);
-            } else if (pType === 'wrk-mrk') {
-                const targetBoard = sBoardList.find(
-                    (aBoard) => aBoard.type === 'wrk' && aBoard.id === pData,
-                );
-                if (targetBoard && targetBoard.path !== '') {
-                    sReperer += targetBoard.path + targetBoard.name;
-                }
-                fetchMrk(pContents, sReperer);
-            } else {
-                setMdxText(`<article>${pContents}</article>`);
-            }
-        } else setMdxText('');
-    };
-
     return (
         <Page.ContentBlock style={{ padding: 0, margin: 0, whiteSpace: 'normal' }} pHoverNone>
             <ShadowContent
                 html={sMdxText}
-                styles={`${mdCss}${CP_BUTTON_CSS}${currentScheme() === 'light' ? LIGHT_SCHEME_CSS : ''}${pExtraCss ?? ''}`}
+                styles={`${mdCss}${CP_BUTTON_CSS}${scheme === 'light' ? LIGHT_SCHEME_CSS : ''}${pExtraCss ?? ''}`}
                 className={`mrk-form markdown-body markdown-body-dark mrk${sMarkdownId}`}
                 onShadowRootCreated={(shadowRoot) => {
                     sBodyRef.current = shadowRoot.host;

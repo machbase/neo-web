@@ -1,14 +1,37 @@
 import {act, fireEvent, render, waitFor} from '@testing-library/react';
-import {RecoilRoot, useRecoilState} from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useTabRuntimeCommands } from '@/features/tabs/runtime';
+import * as fileNames from '@/utils/fileNameUtils';
+import { useRecoilState } from 'recoil';
 import request from '@/api/core';
 import {FileTree} from './file-tree';
-import {gBoardList} from '@/recoil/recoil';
 import {gFileTree, gDeleteFileList} from '@/recoil/fileTree';
 import {resetFileOperationsForTests} from '@/api/repository/fileWriteQueue';
 
 jest.mock('@/design-system/components', () => ({Toast:{error:jest.fn(),success:jest.fn()},Input:()=>null}));
 const originalAdapter = request.defaults.adapter;
 afterEach(() => {request.defaults.adapter=originalAdapter; resetFileOperationsForTests();});
+
+it('only renders the two rows whose selection changes when switching files', () => {
+    const files = ['a.sql', 'b.sql', 'c.sql'].map(name => ({ id: name, name, path: '/', depth: 1, type: 0 }));
+    const root = { id: '0', name: '/', path: '/', depth: 0, type: 1, isOpen: true, dirs: [], files };
+    const boards = files.map(({ name, path }) => ({ id: name, name, path, type: 'sql', code: '', savedCode: '' }));
+    let commands!: ReturnType<typeof useTabRuntimeCommands>;
+    function Host() {
+        commands = useTabRuntimeCommands();
+        return <FileTree rootDir={root as any} selectedFile={undefined} onSelect={jest.fn()} onFetchDir={jest.fn()}
+            onContextMenu={jest.fn()} onSetFileTree={jest.fn()} onRename={jest.fn()} />;
+    }
+    render(<TabsTestRoot initialBoards={boards as any} initialSelectedTab="a.sql"><Host /></TabsTestRoot>);
+    // FileDiv reads its rename field on every render, independently of its selection colour.
+    const renderName = jest.spyOn(fileNames, 'getFileNameOnly');
+    try {
+        act(() => commands.selectTab('b.sql'));
+        expect(renderName).toHaveBeenCalledWith('a.sql');
+        expect(renderName).toHaveBeenCalledWith('b.sql');
+        expect(renderName).not.toHaveBeenCalledWith('c.sql');
+    } finally { renderName.mockRestore(); }
+});
 
 for (const kind of ['file','folder']) for (const destination of ['root','folder']) for (const refreshed of [false,true]) {
     test(`${kind} to ${destination}, refreshed=${refreshed}: apply each move only once`, async () => {
@@ -43,7 +66,14 @@ for (const kind of ['file','folder']) for (const destination of ['root','folder'
         };
         let current:any,publish:any;
         function Host(){const [tree,setTree]=useRecoilState(gFileTree);current=tree;publish=setTree;return <FileTree rootDir={tree as any} selectedFile={undefined} onSelect={()=>{}} onFetchDir={()=>{}} onContextMenu={()=>{}} onSetFileTree={setTree} onRename={()=>{}}/>;}
-        const view=render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[]);set(gFileTree,root);set(gDeleteFileList,selected);}}><Host/></RecoilRoot>);
+        const view = render(
+            <TabsTestRoot initialBoards={[]} initializeState={({ set }) => {
+                set(gFileTree, root);
+                set(gDeleteFileList, selected);
+            }}>
+                <Host />
+            </TabsTestRoot>
+        );
         const item=view.container.querySelector(`[id="${source}-2"]`)!;
         fireEvent.dragStart(item);
         if(destination==='root')fireEvent.dragOver(view.container.querySelector('.rootdropzone')!);

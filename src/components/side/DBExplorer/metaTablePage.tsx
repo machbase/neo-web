@@ -6,8 +6,7 @@ import { canOpenTagAnalyzerFromMetaColumns, createTagAnalyzerColumnsFromDbExplor
 import { buildQualifiedTableName, CheckTableFlag, DATA_NUMBER_TYPE, E_TABLE_INFO, E_TABLE_TYPE, FetchCommonType, STR_NUM_ARR_TYPE } from './utils';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchQuery, fetchTqlQuery } from '@/api/repository/database';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
-import { useSetRecoilState } from 'recoil';
+import { useTabDialog, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { getUserName } from '@/utils';
 import useDebounce from '@/hooks/useDebounce';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
@@ -23,6 +22,7 @@ const IGNORE_COL_LIST = ['_ID'];
 const REQUIRE_COL_LIST = ['NAME'];
 
 export const MetaTablePage = ({
+    ownerTabId,
     pIsActiveTab,
     pMTableInfo,
     pRefresh,
@@ -30,6 +30,7 @@ export const MetaTablePage = ({
     pMMetaColInfo,
     pMetaView = 'table',
 }: {
+    ownerTabId?: string;
     pIsActiveTab: boolean;
     pMTableInfo: any;
     pRefresh: { state: number; set: React.Dispatch<React.SetStateAction<number>> };
@@ -37,8 +38,8 @@ export const MetaTablePage = ({
     pMMetaColInfo?: any;
     pMetaView?: 'table' | 'hierarchy';
 }) => {
-    const setBoardList = useSetRecoilState<any[]>(gBoardList);
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
+    const commands = useTabRuntimeCommands();
+    const owner = useTabDialog(ownerTabId ?? '');
     const [sIsComponentLoad, setIsComponentLoad] = useState<boolean>(false);
     const [sFilter, setFilter] = useState<string>('');
     const [sPage, setPage] = useState<number>(0);
@@ -321,7 +322,7 @@ export const MetaTablePage = ({
     };
     const handleMoveTaz = useCallback(
         async (item: STR_NUM_ARR_TYPE) => {
-            if (!sCanOpenTagAnalyzer) return;
+            if (!sCanOpenTagAnalyzer || !owner.isOpen() || owner.read(true)?.code?.tableInfo !== pMTableInfo) return;
 
             const sSourceColumns = createTagAnalyzerColumnsFromDbExplorer(
                 pMColInfo?.rows,
@@ -338,20 +339,26 @@ export const MetaTablePage = ({
                 return;
             }
 
+            const controller = commands.getLatestRequestController();
+            const focus = controller.issue(['focus', 'main']);
+            const current = () => controller.isCurrent(focus) && owner.isOpen() && owner.read(true)?.code?.tableInfo === pMTableInfo;
             try {
                 const sTazBoard = await createTagAnalyzerBoardFromDatabaseSeries({
                     tag: sTagName,
                     table: mLogicalTableName,
                     sourceColumns: sSourceColumns,
                 });
-                setBoardList((aPrev: any) => [...aPrev, sTazBoard]);
-                setSelectedTab(sTazBoard.id);
+                if (!current()) return;
+                commands.appendAndSelectTab({ ...sTazBoard, id: commands.allocateTabId(), range_bgn: '', range_end: '' });
             } catch (error) {
+                if (!current()) return;
                 Toast.error(
                     error instanceof Error
                         ? error.message
                         : 'Failed to open Tag Analyzer.',
                 );
+            } finally {
+                controller.release(focus);
             }
         },
         [
@@ -359,8 +366,9 @@ export const MetaTablePage = ({
             pMColInfo,
             sCanOpenTagAnalyzer,
             sMetaTableInfo?.columns,
-            setBoardList,
-            setSelectedTab,
+            commands,
+            owner,
+            pMTableInfo,
         ]
     );
 

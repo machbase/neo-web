@@ -1,8 +1,11 @@
+import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { KeyItemType, delKey, getKeyList } from '@/api/repository/key';
 import { Page, SplitPane, Pane, Alert, Toast } from '@/design-system/components';
 import { CreateKey } from '@/components/securityKey/createKey';
 import { useRecoilState } from 'recoil';
-import { gActiveKey, gBoardList, gKeyList } from '@/recoil/recoil';
+import { gKeyList } from '@/recoil/recoil';
 import { SashContent } from 'split-pane-react';
 import { useState } from 'react';
 import { ConfirmModal } from '../modal/ConfirmModal';
@@ -10,67 +13,43 @@ import { resMessage } from '@/utils/resMessage';
 import { PiCertificateLight } from 'react-icons/pi';
 import { StatusBadge, ValidityBar, FactRow, UsageBlock, expiryState, asDate, humanizeSpan, detailStyles as styles } from './detailParts';
 
-// Certificate board. `gActiveKey` holds the numeric management id of the selected certificate;
-// an empty value means the create form. Names are NOT unique, so every lookup and the delete
-// confirmation are keyed on `id`.
-
-export const SecurityKey = ({ pCode }: { pCode: KeyItemType & { reissueName?: string } }) => {
+export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: KeyItemType & { reissueName?: string } }) => {
     const [sCertList, setCertList] = useRecoilState<KeyItemType[] | undefined>(gKeyList);
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const [sActiveKey, setActiveKey] = useRecoilState<any>(gActiveKey);
-    // sizes must be state: a frozen literal with a no-op onChange leaves the sash unable to move
-    const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
+    const { owner, write } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
+    const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
 
-    const sTarget = sBoardList.find((aBoard: any) => aBoard.type === 'key');
-
     /** delete certificate — `key.delete(id)` takes the numeric management id */
-    const deleteKey = async () => {
+    const deleteKey = () => write(async ({ current }) => {
+        const startSession = read.getSessionRevision();
         const sRes = await delKey(pCode.id);
+        if (read.getSessionRevision() !== startSession) return;
         if (!sRes.success) {
-            // toast, not inline: the old Alert sat at the bottom of this pane, below the fold on a
-            // long certificate page, while the confirm modal had already closed
-            Toast.error(resMessage(sRes, `Failed to delete certificate '${pCode.name}'`), { id: 'cert-delete' });
-            setIsDeleteModal(false);
+            if (current()) {
+                // toast, not inline: the old Alert sat at the bottom of this pane, below the fold on a
+                // long certificate page, while the confirm modal had already closed
+                Toast.error(resMessage(sRes, `Failed to delete certificate '${pCode.name}'`), { id: 'cert-delete' });
+                setIsDeleteModal(false);
+            }
             return;
         }
-        Toast.success(`Certificate '${pCode.name}' deleted`, { id: 'cert-delete' });
+        if (current()) Toast.success(`Certificate '${pCode.name}' deleted`, { id: 'cert-delete' });
         const sList = await getKeyList();
-        setCertList(sList.success ? sList.data : undefined);
-
-        const sRemain = (sCertList ?? []).filter((aCert) => aCert.id !== pCode.id);
-        if (sRemain.length > 0) {
-            setActiveKey(sRemain[0].id);
-            setBoardList((aBoardList: any) =>
-                aBoardList.map((aBoard: any) => (aBoard.id === sTarget?.id ? { ...sTarget, name: `CERT: ${sRemain[0].name}`, code: sRemain[0], savedCode: sRemain[0] } : aBoard))
-            );
-        } else {
-            setActiveKey('');
-            setBoardList((aBoardList: any) =>
-                aBoardList.map((aBoard: any) => (aBoard.id === sTarget?.id ? { ...sTarget, name: 'CERT: create', code: undefined, savedCode: undefined } : aBoard))
-            );
-        }
+        if (read.getSessionRevision() !== startSession) return;
+        const remaining = (sList.success ? sList.data : sCertList)?.filter(item => item.id !== pCode.id) ?? [];
+        setCertList(sList.success ? remaining : prev => prev?.filter(item => item.id !== pCode.id) ?? []);
+        if (!current()) return;
+        owner.commitSave(board => ({ ...board, ...detailFields('CERT', remaining[0]) }));
         setIsDeleteModal(false);
-    };
-    /*
-     * Reissue — hidden for now, kept because the flow is the only way to renew: a certificate cannot
-     * be renewed in place, so it means generating a new key pair under the same client id, deploying
-     * it, then deleting this one. Restoring it is this block plus the button below.
-     *
-     * const handleReissue = () => {
-     *     setActiveKey('');
-     *     setBoardList((aBoardList: any) =>
-     *         aBoardList.map((aBoard: any) => (aBoard.id === sTarget?.id ? { ...sTarget, name: 'CERT: create', code: { reissueName: pCode.name }, savedCode: false } : aBoard))
-     *     );
-     * };
-     */
+    });
     const handleDelete = (e: React.MouseEvent) => {
         e.stopPropagation();
         setIsDeleteModal(true);
     };
     const Resizer = () => <SashContent className={`security-key-sash-style security-key-sash-style-none`} />;
 
-    const sHasSelection = sActiveKey !== '' && sActiveKey !== undefined && sActiveKey !== null && !!pCode?.name;
+    const sHasSelection = mode !== 'create' && pCode?.id != null;
     const sState = sHasSelection ? expiryState(pCode.notAfter) : 'ok';
 
     return (
@@ -150,7 +129,7 @@ export const SecurityKey = ({ pCode }: { pCode: KeyItemType & { reissueName?: st
                     </SplitPane>
                 </Page>
             )}
-            {!sHasSelection && <CreateKey pInitialName={pCode?.reissueName} />}
+            {!sHasSelection && <CreateKey ownerTabId={ownerTabId} pInitialName={pCode?.reissueName} />}
             {sIsDeleteModal && (
                 <ConfirmModal data-testid="certificate-delete-dialog"
                     pIsDarkMode

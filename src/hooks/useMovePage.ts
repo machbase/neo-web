@@ -1,3 +1,4 @@
+import { exitTabSession, SessionExitReason } from '@/features/tabs/runtime/sessionExit';
 import { useNavigate } from 'react-router-dom';
 
 export function useMovePage() {
@@ -5,6 +6,7 @@ export function useMovePage() {
 
     const movePage = (sData: any) => {
         if (sData?.response?.status === 401) {
+            exitTabSession(SessionExitReason.TokenCheckFailed);
             sNavigate('/login');
         }
     };

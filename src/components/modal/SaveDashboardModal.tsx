@@ -1,9 +1,11 @@
+import { getTabSessionRevision, useSelectedTabId, useTabDialog } from '@/features/tabs/runtime';
+import { useFileMoveTabs } from '@/hooks/useFileMoveTabs';
 import { useState, useEffect, useRef } from 'react';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { gFileTree } from '@/recoil/fileTree';
 import './SaveDashboardModal.scss';
-import { gBoardList, gRollupTableList } from '@/recoil/recoil';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
+import { gRollupTableList } from '@/recoil/recoil';
+import { useRecoilState, useRecoilValue } from 'recoil';
 import { elapsedTime, elapsedSize, extractionExtension } from '@/utils';
 import { FileType, FileTreeType, fileTreeParser } from '@/utils/fileTreeParser';
 import { getFiles as getFilesTree, deleteFile as deleteContextFile } from '@/api/repository/fileTree';
@@ -19,8 +21,9 @@ import { DashboardChartOptionParser } from '@/utils/DashboardChartOptionParser';
 import { DashboardChartCodeParser } from '@/utils/DashboardChartCodeParser';
 import { chartTypeConverter } from '@/utils/eChartHelper';
 import { validateName } from '@/utils/fileName';
+import { isSuccessfulFileWrite } from '@/utils/fileRequestResult';
 import { getTypedFileList, resolveOverwrite } from '@/utils/fileExistence';
-import { afterOverwrite, tabFromWrittenContent } from '@/utils/boardAfterOverwrite';
+import { useExternalOverwrite } from '@/features/tabs/runtime/useExternalOverwrite';
 import { useOverwritePrompt } from '@/components/modal/useOverwritePrompt';
 import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
@@ -33,6 +36,7 @@ export interface SaveDashboardModalProps {
     setIsOpen: any;
     pPanelInfo: any;
     pDashboardTime: any;
+    ownerTabId?: string;
 }
 
 export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
@@ -55,7 +59,11 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
     const [sOutput, setOutput] = useState<'CHART' | 'DATA(JSON)' | 'DATA(CSV)'>('CHART');
     const [sBlockList, setBlockList] = useState<any>([]);
     const [sSelectedBlock, setSelectedBlock] = useState<any>({ idx: 0, name: '', value: '' });
-    const setBoardList = useSetRecoilState(gBoardList);
+    const captureOverwrite = useExternalOverwrite();
+    const selected = useSelectedTabId();
+    const dialog = useTabDialog(props.ownerTabId ?? selected);
+    const canRetry = () => dialog.current()?.type === 'dsh';
+    const fileMutations = useFileMoveTabs();
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
     const [sSaveError, setSaveError] = useState<string | undefined>(undefined);
 
@@ -140,6 +148,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
         setBlockList(sAliasList);
     };
     const handleClose = () => {
+        dialog.dismiss();
         setIsOpen(false);
     };
 
@@ -219,13 +228,16 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
     };
 
     const saveFile = async () => {
+        if (!canRetry()) return;
         let sPayload: any = undefined;
         if (sOutput === 'CHART') sPayload = await GetSaveChartText();
         else sPayload = await GetSaveDataText();
         // shared check: unfiltered re-query right before saving (the listed folder may have changed since), case-insensitive name, ConfirmModal
         const sDir = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
         setSaveError(undefined);
-        const sDecision = await resolveOverwrite(sDir, sSaveFileName, askOverwrite);
+        if (!canRetry()) return;
+        const sDecision = await resolveOverwrite(sDir, sSaveFileName, name => canRetry() ? askOverwrite(name) : Promise.resolve(false));
+        if (!canRetry()) return;
         if (sDecision.status === 'folder' || sDecision.status === 'failed') {
             // in-modal error (r13), like FileModal
             setSaveError(sDecision.reason);
@@ -235,20 +247,20 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
         // r20 M1: written under the typed name; the server's file system decides about a case-only difference
         const sFileName = sSaveFileName;
 
-        const sResult: any = await postFileList(sPayload, sSelectedDir.join('/'), sFileName);
-
-        if (sResult.success) {
-            handleClose();
-            updateFileTree('/');
-            // .tql export: the current tab is the dashboard, not the file. After a confirmed overwrite one tab open on
-            // the target file gets the new content and the others are closed (r15) — the same helper as every dialog
-            setBoardList((preV: any) => afterOverwrite(preV, { path: sDir, name: sFileName, confirmed: sDecision.status === 'confirmed' }, tabFromWrittenContent(sPayload, sFileName)));
+        const publish = captureOverwrite(sDir, sFileName, sDecision.status === 'confirmed');
+        const sResult = await postFileList(sPayload, sSelectedDir.join('/'), sFileName, { canRetry });
+        if (isSuccessfulFileWrite(sResult)) {
+            // A sent export still belongs to the target file after its dialog closes.
+            publish(sPayload);
+            if (canRetry()) handleClose();
+            if (dialog.sessionRevision === getTabSessionRevision()) updateFileTree('/');
         }
     };
 
     const updateFileTree = async (aPath: any) => {
         if (aPath === '/') {
             const sResponseData = await getFileList('', '/', '');
+            if (dialog.sessionRevision !== getTabSessionRevision()) return;
             const sParedData = fileTreeParser(sResponseData.data, '/', 0, '0');
             setFileTree(sParedData as any);
         } else {
@@ -323,8 +335,8 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
 
     const deleteFile = async () => {
         const sConfirm = confirm(`Do you want to delete this file (${sSelectedFile?.name})?`);
-        if (sConfirm && sSelectedFile !== undefined) {
-            const sResult: any = await deleteContextFile(sSelectedDir.join('/'), sSelectedFile.name, { recursive: false });
+        if (sConfirm && sSelectedFile !== undefined && canRetry()) {
+            const sResult: any = await deleteContextFile(sSelectedDir.join('/'), sSelectedFile.name, { recursive: false, handlers: fileMutations('/' + [...sSelectedDir, sSelectedFile.name].join('/')) });
             if (sResult.reason === 'success') {
                 getFiles(sFileType);
                 const sPath = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';

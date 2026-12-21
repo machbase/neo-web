@@ -42,6 +42,9 @@ const PARENT_WIDTH_DEBOUNCE_MS = 150;
 
 const LineChart = ({
     pIsActiveTab,
+    ownerBasePath,
+    mapRenderSuffix = '',
+    zoomEnabled,
     pLoopMode,
     pChartVariableId,
     pPanelInfo,
@@ -57,6 +60,9 @@ const LineChart = ({
     pOnResolveTheme,
     pOnRefreshTick,
 }: any) => {
+    const panelId = pChartVariableId + '-' + pPanelInfo.id;
+    const renderId = pPanelInfo.type === 'Geomap' ? panelId + mapRenderSuffix : panelId;
+    const modifyingThisPanel = pModifyState.state && pModifyState.id === PanelIdParser(panelId);
     const ChartRef = useRef<HTMLDivElement>(null);
     const [sChartData, setChartData] = useState<any>(undefined);
     const [sIsMessage, setIsMessage] = useState<any>('Please set up a Query.');
@@ -313,7 +319,7 @@ const LineChart = ({
                     start: sStartTime,
                     end: sEndTime,
                 },
-                PanelIdParser(pChartVariableId + '-' + pPanelInfo.id)
+                PanelIdParser(renderId)
             );
             if (pPanelInfo.type === 'Text') {
                 const [sTxtParsedQuery, sTxtAliasList] = DashboardQueryParser(
@@ -328,7 +334,7 @@ const LineChart = ({
                         start: sStartTime,
                         end: sEndTime,
                     },
-                    PanelIdParser(pChartVariableId + '-' + pPanelInfo.id)
+                    PanelIdParser(renderId)
                 );
                 const sTmpParsedQuery = [];
                 const sTmpAliasList = [];
@@ -378,7 +384,7 @@ const LineChart = ({
                     sParsedQuery,
                     pPanelInfo.version,
                     false,
-                    PanelIdParser(pChartVariableId + '-' + pPanelInfo.id),
+                    PanelIdParser(renderId),
                     pPanelInfo.yAxisOptions
                 );
             } catch (aError) {
@@ -427,7 +433,7 @@ const LineChart = ({
                         ${sParsedChartCode}
                     })
                     GEOMAP(
-                        geomapID('${PanelIdParser(pChartVariableId + '-' + pPanelInfo.id)}'),
+                        geomapID('${PanelIdParser(renderId)}'),
                         size('${sRefClientWidth}px','${sRefClientHeight}px')
                     )`;
 
@@ -442,7 +448,7 @@ const LineChart = ({
             } else {
                 const tql = `${sInjectionSrc}
                      CHART(
-                        ${`chartID('${PanelIdParser(pChartVariableId + '-' + pPanelInfo.id)}'),`}
+                        ${`chartID('${PanelIdParser(renderId)}'),`}
                         ${pPanelInfo.plg ? `plugins('${pPanelInfo.plg}'),` : ''}
                         theme('${pPanelInfo.theme}'),
                         size('${sRefClientWidth}px','${sRefClientHeight}px'),
@@ -473,7 +479,10 @@ const LineChart = ({
             }
         }
         setIsLoading(false);
-        pSetModifyState({ id: '', state: false });
+        if (modifyingThisPanel) {
+            // A newer edit (possibly another panel's) may have started while the query ran.
+            pSetModifyState((current: typeof pModifyState) => current === pModifyState ? { id: '', state: false } : current);
+        }
     };
     const sSetIntervalTime = () => {
         if (pPanelInfo.type === 'Geomap' && !pPanelInfo.chartOptions?.useAutoRefresh) return null;
@@ -572,18 +581,13 @@ const LineChart = ({
         // distanceRange is board-level (not carried by pBoardTimeMinMax), so re-query when it changes.
     }, [pBoardTimeMinMax, pChartVariableId, pBoardInfo?.dashboard?.distanceRange?.start, pBoardInfo?.dashboard?.distanceRange?.end]);
     useEffect(() => {
-        if (pModifyState.state && pModifyState.id === PanelIdParser(pChartVariableId + '-' + pPanelInfo.id)) {
+        if (modifyingThisPanel) {
             executeTqlChart();
         }
     }, [pModifyState]);
     useEffect(() => {
-        if (pType !== 'create' && !pModifyState.state) {
-            executeTqlChart();
-        } else {
-            if (sIsMounted) {
-                executeTqlChart();
-            }
-        }
+        // The modify effect above owns this panel's initial query only for its own edit.
+        if (sIsMounted || (pType !== 'create' && !modifyingThisPanel)) executeTqlChart();
     }, [pPanelInfo.w, pPanelInfo.h, pIsHeader]);
     useEffect(() => {
         if (sIsMounted && !pInsetDraging) {
@@ -679,7 +683,12 @@ const LineChart = ({
     }, sSetIntervalTime());
 
     return (
-        <div ref={ChartRef} className={`chart-form ${sIsError ? 'chart-message-error' : 'chart-message-success'} ${!pIsHeader ? 'chart-non-header' : ''}`} data-testid="chart">
+        <div
+            ref={ChartRef}
+            id={pPanelInfo.type === 'Geomap' && mapRenderSuffix ? PanelIdParser(panelId) : undefined}
+            className={`chart-form ${sIsError ? 'chart-message-error' : 'chart-message-success'} ${!pIsHeader ? 'chart-non-header' : ''}`}
+            data-testid="chart"
+        >
             {sIsLoading && !sIsChartData ? <div className="loading" data-testid="chart-loading">Loading...</div> : null}
             {!sIsLoading && sIsError && sIsMessage ? <div data-testid="chart-error">{sIsMessage}</div> : null}
             {!sIsLoading && !sIsError && !sIsChartData && !sTqlData ? <div data-testid="chart-message">{sIsMessage}</div> : null}
@@ -688,10 +697,10 @@ const LineChart = ({
                     pLoopMode={pLoopMode}
                     pData={sChartData}
                     pPanelType={pPanelInfo.type}
-                    pPanelId={pChartVariableId + '-' + pPanelInfo.id}
+                    pPanelId={renderId}
                     pPanelRef={ChartRef}
                     pTheme={pPanelInfo.theme}
-                    pChartOpt={pPanelInfo.chartOptions}
+                    pChartOpt={zoomEnabled === undefined ? pPanelInfo.chartOptions : { ...pPanelInfo.chartOptions, useZoomControl: zoomEnabled }}
                     pTitle={{ title: pPanelInfo.type === 'Geomap' ? sGeomapTitle ?? pPanelInfo?.title : pPanelInfo?.title, color: pPanelInfo?.titleColor }}
                     // Refresh button is the only path that flags refresh=true on the board
                     // time min/max object — that's an explicit user reset of the chart, so we
@@ -706,8 +715,8 @@ const LineChart = ({
                 // app text, with the chart theme's colour as the dark screen's fallback.
                 <div key={sSinkRenderKey} className="dashboard-tql-panel-sink-wrap" data-testid="tql-sink" style={{ color: `var(--neo-text-primary, ${ChartThemeTextColor[pPanelInfo.theme as keyof typeof ChartThemeTextColor]})` }}>
                     {sTqlResultType === TqlResType.CSV ? <CommonTable data={{ columns: [], rows: sTqlData, types: sTqlCsvTypes }} showRowNumber showCopyButton /> : null}
-                    {sTqlResultType === TqlResType.MRK ? <Markdown pIdx={1} pContents={sTqlData} pType="mrk" /> : null}
-                    {sTqlResultType === TqlResType.XHTML ? <Markdown pIdx={1} pContents={sTqlData} /> : null}
+                    {sTqlResultType === TqlResType.MRK ? <Markdown ownerBasePath={ownerBasePath} isActiveTab={pIsActiveTab} pIdx={1} pContents={sTqlData} pType="mrk" /> : null}
+                    {sTqlResultType === TqlResType.XHTML ? <Markdown ownerBasePath={ownerBasePath} isActiveTab={pIsActiveTab} pIdx={1} pContents={sTqlData} /> : null}
                     {sTqlResultType === TqlResType.NDJSON ? <pre>{sTqlData}</pre> : null}
                     {sTqlResultType === TqlResType.TEXT && sTqlData ? (
                         sTqlPrettyText !== undefined ? (

@@ -34,8 +34,8 @@ export const getAdminName = async () => {
     });
 };
 
-export const logOut = async () => {
-    cancelAllPendingFileWrites();
+export const logOut = async ({ sessionAlreadyEnded = false } = {}) => {
+    if (!sessionAlreadyEnded) cancelAllPendingFileWrites();
     return await request({
         method: 'POST',
         url: '/api/logout',

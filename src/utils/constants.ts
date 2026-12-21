@@ -1,4 +1,5 @@
 import { ChartTheme } from '@/type/eChart';
+import { DISPLAY_IMAGE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import { MAIN_FULL_TYPING_QUERY_PLACEHOLDER, MAIN_FULL_TYPING_QUERY_PLACEHOLDER_WITHOUT_VAR } from '@/utils/fullTypingDateBin';
 
 export const FORMAT_FULL_DATE = 'YYYY-MM-DD HH:mm:ss';
@@ -412,7 +413,7 @@ export const DEFAULT_CHART = {
 
 export const COLOR_SET = '5ca3f2,d06a5f,e2bb5c,86b66b,7070e0,6bcbc1,a673e8,e26daf,bac85d,87cedd';
 
-export const IMAGE_EXTENSION_LIST = ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp', 'ico'];
+export const IMAGE_EXTENSION_LIST: string[] = [...DISPLAY_IMAGE_EXTENSIONS];
 export const FILE_EXTENSION_LIST = ['new', 'term', 'sql', 'tql', 'taz', 'dsh', 'wrk', 'json', 'csv', 'md', 'txt', 'html', 'css', 'js'];
 export const SIDE_EXTENSION_LIST = [
     'key',

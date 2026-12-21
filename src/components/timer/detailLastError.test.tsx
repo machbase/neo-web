@@ -3,9 +3,9 @@
 // Last Error block.
 
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Timer } from './index';
-import { gActiveTimer, gBoardList, gTimerList } from '@/recoil/recoil';
+import { gTimerList } from '@/recoil/recoil';
 import { getTimerItem, sendTimerCommand } from '@/api/repository/timer';
 
 jest.mock('@/api/repository/timer', () => ({
@@ -25,15 +25,12 @@ const BASE: any = { id: 7, name: 'nightly', type: 'TIMER', state: 'STOP', task: 
 
 const renderTimer = (aTimer: any) =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveTimer, aTimer.id);
-                set(gTimerList, [aTimer]);
-                set(gBoardList, [{ id: 'board-1', type: 'timer', name: `TIMER: ${aTimer.name}`, code: aTimer, savedCode: aTimer, path: '' }] as any);
-            }}
+        <TabsTestRoot
+            initialBoards={[{ id: 'board-1', type: 'timer', mode: 'detail', name: `TIMER: ${aTimer.name}`, code: aTimer, savedCode: aTimer, path: '' }] as any}
+            initializeState={({ set }) => set(gTimerList, [aTimer])}
         >
-            <Timer pCode={aTimer} />
-        </RecoilRoot>
+            <Timer ownerTabId="board-1" pCode={aTimer} />
+        </TabsTestRoot>
     );
 
 test('the state badge shows the state word without the failure the server appended', () => {

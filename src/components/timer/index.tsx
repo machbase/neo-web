@@ -1,6 +1,9 @@
+import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
+import { useReadTabsTransaction } from '@/features/tabs/runtime';
+import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { Alert, Button, Checkbox, Page, Toast } from '@/design-system/components';
-import { useRecoilState } from 'recoil';
-import { gActiveTimer, gBoardList, gTimerList } from '@/recoil/recoil';
+import { useSetRecoilState } from 'recoil';
+import { gTimerList } from '@/recoil/recoil';
 import { SplitPane, Pane } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
 import { EditTimer } from './editTimer';
@@ -10,16 +13,16 @@ import { AUTO_START_DESC, CONTINUE_ON_ERROR_DESC } from './content';
 import { SelectFileBtn } from '../buttons/SelectFileBtn';
 import { OpenFileBtn } from '../buttons/OpenFileBtn';
 import { ConfirmModal } from '../modal/ConfirmModal';
-import { isTimerRunningState, splitTimerState, useTimerStateAction, withServerStatus } from './useTimerStateAction';
+import { isTimerRunningState, markTimerSaved, splitTimerState, useTimerStateAction, withServerStatus } from './useTimerStateAction';
 import { resMessage } from '@/utils/resMessage';
 import { TimerLastError } from './lastError';
 
-export const Timer = ({ pCode }: { pCode: TimerItemType }) => {
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    // sizes must be state: a frozen literal with a no-op onChange leaves the sash unable to move
-    const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
-    const [sTimerList, setResTimerList] = useRecoilState<TimerItemType[] | undefined>(gTimerList);
-    const [sActiveTimer, setActiveTimer] = useRecoilState<any>(gActiveTimer);
+export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: TimerItemType }) => {
+    const { owner, edited, write } = useManagementForm(ownerTabId);
+    const read = useReadTabsTransaction();
+    const detail = mode !== 'create' && pCode?.id != null;
+    const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
+    const setResTimerList = useSetRecoilState<TimerItemType[] | undefined>(gTimerList);
     const [sResMessage, setResMessage] = useState<string | undefined>(undefined);
     const [sPayload, setPayload] = useState<any>(undefined);
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
@@ -29,122 +32,66 @@ export const Timer = ({ pCode }: { pCode: TimerItemType }) => {
     const sKeepMessageRef = useRef<boolean>(false);
 
     /** delete timer */
-    const deleteTimer = async () => {
+    const deleteTimer = () => write(async ({ current, unchanged }) => {
+        const startSession = read.getSessionRevision();
         const sRes = await delTimer(pCode.id);
+        if (read.getSessionRevision() !== startSession) return;
         if (sRes.success) {
-            const sTimerList = await getTimer();
-            if (sTimerList.success) setResTimerList(sTimerList.data);
-            else setResTimerList([]);
-
-            const sTempTimerList = sTimerList.data.filter((aKeyInfo: any) => aKeyInfo.id !== pCode.id);
-            if (sTempTimerList && sTempTimerList.length > 0) {
-                setActiveTimer(sTempTimerList[0].id);
-                const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-                setBoardList((aBoardList: any) => {
-                    return aBoardList.map((aBoard: any) => {
-                        if (aBoard.id === aTarget.id) {
-                            return {
-                                ...aTarget,
-                                name: `TIMER: ${sTempTimerList[0].name}`,
-                                code: sTempTimerList[0],
-                                savedCode: sTempTimerList[0],
-                            };
-                        }
-                        return aBoard;
-                    });
-                });
-            } else {
-                const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-                setActiveTimer(undefined);
-                setBoardList((aBoardList: any) => {
-                    return aBoardList.map((aBoard: any) => {
-                        if (aBoard.id === aTarget.id) {
-                            return {
-                                ...aTarget,
-                                name: `TIMER: create`,
-                                code: undefined,
-                                savedCode: false,
-                            };
-                        }
-                        return aBoard;
-                    });
-                });
-            }
+            const list = await getTimer();
+            if (read.getSessionRevision() !== startSession) return;
+            const remaining = (list.data ?? []).filter(timer => timer.id !== pCode.id);
+            setResTimerList(list.success ? remaining : []);
+            if (!current()) return;
+            if (unchanged()) owner.commitSave(board => ({ ...board, ...detailFields('TIMER', remaining[0]) }));
             Toast.success(`Timer '${pCode.name}' deleted`, { id: 'timer-delete' });
-        } else {
+        } else if (current()) {
             // the confirm modal closes either way — without this the failure is indistinguishable
             // from a no-op
             Toast.error(resMessage(sRes, `Failed to delete timer '${pCode.name}'`), { id: 'timer-delete', testId: 'timer-delete-error-toast' });
         }
 
-        setIsDeleteModal(false);
-    };
+        if (current()) setIsDeleteModal(false);
+    });
     const handleDelete = (e: React.MouseEvent) => {
         e.stopPropagation();
         setIsDeleteModal(true);
     };
     /** edit item */
-    const editItem = async () => {
+    const editItem = () => write(async ({ current, unchanged }) => {
+        const startSession = read.getSessionRevision();
         // `timer.update` REPLACES the definition — every editable field has to go in every time,
         // or the omitted one is reset on the server (omitting autoStart turns it off).
         // continueOnError is kept when omitted, but it goes in every time too so all fields follow one rule.
         const sResult = await modTimer({ autoStart: sPayload.autoStart, continueOnError: sPayload.continueOnError, schedule: sPayload.schedule, path: sPayload.task }, sPayload.id);
 
-        if (sResult.success) {
-            const sTimerInfo = await getTimerItem(sPayload.id);
-            const sTmpTimerList =
-                sTimerList &&
-                sTimerList.map((aTimerInfo: any) => {
-                    if (aTimerInfo.id === sPayload.id) {
-                        return sTimerInfo.success ? sTimerInfo.data : aTimerInfo;
-                    } else return aTimerInfo;
-                });
-            const aTarget = sBoardList.find((aBoard: any) => aBoard.type === 'timer');
-            setBoardList((aBoardList: any) => {
-                return aBoardList.map((aBoard: any) => {
-                    if (aBoard.id === aTarget.id) {
-                        return {
-                            ...aTarget,
-                            name: `TIMER: ${sPayload.name}`,
-                            code: sTimerInfo.success ? sTimerInfo.data : sPayload,
-                            savedCode: sTimerInfo.success ? sTimerInfo.data : sPayload,
-                        };
-                    }
-                    return aBoard;
-                });
-            });
-            setResTimerList(sTmpTimerList);
-            setPayload(sTimerInfo.success ? sTimerInfo.data : sPayload);
-            setResMessage(undefined);
-            Toast.success(`Timer '${sPayload.name}' saved`, { id: 'timer-save' });
-        } else {
-            // failure stays inline under the Save button — the schedule/path that has to change is
-            // right there
-            setResMessage(resMessage(sResult, 'Failed to save timer'));
-            await showServerStateAfterFailedSave();
+        if (read.getSessionRevision() !== startSession) return;
+        // #1570 F-145: even a failed update can have stored the submitted task.
+        // A rejected schedule stays editable if the server never changed.
+        if (current()) setResMessage(sResult.success ? undefined : resMessage(sResult, 'Failed to save timer'));
+        const info = await getTimerItem(sPayload.id);
+        if (read.getSessionRevision() !== startSession) return;
+        if (!info.success && !sResult.success) return;
+        const saved: TimerItemType = info.success ? info.data : sPayload;
+        markTimerSaved(saved.id);
+        setResTimerList(list => list?.map(timer => timer.id === saved.id ? saved : timer));
+        if (!current()) return;
+        if (!sResult.success) {
+            const before = owner.read()?.savedCode;
+            if (before && (['schedule', 'task', 'state', 'autoStart', 'continueOnError'] as const).every(key => saved[key] === before[key])) return;
         }
-    };
-    /**
-     * `timer.update` can fail AFTER it stored the new definition (a task path that does not exist
-     * answers "not found" with the new task/schedule saved and the timer FAILED), so a failed Save
-     * says nothing about what the server now holds. Read it back (issue #1570 F-145): the side list
-     * always gets the real entry; the form switches to it only when the server actually moved, so
-     * a rejected value the server never stored (an invalid schedule) stays in the form to fix.
-     */
-    const showServerStateAfterFailedSave = async () => {
-        const sTimerInfo: any = await getTimerItem(sPayload.id);
-        if (!sTimerInfo.success) return;
-        const sServer: TimerItemType = sTimerInfo.data;
-        setResTimerList((aList) => aList && aList.map((aTimerInfo: any) => (aTimerInfo.id === sServer.id ? sServer : aTimerInfo)));
-        const sBefore: any = sBoardList.find((aBoard: any) => aBoard.type === 'timer')?.savedCode;
-        const sMoved = !sBefore || (['schedule', 'task', 'state', 'autoStart', 'continueOnError'] as const).some((aKey) => sServer[aKey] !== sBefore[aKey]);
-        if (!sMoved) return;
-        // the board update re-runs the pCode effect below, which would clear the message just set
-        sKeepMessageRef.current = true;
-        setBoardList((aBoardList: any) =>
-            aBoardList.map((aBoard: any) => (aBoard.type === 'timer' ? { ...aBoard, name: `TIMER: ${sServer.name}`, code: sServer, savedCode: sServer } : aBoard))
-        );
-    };
+        const apply = unchanged();
+        const liveCode = owner.read()?.code;
+        const mergeCode = (currentCode: any) => apply ? saved
+            : (currentCode?.state === saved.state && currentCode?.lastError === saved.lastError && currentCode?.lastErrorAt === saved.lastErrorAt
+                ? currentCode
+                : withServerStatus(currentCode ?? saved, saved));
+        sKeepMessageRef.current = !sResult.success && mergeCode(liveCode) !== liveCode;
+        owner.commitSave(board => ({
+            ...board, name: 'TIMER: ' + saved.name, savedCode: saved,
+            code: mergeCode(board.code),
+        }));
+        if (sResult.success) Toast.success("Timer '" + saved.name + "' saved", { id: 'timer-save' });
+    });
     const handleCommand = async () => {
         if (!sPayload || sIsCommandLoading) return;
 
@@ -152,13 +99,14 @@ export const Timer = ({ pCode }: { pCode: TimerItemType }) => {
 
         const sResCommand = await toggleTimerState(sPayload);
 
+        if (!owner.read()) return;
         // success needs no toast — the switch and its state badge already say it
         if (sResCommand.success) {
             if (sResCommand.updatedTimer) {
                 const sUpdated = sResCommand.updatedTimer;
                 setPayload((currentPayload: any) => (currentPayload ? withServerStatus(currentPayload, sUpdated) : sUpdated));
             }
-        } else {
+        } else if (!sResCommand.ignored) {
             // same toast the side panel's toggle raises, so the two entry points behave alike
             Toast.error(resMessage(sResCommand, 'Cannot connect to server'), { id: 'timer-command' });
         }
@@ -169,16 +117,11 @@ export const Timer = ({ pCode }: { pCode: TimerItemType }) => {
         return <SashContent className={`security-key-sash-style security-key-sash-style-none`} />;
     };
     const handlePayload = (aKey: string, e: React.FormEvent) => {
-        const sTmpPayload = JSON.parse(JSON.stringify(sPayload));
-        sTmpPayload[aKey] = (e.target as React.InputHTMLAttributes<string>).value;
-        setPayload(sTmpPayload);
-        setBoardList((curBoardList: any) => {
-            return curBoardList.map((aBoard: any) => {
-                if (aBoard.type === 'timer') {
-                    return { ...aBoard, code: sTmpPayload };
-                } else return aBoard;
-            });
-        });
+        const value = (e.target as React.InputHTMLAttributes<string>).value;
+        edited();
+        const next = { ...sPayload, [aKey]: value };
+        setPayload(next);
+        owner.update(board => ({ ...board, code: next }));
     };
     const handleTql = (aKey: string) => {
         handlePayload('task', { target: { value: aKey } } as any);
@@ -205,7 +148,7 @@ export const Timer = ({ pCode }: { pCode: TimerItemType }) => {
     return (
         <>
             {/* Show info */}
-            {sActiveTimer && sPayload && (
+            {detail && sPayload && (
                 <Page data-testid="timer-detail">
                     <SplitPane sashRender={() => Resizer()} split={'vertical'} sizes={sGroupWidth} onChange={setGroupWidth}>
                         <Pane minSize={400}>
@@ -266,7 +209,7 @@ export const Timer = ({ pCode }: { pCode: TimerItemType }) => {
                                         <Button.Group>
                                             <div />
                                             <SelectFileBtn pType="tql" pCallback={handleTql} />
-                                            <OpenFileBtn pType="tql" pFileInfo={{ path: sPayload.task }} pErrorCallback={setResOpenFile} />
+                                            <OpenFileBtn canApply={() => !!owner.read()} pType="tql" pFileInfo={{ path: sPayload.task }} pErrorCallback={setResOpenFile} />
                                         </Button.Group>
                                     </Page.DpRow>
                                 </Page.ContentBlock>
@@ -289,7 +232,7 @@ export const Timer = ({ pCode }: { pCode: TimerItemType }) => {
                 </Page>
             )}
             {/* Show create */}
-            {!sActiveTimer && <EditTimer />}
+            {!detail && <EditTimer ownerTabId={ownerTabId} />}
             {sIsDeleteModal && (
                 <ConfirmModal data-testid="timer-delete-dialog"
                     pIsDarkMode

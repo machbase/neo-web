@@ -3,11 +3,13 @@
 // a second `timer.add` while the first is still in flight.
 
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue } from 'recoil';
+import { detailFields, exitTabSession, SessionExitReason, useManagementTabs, useTabBoards } from '@/features/tabs/runtime';
+import { useRecoilValue } from 'recoil';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Timer } from './index';
 import { CONTINUE_ON_ERROR_DESC } from './content';
 import { genTimer, getTimer } from '@/api/repository/timer';
-import { gActiveTimer, gBoardList, gTimerList } from '@/recoil/recoil';
+import { gTimerList } from '@/recoil/recoil';
 
 jest.mock('@/api/repository/timer', () => ({
     ...jest.requireActual('@/api/repository/timer'),
@@ -31,21 +33,18 @@ const CREATED: any = { id: 42, name: 'nightly', type: 'TIMER', state: 'STOP', ta
 
 // the tab body re-reads its code from the board list, as MainContent does
 const Host = () => {
-    const sBoards = useRecoilValue<any[]>(gBoardList);
-    return <Timer pCode={sBoards[0].code} />;
+    const sBoards = useTabBoards();
+    return <Timer ownerTabId={sBoards[0].id} mode={sBoards[0].mode} pCode={sBoards[0].code} />;
 };
 
 const renderCreate = () =>
     render(
-        <RecoilRoot
-            initializeState={({ set }) => {
-                set(gActiveTimer, undefined);
-                set(gTimerList, []);
-                set(gBoardList, [{ id: 'board-1', type: 'timer', name: 'TIMER: create', code: undefined, savedCode: false, path: '' }] as any);
-            }}
+        <TabsTestRoot
+            initialBoards={[{ id: 'board-1', type: 'timer', mode: 'create', name: 'TIMER: create', code: undefined, savedCode: false, path: '' }] as any}
+            initializeState={({ set }) => set(gTimerList, [])}
         >
             <Host />
-        </RecoilRoot>
+        </TabsTestRoot>
     );
 
 const fill = () => {
@@ -57,6 +56,106 @@ const fill = () => {
 beforeEach(() => {
     jest.clearAllMocks();
     (getTimer as jest.Mock).mockResolvedValue({ success: true, data: [CREATED] });
+});
+
+test('로그아웃 뒤 도착한 타이머 생성 응답은 새 목록을 요청하지 않는다', async () => {
+    (genTimer as jest.Mock).mockResolvedValueOnce({ success: true, id: CREATED.id });
+    renderCreate();
+    fill();
+    await act(async () => {
+        fireEvent.click(screen.getByTestId('timer-create-submit'));
+        exitTabSession(SessionExitReason.Logout);
+    });
+    expect(genTimer).toHaveBeenCalledTimes(1);
+    expect(getTimer).not.toHaveBeenCalled();
+});
+
+test('타이머 생성 중 다른 항목을 열면 목록만 새로 읽고 선택을 유지한다', async () => {
+    const other = { ...CREATED, id: 0, name: 'other' };
+    let finish!: () => void;
+    (genTimer as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ success: true, reason: 'success', elapse: '', id: CREATED.id });
+    }));
+    (getTimer as jest.Mock).mockResolvedValueOnce({ success: true, data: [other, CREATED] });
+    let tabs!: ReturnType<typeof useManagementTabs>, list!: unknown;
+    function Workspace() {
+        tabs = useManagementTabs();
+        list = useRecoilValue(gTimerList);
+        return <Host />;
+    }
+    render(<TabsTestRoot initialBoards={[{ id: 'form', type: 'timer', mode: 'create' }] as any}>
+        <Workspace />
+    </TabsTestRoot>);
+    fill();
+    fireEvent.click(screen.getByTestId('timer-create-submit'));
+    act(() => tabs.open('timer', detailFields('TIMER', other)));
+    await act(async () => finish());
+    expect(getTimer).toHaveBeenCalledTimes(1);
+    expect(list).toEqual([other, CREATED]);
+    expect(screen.getByText('other')).toBeInTheDocument();
+});
+
+test('타이머 생성이 완료돼도 대기 중인 다른 타이머 조회를 취소하지 않고 중복 생성도 막는다', async () => {
+    const target: any = { ...CREATED, id: 7, name: 'group-target' };
+    let finishCreate!: () => void;
+    let finishLoad!: () => void;
+    (genTimer as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+        finishCreate = () => resolve({ success: true, reason: 'success', elapse: '', id: CREATED.id });
+    }));
+    (getTimer as jest.Mock).mockResolvedValueOnce({ success: true, data: [target, CREATED] });
+    let tabs!: ReturnType<typeof useManagementTabs>, list!: unknown;
+    function Workspace() {
+        tabs = useManagementTabs();
+        list = useRecoilValue(gTimerList);
+        return <Host />;
+    }
+    render(<TabsTestRoot initialBoards={[{ id: 'form', type: 'timer', mode: 'create' }] as any}>
+        <Workspace />
+    </TabsTestRoot>);
+    fill();
+    fireEvent.click(screen.getByTestId('timer-create-submit'));
+    const loading = tabs.load('timer', () => new Promise(resolve => {
+        finishLoad = () => resolve(detailFields('TIMER', target));
+    }));
+    await act(async () => finishCreate());
+    expect(list).toEqual([target, CREATED]);
+    expect(screen.getByText('nightly')).toBeInTheDocument();
+    expect(screen.queryByTestId('timer-create-submit')).not.toBeInTheDocument();
+    await act(async () => {
+        finishLoad();
+        await loading;
+    });
+    expect(screen.getByText('group-target')).toBeInTheDocument();
+    expect(genTimer).toHaveBeenCalledTimes(1);
+});
+
+test('타이머 생성 중 대기하던 조회가 결과 없이 끝나면 생성된 타이머 상세를 유지한다', async () => {
+    let finishCreate!: () => void;
+    let finishLoad!: () => void;
+    (genTimer as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
+        finishCreate = () => resolve({ success: true, reason: 'success', elapse: '', id: CREATED.id });
+    }));
+    (getTimer as jest.Mock).mockResolvedValueOnce({ success: true, data: [CREATED] });
+    let tabs!: ReturnType<typeof useManagementTabs>;
+    function Workspace() {
+        tabs = useManagementTabs();
+        return <Host />;
+    }
+    render(<TabsTestRoot initialBoards={[{ id: 'form', type: 'timer', mode: 'create' }] as any}>
+        <Workspace />
+    </TabsTestRoot>);
+    fill();
+    fireEvent.click(screen.getByTestId('timer-create-submit'));
+    const loading = tabs.load('timer', () => new Promise(resolve => {
+        finishLoad = () => resolve(undefined);
+    }));
+    await act(async () => finishCreate());
+    await act(async () => {
+        finishLoad();
+        await loading;
+    });
+    expect(screen.getByText('nightly')).toBeInTheDocument();
+    expect(screen.queryByTestId('timer-create-submit')).not.toBeInTheDocument();
 });
 
 test('a successful create opens the created timer', async () => {
@@ -118,13 +217,12 @@ test('create and detail describe continue-on-error with the same text', async ()
     expect(screen.getByRole('checkbox', { name: CONTINUE_ON_ERROR_DESC })).toBeInTheDocument();
     const sTimer: any = { id: 7, name: 'nightly', type: 'TIMER', state: 'STOP', task: '/a.tql', schedule: '@every 1h', autoStart: false, continueOnError: true };
     render(
-        <RecoilRoot initializeState={({ set }) => {
-            set(gActiveTimer, sTimer.id);
-            set(gTimerList, [sTimer]);
-            set(gBoardList, [{ id: 'board-2', type: 'timer', code: sTimer, savedCode: sTimer }] as any);
-        }}>
-            <Timer pCode={sTimer} />
-        </RecoilRoot>
+        <TabsTestRoot
+            initialBoards={[{ id: 'board-2', type: 'timer', mode: 'detail', code: sTimer, savedCode: sTimer }] as any}
+            initializeState={({ set }) => set(gTimerList, [sTimer])}
+        >
+            <Timer ownerTabId="board-2" pCode={sTimer} />
+        </TabsTestRoot>
     );
     expect(screen.getAllByRole('checkbox', { name: CONTINUE_ON_ERROR_DESC })).toHaveLength(2);
 });

@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { WorkSheetEditor } from './WorkSheetEditor';
-import { useSetRecoilState } from 'recoil';
-import { gBoardList } from '@/recoil/recoil';
-import { getId, isEmpty } from '@/utils';
+import { WorkSheetEditor, type WorksheetCellAction } from './WorkSheetEditor';
+import { useTabById, useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue } from '@/features/tabs/runtime';
+import { isPlainObject } from '@/components/tagAnalyzer/objectGuards';
+import {
+    createWorksheetEditorDocument, deleteCellAt, insertCellAt, moveCell, patchCellAt, resizeCellAt,
+    toWorksheetDocument, type WorksheetCell, type WorksheetEditorDocument,
+} from '@/features/tabs/codecs/wrkCodec';
 import { Save, SaveAs, IoPlayForwardSharp } from '@/assets/icons/Icon';
 import { FaStop } from 'react-icons/fa';
 import { Button, ErrorBoundary, ErrorCard, Page } from '@/design-system/components';
@@ -10,52 +13,46 @@ import { getWorksheetCellLoadError } from './worksheetCell';
 import { RiTimeZoneLine } from 'react-icons/ri';
 import { TimeZoneModal } from '../modal/TimeZoneModal';
 import { ConfirmModal } from '../modal/ConfirmModal';
-import { TargetDatabaseChip, useTabTargetDatabase } from '@/components/database/targetDatabase';
+import { TargetDatabaseChip } from '@/components/database/targetDatabase';
 import { touchRecentDatabase } from '@/utils/targetDatabaseStore';
 
-type CallbackEventType = 'LocUp' | 'LocDown' | 'AddTop' | 'AddBottom' | 'Delete';
+const newCell = () => ({ type: 'mrk', contents: '' });
+
 interface WorkSheetProps {
     pIsActiveTab: boolean;
     pId: string;
-    pSheet: any;
+    pSheet?: readonly WorksheetCell[];
     pHandleSaveModalOpen: () => void;
     setIsSaveModal: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
-export const WorkSheet = (props: WorkSheetProps) => {
+export const WorkSheet = (props: WorkSheetProps) => (
+    <TabTargetDatabaseResolver>{database => <Sheet {...props} database={database} />}</TabTargetDatabaseResolver>
+);
+
+const Sheet = (props: WorkSheetProps & { database: TabTargetDatabaseValue }) => {
     const { pIsActiveTab, pId, pSheet, pHandleSaveModalOpen, setIsSaveModal } = props;
-    const setBoardList = useSetRecoilState(gBoardList);
-    const [sWorkSheets, setWorkSheets] = useState<any>([]);
-    const [sAllRunCodeStatus, setAllRunCodeStatus] = useState<boolean>(false);
-    const [sAllRunCodeList, setAllRunCodeList] = useState<boolean[]>([]);
-    const [sRunCodeTarget, setRunCodeTarget] = useState<number | undefined>(undefined);
-    // Cells showing an error card. Run all waits for each cell to report back, and one that cannot
-    // render never will — so the run stops when it reaches one, whenever that cell broke.
-    const [sFailedCellIds, setFailedCellIds] = useState<string[]>([]);
-    // By position: a cell saved broken (e.g. `null`) has no id to delete it by.
-    const [sDeleteCellIndex, setDeleteCellIndex] = useState<number | undefined>(undefined);
-    const sNewWrkDefaultData = {
-        contents: '',
-        height: 200,
-        id: getId(),
-        lang: [
-            ['markdown', 'Markdown'],
-            ['SQL', 'SQL'],
-            ['javascript', 'TQL'],
-        ],
-        minimal: false,
-        result: '',
-        status: true,
-        type: 'mrk',
-    };
+    const owner = useTabOwner(pId);
+    const board = useTabById(owner.ownerTabId);
+    const basePath = board?.path ? board.path + board.name : '';
+    // Tab store owns the raw cells. Only the editor needs keys, including for damaged or duplicate slots.
+    const [sWorkSheets, setWorkSheets] = useState<WorksheetEditorDocument>(() =>
+        createWorksheetEditorDocument(pSheet?.length ? pSheet : [newCell()])
+    );
+    const sCurrentSheet = useRef(sWorkSheets);
+    const [sRunQueue, setRunQueue] = useState<string[]>([]);
+    const sAllRunCodeStatus = sRunQueue.length > 0;
+    const [sRunningKeys, setRunningKeys] = useState<string[]>([]);
+    const sCanStop = sAllRunCodeStatus || sRunningKeys.length > 0;
+    const [sFailedCellKeys, setFailedCellKeys] = useState<string[]>([]);
+    const [sDeleteCellKey, setDeleteCellKey] = useState<string>();
     const [sTimeRange, setTimeRange] = useState('2006-01-02 15:04:05');
     const [sTimeZone, setTimeZone] = useState('LOCAL');
     const [sIsTimeZoneModal, setIsTimeZoneModal] = useState<boolean>(false);
     /**
      * One target database for the whole worksheet, applied from the header to every SQL cell —
      * the same shape as the time format and zone beside it, and it travels the same prop path.
-     * Never written into the `.wrk` file: the saved cell payload is a fixed whitelist, and this
-     * value is not part of it.
+     * This setting belongs to the tab and never goes into the worksheet file.
      */
     const {
         targetDatabase: sTargetDb,
@@ -63,13 +60,12 @@ export const WorkSheet = (props: WorkSheetProps) => {
         databases: sDatabaseList,
         sessionDatabase: sSessionDb,
         reload: reloadDatabases,
-    } = useTabTargetDatabase();
+    } = props.database;
 
     const handleChangeTargetDb = (aDatabase: string | null) => {
         setTargetDb(aDatabase);
         if (aDatabase) touchRecentDatabase(aDatabase);
     };
-    const [sStopState, setStopState] = useState<boolean[]>(Array.from({ length: sWorkSheets?.length ?? 1 }, () => false));
     const [sCurrentScrollTop, setCurrentScrollTop] = useState<number>(0);
     const worksheetBodyRef = useRef<HTMLDivElement>(null);
     const userScrollingRef = useRef(false);
@@ -78,9 +74,9 @@ export const WorkSheet = (props: WorkSheetProps) => {
     const LAST_CHILD_DELAY = 1000; // 1s
     const USER_SCROLL_DELAY = 1000; // 1s
 
-    const checkSectionState = useCallback(() => {
-        return sStopState?.some((state) => state) ?? false;
-    }, [sStopState]);
+    const handleProcessing = useCallback((viewKey: string, running: boolean) => {
+        setRunningKeys((keys) => running ? [...keys, viewKey] : keys.filter((key) => key !== viewKey));
+    }, []);
 
     const handleScrollToElement = useCallback(
         (targetScrollTop: number, isLastChild: boolean = false, forceScroll: boolean = false) => {
@@ -176,81 +172,66 @@ export const WorkSheet = (props: WorkSheetProps) => {
         }
     }, []);
 
-    const handleCallback = (aData: { id: string; event: CallbackEventType }) => {
-        switch (aData.event) {
+    const handleCellAction = (viewKey: string, action: WorksheetCellAction) => {
+        // Several editor events can arrive before React renders the first one.
+        const current = sCurrentSheet.current;
+        const index = current.findIndex((entry) => entry.viewKey === viewKey);
+        if (index < 0) return;
+        let next: WorksheetEditorDocument;
+        switch (action.event) {
             case 'LocUp':
-                return moveSheet(aData.id, -1);
             case 'LocDown':
-                return moveSheet(aData.id, 1);
+                next = moveCell(current, index, index + (action.event === 'LocUp' ? -1 : 1));
+                break;
             case 'AddTop':
-                return addSheet(aData.id, 0);
             case 'AddBottom':
-                return addSheet(aData.id, 1);
+                next = insertCellAt(current, index + (action.event === 'AddTop' ? 0 : 1), newCell());
+                break;
             case 'Delete':
-                return handleUpdateSheet(sWorkSheets.filter((aSheet: any) => aSheet?.id !== aData.id));
+                if (current.length === 1) return;
+                next = deleteCellAt(current, index);
+                setFailedCellKeys((keys) => keys.filter((key) => key !== viewKey));
+                break;
+            case 'Edit':
+                next = patchCellAt(current, index, action.patch);
+                break;
+            case 'Resize':
+                next = resizeCellAt(current, index, action.height, action.lineHeight);
+                break;
         }
+        if (next === current) return;
+        sCurrentSheet.current = next;
+        setWorkSheets(next);
+        const sheet = toWorksheetDocument(next);
+        owner.update(board => ({ ...board, sheet }));
     };
-    const moveSheet = (aSheetId: string, aDirection: number) => {
-        const loc = sWorkSheets.findIndex((aSheet: any) => aSheet?.id === aSheetId);
-        if (loc === 0 && aDirection === -1) return;
-        if (loc + 1 === sWorkSheets.length && aDirection === 0) return;
-        const copySheet = JSON.parse(JSON.stringify(sWorkSheets));
-        const sTarget = copySheet.filter((aSheet: any) => aSheet?.id === aSheetId);
-        const sResult = copySheet.filter((aSheet: any) => aSheet?.id !== aSheetId);
-        sResult.splice(loc + aDirection, 0, ...sTarget);
-        handleUpdateSheet(sResult);
-    };
-    const addSheet = (aSheetId: string, aDirection: number) => {
-        const copySheet = JSON.parse(JSON.stringify(sWorkSheets));
-        copySheet.splice(sWorkSheets.findIndex((aSheet: any) => aSheet?.id === aSheetId) + aDirection, 0, sNewWrkDefaultData);
-        handleUpdateSheet(copySheet);
-    };
-    const handleAllRunCode = (aStatus: boolean, aIdx: number) => {
-        if (!aStatus || sAllRunCodeList.length === aIdx + 1) {
-            setRunCodeTarget(undefined);
-            setAllRunCodeList([]);
-            setAllRunCodeStatus(false);
-            return;
-        }
-        const sTmp = JSON.parse(JSON.stringify(sAllRunCodeList));
-        sTmp.splice(aIdx + 1, 1, aStatus);
-        setRunCodeTarget((sRunCodeTarget as number) + 1);
-        setAllRunCodeList(sTmp);
+
+    // Keep the order chosen at Run all, even if cells move while a request is in flight.
+    // A completion from an interrupted run cannot advance a newer run of the same cell.
+    const handleAllRunCode = (viewKey: string, success: boolean) => {
+        setRunQueue((queue) => {
+            if (queue !== sRunQueue || queue[0] !== viewKey) return queue;
+            if (!success) return [];
+            const live = new Set(sCurrentSheet.current.map((entry) => entry.viewKey));
+            return queue.slice(1).filter((key) => live.has(key));
+        });
     };
     useEffect(() => {
-        if (!sAllRunCodeStatus || sRunCodeTarget === undefined) return;
-        const sTarget = sWorkSheets[sRunCodeTarget];
-        if (getWorksheetCellLoadError(sTarget) || sFailedCellIds.includes(sTarget?.id)) handleAllRunCode(false, sRunCodeTarget);
-    }, [sAllRunCodeStatus, sRunCodeTarget, sFailedCellIds]);
-    // One console line per cell that cannot be read — not one per render.
+        if (!sRunQueue.length) return;
+        const target = sWorkSheets.find(({ viewKey }) => viewKey === sRunQueue[0]);
+        if (!target || getWorksheetCellLoadError(target.cell) || sFailedCellKeys.includes(target.viewKey)) setRunQueue([]);
+    }, [sRunQueue, sWorkSheets, sFailedCellKeys]);
+
+    // One console line per unreadable slot, even after moving it.
     const sReportedCellsRef = useRef(new Set<string>());
     useEffect(() => {
-        sWorkSheets?.forEach((aCell: any, aIdx: number) => {
-            const sError = getWorksheetCellLoadError(aCell);
-            const sKey = `${aCell?.id ?? aIdx}:${sError}`;
-            if (!sError || sReportedCellsRef.current.has(sKey)) return;
-            sReportedCellsRef.current.add(sKey);
-            console.error('[WorksheetLoad]', `cell ${aIdx + 1} kept as saved: ${sError}`);
+        sWorkSheets.forEach(({ cell, viewKey }, index) => {
+            const error = getWorksheetCellLoadError(cell);
+            if (!error || sReportedCellsRef.current.has(viewKey)) return;
+            sReportedCellsRef.current.add(viewKey);
+            console.error('[WorksheetLoad]', `cell ${index + 1} kept as saved: ${error}`);
         });
     }, [sWorkSheets]);
-    const handleUpdateSheet = (aSheet: any) => {
-        setWorkSheets(aSheet);
-        setBoardList((boards) =>
-            boards.map((aItem) => {
-                return aItem.id === pId ? { ...aItem, sheet: aSheet } : aItem;
-            })
-        );
-    };
-    const handleStopState = (aState: boolean) => {
-        setStopState(() => Array.from({ length: sWorkSheets?.length }, () => aState));
-    };
-    const handleInterrupt = () => {
-        setAllRunCodeStatus(false);
-        if (!sAllRunCodeStatus) {
-            setRunCodeTarget(undefined);
-            setAllRunCodeList([]);
-        }
-    };
     const handleTimeZone = (time: { timeFormat: string; timeZone: string }) => {
         setTimeRange(time.timeFormat);
         setTimeZone(time.timeZone);
@@ -263,25 +244,8 @@ export const WorkSheet = (props: WorkSheetProps) => {
             setCurrentScrollTop(0);
         }
 
-        setAllRunCodeStatus(!sAllRunCodeStatus);
+        setRunQueue(sWorkSheets.map(({ viewKey }) => viewKey));
     };
-
-    useEffect(() => {
-        if (sAllRunCodeStatus) {
-            handleStopState(true);
-            const sTmp = new Array(sWorkSheets.length).fill(false);
-            sTmp.splice(0, 1, true);
-            setRunCodeTarget(0);
-            setAllRunCodeList(sTmp);
-        } else {
-            handleStopState(false);
-            setRunCodeTarget(undefined);
-            setAllRunCodeList([]);
-        }
-    }, [sAllRunCodeStatus]);
-    useEffect(() => {
-        setWorkSheets(!isEmpty(pSheet) ? pSheet : [sNewWrkDefaultData]);
-    }, []);
 
     return (
         <>
@@ -291,10 +255,10 @@ export const WorkSheet = (props: WorkSheetProps) => {
                         size="sm"
                         variant="ghost"
                         isToolTip
-                        toolTipContent={checkSectionState() ? 'Stop code' : 'Run code'}
-                        data-testid={checkSectionState() ? 'stop-all' : 'run-all'}
-                        icon={checkSectionState() ? <FaStop /> : <IoPlayForwardSharp />}
-                        onClick={checkSectionState() ? handleInterrupt : handleAllRun}
+                        toolTipContent={sCanStop ? 'Stop code' : 'Run code'}
+                        data-testid={sCanStop ? 'stop-all' : 'run-all'}
+                        icon={sCanStop ? <FaStop /> : <IoPlayForwardSharp />}
+                        onClick={sCanStop ? () => setRunQueue([]) : handleAllRun}
                     />
                     <div className="editor-header-actions">
                         <Button.Group>
@@ -326,70 +290,67 @@ export const WorkSheet = (props: WorkSheetProps) => {
                 </Page.Header>
                 <Page.Body ref={worksheetBodyRef} scrollButtons style={{ padding: '12px 24px 12px 16px' }}>
                     <Page.ContentBlock pHoverNone style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                        {sWorkSheets &&
-                            sWorkSheets.length !== 0 &&
-                            sWorkSheets.map((aSheetItem: any, aIdx: number) => {
-                                const sKey = 'sheet-' + (aSheetItem?.id ?? `index-${aIdx}`);
-                                const sName = `wrk-cell:${aSheetItem?.id ?? aIdx}`;
-                                // As wide as a cell's editor: the cell keeps a 54px column on its right
-                                // (24px gap + the 30px collapse button) that the card would otherwise cover.
-                                const sCardStyle = { width: 'calc(100% - 54px)' };
-                                const sActions = sWorkSheets.length > 1 ? [{ label: 'Delete cell', testId: 'delete-cell', onClick: () => setDeleteCellIndex(aIdx) }] : [];
-                                const sLoadError = getWorksheetCellLoadError(aSheetItem);
-                                return sLoadError ? (
-                                    <ErrorCard
-                                        key={sKey}
-                                        name={sName}
-                                        variant="unit"
-                                        title="Can't load this cell."
-                                        message={`Its saved content can't be read, so it can't be shown or edited here. Delete it, or fix it in the file. (${sLoadError})`}
-                                        actions={sActions}
-                                        fallbackStyle={sCardStyle}
+                        {sWorkSheets.map(({ cell, viewKey }, aIdx) => {
+                            const aSheetItem = isPlainObject(cell) ? cell : undefined;
+                            const sName = `wrk-cell:${aSheetItem?.id ?? aIdx}`;
+                            // As wide as a cell's editor: the cell keeps a 54px column on its right
+                            // (24px gap + the 30px collapse button) that the card would otherwise cover.
+                            const sCardStyle = { width: 'calc(100% - 54px)' };
+                            const sActions = sWorkSheets.length > 1 ? [{ label: 'Delete cell', testId: 'delete-cell', onClick: () => setDeleteCellKey(viewKey) }] : [];
+                            const sLoadError = getWorksheetCellLoadError(cell);
+                            return sLoadError || !aSheetItem ? (
+                                <ErrorCard
+                                    key={viewKey}
+                                    name={sName}
+                                    variant="unit"
+                                    title="Can't load this cell."
+                                    message={`Its saved content can't be read, so it can't be shown or edited here. Delete it, or fix it in the file. (${sLoadError})`}
+                                    actions={sActions}
+                                    fallbackStyle={sCardStyle}
+                                />
+                            ) : (
+                                <ErrorBoundary
+                                    key={viewKey}
+                                    name={sName}
+                                    variant="unit"
+                                    fallbackStyle={sCardStyle}
+                                    actions={sActions}
+                                    onError={() => setFailedCellKeys((aPrev) => [...aPrev, viewKey])}
+                                    onReset={() => setFailedCellKeys((aPrev) => aPrev.filter((key) => key !== viewKey))}
+                                >
+                                    <WorkSheetEditor
+                                        pTimeRange={sTimeRange}
+                                        pTimeZone={sTimeZone}
+                                        pTargetDb={sTargetDb}
+                                        pIsActiveTab={pIsActiveTab}
+                                        pData={aSheetItem}
+                                        pWrkId={pId}
+                                        owner={owner}
+                                        pBasePath={basePath}
+                                        pIdx={aIdx}
+                                        pViewKey={viewKey}
+                                        pRunQueue={sRunQueue}
+                                        pAllRunCodeCallback={(success) => handleAllRunCode(viewKey, success)}
+                                        pOnProcessing={handleProcessing}
+                                        pCellCount={sWorkSheets.length}
+                                        pCallback={(action) => handleCellAction(viewKey, action)}
+                                        pScrollToElement={handleScrollToElement}
+                                        pScrollContainerRef={worksheetBodyRef}
                                     />
-                                ) : (
-                                    <ErrorBoundary
-                                        key={sKey}
-                                        name={sName}
-                                        variant="unit"
-                                        fallbackStyle={sCardStyle}
-                                        actions={sActions}
-                                        onError={() => setFailedCellIds((aPrev) => [...aPrev, aSheetItem?.id])}
-                                        onReset={() => setFailedCellIds((aPrev) => aPrev.filter((aId) => aId !== aSheetItem?.id))}
-                                    >
-                                            <WorkSheetEditor
-                                                pTimeRange={sTimeRange}
-                                                pTimeZone={sTimeZone}
-                                                pTargetDb={sTargetDb}
-                                                pIsActiveTab={pIsActiveTab}
-                                                pData={aSheetItem}
-                                                pWrkId={pId}
-                                                pIdx={aIdx}
-                                                pAllRunCodeTargetIdx={sRunCodeTarget}
-                                                pAllRunCodeStatus={sAllRunCodeStatus}
-                                                pAllRunCodeList={sAllRunCodeList}
-                                                pAllRunCodeCallback={(aStatus: boolean) => handleAllRunCode(aStatus, aIdx)}
-                                                pStopState={sStopState}
-                                                pSetStopState={setStopState}
-                                                pWorkSheets={sWorkSheets}
-                                                setSheet={handleUpdateSheet}
-                                                pCallback={handleCallback}
-                                                pScrollToElement={handleScrollToElement}
-                                                pScrollContainerRef={worksheetBodyRef}
-                                            />
-                                    </ErrorBoundary>
-                                );
-                            })}
+                                </ErrorBoundary>
+                            );
+                        })}
                     </Page.ContentBlock>
                 </Page.Body>
             </Page>
-            {sDeleteCellIndex !== undefined && (
+            {sDeleteCellKey !== undefined && (
                 <ConfirmModal
                     pIsDarkMode
                     data-testid="worksheet-delete-cell-dialog"
-                    setIsOpen={() => setDeleteCellIndex(undefined)}
+                    setIsOpen={() => setDeleteCellKey(undefined)}
                     pCallback={() => {
-                        handleUpdateSheet(sWorkSheets.filter((_: any, aIdx: number) => aIdx !== sDeleteCellIndex));
-                        setDeleteCellIndex(undefined);
+                        handleCellAction(sDeleteCellKey, { event: 'Delete' });
+                        setDeleteCellKey(undefined);
                     }}
                     pContents={<div className="body-content">{`Do you want to delete this panel?`}</div>}
                 />

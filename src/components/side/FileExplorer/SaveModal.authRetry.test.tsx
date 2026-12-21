@@ -1,8 +1,8 @@
 import React from 'react';
 import {render,screen,fireEvent,waitFor,act,within} from '@testing-library/react';
-import {RecoilRoot,useRecoilState} from 'recoil';
+import { useTabBoards } from '@/features/tabs/runtime';
+import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import {SaveModal} from '@/components/side/FileExplorer/SaveModal';
-import {gBoardList,gSelectedTab} from '@/recoil/recoil';
 import request from '@/api/core';
 import {hasPendingBoardSave} from '@/api/repository/fileWriteQueue';
 import {useAbortController} from '@/hooks/useAbortController';
@@ -12,7 +12,12 @@ const original=request.defaults.adapter;
 afterEach(()=>request.defaults.adapter=original);
 let latest:any[]=[];
 // MainContent owns this controller, so closing the dialog does not abort it.
-function App(){const requests=useAbortController();const [open,setOpen]=React.useState(true);const [boards]=useRecoilState(gBoardList);latest=boards;return open?<SaveModal pIsSave setIsOpen={setOpen} saveRequests={requests}/>:<span>closed dialog</span>;}
+function App() {
+    const requests = useAbortController();
+    const [open, setOpen] = React.useState(true);
+    latest = useTabBoards();
+    return open ? <SaveModal pIsSave setIsOpen={setOpen} saveRequests={requests}/> : <span>closed dialog</span>;
+}
 test.each(['sql','wrk','dsh'].flatMap(type=>['401','200','401-open','200-own'].map(status=>[type,status])))('%s cancellation distinguishes terminal %s from already accepted work',async(type,status)=>{
  const target=(status==='200-own'?'a.':'b.')+type;
  const oldSheet=[{id:'cell',contents:'KEEP_EXISTING_TARGET',type:'mrk',height:200}],newSheet=[{id:'cell',contents:'NEW_CONTENT',type:'mrk',height:200}];
@@ -32,7 +37,7 @@ test.each(['sql','wrk','dsh'].flatMap(type=>['401','200','401-open','200-own'].m
   if(config.url==='/api/files/')return ok({success:true,data:{isDir:true,children:[...new Set([source.name,target])].map(name=>({name,type:'.'+type,isDir:false}))}});
   return ok(config.url==='/api/files/'+target?disk:'OLD_SOURCE');
  };
- render(<RecoilRoot initializeState={({set})=>{set(gBoardList,[source] as any);set(gSelectedTab,source.id);}}><App/></RecoilRoot>);
+ render(<TabsTestRoot initialBoards={[source] as any} initialSelectedTab={source.id}><App/></TabsTestRoot>);
  const input=await screen.findByTestId('file-name-input');fireEvent.change(input,{target:{value:target}});fireEvent.click(screen.getByTestId('apply'));
  fireEvent.click(within(await screen.findByTestId('file-overwrite-dialog')).getByTestId('confirm'));
  await waitFor(()=>expect(refreshStarted).toBe(true));expect(posts).toBe(1);if(status.startsWith('401'))expect(disk).toBe(originalDisk);else expect(disk).toContain('NEW_CONTENT');const diskAtCancel=disk;

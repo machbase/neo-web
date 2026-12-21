@@ -10,22 +10,22 @@
 // against non-admin callers slipping through.
 
 import { checkThemeOwner, declaresTheme } from '@/design-system/theme';
-import { useRecoilCallback, type RecoilState, type Snapshot } from 'recoil';
+import { useMemo } from 'react';
+import type { TransactionInterface_UNSTABLE } from 'recoil';
+import { useAtomTransaction } from '@/recoil/useAtomTransaction';
+import { registerTabSessionExit, useTabTransaction } from '@/features/tabs/runtime';
 import { Toast } from '@/design-system/components';
 import { SEARCH_RES, APP_INFO } from '@/api/repository/appStore';
 import { getFiles } from '@/api/repository/fileTree';
 import { getInstalledIcons, invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
 import { fileTreeParser } from '@/utils/fileTreeParser';
 import { isCurUserEqualAdmin } from '@/utils';
-import { closeTabState } from '@/components/mainContent/tabCloseUtils';
 import { buildCatalog, installedIconOf, listInstalledNames } from '../catalog';
 import { invalidatePkgHtmlCache } from '../pkgHtml';
 import {
-    gActivePkgView,
     gCatalogAll,
     gCatalogScanWarnings,
     gCatalogStatus,
-    gOpenPkgViews,
     gPkgBusy,
     gPkgHealth,
     gSearchPkgName,
@@ -33,7 +33,6 @@ import {
     type CatalogMode,
     PkgCommand,
 } from '@/recoil/appStore';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
 import { gFileTree } from '@/recoil/fileTree';
 import {
     checkPkgHealth,
@@ -52,7 +51,6 @@ import { phaseOfLabel, RUN_PHASES, type StepProgress } from './runProgress';
 import type { Plan } from '../pkgPlan';
 
 const TAB_TYPE = 'appStore';
-const APP_VIEW_TYPE = 'appView';
 
 // Uninstall pre-flight guard predicate. Returns true when a fresh health probe
 // shows at least one service still running — caller must abort uninstall and
@@ -121,8 +119,13 @@ export interface PkgCommandOptions {
     source?: 'hub' | 'local';
 }
 
-/** Recoil access the refresh needs — what `useRecoilCallback` hands its callback. */
-type RecoilIface = { snapshot: Snapshot; set: <T>(state: RecoilState<T>, value: T | ((prev: T) => T)) => void };
+type RefreshRuntime = {
+    run: ReturnType<typeof useTabTransaction>;
+    transact: ReturnType<typeof useAtomTransaction>;
+    set: TransactionInterface_UNSTABLE['set'];
+    startSession: number;
+    sameSession: () => boolean;
+};
 
 /**
  * Run ONE lifecycle command against the server. Never throws: a thrown step becomes a
@@ -169,7 +172,11 @@ async function executeCommand(
  * views of an uninstalled package. Shared by the single command and the plan runner
  * (issue #1587), which calls it ONCE for every package the plan touched.
  */
-async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: APP_INFO; command: PkgCommand; ok: boolean }>): Promise<void> {
+async function refreshAfter(
+    { run, transact, set, startSession, sameSession }: RefreshRuntime,
+    done: Array<{ app: APP_INFO; command: PkgCommand; ok: boolean }>,
+): Promise<boolean> {
+    if (!sameSession()) return false;
     for (const { app, command } of done) {
         const appName = app.name;
         // Refresh health cache so the start/stop toggle reflects the new
@@ -183,6 +190,7 @@ async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: A
             });
         } else {
             const status = await checkPkgHealth(appName);
+            if (!sameSession()) return false;
             set(gPkgHealth, (prev) => ({ ...prev, [appName]: status }));
         }
     }
@@ -198,7 +206,7 @@ async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: A
     // local state) and from component state in index.tsx — both feed the
     // one `search` parameter so the two paths cannot drift.
     try {
-        const search = await snapshot.getPromise(gSearchPkgName);
+        const search = transact(({ get }) => get(gSearchPkgName));
         // The local-archive scan is cached (it opens every zip on the
         // server, so the search debounce must not repeat it). A command
         // is one of the few moments the archive directory can actually
@@ -208,6 +216,7 @@ async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: A
         invalidateLocalArchiveCache();
         invalidatePkgHtmlCache();
         const { pkgs, all, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({ search });
+        if (!sameSession()) return false;
         set(gCatalogStatus, { mode, hubError, lastSyncAt });
         set(gCatalogAll, all);
         // issue #1452 — the SECOND of the two places a catalog build
@@ -225,6 +234,8 @@ async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: A
         /* buildCatalog does not reject; keep the list as-is if it ever does */
     }
 
+    if (!sameSession()) return false;
+
     for (const { app } of done) {
         const appName = app.name;
         // Sync the detail tab (if open) with new installed_frontend / version /
@@ -232,11 +243,12 @@ async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: A
         // tab stays consistent with the catalog row above.
         try {
             const installedNames = await listInstalledNames();
+            if (!sameSession()) return false;
             const isInstalled = installedNames.has(appName);
             const manifest = isInstalled ? await readManifest(appName) : null;
+            if (!sameSession()) return false;
             const installed_version = typeof manifest?.version === 'string' ? manifest.version : '';
-            const updatedApp = {
-                ...app,
+            const installation = {
                 installed_frontend: isInstalled,
                 installed_version,
                 installed_packageService: isInstalled ? manifest?.packageService : undefined,
@@ -251,27 +263,25 @@ async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: A
                 // uninstalled: there is no /public/{name}/ to fetch from.
                 installed_icon: isInstalled ? installedIconOf(appName, getInstalledIcons()) : undefined,
             };
-            set(gBoardList, (boardList: any) => {
-                const target = boardList.find((b: any) => b.type === TAB_TYPE && b.code?.app?.name === appName);
-                if (!target) return boardList;
-                return boardList.map((b: any) => {
-                    if (b.id !== target.id) return b;
-                    return {
-                        ...b,
-                        name: `PKG: ${appName}`,
-                        code: { app: updatedApp, status: b.code?.status ?? 'POSSIBLE' },
-                        savedCode: { app: updatedApp, status: b.code?.status ?? 'POSSIBLE' },
-                    };
-                });
-            });
+            run(tx => tx.updateTabs((boardList, _selected, meta) => {
+                if (meta.sessionRevision !== startSession) return {};
+                const target = boardList.find(b => b.type === TAB_TYPE && b.code?.app?.name === appName);
+                if (!target) return {};
+                const code = { ...target.code, app: { ...target.code.app, ...installation }, status: target.code.status ?? 'POSSIBLE' };
+                const boards = boardList.map(b => b === target ? { ...b, name: `PKG: ${appName}`, code, savedCode: code } : b);
+                return { boards };
+            }, { intent: 'save' }));
         } catch {
             /* nothing to update */
         }
     }
 
+    if (!sameSession()) return false;
+
     // Refresh file tree (install/uninstall change /public/ contents).
     try {
         const sReturn: any = await getFiles('/');
+        if (!sameSession()) return false;
         if (sReturn && sReturn?.data) {
             const sParedData = fileTreeParser(sReturn.data, '/', 0, '0');
             set(gFileTree, JSON.parse(JSON.stringify(sParedData)));
@@ -280,69 +290,55 @@ async function refreshAfter({ snapshot, set }: RecoilIface, done: Array<{ app: A
         /* ignore */
     }
 
+    if (!sameSession()) return false;
+
     for (const { app, command, ok } of done) {
         const appName = app.name;
         // After uninstall, drop appView tab + side iframe pointing at the removed pkg.
-        // Must use functional setter — the snapshot above does NOT see the
-        // detail-tab update we just wrote via set(gBoardList, ...). Reading
-        // from snapshot here would let us write back stale state that reverts
-        // installed_frontend back to true.
         if (command === 'uninstall' && ok) {
             // the theme state it wrote, when it was the theme's owner, is no longer worn (an
             // uninstall cannot reach a browser's storage: the page looks for the owner instead)
             void checkThemeOwner(appName);
-            const selectedTab = await snapshot.getPromise(gSelectedTab);
-            let nextSelectedId: string | null = null;
-            set(gBoardList, (currentBoardList: any) => {
-                const appViewTab = currentBoardList.find((b: any) => b.type === APP_VIEW_TYPE && b.code?.appName === appName);
-                if (!appViewTab) return currentBoardList;
-                const { nextBoardList, nextSelectedTabId } = closeTabState(currentBoardList, selectedTab, appViewTab.id);
-                nextSelectedId = nextSelectedTabId;
-                return nextBoardList;
-            });
-            if (nextSelectedId !== null) set(gSelectedTab, nextSelectedId);
-
-            // AND THE PILL GOES WITH IT (spec §2). A package view onto an
-            // uninstalled package is a dead end: its cgi-bin is gone, so the
-            // tree can only ever report "No hierarchy items" and every switch
-            // in it is disabled. Leaving the pill up would also let the user
-            // return to that dead end after browsing away.
-            //
-            // Done here rather than at the Uninstall button because uninstall
-            // is reachable from BOTH the catalog card and the detail tab, and
-            // this callback is the one path both of them take.
-            set(gOpenPkgViews, (prev: string[]) => (prev.includes(appName) ? prev.filter((n) => n !== appName) : prev));
-            // Falls back to the catalog only when the closed pill was the one
-            // on screen; a pill closed in the background must not move the view.
-            set(gActivePkgView, (prev: string | null) => (prev === appName ? null : prev));
+            run(tx => tx.closePkgSession(appName, false));
         }
     }
+    return sameSession();
 }
 
 const VERB: Record<PkgCommand, string> = { install: 'installed', update: 'updated', uninstall: 'uninstalled', start: 'started', stop: 'stopped' };
 
 export function usePkgCommand() {
-    return useRecoilCallback(
-        ({ snapshot, set }) =>
-            async (app: APP_INFO, command: PkgCommand, version?: string, opts?: PkgCommandOptions): Promise<StepResult | null> => {
-                if (!isCurUserEqualAdmin()) return null;
+    const run = useTabTransaction();
+    const transact = useAtomTransaction();
+    return useMemo(() => {
+        const set: TransactionInterface_UNSTABLE['set'] = (atom, update) => transact(({ set }) => set(atom, update));
+        return async (app: APP_INFO, command: PkgCommand, version?: string, opts?: PkgCommandOptions): Promise<StepResult | null> => {
+            if (!isCurUserEqualAdmin()) return null;
 
-                const appName = app.name;
-                const busyMap = await snapshot.getPromise(gPkgBusy);
-                if (busyMap[appName]) return null;
+            const appName = app.name;
+            const startSession = run(tx => tx.getSessionRevision());
+            const sameSession = () => run(tx => tx.getSessionRevision()) === startSession;
+            const busyMap = transact(({ get }) => get(gPkgBusy));
+            if (busyMap[appName]) return null;
 
-                // issue #1452 — refuse a hub fetch the current mode forbids, BEFORE
-                // the busy lock is taken and before any step runs. See
-                // `shouldBlockHubCommand` for why the UI gate is not enough.
-                const catalogStatus = await snapshot.getPromise(gCatalogStatus);
-                const catalogMode: CatalogMode = catalogStatus?.mode ?? 'online';
-                if (shouldBlockHubCommand(catalogMode, command, opts?.source)) {
-                    Toast.warning(buildHubBlockedMessage(appName));
-                    return { ok: false, log: '', reason: 'hub_unreachable' };
-                }
+            // issue #1452 — refuse a hub fetch the current mode forbids, BEFORE
+            // the busy lock is taken and before any step runs. See
+            // `shouldBlockHubCommand` for why the UI gate is not enough.
+            const catalogStatus = transact(({ get }) => get(gCatalogStatus));
+            const catalogMode: CatalogMode = catalogStatus?.mode ?? 'online';
+            if (shouldBlockHubCommand(catalogMode, command, opts?.source)) {
+                Toast.warning(buildHubBlockedMessage(appName));
+                return { ok: false, log: '', reason: 'hub_unreachable' };
+            }
 
-                set(gPkgBusy, (prev) => ({ ...prev, [appName]: command }));
-
+            set(gPkgBusy, (prev) => ({ ...prev, [appName]: command }));
+            // Release this command's lock at logout. Its late response must never release a new login's lock.
+            const clearBusy = () => set(gPkgBusy, prev => ({ ...prev, [appName]: null }));
+            const unregister = registerTabSessionExit(() => {
+                unregister();
+                clearBusy();
+            });
+            try {
                 // Uninstall pre-flight guard: a fresh health probe (NOT the
                 // cached gPkgHealth — that can lag a manual `stop` from the
                 // CLI) decides whether to block. If any service is still
@@ -353,25 +349,29 @@ export function usePkgCommand() {
                 // installed, we just refused to remove it.
                 if (command === 'uninstall') {
                     const fresh = await checkPkgHealth(appName);
+                    if (!sameSession()) return null;
                     if (shouldBlockUninstall(fresh)) {
                         Toast.warning(buildBlockedMessage(appName, fresh));
                         set(gPkgHealth, (prev) => ({ ...prev, [appName]: fresh }));
-                        set(gPkgBusy, (prev) => ({ ...prev, [appName]: null }));
                         return { ok: false, log: '', reason: 'services_running' };
                     }
                 }
 
                 const result = await executeCommand(app, command, version, opts);
-                await refreshAfter({ snapshot, set }, [{ app, command, ok: result.ok }]);
+                if (!sameSession()) return null;
 
-                set(gPkgBusy, (prev) => ({ ...prev, [appName]: null }));
+                const stayed = await refreshAfter({ run, transact, set, startSession, sameSession }, [{ app, command, ok: result.ok }]);
+                if (!stayed) return null;
 
                 if (result.ok) Toast.success(`${appName} ${VERB[command]}`);
                 else Toast.error(`${appName} ${command} failed: ${result.reason}`);
                 return result;
-            },
-        []
-    );
+            } finally {
+                unregister();
+                if (sameSession()) clearBusy();
+            }
+        };
+    }, [run, transact]);
 }
 
 /** How a plan run ended (issue #1587). */
@@ -397,41 +397,50 @@ export interface PlanRunOutcome {
  * half-finished states while the window shows the run.
  */
 export function usePkgPlanRunner() {
-    return useRecoilCallback(
-        ({ snapshot, set }) =>
-            async (plan: Plan, onProgress?: (steps: StepProgress[]) => void): Promise<PlanRunOutcome | null> => {
-                if (!isCurUserEqualAdmin()) return null;
-                if (plan.blocked || plan.steps.length === 0) return null;
+    const run = useTabTransaction();
+    const transact = useAtomTransaction();
+    return useMemo(() => {
+        const set: TransactionInterface_UNSTABLE['set'] = (atom, update) => transact(({ set }) => set(atom, update));
+        return async (plan: Plan, onProgress?: (steps: StepProgress[]) => void): Promise<PlanRunOutcome | null> => {
+            if (!isCurUserEqualAdmin()) return null;
+            if (plan.blocked || plan.steps.length === 0) return null;
 
-                const names = plan.steps.map((s) => s.name);
-                const busyMap = await snapshot.getPromise(gPkgBusy);
-                if (names.some((n) => busyMap[n])) return null;
+            const startSession = run(tx => tx.getSessionRevision());
+            const sameSession = () => run(tx => tx.getSessionRevision()) === startSession;
+            const names = plan.steps.map((s) => s.name);
+            const busyMap = transact(({ get }) => get(gPkgBusy));
+            if (names.some((n) => busyMap[n])) return null;
 
-                // Same last checkpoint as the single command (issue #1452).
-                const catalogStatus = await snapshot.getPromise(gCatalogStatus);
-                const catalogMode: CatalogMode = catalogStatus?.mode ?? 'online';
-                const hubStep = plan.steps.find((s) => s.kind !== 'uninstall' && shouldBlockHubCommand(catalogMode, s.kind, s.source));
-                if (hubStep) {
-                    Toast.warning(buildHubBlockedMessage(hubStep.name));
-                    return { ok: false, completed: 0, failed: { name: hubStep.name, reason: 'hub_unreachable' }, log: '' };
-                }
+            // Same last checkpoint as the single command (issue #1452).
+            const catalogStatus = transact(({ get }) => get(gCatalogStatus));
+            const catalogMode: CatalogMode = catalogStatus?.mode ?? 'online';
+            const hubStep = plan.steps.find((s) => s.kind !== 'uninstall' && shouldBlockHubCommand(catalogMode, s.kind, s.source));
+            if (hubStep) {
+                Toast.warning(buildHubBlockedMessage(hubStep.name));
+                return { ok: false, completed: 0, failed: { name: hubStep.name, reason: 'hub_unreachable' }, log: '' };
+            }
 
-                set(gPkgBusy, (prev) => ({ ...prev, ...Object.fromEntries(plan.steps.map((s) => [s.name, s.kind])) }));
-                const release = () => set(gPkgBusy, (prev) => ({ ...prev, ...Object.fromEntries(names.map((n) => [n, null])) }));
+            set(gPkgBusy, (prev) => ({ ...prev, ...Object.fromEntries(plan.steps.map((s) => [s.name, s.kind])) }));
+            const release = () => set(gPkgBusy, (prev) => ({ ...prev, ...Object.fromEntries(names.map((n) => [n, null])) }));
+            const unregister = registerTabSessionExit(() => {
+                unregister();
+                release();
+            });
 
+            try {
                 // The uninstall pre-flight guard, as in `usePkgCommand`.
                 for (const step of plan.steps) {
                     if (step.kind !== 'uninstall') continue;
                     const fresh = await checkPkgHealth(step.name);
+                    if (!sameSession()) return null;
                     if (shouldBlockUninstall(fresh)) {
                         Toast.warning(buildBlockedMessage(step.name, fresh));
                         set(gPkgHealth, (prev) => ({ ...prev, [step.name]: fresh }));
-                        release();
                         return { ok: false, completed: 0, failed: { name: step.name, reason: 'services_running' }, log: '' };
                     }
                 }
 
-                const catalog = await snapshot.getPromise(gCatalogAll);
+                const catalog = transact(({ get }) => get(gCatalogAll));
                 const progress: StepProgress[] = plan.steps.map((s) => ({ name: s.name, kind: s.kind, state: 'pending', phase: 0 }));
                 const emit = () => onProgress?.(progress.map((p) => ({ ...p })));
                 emit();
@@ -440,6 +449,7 @@ export function usePkgPlanRunner() {
                 const logs: string[] = [];
                 let failed: PlanRunOutcome['failed'];
                 for (let i = 0; i < plan.steps.length; i++) {
+                    if (!sameSession()) return null;
                     const step = plan.steps[i];
                     // The card carries `github.full_name`, which the hub fetch needs.
                     const app: APP_INFO = catalog.find((c) => c.name === step.name && !c.stray) ?? {
@@ -451,11 +461,13 @@ export function usePkgPlanRunner() {
                     progress[i] = { ...progress[i], state: 'running', phase: 0 };
                     emit();
                     const result = await executeCommand(app, step.kind, step.to, { source: step.source }, (label) => {
+                        if (!sameSession()) return;
                         const phase = phaseOfLabel(step.kind, label, progress[i].phase);
                         if (phase === progress[i].phase) return;
                         progress[i] = { ...progress[i], phase };
                         emit();
                     });
+                    if (!sameSession()) return null;
                     logs.push(`== ${step.kind} ${step.name}${step.to ? ` ${step.to}` : ''} ==`, result.log);
                     done.push({ app, command: step.kind, ok: result.ok });
                     if (!result.ok) {
@@ -468,8 +480,8 @@ export function usePkgPlanRunner() {
                     emit();
                 }
 
-                await refreshAfter({ snapshot, set }, done);
-                release();
+                const stayed = await refreshAfter({ run, transact, set, startSession, sameSession }, done);
+                if (!stayed) return null;
 
                 const requested = plan.request.name;
                 const others = done.filter((d) => d.ok && d.app.name !== requested).length;
@@ -482,7 +494,10 @@ export function usePkgPlanRunner() {
                     );
                 else Toast.error(`${failed.name} ${plan.steps.find((s) => s.name === failed?.name)?.kind ?? ''} failed: ${failed.reason}`);
                 return { ok: !failed, completed: done.filter((d) => d.ok).length, failed, log: logs.join('\n') };
-            },
-        []
-    );
+            } finally {
+                unregister();
+                if (sameSession()) release();
+            }
+        };
+    }, [run, transact]);
 }

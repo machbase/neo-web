@@ -1,26 +1,23 @@
+import { withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 // OpenFileBtn picked the file only when the last segment contained `.${pType}` — case-sensitive and anywhere in the
 // name: `X.TQL` did nothing, `a.tqlx` was opened as a tql (issue-1544 r20 M4).
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { RecoilRoot, useRecoilValue, useRecoilState } from 'recoil';
+import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { TabsTestRoot, TabsStateObserver } from '@/features/tabs/runtime/testUtils';
 import { OpenFileBtn } from './OpenFileBtn';
 import { getFiles } from '@/api/repository/fileTree';
-import { gBoardList } from '@/recoil/recoil';
 import * as fileLoader from '@/components/side/FileExplorer/loadBoardFromFile';
 
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn() }));
 
 let sBoards: any[] = [];
-const BoardProbe = () => {
-    sBoards = useRecoilValue(gBoardList) as any[];
-    return null;
-};
 
 const open = async (aPath: string, aType = 'tql') => {
     render(
-        <RecoilRoot>
+        <TabsTestRoot>
             <OpenFileBtn pType={aType} pFileInfo={{ path: aPath }} />
-            <BoardProbe />
-        </RecoilRoot>
+            <TabsStateObserver onChange={({ boards }) => { sBoards = boards; }} />
+        </TabsTestRoot>
     );
     await act(async () => {
         fireEvent.click(screen.getByText('Open file'));
@@ -53,7 +50,8 @@ describe('Open file delayed completion', () => {
     it.each(['success', 'missing', 'transport'])('%s uses the live tab list after a late read', async outcome => {
         let update!: (value: any) => void, current: any[] = [];
         function Probe() {
-            const [boards, set] = useRecoilState(gBoardList); current = boards; update = set;
+            current = useTabBoards();
+            update = useTabRuntimeCommands().updateBoards;
             return null;
         }
         let release!: (value: any) => void;
@@ -62,16 +60,16 @@ describe('Open file delayed completion', () => {
         const keep = {id: 'keep', type: 'sql', name: 'SQL', path: '', code: 'KEEP', savedCode: ''};
         const newer = {...keep, id: 'newer', code: 'NEW DRAFT'};
         const error = jest.fn();
-        render(<RecoilRoot initializeState={({set}) => set(gBoardList, [closed, keep] as any)}>
+        render(<TabsTestRoot initialBoards={[closed, keep] as any}>
             <OpenFileBtn pType="tql" pFileInfo={{path: '/d/task.tql'}} pErrorCallback={error} /><Probe />
-        </RecoilRoot>);
+        </TabsTestRoot>);
         fireEvent.click(screen.getByText('Open file'));
         expect(reading).toHaveBeenCalledTimes(1);
         const id = reading.mock.calls[0][1];
-        act(() => update([keep, newer]));
+        act(() => { update(() => [keep, newer]); });
         const loaded = {id, type: 'tql', name: 'task.tql', path: '/d/', code: 'CURRENT FILE', savedCode: 'CURRENT FILE'};
         await act(async () => release(outcome === 'success' ? {board: loaded} : {error: 'read unavailable', transport: outcome === 'transport'}));
-        expect(current).toEqual(outcome === 'success' ? [keep, newer, loaded] : [keep, newer]);
+        expect(current).toEqual(outcome === 'success' ? [keep, newer, withConfirmedBaseline(loaded)] : [keep, newer]);
         if (outcome !== 'success') expect(error).toHaveBeenLastCalledWith('read unavailable');
     });
 });

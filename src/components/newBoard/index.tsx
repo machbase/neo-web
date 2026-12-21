@@ -1,20 +1,21 @@
+import { NewBoardOwner, useNewBoardOpen } from './useNewBoardOpen';
+import { useOpenTemplate } from './useOpenTemplate';
+import { useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
 import './index.scss';
-import { useRecoilState, useRecoilValue } from 'recoil';
+import { useRecoilValue } from 'recoil';
 import moment from 'moment';
-import { gBoardList, gSelectedTab, gShellList } from '@/recoil/recoil';
+import { gShellList } from '@/recoil/recoil';
 import icons from '@/utils/icons';
 import { extractionExtension } from '@/utils';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Page, Toast } from '@/design-system/components';
-import { TAZ_FORMAT_VERSION } from '@/components/tagAnalyzer/persistence/tazFormat';
-import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
-import { OPENABLE_EXTENSIONS, OPEN_FILE_ACCEPT, parseOpenedFile } from './openFileContent';
+import { OPEN_FILE_ACCEPT } from './openFileContent';
 import { RecentFile, recordRecentFile, removeRecentFile, useRecentFiles } from '@/utils/recentFiles';
 import { BoardPreview } from './BoardPreview';
 import { ServerPulse } from './ServerPulse';
 import { ShellCards } from './ShellCards';
 import { useOpenShellCreate } from '@/components/side/Shell/useOpenShellCreate';
-import { loadNeoStatzDashboard, NEO_STATZ_DASHBOARD, STARTER_TEMPLATES, StarterTemplate } from './starterTemplates';
+import { NEO_STATZ_DASHBOARD, STARTER_TEMPLATES, StarterTemplate } from './starterTemplates';
 import { LayoutBoard } from './layout/LayoutBoard';
 import { WidgetPanel } from './layout/WidgetPanel';
 import { LAYOUT_TOAST_POSITION, useNewTabLayout } from './layout/useNewTabLayout';
@@ -47,9 +48,9 @@ import { isWidgetAvailable, UNAVAILABLE_REASON, useStatzAccess } from './widgetA
 // Weather is off for now; see WidgetPanel.
 // import { WeatherSettings, WeatherWidget } from './widgets/WeatherWidget';
 import { WidgetSettingsModal } from './widgets/WidgetSettingsModal';
-import { useAbortController } from '@/hooks/useAbortController';
 
 interface NewBoardProps {
+    ownerTabId: string;
     pExtentionList: any;
     setIsOpenModal: React.Dispatch<React.SetStateAction<boolean>>;
     pGetInfo: any;
@@ -71,8 +72,9 @@ const TERM_ICONS = ['console-network-outline', 'console-network', 'database-outl
 
 const NewBoard = (props: NewBoardProps) => {
     const { pExtentionList, pGetInfo, pIsActiveTab = true } = props;
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const [sSelectedTab, setSelectedTab] = useRecoilState<any>(gSelectedTab);
+    const { owner, cancelReplacement, openPicker, openLocal, replaceCurrentTab, changeTabOption } = useNewBoardOpen(props.ownerTabId);
+    const openFile = useOpenFileTab();
+    const openExample = useOpenTemplate();
     const [sIsDragging, setIsDragging] = useState(false);
     const [sHoveredCard, setHoveredCard] = useState<string | undefined>(undefined);
     const sDragDepth = useRef(0);
@@ -81,59 +83,6 @@ const NewBoard = (props: NewBoardProps) => {
     const sShellList = useRecoilValue<any>(gShellList);
     const sRecentFiles = useRecentFiles();
     const openShellCreate = useOpenShellCreate();
-    const { createSignal: createOpenSignal, releaseSignal: releaseOpenSignal } = useAbortController();
-
-    /**
-     * Turn this New tab into something else, keeping its id. Applied to the tab list as it is then: a
-     * file read or loaded meanwhile must not write back the list from before, dropping tabs opened since.
-     */
-    const replaceTab = (aTabId: string, aBoard: (aItem: any) => any) => {
-        setBoardList((aPrev: any[]) => aPrev.map((aItem: any) => (aItem.id === aTabId ? aBoard(aItem) : aItem)));
-    };
-    const replaceCurrentTab = (aFields: Record<string, any>) => replaceTab(sSelectedTab, (aItem) => ({ ...aItem, ...aFields, id: aItem.id }));
-
-    const readFile = async (aItem: any) => {
-        return (await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = async (e: any) => {
-                resolve(e.target.result);
-            };
-            reader.onerror = () => reject(reader.error ?? new Error('Failed to read the file.'));
-            reader.readAsText(aItem);
-        })) as string;
-    };
-
-    const handleChange = async (aFile: File | undefined) => {
-        if (!aFile) return;
-        const extension = extractionExtension(aFile.name);
-        if (!OPENABLE_EXTENSIONS.includes(extension)) {
-            Toast.error(`Cannot open .${extension} files here. Use ${OPENABLE_EXTENSIONS.map((aExt) => '.' + aExt).join(' ')}.`);
-            return;
-        }
-        let sText: string;
-        try {
-            sText = await readFile(aFile);
-        } catch (aError) {
-            Toast.error(aError instanceof Error ? aError.message : 'Failed to read the file.', { testId: 'new-board-open-file-error-toast' });
-            return;
-        }
-        uploadFile(aFile, sText);
-    };
-
-    const uploadFile = (aFileInfo: File, aFileValue: string) => {
-        const sTypeOption = extractionExtension(aFileInfo.name);
-        const sOpened = parseOpenedFile(sTypeOption, aFileValue, aFileInfo.name, sSelectedTab);
-        if (!sOpened.ok) {
-            Toast.error(sOpened.error, { testId: 'new-board-open-file-error-toast' });
-            return;
-        }
-        if (sOpened.mode === 'replace') {
-            // dsh/taz: replace the whole tab object so the previous tab's code/sheet do not linger
-            replaceTab(sSelectedTab, (aItem) => ({ ...sOpened.board, id: aItem.id }));
-        } else {
-            replaceCurrentTab(sOpened.fields);
-        }
-    };
 
     const setIcon = (aType: any) => {
         switch (aType.type) {
@@ -150,47 +99,10 @@ const NewBoard = (props: NewBoardProps) => {
         }
     };
 
-    const changeTabOption = (aEvent: React.SyntheticEvent, aValue: any) => {
-        aEvent.preventDefault();
-        replaceCurrentTab({
-            type: aValue.type,
-            name: aValue.label,
-            panels: [],
-            sheet: [],
-            savedCode: false,
-            ...(aValue.type === 'taz' ? { version: TAZ_FORMAT_VERSION, boardTimeRange: { start: '', end: '' }, boardNumericRange: { start: '', end: '' } } : {}),
-            shell: { icon: aValue.icon, theme: aValue.theme ? aValue.theme : '', id: aValue.id ? aValue.id : 'SHELL' },
-            dashboard: {
-                variables: [],
-                timeRange: {
-                    start: 'now-1h',
-                    end: 'now',
-                    refresh: 'Off',
-                },
-                distanceRange: {
-                    start: '',
-                    end: '',
-                },
-                title: 'New dashboard',
-                panels: [],
-            },
-        });
-    };
-
     const openNeoStatzDashboard = async () => {
-        // The References list may already have it open; go there rather than open a second copy.
-        const sOpenTab = sBoardList.find((aBoard: any) => aBoard._CHEAT_SHEET && aBoard.name === NEO_STATZ_DASHBOARD.title);
-        if (sOpenTab) {
-            setSelectedTab(sOpenTab.id);
-            return;
-        }
-        if (sIsLoadingStatz) return;
         setIsLoadingStatz(true);
         try {
-            const sBoard = await loadNeoStatzDashboard();
-            replaceTab(sSelectedTab, (aItem) => ({ ...sBoard, id: aItem.id }));
-        } catch (aError) {
-            Toast.error(`Could not open the neo_statz dashboard: ${aError instanceof Error ? aError.message : String(aError)}`);
+            await openExample({ ...NEO_STATZ_DASHBOARD, type: 'dsh' }, owner);
         } finally {
             setIsLoadingStatz(false);
         }
@@ -199,38 +111,21 @@ const NewBoard = (props: NewBoardProps) => {
     const openTemplate = (aTemplate: StarterTemplate) => (aTemplate.build ? replaceCurrentTab(aTemplate.build()) : openNeoStatzDashboard());
 
     const openRecent = async (aFile: RecentFile) => {
-        const sOpenTab = sBoardList.find((aBoard: any) => aBoard.name === aFile.name && aBoard.path === aFile.path);
-        if (sOpenTab) {
-            recordRecentFile(aFile);
-            setSelectedTab(sOpenTab.id);
+        const result = await openFile(aFile, { replace: owner });
+        if (result.status === 'stale') return;
+        if (result.status === 'failed') {
+            const failure = result.failure;
+            if (failure.blocked) Toast.error(failure.error);
+            else if (failure.invalid) {
+                Toast.error(`${aFile.path}${aFile.name} is damaged and cannot be opened: ${failure.error}`, { testId: 'new-board-open-file-error-toast' });
+            } else {
+                Toast.error(`Could not open ${aFile.path}${aFile.name}: ${failure.error}. It was removed from Recent.`);
+                removeRecentFile(aFile);
+            }
             return;
         }
-        const sTabId = sSelectedTab;
-        const signal = createOpenSignal(sTabId);
-        try {
-            const sLoaded = await loadBoardFromFile(aFile, sTabId);
-            if (signal.aborted) return;
-            if (sLoaded.error !== undefined) {
-                if (sLoaded.blocked) {
-                    Toast.error(sLoaded.error); return;
-                }
-                if (sLoaded.invalid) {
-                    // the file is there but damaged: keep it in Recent so the user can fix and retry
-                    Toast.error(`${aFile.path}${aFile.name} is damaged and cannot be opened: ${sLoaded.error}`, { testId: 'new-board-open-file-error-toast' });
-                    return;
-                }
-                Toast.error(`Could not open ${aFile.path}${aFile.name}: ${sLoaded.error}. It was removed from Recent.`);
-                removeRecentFile(aFile);
-                return;
-            }
-            pGetInfo?.();
-            recordRecentFile(aFile);
-            // The placeholder may have become an editor while this read waited.
-            // Its contents and file connection belong to that newer action.
-            replaceTab(sTabId, item => item.type === 'new' ? sLoaded.board : item);
-        } finally {
-            releaseOpenSignal(signal, sTabId);
-        }
+        if (result.status === 'opened') pGetInfo?.();
+        recordRecentFile(aFile);
     };
 
     const { sCreateItems, sShellItems } = useMemo(() => {
@@ -263,7 +158,7 @@ const NewBoard = (props: NewBoardProps) => {
         aEvent.preventDefault();
         sDragDepth.current = 0;
         setIsDragging(false);
-        handleChange(aEvent.dataTransfer.files[0]);
+        openLocal(aEvent.dataTransfer.files[0]);
     };
 
     // ---------- widget board ----------
@@ -289,6 +184,7 @@ const NewBoard = (props: NewBoardProps) => {
      */
     const startEditing = async () => {
         if (sBusy) return;
+        cancelReplacement();
         setBusy('opening');
         const sRead = await refreshLayout();
         setBusy(undefined);
@@ -438,13 +334,14 @@ const NewBoard = (props: NewBoardProps) => {
             >
                 <input
                     ref={sFileInput}
+                    onClick={openPicker}
                     tabIndex={-1}
                     className="new-board-file-input"
                     data-testid="new-board-open-file-input"
                     type="file"
                     accept={OPEN_FILE_ACCEPT}
                     onChange={(aEvent) => {
-                        handleChange(aEvent.target.files?.[0]);
+                        openLocal(aEvent.target.files?.[0], true);
                         aEvent.target.value = '';
                     }}
                 />
@@ -598,19 +495,21 @@ const NewBoard = (props: NewBoardProps) => {
                                     <span>Select a section to add widgets into it. Move sections with ⋮⋮ or ↑ ↓ and widgets with ⋮⋮ or ← →. 1–4 sets how many of the board's four columns a widget takes<span className="nb-editbar-resize" data-testid="resize-hint">; drag a section's or a widget's bottom edge to change its height</span>.</span>
                                 </div>
                             ) : null}
-                            <LayoutBoard
-                                pNodes={sEditing ? sNodes : hideUnavailable(sNodes, (aWidget) => isWidgetAvailable(aWidget, sStatz))}
-                                pEditing={sEditing}
-                                pSelectedId={sSelectedSection}
-                                pOnSelect={setSelectedSection}
-                                pOnChange={(aNodes, aOptions) => changeDraft(aNodes, undefined, aOptions?.automatic)}
-                                pOnRemove={removeFromDraft}
-                                pOnRefused={(aReason) => Toast.error(aReason, { id: 'new-tab-layout-refused' })}
-                                pRenderWidget={renderWidget}
-                                pWidgetLabel={widgetLabel}
-                                pOnConfigure={setSettingsNode}
-                                pUnavailable={(aWidget) => (isWidgetAvailable(aWidget, sStatz) ? undefined : sStatz === 'checking' ? 'Checking access' : UNAVAILABLE_REASON)}
-                            />
+                            <NewBoardOwner.Provider value={owner}>
+                                <LayoutBoard
+                                    pNodes={sEditing ? sNodes : hideUnavailable(sNodes, (aWidget) => isWidgetAvailable(aWidget, sStatz))}
+                                    pEditing={sEditing}
+                                    pSelectedId={sSelectedSection}
+                                    pOnSelect={setSelectedSection}
+                                    pOnChange={(aNodes, aOptions) => changeDraft(aNodes, undefined, aOptions?.automatic)}
+                                    pOnRemove={removeFromDraft}
+                                    pOnRefused={(aReason) => Toast.error(aReason, { id: 'new-tab-layout-refused' })}
+                                    pRenderWidget={renderWidget}
+                                    pWidgetLabel={widgetLabel}
+                                    pOnConfigure={setSettingsNode}
+                                    pUnavailable={(aWidget) => (isWidgetAvailable(aWidget, sStatz) ? undefined : sStatz === 'checking' ? 'Checking access' : UNAVAILABLE_REASON)}
+                                />
+                            </NewBoardOwner.Provider>
                             {!sNodes.length && !sEditing ? (
                                 <p className="new-board-empty">
                                     Your New tab is empty. Press Customize to add widgets, or choose Reset to default there.

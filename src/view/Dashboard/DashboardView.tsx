@@ -1,3 +1,4 @@
+import { useAuthExpired } from '@/features/tabs/runtime/useAuthExpired';
 import { getFiles } from '@/api/repository/fileTree';
 import { toDshPath } from '@/utils/filePath';
 import Panel from '@/components/dashboard/panels/Panel';
@@ -8,7 +9,7 @@ import moment from 'moment';
 import { Calendar, VscChevronLeft, VscChevronRight, MdRefresh } from '@/assets/icons/Icon';
 import { calcRefreshTime, setUnitTime } from '@/utils/dashboardUtil';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '@/utils/constants';
-import { getId, isMobile } from '@/utils';
+import { generateUUID, getId, isMobile } from '@/utils';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
 import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
@@ -24,9 +25,10 @@ import { Button, Page, Drawer, ErrorBoundary, ErrorCard, Toast } from '@/design-
 import { getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGridPosition';
 
 const DashboardView = () => {
+    useAuthExpired();
     const sParams = useParams();
     const sBodyRef = useRef<HTMLDivElement>(null);
-    const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean }>();
+    const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean; ownerBasePath: string }>();
     const [sNotfound, setNotFound] = useState<boolean>(false);
     // The file exists but is not a board that can be read — told apart from a missing one (#1561).
     const [sUnreadable, setUnreadable] = useState<boolean>(false);
@@ -54,7 +56,7 @@ const DashboardView = () => {
                 return;
             }
             await handleDashboardTimeRange(sParsedRes.dashboard.timeRange.start, sParsedRes.dashboard.timeRange.end, sParsedRes);
-            setBoardInformation(sParsedRes);
+            setBoardInformation({ ...sParsedRes, id: sParsedRes.id ?? generateUUID(), ownerBasePath: toDshPath(aFileName) });
             setNotFound(false);
         } else {
             setNotFound(true);
@@ -328,6 +330,7 @@ const DashboardView = () => {
                                             ) : (
                                                 <ErrorBoundary name={`dsh-panel:${aItem.id}`} variant="unit" resetKeys={[aItem]}>
                                                     <Panel
+                                                        ownerBasePath={sBoardInformation.ownerBasePath}
                                                         pIsView
                                                         pBoardInfo={sBoardInformation}
                                                         pPanelInfo={aItem}
@@ -356,7 +359,7 @@ const DashboardView = () => {
                         <Drawer.Body>
                             <ErrorBoundary name="view:variables" variant="region">
                                 <div ref={variableRef}>
-                                    <VariableHeader pBoardInfo={sBoardInformation} callback={handleUpdateVariable} pSelectVariable={sSelectVariable} />
+                                    <VariableHeader pViewMode pBoardInfo={sBoardInformation} callback={handleUpdateVariable} pSelectVariable={sSelectVariable} />
                                 </div>
                             </ErrorBoundary>
                         </Drawer.Body>

@@ -1,6 +1,5 @@
-import { useRecoilValue, useSetRecoilState } from 'recoil';
-import { gBoardList } from '@/recoil/recoil';
-import { afterOverwrite, tabFromWrittenContent } from '@/utils/boardAfterOverwrite';
+import { useRecoilValue } from 'recoil';
+import { useExternalOverwrite } from '@/features/tabs/runtime/useExternalOverwrite';
 import { gRecentDirectory } from '@/recoil/fileTree';
 import { Close } from '@/assets/icons/Icon';
 import { TextButton } from '../buttons/TextButton';
@@ -9,20 +8,19 @@ import Modal from './Modal';
 import './UrlDownloadModal.scss';
 import { postFileList } from '@/api/repository/api';
 import { getFileNameAndExtension } from '@/utils/fileNameUtils';
-import { RASTER_IMAGE_EXTENSIONS, SERVER_FILE_EXTENSIONS, nameFromUrl } from '@/utils/fileName';
+import { nameFromUrl } from '@/utils/fileName';
+import { SERVER_SUPPORTED_EXTENSIONS, URL_BINARY_EXTENSIONS, URL_JSON_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import { resolveOverwrite } from '@/utils/fileExistence';
 import { toDirPath } from '@/utils/filePath';
 import { useOverwritePrompt } from '@/components/modal/useOverwritePrompt';
 import { getFileRequestFailure } from '@/utils/fileRequestResult';
 
-const JSON_BODY_EXTENSIONS = ['json', 'wrk', 'taz', 'dsh', 'ipynb'];
-
 // How a downloaded body is read, by extension (r18): JSON documents as before, raster images as bytes, everything
 // else (sql, md, markdown, py, sh, html, htm, css, js, mjs, svg, ...) as text.
 export const readDownloadBody = async (aRes: { json: () => Promise<any>; text: () => Promise<string>; arrayBuffer: () => Promise<ArrayBuffer> }, aExtension: string) => {
     const sExt = aExtension.toLowerCase();
-    if (JSON_BODY_EXTENSIONS.includes(sExt)) return aRes.json();
-    if (RASTER_IMAGE_EXTENSIONS.includes(sExt)) return aRes.arrayBuffer();
+    if (URL_JSON_EXTENSIONS.some(ext => ext === sExt)) return aRes.json();
+    if (URL_BINARY_EXTENSIONS.some(ext => ext === sExt)) return aRes.arrayBuffer();
     return aRes.text();
 };
 
@@ -40,7 +38,7 @@ export const UrlDownloadModal = (props: FolderModalProps) => {
     const sInputRef = useRef<HTMLInputElement>(null);
     const [sNameError, setNameError] = useState<string | undefined>(undefined);
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
-    const setBoardList = useSetRecoilState(gBoardList);
+    const captureOverwrite = useExternalOverwrite();
     // const [sValResult, setValResut] = useState<boolean>(true);
 
     const handleClose = () => {
@@ -54,7 +52,7 @@ export const UrlDownloadModal = (props: FolderModalProps) => {
         // name rule incl. supported extension checked inside
         // r17: the extensions the server stores as files (not the editor FileType) — x.py / img.PNG are downloadable,
         // x.pdf (the server would make a folder of it) is not
-        const sFile = nameFromUrl(sDownloadUrl, { kind: 'file', extensions: SERVER_FILE_EXTENSIONS });
+        const sFile = nameFromUrl(sDownloadUrl, { kind: 'file', extensions: SERVER_SUPPORTED_EXTENSIONS });
         if (!sFile.ok) {
             setNameError(`* ${sFile.reason}`);
             return;
@@ -73,6 +71,7 @@ export const UrlDownloadModal = (props: FolderModalProps) => {
             setIsLoad(() => false);
             return;
         }
+        const publish = captureOverwrite(toDirPath(sRecentDirectory as string), sFile.name, sDecision.status === 'confirmed');
         let sDownloadRes: Response;
         let sPayload: any = undefined;
         try {
@@ -103,8 +102,7 @@ export const UrlDownloadModal = (props: FolderModalProps) => {
             return;
         }
         // r20 M3: a tab open on the overwritten file shows the downloaded text, or is closed for binary content
-        const sDirPath = toDirPath(sRecentDirectory as string);
-        setBoardList((aTabs: any[]) => afterOverwrite(aTabs, { path: sDirPath, name: sFile.name, confirmed: sDecision.status === 'confirmed' }, tabFromWrittenContent(sPayload, sFile.name)));
+        publish(sPayload);
         pCallback();
         handleClose();
     };

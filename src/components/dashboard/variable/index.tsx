@@ -4,53 +4,16 @@ import { LuFlipVertical } from 'react-icons/lu';
 import { useEffect, useRef, useState } from 'react';
 import { IoArrowBackOutline } from 'react-icons/io5';
 import { generateUUID } from '@/utils';
-import { useRecoilState } from 'recoil';
-import { gBoardList, type GBoardListType } from '@/recoil/recoil';
-import { useBoardFileSave } from '@/hooks/useBoardFileSave';
+import { useDashboardVariables } from './useDashboardVariables';
 import { Close, PlusCircle } from '@/assets/icons/Icon';
 import { DOWNLOADER_EXTENSION, sqlOriginDataDownloader as Downloader } from '@/utils/sqlOriginDataDownloader';
 import Papa from 'papaparse';
 import { VARIABLE_RM_REGEX } from '@/utils/CheckDataCompatibility';
 import { mergeVariables, parseVariableCsv, VARIABLE_CSV_HEADER, variableCsvRow } from './variableCsv';
+import type { VARIABLE_ITEM_TYPE, VARIABLE_TYPE } from './defaultVariables';
 
-export enum VARIABLE_DEFAULT_TYPE {
-    DEFAULT_DEFINED = 'DEFAULT_DEFINED',
-}
-const defaultVariableList: string[] = ['from_str', 'from_s', 'from_ms', 'from_us', 'from_ns', 'to_str', 'to_s', 'to_ms', 'to_us', 'to_ns', 'period', 'period_unit', 'period_value'];
-export const DEFAULT_VARIABLE_LIST: VARIABLE_TYPE[] = defaultVariableList.map((defaultVariable) => {
-    return {
-        id: `default_variable-${defaultVariable}`,
-        label: defaultVariable,
-        key: `{{${defaultVariable}}}`,
-        type: 'SELECT',
-        use: {
-            id: `default_variable-${defaultVariable}-value`,
-            type: VARIABLE_DEFAULT_TYPE.DEFAULT_DEFINED,
-            value: '',
-        },
-        valueList: [
-            {
-                id: `default_variable-${defaultVariable}-value`,
-                type: VARIABLE_DEFAULT_TYPE.DEFAULT_DEFINED,
-                value: '',
-            },
-        ],
-    };
-});
+export { DEFAULT_VARIABLE_LIST, VARIABLE_DEFAULT_TYPE, type VARIABLE_ITEM_TYPE, type VARIABLE_TYPE } from './defaultVariables';
 
-export interface VARIABLE_TYPE {
-    id: string;
-    label: string;
-    key: string;
-    type: 'SELECT' | 'QUERY';
-    use: VARIABLE_ITEM_TYPE;
-    valueList: VARIABLE_ITEM_TYPE[];
-}
-export interface VARIABLE_ITEM_TYPE {
-    id: string;
-    type: string;
-    value: string;
-}
 type MODE_TYPE = 'CREATE' | 'EDIT';
 
 const DEFAULT_VARIABLE = {
@@ -77,8 +40,7 @@ const DEFAULT_VARIABLE = {
 };
 
 export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal: React.Dispatch<React.SetStateAction<boolean>> }) => {
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
-    const saveBoard = useBoardFileSave();
+    const updateVariables = useDashboardVariables(pBoardInfo.id);
     const sBodyRef: any = useRef(null);
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
@@ -86,63 +48,30 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [sImportPending, setImportPending] = useState<{ variables: VARIABLE_TYPE[]; skipped: string[] } | null>(null);
 
-    const updateVariableCode = (updateVarList: VARIABLE_TYPE[]) => {
-        const sCurrentBoard = sBoardList.find((aItem) => aItem.id === pBoardInfo.id);
-
-        if (!sCurrentBoard) {
-            return;
-        }
-
-        const sTabList = sBoardList.map((aItem): GBoardListType => {
-            if (aItem.id !== pBoardInfo.id) {
-                return aItem;
-            }
-
-            const sTmpDashboard = {
-                ...aItem.dashboard,
-                variables: updateVarList,
-            };
-
-            return {
-                ...aItem,
-                dashboard: sTmpDashboard,
-            };
-        });
-
-        setBoardList(() => sTabList);
-
-        if (sCurrentBoard.path !== '') {
-            const sSaveTarget = sTabList.find((aItem) => aItem.id === pBoardInfo.id);
-            if (sSaveTarget) {
-                void saveBoard(sSaveTarget);
-            }
-        }
-    };
     const variableNmValidator = (value: string) => {
         const sResult = value.replace(VARIABLE_RM_REGEX, '');
         return `{{${sResult}}}`;
     };
     const handleUpdateVarOrigin = () => {
-        let tmpVarList;
         if (sUpdateVariable.mode === 'EDIT') {
-            tmpVarList = pBoardInfo?.dashboard?.variables?.map((varInfo: VARIABLE_TYPE) => {
+            updateVariables(variables => variables.map((varInfo: VARIABLE_TYPE) => {
                 if (sUpdateVariable.data.id === varInfo.id) {
                     const tmpValue = sUpdateVariable.data.valueList?.filter((value) => value.id === sUpdateVariable.data.use.id);
                     if (tmpValue?.length > 0) return { ...sUpdateVariable.data, key: variableNmValidator(sUpdateVariable.data.key), use: tmpValue[0] };
                     // The selected value was removed in this edit: fall back to the first one, still saving a wrapped name.
                     else return { ...sUpdateVariable.data, key: variableNmValidator(sUpdateVariable.data.key), use: sUpdateVariable.data.valueList[0] };
                 } else return varInfo;
-            });
+            }));
         }
         if (sUpdateVariable.mode === 'CREATE') {
-            tmpVarList = pBoardInfo?.dashboard?.variables?.concat({
+            const id = generateUUID();
+            updateVariables(variables => variables.concat({
                 ...sUpdateVariable.data,
                 key: variableNmValidator(sUpdateVariable.data.key),
                 use: sUpdateVariable.data.valueList[0],
-                id: generateUUID(),
-            });
+                id,
+            }));
         }
-        updateVariableCode(tmpVarList ?? []);
         handleResetUpdateVariable();
     };
     const handleResetUpdateVariable = () => {
@@ -166,8 +95,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
     const handleVariableDelete = (item: any[]) => {
         const sVariable = findRowVariable(item);
         if (!sVariable) return;
-        const tmpVarList = pBoardInfo?.dashboard?.variables?.filter((varInfo: VARIABLE_TYPE) => sVariable.id !== varInfo.id);
-        updateVariableCode(tmpVarList ?? []);
+        updateVariables(variables => variables.filter(variable => variable.id !== sVariable.id));
         setUpdateVariable(DEFAULT_VARIABLE);
     };
     const handleVariableRowSelect = (item: any[]) => {
@@ -263,11 +191,8 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
     };
     const applyImport = (aMode: 'REPLACE' | 'MERGE') => {
         if (!sImportPending) return;
-        const sCurrent: VARIABLE_TYPE[] = pBoardInfo?.dashboard?.variables ?? [];
-        const sNextList = aMode === 'REPLACE' ? sImportPending.variables : mergeVariables(sCurrent, sImportPending.variables);
-        setBoardList((aPrev) =>
-            aPrev.map((aItem): GBoardListType => (aItem.id === pBoardInfo.id ? { ...aItem, dashboard: { ...aItem.dashboard, variables: sNextList } } : aItem))
-        );
+        const updated = updateVariables(current => aMode === 'REPLACE' ? sImportPending.variables : mergeVariables(current, sImportPending.variables), false);
+        if (!updated) return;
         setImportPending(null);
         Toast.success(`Imported ${sImportPending.variables.length} variable(s). Save the board to keep them.`, { testId: 'variable-import-toast' });
     };

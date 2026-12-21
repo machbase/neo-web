@@ -1,8 +1,7 @@
 import { Page, Toast } from '@/design-system/components';
-import { gBoardList, gSelectedTab, type GBoardListType } from '@/recoil/recoil';
+import { useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { createTagAnalyzerBoardFromTagSet, TAG_ANALYZER_BRIDGE_APP_NAME } from '@/components/tagAnalyzer/application/adapters';
 import { useEffect, useRef, useState } from 'react';
-import { useSetRecoilState } from 'recoil';
 import { VscBook } from 'react-icons/vsc';
 import { AppFrameStatus } from './AppFrameStatus';
 import { useAppFrameHealth } from './useAppFrameHealth';
@@ -16,8 +15,7 @@ interface AppViewProps {
 }
 
 export const AppView = ({ pAppName, pIsActiveTab }: AppViewProps) => {
-    const setBoardList = useSetRecoilState<GBoardListType[]>(gBoardList);
-    const setSelectedTab = useSetRecoilState(gSelectedTab);
+    const { appendAndSelectTab, allocateTabId } = useTabRuntimeCommands();
     const iframeRef = useRef<HTMLIFrameElement>(null);
     // Mount on first activation, then never unmount. Tearing the iframe down on
     // tab switch destroyed the document, so every package reloaded from scratch
@@ -56,13 +54,12 @@ export const AppView = ({ pAppName, pIsActiveTab }: AppViewProps) => {
                 return;
             }
 
-            setBoardList((aPrev) => [...aPrev, sResult.board]);
-            setSelectedTab(sResult.board.id);
+            appendAndSelectTab({ ...sResult.board, id: allocateTabId() });
         };
 
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);
-    }, [pAppName, pIsActiveTab, setBoardList, setSelectedTab]);
+    }, [pAppName, pIsActiveTab, appendAndSelectTab, allocateTabId]);
 
     return (
         <Page>

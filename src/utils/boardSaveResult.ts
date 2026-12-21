@@ -1,11 +1,17 @@
-import {stampFileSnapshot} from '@/api/repository/fileWriteQueue';
+import {captureFileObservation, stampFileSnapshot, type FileObservation} from '@/api/repository/fileWriteQueue';
+import { createNoBaseline, createUnconfirmedBaseline } from '@/features/tabs/core/unions';
+import { encodeDsh } from '@/features/tabs/codecs/dshCodec';
+import { encodeWrkCells } from '@/features/tabs/codecs/wrkCodec';
 import { isBoardContentSaved } from './boardSaveStatus';
 import { createTazBoardSnapshot } from '@/components/tagAnalyzer/persistence/tazBoardSnapshot';
 import { afterOverwrite, isTabOnFile } from './boardAfterOverwrite';
 
 /** The same submitted content is used for writes and snapshot comparisons. */
-export const getBoardSaveData = (board: any, fileType = board.type): any =>
-    fileType === 'wrk' ? { data: board.sheet } : fileType === 'dsh' ? board : board.code;
+export const getBoardSaveData = (board: any, fileType = board.type): any => {
+    if (fileType === 'dsh') return JSON.parse(encodeDsh(board.dashboard));
+    if (fileType === 'wrk') return JSON.parse(encodeWrkCells(board.sheet));
+    return board.code;
+};
 
 /** A successful save acknowledges its submitted snapshot, never later edits. */
 export const applyBoardSaveResult = <T extends { code: any; savedCode: any }>(
@@ -44,19 +50,38 @@ export const applyBoardSaveResult = <T extends { code: any; savedCode: any }>(
  * baseline, even if a later tab action superseded the writer or another tab reopened it.
  * Contents, tab identity and unrelated files are never replaced here. */
 export const applyFileSaveResult = <T extends { id: string; code: any; savedCode: any; name?: string; path?: string }>(
-    boards: T[], target: { path: string; name: string }, fileType: string, submitted: any,
-): T[] => boards.map(board => isTabOnFile(board, target, true) ? stampFileSnapshot(applyBoardSaveResult(board, fileType, submitted), target.path + target.name) : board);
+    boards: T[], target: { path: string; name: string }, fileType: string, submitted: any, observation = captureFileObservation(),
+): T[] => boards.map(board => isTabOnFile(board, target, true) ? stampFileSnapshot(applyBoardSaveResult(board, fileType, submitted), board.path! + board.name!, observation) : board);
 
 /** The loader already computed the file's baseline, including compatibility formats.
  * A read never changes current contents, tab identity or editor metadata. */
 export const applyFileReadResult = <T extends { id: string; code: any; savedCode: any; name?: string; path?: string }>(
-    boards: T[], loaded: any,
-): T[] => boards.map(board => isTabOnFile(board, loaded, true) ? stampFileSnapshot({ ...board, savedCode: loaded.savedCode }, loaded.path + loaded.name) : board);
+    boards: T[], loaded: any, observation = captureFileObservation(),
+): T[] => boards.map(board => {
+    if (!isTabOnFile(board, loaded, true)) return board;
+    const current = board.savedCode === loaded.savedCode ? board : { ...board, savedCode: loaded.savedCode };
+    return stampFileSnapshot(current, board.path! + board.name!, observation);
+});
 
 /** A lost response cannot confirm the old baseline: the server may already have written the file. */
 export const invalidateFileSaveResult = <T extends { name?: string; path?: string; id: string; savedCode: any }>(
     boards: T[], target: { path: string; name: string },
-): T[] => boards.map(board => isTabOnFile(board, target, true) ? { ...board, savedCode: false } : board);
+): T[] => boards.map(board => isTabOnFile(board, target, true)
+    ? { ...board, savedCode: false, savedBaseline: createUnconfirmedBaseline() } : board);
+
+function detachFile<T extends { path: string; savedCode: unknown }>(board: T): T {
+    return { ...board, path: '', savedCode: false, savedBaseline: createNoBaseline() };
+}
+
+// A personal file must not claim the example again, even after a later detach.
+export function clearLinkedTemplate<T extends { path: string; template?: unknown; templateKey?: string; _CHEAT_SHEET?: boolean }>(board: T): T {
+    if (!board.path || !('template' in board || 'templateKey' in board || '_CHEAT_SHEET' in board)) return board;
+    const file = { ...board };
+    delete file.template;
+    delete file.templateKey;
+    delete file._CHEAT_SHEET;
+    return file;
+}
 
 /** Reuse each format's existing saved-state comparison, including WRK/DSH/TAZ. */
 export const hasBoardContentChanged = (board: any, previous: any): boolean => {
@@ -74,40 +99,42 @@ export const applySaveAsResult = <T extends {id: string; name: string; path: str
         owner: {id: string; name: string; path: string};
         target: {name: string; path: string};
         fileType: string; submitted: any; sourceIsCurrent: boolean; confirmed: boolean;
+        observation?: FileObservation;
         previousBoards?: ReadonlyMap<string, any>;
         isSaving: (board: T) => boolean;
     },
 ): T[] => {
-    const {owner, target, fileType, submitted, sourceIsCurrent, confirmed, previousBoards, isSaving} = options;
+    const {owner, target, fileType, submitted, sourceIsCurrent, confirmed, previousBoards, isSaving, observation = captureFileObservation()} = options;
     const destinationIsSaving = boards.some(board => board.id !== owner.id && isTabOnFile(board, target, true) && isSaving(board));
     if (destinationIsSaving) {
-        return applyFileSaveResult(boards, target, fileType, submitted).map(board =>
+        return applyFileSaveResult(boards, target, fileType, submitted, observation).map(board =>
             board.id === owner.id && sourceIsCurrent && isTabOnFile(board, target, true)
-                ? {...board, path: '', savedCode: false} : board);
+                ? detachFile(board) : board);
     }
-    if (!sourceIsCurrent) return applyFileSaveResult(boards, target, fileType, submitted);
+    if (!sourceIsCurrent) return applyFileSaveResult(boards, target, fileType, submitted, observation);
     const protectedBoards = confirmed ? boards.map(board => {
         if (board.id === owner.id || !isTabOnFile(board, target, true)) return board;
         const previous = previousBoards?.get(board.id);
         // Without an opening snapshot, retain any dirty destination as a draft.
         const changed = previousBoards ? !previous || previous.path !== board.path || previous.name !== board.name || hasBoardContentChanged(board, previous) : !isBoardContentSaved(board);
-        return changed ? {...board, path: '', savedCode: false} : board;
+        return changed ? detachFile(board) : board;
     }) : boards;
-    return afterOverwrite(applyFileSaveResult(protectedBoards, target, fileType, submitted), {...target, currentTabId: owner.id, confirmed}, board => ({
-        ...stampFileSnapshot(applyBoardSaveResult(board, fileType, submitted), target.path + target.name), name: target.name, path: target.path,
+    const linked = afterOverwrite(protectedBoards, {...target, currentTabId: owner.id, confirmed}, board => clearLinkedTemplate({
+        ...board, name: target.name, path: target.path,
     }));
+    return applyFileSaveResult(linked, target, fileType, submitted, observation);
 };
 
 /** Publish only the file binding. Editing state, IDs and new draft tabs survive. */
 export const applyFileMoveResult = <T extends {path: string; name: string; savedCode: any}>(
-    boards: T[], destination: (path: string) => string | null | undefined,
+    boards: T[], destination: (path: string) => string | null | undefined, observation = captureFileObservation(),
 ): T[] => boards.map(board => {
     if (!board.path) return board;
     const target = destination(board.path + board.name);
     if (target === undefined) return board;
-    if (target === null) return {...board, path: '', savedCode: false};
+    if (target === null) return detachFile(board);
     const separator = target.lastIndexOf('/');
-    return stampFileSnapshot({...board, path: target.slice(0, separator + 1), name: target.slice(separator + 1)}, target);
+    return stampFileSnapshot({...board, path: target.slice(0, separator + 1), name: target.slice(separator + 1)}, target, observation);
 });
 
 /** A confirmed deletion closes clean proven aliases. Edited or unproven

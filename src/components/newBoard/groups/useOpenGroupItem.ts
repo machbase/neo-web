@@ -1,11 +1,14 @@
-import { useCallback } from 'react';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
-import { gActiveBridge, gActiveKey, gActiveTimer, gActiveToken, gBoardList, gSelectedExtension, gSelectedTab } from '@/recoil/recoil';
+import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
+import { useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useCallback, useContext } from 'react';
+import { useRecoilValue, useSetRecoilState } from 'recoil';
+import { NewBoardOwner } from '../useNewBoardOpen';
+import { useBeginOpen, useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
+import { useExplorerTabs } from '@/components/side/DBExplorer/useExplorerTabs';
 import { gFileTree } from '@/recoil/fileTree';
-import { getId, getUserName } from '@/utils';
+import { getUserName } from '@/utils';
 import { Toast } from '@/design-system/components';
 import { TreeFetchDrilling } from '@/utils/UpdateTree';
-import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { useAppStoreTabs } from '@/components/side/AppStore/appTabs';
 import { probePkgHtml } from '@/components/side/AppStore/pkgHtml';
 import { useOpenPkgView } from '@/components/side/AppStore/pkgViews';
@@ -18,36 +21,21 @@ import { KIND_LABELS, resolveItem } from './groupResources';
  * Resolves to false when the item no longer exists, so the widget can mark it.
  */
 export const useOpenGroupItem = () => {
-    const [sBoardList, setBoardList] = useRecoilState<any[]>(gBoardList);
-    const setSelectedTab = useSetRecoilState<any>(gSelectedTab);
-    const setSelectedExtension = useSetRecoilState<string>(gSelectedExtension);
+    const commands = useTabRuntimeCommands();
+    const owner = useContext(NewBoardOwner);
+    const openFile = useOpenFileTab();
+    const begin = useBeginOpen();
+    const { beginTable } = useExplorerTabs();
     const sFileTree = useRecoilValue<any>(gFileTree);
     const setFileTree = useSetRecoilState<any>(gFileTree);
-    const setActiveTimer = useSetRecoilState<any>(gActiveTimer);
-    const setActiveBridge = useSetRecoilState<any>(gActiveBridge);
-    const setActiveToken = useSetRecoilState<any>(gActiveToken);
-    const setActiveKey = useSetRecoilState<any>(gActiveKey);
+    const { load } = useManagementTabs();
     const { openAppViewTab } = useAppStoreTabs();
     const openPkgView = useOpenPkgView();
 
-    /** The timer, bridge, token, certificate and table panels each keep one tab and retarget it. */
-    const openSingleTab = useCallback(
-        (aType: string, aName: string, aCode: any, aSavedCode: any = aCode) => {
-            const sTarget = sBoardList.find((aBoard: any) => aBoard.type === aType);
-            if (sTarget) {
-                setBoardList((aList: any[]) => aList.map((aBoard: any) => (aBoard.id === sTarget.id ? { ...sTarget, name: aName, code: aCode, savedCode: aSavedCode } : aBoard)));
-                setSelectedTab(sTarget.id);
-                return;
-            }
-            const sId = getId();
-            setBoardList((aList: any[]) => [...aList, { id: sId, type: aType, name: aName, code: aCode, savedCode: aSavedCode, path: '' }]);
-            setSelectedTab(sId);
-        },
-        [sBoardList, setBoardList, setSelectedTab]
-    );
-
     return useCallback(
         async (aItem: GroupItem): Promise<boolean> => {
+            const ownerIsLive = () => !owner || !!owner.read();
+            if (!ownerIsLive()) return true;
             const notFound = () => {
                 Toast.error(`${KIND_LABELS[aItem.kind].one} "${aItem.label}" was not found. It may have been renamed or removed.`, { id: 'group-item-open' });
                 return false;
@@ -55,15 +43,10 @@ export const useOpenGroupItem = () => {
 
             if (aItem.kind === 'file') {
                 const { path, name } = splitFilePath(aItem.ref);
-                const sOpen = sBoardList.find((aBoard: any) => aBoard.name === name && aBoard.path === path);
-                if (sOpen) {
-                    setSelectedTab(sOpen.id);
-                    recordRecentFile({ name, path });
-                    return true;
-                }
-                const sId = getId();
-                const sLoaded = await loadBoardFromFile({ name, path }, sId);
-                if (sLoaded.error !== undefined) {
+                const result = await openFile({ name, path }, { canApply: ownerIsLive });
+                if (result.status === 'stale') return true;
+                if (result.status === 'failed') {
+                    const sLoaded = result.failure;
                     if (sLoaded.transport) return true;
                     if (sLoaded.invalid) {
                         // exists but damaged: do not mark it missing
@@ -72,78 +55,87 @@ export const useOpenGroupItem = () => {
                     }
                     return notFound();
                 }
-                setBoardList((aList: any[]) => [...aList, sLoaded.board]);
-                setSelectedTab(sId);
                 recordRecentFile({ name, path });
                 return true;
             }
 
             if (aItem.kind === 'folder') {
-                const sDrilled: any = await TreeFetchDrilling(sFileTree, aItem.ref);
-                if (!sDrilled?.exist) return notFound();
-                setFileTree(sDrilled.tree);
-                setSelectedExtension('EXPLORER');
-                return true;
-            }
-
-            if (aItem.kind === 'package') {
-                if (!(await resolveItem(aItem))) return notFound();
-                const { main, side } = await probePkgHtml(aItem.ref);
-                if (main) openAppViewTab(aItem.ref);
-                if (side) openPkgView(aItem.ref);
-                if (!main && !side) Toast.info(`${aItem.ref} has no screen of its own. Open App Store to see its details.`, { id: 'group-item-open' });
-                return true;
-            }
-
-            const sEntry = await resolveItem(aItem).catch(() => undefined);
-            if (!sEntry) return notFound();
-            const sRaw = sEntry.raw;
-
-            switch (aItem.kind) {
-                case 'timer':
-                    setActiveTimer(sRaw.id);
-                    openSingleTab('timer', `TIMER: ${sRaw.name}`, sRaw);
+                const requests = commands.getLatestRequestController();
+                const side = requests.issue(['focus', 'sidePanel']);
+                try {
+                    const sDrilled: any = await TreeFetchDrilling(sFileTree, aItem.ref);
+                    if (!requests.isCurrent(side) || !ownerIsLive()) return true;
+                    if (!sDrilled?.exist) return notFound();
+                    setFileTree(sDrilled.tree);
+                    commands.selectSidePanel('EXPLORER');
                     return true;
-                case 'bridge':
-                    setActiveBridge(sRaw.name);
-                    openSingleTab('bridge', `BRIDGE: ${sRaw.name}`, sRaw);
-                    return true;
-                case 'token':
-                    setActiveToken(sRaw.id);
-                    openSingleTab('token', `TOKEN: ${sRaw.name}`, sRaw);
-                    return true;
-                case 'cert':
-                    setActiveKey(sRaw.id);
-                    openSingleTab('key', `CERT: ${sRaw.name}`, sRaw);
-                    return true;
-                case 'table':
-                    // Same tab and payload as a table row in the DB explorer; curUserNm is the signed-in user, not the owner.
-                    openSingleTab('DBTable', `TABLE: ${sRaw[3]}`, { curUserNm: String(getUserName() ?? '').toUpperCase(), tableInfo: sRaw }, false);
-                    return true;
-                case 'shell': {
-                    // Every launch is its own terminal session, so this always adds a tab.
-                    const sId = getId();
-                    setBoardList((aList: any[]) => [
-                        ...aList,
-                        {
-                            id: sId,
-                            type: 'term',
-                            name: sRaw.label,
-                            path: '',
-                            code: '',
-                            panels: [],
-                            sheet: [],
-                            savedCode: false,
-                            shell: { icon: sRaw.icon, theme: sRaw.theme ?? '', id: sRaw.id ?? 'SHELL' },
-                        },
-                    ]);
-                    setSelectedTab(sId);
-                    return true;
+                } finally {
+                    requests.release(side);
                 }
-                default:
+            }
+
+            if (aItem.kind === 'timer' || aItem.kind === 'bridge' || aItem.kind === 'token' || aItem.kind === 'cert') {
+                const kind = aItem.kind === 'cert' ? 'key' : aItem.kind;
+                let found = false;
+                await load(kind, async () => {
+                    const entry = await resolveItem(aItem).catch(() => undefined);
+                    if (!entry || !ownerIsLive()) return;
+                    found = true;
+                    return detailFields(aItem.kind.toUpperCase(), entry.raw);
+                });
+                return !ownerIsLive() || found || notFound();
+            }
+
+            if (aItem.kind === 'table') {
+                const request = beginTable();
+                try {
+                    const entry = await resolveItem(aItem).catch(() => undefined);
+                    if (!request.current() || !ownerIsLive()) return true;
+                    if (!entry) return notFound();
+                    request.apply(`TABLE: ${entry.raw[3]}`, { curUserNm: String(getUserName() ?? '').toUpperCase(), tableInfo: entry.raw });
                     return true;
+                } finally {
+                    request.release();
+                }
+            }
+
+            const request = begin();
+            if (!request) return true;
+            const { requests } = request;
+            const appTicket = aItem.kind === 'package' ? requests.issue(['appView', aItem.ref]) : undefined;
+            const side = aItem.kind === 'package' ? requests.issue(['focus', 'sidePanel']) : undefined;
+            const current = () => request.current() && ownerIsLive() && (!appTicket || requests.isCurrent(appTicket));
+            try {
+                const entry = await resolveItem(aItem).catch(() => undefined);
+                if (!current()) return true;
+                if (!entry) return notFound();
+                if (aItem.kind === 'package') {
+                    const { main, side: hasSide } = await probePkgHtml(aItem.ref);
+                    if (!current()) return true;
+                    // Selecting a side-backed app also reveals its sidebar. Check both destinations first.
+                    const showSide = side && requests.isCurrent(side);
+                    if (main) openAppViewTab(aItem.ref, request.canFocus() && (!hasSide || !!showSide));
+                    if (hasSide && showSide) openPkgView(aItem.ref);
+                    if (!main && !hasSide) Toast.info(`${aItem.ref} has no screen of its own. Open App Store to see its details.`, { id: 'group-item-open' });
+                } else if (aItem.kind === 'shell') {
+                    const { label, icon, theme, id: shellId } = entry.raw;
+                    const id = commands.allocateTabId();
+                    const focused = request.canFocus();
+                    commands.updateTabs(boards => ({
+                        boards: [...boards, {
+                            id, type: 'term', name: label, path: '', code: '', panels: [], sheet: [], savedCode: false, range_bgn: '', range_end: '',
+                            shell: { label, icon, theme: theme ?? '', id: shellId ?? 'SHELL' },
+                        }],
+                        selectedTabId: focused ? id : undefined,
+                    }));
+                }
+                return true;
+            } finally {
+                if (appTicket) requests.release(appTicket);
+                if (side) requests.release(side);
+                request.release();
             }
         },
-        [sBoardList, sFileTree, setBoardList, setSelectedTab, setFileTree, setSelectedExtension, setActiveTimer, setActiveBridge, setActiveToken, setActiveKey, openAppViewTab, openPkgView, openSingleTab]
+        [commands, owner, openFile, begin, beginTable, sFileTree, setFileTree, load, openAppViewTab, openPkgView]
     );
 };

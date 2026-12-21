@@ -1,11 +1,12 @@
 import { Page } from '@/design-system/components';
 import Panel from '../panels/Panel';
 
-const CreatePanelBody = ({ pLoopMode, pType, pPanelInfo, pBoardInfo, pInsetDraging, pModifyState, pSetModifyState, pBoardTimeMinMax }: any) => {
+const CreatePanelBody = ({ isActiveTab, pLoopMode, pType, pPanelInfo, pBoardInfo, pInsetDraging, pModifyState, pSetModifyState, pBoardTimeMinMax }: any) => {
     return (
         <Page style={{ padding: '8px 8px 8px 16px' }} data-testid="preview">
             {pPanelInfo && (
                 <Panel
+                    pIsActiveTab={isActiveTab}
                     pLoopMode={pLoopMode}
                     pBoardInfo={pBoardInfo}
                     pPanelInfo={pPanelInfo}

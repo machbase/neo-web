@@ -7,6 +7,7 @@ import { ErrorBoundary } from '../ErrorBoundary';
 type PaneProps = ComponentProps<typeof PaneLib> & {
     /** Names this pane's error boundary (card test ID `error-boundary-<name>`); defaults to `pane:<index>`. */
     boundaryName?: string;
+    boundaryResetKeys?: unknown[];
 };
 
 // The library's own component, only typed wider: SplitPane finds its panes by `type === Pane`, so a
@@ -25,10 +26,10 @@ const isolatePanes = (aChildren: ReactNode) =>
               const sName = (aChild.props as PaneProps).boundaryName ?? `pane:${aIdx}`;
               if (aChild.type === PaneLib) {
                   // The panes become an array here, so each needs a key like the wrapped children below.
-                  return cloneElement(aChild, { key: aChild.key ?? aIdx }, <ErrorBoundary name={sName} variant="region">{(aChild.props as PaneProps).children}</ErrorBoundary>);
+                  return cloneElement(aChild, { key: aChild.key ?? aIdx }, <ErrorBoundary name={sName} variant="region" resetKeys={(aChild.props as PaneProps).boundaryResetKeys}>{(aChild.props as PaneProps).children}</ErrorBoundary>);
               }
               return (
-                  <ErrorBoundary key={aChild.key ?? aIdx} name={sName} variant="region">
+                  <ErrorBoundary key={aChild.key ?? aIdx} name={sName} variant="region" resetKeys={(aChild.props as PaneProps).boundaryResetKeys}>
                       {aChild}
                   </ErrorBoundary>
               );

@@ -1,6 +1,6 @@
-import { GBoardListType, gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { useTabOrder, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { gCopyFileTree, gDeleteFileList, gDeleteFileTree, gFileTree, gRecentDirectory, gRenameFile, gReplaceTree } from '@/recoil/fileTree';
-import { getId, isImage, extractionExtension } from '@/utils';
+import { isImage, extractionExtension } from '@/utils';
 import { getFileRequestFailure } from '@/utils/fileRequestResult';
 import { useState } from 'react';
 import { Delete, Download, Update, Rename, TbFolderPlus, TbCloudDown, MdRefresh, VscNewFile } from '@/assets/icons/Icon';
@@ -17,7 +17,7 @@ import { Side, ContextMenu, ContextMenuPosition, Button } from '@/design-system/
 import { renameManager } from '@/utils/file-manager';
 import { UrlDownloadModal } from '../../modal/UrlDownloadModal';
 import { recordRecentFile } from '@/utils/recentFiles';
-import { loadBoardFromFile } from './loadBoardFromFile';
+import { useOpenFileTab } from './useOpenFileTab';
 import { VscCopy } from 'react-icons/vsc';
 import { FileCopy } from '@/utils/UpdateTree';
 import { EXTENSION_SET } from '@/utils/constants';
@@ -51,8 +51,9 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
     const [sMenuPosition, setMenuPosition] = useState<ContextMenuPosition>({ x: 0, y: 0 });
     const [sIsContextMenu, setIsContextMenu] = useState<boolean>(false);
     const setRename = useSetRecoilState(gRenameFile);
-    const setSelectedTab = useSetRecoilState<string>(gSelectedTab);
-    const [sBoardList, setBoardList] = useRecoilState<GBoardListType[]>(gBoardList);
+    const tabIds = useTabOrder();
+    const openFile = useOpenFileTab();
+    const { selectTab } = useTabRuntimeCommands();
     const [sFileTree, setFileTree] = useRecoilState(gFileTree);
     const [rootDir, setRootDir] = useState<FileTreeType>(sParedData);
     const [selectedFile, setSelectedFile] = useState<FileType | undefined>(undefined);
@@ -147,27 +148,15 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
 
     const onSelect = async (file: FileType) => {
         closeContextMenu();
-        const sTmpId = getId();
-        const sExistBoard = getExistBoard(file);
-        if (sExistBoard) {
-            setSelectedTab(sExistBoard.id as string);
-        } else {
-            const sLoaded = await loadBoardFromFile(file, sTmpId);
-            if (sLoaded.error !== undefined) {
-                Toast.error(sLoaded.error, { testId: 'file-explorer-error-toast', id: 'file-explorer-open' });
-                return;
-            }
-
-            pGetInfo();
-            setBoardList(boards => [...boards, sLoaded.board]);
-            setSelectedTab(sTmpId);
+        const result = await openFile(file);
+        if (result.status === 'stale') return;
+        if (result.status === 'failed') {
+            Toast.error(result.failure.error, { testId: 'file-explorer-error-toast', id: 'file-explorer-open' });
+            return;
         }
+        if (result.status === 'opened') pGetInfo();
         recordRecentFile(file);
-        setSelectedFile(file);
-    };
-
-    const getExistBoard = (aTargetFile: FileType): GBoardListType => {
-        return sBoardList.filter((aBoard: GBoardListType) => aBoard.name === aTargetFile.name && aBoard.path === aTargetFile.path)[0];
+        if (result.focused) setSelectedFile(file);
     };
 
     const onFetchDir = async (aSelectedDir: FileTreeType, aIsOpen: boolean) => {
@@ -410,10 +399,9 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                     </Side.Collapse>
                     {sSideSizes[0] !== 22 && (
                         <Side.List>
-                            {sBoardList.length !== 0 &&
-                                sBoardList.map((aBoard: any, aIdx: any) => {
-                                    return <OpenFile pBoard={aBoard} pSetSelectedTab={setSelectedTab} pIdx={aIdx} key={aBoard.id} />;
-                                })}
+                            {tabIds.map(tabId => (
+                                <OpenFile tabId={tabId} pSetSelectedTab={selectTab} key={tabId} />
+                            ))}
                         </Side.List>
                     )}
                 </Side.Section>

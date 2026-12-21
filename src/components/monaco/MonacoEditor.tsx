@@ -1,13 +1,19 @@
 import './MonacoScrollBarTrack.scss';
-import { Dispatch, SetStateAction, useEffect, useRef, useState } from 'react';
+import type { useTabOwner } from '@/features/tabs/runtime';
+import { useCallback, useLayoutEffect, Dispatch, SetStateAction, useEffect, useRef, useState } from 'react';
 import Editor, { useMonaco } from '@monaco-editor/react';
+import type { editor } from 'monaco-editor';
 import type { OnChange } from '@monaco-editor/react';
 import { PositionType, SelectionType } from '@/utils/sqlQueryParser';
 import scrollbar from '@/design-system/tokens/scrollbar.module.scss';
 import { currentScheme, resolveCssColor, useThemeVersion } from '@/design-system/theme';
 import { registerLspLanguages } from '@/lsp/languages';
 import { registerLspProviders } from '@/lsp/monacoProviders';
+export type EditorHandle = Pick<editor.IStandaloneCodeEditor, 'getValue' | 'getPosition' | 'getSelection'>;
+
 export interface MonacoEditorProps {
+    owner?: ReturnType<typeof useTabOwner>;
+    editorRef?: React.MutableRefObject<EditorHandle | null>;
     pIsActiveTab: boolean;
     pText: string;
     pLang: string;
@@ -26,23 +32,33 @@ export interface MonacoEditorProps {
 }
 
 export const MonacoEditor = (props: MonacoEditorProps) => {
-    const { pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight } = props;
+    const { editorRef, pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight } = props;
     const sMonaco = useMonaco();
-    const [sEditor, setEditor] = useState<any>(null);
+    const [sEditor, setEditor] = useState<editor.IStandaloneCodeEditor | null>(null);
     const [sCurrentLang, setCurrentLang] = useState<string>('');
     const monacoRef = useRef<HTMLDivElement>(null);
 
-    const sPositionDefaultValue = { column: 1, lineNumber: 1 };
-    const sSelectionDefaultValue = {
-        endColumn: 1,
-        endLineNumber: 1,
-        positionColumn: 1,
-        positionLineNumber: 1,
-        selectionStartColumn: 1,
-        selectionStartLineNumber: 1,
-        startColumn: 1,
-        startLineNumber: 1,
+    // Monaco can deliver edits (including a paste) after a focus change.
+    // Keep the mounted document as the target, and reject a disposed editor.
+    const live = useRef(false);
+    useLayoutEffect(() => {
+        live.current = true;
+        return () => { live.current = false; };
+    }, []);
+    const handleChange: OnChange = (value, event) => {
+        if (!live.current || (props.owner && !props.owner.read())) return;
+        onChange(value, event);
     };
+
+    const callbacks = useRef({ onRunCode, onSelectLine, onBlur });
+    callbacks.current = { onRunCode, onSelectLine, onBlur };
+
+    // Refocusing the same position doesn't emit a cursor change in Monaco.
+    const notifySelection = useCallback(() => {
+        if (!sEditor) return;
+        const position = sEditor.getPosition(), selection = sEditor.getSelection();
+        if (position && selection) callbacks.current.onSelectLine({ position, selection });
+    }, [sEditor]);
 
     const monacoOptions = {
         minimap: {
@@ -127,9 +143,33 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
     }, [sMonaco, sThemeVersion]);
 
     useEffect(() => {
-        if (!sMonaco) return;
-        applyRunCode(pText);
-    }, [sMonaco, pText]);
+        if (!sEditor) return;
+        if (editorRef) editorRef.current = sEditor;
+        const cursor = sEditor.onDidChangeCursorSelection(notifySelection);
+        const focus = sEditor.onDidFocusEditorText(notifySelection);
+        const blur = sEditor.onDidBlurEditorText(() => callbacks.current.onBlur?.());
+        return () => {
+            cursor.dispose();
+            focus.dispose();
+            blur.dispose();
+            if (editorRef?.current === sEditor) editorRef.current = null;
+        };
+    }, [sEditor, editorRef, notifySelection]);
+
+    // Register on this editor. A hidden tab must never handle another editor's shortcut.
+    useEffect(() => {
+        if (!sMonaco || !sEditor || !pIsActiveTab || pIsReadOnly) return;
+        const action = sEditor.addAction({
+            id: 'run-code',
+            label: 'Run Code',
+            keybindings: [sMonaco.KeyMod.CtrlCmd | sMonaco.KeyCode.Enter],
+            run: () => {
+                const position = sEditor.getPosition(), selection = sEditor.getSelection();
+                if (position && selection) callbacks.current.onRunCode(sEditor.getValue(), { position, selection });
+            },
+        });
+        return () => action.dispose();
+    }, [sEditor, sMonaco, pIsActiveTab, pIsReadOnly]);
 
     useEffect(() => {
         if (sEditor) {
@@ -139,13 +179,11 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
                     setLineHeight(height);
                 }
             }
-            applyRunCode(pText);
         }
     }, [sEditor]);
 
     const handleMount = (editor: any) => {
         setEditor(editor);
-        if (onBlur) editor.onDidBlurEditorText(() => onBlur());
         if (pIsActiveTab && !pIsReadOnly) editor.focus();
     };
 
@@ -153,35 +191,9 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
         if (pIsActiveTab && sEditor && !pIsReadOnly) sEditor.focus();
     }, [pIsActiveTab]);
 
-    const applyRunCode = (aText: string) => {
-        if (!sMonaco || !pIsActiveTab || pIsReadOnly) return;
-
-        const runCode = {
-            id: 'run-code',
-            label: 'Run Code',
-            keybindings: [sMonaco.KeyMod.CtrlCmd | sMonaco.KeyCode.Enter],
-            run: () =>
-                onRunCode(aText, {
-                    position: sEditor ? sEditor.getPosition() : sPositionDefaultValue,
-                    selection: sEditor ? sEditor.getSelection() : sSelectionDefaultValue,
-                }),
-        };
-
-        sMonaco.editor.addEditorAction(runCode);
-    };
-
-    const selectionLine = () => {
-        if (!sMonaco) return;
-
-        onSelectLine({
-            position: sEditor ? sEditor.getPosition() : sPositionDefaultValue,
-            selection: sEditor ? sEditor.getSelection() : sSelectionDefaultValue,
-        });
-    };
-
     return (
-        <div data-testid="monaco-editor" ref={monacoRef} style={{ width: '100%', height: '100%' }} onFocus={() => applyRunCode(pText)} onClick={selectionLine}>
-            <Editor height="100%" width="100%" language={sCurrentLang} value={pText} theme="my-theme" onChange={onChange} onMount={handleMount} options={monacoOptions} />
+        <div data-testid="monaco-editor" ref={monacoRef} onClick={notifySelection} style={{ width: '100%', height: '100%' }}>
+            <Editor height="100%" width="100%" language={sCurrentLang} value={pText} theme="my-theme" onChange={handleChange} onMount={handleMount} options={monacoOptions} />
         </div>
     );
 };

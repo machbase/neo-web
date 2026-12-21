@@ -1,11 +1,13 @@
+import { useActiveTabKind } from '@/features/tabs/runtime';
+import { exitTabSession, getTabSessionRevision, SessionExitReason } from '@/features/tabs/runtime/sessionExit';
 import './Home.scss';
 import Console from '@/components/console/index';
 import { ErrorBoundary, SplitPane, Pane, Toast } from '@/design-system/components';
 import { useEffect, useRef, useState } from 'react';
 import { getLogin } from '@/api/repository/login';
 import MainContent from '@/components/mainContent/MainContent';
-import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
-import { gLicense, gSelectedBoard, gSelectedExtension, gShellList } from '@/recoil/recoil';
+import { useRecoilState, useSetRecoilState } from 'recoil';
+import { gLicense, gSelectedExtension, gShellList } from '@/recoil/recoil';
 import { gServerVersion } from '@/recoil/appStore';
 import { UncaughtErrorObserver } from '@/utils/UncaughtErrorHelper';
 import { useToken } from '@/hooks/useToken';
@@ -32,7 +34,7 @@ const HomeContent = () => {
     const [sIsSidebar, setIsSidebar] = useState<boolean>(true);
     const setConsoleList = useSetRecoilState<any>(gWsLog);
     const [sSelectedExtension] = useRecoilState<string>(gSelectedExtension);
-    const sSelectedBoard = useRecoilValue(gSelectedBoard);
+    const activeKind = useActiveTabKind();
     const [sDragStat, setDragStat] = useState<boolean>(false);
     const [sHome, setHome] = useState<boolean>(false);
     const setShellList = useSetRecoilState<any>(gShellList);
@@ -58,7 +60,9 @@ const HomeContent = () => {
         if (sSelectedExtension === '') {
             handleCloseSideBar();
         }
+        const revision = getTabSessionRevision();
         const sResult: any = await getLogin();
+        if (revision !== getTabSessionRevision()) return;
         if (sResult?.reason === 'success') {
             setExperiment(sResult?.experimentMode ?? false);
             const sTermTypeList = sResult?.shells.filter((aShell: any) => aShell.type === 'term');
@@ -69,6 +73,7 @@ const HomeContent = () => {
             connectWebSocket();
             UncaughtErrorObserver(setConsoleList);
         } else {
+            exitTabSession(SessionExitReason.LoginCheckFailed);
             localStorage.removeItem('accessToken');
             localStorage.removeItem('refreshToken');
             navigate('/login');
@@ -131,7 +136,7 @@ const HomeContent = () => {
 
     useEffect(() => {
         if (!sHome) return;
-        if (sSelectedBoard?.type === 'DataViewer') {
+        if (activeKind === 'DataViewer') {
             if (!previousTerminalSizesRef.current) previousTerminalSizesRef.current = sTerminalSizes;
             setTerminalSizes(['calc(100% - 40px)', 40]);
             return;
@@ -140,7 +145,7 @@ const HomeContent = () => {
             setTerminalSizes(previousTerminalSizesRef.current);
             previousTerminalSizesRef.current = null;
         }
-    }, [sHome, sSelectedBoard?.type]);
+    }, [sHome, activeKind]);
 
     useEffect(() => {
         if (sHome) init();

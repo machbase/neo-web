@@ -5,9 +5,9 @@ import { useState, useEffect, useRef } from 'react';
 import { recordRecentFile } from '@/utils/recentFiles';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { gFileTree, gRecentModalPath } from '@/recoil/fileTree';
-import { gBoardList, gSelectedBoard, gSelectedTab, type GBoardListType } from '@/recoil/recoil';
-import { useRecoilState, useRecoilValue, useSetRecoilState, useRecoilCallback } from 'recoil';
-import { getId, extractionExtension, elapsedTime, elapsedSize } from '@/utils';
+import { useRecoilState } from 'recoil';
+import { useSelectedBoard, type GBoardListType, useReadTabsTransaction, useTabRuntimeCommands, useTabDialog, type TabAdapterMeta } from '@/features/tabs/runtime';
+import { extractionExtension, elapsedTime, elapsedSize } from '@/utils';
 import { FileType, FileTreeType, fileTreeParser } from '@/utils/fileTreeParser';
 import { getFiles as getFilesTree, deleteFile as deleteContextFile } from '@/api/repository/fileTree';
 import { Menu } from '@/components/contextMenu/Menu';
@@ -18,17 +18,19 @@ import icons from '@/utils/icons';
 import EnterCallback from '@/hooks/useEnter';
 import { useFileTreeRefresh } from '@/hooks/useFileTreeRefresh';
 import { validateName } from '@/utils/fileName';
+import { EDITABLE_FILE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import { getTypedFileList, type OverwriteDecision } from '@/utils/fileExistence';
 import {resolveTrackedOverwrite} from '@/utils/fileTargetInspection';
 import { useOverwritePrompt } from '@/components/modal/useOverwritePrompt';
 import { Alert, Button, Input, Modal, FileListHeader } from '@/design-system/components';
-import { loadBoardFromFile } from './loadBoardFromFile';
+import { useOpenFileTab } from './useOpenFileTab';
 import './SaveModal.scss';
 import {useFileMutationTabs} from '@/hooks/useFileMoveTabs';
 
 export interface SaveModalProps {
     setIsOpen: any;
     pIsSave: boolean;
+    owner?: GBoardListType;
     saveRequests?: ReturnType<typeof useAbortController>;
 }
 
@@ -44,8 +46,8 @@ export const SaveModal = (props: SaveModalProps) => {
     const [sFileList, setFileList] = useState<any[]>([]);
     const [sFilterFileList, setFilterFileList] = useState<any[]>([]);
     const [sSaveFileName, setSaveFileName] = useState<string>('');
-    const [sBoardList, setBoardList] = useRecoilState(gBoardList);
-    const setSelectedTab = useSetRecoilState(gSelectedTab);
+    const { updateTabs } = useTabRuntimeCommands();
+    const openFileTab = useOpenFileTab();
     const [sMenuX, setMenuX] = useState<number>(0);
     const [sMenuY, setMenuY] = useState<number>(0);
     const [sIsContextMenu, setIsContextMenu] = useState<boolean>(false);
@@ -54,65 +56,46 @@ export const SaveModal = (props: SaveModalProps) => {
     const MenuRef = useRef<HTMLDivElement>(null);
     const [sFileType, setFileType] = useState<string>('');
     const [sFileTree, setFileTree] = useRecoilState(gFileTree);
-    const sSelectedBoard = useRecoilValue(gSelectedBoard);
+    const sSelectedBoard = useSelectedBoard();
     // File name, format, content and result updates belong to the tab that
     // opened this dialog, even if a tab shortcut changes the active tab.
-    const sSaveOwner = useRef(sSelectedBoard).current;
-    const getCurrentBoards = useRecoilCallback(({ snapshot }) => () => snapshot.getLoadable(gBoardList).getValue(), []);
+    const sSaveOwner = useRef(props.owner ?? sSelectedBoard).current;
+    const { getBoards: getCurrentBoards } = useReadTabsTransaction();
     const isSaveOwner = (board: GBoardListType) => board.id === sSaveOwner?.id &&
         board.path === sSaveOwner.path && board.name === sSaveOwner.name && board.type === sSaveOwner.type;
-    const sDialogOpen = useRef(true);
+    const dialog = useTabDialog(sSaveOwner?.id ?? '', true);
     const sSaveInProgress = useRef(false);
-    useEffect(() => {
-        sDialogOpen.current = true;
-        return () => { sDialogOpen.current = false; };
-    }, []);
     const [sModalPath, setModalPath] = useRecoilState(gRecentModalPath);
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
     const [sSaveError, setSaveError] = useState<string | undefined>(undefined);
     // Read current state when the response arrives. Update the tabs and their
     // selection together if an overwrite removes the active destination tab.
-    const applyCurrentTabs = useRecoilCallback(({ snapshot, set }) => (
-        update: (boards: GBoardListType[]) => GBoardListType[], ownerId: string,
-    ) => {
-        const current = snapshot.getLoadable(gBoardList).getValue();
-        const next = update(current);
-        if (next === current) return;
-        set(gBoardList, next);
-        set(gSelectedTab, selected => next.some(board => board.id === selected) ? selected : ownerId);
-    }, []);
+    const applyCurrentTabs = (update: (boards: GBoardListType[], meta: TabAdapterMeta) => GBoardListType[], ownerId: string) =>
+        updateTabs((current, selected, meta) => {
+            const next = update(current, meta);
+            if (next === current) return {};
+            return { boards: next, selectedTabId: next.some(board => board.id === selected) ? undefined : ownerId };
+        }, { userAction: false });
 
-    const sCheckType = (aValue: string) =>
-        aValue === 'sql' ||
-        aValue === 'tql' ||
-        aValue === 'taz' ||
-        aValue === 'dsh' ||
-        aValue === 'wrk' ||
-        aValue === 'json' ||
-        aValue === 'csv' ||
-        aValue === 'md' ||
-        aValue === 'html' ||
-        aValue === 'css' ||
-        aValue === 'js' ||
-        aValue === 'txt';
+    const sCheckType = (aValue: string) => EDITABLE_FILE_EXTENSIONS.some(ext => ext === aValue);
 
     useEffect(() => {
         sSaveOwner && sSaveOwner.type ? setFileType(sSaveOwner.type) : setFileType('');
         setSaveFileName(
             sSaveOwner ? (sCheckType(extractionExtension(sSaveOwner.name)) ? sSaveOwner.name : sSaveOwner.name + `.${sSaveOwner.type}`) : `new.${sFileType}`
         );
-        const sInitPath = sSaveOwner.path !== '' ? sSaveOwner.path : sModalPath;
+        const sInitPath = sSaveOwner?.path || sModalPath;
         setSelectedDir(sInitPath.split('/').filter((aPath: string) => !!aPath));
         getFiles(
-            sSaveOwner.type ?? '',
+            sSaveOwner?.type ?? '',
             sInitPath.split('/').filter((aPath: string) => !!aPath)
         );
     }, []);
 
     const handleClose = () => {
         // A dismissed dialog may finish saving, but cannot close its successor.
-        if (!sDialogOpen.current) return;
-        sDialogOpen.current = false;
+        if (!dialog.isOpen()) return;
+        dialog.dismiss();
         setIsOpen(false);
     };
 
@@ -121,7 +104,7 @@ export const SaveModal = (props: SaveModalProps) => {
         // Reuse the dialog-local controller; browsing must not abort a write
         // owned by MainContent or a request for another tab.
         const signal = sLocalSaveRequests.createSignal();
-        const canRead = () => sDialogOpen.current && !signal.aborted && sLocalSaveRequests.isCurrentLifetime(signal);
+        const canRead = () => dialog.isOpen() && !signal.aborted && sLocalSaveRequests.isCurrentLifetime(signal);
         try {
             // r19: type filter applied client-side, case-insensitive (the server ?filter= drops `X.SQL`)
             const sData = pIsSave ? await getTypedFileList(aType, sDir, canRead) : await getFileList('', sDir, '', {canRetryFileRequest: canRead});
@@ -215,7 +198,7 @@ export const SaveModal = (props: SaveModalProps) => {
         setSaveError(undefined);
         const sCurrentBoards = getCurrentBoards();
         const sTab = sCurrentBoards.find(isSaveOwner);
-        if (!sTab) {
+        if (!sTab || !dialog.current()) {
             setSaveError('The source tab was closed or changed. Please reopen Save As.');
             return;
         }
@@ -223,29 +206,33 @@ export const SaveModal = (props: SaveModalProps) => {
         const sPath = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
         sSaveInProgress.current = true;
         const sSignal = sSaveRequests.createSignal(sTab.id);
-        const canSave = (boards = getCurrentBoards()) => sDialogOpen.current && !sSignal.aborted && boards.some(isSaveOwner);
+        const canSave = () => {
+            const current = dialog.current();
+            return !sSignal.aborted && !!current && isSaveOwner(current);
+        };
         try {
             let sDecision: OverwriteDecision = {status: 'none'};
             let latestAction = true;
             const sFileName = sSaveFileName;
-            const applyTabs = (submitted: any, context: BoardFileSaveContext) => applyCurrentTabs(boards => {
+            const applyTabs = (submitted: any, context: BoardFileSaveContext) => applyCurrentTabs((boards, meta) => {
                 latestAction = context.isLatestAction;
                 // A successful wire write still acknowledges its target, but a
                 // dismissed dialog no longer owns the source tab's binding.
-                const sourceIsCurrent = latestAction && canSave(boards);
+                const sourceIsCurrent = latestAction && dialog.isOpen() && !sSignal.aborted && dialog.matches(meta) && boards.some(isSaveOwner);
                 return applySaveAsResult(boards, {
                     owner: sTab, target: {path: sPath, name: sFileName}, fileType: sFileType,
-                    submitted, sourceIsCurrent,
+                    submitted, sourceIsCurrent, observation: context.observation,
                     confirmed: sDecision.status === 'confirmed', previousBoards: sOverwriteBoards,
                     isSaving: board => context.isSaving(board) || sSaveRequests.hasPendingRequest(board.id),
                 });
             }, sTab.id);
             const success = await saveBoardFile({
                 board: sTab, target: {path: sPath, name: sFileName}, fileType: sFileType, saveAs: true,
+                sessionRevision: dialog.sessionRevision,
                 beforeWrite: async () => {
                     if (!canSave()) return false;
                     sDecision = await checkSaveTarget(sPath, sFileName, canSave);
-                    if (sDialogOpen.current && !sSignal.aborted && !getCurrentBoards().some(isSaveOwner)) setSaveError('The source tab was closed or changed. Please reopen Save As.');
+                    if (dialog.isOpen() && !sSignal.aborted && !canSave()) setSaveError('The source tab was closed or changed. Please reopen Save As.');
                     return canSave() && (sDecision.status === 'none' || sDecision.status === 'confirmed');
                 },
                 canApply: () => sSaveRequests.isCurrentLifetime(sSignal),
@@ -253,10 +240,10 @@ export const SaveModal = (props: SaveModalProps) => {
                 getSaveBoards: getCurrentBoards,
                 onFailure: reason => { if (canSave()) setSaveError(current => current ?? reason); },
                 onSuccess: applyTabs,
-                onRead: loaded => applyCurrentTabs(boards => applyFileReadResult(boards, loaded), sTab.id),
+                onRead: (loaded, observation) => applyCurrentTabs(boards => applyFileReadResult(boards, loaded, observation), sTab.id),
                 onUncertain: (target = {path: sPath, name: sFileName}) => applyCurrentTabs(boards => invalidateFileSaveResult(boards, target), sTab.id),
             });
-            if (!success || !sDialogOpen.current || sSignal.aborted || !latestAction) return;
+            if (!success || !dialog.isOpen() || sSignal.aborted || !latestAction) return;
             setModalPath(sPath);
             if (sFileType !== 'taz') recordRecentFile({name: sFileName, path: sPath});
             // A file is saved before refreshing the explorer; a slow listing
@@ -304,30 +291,14 @@ export const SaveModal = (props: SaveModalProps) => {
             Toast.error('please select file');
             return;
         }
-        const sExistBoard = getExistBoard(file);
         if (file.isDir) {
             handleForwardPath(file.name);
             return;
         }
-        if (sExistBoard) {
-            setSelectedTab(sExistBoard.id as string);
-        } else {
-            const sPath = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
-            const sTmpId = getId();
-            const loaded = await loadBoardFromFile({path: sPath, name: file.name}, sTmpId);
-            if (loaded.error !== undefined) {
-                Toast.error(loaded.error);
-                return;
-            }
-            setBoardList(boards => [...boards, loaded.board]);
-            setSelectedTab(sTmpId);
-        }
-        handleClose();
-    };
-
-    const getExistBoard = (aTargetFile: FileType) => {
-        const sPath = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
-        return sBoardList.filter((aBoard) => aBoard.name === aTargetFile.name && aBoard.path === sPath)[0];
+        const path = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
+        const result = await openFileTab({ path, name: file.name }, { canApply: dialog.isOpen });
+        if (result.status === 'failed') Toast.error(result.failure.error);
+        else if (result.status !== 'stale') handleClose();
     };
 
     const makeFolder = () => {
@@ -409,7 +380,7 @@ export const SaveModal = (props: SaveModalProps) => {
     useOutsideClick(MenuRef, () => setIsContextMenu(false));
 
     // one name rule (src/utils/fileName.ts): extension compared case-insensitively inside validateName
-    const sIsValidSaveName = validateName(sSaveFileName, { kind: 'file', type: sFileType }).ok;
+    const sIsValidSaveName = validateName(sSaveFileName, { kind: 'file', type: sFileType, extensions: EDITABLE_FILE_EXTENSIONS }).ok;
 
     return (
         <>

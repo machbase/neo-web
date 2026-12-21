@@ -1,7 +1,6 @@
-import { useRecoilCallback, useSetRecoilState } from 'recoil';
-import { gBoardList, gSelectedTab } from '@/recoil/recoil';
+import { useReadTabsTransaction, useTabRuntimeCommands, useTabTransaction } from '@/features/tabs/runtime';
 import type { FileMoveHandlers } from '@/api/repository/fileTree';
-import type {FileMutationContext} from '@/api/repository/fileWriteQueue';
+import { captureFileObservation, type FileMutationContext } from '@/api/repository/fileWriteQueue';
 import { observeFileIdentity } from '@/utils/fileTargetInspection';
 import { applyFileDeleteResult, applyFileMoveResult, applyFileReadResult } from '@/utils/boardSaveResult';
 import { readBoardSnapshots } from '@/components/side/FileExplorer/loadBoardFromFile';
@@ -9,17 +8,21 @@ import {createNewBoardTab} from '@/components/mainContent/tabCloseUtils';
 
 /** Rename, drag and deletion share identity, result publication and readback. */
 export const useFileMutationTabs = (): ((source: string) => FileMoveHandlers) => {
-    const getBoards = useRecoilCallback(({snapshot}) => () => snapshot.getLoadable(gBoardList).getValue(), []);
-    const setBoards = useSetRecoilState(gBoardList);
+    const { getBoards } = useReadTabsTransaction();
+    const { updateBoards } = useTabRuntimeCommands();
+    const run = useTabTransaction();
     const refresh = (context: FileMutationContext, paths: Iterable<string>) => readBoardSnapshots(paths, context,
-        loaded => setBoards(boards => applyFileReadResult(boards, loaded)));
-    const deleted = useRecoilCallback(({snapshot, set}) => (source: string, context: FileMutationContext) => {
+        (loaded, observation) => updateBoards(boards => applyFileReadResult(boards, loaded, observation)));
+    const deleted = (source: string, context: FileMutationContext) => {
         if (!context.isCurrent()) return;
-        let next = applyFileDeleteResult(snapshot.getLoadable(gBoardList).getValue(), path => context.scope.relation(path, source));
-        if (next.length === 0) next = [createNewBoardTab()];
-        set(gBoardList, next);
-        set(gSelectedTab, selected => next.some(board => board.id === selected) ? selected : next[0].id);
-    }, []);
+        run(tx => {
+            let next = applyFileDeleteResult(tx.getBoards(), path => context.scope.relation(path, source));
+            if (next.length === 0) next = [createNewBoardTab(tx.allocateTabId())];
+            tx.updateTabs((_, selected) => ({
+                boards: next, selectedTabId: next.some(board => board.id === selected) ? undefined : next[0].id,
+            }), { userAction: false });
+        });
+    };
     return source => ({
         prepare: async ({scope, isCurrent}, requestedPaths) => {
             const paths = new Set(requestedPaths ?? [source, ...getBoards().filter(board => board.path && scope.relation(board.path + board.name, source) !== 'different')
@@ -34,7 +37,8 @@ export const useFileMutationTabs = (): ((source: string) => FileMoveHandlers) =>
             const {destination} = context;
             const targets = new Set(getBoards().filter(board => board.path && board.savedCode === false)
                 .map(board => destination(board.path + board.name)).filter((path): path is string => typeof path === 'string'));
-            setBoards(boards => applyFileMoveResult(boards, destination));
+            const observation = captureFileObservation();
+            updateBoards(boards => applyFileMoveResult(boards, destination, observation));
             // Read an unknown baseline only after a confirmed move.
             // Reuse the loader after confirmation, retaining every editor's draft.
             await refresh(context, targets);

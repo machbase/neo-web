@@ -1,4 +1,5 @@
 import { getId } from '.';
+import { createEmptyDshDocument } from '@/features/tabs/codecs/dshCodec';
 
 // Default contents of a new .wrk / .taz / .dsh file (New file). The name rule lives in src/utils/fileName.ts.
 // WRK
@@ -23,33 +24,4 @@ export const FileWrkDfltVal = {
 // TAZ
 export const FileTazDfltVal = { id: getId(), type: 'new', name: 'new', path: '', code: '', panels: [], range_bgn: '', range_end: '', sheet: [], savedCode: false };
 // DSH
-export const FileDshDfltVal = {
-    id: getId(),
-    type: 'new',
-    name: 'new',
-    path: '',
-    code: '',
-    panels: [],
-    range_bgn: '',
-    range_end: '',
-    sheet: [],
-    savedCode: false,
-    shell: {
-        icon: 'file-document-outline',
-        theme: '',
-        id: 'dsh',
-    },
-    dashboard: {
-        timeRange: {
-            start: 'now-3h',
-            end: 'now',
-            refresh: 'Off',
-        },
-        // distance (numeric base) range, kind-separated from timeRange. '' start/end = full [first, last].
-        distanceRange: {
-            start: '',
-            end: '',
-        },
-        panels: [],
-    },
-};
+export const FileDshDfltVal = { dashboard: createEmptyDshDocument() };
