@@ -141,6 +141,12 @@ Adding new extension points keeps `apiVersion: 1` as long as the common envelope
 
 ## Browser Module Loading and React Sharing
 
+At `apiVersion: 1`, `@machbase/neo-web` exposes 12 named exports (`Dialog`, `getLanguage`, `notify`, `onLanguageChange`, `openBoard`, `useBoardActive`, `useBoardRefresh`, `useBoardTime`, `useLanguage`, `usePanel`, `usePanelMenu`, `usePanelTime`).
+
+The app calls the internal `syncHostLanguage` after `i18n.init` and on each `languageChanged` event, including a switch from another tab. `host/language.ts` keeps the current code (initially `en`) and subscriptions. The app binds the translated `Modal` before rendering so the SDK can load independently of `i18next` and `en.json`.
+
+`getLanguage` and `useLanguage` read the same snapshot. `useSyncExternalStore` updates only hook consumers. `onLanguageChange` skips duplicate codes and subscriptions removed during delivery. `runExtensionAction` isolates errors so remaining subscribers still receive the change. The SDK exposes no language setter and leaves panel settings and board files untouched.
+
 Browser-executed extension modules (such as dashboard panels) follow two rules:
 
 1. **Sharing React and the Host SDK via `import map` (Vite build requirements)**:
@@ -242,7 +248,7 @@ To prevent overlapping install/update/uninstall operations for the **same `insta
 - **Dashboard preservation and sync rules**:
   - On the main board, `useBoardActive()` becomes false when another tab is selected, the panel editor covers the board, or the browser document is hidden (`document.visibilityState === 'hidden'`). The editor and preview follow tab selection and browser document visibility. Standalone, public and out-of-board contexts default to true while the browser document is visible.
   - Each mounted board owns a subscription list for its manual Refresh button. Every click invokes the latest `useBoardRefresh` callbacks once. Auto-refresh, time shifts and picker changes bypass this list. Editor slots and preview have no subscription. Exceptions show a toast and delivery continues. Dispatch does not update React state.
-  - `Dialog` imports the design-system `Modal` directly. The portal places its DOM under the page body while its children and footer retain the panel's React providers. The shared modal owns the error boundary, focus handling and scroll lock.
+  - `Dialog` uses the design-system `Modal` bound at startup. The portal places its DOM under the page body while its children and footer retain the panel's React providers. The shared modal owns the error boundary, focus handling and scroll lock.
   - Each mounted panel owns a menu store. Each `usePanelMenu` call registers one slot and keeps its latest committed callbacks. The open menu subscribes to the list. A standalone or public trigger subscribes only to whether there are matching items. Menu registration never writes to the board file.
   - The host editor stores `title`, `theme` and `childBoard` separately from extension settings. The header action and SDK `openBoard` share the same file path validation and URL builder.
   - Charts choose the seek color, saved group color or default amber (`#f59e0b`) in that order. Editing the group color updates an existing cursor while preserving the chart query range.

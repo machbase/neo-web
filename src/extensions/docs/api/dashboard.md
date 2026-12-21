@@ -1,6 +1,6 @@
 # Dashboard Extension API (`dashboard.panels`)
 
-This document specifies the **`dashboard`** extension point for Neo Web Extension v1: declaring custom dashboard panel modules, implementing the React module contract, using the `@machbase/neo-web` Host SDK (`notify`, `openBoard`, `usePanel`, `useBoardTime`, `useBoardActive`, `useBoardRefresh`, `usePanelTime`, `Dialog`, `usePanelMenu`), and persisting panel settings and time groups in `.dsh` board files.
+This document specifies the **`dashboard`** extension point for Neo Web Extension v1: declaring custom dashboard panel modules, implementing the React module contract, using the `@machbase/neo-web` Host SDK with its 12 named exports (`Dialog`, `getLanguage`, `notify`, `onLanguageChange`, `openBoard`, `useBoardActive`, `useBoardRefresh`, `useBoardTime`, `useLanguage`, `usePanel`, `usePanelMenu`, `usePanelTime`), and persisting panel settings and time groups in `.dsh` board files.
 
 For the common `package.json` envelope, `installName` rules, local ZIP layout, shared `@machbase/neo-web` Host SDK, per-install registry format, and view access rules, see [Developer API](../API.md) and [Architecture & Design](../DESIGN.md).
 
@@ -184,6 +184,11 @@ declare module '@machbase/neo-web' {
   export function Dialog(props: ExtensionDialogProps): ReactElement | null;
   export function usePanelMenu(items: readonly ExtensionPanelMenuItem[]): void;
 
+  export type ExtensionLanguageListener = (language: string) => void;
+  export function getLanguage(): string;
+  export function onLanguageChange(listener: ExtensionLanguageListener): () => void;
+  export function useLanguage(): string;
+
   export function notify(message: string): void;
   export function openBoard(path: string): void;
   export function useBoardActive(): boolean;
@@ -199,11 +204,14 @@ declare module '@machbase/neo-web' {
 Instead of passing Neo Web APIs and metadata through props on every component, panels import shared APIs and panel-scoped React hooks directly from `@machbase/neo-web`:
 
 ```ts
-import { Dialog, notify, openBoard, usePanelMenu, useBoardActive, useBoardRefresh, useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
+import { Dialog, getLanguage, notify, onLanguageChange, openBoard, useBoardActive, useBoardRefresh, useBoardTime, useLanguage, usePanel, usePanelMenu, usePanelTime } from '@machbase/neo-web';
 ```
 
 | Export | Scope & Behavior |
 | --- | --- |
+| `getLanguage(): string` | Reads the active code, such as `en` (default), `ko`, `ja` or `zh`. This is a plain function. |
+| `onLanguageChange(listener): () => void` | Calls `listener(language)` only when the code changes. Call the returned function to unsubscribe. |
+| `useLanguage(): string` | React hook for the active code. Language changes update only hook consumers. Unmounting cleans up the subscription. |
 | `notify(message: string): void` | App-wide shared function (not a hook—safe inside event handlers and helpers). Displays a Neo Web toast notification from anywhere (`View`, `Editor`, `Options`, or helper functions). |
 | `openBoard(path: string): void` | Opens a board file in a new tab. A public board opens the public route, and other pages open the signed-in standalone route. Leading and trailing spaces are trimmed; internal spaces, `#` and `?` are encoded as filename characters. Case of a `.dsh` suffix with a non-empty stem is preserved; otherwise `.dsh` is appended (including for a bare `.DSH` filename). URLs, traversal, controls and empty paths show a toast. |
 | `useBoardActive(): boolean` | On main, true while the panel's tab is selected, the editor is closed, and the browser tab is visible (`document.visibilityState !== 'hidden'`). Editor slots and preview follow tab selection and browser visibility. Standalone, public and out-of-board calls return true while the browser tab is visible. Components reading this value subscribe to its changes; unsubscribed panels do not re-render. |
@@ -213,6 +221,26 @@ import { Dialog, notify, openBoard, usePanelMenu, useBoardActive, useBoardRefres
 | `usePanelTime(): ExtensionPanelTime \| null` | Panel-scoped React hook. Connects to the panel's dashboard time group and subscribes to `range` updates. Returns `null` when the panel is not in a time group, in `preview`, or inside `Editor`/`Options`. Panels (and sibling subtrees) that do not call `usePanelTime()` do not re-render on time-group changes. |
 | `Dialog(props)` | Opens a themed host dialog. Its body and footer can use panel hooks. |
 | `usePanelMenu(items): void` | Registers actions in the current panel menu and removes them on unmount. |
+
+### Reading the language and observing changes
+
+All three APIs are app-wide and read-only. They work in main, standalone, public, preview, `View`, `Editor`, `Options`, inside `Dialog` and outside boards. The SDK has no language setter. Use `getLanguage()` in helpers or `validateSettings` and call `useLanguage()` at the top level of a React component.
+
+`onLanguageChange` does not call the listener on registration. The `watchLanguage` example reads the initial value once and then observes changes, including those applied from another tab. Call the function returned by `watchLanguage` when finished. Delivery skips listeners removed during the notification. A non-function argument shows a toast and returns a harmless cleanup function. A thrown error or rejected promise from one listener shows a toast and leaves other listeners running.
+
+```tsx
+import { getLanguage, onLanguageChange, useLanguage } from '@machbase/neo-web';
+
+export function LanguageLabel() {
+  const language = useLanguage();
+  return <span>{language === 'ko' ? '언어' : 'Language'}</span>;
+}
+
+export function watchLanguage(update: (code: string) => void) {
+  update(getLanguage());
+  return onLanguageChange(update);
+}
+```
 
 ### Dialogs and panel menus
 
@@ -255,7 +283,7 @@ export interface ExtensionPanelTime {
 
 ### How Panel Context Is Bound at Runtime
 
-- **Global APIs (`notify`, `openBoard`)** are single module exports shared across the entire Neo Web application—never recreated per panel.
+- **Global APIs (`getLanguage`, `notify`, `onLanguageChange`, `openBoard`, `useLanguage`)** are single module exports shared across the entire Neo Web application—never recreated per panel.
 - Calling `usePanel()` outside an extension panel throws an error. Calling `useBoardTime()` outside a dashboard returns `null` without throwing. Inside `Editor` or `Options` (`surface: 'main'`) and edit `preview` (`surface: 'preview'`), `usePanel()` metadata and read-only `useBoardTime()` are available while `usePanelTime()` returns `null`. Panels (and sibling subtrees) that do not call `useBoardTime()` do not re-render from `useBoardTime()` context updates.
 - **ID lifetimes**: `panel.id` is a stable UUID assigned as soon as a panel draft is created (shared across `Editor`, `Options`, `preview`, and the saved `.dsh` panel, and preserved across edits). `board.id` identifies the currently open main dashboard tab (it can differ if the same `.dsh` file is opened in another tab; standalone and public views pass the `.dsh` file's saved `id`, or `undefined` if omitted).
 - **Per-panel values (`usePanel`, `usePanelTime`)** are supplied by a React Context provider that Neo Web wraps around each mounted panel (`ExtensionPanel` for `View`, `useExtensionPanelDraft` for `Editor`/`Options`):

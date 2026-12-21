@@ -68,6 +68,8 @@ export type RegistryLoadResult =
     | { status: 'error'; snapshot: RegistrySnapshot; message: string }
     | { status: 'idle'; snapshot: RegistrySnapshot };
 
+export type { ExtensionLanguageListener } from './host/language';
+
 export type ExtensionSurface = 'main' | 'standalone' | 'public' | 'preview';
 
 export type ExtensionPanelMenuSurface = Exclude<ExtensionSurface, 'preview'>;

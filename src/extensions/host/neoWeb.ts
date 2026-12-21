@@ -7,6 +7,7 @@ import type { ExtensionPanelTime, ExtensionTimeRange, ExtensionPanelContext as P
 export { useBoardActive, useBoardRefresh } from './boardActivity';
 export { Dialog, type ExtensionDialogProps } from './Dialog';
 export { usePanelMenu } from './panelMenu';
+export { getLanguage, onLanguageChange, useLanguage } from './language';
 export { openBoard } from './openBoard';
 
 export function notify(message: string): void {
@@ -20,7 +21,7 @@ export function usePanel(): PanelInfo {
 }
 
 export type {
-    ExtensionPanelMenuAnchor, ExtensionPanelMenuItem, ExtensionPanelMenuPlacement, ExtensionPanelMenuSurface,
+    ExtensionLanguageListener, ExtensionPanelMenuAnchor, ExtensionPanelMenuItem, ExtensionPanelMenuPlacement, ExtensionPanelMenuSurface,
     ExtensionEditorProps, ExtensionPanelContext, ExtensionPanelDefinition, ExtensionPanelProps, ExtensionPanelTime,
     ExtensionSeekOptions, ExtensionSettings, ExtensionSettingValidator, ExtensionSurface, ExtensionTimeRange,
 } from '../types';
