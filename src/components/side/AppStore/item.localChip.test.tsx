@@ -24,7 +24,7 @@ const renderItem = (app: any, mode: CatalogMode = 'online') => {
     };
     return render(
         <RecoilRoot initializeState={init}>
-            <AppItem pItem={app} />
+            <AppItem pItem={app} onPlan={jest.fn()} />
         </RecoilRoot>
     );
 };
@@ -36,8 +36,8 @@ test('update target sitting in the local archive ⇒ the card shows the local ch
         installed_frontend: true,
         installed_version: '1.1.0',
         versions: [
-            { version: '1.2.0', minServer: '8.0.10', source: 'local' },
-            { version: '1.1.0', minServer: '8.0.10', source: 'local' },
+            { version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } },
+            { version: '1.1.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.1.0' } },
         ],
     });
 
@@ -51,8 +51,8 @@ test('update target that can only come from the hub ⇒ no local chip', () => {
         installed_frontend: true,
         installed_version: '1.1.0',
         versions: [
-            { version: '1.3.0', minServer: '8.0.10', source: 'hub' },
-            { version: '1.1.0', minServer: '8.0.10', source: 'local' },
+            { version: '1.3.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.3.0' } },
+            { version: '1.1.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.1.0' } },
         ],
     });
 
@@ -65,9 +65,9 @@ const MIXED_SOURCES = {
     installed_frontend: true,
     installed_version: '1.1.0',
     versions: [
-        { version: '1.3.0', minServer: '8.0.10', source: 'hub' },
-        { version: '1.2.0', minServer: '8.0.10', source: 'local' },
-        { version: '1.1.0', minServer: '8.0.10', source: 'local' },
+        { version: '1.3.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.3.0' } },
+        { version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } },
+        { version: '1.1.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.1.0' } },
     ],
 };
 
@@ -89,8 +89,8 @@ test('offline with a hub-only update offers no update button', () => {
             installed_frontend: true,
             installed_version: '1.1.0',
             versions: [
-                { version: '1.3.0', minServer: '8.0.10', source: 'hub' },
-                { version: '1.1.0', minServer: '8.0.10', source: 'local' },
+                { version: '1.3.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.3.0' } },
+                { version: '1.1.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.1.0' } },
             ],
         },
         'offline'

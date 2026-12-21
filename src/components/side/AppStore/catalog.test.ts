@@ -1,37 +1,31 @@
 import { buildCatalog, mergeVersions, resetCatalogSyncTime } from './catalog';
+import { searchPkgs } from './catalogSearch';
 import { fetchPkgHubList, type APP_INFO } from '@/api/repository/appStore';
-import { fetchLocalArchiveEntries, getInstalledDirs, getInstalledIcons, getLastArchiveScanErrors } from '@/api/repository/onpremCatalog';
+import { fetchLocalCatalog, type LocalCatalog } from '@/api/repository/onpremCatalog';
 import { getFiles } from '@/api/repository/fileTree';
 import { readManifest } from './pkgLifecycle';
+import type { PkgVersionInfo } from '@/utils/version/utils';
 
-// Only the three source legs are stubbed; the merge and the search filter run for
-// real.
+// Only the three source legs are stubbed; the merge and the search run for real.
 jest.mock('@/api/repository/appStore', () => ({
     ...jest.requireActual('@/api/repository/appStore'),
     fetchPkgHubList: jest.fn(),
 }));
 jest.mock('@/api/repository/onpremCatalog', () => ({
     ...jest.requireActual('@/api/repository/onpremCatalog'),
-    fetchLocalArchiveEntries: jest.fn(),
-    // The installed copies' icon file names (issue #1452) are a side channel on the
-    // cached scan, so with the scan stubbed they are stubbed alongside it.
-    getInstalledIcons: jest.fn(),
-    // …and for what each /public/ directory's own package.json claims, which is
-    // what the stray-directory classification runs on (issue #1452).
-    getInstalledDirs: jest.fn(),
-    // …and for the per-file findings the same scan filed, which buildCatalog now
-    // carries out on its result so a component can hold them in state (issue #1452).
-    getLastArchiveScanErrors: jest.fn(),
+    fetchLocalCatalog: jest.fn(),
 }));
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn() }));
 jest.mock('@/api/repository/api', () => ({ getFileList: jest.fn() }));
 jest.mock('./pkgLifecycle', () => ({ readManifest: jest.fn() }));
 
 const mockHub = fetchPkgHubList as jest.MockedFunction<typeof fetchPkgHubList>;
-const mockLocal = fetchLocalArchiveEntries as jest.MockedFunction<typeof fetchLocalArchiveEntries>;
-const mockInstalledIcons = getInstalledIcons as jest.MockedFunction<typeof getInstalledIcons>;
-const mockInstalledDirs = getInstalledDirs as jest.MockedFunction<typeof getInstalledDirs>;
-const mockScanErrors = getLastArchiveScanErrors as jest.MockedFunction<typeof getLastArchiveScanErrors>;
+// One scan's answer, part by part: the cards, the installed copies' icon file names, what
+// each /public/ directory's own package.json claims, and the files it could not use.
+const mockLocal = jest.fn<Promise<APP_INFO[]>, []>();
+const mockInstalledIcons = jest.fn<LocalCatalog['installedIcons'], []>();
+const mockInstalledDirs = jest.fn<LocalCatalog['installedDirs'], []>();
+const mockScanErrors = jest.fn<LocalCatalog['errors'], []>();
 const mockGetFiles = getFiles as jest.MockedFunction<any>;
 const mockManifest = readManifest as jest.MockedFunction<typeof readManifest>;
 
@@ -47,21 +41,23 @@ const github = (name: string, description = `${name} desc`) => ({
     license: null,
 });
 
+const hubRow = (version: string, over: Partial<PkgVersionInfo> = {}): PkgVersionInfo => ({ version, origin: { from: 'hub', ref: version }, minServer: '', ...over });
+
 /** A card as `fetchPkgHubList` would produce it. */
 const hubCard = (name: string, over: Partial<APP_INFO> = {}): APP_INFO => ({
     name,
     latest_version: '1.0.0',
     published_at: '2026-01-01T00:00:00Z',
-    versions: [{ version: '1.0.0', minServer: '8.5.0', released_at: '2026-01-01T00:00:00Z' }],
+    versions: [{ version: '1.0.0', origin: { from: 'hub', ref: '1.0.0' }, minServer: '8.5.0', released_at: '2026-01-01T00:00:00Z' }],
     github: github(name),
     ...over,
 });
 
-/** A card as `fetchLocalArchiveEntries` would produce it (rows already source-tagged). */
+/** A card as `fetchLocalCatalog` would produce it (rows already carry their origin). */
 const localCard = (name: string, versions: string[] = ['1.0.0'], over: Partial<APP_INFO> = {}): APP_INFO =>
     hubCard(name, {
         latest_version: versions[0],
-        versions: versions.map((version) => ({ version, minServer: '', source: 'local' as const })),
+        versions: versions.map((version) => ({ version, minServer: '', origin: { from: 'local' as const, ref: version } })),
         github: github(name, `${name} from a local zip`),
         ...over,
     });
@@ -77,6 +73,12 @@ beforeEach(() => {
     jest.clearAllMocks();
     resetCatalogSyncTime();
     mockHub.mockResolvedValue([]);
+    (fetchLocalCatalog as jest.Mock).mockImplementation(async () => ({
+        pkgs: await mockLocal(),
+        installedIcons: mockInstalledIcons(),
+        installedDirs: mockInstalledDirs(),
+        errors: mockScanErrors(),
+    }));
     mockLocal.mockResolvedValue(NO_LOCAL);
     // Default: the scan said nothing about icons — the pre-#1452 world, in which
     // every card falls back to the `icon.png` guess.
@@ -96,12 +98,11 @@ describe('buildCatalog — hub reachable', () => {
 
         const res = await buildCatalog();
 
-        expect(res.pkgs.map((p) => p.name)).toEqual(['pkg-a', 'pkg-b']);
+        expect(res.all.map((p) => p.name)).toEqual(['pkg-a', 'pkg-b']);
         expect(res.mode).toBe('online');
         expect(res.hubError).toBeUndefined();
         expect(res.lastSyncAt).toEqual(expect.any(Number));
-        // Hub-only rows are tagged explicitly — the offline masking keys off it.
-        expect(res.pkgs[0].versions?.map((v) => v.source)).toEqual(['hub']);
+        expect(res.all[0].versions?.map((v) => v.origin.from)).toEqual(['hub']);
     });
 
     test('installed state comes from /public + package.json, never from the hub', async () => {
@@ -109,7 +110,7 @@ describe('buildCatalog — hub reachable', () => {
         mockGetFiles.mockResolvedValue(publicListing(['pkg-a']));
         mockManifest.mockResolvedValue({ version: '0.9.0', packageService: { managed: false, reason: 'child services' } });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0]).toMatchObject({ name: 'pkg-a', installed_frontend: true, installed_version: '0.9.0' });
         expect(pkgs[0].installed_packageService).toEqual({ managed: false, reason: 'child services' });
@@ -127,7 +128,7 @@ describe('buildCatalog — hub reachable', () => {
                   : { version: '1.0.0' }
         );
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(Object.fromEntries(pkgs.map((p) => [p.name, p.installed_theme]))).toEqual({ 'neo-pkg-theme-light': true, 'neo-pkg-theme-builder': true, 'pkg-a': false });
     });
@@ -145,7 +146,7 @@ describe('buildCatalog — installed_icon', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-dbus', 'neo-pkg-opcua-client']));
         mockInstalledIcons.mockReturnValue({ 'neo-pkg-dbus': 'icon.svg', 'neo-pkg-opcua-client': 'icon.png' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => [p.name, p.installed_icon])).toEqual([
             ['neo-pkg-dbus', 'icon.svg'],
@@ -158,7 +159,7 @@ describe('buildCatalog — installed_icon', () => {
         mockGetFiles.mockResolvedValue(publicListing(['pkg-a']));
         mockInstalledIcons.mockReturnValue({ 'pkg-b': 'icon.svg' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0].installed_icon).toBe('');
     });
@@ -168,7 +169,7 @@ describe('buildCatalog — installed_icon', () => {
         mockGetFiles.mockResolvedValue(publicListing(['pkg-a']));
         mockInstalledIcons.mockReturnValue(undefined);
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0].installed_frontend).toBe(true);
         expect(pkgs[0].installed_icon).toBeUndefined();
@@ -179,7 +180,7 @@ describe('buildCatalog — installed_icon', () => {
         mockGetFiles.mockResolvedValue(publicListing([]));
         mockInstalledIcons.mockReturnValue({ 'pkg-a': 'icon.svg' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0].installed_icon).toBeUndefined();
     });
@@ -192,7 +193,7 @@ describe('buildCatalog — installed_icon', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-dbus']));
         mockInstalledIcons.mockReturnValue({ 'neo-pkg-dbus': 'icon.svg' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => [p.name, p.installed_icon])).toEqual([['neo-pkg-dbus', 'icon.svg']]);
     });
@@ -207,10 +208,10 @@ describe('buildCatalog — hub unreachable (the #1452 regression)', () => {
 
         const res = await buildCatalog();
 
-        expect(res.pkgs.map((p) => p.name)).toEqual(['pkg-a', 'pkg-b']);
+        expect(res.all.map((p) => p.name)).toEqual(['pkg-a', 'pkg-b']);
         expect(res.mode).toBe('offline');
         expect(res.hubError).toBe('Failed to fetch pkg hub: 404');
-        expect(res.pkgs[0].versions?.map((v) => v.source)).toEqual(['local']);
+        expect(res.all[0].versions?.map((v) => v.origin.from)).toEqual(['local']);
     });
 
     // THE core regression: no hub, no archive — but the package is installed and
@@ -220,11 +221,13 @@ describe('buildCatalog — hub unreachable (the #1452 regression)', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-installed']));
         mockManifest.mockResolvedValue({ version: '1.2.3' });
 
-        const { pkgs, mode } = await buildCatalog();
+        const { all: pkgs, mode } = await buildCatalog();
 
         expect(mode).toBe('offline');
         expect(pkgs).toHaveLength(1);
         expect(pkgs[0]).toMatchObject({ name: 'neo-pkg-installed', installed_frontend: true, installed_version: '1.2.3' });
+        // Nobody offers it, so there is no version to install (issue #1587).
+        expect(pkgs[0].versions).toEqual([]);
         // Synthesized from package.json alone — must still be safe to search.
         expect(() => pkgs[0].github.description.toLowerCase()).not.toThrow();
     });
@@ -238,7 +241,7 @@ describe('buildCatalog — hub unreachable (the #1452 regression)', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-installed']));
         mockManifest.mockResolvedValue({ name: 'neo-pkg-installed', version: '1.2.3', description: 'shipped in a zip' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0].github.description).toBe('shipped in a zip');
         expect(pkgs[0].installed_frontend).toBe(true);
@@ -252,14 +255,14 @@ describe('buildCatalog — hub unreachable (the #1452 regression)', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-installed']));
         mockManifest.mockResolvedValue({ name: 'neo-pkg-installed', version: '1.0.8' });
 
-        const { pkgs } = await buildCatalog({ search: 'INSTALLED' });
+        const pkgs = searchPkgs((await buildCatalog()).all, 'INSTALLED');
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-installed']);
         expect(pkgs[0].github.description).toBe('');
         expect(() => pkgs[0].github.description.toLowerCase()).not.toThrow();
     });
 
-    // Defence in depth: fetchLocalArchiveEntries and readManifest are both
+    // Defence in depth: fetchLocalCatalog and readManifest are both
     // documented never-throw, but buildCatalog must not be one regression in
     // either of them away from blanking the panel again.
     test('a card is kept even when every source but the /public listing throws', async () => {
@@ -268,7 +271,7 @@ describe('buildCatalog — hub unreachable (the #1452 regression)', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-installed']));
         mockManifest.mockRejectedValue(new Error('unreadable manifest'));
 
-        const { pkgs, mode } = await buildCatalog();
+        const { all: pkgs, mode } = await buildCatalog();
 
         expect(mode).toBe('offline');
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-installed']);
@@ -280,9 +283,38 @@ describe('buildCatalog — hub unreachable (the #1452 regression)', () => {
         mockLocal.mockResolvedValue([localCard('pkg-a')]);
         mockGetFiles.mockRejectedValue(new Error('404'));
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
         expect(pkgs.map((p) => p.name)).toEqual(['pkg-a']);
         expect(pkgs[0].installed_frontend).toBeUndefined();
+    });
+
+    // issue #1587 — one failed listing showed every installed package as not installed.
+    test('an unreadable /public listing: the scan of the same directory answers for it', async () => {
+        mockGetFiles.mockRejectedValue(new Error('500'));
+        mockInstalledIcons.mockReturnValue({});
+        mockInstalledDirs.mockReturnValue({ 'neo-pkg-a': { name: 'neo-pkg-a', version: '1.0.0' } as any });
+        mockManifest.mockResolvedValue({ version: '1.0.0' } as any);
+        const { all, serverError } = await buildCatalog();
+        expect(serverError).toBeUndefined();
+        expect(all.map((p) => [p.name, p.installed_frontend])).toEqual([['neo-pkg-a', true]]);
+    });
+
+    test('…and with neither, it says so, in both landings', async () => {
+        mockGetFiles.mockRejectedValue(new Error('500'));
+        const onLocal = jest.fn();
+        const { serverError } = await buildCatalog({ onLocal });
+        expect(serverError).toBeTruthy();
+        expect(onLocal).toHaveBeenCalledWith(expect.objectContaining({ serverError }));
+    });
+
+    test.each([
+        ['there is none', () => mockManifest.mockResolvedValue(null), 'there is none, or it is not JSON'],
+        ['the server failed', () => mockManifest.mockRejectedValue(new Error('boom')), 'the server did not return it (boom)'],
+    ])('an installed package.json that cannot be used keeps its card and says why: %s', async (_, given, problem) => {
+        mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-a']));
+        given();
+        const { all } = await buildCatalog();
+        expect(all[0]).toMatchObject({ name: 'neo-pkg-a', installed_frontend: true, installed_version: '', installed_invalid: problem });
     });
 
     test('lastSyncAt keeps reporting the last SUCCESSFUL sync after the hub drops', async () => {
@@ -306,7 +338,7 @@ describe('buildCatalog — /public/ directories that are not packages', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-a', 'stage']));
         mockManifest.mockResolvedValue({ version: '1.0.0' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-a']);
         expect(pkgs.map((p) => p.name)).not.toContain('stage');
@@ -329,7 +361,7 @@ describe('buildCatalog — /public/ directories that are not packages', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-a', 'legacy-tool', 'zipped-tool', 'stage']));
         mockManifest.mockResolvedValue({ version: '0.9.0' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         // All three are installed, so all three are local cards: listed by name.
         expect(pkgs.map((p) => p.name)).toEqual(['legacy-tool', 'neo-pkg-a', 'zipped-tool']);
@@ -347,7 +379,7 @@ describe('buildCatalog — /public/ directories that are not packages', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-halfcopied']));
         mockManifest.mockResolvedValue(null);
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-halfcopied']);
         expect(pkgs[0].installed_frontend).toBe(true);
@@ -376,7 +408,7 @@ describe('buildCatalog — stray directories', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-foo-main']));
         mockInstalledDirs.mockReturnValue(unpacked('neo-pkg-foo-main', 'neo-pkg-foo'));
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         // Named after the PACKAGE, identified by the DIRECTORY.
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-foo']);
@@ -391,7 +423,7 @@ describe('buildCatalog — stray directories', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-foo-1.0.5']));
         mockInstalledDirs.mockReturnValue({ 'neo-pkg-foo-1.0.5': { name: 'neo-pkg-foo', version: '2.3.4', description: 'unpacked by hand', git: false } });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0]).toMatchObject({ name: 'neo-pkg-foo', latest_version: '2.3.4' });
         expect(pkgs[0].github.description).toBe('unpacked by hand');
@@ -405,7 +437,7 @@ describe('buildCatalog — stray directories', () => {
         mockManifest.mockResolvedValue({ version: '1.0.0' });
         mockInstalledDirs.mockReturnValue({ 'neo-pkg-foo': { name: 'something-else', git: false } });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-foo']);
         expect(pkgs[0].stray).toBeUndefined();
@@ -420,7 +452,7 @@ describe('buildCatalog — stray directories', () => {
         mockManifest.mockResolvedValue(null);
         mockInstalledDirs.mockReturnValue({});
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-halfcopied']);
         expect(pkgs[0].installed_frontend).toBe(true);
@@ -433,7 +465,7 @@ describe('buildCatalog — stray directories', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-foo-dev']));
         mockInstalledDirs.mockReturnValue(unpacked('neo-pkg-foo-dev', 'neo-pkg-foo', { git: true }));
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0].stray).toEqual({ dir: 'neo-pkg-foo-dev', removable: false, duplicate: false });
     });
@@ -442,7 +474,7 @@ describe('buildCatalog — stray directories', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-foo-main']));
         mockInstalledDirs.mockReturnValue({ 'neo-pkg-foo-main': { name: 'neo-pkg-foo' } });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0].stray?.removable).toBe(false);
     });
@@ -460,7 +492,7 @@ describe('buildCatalog — stray directories', () => {
         mockGetFiles.mockResolvedValue(publicListing(['stage']));
         mockInstalledDirs.mockReturnValue({ stage: { name: 'neo-pkg-opcua-client', git: false } });
 
-        const { pkgs, scanWarnings } = await buildCatalog();
+        const { all: pkgs, scanWarnings } = await buildCatalog();
 
         expect(pkgs).toEqual([]);
         expect(scanWarnings).toEqual([]);
@@ -476,7 +508,7 @@ describe('buildCatalog — stray directories', () => {
             stage: { name: 'neo-pkg-opcua-client', git: false },
         });
 
-        const { pkgs, scanWarnings } = await buildCatalog();
+        const { all: pkgs, scanWarnings } = await buildCatalog();
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-foo']);
         expect(scanWarnings).toEqual([]);
@@ -489,7 +521,7 @@ describe('buildCatalog — stray directories', () => {
         mockManifest.mockResolvedValue({ version: '1.0.0' });
         mockInstalledDirs.mockReturnValue({ 'neo-pkg-orphan': { name: 'neo-pkg-orphan', git: false } });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-orphan']);
         expect(pkgs[0].stray).toBeUndefined();
@@ -507,7 +539,7 @@ describe('buildCatalog — stray directories', () => {
             ...unpacked('neo-pkg-foo-main', 'neo-pkg-foo'),
         });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs).toHaveLength(2);
         const real = pkgs.find((p) => !p.stray)!;
@@ -527,7 +559,7 @@ describe('buildCatalog — stray directories', () => {
             ...unpacked('neo-pkg-foo-main', 'neo-pkg-foo'),
         });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => p.stray?.dir ?? p.name)).toEqual(['neo-pkg-foo', 'neo-pkg-foo-main', 'neo-pkg-zed-main']);
     });
@@ -546,7 +578,7 @@ describe('buildCatalog — stray directories', () => {
         mockInstalledDirs.mockReturnValue(unpacked('neo-pkg-foo-main', 'neo-pkg-foo'));
         mockInstalledIcons.mockReturnValue({ 'neo-pkg-foo-main': 'icon.svg' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0].installed_icon).toBe('icon.svg');
     });
@@ -555,7 +587,7 @@ describe('buildCatalog — stray directories', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-foo-main']));
         mockInstalledDirs.mockReturnValue(unpacked('neo-pkg-foo-main', 'neo-pkg-foo'));
 
-        const { pkgs } = await buildCatalog({ search: 'foo-main' });
+        const pkgs = searchPkgs((await buildCatalog()).all, 'foo-main');
 
         expect(pkgs.map((p) => p.stray?.dir)).toEqual(['neo-pkg-foo-main']);
     });
@@ -567,7 +599,7 @@ describe('buildCatalog — stray directories', () => {
         mockManifest.mockResolvedValue({ version: '1.0.0' });
         mockInstalledDirs.mockReturnValue({});
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-foo-main']);
         expect(pkgs[0].stray).toBeUndefined();
@@ -598,7 +630,7 @@ describe('buildCatalog — scanWarnings', () => {
 
         const res = await buildCatalog();
 
-        expect(res.pkgs.map((p) => p.stray?.dir ?? p.name)).toEqual(['neo-pkg-foo', 'neo-pkg-foo-main']);
+        expect(res.all.map((p) => p.stray?.dir ?? p.name)).toEqual(['neo-pkg-foo', 'neo-pkg-foo-main']);
         expect(res.scanWarnings).toEqual([]);
     });
 
@@ -650,18 +682,6 @@ describe('buildCatalog — scanWarnings', () => {
         expect(res.scanWarnings).toEqual([{ archive: 'weird.tar.zst', error: 'unsupported compression' }]);
     });
 
-    // The search box filters CARDS. A warning names a file that has no card at
-    // all, so a search term must not be able to hide it.
-    test('the search filter does not touch them', async () => {
-        mockHub.mockResolvedValue([hubCard('pkg-a')]);
-        mockScanErrors.mockReturnValue([{ archive: 'broken.zip', error: 'zip: not a valid zip file' }]);
-
-        const res = await buildCatalog({ search: 'nothing-matches-this' });
-
-        expect(res.pkgs).toEqual([]);
-        expect(res.scanWarnings).toHaveLength(1);
-    });
-
     // The scan is documented never-throw, but buildCatalog also promises never to
     // reject: if the leg blows up there are simply no findings to report.
     test('a scan that throws yields no findings rather than a crash', async () => {
@@ -675,18 +695,18 @@ describe('buildCatalog — scanWarnings', () => {
 
 describe('buildCatalog — name-keyed union', () => {
     test('a package in both catalogs is one card whose versions[] is the union', async () => {
-        mockHub.mockResolvedValue([hubCard('pkg-a', { versions: [{ version: '2.0.0', minServer: '8.6.0' }, { version: '1.0.0', minServer: '8.5.0' }] })]);
+        mockHub.mockResolvedValue([hubCard('pkg-a', { versions: [hubRow('2.0.0', { minServer: '8.6.0' }), hubRow('1.0.0', { minServer: '8.5.0' })] })]);
         mockLocal.mockResolvedValue([localCard('pkg-a', ['1.0.0'])]);
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs).toHaveLength(1);
         // Union, newest first; the shared version folds into ONE row.
         expect(pkgs[0].versions).toEqual([
-            { version: '2.0.0', minServer: '8.6.0', source: 'hub' },
-            // local wins the source (it is the only installable copy offline) but
+            { version: '2.0.0', minServer: '8.6.0', origin: { from: 'hub', ref: '2.0.0' } },
+            // the archive's row (it is the only installable copy offline) but
             // must not lose the hub's minServer constraint.
-            { version: '1.0.0', minServer: '8.5.0', source: 'local' },
+            { version: '1.0.0', minServer: '8.5.0', origin: { from: 'local', ref: '1.0.0' } },
         ]);
         // Recomputed over the union — not the local card's "newest zip on disk".
         expect(pkgs[0].latest_version).toBe('2.0.0');
@@ -698,7 +718,7 @@ describe('buildCatalog — name-keyed union', () => {
         mockGetFiles.mockResolvedValue(publicListing(['pkg-b']));
         mockManifest.mockImplementation(async (name: string) => (name === 'pkg-b' ? ({ name: 'pkg-b', version: '1.0.0', neoTypes: ['app', 'library'] } as any) : null));
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
         const by = Object.fromEntries(pkgs.map((p) => [p.name, p]));
 
         expect(by['pkg-a'].neoTypes).toEqual(['app']);
@@ -710,7 +730,7 @@ describe('buildCatalog — name-keyed union', () => {
         mockHub.mockResolvedValue([hubCard('pkg-a', { icon: 'hub.png', docs: 'HUB.md' })]);
         mockLocal.mockResolvedValue([localCard('pkg-a', ['1.0.0'], { icon: 'zip.png', docs: 'ZIP.md' })]);
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(pkgs[0]).toMatchObject({ icon: 'hub.png', docs: 'HUB.md' });
         expect(pkgs[0].github.description).toBe('pkg-a desc');
@@ -722,7 +742,7 @@ describe('buildCatalog — name-keyed union', () => {
         mockHub.mockResolvedValue([hubCard('b'), hubCard('a')]);
         mockLocal.mockResolvedValue([localCard('a'), localCard('z')]);
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
         expect(pkgs.map((p) => p.name)).toEqual(['a', 'z', 'b']);
     });
 
@@ -739,11 +759,11 @@ describe('buildCatalog — name-keyed union', () => {
         // it holds the scan's DIAGNOSTIC records, which name a file only to say it
         // could not be used. Nothing installs from them — hence the `.zip` assertion
         // below, which still has to hold with the list present (it is empty here).
-        // `all` is the same cards before the search filter (issue #1587) — no paths either.
-        expect(Object.keys(res).sort()).toEqual(['all', 'hubError', 'lastSyncAt', 'mode', 'pkgs', 'scanWarnings']);
+        // `hub` is the hub's own list, kept for the next build (issue #1587) — no paths either.
+        expect(Object.keys(res).sort()).toEqual(['all', 'hub', 'hubError', 'lastSyncAt', 'mode', 'scanWarnings', 'serverError']);
         expect(JSON.stringify(res)).not.toContain('.zip');
-        // The one thing the offline path DOES need survives: the source tag.
-        expect(res.pkgs[0].versions?.[0].source).toBe('local');
+        // The one thing the offline path DOES need survives: where the row comes from.
+        expect(res.all[0].versions?.[0].origin.from).toBe('local');
     });
 });
 
@@ -769,13 +789,59 @@ describe('buildCatalog — local first', () => {
         await flush();
 
         expect(onLocal).toHaveBeenCalledTimes(1);
-        expect(names(onLocal.mock.calls[0][0].pkgs)).toEqual(['pkg-zip']);
+        expect(names(onLocal.mock.calls[0][0].all)).toEqual(['pkg-zip']);
 
         answerHub([hubCard('pkg-hub')]);
         const res = await pending;
         expect(res.mode).toBe('online');
-        expect(names(res.pkgs)).toEqual(['pkg-zip', 'pkg-hub']);
+        expect(names(res.all)).toEqual(['pkg-zip', 'pkg-hub']);
         expect(onLocal).toHaveBeenCalledTimes(1);
+    });
+
+    // issue #1587 — asking the hub again must not make the panel forget what it said.
+    // Which of the hub's two lists applies is the server's to say (`onSource`).
+    const hubAt = (url: string, answer: Promise<APP_INFO[]>) => (onSource?: (u: string) => void) => {
+        onSource?.(url);
+        return answer;
+    };
+
+    test("a rebuild's first pass keeps the hub's last answer under what the server has now", async () => {
+        mockHub.mockImplementationOnce(hubAt('list', Promise.resolve([hubCard('pkg-hub'), hubCard('pkg-zip', { versions: [hubRow('2.0.0')] })])));
+        const { hub: lastHub } = await buildCatalog();
+        mockHub.mockImplementationOnce(hubAt('list', new Promise(() => {})));
+        mockLocal.mockResolvedValue([localCard('pkg-zip')]);
+        const onLocal = jest.fn();
+
+        void buildCatalog({ lastHub, onLocal });
+        await flush();
+
+        const { all, otherHubList } = onLocal.mock.calls[0][0];
+        expect(otherHubList).toBe(false);
+        expect(names(all)).toEqual(['pkg-zip', 'pkg-hub']);
+        expect(all[0].versions?.map((v: PkgVersionInfo) => [v.version, v.origin.from])).toEqual([
+            ['2.0.0', 'hub'],
+            ['1.0.0', 'local'],
+        ]);
+    });
+
+    // The experiment-mode list holds packages the other must not offer.
+    test('…but not what the other hub list said', async () => {
+        mockHub.mockImplementationOnce(hubAt('experiment', Promise.resolve([hubCard('pkg-hub')])));
+        const { hub: lastHub } = await buildCatalog();
+        mockHub.mockImplementationOnce(hubAt('list', new Promise(() => {})));
+        mockLocal.mockResolvedValue([localCard('pkg-zip')]);
+        const onLocal = jest.fn();
+
+        void buildCatalog({ lastHub, onLocal });
+        await flush();
+
+        expect(onLocal.mock.calls[0][0]).toMatchObject({ otherHubList: true, all: [{ name: 'pkg-zip' }] });
+    });
+
+    test('a hub that did not answer leaves nothing for the next build', async () => {
+        mockHub.mockRejectedValueOnce(new Error('aborted'));
+
+        expect((await buildCatalog()).hub).toBeUndefined();
     });
 
     // The ordering is what makes two passes safe: the hub's cards land below every
@@ -787,9 +853,9 @@ describe('buildCatalog — local first', () => {
         mockManifest.mockResolvedValue({ version: '1.0.0' });
         const onLocal = jest.fn();
 
-        const { pkgs } = await buildCatalog({ onLocal });
+        const { all: pkgs } = await buildCatalog({ onLocal });
 
-        expect(names(onLocal.mock.calls[0][0].pkgs)).toEqual(['neo-pkg-installed', 'z-zip']);
+        expect(names(onLocal.mock.calls[0][0].all)).toEqual(['neo-pkg-installed', 'z-zip']);
         expect(names(pkgs)).toEqual(['neo-pkg-installed', 'z-zip', 'b-hub']);
     });
 
@@ -801,7 +867,7 @@ describe('buildCatalog — local first', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-z-installed']));
         mockManifest.mockResolvedValue({ version: '1.0.0' });
 
-        const { pkgs } = await buildCatalog();
+        const { all: pkgs } = await buildCatalog();
 
         expect(names(pkgs)).toEqual(['neo-pkg-z-installed', 'neo-pkg-a-zip', 'neo-pkg-hub']);
     });
@@ -816,9 +882,9 @@ describe('buildCatalog — local first', () => {
         const onLocal = jest.fn();
         const label = (p: APP_INFO) => p.stray?.dir ?? p.name;
 
-        const { pkgs } = await buildCatalog({ onLocal });
+        const { all: pkgs } = await buildCatalog({ onLocal });
 
-        expect(onLocal.mock.calls[0][0].pkgs.map(label)).toEqual(['neo-pkg-zip', 'neo-pkg-foo-main']);
+        expect(onLocal.mock.calls[0][0].all.map(label)).toEqual(['neo-pkg-zip', 'neo-pkg-foo-main']);
         expect(pkgs.map(label)).toEqual(['neo-pkg-zip', 'neo-pkg-hub', 'neo-pkg-foo-main']);
     });
 
@@ -853,7 +919,7 @@ describe('buildCatalog — local first', () => {
 
         expect(res.mode).toBe('offline');
         expect(res.hubError).toBe('getaddrinfo ENOTFOUND');
-        expect(names(res.pkgs)).toEqual(names(onLocal.mock.calls[0][0].pkgs));
+        expect(names(res.all)).toEqual(names(onLocal.mock.calls[0][0].all));
     });
 
     test('each installed manifest is read once across both passes', async () => {
@@ -863,15 +929,6 @@ describe('buildCatalog — local first', () => {
         await buildCatalog({ onLocal: () => {} });
 
         expect(mockManifest).toHaveBeenCalledTimes(2);
-    });
-
-    test('onLocal applies the same search filter', async () => {
-        mockLocal.mockResolvedValue([localCard('pkg-a'), localCard('pkg-b')]);
-        const onLocal = jest.fn();
-
-        await buildCatalog({ search: 'PKG-B', onLocal });
-
-        expect(names(onLocal.mock.calls[0][0].pkgs)).toEqual(['pkg-b']);
     });
 
     test('a throwing onLocal does not cost the caller the finished catalog', async () => {
@@ -884,13 +941,16 @@ describe('buildCatalog — local first', () => {
     });
 });
 
-describe('buildCatalog — search filter', () => {
+describe('searchPkgs', () => {
     test('matches on name and on github.description, case-insensitively', async () => {
         mockHub.mockResolvedValue([hubCard('pkg-a', { github: github('pkg-a', 'Collects OPC UA tags') }), hubCard('pkg-b')]);
 
-        expect((await buildCatalog({ search: 'PKG-A' })).pkgs.map((p) => p.name)).toEqual(['pkg-a']);
-        expect((await buildCatalog({ search: 'opc ua' })).pkgs.map((p) => p.name)).toEqual(['pkg-a']);
-        expect((await buildCatalog({ search: 'nothing' })).pkgs).toEqual([]);
+        const { all } = await buildCatalog();
+
+        expect(searchPkgs(all, 'PKG-A').map((p) => p.name)).toEqual(['pkg-a']);
+        expect(searchPkgs(all, 'opc ua').map((p) => p.name)).toEqual(['pkg-a']);
+        expect(searchPkgs(all, 'nothing')).toEqual([]);
+        expect(searchPkgs(all, '')).toEqual(all);
     });
 
     // Local entries come from a file on disk that may have no github block at all.
@@ -900,7 +960,7 @@ describe('buildCatalog — search filter', () => {
         mockHub.mockRejectedValue(new Error('offline'));
         mockLocal.mockResolvedValue([localCard('pkg-a', ['1.0.0'], { github: {} as any })]);
 
-        const { pkgs } = await buildCatalog({ search: 'pkg' });
+        const pkgs = searchPkgs((await buildCatalog()).all, 'pkg');
         expect(pkgs.map((p) => p.name)).toEqual(['pkg-a']);
         expect(pkgs[0].github.description).toBe('');
     });
@@ -910,27 +970,71 @@ describe('buildCatalog — search filter', () => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-installed']));
         mockManifest.mockResolvedValue({ version: '1.2.3' });
 
-        const { pkgs } = await buildCatalog({ search: 'installed' });
+        const pkgs = searchPkgs((await buildCatalog()).all, 'installed');
         expect(pkgs.map((p) => p.name)).toEqual(['neo-pkg-installed']);
     });
 });
 
 describe('mergeVersions', () => {
-    test('sorts newest-first and tags every row with a source', () => {
-        expect(mergeVersions([{ version: '1.0.0', minServer: '' }], [{ version: '2.0.0', minServer: '', source: 'local' }])).toEqual([
-            { version: '2.0.0', minServer: '', source: 'local' },
-            { version: '1.0.0', minServer: '', source: 'hub' },
-        ]);
+    const local = (version: string, over: Partial<PkgVersionInfo> = {}) => hubRow(version, { origin: { from: 'local', ref: version }, ...over });
+
+    test('sorts newest-first, and every row keeps where it comes from', () => {
+        expect(mergeVersions([hubRow('1.0.0')], [local('2.0.0')])).toEqual([local('2.0.0'), hubRow('1.0.0')]);
     });
 
-    test('a blank local minServer does not erase the hub constraint for the same version', () => {
-        expect(mergeVersions([{ version: '1.0.0', minServer: '8.5.0', released_at: 'T' }], [{ version: '1.0.0', minServer: '' }])).toEqual([
-            { version: '1.0.0', minServer: '8.5.0', released_at: 'T', source: 'local' },
-        ]);
+    test('a version both have is one row: the archive, called what the archive calls it', () => {
+        const hub = hubRow('1.0.0', { origin: { from: 'hub', ref: 'v1.0.0' }, neoDependencies: { 'neo-pkg-a': '^1.0.0' } });
+        const zip = local('1.0.0', { neoDependencies: { 'neo-pkg-b': '^2.0.0' } });
+        expect(mergeVersions([hub], [zip])).toEqual([zip]);
     });
 
-    test('missing / malformed inputs degrade to an empty list', () => {
+    test('what the archive leaves blank does not erase what the hub knows of the same version', () => {
+        const known = { minServer: '8.5.0', released_at: 'T', maxServer: '8.9.x', neoDependencies: { 'neo-pkg-a': '^1.0.0' } };
+        expect(mergeVersions([hubRow('1.0.0', known)], [local('1.0.0')])).toEqual([local('1.0.0', known)]);
+    });
+
+    test("what the hub could not read is not held against an archive that says it", () => {
+        const unreadable = hubRow('1.0.0', { maxServer: '<9', invalid: 'maxServerVersion "<9" is not a version' });
+        expect(mergeVersions([unreadable], [local('1.0.0', { maxServer: '8.9.x' })])).toEqual([local('1.0.0', { maxServer: '8.9.x' })]);
+        expect(mergeVersions([unreadable], [local('1.0.0')])[0]).toMatchObject({ origin: { from: 'local' }, maxServer: '<9', invalid: unreadable.invalid });
+    });
+
+    test('a repo tagged both v1.0.0 and 1.0.0: one row, the tag the hub lists first', () => {
+        const [first, second] = ['v1.0.0', '1.0.0'].map((ref) => hubRow('1.0.0', { origin: { from: 'hub', ref } }));
+        expect(mergeVersions([first, second], undefined)).toEqual([first]);
+    });
+
+    test('versions of equal rank but another build are two versions', () => {
+        expect(mergeVersions([hubRow('1.0.0')], [local('1.0.0+site')]).map((v) => v.version)).toEqual(['1.0.0', '1.0.0+site']);
+    });
+
+    test('nothing from either side is an empty list', () => {
         expect(mergeVersions(undefined, undefined)).toEqual([]);
-        expect(mergeVersions([{ version: '', minServer: '' }], undefined)).toEqual([]);
+    });
+});
+
+// issue #1587 — the scan is what tells a clone or a hand-unpacked copy from an install.
+// When it failed, both turned into installs, and Uninstall deleted them.
+describe('the scan did not answer', () => {
+    test.each(['neo-pkg-foo-main', 'neo-pkg-foo-dev'])('%s is still not an install, and cannot be removed: whether it is a clone is not known', async (dir) => {
+        mockGetFiles.mockResolvedValue(publicListing([dir, 'neo-pkg-foo']));
+        mockManifest.mockResolvedValue({ name: 'neo-pkg-foo', version: '1.0.0' });
+        const { all } = await buildCatalog();
+        const card = all.find((c) => c.stray);
+        expect(card).toMatchObject({ name: 'neo-pkg-foo', stray: { dir, removable: false, duplicate: true } });
+        expect(card?.installed_frontend).toBeUndefined();
+        expect(all.find((c) => !c.stray)).toMatchObject({ name: 'neo-pkg-foo', installed_frontend: true });
+    });
+
+    test('a package.json that names nothing, or could not be read, is an install as before', async () => {
+        mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-a', 'neo-pkg-b']));
+        mockManifest.mockImplementation(async (name) => {
+            if (name === 'neo-pkg-a') return { version: '1.0.0' };
+            throw new Error('boom');
+        });
+        expect((await buildCatalog()).all.map((c) => [c.name, c.installed_frontend])).toEqual([
+            ['neo-pkg-a', true],
+            ['neo-pkg-b', true],
+        ]);
     });
 });

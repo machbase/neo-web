@@ -8,18 +8,18 @@ import { runInstall } from './installFlow';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
 import { stepReadManifest } from './steps/readManifest';
-import { stepRunInstall } from './steps/runInstall';
+import { stepRunScript } from './steps/runPkgScript';
 import type { LifecycleContext } from './types';
 
 jest.mock('./steps/archiveExtract', () => ({ stepArchiveExtract: jest.fn() }));
 jest.mock('./steps/pkgCopy', () => ({ stepPkgCopy: jest.fn() }));
 jest.mock('./steps/readManifest', () => ({ stepReadManifest: jest.fn() }));
-jest.mock('./steps/runInstall', () => ({ stepRunInstall: jest.fn() }));
+jest.mock('./steps/runPkgScript', () => ({ stepRunScript: jest.fn() }));
 
 const mockExtract = stepArchiveExtract as jest.MockedFunction<typeof stepArchiveExtract>;
 const mockCopy = stepPkgCopy as jest.MockedFunction<typeof stepPkgCopy>;
 const mockRead = stepReadManifest as jest.MockedFunction<typeof stepReadManifest>;
-const mockInstall = stepRunInstall as jest.MockedFunction<typeof stepRunInstall>;
+const mockScript = stepRunScript as jest.MockedFunction<typeof stepRunScript>;
 
 const makeCtx = (over: Partial<LifecycleContext> = {}): LifecycleContext => ({
     appName: 'pkg-a',
@@ -46,8 +46,8 @@ describe('runInstall — fetch step selection', () => {
             order.push('readManifest');
             return { ok: true, log: 'manifest loaded' };
         });
-        mockInstall.mockImplementation(async () => {
-            order.push('runInstall');
+        mockScript.mockImplementation(async (_ctx, script) => {
+            order.push(`run ${script}`);
             return { ok: true, log: 'installed' };
         });
     });
@@ -116,7 +116,16 @@ describe('runInstall — fetch step selection', () => {
 
         await expect(runInstall(ctx)).resolves.toEqual({ ok: true, log: '' });
 
-        expect(order).toEqual(['archiveExtract', 'readManifest', 'runInstall']);
+        expect(order).toEqual(['archiveExtract', 'readManifest', 'run install']);
+    });
+
+    test('an install script that failed is a failed install', async () => {
+        mockRead.mockImplementation(async (ctx: LifecycleContext) => {
+            ctx.manifest = { scripts: { install: 'setup.sh' } };
+            return { ok: true, log: '' };
+        });
+        mockScript.mockResolvedValue({ ok: false, log: '', reason: 'its install script failed — boom' });
+        await expect(runInstall(makeCtx({ source: 'local', tag: '1.0.0' }))).resolves.toMatchObject({ ok: false, reason: 'its install script failed — boom' });
     });
 
     test('a failing archiveExtract aborts before readManifest', async () => {

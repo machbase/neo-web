@@ -50,7 +50,7 @@ const renderItem = (app: any, mode: CatalogMode = 'online') => {
     };
     return render(
         <RecoilRoot initializeState={init}>
-            <AppItem pItem={app} />
+            <AppItem pItem={app} onPlan={jest.fn()} />
         </RecoilRoot>
     );
 };
@@ -220,7 +220,7 @@ describe('Remove directory', () => {
         render(
             <RecoilRoot initializeState={({ set }: MutableSnapshot) => set(gCatalogStatus, { mode: 'online' })}>
                 <div onClick={onRowClick}>
-                    <AppItem pItem={strayApp() as any} />
+                    <AppItem pItem={strayApp() as any} onPlan={jest.fn()} />
                 </div>
             </RecoilRoot>
         );

@@ -82,7 +82,7 @@
 import { getFileList } from '@/api/repository/api';
 import { ARCHIVE_SCRIPT_PRELUDE } from '@/components/side/AppStore/pkgLifecycle/archiveScript';
 import { runScript } from '@/components/side/AppStore/pkgLifecycle/script';
-import { comparePkgVersions, readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
+import { comparePkgVersions, isPkgName, pkgVersionId, readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
 import { mapHubEntry, type APP_INFO, type PkgHubEntry } from './appStore';
 import { readNeoTypes } from '@/components/side/AppStore/pkgTypes';
 
@@ -147,6 +147,8 @@ export interface LocalArchiveEntry extends LocalPkgEntry {
 export interface LocalArchiveScanError {
     archive: string;
     error: string;
+    /** Set when it is one of several archives holding the same version of this package (issue #1587). */
+    duplicateOf?: string;
 }
 
 /** Raw result of {@link scanLocalArchives}. */
@@ -276,6 +278,7 @@ function scanReport() {
         if (siblings.length > 1) {
             out.push({
                 archive: r.archive,
+                duplicateOf: r.name,
                 error: "duplicate " + r.name + " " + r.version + " in " + archiveNames(siblings) +
                        " (package.json decides the version, not the file name)"
             });
@@ -564,7 +567,7 @@ export const parseArchiveScan = (log: unknown): LocalArchiveScan => {
     for (const record of payload.records) {
         if (!isPlainObject(record)) continue;
         if (isNonEmptyString(record.error)) {
-            errors.push({ archive: isNonEmptyString(record.archive) ? record.archive : '', error: record.error });
+            errors.push({ archive: isNonEmptyString(record.archive) ? record.archive : '', error: record.error, ...(isNonEmptyString(record.duplicateOf) ? { duplicateOf: record.duplicateOf } : {}) });
             continue;
         }
         const entry = normalizeArchiveEntry(record);
@@ -658,7 +661,7 @@ const unwrapPayload = (res: unknown): unknown => (res && typeof res === 'object'
  *
  * A local version exists only if its archive does. A package.json states exactly
  * ONE version, so each archive contributes exactly one `versions[]` row —
- * `{ version, minServer, source: 'local' }`. There is no release history in the
+ * `{ version, minServer, origin: local }`. There is no release history in the
  * file and none must be synthesized: offering an install for a version nobody
  * downloaded is exactly the failure this feature exists to prevent.
  *
@@ -678,9 +681,10 @@ export const buildLocalCatalog = (scan: LocalArchiveScan): APP_INFO[] => {
 
     for (const entry of scan.archives) {
         if (!isSafePathSegment(entry.archive)) continue;
-        if (!isSafePathSegment(entry.name)) continue;
+        if (!isSafePathSegment(entry.name) || !isPkgName(entry.name)) continue;
 
-        const version = entry.version as string; // guaranteed non-empty by normalizeArchiveEntry
+        const stated = entry.version as string; // guaranteed non-empty by normalizeArchiveEntry
+        const version = pkgVersionId(stated);
         const bucket = byName.get(entry.name);
         if (bucket && bucket.versions.some((v) => v.version === version)) continue; // first occurrence wins
 
@@ -689,7 +693,7 @@ export const buildLocalCatalog = (scan: LocalArchiveScan): APP_INFO[] => {
             // which `isEligible` reads as "no constraint" (not as "blocked").
             version,
             minServer: entry.minServer ?? '',
-            source: 'local',
+            origin: { from: 'local', ref: stated },
             // issue #1587 — checked here like the hub rows (readVersionMeta).
             ...readVersionMeta(entry.maxServer, entry.neoDependencies),
         };
@@ -741,17 +745,27 @@ export const buildLocalCatalog = (scan: LocalArchiveScan): APP_INFO[] => {
 // The PROMISE is cached, not just its value, so N concurrent `buildCatalog`
 // calls share one round trip. A rejection is never cached (see the catch).
 
-let cachedCatalog: Promise<APP_INFO[]> | null = null;
-let lastScanErrors: LocalArchiveScanError[] = [];
-let lastInstalledIcons: Record<string, string> | undefined;
-let lastInstalledDirs: Record<string, InstalledDirInfo> = {};
+/** Everything ONE scan found. Kept together: cards of one scan are never read with the directories of another (issue #1587). */
+export interface LocalCatalog {
+    /** Packages installable from the archive directory, as cards. */
+    pkgs: APP_INFO[];
+    /** Archives it could not read or refused — see {@link getLastArchiveScanErrors}. */
+    errors: LocalArchiveScanError[];
+    /** `undefined`: the scan did not say — see {@link getInstalledIcons}. */
+    installedIcons: Record<string, string> | undefined;
+    /** See {@link getInstalledDirs}. */
+    installedDirs: Record<string, InstalledDirInfo>;
+}
 
-const scanAndBuild = async (): Promise<APP_INFO[]> => {
+const NOT_SCANNED: LocalCatalog = { pkgs: [], errors: [], installedIcons: undefined, installedDirs: {} };
+
+let cachedCatalog: Promise<LocalCatalog> | null = null;
+/** What `cachedCatalog` came to, for the callers that cannot wait for it. */
+let landed: LocalCatalog = NOT_SCANNED;
+
+const scanAndBuild = async (): Promise<LocalCatalog> => {
     const scan = await scanLocalArchives();
-    lastScanErrors = scan.errors;
-    lastInstalledIcons = scan.installedIcons;
-    lastInstalledDirs = scan.installedDirs;
-    return buildLocalCatalog(scan);
+    return { pkgs: buildLocalCatalog(scan), errors: scan.errors, installedIcons: scan.installedIcons, installedDirs: scan.installedDirs };
 };
 
 /**
@@ -769,28 +783,34 @@ const scanAndBuild = async (): Promise<APP_INFO[]> => {
  * NEVER REJECTS. Every failure degrades to "this server has no local archives",
  * leaving the hub leg to answer on its own.
  */
-export const fetchLocalArchiveEntries = (): Promise<APP_INFO[]> => {
-    if (!cachedCatalog) {
-        cachedCatalog = scanAndBuild().catch(() => {
-            // Unreachable by contract (scanLocalArchives never throws), but an
-            // unexpected throw must not freeze an empty catalog in place for the
-            // rest of the session — drop the cache so the next call retries.
-            cachedCatalog = null;
-            lastScanErrors = [{ archive: '', error: 'archive scan failed' }];
-            lastInstalledIcons = undefined;
-            lastInstalledDirs = {};
-            return [];
-        });
-    }
-    return cachedCatalog;
+export const fetchLocalCatalog = (): Promise<LocalCatalog> => {
+    if (cachedCatalog) return cachedCatalog;
+    // A scan forgotten while it ran answers whoever waits for it, and nobody else.
+    const scan: Promise<LocalCatalog> = scanAndBuild().then(
+        (result) => {
+            if (cachedCatalog === scan) landed = result;
+            return result;
+        },
+        // Unreachable by contract (scanLocalArchives never throws), but an unexpected
+        // throw must not freeze an empty catalog in place for the rest of the session —
+        // drop the cache so the next call retries.
+        () => {
+            const result: LocalCatalog = { ...NOT_SCANNED, errors: [{ archive: '', error: 'archive scan failed' }] };
+            if (cachedCatalog === scan) {
+                landed = result;
+                cachedCatalog = null;
+            }
+            return result;
+        },
+    );
+    cachedCatalog = scan;
+    return scan;
 };
 
-/** Forget the cached scan. The next {@link fetchLocalArchiveEntries} rescans. */
+/** Forget the cached scan. The next {@link fetchLocalCatalog} rescans. */
 export const invalidateLocalArchiveCache = () => {
     cachedCatalog = null;
-    lastScanErrors = [];
-    lastInstalledIcons = undefined;
-    lastInstalledDirs = {};
+    landed = NOT_SCANNED;
 };
 
 /**
@@ -799,9 +819,9 @@ export const invalidateLocalArchiveCache = () => {
  * The external trigger: Refresh, and (next) the "Register archive" flow, which
  * must see the zip it just uploaded without waiting for a remount.
  */
-export const refreshLocalArchives = (): Promise<APP_INFO[]> => {
+export const refreshLocalArchives = (): Promise<LocalCatalog> => {
     invalidateLocalArchiveCache();
-    return fetchLocalArchiveEntries();
+    return fetchLocalCatalog();
 };
 
 /**
@@ -817,13 +837,13 @@ export const refreshLocalArchives = (): Promise<APP_INFO[]> => {
  * each, so the user is told which files collided instead of silently getting
  * whichever one the scan happened to read first.
  */
-export const getLastArchiveScanErrors = (): LocalArchiveScanError[] => lastScanErrors;
+export const getLastArchiveScanErrors = (): LocalArchiveScanError[] => landed.errors;
 
 /**
  * Icon FILE NAMES of the installed packages, as of the last scan (issue #1452).
  *
  * Same side-channel pattern (and the same "read it after awaiting
- * {@link fetchLocalArchiveEntries}" rule) as {@link getLastArchiveScanErrors}: it is a
+ * {@link fetchLocalCatalog}" rule) as {@link getLastArchiveScanErrors}: it is a
  * property of the server's `/public/` directory, not of any one package, and the
  * card array is not widened into a tuple for it.
  *
@@ -832,14 +852,14 @@ export const getLastArchiveScanErrors = (): LocalArchiveScanError[] => lastScanE
  * the icon chain falls back to its historical `icon.png` guess. An EMPTY OBJECT is
  * the opposite: the scan looked and no installed package ships an icon.
  */
-export const getInstalledIcons = (): Record<string, string> | undefined => lastInstalledIcons;
+export const getInstalledIcons = (): Record<string, string> | undefined => landed.installedIcons;
 
 /**
  * What each `/public/` directory's own package.json claimed at the last scan, plus
  * whether it is a git clone (issue #1452).
  *
  * Same side-channel pattern and the same "read it after awaiting
- * {@link fetchLocalArchiveEntries}" rule as {@link getInstalledIcons}, but NOT
+ * {@link fetchLocalCatalog}" rule as {@link getInstalledIcons}, but NOT
  * three-valued: `{}` before any scan, `{}` after a failed one, `{}` from an older
  * script body that reported neither field. Every one of those means the same thing
  * — judge nobody and leave the catalog exactly as it was.
@@ -847,7 +867,7 @@ export const getInstalledIcons = (): Record<string, string> | undefined => lastI
  * `buildCatalog` feeds it to `classifyInstalledDir`, which decides which directories
  * become stray cards and which one is merely somebody else's.
  */
-export const getInstalledDirs = (): Record<string, InstalledDirInfo> => lastInstalledDirs;
+export const getInstalledDirs = (): Record<string, InstalledDirInfo> => landed.installedDirs;
 
 /**
  * Read `/public/{appName}/README.md` — the README that shipped with the copy that

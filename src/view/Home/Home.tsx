@@ -97,7 +97,8 @@ const HomeContent = () => {
         setExperiment(sResult?.experimentMode ?? false);
         setLicense({ eulaRequired: sResult?.eulaRequired, licenseStatus: sResult?.licenseStatus?.toUpperCase() });
         setServer(sResult?.server);
-        setServerVersion(sResult?.server?.version ?? '');
+        // (a check that failed does not make the version already told unknown)
+        if (sResult?.server?.version) setServerVersion(sResult.server.version);
         const sortAttributes = (aItem: string, bItem: string) => {
             const sOrder = ['editable', 'cloneable', 'removable'];
             return sOrder.indexOf(aItem) - sOrder.indexOf(bItem);

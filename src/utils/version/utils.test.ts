@@ -84,13 +84,20 @@ describe('isEligible (minServer 게이트, #1369)', () => {
     test('v접두사 snapshot 서버: v8.5.4-snapshot → 8.5.4 coerce', () => expect(isEligible('8.5.4', 'v8.5.4-snapshot')).toBe(true));
     test('rc 서버: 8.5.4 ≤ 8.5.4-rc.1 → true (coerce)', () => expect(isEligible('8.5.4', '8.5.4-rc.1')).toBe(true));
     test('빈 minServer(구 스키마) → true (게이트 통과)', () => expect(isEligible('', '8.0.45')).toBe(true));
+    test.each([
+        ['9.0', false],
+        ['9', false],
+        ['8.7.x', false],
+        ['8.5', true],
+        ['8.x', true],
+    ])('짧게 적은 최소 버전 %s → %s (#1587)', (min, ok) => expect(isEligible(min, '8.5.4')).toBe(ok));
     test('비-semver minServer → true (제약 무시)', () => expect(isEligible('not-a-ver', '8.0.45')).toBe(true));
     test('비-semver server → true (차단하지 않음)', () => expect(isEligible('8.0.30', '')).toBe(true));
     test('v 접두사 정규화', () => expect(isEligible('v8.0.30', 'v8.0.45')).toBe(true));
 });
 
 describe('computeEligibility (#1369)', () => {
-    const V = (version: string, minServer: string): PkgVersionInfo => ({ version, minServer });
+    const V = (version: string, minServer: string): PkgVersionInfo => ({ version, origin: { from: 'hub', ref: version }, minServer });
 
     test('install default = eligible 중 최신 (latest가 ineligible이면 그 다음)', () => {
         // opcua-client 픽스처: 1.0.5(8.0.60)는 ineligible, 1.0.4(8.0.45)가 default
@@ -144,29 +151,31 @@ describe('computeEligibility (#1369)', () => {
         expect(e.defaultInstall).toBe('1.0.5');
     });
 
-    test('source 필드는 rows로 그대로 보존된다', () => {
+    test('출처(origin)는 rows로 그대로 보존된다', () => {
         const e = computeEligibility(
             [
-                { version: '1.3.0', minServer: '8.0.10', source: 'hub' },
-                { version: '1.2.0', minServer: '8.0.10', source: 'local' },
-                { version: '1.1.0', minServer: '8.0.10' }, // 태그 없음 → 그대로 undefined
+                { version: '1.3.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.3.0' } },
+                { version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } },
             ],
             '8.0.45'
         );
-        expect(e.rows.map((r) => r.source)).toEqual(['hub', 'local', undefined]);
+        expect(e.rows.map((r) => r.origin)).toEqual([
+            { from: 'hub', ref: '1.3.0' },
+            { from: 'local', ref: '1.2.0' },
+        ]);
     });
 });
 
 describe('applyOfflineSelectable / 오프라인 게이팅 (#1452)', () => {
     // hub 1.3.0(최신) + local 1.2.0 + local 1.1.0 — 오프라인에서 hub 행만 막혀야 한다
     const catalog: PkgVersionInfo[] = [
-        { version: '1.3.0', minServer: '8.0.10', source: 'hub' },
-        { version: '1.2.0', minServer: '8.0.10', source: 'local' },
-        { version: '1.1.0', minServer: '8.0.10', source: 'local' },
+        { version: '1.3.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.3.0' } },
+        { version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } },
+        { version: '1.1.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.1.0' } },
     ];
     const rowOf = (e: { rows: { version: string }[] }, version: string) => e.rows.find((r) => r.version === version) as any;
 
-    test('online=false → source=hub 행만 selectable=false, local 행은 원래 값 유지', () => {
+    test('online=false → hub 행만 selectable=false, local 행은 원래 값 유지', () => {
         const rows = computeEligibility(catalog, '8.0.45').rows;
         const masked = applyOfflineSelectable(rows, false);
         expect(masked.find((r) => r.version === '1.3.0')?.selectable).toBe(false);
@@ -201,8 +210,8 @@ describe('applyOfflineSelectable / 오프라인 게이팅 (#1452)', () => {
 
     test('설치 가능한 local이 없으면 오프라인에서 default 없음 → Update 버튼이 사라진다', () => {
         const hubOnly: PkgVersionInfo[] = [
-            { version: '1.3.0', minServer: '8.0.10', source: 'hub' },
-            { version: '1.1.0', minServer: '8.0.10', source: 'hub' },
+            { version: '1.3.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.3.0' } },
+            { version: '1.1.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.1.0' } },
         ];
         const e = applyOfflineEligibility(computeEligibility(hubOnly, '8.0.45', '1.1.0'), false, '1.1.0');
         expect(e.defaultUpdate).toBeUndefined();
@@ -214,8 +223,8 @@ describe('applyOfflineSelectable / 오프라인 게이팅 (#1452)', () => {
         const e = applyOfflineEligibility(
             computeEligibility(
                 [
-                    { version: '2.0.0', minServer: '9.0.0', source: 'local' }, // 서버 미달
-                    { version: '1.2.0', minServer: '8.0.10', source: 'local' },
+                    { version: '2.0.0', minServer: '9.0.0', origin: { from: 'local', ref: '2.0.0' } }, // 서버 미달
+                    { version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } },
                 ],
                 '8.0.45'
             ),
@@ -228,20 +237,13 @@ describe('applyOfflineSelectable / 오프라인 게이팅 (#1452)', () => {
 
     test('설치 버전이 versions[]에 있으면 isIncompatible이 오프라인 후에도 그대로 계산된다', () => {
         const e = applyOfflineEligibility(
-            computeEligibility([{ version: '1.5.0', minServer: '8.0.60', source: 'hub' }], '8.0.45', '1.5.0'),
+            computeEligibility([{ version: '1.5.0', minServer: '8.0.60', origin: { from: 'hub', ref: '1.5.0' } }], '8.0.45', '1.5.0'),
             false,
             '1.5.0'
         );
         expect(e.isIncompatible).toBe(true);
         expect(e.installedMinServer).toBe('8.0.60');
         expect(rowOf(e, '1.5.0').state).toBe('current'); // 설치본 행은 계속 보인다
-    });
-
-    test('source 미지정(레거시) 행은 오프라인에서도 마스킹되지 않는다', () => {
-        // hub 태깅은 카탈로그가 명시적으로 채운다(catalog.ts mergeVersions).
-        // 태그가 없는 행은 이 계층에서 임의로 hub로 간주하지 않는다.
-        const rows = computeEligibility([{ version: '1.0.0', minServer: '' }], '8.0.45').rows;
-        expect(applyOfflineSelectable(rows, false)[0].selectable).toBe(true);
     });
 
     test('pickDefaultInstall / pickDefaultUpdate 순수 함수 규약', () => {
@@ -255,15 +257,15 @@ describe('applyOfflineSelectable / 오프라인 게이팅 (#1452)', () => {
 
 describe('resolveActionSource — 카드 기본 버튼이 설치할 버전의 출처 (#1452)', () => {
     const mixed: PkgVersionInfo[] = [
-        { version: '1.3.0', minServer: '8.0.10', source: 'hub' },
-        { version: '1.2.0', minServer: '8.0.10', source: 'local' },
-        { version: '1.1.0', minServer: '8.0.10', source: 'local' },
+        { version: '1.3.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.3.0' } },
+        { version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } },
+        { version: '1.1.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.1.0' } },
     ];
 
     test('업데이트 있음 + 대상이 local 행 → local', () => {
         const localNewest: PkgVersionInfo[] = [
-            { version: '1.3.0', minServer: '8.0.10', source: 'local' },
-            { version: '1.1.0', minServer: '8.0.10', source: 'hub' },
+            { version: '1.3.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.3.0' } },
+            { version: '1.1.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.1.0' } },
         ];
         const e = computeEligibility(localNewest, '8.0.45', '1.1.0');
         expect(e.defaultUpdate).toBe('1.3.0');
@@ -279,8 +281,8 @@ describe('resolveActionSource — 카드 기본 버튼이 설치할 버전의 �
     test('미설치 + defaultInstall이 local → local', () => {
         const e = computeEligibility(
             [
-                { version: '1.2.0', minServer: '8.0.10', source: 'local' },
-                { version: '1.1.0', minServer: '8.0.10', source: 'hub' },
+                { version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } },
+                { version: '1.1.0', minServer: '8.0.10', origin: { from: 'hub', ref: '1.1.0' } },
             ],
             '8.0.45'
         );
@@ -290,7 +292,7 @@ describe('resolveActionSource — 카드 기본 버튼이 설치할 버전의 �
 
     test('설치됨 + 업데이트 없음 → 설치 버전 행의 출처를 본다 (local)', () => {
         // 최신이 곧 설치본이라 defaultUpdate 없음. "같은 버전의 로컬 아카이브가 있다"는 정보.
-        const e = computeEligibility([{ version: '1.2.0', minServer: '8.0.10', source: 'local' }], '8.0.45', '1.2.0');
+        const e = computeEligibility([{ version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } }], '8.0.45', '1.2.0');
         expect(e.defaultUpdate).toBeUndefined();
         expect(resolveActionSource(e, '1.2.0')).toBe('local');
     });
@@ -303,11 +305,6 @@ describe('resolveActionSource — 카드 기본 버튼이 설치할 버전의 �
         expect(resolveActionSource(computeEligibility([], '8.0.45'), undefined)).toBeUndefined();
     });
 
-    test('source 태그 없는 레거시 행 → undefined (hub로 넘겨짚지 않는다)', () => {
-        const e = computeEligibility([{ version: '1.0.0', minServer: '' }], '8.0.45');
-        expect(resolveActionSource(e, undefined)).toBeUndefined();
-    });
-
     test('오프라인 마스킹으로 hub 대상이 빠지면 local이 대상이 되어 local', () => {
         const online = computeEligibility(mixed, '8.0.45', '1.1.0');
         expect(resolveActionSource(online, '1.1.0')).toBe('hub'); // 온라인: hub 1.3.0
@@ -318,7 +315,7 @@ describe('resolveActionSource — 카드 기본 버튼이 설치할 버전의 �
     });
 
     test('설치본이 v-prefix여도 카탈로그 행과 매칭된다', () => {
-        const e = computeEligibility([{ version: '1.2.0', minServer: '8.0.10', source: 'local' }], '8.0.45', 'v1.2.0');
+        const e = computeEligibility([{ version: '1.2.0', minServer: '8.0.10', origin: { from: 'local', ref: '1.2.0' } }], '8.0.45', 'v1.2.0');
         expect(resolveActionSource(e, 'v1.2.0')).toBe('local');
     });
 });
@@ -352,6 +349,7 @@ describe('serverFit / readVersionMeta (issue #1587)', () => {
         expect(readVersionMeta(undefined, undefined)).toEqual({});
         expect(readVersionMeta(undefined, {})).toEqual({});
         expect(readVersionMeta('next', undefined).invalid).toMatch(/maxServerVersion/);
+        expect(readVersionMeta(undefined, { constructor: '^1.0.0' }).invalid).toMatch(/"constructor" is not a package name/);
         expect(readVersionMeta(undefined, { 'neo-pkg-media': 'latest!' }).invalid).toMatch(/neoDependencies "neo-pkg-media"/);
         expect(readVersionMeta(undefined, ['neo-pkg-media']).invalid).toMatch(/not an object/);
         expect(readVersionMeta(9, undefined).invalid).toMatch(/maxServerVersion/);
@@ -369,9 +367,9 @@ describe('serverFit / readVersionMeta (issue #1587)', () => {
     test('computeEligibility leaves out versions past the ceiling and unreadable ones', () => {
         const res = computeEligibility(
             [
-                { version: '1.2.0', minServer: '8.7.0', maxServer: '8.7.2' },
-                { version: '1.1.0', minServer: '8.5.0', invalid: 'neoDependencies is not an object' },
-                { version: '1.0.0', minServer: '8.5.0', maxServer: '8.9.x' },
+                { version: '1.2.0', origin: { from: 'hub', ref: '1.2.0' }, minServer: '8.7.0', maxServer: '8.7.2' },
+                { version: '1.1.0', origin: { from: 'hub', ref: '1.1.0' }, minServer: '8.5.0', invalid: 'neoDependencies is not an object' },
+                { version: '1.0.0', origin: { from: 'hub', ref: '1.0.0' }, minServer: '8.5.0', maxServer: '8.9.x' },
             ],
             '8.7.3',
             '1.2.0'
@@ -384,5 +382,32 @@ describe('serverFit / readVersionMeta (issue #1587)', () => {
         // the installed version is past its own ceiling now
         expect(res.isIncompatible).toBe(true);
         expect(res.defaultInstall).toBe('1.0.0');
+    });
+});
+
+// issue #1587 — which row is the installed one is a question of identity, not of rank.
+describe('computeEligibility — the installed version', () => {
+    const row = (version: string, minServer = '') => ({ version, minServer, origin: { from: 'hub' as const, ref: version } });
+    const states = (versions: string[], installed: string) => computeEligibility(versions.map((v) => row(v)), '8.7.3', installed).rows.map((r) => [r.version, r.state]);
+
+    test.each(['1.0.0', 'v1.0.0'])('installed %s is the 1.0.0 row', (installed) => {
+        expect(states(['1.1.0', '1.0.0', '0.9.0'], installed)).toEqual([
+            ['1.1.0', 'default'],
+            ['1.0.0', 'current'],
+            ['0.9.0', 'belowCurrent'],
+        ]);
+    });
+
+    test('a version that is not semver is still itself', () => {
+        expect(states(['1.0'], 'v1.0')).toEqual([['1.0', 'current']]);
+    });
+
+    test('another build of the same version is another version', () => {
+        expect(states(['1.0.0+a', '1.0.0+b'], '1.0.0+a')).toEqual([
+            ['1.0.0+a', 'current'],
+            ['1.0.0+b', 'eligible'],
+        ]);
+        const { isIncompatible } = computeEligibility([row('1.0.0+b', '9.0.0'), row('1.0.0+a', '8.0.0')], '8.7.3', '1.0.0+a');
+        expect(isIncompatible).toBe(false);
     });
 });

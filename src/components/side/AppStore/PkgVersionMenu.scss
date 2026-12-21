@@ -149,6 +149,10 @@
     &--bad {
         background-color: var(--neo-error-main, rgb(255, 83, 83));
     }
+    // the hub has not answered: neither yes nor no (issue #1587)
+    &--waiting {
+        background-color: var(--neo-text-tertiary, #a3a3a3);
+    }
 }
 
 .pkg-version-menu-side {

@@ -15,7 +15,8 @@ import { useStrayRemove } from './useStrayRemove';
 import { runStrayRemove } from './strayRemove';
 import { buildCatalog } from '../catalog';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
-import { gCatalogScanWarnings, gSearchPkgs } from '@/recoil/appStore';
+import { resetCatalogRebuild } from '../rebuildCatalog';
+import { gCatalogAll, gCatalogScanWarnings, gPossiblePkgs } from '@/recoil/appStore';
 
 jest.mock('./strayRemove', () => ({
     ...jest.requireActual('./strayRemove'),
@@ -51,24 +52,25 @@ const renderRemove = () =>
     renderHook(
         () => ({
             remove: useStrayRemove(),
-            setPkgs: useSetRecoilState(gSearchPkgs),
+            setAll: useSetRecoilState(gCatalogAll),
             warnings: useRecoilValue(gCatalogScanWarnings),
-            pkgs: useRecoilValue(gSearchPkgs),
+            pkgs: useRecoilValue(gPossiblePkgs),
         }),
         { wrapper }
     );
 
 const seed = async (result: ReturnType<typeof renderRemove>) => {
     await act(async () => {
-        result.result.current.setPkgs({ installed: [], exact: [], broken: [], possibles: CATALOG });
+        result.result.current.setAll(CATALOG);
     });
 };
 
 beforeEach(() => {
     jest.clearAllMocks();
+    resetCatalogRebuild();
     mockIsAdmin.mockReturnValue(true);
     mockRun.mockResolvedValue({ ok: true, log: '' });
-    mockBuild.mockResolvedValue({ pkgs: [], all: [], mode: 'online', hubError: undefined, lastSyncAt: 1, scanWarnings: [{ archive: 'x.zip', error: 'bad' }] });
+    mockBuild.mockResolvedValue({ all: [], mode: 'online', hubError: undefined, lastSyncAt: 1, scanWarnings: [{ archive: 'x.zip', error: 'bad' }] });
 });
 
 test('a directory the catalog offers is removed, and the KNOWN package names travel with it', async () => {
@@ -130,7 +132,7 @@ test('success drops the scan cache and republishes the catalog', async () => {
     // …and the rebuild's findings land in the atom the panel renders, so a warning
     // about the directory just removed cannot survive the removal.
     expect(r.result.current.warnings).toEqual([{ archive: 'x.zip', error: 'bad' }]);
-    expect(r.result.current.pkgs.possibles).toEqual([]);
+    expect(r.result.current.pkgs).toEqual([]);
 });
 
 // A FAILED rm MUST NOT REBUILD. The directory is still there, and rebuilding would
@@ -146,5 +148,5 @@ test('a failure leaves the cache and the catalog alone', async () => {
 
     expect(mockInvalidate).not.toHaveBeenCalled();
     expect(mockBuild).not.toHaveBeenCalled();
-    expect(r.result.current.pkgs.possibles).toEqual(CATALOG);
+    expect(r.result.current.pkgs).toEqual(CATALOG);
 });

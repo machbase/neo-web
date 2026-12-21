@@ -70,8 +70,24 @@ describe('mapHubEntry — shared mapper for hub and local-archive entries (issue
 
     test('synthesizes a single-element versions[] when the entry has none (legacy shape)', () => {
         const mapped = mapHubEntry(hubEntry('legacy', { versions: undefined }) as unknown as PkgHubEntry);
-        expect(mapped.versions).toEqual([{ version: '1.0.0', minServer: '', released_at: '2026-01-01T00:00:00Z' }]);
+        expect(mapped.versions).toEqual([{ version: '1.0.0', origin: { from: 'hub', ref: '1.0.0' }, minServer: '', released_at: '2026-01-01T00:00:00Z' }]);
         expect(mapped.latest_version).toBe('1.0.0');
+    });
+
+    test('issue #1587 — a row whose version is not text is no version, and costs only itself', () => {
+        const mapped = mapHubEntry(hubEntry('odd', { version: 1, versions: [{ version: 2 }, { version: '' }, null, { version: 'v1.0.0' }] }) as unknown as PkgHubEntry);
+        expect(mapped.versions?.map((v) => v.version)).toEqual(['1.0.0']);
+        expect(mapped.latest_version).toBe('1.0.0');
+        expect(mapHubEntry(hubEntry('legacy', { version: 1, versions: undefined }) as unknown as PkgHubEntry).versions).toEqual([]);
+    });
+
+    test('issue #1587 — a release tag is read into the version it is, and kept as what GitHub is asked for', () => {
+        const mapped = mapHubEntry(hubEntry('tagged', { version: 'v1.1.0', versions: [{ version: 'v1.1.0' }, { version: 'V1.0.0', minServer: '8.5.0' }] }) as unknown as PkgHubEntry);
+        expect(mapped.versions?.map((v) => [v.version, v.origin])).toEqual([
+            ['1.1.0', { from: 'hub', ref: 'v1.1.0' }],
+            ['1.0.0', { from: 'hub', ref: 'V1.0.0' }],
+        ]);
+        expect(mapped.latest_version).toBe('1.1.0');
     });
 });
 
@@ -268,6 +284,50 @@ describe('fetchPkgHubList', () => {
             fetchMock.mockResolvedValueOnce(okResponse([hubEntry('a')]));
             await expect(fetchPkgHubList()).resolves.toHaveLength(1);
         });
+    });
+
+    // issue #1587 — requests overlap (open, Refresh), and only the latest speaks for now.
+    test('an older request that fails after a newer one was answered backs nothing off', async () => {
+        let fail!: (e: Error) => void;
+        fetchMock.mockReturnValueOnce(new Promise((_, reject) => (fail = reject))).mockResolvedValueOnce(okResponse([hubEntry('a')]));
+        const older = fetchPkgHubList();
+        const gaveUp = expect(older).rejects.toThrow('aborted');
+        await new Promise((r) => setTimeout(r, 0)); // the older one is on the wire
+        await expect(fetchPkgHubList()).resolves.toHaveLength(1);
+        fail(new Error('aborted'));
+        await gaveUp;
+        expect(isPkgHubBackedOff()).toBe(false);
+    });
+
+    test('issue #1587 — an entry that is not a package costs only itself', async () => {
+        const odd = [null, 'x', {}, hubEntry('', {}), hubEntry('no-github', { github: null }), hubEntry('no-repo', { github: { repo: 'x' } })];
+        fetchMock.mockResolvedValueOnce(okResponse([...odd, hubEntry('a', { description: 7 })]));
+        const list = await fetchPkgHubList();
+        expect(list.map((p) => p.name)).toEqual(['a']);
+        expect(list[0].github.description).toBe('');
+    });
+
+    test('issue #1587 — a field that is not text is not shown, and a name every object has is no package', async () => {
+        const odd = hubEntry('a', { icon: 3, github: { full_name: 'x/a', organization: { login: 'x' }, language: ['ts'], license: { name: {} } } });
+        fetchMock.mockResolvedValueOnce(okResponse([hubEntry('constructor'), odd]));
+        const list = await fetchPkgHubList();
+        expect(list.map((p) => p.name)).toEqual(['a']);
+        expect(list[0]).toMatchObject({ icon: undefined, github: { full_name: 'x/a', organization: '', language: '', license: null } });
+    });
+
+    test('issue #1587 — a server that never says its experiment mode does not hold the hub up for good', async () => {
+        jest.useFakeTimers();
+        try {
+            mockCheck.mockReturnValue(new Promise(() => undefined));
+            localStorage.setItem('experimentMode', 'true');
+            fetchMock.mockResolvedValueOnce(okResponse([hubEntry('a')]));
+            const pending = fetchPkgHubList();
+            await jest.advanceTimersByTimeAsync(HUB_FETCH_TIMEOUT_MS);
+            await expect(pending).resolves.toHaveLength(1);
+            expect(fetchMock).toHaveBeenCalledWith(HUB_ALL_URL, withSignal); // the last stored value
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test('a release-less entry maps to empty versions[] without throwing', async () => {

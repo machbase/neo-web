@@ -164,7 +164,12 @@ export const ARCHIVE_STAGING_PREFIX = '/work/public/.pkg-staging-';
 export const EXTRACT_SCRIPT = `${ARCHIVE_SCRIPT_PRELUDE}
 var appName = param("name");
 var version = param("version");
-var staging = param("staging");
+// This run's own directory (issue #1587). It used to be one per package, so two windows
+// installing the same one unpacked into the same place, and each one's clean-up deleted
+// what the other was about to install. Named by the server's clock, which also tells a
+// leftover of a run that was cut off from one that is still going.
+var stagingBase = param("staging");
+var staging = stagingBase ? stagingBase + "." + Date.now() + "-" + Math.floor(Math.random() * 1e9) : "";
 var dest = param("dest");
 // "1" only on the update path (stepArchiveExtract(ctx, { force: true })).
 // Absent/"" = install: dest must not exist. See the doc comment for why the two
@@ -176,6 +181,23 @@ function purgeStaging() {
         if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
     } catch (e) {
         // best effort: never let cleanup mask the original failure
+    }
+}
+
+// What runs that never got to clean up left behind: an hour is far beyond any unpacking.
+function purgeOldStaging() {
+    var cut = stagingBase.lastIndexOf("/");
+    var dir = stagingBase.substring(0, cut);
+    var base = stagingBase.substring(cut + 1);
+    try {
+        var names = fs.readdirSync(dir);
+        for (var i = 0; i < names.length; i++) {
+            if (names[i].substring(0, base.length) !== base) continue;
+            var stamp = /^\\.(\\d+)-\\d+$/.exec(names[i].substring(base.length));
+            if (stamp && Date.now() - Number(stamp[1]) > 3600000) fs.rmSync(dir + "/" + names[i], { recursive: true, force: true });
+        }
+    } catch (e) {
+        // best effort, as above
     }
 }
 
@@ -299,7 +321,7 @@ $.yield("using " + archiveName + " for " + appName + " " + version);
 // 1. unpack into a clean staging dir outside /work/public. Same entry array the
 //    scan read the manifest out of — zip, tar and tar.gz differ only inside
 //    readArchiveEntries.
-purgeStaging();
+purgeOldStaging();
 var entries;
 try {
     entries = readArchiveEntries(archivePath, archiveKind(archiveName));
@@ -352,7 +374,8 @@ $.yield("verified " + pkg.name + "@" + pkg.version);
 //    dest means the caller is confused about which operation it is running and
 //    silently deciding for it is how the config-deleting bug happened.
 //    UPDATE (force): merge over dest, never delete it. See the doc comment.
-if (!force && fs.existsSync(dest)) abort("destination already exists: " + dest + " (update, not install)");
+var TAKEN = "destination already exists: " + dest + " (update, not install)";
+if (!force && fs.existsSync(dest)) abort(TAKEN);
 
 // THE INSTALL SWITCH, WITH A FALLBACK — belt and braces for one hostile case.
 //
@@ -363,12 +386,12 @@ if (!force && fs.existsSync(dest)) abort("destination already exists: " + dest +
 // the update path has always used, and the alternative is the failure this whole
 // change exists to stop.
 //
-// THE CLEANUP IS NOT OPTIONAL. mergeTree is not atomic, and we are on the
-// install path, where \`dest\` was proven NOT to exist two lines up — so a copy
-// that dies halfway leaves a PARTIAL tree at a path \`isPkgInstalled\` reads as a
-// finished install. Removing it is safe precisely because nothing of the user's
-// was ever there; on the update path (force) no fallback runs and dest is never
-// touched by this block.
+// THE COPY CLAIMS THE DIRECTORY FIRST (issue #1587). A rename is also refused when
+// another window's install got there between the check above and now, and then the
+// directory is that install's: copying over it, or cleaning it up after a failed copy,
+// destroyed a package that had just been installed. \`mkdirSync\` without \`recursive\`
+// succeeds for one caller only, so what is written, and removed when the copy dies half
+// way (a PARTIAL tree would read as a finished install), is this run's own.
 function installByRename() {
     try {
         fs.renameSync(root, dest);
@@ -386,10 +409,15 @@ try {
         if (renameError !== null) {
             $.yield("rename refused (" + renameError + "), copying instead");
             try {
+                fs.mkdirSync(dest);
+            } catch (claimError) {
+                throw fs.existsSync(dest) ? new Error(TAKEN) : claimError;
+            }
+            try {
                 mergeTree(root, dest);
             } catch (copyError) {
                 try {
-                    if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true });
+                    fs.rmSync(dest, { recursive: true, force: true });
                 } catch (cleanupError) {
                     // best effort: the copy failure below is the reason that matters
                 }
@@ -415,16 +443,11 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
     const force = opts?.force === true;
     ctx.onProgress?.(force ? 'extract archive -f' : 'extract archive');
 
-    // WHICH VERSION: `ctx.tag`. That is the field `usePkgCommand` fills with the
-    // version the user picked in the menu (falling back to the card's
-    // `latest_version`), and for a local row that value IS the archive's
-    // package.json version — the catalog scan put it in the row. It doubles as
-    // the `@<tag>` of the GitHub path, so the two sources install the same
-    // version by construction.
+    // WHICH VERSION: `ctx.tag` — for a local row, the version the archive's own
+    // package.json states: the catalog scan put it in the row (`PkgOrigin.ref`).
     //
-    // Self-defence: the offline gating lives in the UI layer (item.tsx) and
-    // `usePkgCommand` forwards `source` unvalidated, so a 'local' context with no
-    // version must not reach the server as a script call with an empty parameter.
+    // Self-defence: the type allows a context with no version, and that must not
+    // reach the server as a script call with an empty parameter.
     const version = ctx.tag?.trim();
     if (!version) {
         const reason = `no version selected for ${ctx.appName}`;
@@ -473,7 +496,7 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
         return {
             ok: false,
             log: r.log,
-            reason: `archive extract reported success but /public/${ctx.appName} is missing`,
+            reason: `archive extract reported success but /public/${ctx.appName} is not there, or could not be checked`,
         };
     }
     return { ok: true, log: r.log };

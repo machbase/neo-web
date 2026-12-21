@@ -11,24 +11,21 @@ import { runUpdate } from './updateFlow';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
 import { stepReadManifest } from './steps/readManifest';
-import { stepRunInstall } from './steps/runInstall';
-import { stepRunStart } from './steps/runStart';
-import { stepRunStop } from './steps/runStop';
+import { stepRunScript } from './steps/runPkgScript';
+import { checkPkgHealth } from './steps/pkgHealth';
 import type { LifecycleContext } from './types';
 
 jest.mock('./steps/archiveExtract', () => ({ stepArchiveExtract: jest.fn() }));
 jest.mock('./steps/pkgCopy', () => ({ stepPkgCopy: jest.fn() }));
 jest.mock('./steps/readManifest', () => ({ stepReadManifest: jest.fn() }));
-jest.mock('./steps/runInstall', () => ({ stepRunInstall: jest.fn() }));
-jest.mock('./steps/runStart', () => ({ stepRunStart: jest.fn() }));
-jest.mock('./steps/runStop', () => ({ stepRunStop: jest.fn() }));
+jest.mock('./steps/runPkgScript', () => ({ stepRunScript: jest.fn() }));
+jest.mock('./steps/pkgHealth', () => ({ ...jest.requireActual('./steps/pkgHealth'), checkPkgHealth: jest.fn() }));
 
 const mockExtract = stepArchiveExtract as jest.MockedFunction<typeof stepArchiveExtract>;
 const mockCopy = stepPkgCopy as jest.MockedFunction<typeof stepPkgCopy>;
 const mockRead = stepReadManifest as jest.MockedFunction<typeof stepReadManifest>;
-const mockInstall = stepRunInstall as jest.MockedFunction<typeof stepRunInstall>;
-const mockStart = stepRunStart as jest.MockedFunction<typeof stepRunStart>;
-const mockStop = stepRunStop as jest.MockedFunction<typeof stepRunStop>;
+const mockScript = stepRunScript as jest.MockedFunction<typeof stepRunScript>;
+const mockHealth = checkPkgHealth as jest.MockedFunction<typeof checkPkgHealth>;
 
 const makeCtx = (over: Partial<LifecycleContext> = {}): LifecycleContext => ({
     appName: 'pkg-a',
@@ -39,6 +36,14 @@ const makeCtx = (over: Partial<LifecycleContext> = {}): LifecycleContext => ({
 
 describe('runUpdate — fetch step selection', () => {
     let order: string[];
+    /** Scripts that fail when they are run. */
+    const failing = new Set<string>();
+    const serviceIs = (...running: boolean[]) => {
+        mockHealth.mockReset();
+        const health = (on: boolean) => ({ reachable: true, running: on, status: on ? 'running' : 'stopped' }) as any;
+        running.slice(0, -1).forEach((on) => mockHealth.mockResolvedValueOnce(health(on)));
+        mockHealth.mockResolvedValue(health(running[running.length - 1]));
+    };
 
     /** Manifest scripts returned by the 1st and the 2nd stepReadManifest call. */
     const withManifests = (pre: LifecycleContext['manifest'], post: LifecycleContext['manifest']) => {
@@ -61,18 +66,13 @@ describe('runUpdate — fetch step selection', () => {
             order.push('pkgCopy');
             return { ok: true, log: 'copied' };
         });
-        mockInstall.mockImplementation(async () => {
-            order.push('runInstall');
-            return { ok: true, log: 'installed' };
+        mockScript.mockImplementation(async (_ctx, script) => {
+            order.push(`run ${script}`);
+            return failing.has(script) ? { ok: false, log: '', reason: `its ${script} script failed` } : { ok: true, log: '' };
         });
-        mockStart.mockImplementation(async () => {
-            order.push('runStart');
-            return { ok: true, log: 'started' };
-        });
-        mockStop.mockImplementation(async () => {
-            order.push('runStop');
-            return { ok: true, log: 'stopped' };
-        });
+        failing.clear();
+        // Answers in order; the last one stands.
+        serviceIs(false);
         withManifests(undefined, undefined);
     });
 
@@ -118,21 +118,21 @@ describe('runUpdate — fetch step selection', () => {
     });
 
     test('local + pre-update stop script → stop → extract → re-read → install → start', async () => {
-        withManifests({ scripts: { stop: 'stop.sh' } }, { scripts: { install: 'setup.sh' } });
+        withManifests({ scripts: { stop: 'stop.sh' } }, { scripts: { install: 'setup.sh', start: 'start.sh' } });
         const ctx = makeCtx({ source: 'local', tag: '2.0.0' });
 
         await expect(runUpdate(ctx)).resolves.toEqual({ ok: true, log: '' });
 
-        expect(order).toEqual(['readManifest', 'runStop', 'archiveExtract', 'readManifest', 'runInstall', 'runStart']);
+        expect(order).toEqual(['readManifest', 'run stop', 'archiveExtract', 'readManifest', 'run install', 'run start']);
     });
 
     test('local + stop but no post-update install script → still restarts', async () => {
-        withManifests({ scripts: { stop: 'stop.sh' } }, {});
+        withManifests({ scripts: { stop: 'stop.sh' } }, { scripts: { start: 'start.sh' } });
         const ctx = makeCtx({ source: 'local', tag: '2.0.0' });
 
         await runUpdate(ctx);
 
-        expect(order).toEqual(['readManifest', 'runStop', 'archiveExtract', 'readManifest', 'runStart']);
+        expect(order).toEqual(['readManifest', 'run stop', 'archiveExtract', 'readManifest', 'run start']);
     });
 
     test('a failing archiveExtract aborts before the post-update manifest read', async () => {
@@ -144,54 +144,67 @@ describe('runUpdate — fetch step selection', () => {
         expect(res.ok).toBe(false);
         expect((res as { reason: string }).reason).toBe('version mismatch');
         expect(mockRead).toHaveBeenCalledTimes(1);
-        expect(mockInstall).not.toHaveBeenCalled();
-        expect(mockStart).not.toHaveBeenCalled();
-    });
-});
-
-// issue #1570 F-152 — a `pkg copy -f` that fetched nothing answers success and
-// leaves the old files: the update must fail, not toast "updated".
-describe('runUpdate — copy that changed nothing', () => {
-    const withVersions = (pre: string, post: string) => {
-        let call = 0;
-        mockRead.mockImplementation(async (ctx: LifecycleContext) => {
-            ctx.manifest = { version: call++ === 0 ? pre : post };
-            return { ok: true, log: 'manifest loaded' };
-        });
-    };
-
-    beforeEach(() => {
-        jest.resetAllMocks();
-        mockCopy.mockResolvedValue({ ok: true, log: 'copied' });
-        mockExtract.mockResolvedValue({ ok: true, log: 'extracted' });
+        expect(mockScript).not.toHaveBeenCalled();
     });
 
-    test('asked for 1.0.7, package.json still 1.0.6 → failed', async () => {
-        withVersions('1.0.6', '1.0.6');
-        const r = await runUpdate(makeCtx({ tag: '1.0.7' }));
-        expect(r.ok).toBe(false);
-        expect(r.ok === false && r.reason).toContain('not updated');
+    // issue #1587 — whether a script worked is known now, so what follows a failure counts.
+    const SERVICE = { scripts: { stop: 'stop.sh', start: 'start.sh' } };
+
+    test('a version with no start script is not asked to start', async () => {
+        withManifests(SERVICE, { scripts: { stop: 'stop.sh' } });
+        await expect(runUpdate(makeCtx({ source: 'local', tag: '2.0.0' }))).resolves.toMatchObject({ ok: true });
+        expect(order).toEqual(['readManifest', 'run stop', 'archiveExtract', 'readManifest']);
     });
 
-    test('asked for 1.0.7, package.json now 1.0.7 → ok', async () => {
-        withVersions('1.0.6', '1.0.7');
-        await expect(runUpdate(makeCtx({ tag: '1.0.7' }))).resolves.toMatchObject({ ok: true });
+    test('a stop that failed with the service still running ends the update before any file is touched', async () => {
+        withManifests(SERVICE, SERVICE);
+        serviceIs(true);
+        failing.add('stop');
+        await expect(runUpdate(makeCtx({ source: 'local', tag: '2.0.0' }))).resolves.toMatchObject({ ok: false, reason: 'its stop script failed' });
+        expect(order).toEqual(['readManifest', 'run stop']);
     });
 
-    test('re-installing the same version is not judged', async () => {
-        withVersions('1.0.7', '1.0.7');
-        await expect(runUpdate(makeCtx({ tag: 'v1.0.7' }))).resolves.toMatchObject({ ok: true });
+    test('a stop script that is broken cannot keep the version that fixes it out', async () => {
+        withManifests(SERVICE, SERVICE);
+        serviceIs(false);
+        failing.add('stop');
+        await expect(runUpdate(makeCtx({ source: 'local', tag: '2.0.0' }))).resolves.toMatchObject({ ok: true });
+        expect(order).toEqual(['readManifest', 'run stop', 'archiveExtract', 'readManifest', 'run start']);
     });
 
-    test('a version that moved, even off the tag spelling, is not judged', async () => {
-        withVersions('1.0.6', '1.0.7-rc');
-        await expect(runUpdate(makeCtx({ tag: '1.0.7' }))).resolves.toMatchObject({ ok: true });
+    test.each([
+        [true, ['readManifest', 'run stop', 'run start']],
+        [false, ['readManifest', 'run stop']],
+    ])('files that could not be fetched: the old version runs again if it did (%s)', async (wasRunning, expected) => {
+        withManifests(SERVICE, SERVICE);
+        serviceIs(wasRunning, false);
+        mockCopy.mockResolvedValue({ ok: false, log: '', reason: 'could not download' });
+        await expect(runUpdate(makeCtx({ source: 'hub', tag: 'v2.0.0' }))).resolves.toMatchObject({ ok: false, reason: 'could not download' });
+        expect(order).toEqual(expected);
     });
 
-    test('no tag or no old version → not judged', async () => {
-        withVersions('1.0.6', '1.0.6');
-        await expect(runUpdate(makeCtx())).resolves.toMatchObject({ ok: true });
-        withVersions('', '');
-        await expect(runUpdate(makeCtx({ tag: '1.0.7' }))).resolves.toMatchObject({ ok: true });
+    test.each([
+        ['its switch is on, with no job running', { reachable: true, running: true, status: 'running', serviceSummary: { scope: '', total: 0, running: 0, errors: [] } }],
+        ['it has no health endpoint, so whether it ran is not known', { reachable: false, running: false }],
+    ])('…and so does one of which it is not known to be off: %s', async (_, health) => {
+        withManifests(SERVICE, SERVICE);
+        mockHealth.mockReset();
+        mockHealth.mockResolvedValue(health);
+        mockCopy.mockResolvedValue({ ok: false, log: '', reason: 'could not download' });
+        await runUpdate(makeCtx({ source: 'hub', tag: 'v2.0.0' }));
+        expect(order).toEqual(['readManifest', 'run stop', 'run start']);
+    });
+
+    test.each(['install', 'start'])('a %s script that failed is a failed update', async (script) => {
+        withManifests(SERVICE, { scripts: { ...SERVICE.scripts, install: 'setup.sh' } });
+        failing.add(script);
+        await expect(runUpdate(makeCtx({ source: 'local', tag: '2.0.0' }))).resolves.toMatchObject({ ok: false, reason: `its ${script} script failed` });
+    });
+
+    // The release tag and its package.json need not agree (a real release does not), so the
+    // version read afterwards is no proof of a failed copy; `pkg copy` says that itself.
+    test('a release whose package.json states another version is an update all the same', async () => {
+        withManifests({ version: '1.0.4' }, { version: '1.0.4' });
+        await expect(runUpdate(makeCtx({ source: 'hub', tag: '1.0.5' }))).resolves.toMatchObject({ ok: true });
     });
 });

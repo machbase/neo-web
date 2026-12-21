@@ -15,7 +15,7 @@
 //   local      the archive zips, scanned server-side     — offline install source
 //   installed  /public/{name}/ + package.json            — ground truth on disk
 //
-// The local leg is CACHED behind `fetchLocalArchiveEntries` (it opens every zip
+// The local leg is CACHED behind `fetchLocalCatalog` (it opens every zip
 // on the server), so calling `buildCatalog` per keystroke costs one hub fetch and
 // one /public listing, not a rescan. See the cache block in onpremCatalog.ts for
 // who invalidates it.
@@ -41,48 +41,56 @@ import { declaresTheme } from '@/design-system/theme';
 import { fetchPkgHubList, mapHubEntry, type APP_GITHUB, type APP_INFO, type PkgHubEntry } from '@/api/repository/appStore';
 import {
     emptyGithub,
-    fetchLocalArchiveEntries,
-    getInstalledDirs,
-    getInstalledIcons,
-    getLastArchiveScanErrors,
+    fetchLocalCatalog,
     type InstalledDirInfo,
     type LocalArchiveScanError,
 } from '@/api/repository/onpremCatalog';
-import { getFiles } from '@/api/repository/fileTree';
 import { comparePkgVersions, type PkgVersionInfo } from '@/utils/version/utils';
 import type { CatalogMode } from '@/recoil/appStore';
 import { readManifest, type PkgManifest } from './pkgLifecycle';
-import { installedMeta } from './pkgLifecycle/manifest';
+import { listPublicDirs } from './pkgLifecycle/fsProbe';
+import { installedMeta, installedVersionOf } from './pkgLifecycle/manifest';
 import { classifyInstalledDir, isStrayRemovable, isStrayVerdict } from './strayDirs';
 
+/** What the hub said, and which of its two lists said it (`fetchPkgHubList`). */
+export interface HubAnswer {
+    url?: string;
+    pkgs: APP_INFO[];
+}
+
 export interface BuildCatalogOptions {
-    /** Current search box text. Empty/omitted ⇒ full catalog. */
-    search?: string;
     /**
-     * Called ONCE, before the hub has answered, with the catalog the local legs
-     * alone produce — installed packages, server archives, stray directories.
+     * What the hub said last (issue #1587): the first pass starts from it, so what is
+     * known does not shrink while the hub is being asked again. Used only if the same
+     * list is asked for now — the experiment-mode one holds packages the other must
+     * not offer.
+     */
+    lastHub?: HubAnswer;
+    /**
+     * Called ONCE, before the hub has answered, with what the server has NOW —
+     * installed packages, archives, stray directories — over what the hub said last.
      * Optional: a caller that only wants the finished list leaves it out.
      */
     onLocal?: (local: LocalCatalogResult) => void;
 }
 
-/** The first landing of a build: everything this server can say without the hub. */
+/** The first landing of a build: everything known without waiting for the hub. */
 export interface LocalCatalogResult {
-    pkgs: APP_INFO[];
-    /** The same list before the search filter — see `CatalogResult.all`. */
     all: APP_INFO[];
+    /** `lastHub` was left out: the server is shown the other hub list now, and that one has not been heard. */
+    otherHubList: boolean;
     scanWarnings: LocalArchiveScanError[];
+    /** See `CatalogResult.serverError`. */
+    serverError?: string;
+    /** The archives were read: a version that is not listed is not there. */
+    archivesRead: boolean;
 }
 
 export interface CatalogResult {
-    /** Cards to render, search-filtered: installed, archived here, hub-only, strays last. */
-    pkgs: APP_INFO[];
-    /**
-     * issue #1587 — every card, NOT search-filtered. The install plan needs the whole
-     * catalog: a dependency, or an installed package that uses the one being changed,
-     * must be found even while the search box hides its card.
-     */
+    /** Every card: installed, archived here, hub-only, strays last. */
     all: APP_INFO[];
+    /** What the hub said, for the next build's `lastHub`. Absent when it did not answer. */
+    hub?: HubAnswer;
     /**
      * How this build got its hub data — see `CatalogMode`.
      *
@@ -93,6 +101,11 @@ export interface CatalogResult {
     mode: CatalogMode;
     /** Failure message from the hub leg. Only ever set in `offline`. */
     hubError?: string;
+    /**
+     * Set when what is installed could not be read (issue #1587). `all` then calls every
+     * package "not installed", which nobody knows: it must not be put on screen.
+     */
+    serverError?: string;
     /** Epoch ms of the last successful hub sync; survives later failures. */
     lastSyncAt?: number;
     /**
@@ -117,14 +130,14 @@ export interface CatalogResult {
      * still just a card). They ride alongside, on the result object, because a
      * module-scope side channel cannot re-render a React component: reading it
      * from a component gives whatever the last scan left behind and never
-     * updates. Both `buildCatalog` call sites push this into `gCatalogScanWarnings`.
+     * updates. `rebuildCatalog` puts this into `gCatalogScanWarnings`.
      *
      * ALWAYS AN ARRAY, never undefined — `[]` is "the scan found nothing wrong",
      * which is also what a scan that never ran reports, and both mean "say
      * nothing".
      */
     scanWarnings: LocalArchiveScanError[];
-    // NO ARCHIVE PATHS HERE. A `versions[]` row tagged `source: 'local'` is the
+    // NO ARCHIVE PATHS HERE. A `versions[]` row whose origin is `local` is the
     // whole offline contract: it says the version is installable without the
     // network. WHICH zip backs it is re-decided server-side at install time by
     // the same scan that produced the row (pkgLifecycle/archiveScript.ts), so a
@@ -150,24 +163,6 @@ export const PKG_NAME_PREFIX = 'neo-pkg';
 
 /** Whether a `/public/` directory name may be treated as an unknown package. */
 export const isPkgDirName = (name: string): boolean => name.startsWith(PKG_NAME_PREFIX);
-
-/**
- * Names of the directories under `/public/`, UNFILTERED.
- *
- * Deliberately raw: this set is used to answer "is <known package> installed?",
- * and there the name already came from the hub or the local archive, so the
- * naming convention must not get a vote. `isPkgDirName` is applied one level up,
- * only where a directory would become a brand-new card (see `buildCatalog`).
- */
-export const listInstalledNames = async (): Promise<Set<string>> => {
-    try {
-        const res: any = await getFiles('/public/');
-        const children: any[] = res?.data?.children ?? res?.children ?? [];
-        return new Set<string>(children.filter((c: any) => c?.isDir).map((c: any) => c.name as string));
-    } catch {
-        return new Set<string>();
-    }
-};
 
 // Last time the hub actually answered. Module-scoped so an offline build can
 // still report "synced 20 minutes ago" instead of nothing at all.
@@ -238,25 +233,22 @@ const strayCard = (dir: string, info: InstalledDirInfo, removable: boolean, dupl
 };
 
 /**
- * hub ∪ local version rows, newest first.
+ * hub ∪ local version rows, newest first — ONE ROW PER VERSION.
  *
- * SOURCE TAGGING — read before changing. A row present in both catalogs is
- * folded into ONE row tagged `'local'`: offline, the locally archived copy is
- * the only one that can actually be installed, and showing two rows for one
- * version would duplicate React keys in the picker. Hub-only rows are tagged
- * `'hub'` EXPLICITLY rather than left undefined, because the offline masking in
- * phase 4 keys off `source === 'hub'` and would skip an untagged row.
+ * A version both have is the archive's row: offline it is the only copy that can
+ * be installed. Rows arrive with their id (`pkgVersionId`) and their origin already
+ * on them, so a release tagged `v1.0.0` and an archive that says `1.0.0` meet here
+ * — and nothing after this has to work out which of two rows was meant (issue #1587).
  */
 export const mergeVersions = (hubVersions?: PkgVersionInfo[], localVersions?: PkgVersionInfo[]): PkgVersionInfo[] => {
     const byVersion = new Map<string, PkgVersionInfo>();
     for (const v of hubVersions ?? []) {
-        if (!v?.version) continue;
-        byVersion.set(v.version, { ...v, source: 'hub' });
+        // a repo with both a `v1.0.0` and a `1.0.0` tag: the one the hub lists first
+        if (!byVersion.has(v.version)) byVersion.set(v.version, v);
     }
     for (const v of localVersions ?? []) {
-        if (!v?.version) continue;
         const hubRow = byVersion.get(v.version);
-        const row: PkgVersionInfo = { ...hubRow, ...v, source: 'local' };
+        const row: PkgVersionInfo = { ...v };
         // The local index is a packaging-time snapshot and frequently carries no
         // minServer. An empty one reads as "no constraint" downstream
         // (`isEligible`), so a blank local value must not erase the hub's real
@@ -265,9 +257,14 @@ export const mergeVersions = (hubVersions?: PkgVersionInfo[], localVersions?: Pk
         if (!row.released_at && hubRow?.released_at) row.released_at = hubRow.released_at;
         // issue #1587 — same rule for the ceiling and the dependencies: an archive
         // scanned by an older server script carries neither, and its blank must not
-        // erase what the hub knows about the same version.
-        if (!row.maxServer && hubRow?.maxServer) row.maxServer = hubRow.maxServer;
-        if (!row.neoDependencies && hubRow?.neoDependencies) row.neoDependencies = hubRow.neoDependencies;
+        // erase what the hub knows about the same version. They are one reading of one
+        // package.json, with `invalid` the verdict on it, so they are taken together: an
+        // archive that states any of them speaks for itself.
+        if (hubRow && !v.maxServer && !v.neoDependencies && !v.invalid) {
+            if (hubRow.maxServer) row.maxServer = hubRow.maxServer;
+            if (hubRow.neoDependencies) row.neoDependencies = hubRow.neoDependencies;
+            if (hubRow.invalid) row.invalid = hubRow.invalid;
+        }
         byVersion.set(v.version, row);
     }
     return [...byVersion.values()].sort((a, b) => {
@@ -308,6 +305,18 @@ export const mergeCards = (hub?: APP_INFO, local?: APP_INFO): APP_INFO => {
     };
 };
 
+/** An installed package's package.json, or why it cannot be used. */
+interface InstalledRead {
+    manifest: PkgManifest | null;
+    problem?: string;
+}
+
+const readInstalled = (name: string): Promise<InstalledRead> =>
+    readManifest(name).then(
+        (manifest) => (manifest ? { manifest } : { manifest, problem: 'there is none, or it is not JSON' }),
+        (e) => ({ manifest: null, problem: `the server did not return it (${errorMessage(e)})` })
+    );
+
 /**
  * Installed-state fields, derived from `/public/{name}/package.json` alone —
  * plus the icon file name, which comes from the directory listing instead.
@@ -324,17 +333,18 @@ export const mergeCards = (hub?: APP_INFO, local?: APP_INFO): APP_INFO => {
  * one `undefined` and either resurrect the 404 or blank every icon. See
  * `getInstalledIcons` (onpremCatalog.ts) and `pkgIconSources`.
  */
-const installedFields = (manifest: PkgManifest | null, name: string, installedIcons?: Record<string, string>): Partial<APP_INFO> => ({
+const installedFields = ({ manifest, problem }: InstalledRead, name: string, installedIcons?: Record<string, string>): Partial<APP_INFO> => ({
     installed_frontend: true,
     // Empty string matches the historical `getInstalledVersion` fallback for a
     // missing/invalid manifest; `installed_packageService` stays undefined for
     // legacy manifests with no packageService block (read as managed=true).
-    installed_version: typeof manifest?.version === 'string' ? manifest.version : '',
+    installed_version: installedVersionOf(manifest),
     installed_packageService: manifest?.packageService,
     installed_theme: declaresTheme(name, manifest),
     installed_icon: installedIconOf(name, installedIcons),
     // issue #1587: the installed copy's server range and dependencies.
     ...installedMeta(manifest),
+    ...(problem ? { installed_invalid: problem, installed_needsUnread: true } : {}),
 });
 
 /**
@@ -353,8 +363,8 @@ export const installedIconOf = (name: string, installedIcons?: Record<string, st
     installedIcons ? (installedIcons[name] ?? '') : undefined;
 
 /**
- * What one pass of {@link buildCatalog} merges. The hub list is empty on the first
- * pass, which is the whole difference between the two.
+ * What one pass of {@link buildCatalog} merges. The hub list is the whole difference
+ * between the two: its last answer on the first pass, this build's on the second.
  */
 interface CatalogLegs {
     hubPkgs: APP_INFO[];
@@ -362,8 +372,8 @@ interface CatalogLegs {
     installedNames: Set<string>;
     installedDirs: Record<string, InstalledDirInfo>;
     installedIcons: Record<string, string> | undefined;
-    /** `readManifest`, memoised per build so the two passes read each file once. */
-    manifestOf: (name: string) => Promise<PkgManifest | null>;
+    /** Memoised per build, so the two passes read each file once. */
+    manifestOf: (name: string) => Promise<InstalledRead>;
 }
 
 /**
@@ -374,7 +384,7 @@ interface CatalogLegs {
  * user is already reading (or about to click). The one thing it does push down is
  * the stray block, which is kept last on purpose (see `assembleCatalog`).
  */
-const isLocalCard = (card: APP_INFO): boolean => !!card.installed_frontend || !!card.versions?.some((v) => v.source === 'local');
+const isLocalCard = (card: APP_INFO): boolean => !!card.installed_frontend || !!card.versions?.some((v) => v.origin.from === 'local');
 
 /** One merge of whatever legs have answered so far. Never rejects. */
 const assembleCatalog = async ({ hubPkgs, localPkgs, installedNames, installedDirs, installedIcons, manifestOf }: CatalogLegs): Promise<APP_INFO[]> => {
@@ -401,7 +411,15 @@ const assembleCatalog = async ({ hubPkgs, localPkgs, installedNames, installedDi
             // `!!known` is its first and strongest clause: a name the hub or the
             // local archive publishes is that package's install, whatever its
             // package.json says, so nothing below can reclassify it.
-            const verdict = classifyInstalledDir(name, installedDirs[name], !!known);
+            let info: InstalledDirInfo | undefined = installedDirs[name];
+            // The scan did not say what this is, and no catalog lists it: its own
+            // package.json does. Without it a clone counted as an install when the scan
+            // failed, and Uninstall deleted it (issue #1587).
+            if (!info && !known && isPkgDirName(name)) {
+                const { manifest } = await manifestOf(name);
+                if (typeof manifest?.name === 'string') info = { name: manifest.name, version: installedVersionOf(manifest) };
+            }
+            const verdict = classifyInstalledDir(name, info, !!known);
             if (verdict === 'foreign') {
                 // `stage/` — a backend work directory that happens to contain a
                 // package copy. IGNORED ENTIRELY: no card, and no warning either.
@@ -425,8 +443,8 @@ const assembleCatalog = async ({ hubPkgs, localPkgs, installedNames, installedDi
                 // `duplicate` is read off the SAME `/public/` listing: when the
                 // package's proper directory is here too, both cards are rendered,
                 // because both trees exist and both are served.
-                const info = installedDirs[name] as InstalledDirInfo;
-                strays.push(strayCard(name, info, isStrayRemovable(verdict), installedNames.has(info.name), installedIcons));
+                const stray = info as InstalledDirInfo;
+                strays.push(strayCard(name, stray, isStrayRemovable(verdict), installedNames.has(stray.name), installedIcons));
                 return;
             }
             // THE ONLY PLACE THE NAMING CONVENTION IS CONSULTED. A directory that
@@ -440,9 +458,9 @@ const assembleCatalog = async ({ hubPkgs, localPkgs, installedNames, installedDi
             // knows about is annotated exactly as before even if it is one day
             // published under a name that does not start with `neo-pkg`.
             if (!known && !isPkgDirName(name)) return;
-            const manifest = await manifestOf(name);
+            const read = await manifestOf(name);
             if (known) {
-                Object.assign(known, installedFields(manifest, name, installedIcons));
+                Object.assign(known, installedFields(read, name, installedIcons));
                 return;
             }
             // THE CORE OF THIS ISSUE: installed, but neither the hub (offline)
@@ -451,24 +469,21 @@ const assembleCatalog = async ({ hubPkgs, localPkgs, installedNames, installedDi
             // alone — an absent card means no uninstall and no stop control for a
             // package that is installed and possibly running.
             //
-            // NO SECOND GATE ON `manifest`. Requiring a readable package.json
+            // NO SECOND GATE ON the manifest. Requiring a readable package.json
             // here looks like cheap defence in depth and is not:
-            //   * `readManifest` returns null for a missing file AND for a 404 /
-            //     network blip / malformed json alike, so the guard cannot tell a
-            //     non-package from a transient read failure — and would drop the
-            //     card of a running package on a flaky request, which is exactly
-            //     the #1452 regression this file exists to prevent.
+            //   * one failed request would drop the card of a running package, which is
+            //     exactly the #1452 regression this file exists to prevent (the card
+            //     says that its package.json could not be read instead).
             //   * uninstall does not need one: `scripts.uninstall` is best-effort
             //     and `rm -rf /work/public/{name}` always runs (uninstallFlow.ts).
             // So a `neo-pkg-*` directory with no manifest — a `pkg copy` that was
             // interrupted — is precisely the case that most needs a card to clean
             // itself up with. The prefix above already removes the real offender.
-            const card = cardFromEntry(name, manifest);
-            // Same explicit tagging rule as the merge: nothing here is backed by
-            // a local archive (that case is handled above), so these rows are
-            // hub-sourced and must be masked offline like any other hub row.
-            card.versions = mergeVersions(card.versions, undefined);
-            Object.assign(card, installedFields(manifest, name, installedIcons));
+            const card = cardFromEntry(name, read.manifest);
+            // A version row is an offer to install, and nobody offers this package:
+            // no catalog lists it (as `strayCard`).
+            card.versions = [];
+            Object.assign(card, installedFields(read, name, installedIcons));
             orphans.push(card);
         })
     );
@@ -495,33 +510,19 @@ const assembleCatalog = async ({ hubPkgs, localPkgs, installedNames, installedDi
     return [...installed, ...archived, ...all.filter((card) => !isLocalCard(card)), ...strayCards];
 };
 
-/** The search box, applied to a finished list. */
-const filterBySearch = (pkgs: APP_INFO[], search: string): APP_INFO[] => {
-    const q = search.toLowerCase();
-    if (!q) return pkgs;
-    return pkgs.filter(
-        (p) =>
-            p.name.toLowerCase().includes(q) ||
-            (p.github?.description ?? '').toLowerCase().includes(q) ||
-            // A stray card is identified on screen by its DIRECTORY, which is also
-            // the name the user saw in the file explorer — so it has to be
-            // searchable. No other card has one, so nothing else changes.
-            (p.stray?.dir ?? '').toLowerCase().includes(q)
-    );
-};
-
 /**
  * Assemble the App Store catalog from every source that answers.
  *
  * NEVER REJECTS. Each leg degrades on its own: no hub → `mode: 'offline'` with the
  * local archive and the installed packages still listed; no archives on disk →
- * the plain hub catalog; no `/public/` listing → nothing shows as installed but the
- * catalog still renders.
+ * the plain hub catalog; no `/public/` listing → the directories the archive scan
+ * read, and `serverError` when it did not answer either.
  *
  * TWO PASSES, LOCAL FIRST. All three legs start at once. As soon as the two LOCAL
  * ones (the archive scan and the `/public/` listing) have answered, the catalog
- * they produce on their own goes to `onLocal`; the hub's answer is merged in after
- * that and returned. On a closed network the hub leg can hang until its abort
+ * they produce goes to `onLocal`, with the hub's last answer under it (issue #1587 —
+ * on the first build there is none); the hub's new answer is merged in after that and
+ * returned. On a closed network the hub leg can hang until its abort
  * deadline, and the panel used to stay blank for that long — installed packages
  * included, although their controls never needed the hub.
  *
@@ -529,17 +530,25 @@ const filterBySearch = (pkgs: APP_INFO[], search: string): APP_INFO[] => {
  * skipped the hub leg outright). With local cards on screen first the wait is
  * invisible, so the hub is always asked and `mode` says whether it answered.
  */
-export const buildCatalog = async ({ search = '', onLocal }: BuildCatalogOptions = {}): Promise<CatalogResult> => {
+export const buildCatalog = async ({ lastHub, onLocal }: BuildCatalogOptions = {}): Promise<CatalogResult> => {
     // All three legs start NOW. The hub promise is settled into a value up front so
     // nothing below can turn its failure into a rejection.
-    const installedPromise = listInstalledNames();
-    const hubPromise = fetchPkgHubList().then(
-        (pkgs): { pkgs?: APP_INFO[]; error?: string } => ({ pkgs }),
-        (reason): { pkgs?: APP_INFO[]; error?: string } => ({ error: errorMessage(reason) })
-    );
+    const installedPromise = listPublicDirs();
+    let hubUrl: string | undefined;
+    let sourceKnown: () => void = () => {};
+    const source = new Promise<void>((resolve) => (sourceKnown = resolve));
+    const hubPromise = fetchPkgHubList((url) => {
+        hubUrl = url;
+        sourceKnown();
+    })
+        .then(
+            (pkgs): { pkgs?: APP_INFO[]; error?: string } => ({ pkgs }),
+            (reason): { pkgs?: APP_INFO[]; error?: string } => ({ error: errorMessage(reason) })
+        )
+        .finally(() => sourceKnown());
 
     // The local archive scan. A scan that throws (documented never-throw, but this
-    // function promises never to reject) leaves every side channel at its default.
+    // function promises never to reject) leaves all four at their defaults.
     let localPkgs: APP_INFO[] = [];
     // Icon file names of the installed copies, read by the same scan (issue #1452).
     // `undefined` all the way through when the scan did not answer — the icon chain
@@ -554,36 +563,35 @@ export const buildCatalog = async ({ search = '', onLocal }: BuildCatalogOptions
     // so a component can hold them in state — see `CatalogResult.scanWarnings`.
     let scanWarnings: LocalArchiveScanError[] = [];
     try {
-        localPkgs = await fetchLocalArchiveEntries();
-        installedIcons = getInstalledIcons();
-        installedDirs = getInstalledDirs();
-        scanWarnings = getLastArchiveScanErrors() ?? [];
+        ({ pkgs: localPkgs, installedIcons, installedDirs, errors: scanWarnings } = await fetchLocalCatalog());
     } catch {
         /* no local archives — the other legs still answer */
     }
-    // `listInstalledNames` swallows its own errors.
-    const installedNames: Set<string> = await installedPromise;
+    // The listing, or — when that one request failed — the directories the scan found a
+    // package.json in. (`installedIcons` is what a scan that answered always has.)
+    const installedRead = (await installedPromise.catch(() => undefined)) ?? (installedIcons ? new Set(Object.keys(installedDirs)) : undefined);
+    const serverError = installedRead ? undefined : 'what is installed on this server could not be read';
+    const installedNames = installedRead ?? new Set<string>();
 
-    const manifests = new Map<string, Promise<PkgManifest | null>>();
-    const manifestOf = (name: string): Promise<PkgManifest | null> => {
+    const manifests = new Map<string, Promise<InstalledRead>>();
+    const manifestOf = (name: string): Promise<InstalledRead> => {
         let pending = manifests.get(name);
         if (!pending) {
-            // `readManifest` is documented never-throw, but this whole function
-            // promises never to reject and a regression in it must not be able to
-            // blank the panel again — that is the bug being fixed.
-            pending = readManifest(name).catch(() => null);
+            pending = readInstalled(name);
             manifests.set(name, pending);
         }
         return pending;
     };
     const legs = { localPkgs, installedNames, installedDirs, installedIcons, manifestOf };
 
-    // PASS 1 — what this server can say on its own.
+    // PASS 1 — what this server has now, over what the hub said last.
     if (onLocal) {
-        const localAll = await assembleCatalog({ ...legs, hubPkgs: [] });
-        const local = filterBySearch(localAll, search);
+        // (which list applies is the server's own answer, so this does not wait for the hub)
+        if (lastHub) await source;
+        const otherHubList = !!lastHub && lastHub.url !== hubUrl;
+        const all = await assembleCatalog({ ...legs, hubPkgs: lastHub && !otherHubList ? lastHub.pkgs : [] });
         try {
-            onLocal({ pkgs: local, all: localAll, scanWarnings });
+            onLocal({ all, otherHubList, scanWarnings, serverError, archivesRead: !!installedIcons });
         } catch {
             /* a throwing callback must not cost the caller the finished catalog */
         }
@@ -594,11 +602,10 @@ export const buildCatalog = async ({ search = '', onLocal }: BuildCatalogOptions
     const mode: CatalogMode = hub.pkgs ? 'online' : 'offline';
     if (hub.pkgs) lastHubSyncAt = Date.now();
     const all = await assembleCatalog({ ...legs, hubPkgs: hub.pkgs ?? [] });
-    const pkgs = filterBySearch(all, search);
 
     // `scanWarnings` is the ARCHIVE SCAN'S list and nothing else — passed straight
     // through, in the scan's own order. No `/public/` directory contributes to it:
     // a stray one has a card instead, and a `foreign` one is ignored (see the
     // verdict branch in `assembleCatalog`).
-    return { pkgs, all, mode, hubError: hub.error, lastSyncAt: lastHubSyncAt, scanWarnings };
+    return { all, hub: hub.pkgs && { url: hubUrl, pkgs: hub.pkgs }, mode, hubError: hub.error, lastSyncAt: lastHubSyncAt, scanWarnings, serverError };
 };

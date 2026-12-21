@@ -2,10 +2,13 @@
 // packages it needs: the reason in the description's place, a dot on the icon for the
 // serious ones, and the fix as a button that opens the plan window.
 
+import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { type MutableSnapshot } from 'recoil';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { AppList } from './item';
+import { PkgPlanDialog } from './PkgPlanDialog';
+import type { PlanRequest } from './pkgPlan';
 import { gCatalogAll, gCatalogStatus, gServerVersion } from '@/recoil/appStore';
 
 jest.mock('@/api/repository/appStore', () => ({}));
@@ -14,7 +17,7 @@ jest.mock('./pkgLifecycle/usePkgCommand', () => ({ usePkgCommand: () => jest.fn(
 jest.mock('./pkgLifecycle/useStrayRemove', () => ({ useStrayRemove: () => jest.fn() }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn(() => true) }));
 
-const hub = (version: string, extra: object = {}) => ({ version, minServer: '', source: 'hub', ...extra });
+const hub = (version: string, extra: object = {}) => ({ version, minServer: '', origin: { from: 'hub', ref: version }, ...extra });
 const GITHUB = { organization: 'machbase', description: 'its own description' };
 
 const MEDIA = { name: 'neo-pkg-media', github: GITHUB, latest_version: '3.3.2', versions: [hub('3.3.2'), hub('3.2.0')], installed_frontend: true, installed_version: '3.2.0' };
@@ -35,6 +38,17 @@ const REPLICATION = {
     installed_maxServer: '8.7.2',
 };
 
+/** The cards and the window their buttons open — the panel holds it, not the list. */
+const Cards = ({ list, status }: { list: any[]; status: any }) => {
+    const [plan, setPlan] = useState<{ request: PlanRequest; card: any } | null>(null);
+    return (
+        <>
+            <AppList pList={list} pStatus={status} onPlan={(request, card) => setPlan({ request, card })} />
+            {plan && <PkgPlanDialog request={plan.request} card={plan.card} onClose={() => setPlan(null)} />}
+        </>
+    );
+};
+
 const renderCards = (cards: any[]) => {
     const init = ({ set }: MutableSnapshot) => {
         set(gCatalogAll, cards);
@@ -43,7 +57,7 @@ const renderCards = (cards: any[]) => {
     };
     return render(
         <TabsTestRoot initializeState={init}>
-            <AppList pList={cards} pStatus="POSSIBLE" />
+            <Cards list={cards} status="POSSIBLE" />
         </TabsTestRoot>
     );
 };

@@ -3,12 +3,12 @@ import { useMemo, useState } from 'react';
 import { useRecoilValue } from 'recoil';
 import { Button, Dropdown } from '@/design-system/components';
 import type { APP_INFO } from '@/api/repository/appStore';
-import { gCatalogAll, gCatalogStatus, gServerVersion } from '@/recoil/appStore';
+import { gPkgBusy, gServerVersion } from '@/recoil/appStore';
 import { isCurUserEqualAdmin } from '@/utils';
-import { applyOfflineEligibility, comparePkgVersions, computeEligibility } from '@/utils/version/utils';
+import { applyOfflineEligibility, computeEligibility, pkgVersionId } from '@/utils/version/utils';
 import { defaultTarget, packageStatus, planPackageChange, type PlanRequest } from './pkgPlan';
 import { dependentWhy, installedChecks, planChecks, planHint, serverName, statusText, ver, type CheckLine } from './pkgPlanText';
-import { usePlanState } from './usePlanState';
+import { useCardNow, useListedCard, usePlanState } from './usePlanState';
 import { PkgPlanDialog } from './PkgPlanDialog';
 import type { PlanRunOutcome } from './pkgLifecycle/usePkgCommand';
 
@@ -23,22 +23,19 @@ import type { PlanRunOutcome } from './pkgLifecycle/usePkgCommand';
 
 const MARK = { ok: '✓', bad: '✕', add: '+', up: '↑', off: '·' } as const;
 
-const sameVersion = (a?: string, b?: string) => !!a && !!b && (a === b || comparePkgVersions(a, b) === 0);
-
-/** What the detail page shows for `app` with `picked` in the version picker. */
-function usePkgDetail(app: APP_INFO, picked: string | undefined) {
+/** What the detail page shows for `tabApp` with `picked` in the version picker. */
+function usePkgDetail(tabApp: APP_INFO, picked: string | undefined) {
     const serverVersion = useRecoilValue(gServerVersion);
-    const online = useRecoilValue(gCatalogStatus).mode === 'online';
-    const state = usePlanState(app);
+    const listed = useListedCard(tabApp.name);
+    const app = useCardNow(tabApp) as APP_INFO;
+    const state = usePlanState(tabApp);
     const installed = !!app.installed_frontend;
     const installedVersion = installed ? app.installed_version : undefined;
     const mode: 'install' | 'update' = installed ? 'update' : 'install';
     const status = useMemo(() => packageStatus(state, app.name), [state, app.name]);
-    // The tab keeps the card it was opened with. A package no catalog lists — one put in
-    // by hand, say — has a card only while it is installed; once it is removed, that
-    // card's versions describe nothing anyone can fetch, so nothing is offered.
-    const all = useRecoilValue(gCatalogAll);
-    const gone = !installed && all.length > 0 && !all.some((c) => c.name === app.name && !c.stray);
+    // No catalog lists it any more (its archive was removed, say): the tab's old card
+    // describes nothing anyone can fetch, so nothing is offered.
+    const gone = !installed && !listed && state.hub !== 'waiting';
 
     // The rows the card's version menu shows, minus the installed and older ones; for an
     // installed package the installed version heads the list, so the picker can say
@@ -47,15 +44,15 @@ function usePkgDetail(app: APP_INFO, picked: string | undefined) {
         () =>
             gone
                 ? []
-                : applyOfflineEligibility(computeEligibility(app.versions ?? [], serverVersion, installedVersion), online, installedVersion).rows.filter(
+                : applyOfflineEligibility(computeEligibility(app.versions ?? [], serverVersion, installedVersion), state.hub !== 'offline', installedVersion).rows.filter(
                       (r) => r.state !== 'current' && r.state !== 'belowCurrent'
                   ),
-        [gone, app.versions, serverVersion, installedVersion, online]
+        [gone, app.versions, serverVersion, installedVersion, state.hub]
     );
     const options = useMemo(
         () => [
             ...(installedVersion ? [{ label: `${ver(installedVersion)} · installed`, value: installedVersion }] : []),
-            ...choices.map((r) => ({ label: `${ver(r.version)}${r.source === 'local' ? ' · local' : ''}`, value: r.version })),
+            ...choices.map((r) => ({ label: `${ver(r.version)}${r.origin.from === 'local' ? ' · local' : ''}`, value: r.version })),
         ],
         [installedVersion, choices]
     );
@@ -68,7 +65,8 @@ function usePkgDetail(app: APP_INFO, picked: string | undefined) {
         return installedVersion;
     }, [installed, gone, state, app.name, choices, status, installedVersion]);
     const version = picked && options.some((o) => o.value === picked) ? picked : fallback;
-    const isCurrent = installed && sameVersion(version, installedVersion);
+    // (installed at a version that cannot be read is what the page is about too: it can still be uninstalled)
+    const isCurrent = installed && pkgVersionId(version ?? '') === pkgVersionId(installedVersion ?? '');
     const plan = useMemo(
         () => (version && !isCurrent ? planPackageChange(state, { kind: mode, name: app.name, version }) : undefined),
         [state, mode, app.name, version, isCurrent]
@@ -89,6 +87,8 @@ export const PkgDetailActions = ({
     onFinished?: (outcome: PlanRunOutcome) => void;
 }) => {
     const isAdmin = isCurUserEqualAdmin();
+    // (as on the card: not while a command works on it, nor before its result is on the page)
+    const isBusy = !!useRecoilValue(gPkgBusy)[app.name];
     const { mode, options, version, isCurrent, plan, installed } = usePkgDetail(app, picked);
     const [dialog, setDialog] = useState<{ request: PlanRequest; key: number } | null>(null);
     const open = (request: PlanRequest) => setDialog({ request, key: Date.now() });
@@ -105,12 +105,12 @@ export const PkgDetailActions = ({
             )}
             {isAdmin &&
                 (isCurrent ? (
-                    <Button variant="secondary" size="sm" onClick={() => open({ kind: 'uninstall', name: app.name })}>
+                    <Button variant="secondary" size="sm" disabled={isBusy} onClick={() => open({ kind: 'uninstall', name: app.name })}>
                         Uninstall
                     </Button>
                 ) : (
                     version && (
-                        <Button variant="primary" size="sm" disabled={!plan || !!plan.blocked} onClick={() => open({ kind: mode, name: app.name, version })}>
+                        <Button variant="primary" size="sm" disabled={!plan || !!plan.blocked || isBusy} onClick={() => open({ kind: mode, name: app.name, version })}>
                             {installed ? 'Update' : 'Install'}
                         </Button>
                     )
@@ -134,6 +134,7 @@ const Lines = ({ lines }: { lines: CheckLine[] }) => (
 /** The box under the header: the checks for the version in the picker, and the fix. */
 export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; picked?: string; onFinished?: (outcome: PlanRunOutcome) => void }) => {
     const isAdmin = isCurUserEqualAdmin();
+    const isBusy = !!useRecoilValue(gPkgBusy)[app.name];
     const { serverVersion, state, installed, installedVersion, status, version, isCurrent, plan } = usePkgDetail(app, picked);
     // The box's only action is the fix, which repairs THIS package (the window is about it).
     const [dialog, setDialog] = useState<{ request: PlanRequest; key: number } | null>(null);
@@ -186,10 +187,10 @@ export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; pi
         <div className="pkg-detail-checks" data-testid="package-checks" onClick={(e) => e.stopPropagation()}>
             <div className="pkg-detail-checks-title">
                 {/* installed: the checks are about what is installed; the picker's version gets its own column */}
-                {installed ? `Checks for ${ver(installedVersion)}` : version ? `Checks for ${ver(version)}` : 'Checks'}
-                <span>{installed ? `installed · server ${server}` : `on this server · ${server}`}</span>
+                {installed ? (installedVersion ? `Checks for ${ver(installedVersion)}` : 'Checks') : version ? `Checks for ${ver(version)}` : 'Checks'}
+                <span>{installed ? `installed${installedVersion ? '' : ' · version unknown'} · server ${server}` : `on this server · ${server}`}</span>
             </div>
-            {version ? (
+            {version || installed ? (
                 <div className="pkg-detail-checks-cols">
                     <div className="pkg-detail-checks-col">
                         <Lines lines={left} />
@@ -197,13 +198,13 @@ export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; pi
                     <div className="pkg-detail-checks-col">{right}</div>
                 </div>
             ) : (
-                <div className="pkg-detail-checks-note">No version in the catalog can be installed here.</div>
+                <div className="pkg-detail-checks-note">{state.hub === 'offline' ? 'The hub is unreachable, and no version on this server can be installed here. Press Refresh to try the hub again.' : 'No version in the catalog can be installed here.'}</div>
             )}
             {showStatus && (
                 <div className={`pkg-detail-checks-status pkg-detail-checks-status--${status.level}`} data-testid="package-checks-status">
                     <span>{words.title}</span>
                     {isAdmin && fix && fixLabel && (
-                        <Button variant="primary" size="sm" onClick={() => open(fix)}>
+                        <Button variant="primary" size="sm" disabled={isBusy} onClick={() => open(fix)}>
                             {fixLabel}
                         </Button>
                     )}

@@ -1,47 +1,13 @@
-import type { APP_INFO, SEARCH_RES } from '@/api/repository/appStore';
+import type { APP_INFO } from '@/api/repository/appStore';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
+import { searchPkgs } from '@/components/side/AppStore/catalogSearch';
 import { atom, selector } from 'recoil';
-/** pkgs origin list */
-export const gSearchPkgs = atom({
-    key: 'gSearchPkgs',
-    default: {
-        installed: [],
-        exact: [],
-        possibles: [],
-        broken: [],
-    } as SEARCH_RES,
-});
-/** Installed pkgs */
-export const gInstalledPkgs = selector({
-    key: 'gInstalledPkgs',
-    get: ({ get }) => {
-        return get(gSearchPkgs).installed ?? [];
-    },
-});
-/** Exact (Usable) pkgs */
-export const gExactPkgs = selector({
-    key: 'gExactPkgs',
-    get: ({ get }) => {
-        return get(gSearchPkgs).exact ?? [];
-    },
-});
-/** Possibles pkgs */
-export const gPossiblePkgs = selector({
-    key: 'gPossiblePkgs',
-    get: ({ get }) => {
-        return get(gSearchPkgs).possibles ?? [];
-    },
-});
-/** Broken pkgs */
-export const gBrokenPkgs = selector({
-    key: 'gBrokenPkgs',
-    get: ({ get }) => {
-        return get(gSearchPkgs).broken ?? [];
-    },
-});
 /**
  * issue #1452 — how the last catalog build got (or did not get) its hub data.
  *
+ *   waiting    the hub has been asked and has said nothing yet — on the first build, or
+ *              after experiment mode was switched to its other list (issue #1587). What this server has is known; what only the hub could
+ *              have is not — so nothing may be refused for being missing from it.
  *   online     the hub answered
  *   offline    the hub was asked and did not answer — network, proxy, outage
  *
@@ -49,13 +15,13 @@ export const gBrokenPkgs = selector({
  * which reports the LAN link and says nothing about whether raw.githubusercontent
  * is reachable from a closed network.
  *
- * There used to be a third state, `localOnly`, switched on by a policy file so a
+ * There used to be another state, `localOnly`, switched on by a policy file so a
  * closed-network server would not wait on a hub that never answers. The catalog
  * now renders local packages BEFORE the hub answers, so that wait is invisible and
- * the switch has nothing left to avoid. Consumers that need a boolean derive it as
- * `mode === 'online'`.
+ * the switch has nothing left to avoid. Consumers that ask "is a hub download ruled
+ * out?" test for `offline`; not having heard yet rules nothing out.
  */
-export type CatalogMode = 'online' | 'offline';
+export type CatalogMode = 'waiting' | 'online' | 'offline';
 
 export interface CatalogStatus {
     mode: CatalogMode;
@@ -63,14 +29,15 @@ export interface CatalogStatus {
     hubError?: string;
     /** Epoch ms of the last *successful* hub sync; survives later failures. */
     lastSyncAt?: number;
+    /** Why what is installed here could not be read (issue #1587). The list on screen is then the one before. */
+    serverError?: string;
+    /** Epoch ms of the last time it was. */
+    serverReadAt?: number;
 }
-/**
- * Defaults to `online` so the UI shows no offline affordance during the first
- * build; the first `buildCatalog` overwrites it either way.
- */
+/** A rebuild keeps the last verdict until it has a new one, unless that was about the other hub list. */
 export const gCatalogStatus = atom<CatalogStatus>({
     key: 'gCatalogStatus',
-    default: { mode: 'online' },
+    default: { mode: 'waiting' },
 });
 
 /**
@@ -108,10 +75,13 @@ export const gCatalogScanWarnings = atom<LocalArchiveScanError[]>({
 // stale between the scan that filled it and the click that used it.
 
 /**
- * issue #1587 — the last catalog build, NOT search-filtered. The install plan reads
- * this: a dependency, or an installed package that uses the one being changed, has
- * to be found even when the search box hides its card. Written next to `gSearchPkgs`
- * by both catalog writers (AppStoreSide and the post-command rebuild).
+ * The catalog: every card of the last build, whatever the search box says. THE ONE LIST —
+ * what the panel shows is worked out from it (`gPossiblePkgs`), and the install plan reads
+ * it whole: a dependency, or an installed package that uses the one being changed, has to
+ * be found even when the search box hides its card (issue #1587).
+ *
+ * This, `gCatalogStatus` and `gCatalogScanWarnings` are written by `rebuildCatalog` and
+ * by nothing else.
  */
 export const gCatalogAll = atom<APP_INFO[]>({
     key: 'gCatalogAll',
@@ -122,6 +92,12 @@ export const gCatalogAll = atom<APP_INFO[]>({
 export const gSearchPkgName = atom({
     key: 'gSearchPkgName',
     default: '',
+});
+
+/** The cards the search box lets through. */
+export const gPossiblePkgs = selector({
+    key: 'gPossiblePkgs',
+    get: ({ get }) => searchPkgs(get(gCatalogAll), get(gSearchPkgName)),
 });
 // THERE IS NO `gActiveAppSide` ANY MORE.
 //

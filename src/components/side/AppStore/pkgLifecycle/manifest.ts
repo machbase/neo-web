@@ -4,8 +4,10 @@
 
 import { getFileList } from '@/api/repository/api';
 import type { APP_INFO } from '@/api/repository/appStore';
-import { readVersionMeta } from '@/utils/version/utils';
+import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { readNeoDependencies, readVersionMeta } from '@/utils/version/utils';
 import { readNeoTypes } from '../pkgTypes';
+import { answerWithin, READ_TIMEOUT_MS } from './answerWithin';
 import type { PkgManifest } from './types';
 
 /**
@@ -16,31 +18,42 @@ import type { PkgManifest } from './types';
  */
 export function installedMeta(
     manifest: PkgManifest | null | undefined
-): Pick<APP_INFO, 'installed_minServer' | 'installed_maxServer' | 'installed_neoDependencies' | 'installed_invalid' | 'installed_neoTypes'> {
+): Pick<APP_INFO, 'installed_minServer' | 'installed_maxServer' | 'installed_neoDependencies' | 'installed_invalid' | 'installed_needsUnread' | 'installed_neoTypes'> {
     const meta = readVersionMeta(manifest?.maxServerVersion, manifest?.neoDependencies);
     return {
         installed_minServer: typeof manifest?.minServerVersion === 'string' ? manifest.minServerVersion : '',
         installed_maxServer: meta.maxServer,
         installed_neoDependencies: meta.neoDependencies,
         installed_invalid: meta.invalid,
+        installed_needsUnread: 'error' in readNeoDependencies(manifest?.neoDependencies),
         installed_neoTypes: readNeoTypes(manifest?.neoTypes),
     };
 }
 
-export async function readManifest(appName: string): Promise<PkgManifest | null> {
-    try {
-        const res: any = await getFileList('', `/public/${appName}/`, 'package.json');
-        const payload = res?.data ?? res;
+/** The installed version. Empty when package.json is missing or states no usable one. */
+export const installedVersionOf = (manifest: PkgManifest | null | undefined): string => (typeof manifest?.version === 'string' ? manifest.version : '');
 
-        if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-            return payload as PkgManifest;
-        }
-        if (typeof payload === 'string' && payload.trim()) {
-            return JSON.parse(payload);
-        }
-        return null;
+/**
+ * The installed copy's package.json — `null` when there is none, or it is not JSON.
+ *
+ * THROWS WHEN IT COULD NOT BE READ (the server refused, the network dropped; issue
+ * #1587). That is not the same answer: taken for "no package.json", an uninstall skips
+ * the package's own uninstall script and nobody is told which packages need the one
+ * being removed.
+ */
+export async function readManifest(appName: string): Promise<PkgManifest | null> {
+    const res: any = await answerWithin(READ_TIMEOUT_MS, Promise.resolve(getFileList('', `/public/${appName}/`, 'package.json')));
+    if (res?.status === 404) return null;
+    const failure = getFileRequestFailure(res, 'no answer');
+    if (failure) throw new Error(failure.reason);
+    const payload = res?.data ?? res;
+
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) return payload as PkgManifest;
+    if (typeof payload !== 'string') return null;
+    try {
+        const parsed = JSON.parse(payload);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
     } catch {
-        // 404, network, or malformed json — treat as "no manifest".
         return null;
     }
 }
@@ -54,8 +67,7 @@ export function hasScript(manifest: PkgManifest | undefined, key: 'install' | 'u
 // installed version. Empty string when manifest is missing, unreadable, or has
 // no version field.
 export async function getInstalledVersion(appName: string): Promise<string> {
-    const m = await readManifest(appName);
-    return typeof m?.version === 'string' ? m.version : '';
+    return installedVersionOf(await readManifest(appName).catch(() => null));
 }
 
 // Returns whether the package's lifecycle is managed by the controller (i.e.

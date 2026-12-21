@@ -13,9 +13,21 @@ jest.mock('./fsProbe', () => ({ waitForPkgPopulated: jest.fn() }));
 const mockTql = getTqlChart as jest.MockedFunction<typeof getTqlChart>;
 const okResponse = (rows: unknown[]) => ({ data: { success: true, data: { rows } } }) as any;
 
+/** What the server answers: the line it ran, what the command printed, its exit code. */
+const ran = (exit: string, ...said: string[]) => okResponse(['> repl …', ...said, `__PKG_EXIT__${exit}`]);
+/** The arguments the command got, read back out of the one line that starts it. */
+const sentArgv = (call = 0) => {
+    const { code } = mockTql.mock.calls[call][3] as { code: string };
+    const js = code.slice(1, -1).split(`'"'"'`).join("'");
+    const exec = jest.fn();
+    // eslint-disable-next-line no-new-func
+    new Function('process', 'console', js)({ exec: { apply: (_: unknown, argv: string[]) => exec(argv) } }, { println: () => undefined });
+    return exec.mock.calls[0][0];
+};
+
 beforeEach(() => {
     jest.resetAllMocks();
-    mockTql.mockResolvedValue(okResponse(['done']));
+    mockTql.mockResolvedValue(ran('0'));
     (waitForPkgPopulated as jest.Mock).mockResolvedValue(true);
 });
 
@@ -32,46 +44,54 @@ describe('shellQuote', () => {
 });
 
 describe('runShell', () => {
-    test('a command without args is sent as one backtick literal, no params', async () => {
-        await runShell('pkg copy github.com/a/b /work/public/b');
-        const [body, type, , params] = mockTql.mock.calls[0];
-        expect(body).toBe('FAKE(once(1))\nSHELL(`pkg copy github.com/a/b /work/public/b`)\nJSON(rowsFlatten(true))');
-        expect(type).toBe('pkg');
-        expect(params).toBeUndefined();
+    test.each([
+        ['plain', ['pkg', 'copy', 'github.com/a/b', '/work/public/b']],
+        ['hostile', ['pkg', 'copy', 'github.com/a/b@1.0 `x` $(id); rm -rf /work', "it's", '"q"\\']],
+    ])('%s arguments reach the command one by one, and never as TQL text', async (_name, argv) => {
+        await runShell(...argv);
+        expect(mockTql.mock.calls[0][0]).toBe('FAKE(once(1))\nSHELL(`repl --no-history -e ` + param("code"))\nJSON(rowsFlatten(true))');
+        expect(mockTql.mock.calls[0][1]).toBe('pkg');
+        expect(sentArgv()).toEqual(argv);
     });
 
-    test('an arg is read back with param() and sent quoted, never as TQL text', async () => {
-        const hostile = '1.0 `x` $(id); rm -rf /work';
-        await runShell('pkg copy github.com/a/b@{tag} /work/public/b', { tag: hostile });
-        const [body, , , params] = mockTql.mock.calls[0];
-        expect(body).toBe('FAKE(once(1))\nSHELL(`pkg copy github.com/a/b@` + param("tag") + ` /work/public/b`)\nJSON(rowsFlatten(true))');
-        expect(body).not.toContain('rm -rf');
-        expect(params).toEqual({ tag: `'${hostile}'` });
+    test('exit code 0 → ok, with what it printed as the log', async () => {
+        mockTql.mockResolvedValue(ran('0', 'one', '', 'two'));
+        await expect(runShell('pkg')).resolves.toEqual({ ok: true, log: 'one\ntwo' });
+    });
+
+    test('the exit code has a line of its own, however the command ended its last one', async () => {
+        await runShell('pkg');
+        const { code } = mockTql.mock.calls[0][3] as { code: string };
+        let out = '';
+        // eslint-disable-next-line no-new-func
+        new Function('process', 'console', code.slice(1, -1).split(`'"'"'`).join("'"))({ exec: { apply: () => ((out += 'done'), 0) } }, { println: (s: string) => (out += `${s}\n`) });
+        expect(out.split('\n')).toContain('__PKG_EXIT__0');
+    });
+
+    // The TQL answers success for every one of these (measured on v8.7.3).
+    test.each([
+        ['a script that printed why', ran('1', 'installing', 'Error: port 8080 is in use'), 'Error: port 8080 is in use'],
+        ['a script that said nothing', ran('3'), 'exit code 3'],
+        ['a command that does not exist', ran('command not found'), 'command not found'],
+        ['a server that ran nothing', okResponse([]), 'the server did not run "pkg run install"'],
+    ])('%s is a failure', async (_name, answer, reason) => {
+        mockTql.mockResolvedValue(answer);
+        await expect(runShell('pkg', 'run', 'install')).resolves.toMatchObject({ ok: false, reason });
     });
 });
 
 describe('stepPkgCopy', () => {
     const ctx = (tag?: string) => ({ appName: 'neo-pkg-demo', fullName: 'machbase/neo-pkg-demo', tag, logs: [] as string[] }) as any;
 
-    test.each(['1.0 extra', '1.0`id`', '1.0$(id)'])('a typed version %p stays one argument', async (tag) => {
-        await stepPkgCopy(ctx(tag));
-        const [body, , , params] = mockTql.mock.calls[0];
-        expect(body).toContain('SHELL(`pkg copy github.com/machbase/neo-pkg-demo@` + param("tag") + ` /work/public/neo-pkg-demo`)');
-        expect(body).not.toContain(tag);
-        expect(params).toEqual({ tag: `'${tag}'` });
-    });
-
-    test('a normal version still goes out as @<tag>', async () => {
-        const c = ctx('1.0.6-dev');
+    test.each(['1.0 extra', '1.0`id`', '1.0$(id)', '1.0.6-dev'])('the version %p stays one argument', async (tag) => {
+        const c = ctx(tag);
         await stepPkgCopy(c);
-        expect(mockTql.mock.calls[0][3]).toEqual({ tag: `'1.0.6-dev'` });
-        expect(c.logs[0]).toBe('== pkg copy github.com/machbase/neo-pkg-demo@1.0.6-dev /work/public/neo-pkg-demo ==');
+        expect(sentArgv()).toEqual(['pkg', 'copy', `github.com/machbase/neo-pkg-demo@${tag}`, '/work/public/neo-pkg-demo']);
+        expect(c.logs[0]).toBe(`== pkg copy github.com/machbase/neo-pkg-demo@${tag} /work/public/neo-pkg-demo ==`);
     });
 
-    test('no version keeps the HEAD checkout and no params', async () => {
+    test('no version keeps the HEAD checkout', async () => {
         await stepPkgCopy(ctx(undefined));
-        const [body, , , params] = mockTql.mock.calls[0];
-        expect(body).toContain('SHELL(`pkg copy github.com/machbase/neo-pkg-demo /work/public/neo-pkg-demo`)');
-        expect(params).toBeUndefined();
+        expect(sentArgv()).toEqual(['pkg', 'copy', 'github.com/machbase/neo-pkg-demo', '/work/public/neo-pkg-demo']);
     });
 });

@@ -14,26 +14,34 @@ import { exitTabSession, SessionExitReason, useTabBoards, useSelectedTabId, useT
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useRecoilValue, useSetRecoilState, type MutableSnapshot } from 'recoil';
 import type { ReactNode } from 'react';
-import { usePkgCommand } from './usePkgCommand';
-import { readManifest, runInstall, runUninstall } from '.';
+import { usePkgCommand, usePkgPlanRunner } from './usePkgCommand';
+import { runInstall, runUninstall } from '.';
 import { gActivePkgView, gOpenPkgViews, gPkgBusy } from '@/recoil/appStore';
 import { useAppStoreTabs } from '../appTabs';
 import { useOpenPkgView } from '../pkgViews';
-import { listInstalledNames } from '../catalog';
+import { buildCatalog } from '../catalog';
 import { getFiles } from '@/api/repository/fileTree';
 import { Toast } from '@/design-system/components';
+import type { Plan, PlanStep } from '../pkgPlan';
+import type { APP_INFO } from '@/api/repository/appStore';
 
+/** What is under /public/: everything at 1.0.0, less what an uninstall took away. */
+let mockInstalled: Record<string, string> = {};
+jest.mock('./fsProbe', () => ({ listPublicDirs: jest.fn(async () => mockInstalled && new Set(Object.keys(mockInstalled))) }));
 jest.mock('../catalog', () => ({
-    buildCatalog: jest.fn(async () => ({ pkgs: [], mode: 'online', hubError: undefined, lastSyncAt: 1, scanWarnings: [] })),
-    listInstalledNames: jest.fn(async () => new Set<string>()),
+    buildCatalog: jest.fn(async () => ({ all: [], mode: 'online', hubError: undefined, lastSyncAt: 1, scanWarnings: [] })),
     installedIconOf: jest.fn(() => undefined),
 }));
+jest.mock('./stillAsPlanned', () => ({ stillAsPlanned: jest.fn(async () => ({ now: 'yes' })) }));
 jest.mock('.', () => ({
     checkPkgHealth: jest.fn(async () => ({ reachable: false, running: false, status: 'unknown' })),
-    readManifest: jest.fn(async () => null),
+    readManifest: jest.fn(async (name: string) => (mockInstalled?.[name] === undefined ? null : { version: mockInstalled[name] })),
     runInstall: jest.fn(async () => ({ ok: true, log: '' })),
     runUpdate: jest.fn(async () => ({ ok: true, log: '' })),
-    runUninstall: jest.fn(async () => ({ ok: true, log: '' })),
+    runUninstall: jest.fn(async ({ appName }: { appName: string }) => {
+        delete mockInstalled[appName];
+        return { ok: true, log: '' };
+    }),
     runStart: jest.fn(async () => ({ ok: true, log: '' })),
     runStop: jest.fn(async () => ({ ok: true, log: '' })),
 }));
@@ -50,7 +58,8 @@ jest.mock('@/design-system/components', () => ({
     Toast: { warning: jest.fn(), success: jest.fn(), error: jest.fn(), info: jest.fn() },
 }));
 
-const appNamed = (name: string): any => ({ name, latest_version: '1.0.0', github: { full_name: `machbase/${name}` } });
+const planOf = (step: PlanStep): Plan => ({ request: { kind: step.kind, name: step.name }, steps: [step], keeps: [], dependents: [] });
+const uninstall = (name: string) => planOf({ name, kind: 'uninstall', from: '1.0.0', reason: 'requested', neededBy: [] });
 
 const renderCommand = (open: string[], active: string | null) => {
     const init = ({ set }: MutableSnapshot) => {
@@ -60,7 +69,8 @@ const renderCommand = (open: string[], active: string | null) => {
     const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot initializeState={init}>{children}</TabsTestRoot>;
     return renderHook(
         () => ({
-            run: usePkgCommand(),
+            run: usePkgPlanRunner(),
+            command: usePkgCommand(),
             ...useAppStoreTabs(),
             boards: useTabBoards(),
             openView: useOpenPkgView(),
@@ -74,25 +84,41 @@ const renderCommand = (open: string[], active: string | null) => {
     );
 };
 
-beforeEach(() => jest.clearAllMocks());
+/** The refresh after a run is not part of the run: let it land. */
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
-test.each(['uninstall', 'files'])('%s 응답 전에 다시 로그인하면 새 앱 탭과 표시와 작업 상태를 유지한다', async step => {
-    const { result } = renderCommand(['demo'], 'demo');
-    const delayed = step === 'uninstall' ? runUninstall : getFiles;
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockInstalled = { 'neo-pkg-a': '1.0.0', 'neo-pkg-b': '1.0.0', 'neo-pkg-zzz': '1.0.0', 'neo-pkg-theme-builder': '1.0.0' };
+});
+
+/** One call that does not end until it is told to. */
+const held = (fn: unknown, value: unknown) => {
     let finish!: () => void;
-    const started = new Promise<void>(notify => {
-        (delayed as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
-            finish = () => resolve(step === 'uninstall' ? { ok: true, log: '' } : { data: { children: [] } });
+    const started = new Promise<void>((notify) => {
+        (fn as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
+            finish = () => resolve(value);
             notify();
         }));
     });
-    let pending!: ReturnType<typeof result.current.run>;
+    return { started, finish: () => finish() };
+};
+const plan = (kind: PlanStep['kind'], name: string) => planOf({ name, kind, reason: 'requested', neededBy: [] } as unknown as PlanStep);
+
+// issue #1602 — what a command still has to say after a logout is not the next login's.
+test.each(['uninstall', 'files'])('a login made before the %s answer keeps its own tab, pill and busy mark', async (step) => {
+    mockInstalled.demo = '1.0.0';
+    const { result } = renderCommand(['demo'], 'demo');
+    const { started, finish } = held(step === 'uninstall' ? runUninstall : getFiles, step === 'uninstall' ? { ok: true, log: '' } : { data: { children: [] } });
+    let pending!: Promise<unknown>;
     await act(async () => {
-        pending = result.current.run(appNamed('demo'), 'uninstall');
+        pending = result.current.run(plan('uninstall', 'demo'));
         await started;
     });
+    (Toast.success as jest.Mock).mockClear(); // (at `files` the run itself was over, and said so)
+    expect(result.current.busy.demo).toBe('uninstall');
     act(() => exitTabSession(SessionExitReason.Logout));
-    const afterLogout = result.current.busy.demo;
+    expect(result.current.busy.demo).toBeFalsy();
     act(() => {
         result.current.openAppViewTab('demo');
         result.current.openView('demo');
@@ -104,76 +130,80 @@ test.each(['uninstall', 'files'])('%s 응답 전에 다시 로그인하면 새 �
         finish();
         await pending;
     });
+    await settle();
     expect(result.current.boards).toBe(next);
     expect(result.current.openViews).toEqual(['demo']);
     expect(result.current.activeView).toBe('demo');
-    expect(afterLogout).toBeFalsy();
     expect(result.current.busy).toEqual({ demo: 'start' });
     expect(Toast.success).not.toHaveBeenCalled();
 });
 
-test('설치 도중 처음 연 상세 탭에는 설치가 끝난 상태를 표시한다', async () => {
+test('a logout in the middle of a plan: the steps that are left are not run', async () => {
     const { result } = renderCommand([], null);
-    const app = { ...appNamed('demo'), installed_frontend: false };
-    let finish!: () => void;
-    (runInstall as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
-        finish = () => resolve({ ok: true, log: '' });
-    }));
-    jest.mocked(listInstalledNames).mockResolvedValueOnce(new Set(['demo']));
+    const { started, finish } = held(runInstall, { ok: true, log: '' });
+    const two: Plan = { ...plan('install', 'demo'), steps: ['lib', 'demo'].map((name) => ({ name, kind: 'install' }) as PlanStep) };
+    let pending!: Promise<unknown>;
     await act(async () => {
-        const pending = result.current.run(app, 'install');
-        result.current.openPkgDetailTab({ ...app, latest_version: '2.0.0' }, 'EXACT');
+        pending = result.current.run(two);
+        await started;
+    });
+    act(() => exitTabSession(SessionExitReason.Logout));
+    await act(async () => {
+        finish();
+        expect(await pending).toBeNull();
+    });
+    expect(runInstall).toHaveBeenCalledTimes(1);
+});
+
+const appNamed = (name: string) => ({ name, installed_frontend: false, github: {} }) as unknown as APP_INFO;
+
+test.each<[string, string[]]>([
+    ['opened during the install', []],
+    ['of another package meanwhile, then of this one again', ['other']],
+])('the detail tab %s says what was installed, and keeps what it was opened with', async (_, between) => {
+    const { result } = renderCommand([], null);
+    const { started, finish } = held(runInstall, { ok: true, log: '' });
+    let pending!: Promise<unknown>;
+    await act(async () => {
+        pending = result.current.run(plan('install', 'demo'));
+        await started;
+    });
+    act(() => {
+        for (const name of between) result.current.openPkgDetailTab(appNamed(name), 'POSSIBLE');
+        result.current.openPkgDetailTab({ ...appNamed('demo'), latest_version: '2.0.0' }, 'EXACT');
+    });
+    mockInstalled.demo = '1.0.0';
+    await act(async () => {
         finish();
         await pending;
     });
-    const detail = result.current.boards.find(board => board.type === 'appStore')!;
-    expect(detail.code).toMatchObject({ app: { name: 'demo', installed_frontend: true, latest_version: '2.0.0' }, status: 'EXACT' });
+    await settle();
+    const detail = result.current.boards.find((board) => board.type === 'appStore')!;
+    expect(detail.code).toMatchObject({ app: { name: 'demo', installed_frontend: true, installed_version: '1.0.0', latest_version: '2.0.0' }, status: 'EXACT' });
     expect(detail.savedCode).toEqual(detail.code);
 });
 
-test('설치를 시작한 상세 탭을 다른 앱으로 바꾼 뒤 다시 열면 새 상세 정보와 설치 버전을 함께 반영한다', async () => {
+test('the detail tab turned to another package during the install stays that package\'s', async () => {
     const { result } = renderCommand([], null);
-    const app = { ...appNamed('demo'), installed_frontend: false };
-    const newer = { ...app, latest_version: '2.0.0' };
-    jest.mocked(listInstalledNames).mockResolvedValueOnce(new Set(['demo']));
-    jest.mocked(readManifest).mockResolvedValueOnce({ version: '1.0.0' } as any);
-    act(() => result.current.openPkgDetailTab(app, 'POSSIBLE'));
-    await act(async () => {
-        const pending = result.current.run(app, 'install', '1.0.0');
-        result.current.openPkgDetailTab(appNamed('other'), 'POSSIBLE');
-        result.current.openPkgDetailTab(newer, 'EXACT');
-        await pending;
-    });
-    const detail = result.current.boards.find(board => board.type === 'appStore')!;
-    expect(detail.code).toMatchObject({
-        app: { name: 'demo', latest_version: '2.0.0', installed_frontend: true, installed_version: '1.0.0' },
-        status: 'EXACT',
-    });
-    expect(detail.savedCode).toEqual(detail.code);
-});
-
-test('설치 중 다른 앱 상세 탭으로 이동해 머무르면 다른 앱 상세를 덮어쓰지 않는다', async () => {
-    const { result } = renderCommand([], null);
-    const app = { ...appNamed('demo'), installed_frontend: false };
     const other = appNamed('other');
-    jest.mocked(listInstalledNames).mockResolvedValueOnce(new Set(['demo']));
-    jest.mocked(readManifest).mockResolvedValueOnce({ version: '1.0.0' } as any);
-    act(() => result.current.openPkgDetailTab(app, 'POSSIBLE'));
+    act(() => result.current.openPkgDetailTab(appNamed('demo'), 'POSSIBLE'));
+    mockInstalled.demo = '1.0.0';
     await act(async () => {
-        const pending = result.current.run(app, 'install', '1.0.0');
+        const pending = result.current.run(plan('install', 'demo'));
         result.current.openPkgDetailTab(other, 'POSSIBLE');
         await pending;
     });
-    const detail = result.current.boards.find(board => board.type === 'appStore')!;
-    expect(detail.code).toEqual({ app: other, status: 'POSSIBLE' });
+    await settle();
+    expect(result.current.boards.find((board) => board.type === 'appStore')!.code).toEqual({ app: other, status: 'POSSIBLE' });
 });
 
 test('uninstalling the package the panel is showing closes its pill and returns to the catalog', async () => {
     const { result } = renderCommand(['neo-pkg-a', 'neo-pkg-b'], 'neo-pkg-b');
 
     await act(async () => {
-        await result.current.run(appNamed('neo-pkg-b'), 'uninstall');
+        await result.current.run(uninstall('neo-pkg-b'));
     });
+    await settle();
 
     expect(result.current.openViews).toEqual(['neo-pkg-a']);
     expect(result.current.activeView).toBeNull();
@@ -183,8 +213,9 @@ test('uninstalling a package that is open in the BACKGROUND does not move the vi
     const { result } = renderCommand(['neo-pkg-a', 'neo-pkg-b'], 'neo-pkg-a');
 
     await act(async () => {
-        await result.current.run(appNamed('neo-pkg-b'), 'uninstall');
+        await result.current.run(uninstall('neo-pkg-b'));
     });
+    await settle();
 
     expect(result.current.openViews).toEqual(['neo-pkg-a']);
     expect(result.current.activeView).toBe('neo-pkg-a');
@@ -194,8 +225,9 @@ test('uninstalling a package with no pill leaves the switcher untouched', async 
     const { result } = renderCommand(['neo-pkg-a'], 'neo-pkg-a');
 
     await act(async () => {
-        await result.current.run(appNamed('neo-pkg-zzz'), 'uninstall');
+        await result.current.run(uninstall('neo-pkg-zzz'));
     });
+    await settle();
 
     expect(result.current.openViews).toEqual(['neo-pkg-a']);
     expect(result.current.activeView).toBe('neo-pkg-a');
@@ -207,8 +239,9 @@ test('uninstalling a package asks the page to look for the theme state\'s owner 
     const { result } = renderCommand([], null);
 
     await act(async () => {
-        await result.current.run(appNamed('neo-pkg-theme-builder'), 'uninstall');
+        await result.current.run(uninstall('neo-pkg-theme-builder'));
     });
+    await settle();
 
     expect(checkThemeOwner).toHaveBeenCalledWith('neo-pkg-theme-builder');
 });
@@ -221,8 +254,9 @@ test('a failed uninstall keeps the pill open', async () => {
     const { result } = renderCommand(['neo-pkg-b'], 'neo-pkg-b');
 
     await act(async () => {
-        await result.current.run(appNamed('neo-pkg-b'), 'uninstall');
+        await result.current.run(uninstall('neo-pkg-b'));
     });
+    await settle();
 
     expect(result.current.openViews).toEqual(['neo-pkg-b']);
     expect(result.current.activeView).toBe('neo-pkg-b');
@@ -234,41 +268,53 @@ test.each(['start', 'stop', 'install', 'update'] as const)('%s leaves the pill a
     const { result } = renderCommand(['neo-pkg-b'], 'neo-pkg-b');
 
     await act(async () => {
-        await result.current.run(appNamed('neo-pkg-b'), command);
+        if (command === 'start' || command === 'stop') await result.current.command({ name: 'neo-pkg-b' } as APP_INFO, command);
+        else await result.current.run(planOf({ name: 'neo-pkg-b', kind: command, to: '1.1.0', origin: { from: 'hub', ref: 'v1.1.0' }, reason: 'requested', neededBy: [] }));
     });
 
     expect(result.current.openViews).toEqual(['neo-pkg-b']);
     expect(result.current.activeView).toBe('neo-pkg-b');
 });
 
-test('앱 제거를 기다리는 동안 사용자가 선택한 다른 탭과 초안을 유지한다', async () => {
+// Its files are gone all the same, so there is nothing left for the view to show.
+test('an uninstall whose own script failed, but whose files are gone, closes the pill', async () => {
+    (runUninstall as jest.Mock).mockImplementationOnce(async () => {
+        delete mockInstalled['neo-pkg-b'];
+        return { ok: false, reason: 'its uninstall script failed — boom (its files were removed)', log: '' };
+    });
+    const { result } = renderCommand(['neo-pkg-b'], 'neo-pkg-b');
+    await act(async () => void (await result.current.run(uninstall('neo-pkg-b'))));
+    await settle();
+    expect(result.current.openViews).toEqual([]);
+    expect(result.current.activeView).toBeNull();
+});
+
+// The window is done before the list has been read again, so the user may already be elsewhere.
+test.each(['uninstall', 'list'])('the tab picked during the %s stays picked, with its draft', async (step) => {
     const base = { type: 'sql', name: 'draft.sql', path: '', savedCode: false, panels: [], range_bgn: '', range_end: '' };
     const draft: GBoardListType = { ...base, id: 'draft', code: 'select 42' };
-    const view = { ...base, id: 'view', type: 'appView', code: { appName: 'demo' } };
+    const view = { ...base, id: 'view', type: 'appView', code: { appName: 'neo-pkg-b' } };
     const neighbor = { ...base, id: 'neighbor', code: 'select 1' };
-    const { result } = renderHook(() => ({
-        run: usePkgCommand(), select: useTabRuntimeCommands().selectTab,
-        boards: useTabBoards(), selected: useSelectedTabId(),
-    }), {
-        wrapper: ({ children }) => (
-            <TabsTestRoot initialBoards={[view, neighbor, draft]} initialSelectedTab={view.id}>{children}</TabsTestRoot>
+    const { result } = renderHook(() => ({ run: usePkgPlanRunner(), select: useTabRuntimeCommands().selectTab, boards: useTabBoards(), selected: useSelectedTabId() }), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+            <TabsTestRoot initialBoards={[view, neighbor, draft]} initialSelectedTab={view.id}>
+                {children}
+            </TabsTestRoot>
         ),
     });
-
-    let complete!: () => void;
-    const started = new Promise<void>(notify => {
-        jest.mocked(runUninstall).mockImplementationOnce(() => new Promise(done => {
-            complete = () => done({ ok: true, log: '' });
-            notify();
-        }));
-    });
+    const { started, finish } = held(step === 'uninstall' ? runUninstall : buildCatalog, step === 'uninstall' ? { ok: true, log: '' } : { all: [], mode: 'online', scanWarnings: [] });
+    let pending!: Promise<unknown>;
     await act(async () => {
-        const pending = result.current.run(appNamed('demo'), 'uninstall');
+        pending = result.current.run(uninstall('neo-pkg-b'));
         await started;
-        result.current.select(draft.id);
-        complete();
+    });
+    act(() => result.current.select(draft.id));
+    await act(async () => {
+        delete mockInstalled['neo-pkg-b'];
+        finish();
         await pending;
     });
+    await settle();
     expect(result.current.selected).toBe(draft.id);
     expect(result.current.boards).toEqual([neighbor, draft]);
     expect(result.current.boards[1]).toBe(draft);

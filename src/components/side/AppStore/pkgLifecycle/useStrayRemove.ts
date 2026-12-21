@@ -11,16 +11,16 @@
 // must not do (see `strayRemove.ts`).
 //
 // What IS shared is the aftermath: the scan cache must be dropped and the catalog
-// rebuilt through the same `buildCatalog` both refresh paths use, or the card stays
+// rebuilt (`rebuildCatalog`, as after any other change), or the card stays
 // on screen describing a directory that is gone.
 
 import { useRecoilCallback } from 'recoil';
 import { Toast } from '@/design-system/components';
-import type { SEARCH_RES } from '@/api/repository/appStore';
+import type { APP_INFO } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
 import { isCurUserEqualAdmin } from '@/utils';
-import { gCatalogAll, gCatalogScanWarnings, gCatalogStatus, gSearchPkgName, gSearchPkgs } from '@/recoil/appStore';
-import { buildCatalog } from '../catalog';
+import { gPossiblePkgs } from '@/recoil/appStore';
+import { rebuildCatalog } from '../rebuildCatalog';
 import { runStrayRemove } from './strayRemove';
 import type { StepResult } from './types';
 
@@ -32,9 +32,9 @@ import type { StepResult } from './types';
  * catalog the user is looking at rather than rebuilt, because the guard has to
  * answer for the state the click was made against.
  */
-const knownPackageNames = (pkgs: SEARCH_RES): Set<string> => {
+const knownPackageNames = (pkgs: APP_INFO[]): Set<string> => {
     const out = new Set<string>();
-    for (const card of pkgs?.possibles ?? []) if (card?.name && !card.stray) out.add(card.name);
+    for (const card of pkgs) if (card?.name && !card.stray) out.add(card.name);
     return out;
 };
 
@@ -46,9 +46,9 @@ const knownPackageNames = (pkgs: SEARCH_RES): Set<string> => {
  * itself judged `strayArchive` in this very build. A clone (`removable: false`), a
  * `foreign` directory and anything not on screen at all are all absent from it.
  */
-const removableStrayDirs = (pkgs: SEARCH_RES): Set<string> => {
+const removableStrayDirs = (pkgs: APP_INFO[]): Set<string> => {
     const out = new Set<string>();
-    for (const card of pkgs?.possibles ?? []) if (card?.stray?.removable && card.stray.dir) out.add(card.stray.dir);
+    for (const card of pkgs) if (card?.stray?.removable && card.stray.dir) out.add(card.stray.dir);
     return out;
 };
 
@@ -65,7 +65,7 @@ export function useStrayRemove() {
             async (dir: string): Promise<StepResult | null> => {
                 if (!isCurUserEqualAdmin()) return null;
 
-                const catalog = await snapshot.getPromise(gSearchPkgs);
+                const catalog = await snapshot.getPromise(gPossiblePkgs);
                 if (!removableStrayDirs(catalog).has(dir)) {
                     Toast.warning(`"${dir}" is not offered for removal.`);
                     return null;
@@ -79,17 +79,8 @@ export function useStrayRemove() {
                     // invalidate-then-rebuild pair `usePkgCommand` runs after a
                     // command, and for the same reason: this is one of the few
                     // moments /public/ actually changes.
-                    try {
-                        invalidateLocalArchiveCache();
-                        const search = await snapshot.getPromise(gSearchPkgName);
-                        const { pkgs, all, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({ search });
-                        set(gCatalogStatus, { mode, hubError, lastSyncAt });
-                        set(gCatalogScanWarnings, scanWarnings);
-                        set(gCatalogAll, all);
-                        set(gSearchPkgs, { installed: [], exact: [], possibles: pkgs, broken: [] } as SEARCH_RES);
-                    } catch {
-                        /* buildCatalog does not reject; keep the list as-is if it ever does */
-                    }
+                    invalidateLocalArchiveCache();
+                    await rebuildCatalog(set).local;
                     Toast.success(`${dir} removed`);
                 } else {
                     Toast.error(`Failed to remove ${dir}: ${result.reason}`);

@@ -2,9 +2,10 @@
 // (the same rule as its icon), and must not be blocked by the github-metadata
 // guard. Only a package that is not installed goes to GitHub.
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
 import { AppInfo } from './info';
+import { gCatalogAll, gCatalogStatus, gServerVersion } from '@/recoil/appStore';
 import { getPkgMarkdown } from '@/api/repository/appStore';
 import { readLocalReadme } from '@/api/repository/onpremCatalog';
 
@@ -16,6 +17,10 @@ jest.mock('@/api/repository/onpremCatalog', () => ({
 }));
 jest.mock('./pkgLifecycle/usePkgCommand', () => ({
     usePkgCommand: () => jest.fn(),
+}));
+jest.mock('./PkgDetailChecks', () => ({
+    ...jest.requireActual('./PkgDetailChecks'),
+    PkgDetailChecks: ({ onFinished }: { onFinished: (o: object) => void }) => <button onClick={() => onFinished({ ok: false, completed: 0, log: 'port 8080 is in use' })}>ran</button>,
 }));
 jest.mock('@/components/worksheet/Markdown', () => ({
     Markdown: ({ pContents, isActiveTab }: { pContents: string; isActiveTab?: boolean }) => (
@@ -169,4 +174,72 @@ describe('catalog links', () => {
         expect(open).toHaveBeenNthCalledWith(1, 'https://example.com', '_blank', 'noopener,noreferrer');
         expect(open).toHaveBeenNthCalledWith(2, 'https://example.com/LICENSE', '_blank', 'noopener,noreferrer');
     });
+});
+
+// issue #1587 — a page opened before the hub answered keeps the card it was opened with.
+// What it shows is the catalog's card of now, not half of each.
+test('the hub answers after the page was opened: the header and the README follow', async () => {
+    mockReadLocalReadme.mockResolvedValue(null);
+    mockGetPkgMarkdown.mockResolvedValue('# from hub');
+    const opened = { name: 'neo-pkg-demo', latest_version: '1.0.0', github: { full_name: '', description: '' }, versions: [] };
+    const now = { ...opened, latest_version: '2.0.0', github: { ...GITHUB, description: 'what the hub says it is' } };
+
+    render(
+        <RecoilRoot initializeState={({ set }) => set(gCatalogAll, [now] as any)}>
+            <AppInfo pCode={{ app: opened }} />
+        </RecoilRoot>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('readme')).toHaveTextContent('from hub'));
+    expect(screen.getByText('v2.0.0')).toBeInTheDocument();
+    expect(screen.getByText('what the hub says it is')).toBeInTheDocument();
+});
+
+// issue #1587 — the refresh that follows a run writes the open tab anew.
+test('the log of a run stays through the refresh after it, and goes with the package', async () => {
+    mockReadLocalReadme.mockResolvedValue('# readme');
+    const app = { name: 'neo-pkg-demo', installed_frontend: true, github: GITHUB };
+    const page = (a: any) => (
+        <RecoilRoot>
+            <AppInfo pCode={{ app: a }} />
+        </RecoilRoot>
+    );
+    const { rerender } = render(page(app));
+    await act(async () => void fireEvent.click(screen.getByText('ran')));
+    expect(screen.getByText('port 8080 is in use')).toBeInTheDocument();
+    await act(async () => rerender(page({ ...app, installed_version: '1.0.0' })));
+    expect(screen.getByText('port 8080 is in use')).toBeInTheDocument();
+    await act(async () => rerender(page({ ...app, name: 'neo-pkg-other' })));
+    expect(screen.queryByText('port 8080 is in use')).not.toBeInTheDocument();
+});
+
+// issue #1587 — the header, the button beside it and the card name one version.
+test('the header names the version that can be installed, and offers no update that cannot be', async () => {
+    mockReadLocalReadme.mockResolvedValue('# readme');
+    mockGetPkgMarkdown.mockResolvedValue('# readme');
+    const hub = (version: string, minServer = '') => ({ version, minServer, origin: { from: 'hub', ref: version } });
+    const show = (app: any) =>
+        render(
+            <RecoilRoot
+                initializeState={({ set }) => {
+                    set(gCatalogAll, [app]);
+                    set(gCatalogStatus, { mode: 'online' });
+                    set(gServerVersion, '8.7.3');
+                }}
+            >
+                <AppInfo pCode={{ app }} />
+            </RecoilRoot>
+        );
+    const app = { name: 'neo-pkg-demo', latest_version: '2.0.0', github: GITHUB, versions: [hub('2.0.0', '9.0.0'), hub('1.1.0')] };
+    const header = () => document.querySelector('.app-store-item-info-contents-top-version')?.textContent;
+
+    const view = show(app);
+    await waitFor(() => expect(header()).toBe('v1.1.0'));
+    view.unmount();
+    const second = show({ ...app, installed_frontend: true, installed_version: '1.1.0' });
+    await waitFor(() => expect(header()).toBe('v1.1.0'));
+    expect(screen.queryByText('Update available')).not.toBeInTheDocument();
+    second.unmount();
+    show({ ...app, installed_frontend: true, installed_version: '1.0.0' });
+    expect(await screen.findByText('Update available')).toBeInTheDocument();
 });

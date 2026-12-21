@@ -2,7 +2,7 @@ import { hasScript } from './manifest';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
 import { stepReadManifest } from './steps/readManifest';
-import { stepRunInstall } from './steps/runInstall';
+import { stepRunScript } from './steps/runPkgScript';
 import type { LifecycleContext, StepResult } from './types';
 
 /**
@@ -38,6 +38,6 @@ export async function runInstall(ctx: LifecycleContext): Promise<StepResult> {
         return { ok: true, log: ctx.logs.join('\n') };
     }
 
-    const r = await stepRunInstall(ctx);
+    const r = await stepRunScript(ctx, 'install');
     return r.ok ? { ok: true, log: ctx.logs.join('\n') } : { ...r, log: ctx.logs.join('\n') };
 }

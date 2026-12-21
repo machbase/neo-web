@@ -1,4 +1,5 @@
 import { Modal } from '@/design-system/components';
+import { ignoreHeldEnter } from './heldKey';
 import { stripVPrefix } from '@/utils/version/utils';
 
 export type ConfirmableCommand = 'install' | 'update' | 'uninstall' | 'removeDirectory';
@@ -39,6 +40,7 @@ export const ConfirmCommandModal = ({ pendingCmd, pkgName, version, path, onConf
             <Modal.Root
                 isOpen={true}
                 onClose={onCancel}
+            onKeyDown={ignoreHeldEnter}
                 size="fit"
                 style={{ minWidth: '320px', width: '420px', maxWidth: '90vw', height: 'auto', maxHeight: 'none' }}
             >
@@ -72,6 +74,7 @@ export const ConfirmCommandModal = ({ pendingCmd, pkgName, version, path, onConf
         <Modal.Root
             isOpen={true}
             onClose={onCancel}
+            onKeyDown={ignoreHeldEnter}
             size="fit"
             style={{ minWidth: '320px', width: '360px', maxWidth: '90vw', height: 'auto', maxHeight: 'none' }}
         >

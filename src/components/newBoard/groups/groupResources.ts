@@ -6,7 +6,8 @@ import { getKeyList } from '@/api/repository/key';
 import { getLogin } from '@/api/repository/login';
 import { getTableList } from '@/api/repository/api';
 import { getFiles } from '@/api/repository/fileTree';
-import { listInstalledNames, isPkgDirName } from '@/components/side/AppStore/catalog';
+import { isPkgDirName } from '@/components/side/AppStore/catalog';
+import { listPublicDirs } from '@/components/side/AppStore/pkgLifecycle/fsProbe';
 import { filterVisibleTableRows, E_TABLE_INFO } from '@/components/side/DBExplorer/utils';
 import { getTableType } from '@/utils/dashboardUtil';
 import { isTimerRunningState } from '@/components/timer/useTimerStateAction';
@@ -45,7 +46,7 @@ const expiryText = (aNotAfter: number) => {
 /** Lists for every kind except files and folders, which are browsed a directory at a time. */
 const LISTERS: Record<Exclude<GroupItemKind, 'file' | 'folder'>, () => Promise<ResourceEntry[]>> = {
     package: async () =>
-        Array.from(await listInstalledNames())
+        Array.from((await listPublicDirs()) ?? [])
             .filter(isPkgDirName)
             .sort()
             .map((aName) => ({ kind: 'package', ref: aName, label: aName })),

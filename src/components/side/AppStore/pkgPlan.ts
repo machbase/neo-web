@@ -26,12 +26,19 @@
 // ONE VERSION PER NAME. A package lives at `/work/public/<name>`, so two versions of
 // one package cannot sit side by side; every range on a name has to agree on one.
 //
+// NOT HAVING HEARD IS NOT A "NO" (issue #1587). Before the hub has answered, what this
+// server has is known and what only the hub could have is not. A refusal the hub's
+// answer could still lift is `waiting`; everything else is decided at once — an
+// uninstall, for one, never needs the hub.
+//
 // NO INSTALL RECORD. Who installed what, and why, is not stored: the installed
 // copies' own package.json files are the whole truth, which is also why a package
 // installed from the command line is checked by exactly the same rules.
 
 import type { APP_INFO } from '@/api/repository/appStore';
-import { comparePkgVersions, satisfiesPkgRange, serverFit, type PkgVersionInfo } from '@/utils/version/utils';
+import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
+import type { CatalogMode } from '@/recoil/appStore';
+import { comparePkgVersions, pkgVersionId, satisfiesPkgRange, serverFit, type PkgOrigin, type PkgVersionInfo } from '@/utils/version/utils';
 
 /** What the installed copy's own package.json says. */
 export interface InstalledPkg {
@@ -40,6 +47,8 @@ export interface InstalledPkg {
     maxServer?: string;
     neoDependencies?: Record<string, string>;
     invalid?: string;
+    /** What it needs could not be read. Not the same as needing nothing. */
+    needsUnread?: boolean;
 }
 
 export interface PlanPackage {
@@ -47,13 +56,17 @@ export interface PlanPackage {
     /** Every version that could be installed: hub ∪ the server's archives. */
     versions: PkgVersionInfo[];
     installed?: InstalledPkg;
+    /** `owner/name` on GitHub. Only the hub says it, so an archive's package has none until then. */
+    repo?: string;
 }
 
 export interface PlanState {
     serverVersion: string;
-    /** The hub answered: hub-only versions can be fetched. */
-    online: boolean;
+    /** What is known of the hub: `offline` rules its downloads out, `waiting` rules nothing out. */
+    hub: CatalogMode;
     packages: Record<string, PlanPackage>;
+    /** Archives on the server that hold the same version of a package as another one, by package: none of them is offered. */
+    duplicates?: Record<string, string[]>;
 }
 
 /**
@@ -61,7 +74,17 @@ export interface PlanState {
  * package as it is and bring every package it needs into range — all of them, in one
  * plan — so it runs again.
  */
-export type PlanRequest = { kind: 'install' | 'update'; name: string; version?: string } | { kind: 'uninstall'; name: string } | { kind: 'repair'; name: string };
+export type PlanRequest =
+    | {
+          kind: 'install' | 'update';
+          name: string;
+          /** A version the catalog lists. Neither this nor `tag`: the default one. */
+          version?: string;
+          /** Instead of a listed version: a release tag typed by hand (experiment mode). It is GitHub's, whatever is listed. */
+          tag?: string;
+      }
+    | { kind: 'uninstall'; name: string }
+    | { kind: 'repair'; name: string };
 
 /** `by` needs `range` of the package this is attached to. */
 export interface Requirement {
@@ -69,18 +92,32 @@ export interface Requirement {
     range: string;
 }
 
-export interface PlanStep {
+interface PlanStepBase {
     name: string;
-    kind: 'install' | 'update' | 'uninstall';
     /** Installed version (update, uninstall). */
     from?: string;
-    /** Version it ends at (install, update). */
-    to?: string;
-    source?: 'hub' | 'local';
     reason: 'requested' | 'dependency';
     /** Who needs this package, with the range each one asks for. */
     neededBy: Requirement[];
 }
+
+/** Puts a version there: which one, and where its bytes come from. */
+export interface PlanFetchStep extends PlanStepBase {
+    kind: 'install' | 'update';
+    to: string;
+    origin: PkgOrigin;
+    /** `owner/name` on GitHub, for a step whose origin is the hub. On the step, so a Retry has it when the hub's card is gone. */
+    repo?: string;
+}
+
+export interface PlanRemoveStep extends PlanStepBase {
+    kind: 'uninstall';
+    to?: undefined;
+    origin?: undefined;
+    repo?: undefined;
+}
+
+export type PlanStep = PlanFetchStep | PlanRemoveStep;
 
 /** A dependency that is already installed at a version everyone accepts. */
 export interface PlanKeep {
@@ -100,9 +137,23 @@ export interface Dependent {
     ok: boolean;
 }
 
+/** A package that is needed and in no catalog. */
+export interface Missing {
+    name: string;
+    neededBy: Requirement[];
+}
+
 export type PlanBlock =
-    /** `hubDown`: the hub could not be read, so a hub package is missing from the catalog too. */
-    | { code: 'unknown'; name: string; neededBy?: Requirement[]; hubDown?: boolean }
+    /** The hub has not answered yet, and only its answer can say (issue #1587). `name`: what is being looked for. */
+    | { code: 'waiting'; name: string; version?: string; neededBy?: Requirement[]; also?: Missing[]; duplicates?: string[] }
+    /**
+     * `hubDown`: the hub could not be read, so a hub package is missing from the catalog too.
+     * `version`: the package is listed, this version of it is not.
+     * `also`: the other packages the same plan needs and nobody lists.
+     */
+    | { code: 'unknown'; name: string; version?: string; neededBy?: Requirement[]; hubDown?: boolean; also?: Missing[]; duplicates?: string[] }
+    /** Installed, but its package.json cannot be read: at which version, and what it needs, is not known. */
+    | { code: 'unread'; name: string }
     | { code: 'notInstalled'; name: string }
     | { code: 'alreadyInstalled'; name: string; version: string }
     | { code: 'invalid'; name: string; version: string; detail: string }
@@ -111,19 +162,34 @@ export type PlanBlock =
     | { code: 'offline'; name: string; version: string }
     | { code: 'notNewer'; name: string; version: string; installed: string }
     /** `invalidExcluded`: versions that would fit but whose package.json cannot be read. */
-    | { code: 'conflict'; name: string; requirements: Requirement[]; installed?: string; serverExcluded: string[]; offlineExcluded: string[]; invalidExcluded?: string[] }
+    | {
+          code: 'conflict';
+          name: string;
+          requirements: Requirement[];
+          installed?: string;
+          serverExcluded: string[];
+          offlineExcluded: string[];
+          invalidExcluded?: string[];
+          /** The hub could not be read: a version that fits may be on it. */
+          hubDown?: boolean;
+          duplicates?: string[];
+      }
     | { code: 'breaks'; name: string; version: string; dependents: Dependent[]; suggest?: string };
 
 export interface Plan {
     request: PlanRequest;
     /** The requested package's version (install / update). */
-    target?: { name: string; version: string; source?: 'hub' | 'local' };
+    target?: { name: string; version: string };
     /** Execution order: dependencies first. Empty when blocked. */
     steps: PlanStep[];
     /** Dependencies left exactly as they are. */
     keeps: PlanKeep[];
     /** Installed packages that use what this plan changes (all of them `ok` unless it is an uninstall). */
     dependents: Dependent[];
+    /** Uninstall / update: installed packages whose package.json cannot be read — whether they need what this moves is not known. */
+    unread?: string[];
+    /** The requested version is in no catalog: what it needs and which server it runs on is not known. */
+    unlisted?: boolean;
     blocked?: PlanBlock;
 }
 
@@ -135,16 +201,14 @@ const newestFirst = (list: PkgVersionInfo[]): PkgVersionInfo[] =>
         return c === null ? 0 : -c;
     });
 
-const sameVersion = (a: string, b: string) => a === b || comparePkgVersions(a, b) === 0;
-
 /** `ok`, `below`, `above`, or `invalid` (unreadable metadata) for one version. */
 const fitOf = (v: PkgVersionInfo, server: string) => (v.invalid ? 'invalid' : serverFit(v.minServer, v.maxServer, server));
 
-/** Whether the bytes of `v` can be had right now. An untagged row is a hub row. */
-const obtainable = (v: PkgVersionInfo, online: boolean) => online || v.source === 'local';
+/** Whether the bytes of `v` can be had right now. */
+const obtainable = (v: PkgVersionInfo, hub: CatalogMode) => v.origin.from === 'local' || hub !== 'offline';
 
 /** Can this version be installed on its own merits (server, metadata, network)? */
-const installable = (v: PkgVersionInfo, state: PlanState) => fitOf(v, state.serverVersion) === 'ok' && obtainable(v, state.online);
+const installable = (v: PkgVersionInfo, state: PlanState) => fitOf(v, state.serverVersion) === 'ok' && obtainable(v, state.hub);
 
 const blockedPlan = (request: PlanRequest, blocked: PlanBlock, target?: Plan['target']): Plan => ({
     request,
@@ -155,9 +219,18 @@ const blockedPlan = (request: PlanRequest, blocked: PlanBlock, target?: Plan['ta
     blocked,
 });
 
+/** Refused for good: the hub's answer, if it is still to come, will not change it. */
+export const isRefused = (plan: Plan): boolean => !!plan.blocked && plan.blocked.code !== 'waiting';
+
+/** Installed packages, `names` left out, whose own needs could not be read. */
+const unreadBeside = (state: PlanState, names: string[]): string[] =>
+    Object.values(state.packages)
+        .filter((p) => !names.includes(p.name) && p.installed?.needsUnread)
+        .map((p) => p.name);
+
 interface Change {
     version: string;
-    source?: 'hub' | 'local';
+    origin: PkgOrigin;
     kind: 'install' | 'update';
     from?: string;
     reason: 'requested' | 'dependency';
@@ -176,6 +249,7 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
         // Uninstall is never refused for a dependent: the user is warned and may go
         // ahead. The dependents then show "needed package missing" on their cards.
         const dependents: Dependent[] = [];
+        const unread = unreadBeside(state, [request.name]);
         for (const other of Object.values(state.packages)) {
             if (other.name === request.name || !other.installed) continue;
             const range = other.installed.neoDependencies?.[request.name];
@@ -186,6 +260,7 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
             steps: [{ name: request.name, kind: 'uninstall', from: pkg.installed.version, reason: 'requested', neededBy: [] }],
             keeps: [],
             dependents,
+            ...(unread.length ? { unread } : {}),
         };
     }
 
@@ -194,21 +269,31 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
         return resolveDependencies(state, request, undefined);
     }
 
-    if (!pkg) return blockedPlan(request, { code: 'unknown', name: request.name, ...(state.online ? {} : { hubDown: true }) });
+    if (!pkg) return blockedPlan(request, notInCatalog(state, { name: request.name }));
     if (request.kind === 'install' && pkg.installed)
         return blockedPlan(request, { code: 'alreadyInstalled', name: request.name, version: pkg.installed.version });
     if (request.kind === 'update' && !pkg.installed) return blockedPlan(request, { code: 'notInstalled', name: request.name });
 
+    if (pkg.installed && !pkg.installed.version) return blockedPlan(request, { code: 'unread', name: request.name });
+
     // ── The requested version ──────────────────────────────────────────────
-    if (!request.version) {
+    const asked = request.tag ?? request.version;
+    if (!asked) {
         const version = defaultTarget(state, request.kind, request.name);
         if (!version) return blockedPlan(request, noTargetReason(state, request.kind, request.name));
         return planPackageChange(state, { ...request, version });
     }
-    // A version the catalog does not list (the experiment-mode custom tag) is taken
-    // as asked: nothing is known about its server range or its dependencies.
-    const cand = pkg.versions.find((v) => sameVersion(v.version, request.version as string)) ?? { version: request.version, minServer: '' };
-    const target = { name: request.name, version: cand.version, source: cand.source };
+    const wanted = pkgVersionId(asked);
+    const listed = pkg.versions.find((v) => v.version === wanted);
+    // A typed tag that is a listed version IS that version, however it was typed: its
+    // source knows how the release spells it (`v1.0.0` or `1.0.0`), and the other spelling
+    // does not exist there. Anything else is GitHub's, as typed — and nothing is known
+    // about its server range or its dependencies.
+    const cand: PkgVersionInfo | undefined = listed ?? (request.tag && pkg.repo ? { version: wanted, origin: { from: 'hub', ref: request.tag }, minServer: '' } : undefined);
+    // (its archive was taken away, say, while the window was open; or a tag was typed for a
+    // package whose repository is not known)
+    if (!cand) return blockedPlan(request, notInCatalog(state, { name: request.name, version: wanted }));
+    const target = { name: request.name, version: cand.version };
     if (cand.invalid) return blockedPlan(request, { code: 'invalid', name: request.name, version: cand.version, detail: cand.invalid }, target);
     const fit = fitOf(cand, state.serverVersion);
     if (fit === 'below' || fit === 'above') {
@@ -226,16 +311,17 @@ export function planPackageChange(state: PlanState, request: PlanRequest): Plan 
             target,
         );
     }
-    if (!obtainable(cand, state.online)) return blockedPlan(request, { code: 'offline', name: request.name, version: cand.version }, target);
+    if (!obtainable(cand, state.hub)) return blockedPlan(request, { code: 'offline', name: request.name, version: cand.version }, target);
     const installedVersion = pkg.installed?.version;
     if (request.kind === 'update' && installedVersion && comparePkgVersions(installedVersion, cand.version) !== -1) {
         return blockedPlan(request, { code: 'notNewer', name: request.name, version: cand.version, installed: installedVersion }, target);
     }
 
-    return resolveDependencies(state, request, {
+    const plan = resolveDependencies(state, request, {
         target,
-        change: { version: cand.version, source: cand.source, kind: request.kind, from: installedVersion, reason: 'requested', deps: cand.neoDependencies ?? {} },
+        change: { version: cand.version, origin: cand.origin, kind: request.kind, from: installedVersion, reason: 'requested', deps: cand.neoDependencies ?? {} },
     });
+    return listed ? plan : { ...plan, unlisted: true };
 }
 
 /**
@@ -307,7 +393,15 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
             if (current && reqs.every((r) => satisfiesPkgRange(current, r.range))) continue;
 
             const depPkg = state.packages[dep];
-            if (!depPkg) return blockedPlan(request, { code: 'unknown', name: dep, neededBy: reqs, ...(state.online ? {} : { hubDown: true }) }, target);
+            if (!depPkg) {
+                // every one of them at once: found out one by one, each fix only led to the next refusal
+                const also = reach
+                    .filter((d) => d !== dep && d !== request.name && !state.packages[d])
+                    .map((d) => ({ name: d, neededBy: requirementsOn(d).filter((r) => inPlan.has(r.by)) }))
+                    .filter((m) => m.neededBy.length > 0);
+                return blockedPlan(request, notInCatalog(state, { name: dep, neededBy: reqs, ...(also.length ? { also } : {}) }), target);
+            }
+            if (depPkg.installed && !depPkg.installed.version) return blockedPlan(request, { code: 'unread', name: dep }, target);
             const installed = depPkg.installed?.version;
             const serverExcluded: string[] = [];
             const invalidExcluded: string[] = [];
@@ -327,7 +421,7 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
                     serverExcluded.push(v.version);
                     continue;
                 }
-                if (!obtainable(v, state.online)) {
+                if (!obtainable(v, state.hub)) {
                     offlineExcluded.push(v.version);
                     continue;
                 }
@@ -337,14 +431,20 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
             if (!chosen)
                 return blockedPlan(
                     request,
-                    { code: 'conflict', name: dep, requirements: reqs, installed, serverExcluded, offlineExcluded, ...(invalidExcluded.length ? { invalidExcluded } : {}) },
+                    state.hub === 'waiting'
+                        ? { code: 'waiting', name: dep, neededBy: reqs }
+                        : { code: 'conflict', name: dep, requirements: reqs, installed, serverExcluded, offlineExcluded,
+                              ...(invalidExcluded.length ? { invalidExcluded } : {}),
+                              ...(state.hub === 'offline' ? { hubDown: true } : {}),
+                              ...duplicatesOf(state, dep),
+                          },
                     target
                 );
             const prev = changes.get(dep);
-            if (!prev || !sameVersion(prev.version, chosen.version)) {
+            if (prev?.version !== chosen.version) {
                 changes.set(dep, {
                     version: chosen.version,
-                    source: chosen.source,
+                    origin: chosen.origin,
                     kind: installed !== undefined ? 'update' : 'install',
                     from: installed,
                     reason: 'dependency',
@@ -410,7 +510,8 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
             kind: c.kind,
             from: c.from,
             to: c.version,
-            source: c.source,
+            origin: c.origin,
+            ...(c.origin.from === 'hub' ? { repo: state.packages[name]?.repo } : {}),
             reason: c.reason,
             neededBy: c.reason === 'dependency' ? requirementsOn(name) : [],
         };
@@ -438,7 +539,9 @@ function resolveDependencies(state: PlanState, request: PlanRequest, asked: { ta
         }
     }
 
-    return { request, target, steps, keeps, dependents };
+    // (a package that was not there before has nobody using it)
+    const unread = steps.some((s) => s.kind === 'update') ? unreadBeside(state, [request.name, ...changes.keys()]) : [];
+    return { request, target, steps, keeps, dependents, ...(unread.length ? { unread } : {}) };
 }
 
 /** Newest version that installs on its own merits, is newer than `above`, and passes `accept`. */
@@ -456,6 +559,8 @@ function newestFitting(state: PlanState, name: string, above: string | undefined
  * The version a plain Install / Update (no version picked) goes to: the newest one
  * that runs on this server and whose whole plan goes through; failing that, the
  * newest one that runs on this server, so the window can say why it does not go.
+ * A version still waiting for the hub counts as going through: stepping down to an
+ * older one because of an answer that is not in yet would be the wrong default.
  * `undefined` when no version runs here (or none is newer, for an update).
  */
 export function defaultTarget(state: PlanState, kind: 'install' | 'update', name: string): string | undefined {
@@ -467,13 +572,21 @@ export function defaultTarget(state: PlanState, kind: 'install' | 'update', name
         if (above && comparePkgVersions(above, v.version) !== -1) continue;
         if (!installable(v, state)) continue;
         fallback = fallback ?? v.version;
-        if (!planPackageChange(state, { kind, name, version: v.version }).blocked) return v.version;
+        if (!isRefused(planPackageChange(state, { kind, name, version: v.version }))) return v.version;
     }
     return fallback;
 }
 
+/** No catalog lists the package (or that version of it) — or none that has been heard from. */
+const notInCatalog = (state: PlanState, what: { name: string; version?: string; neededBy?: Requirement[]; also?: Missing[] }): PlanBlock =>
+    state.hub === 'waiting' ? { code: 'waiting', ...what } : { code: 'unknown', ...what, ...(state.hub === 'offline' ? { hubDown: true } : {}), ...duplicatesOf(state, what.name) };
+
+/** A version is on the server twice, so it is not offered at all: the way out is to take one away. */
+const duplicatesOf = (state: PlanState, name: string): { duplicates?: string[] } => (state.duplicates?.[name] ? { duplicates: state.duplicates[name] } : {});
+
 /** Why there is no default target: nothing runs here, or nothing that runs here can be fetched. */
 function noTargetReason(state: PlanState, kind: 'install' | 'update', name: string): PlanBlock {
+    if (state.hub === 'waiting') return { code: 'waiting', name };
     const pkg = state.packages[name] as PlanPackage;
     const above = kind === 'update' ? pkg.installed?.version : undefined;
     const candidates = newestFirst(pkg.versions).filter((v) => !above || comparePkgVersions(above, v.version) === -1);
@@ -588,6 +701,8 @@ export function packageStatus(state: PlanState, name: string): PkgStatus {
     const broken: BrokenDep[] = [];
     for (const [dep, range] of Object.entries(installed.neoDependencies ?? {})) {
         const have = state.packages[dep]?.installed?.version;
+        // (installed at a version that cannot be read is not known to be wrong)
+        if (have === '') continue;
         if (!have || !satisfiesPkgRange(have, range)) broken.push({ dep, range, installed: have });
     }
     if (broken.length > 0) {
@@ -632,6 +747,7 @@ export function packageOfCard(card: APP_INFO): PlanPackage {
     return {
         name: card.name,
         versions: card.versions ?? [],
+        repo: card.github?.full_name || undefined,
         installed: card.installed_frontend
             ? {
                   version: card.installed_version ?? '',
@@ -639,24 +755,28 @@ export function packageOfCard(card: APP_INFO): PlanPackage {
                   maxServer: card.installed_maxServer,
                   neoDependencies: card.installed_neoDependencies,
                   invalid: card.installed_invalid,
+                  needsUnread: card.installed_needsUnread,
               }
             : undefined,
     };
 }
 
 /** The plan state for one catalog build. Stray directories are not packages and are left out. */
-export function planStateFromCatalog(all: APP_INFO[], serverVersion: string, online: boolean): PlanState {
+export function planStateFromCatalog(all: APP_INFO[], serverVersion: string, hub: CatalogMode, scanWarnings: LocalArchiveScanError[] = []): PlanState {
     const packages: Record<string, PlanPackage> = {};
     for (const card of all) if (card?.name && !card.stray) packages[card.name] = packageOfCard(card);
-    return { serverVersion, online, packages };
+    const duplicates: Record<string, string[]> = {};
+    for (const w of scanWarnings) if (w.duplicateOf) (duplicates[w.duplicateOf] ??= []).push(w.archive);
+    return { serverVersion, hub, packages, ...(Object.keys(duplicates).length ? { duplicates } : {}) };
 }
 
 /**
- * The state with `card` as the word on its own package. A component holds its card
- * (the detail tab keeps one across rebuilds), and the catalog atom may not have it
- * yet — before the first build lands — so the card itself always takes part.
+ * The state with `card` in it — `cardNow` for a component's own copy. The catalog's own
+ * card is the word on a package; this one only stands in while the catalog has none, and
+ * only if there is something to say: neither here nor offered is not in the catalog.
  */
 export function planStateWith(state: PlanState, card?: APP_INFO): PlanState {
-    if (!card?.name || card.stray) return state;
+    if (!card?.name || card.stray || state.packages[card.name]) return state;
+    if (!card.installed_frontend && !card.versions?.length) return state;
     return { ...state, packages: { ...state.packages, [card.name]: packageOfCard(card) } };
 }
