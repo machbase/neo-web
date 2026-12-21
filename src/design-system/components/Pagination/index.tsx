@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../Button';
 import { Input } from '../Input';
 import { MdKeyboardDoubleArrowLeft, MdOutlineKeyboardDoubleArrowRight } from 'react-icons/md';
@@ -36,6 +37,7 @@ const Pagination = React.forwardRef<HTMLDivElement, PaginationProps>(
         },
         ref
     ) => {
+        const { t } = useTranslation();
         const inputRef = useRef<HTMLInputElement>(null);
 
         const handleFirstPage = () => {
@@ -111,11 +113,11 @@ const Pagination = React.forwardRef<HTMLDivElement, PaginationProps>(
 
         return (
             <div ref={ref} data-testid={testId} className={`${styles.pagination} ${className ?? ''}`} style={style}>
-                <Button data-testid="first-page" variant="ghost" size="icon" disabled={currentPage === 1} onClick={handleFirstPage} aria-label="First page">
+                <Button data-testid="first-page" variant="ghost" size="icon" disabled={currentPage === 1} onClick={handleFirstPage} aria-label={t('selection-controls.first.label')}>
                     <MdKeyboardDoubleArrowLeft size={16} />
                 </Button>
 
-                <Button data-testid="previous-page" variant="ghost" size="icon" disabled={currentPage === 1} onClick={handlePreviousPage} aria-label="Previous page">
+                <Button data-testid="previous-page" variant="ghost" size="icon" disabled={currentPage === 1} onClick={handlePreviousPage} aria-label={t('selection-controls.previous.label')}>
                     <ArrowLeft size={16} />
                 </Button>
 
@@ -129,18 +131,18 @@ const Pagination = React.forwardRef<HTMLDivElement, PaginationProps>(
                         onChange={handleInputChange}
                         onKeyDown={handleInputKeyDown}
                         size="sm"
-                        placeholder="Page"
-                        aria-label="Current page number"
+                        placeholder={t('selection-controls.page.label')}
+                        aria-label={t('selection-controls.page-number.label')}
                     />
                 )}
 
                 {showTotalPage && <span data-testid="total-pages" className={styles.totalPage}>/ {totalPages}</span>}
 
-                <Button data-testid="next-page" variant="ghost" size="icon" disabled={currentPage >= totalPages} onClick={handleNextPage} aria-label="Next page">
+                <Button data-testid="next-page" variant="ghost" size="icon" disabled={currentPage >= totalPages} onClick={handleNextPage} aria-label={t('selection-controls.next.label')}>
                     <ArrowRight size={16} />
                 </Button>
 
-                <Button data-testid="last-page" variant="ghost" size="icon" disabled={currentPage >= totalPages} onClick={handleLastPage} aria-label="Last page">
+                <Button data-testid="last-page" variant="ghost" size="icon" disabled={currentPage >= totalPages} onClick={handleLastPage} aria-label={t('selection-controls.last.label')}>
                     <MdOutlineKeyboardDoubleArrowRight size={16} />
                 </Button>
             </div>

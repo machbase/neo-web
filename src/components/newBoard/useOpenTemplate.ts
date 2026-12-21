@@ -1,14 +1,17 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { localizeCaughtTazError } from '@/components/tagAnalyzer/persistence/tazDocumentError';
 import { getTutorial } from '@/api/repository/api';
 import { loadTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
 import { useBeginOpen, type NewTabOwner } from '@/components/side/FileExplorer/useOpenFileTab';
 import type { REFERENCE_ITEM } from '@/components/side/Reference/referenceActions';
 import { Toast } from '@/design-system/components';
+import { DshFormatError } from '@/features/tabs/codecs/dshCodec';
 import type { LatestRequestController, RequestTicket } from '@/features/tabs/core/concurrency';
 import { useReadTabsTransaction, useTabRuntimeCommands, type GBoardListType } from '@/features/tabs/runtime';
 import { binaryCodeEncodeBase64, isImage } from '@/utils';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
 import { readDshContent } from './openFileContent';
-import { loadNeoStatzDashboard, NEO_STATZ_DASHBOARD } from './starterTemplates';
+import { loadNeoStatzDashboard, MissingNeoStatzDashboardError, NEO_STATZ_DASHBOARD } from './starterTemplates';
 
 type Applicant = NonNullable<ReturnType<ReturnType<typeof useBeginOpen>>>;
 type Pending = { work: RequestTicket; applicants: Applicant[]; done: Promise<void> };
@@ -43,9 +46,11 @@ export function useOpenTemplate() {
         if (!applicant) return;
         const { requests } = applicant;
         const canonicalKey = isNeoStatzTemplate(item) ? NEO_STATZ_DASHBOARD.address : item.address;
-        const matches = (board: GBoardListType) => !board.path && ('templateKey' in board
-            ? board.templateKey === canonicalKey
-            : board._CHEAT_SHEET && board.name === item.title);
+        const matches = (board: GBoardListType) => {
+            if (board.path) return false;
+            if (board.template) return board.template.canonicalKey === canonicalKey;
+            return 'templateKey' in board ? board.templateKey === canonicalKey : board._CHEAT_SHEET && board.name === item.title;
+        };
         const existing = read.getBoards().find(matches);
         if (existing) {
             if (applicant.canFocus()) commands.selectTab(existing.id);
@@ -70,26 +75,51 @@ export function useOpenTemplate() {
         // click's selection permission to it.
         const maySelect = (target: Applicant) => target === applicants.at(-1) && target.canFocus();
         const done = (async () => {
+            let decoding = false;
+            let missingReason = false;
             try {
                 const content = await (canonicalKey === NEO_STATZ_DASHBOARD.address ? loadNeoStatzDashboard() : getTutorial(canonicalKey));
                 const target = recipient();
                 if (!target) return;
-                const failure = getFileRequestFailure(content, 'Failed to load reference.');
-                if (failure) throw new Error(failure.reason);
+                const failure = getFileRequestFailureDetails(content);
+                if (failure) {
+                    missingReason = failure.fallbackUsed;
+                    throw new Error(failure.reason);
+                }
                 const opened = read.getBoards().find(matches);
                 if (opened) {
                     if (maySelect(target)) commands.selectTab(opened.id);
                     return;
                 }
                 const id = target.owner?.ownerTabId ?? commands.allocateTabId();
-                const board = { ...templateBoard(item, content, id), templateKey: canonicalKey };
+                const template = { canonicalKey, origin: target.owner ? 'starter' : 'reference' } as const;
+                decoding = true;
+                const board = { ...templateBoard(item, content, id), template, templateKey: canonicalKey };
                 const focused = maySelect(target);
                 commands.updateTabs(boards => ({
                     boards: target.owner ? boards.map(entry => entry.id === id ? board : entry) : [...boards, board],
                     selectedTabId: focused ? id : undefined,
                 }));
             } catch (error) {
-                if (recipient()) Toast.error(error instanceof Error ? error.message : String(error), { testId: 'reference-error-toast', id: 'reference-open' });
+                const target = recipient();
+                if (!target) return;
+                const dashboard = target.owner && canonicalKey === NEO_STATZ_DASHBOARD.address;
+                showTranslatedToast(Toast.error, t => {
+                    let reason: string;
+                    if (missingReason) {
+                        reason = t('reference-install.load-failed.message');
+                    } else if (error instanceof MissingNeoStatzDashboardError) {
+                        reason = t('new-board.missing-statz-dashboard.label');
+                    } else if (error instanceof DshFormatError) {
+                        reason = error.code === 'missing-dashboard'
+                            ? t('open-file-error.dashboard.error')
+                            : t('dashboard-view.damaged-file.error');
+                    } else {
+                        const fallback = decoding && item.type === 'taz' ? t('reference-install.taz-failed.message') : String(error);
+                        reason = localizeCaughtTazError(error, t, fallback);
+                    }
+                    return dashboard ? t('new-board.dashboard-error.error', { reason }) : reason;
+                }, { testId: 'reference-error-toast', id: 'reference-open' });
             } finally {
                 if (pending.get(canonicalKey)?.work === work) pending.delete(canonicalKey);
                 requests.release(work);

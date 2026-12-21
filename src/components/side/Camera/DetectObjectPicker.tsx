@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useRef, useEffect } from 'react';
 import { Badge, Dropdown, Input, TextHighlight } from '@/design-system/components';
 import styles from './eventsModal.module.scss';
@@ -12,7 +13,9 @@ export type DetectObjectPickerProps = {
     readonly?: boolean;
 };
 
-export const DetectObjectPicker = ({ items, options, onAdd, onRemove, onItemClick, placeholder = 'Select detect objects', readonly = false }: DetectObjectPickerProps) => {
+export const DetectObjectPicker = ({ items, options, onAdd, onRemove, onItemClick, placeholder, readonly = false }: DetectObjectPickerProps) => {
+    const { t } = useTranslation();
+    const resolvedPlaceholder = placeholder ?? t('camera-controls.select-objects.label');
     const [search, setSearch] = useState('');
     const [focusedIdx, setFocusedIdx] = useState(0);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -64,7 +67,7 @@ export const DetectObjectPicker = ({ items, options, onAdd, onRemove, onItemClic
     };
 
     return (
-        <Dropdown.Root fullWidth options={filteredOptions} placeholder={placeholder} value="" onChange={handleAdd} disabled={readonly}>
+        <Dropdown.Root fullWidth options={filteredOptions} placeholder={resolvedPlaceholder} value="" onChange={handleAdd} disabled={readonly}>
             <Dropdown.Trigger style={{ minHeight: '44px', height: 'auto', padding: '8px 12px' }}>
                 {() => (
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', width: '100%' }}>
@@ -99,7 +102,7 @@ export const DetectObjectPicker = ({ items, options, onAdd, onRemove, onItemClic
                         ))}
                         {!readonly && (
                             <TextHighlight variant="muted" style={{ fontSize: '13px' }}>
-                                {items.length > 0 ? '+ Add more...' : placeholder}
+                                {items.length > 0 ? t('camera-controls.add-more.label') : resolvedPlaceholder}
                             </TextHighlight>
                         )}
                     </div>
@@ -108,9 +111,9 @@ export const DetectObjectPicker = ({ items, options, onAdd, onRemove, onItemClic
             <Dropdown.Menu>
                 <div ref={menuRef}>
                     <div className={styles['detect-search']} onClick={(e) => e.stopPropagation()}>
-                        <Input size="md" fullWidth value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." autoFocus onKeyDown={handleSearchKeyDown} />
+                        <Input size="md" fullWidth value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('selection-controls.search.label')} autoFocus onKeyDown={handleSearchKeyDown} />
                     </div>
-                    {filteredOptions.length === 0 ? <div className={styles['detect-empty']}>No results found</div> : <Dropdown.List />}
+                    {filteredOptions.length === 0 ? <div className={styles['detect-empty']}>{t('selection-controls.no-results.label')}</div> : <Dropdown.List />}
                 </div>
             </Dropdown.Menu>
         </Dropdown.Root>

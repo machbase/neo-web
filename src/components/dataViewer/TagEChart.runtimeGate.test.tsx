@@ -79,3 +79,19 @@ it('still configures the chart when the runtime was already there', () => {
     expect(init).toHaveBeenCalledTimes(1);
     expect(setOption).toHaveBeenCalled();
 });
+
+it('translates chart controls without changing the shift direction or range', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const { screen, fireEvent } = await import('@testing-library/react');
+    const shift = jest.fn();
+    __setEchartsRuntimeForTest(runtime as never);
+    render(<TagEChart {...props} onShiftMainRange={shift} />);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByRole('button', { name: '범위를 앞으로 이동' }));
+        expect(shift).toHaveBeenCalledWith('forward', expect.objectContaining({ startTime: 1000, endTime: 2000 }), expect.anything());
+        expect(screen.getAllByRole('button', { name: '확대' })).toHaveLength(2);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});

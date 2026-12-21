@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ItemWidgetSettings } from '../layout/layoutModel';
-import { GroupItem, GroupItemKind } from './groupModel';
-import { KIND_LABELS, ResourceEntry, resolveItem } from './groupResources';
+import { GroupItem, GroupItemKind, isKnownGroupKind } from './groupModel';
+import { ResourceEntry, resolveItem } from './groupResources';
 import { AppIcon } from './AppIcon';
+import { resourceDetail } from './resourceDetail';
 import { useOpenGroupItem } from './useOpenGroupItem';
 
 type State = { status: 'loading' } | { status: 'found'; entry: ResourceEntry } | { status: 'missing' } | { status: 'unknown' };
@@ -13,6 +15,7 @@ type State = { status: 'loading' } | { status: 'found'; entry: ResourceEntry } |
  * token's expiry), and a timer carries the same on/off switch as the timer panel.
  */
 export const ItemWidget = ({ pSettings, pActive }: { pSettings: ItemWidgetSettings; pActive: boolean }) => {
+    const { t } = useTranslation();
     const openItem = useOpenGroupItem();
     const sItem: GroupItem = { kind: pSettings.kind as GroupItemKind, ref: pSettings.ref, label: pSettings.label };
     const [sState, setState] = useState<State>({ status: 'loading' });
@@ -32,8 +35,8 @@ export const ItemWidget = ({ pSettings, pActive }: { pSettings: ItemWidgetSettin
     const sMissing = sState.status === 'missing';
     const sEntry = sState.status === 'found' ? sState.entry : undefined;
     // A timer's switch says whether it runs, so its line keeps only the schedule.
-    const sDetail = sItem.kind === 'timer' ? sEntry?.raw?.schedule : sEntry?.detail;
-    const sKind = KIND_LABELS[sItem.kind];
+    const sDetail = sItem.kind === 'timer' ? sEntry?.raw?.schedule : sEntry ? resourceDetail(sEntry, t) : undefined;
+    const sKind = isKnownGroupKind(sItem.kind) ? t(`group-kind.${sItem.kind}.one.label`) : '';
 
     return (
         <div className={`nb-tile nb-item-widget${sMissing ? ' is-missing' : ''}`} data-testid="new-board-item">
@@ -47,7 +50,7 @@ export const ItemWidget = ({ pSettings, pActive }: { pSettings: ItemWidgetSettin
                     if (!(await openItem(sItem))) setState({ status: 'missing' });
                 }}
             />
-            <span className="nb-item-widget-detail">{sMissing ? 'Not found' : [sKind?.one, sDetail].filter(Boolean).join(' · ')}</span>
+            <span className="nb-item-widget-detail">{sMissing ? t('group-shortcut.not-found.error') : [sKind, sDetail].filter(Boolean).join(' · ')}</span>
         </div>
     );
 };

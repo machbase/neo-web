@@ -1,3 +1,6 @@
+import { continueOnErrorText, timerStateLabel } from './content';
+import { useTranslation } from 'react-i18next';
+import { LiveText } from '@/i18n/LiveText';
 import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
@@ -9,24 +12,26 @@ import { SashContent } from 'split-pane-react';
 import { EditTimer } from './editTimer';
 import { TimerItemType, delTimer, getTimer, getTimerItem, modTimer } from '@/api/repository/timer';
 import { useState, useEffect, useRef } from 'react';
-import { AUTO_START_DESC, CONTINUE_ON_ERROR_DESC } from './content';
 import { SelectFileBtn } from '../buttons/SelectFileBtn';
 import { OpenFileBtn } from '../buttons/OpenFileBtn';
+import { localizeLoadedBoardError, type LoadBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { ConfirmModal } from '../modal/ConfirmModal';
 import { isTimerRunningState, markTimerSaved, splitTimerState, useTimerStateAction, withServerStatus } from './useTimerStateAction';
-import { resMessage } from '@/utils/resMessage';
+import { resMessage, inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
 import { TimerLastError } from './lastError';
 
 export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: TimerItemType }) => {
+    const { t, i18n } = useTranslation();
+    const continueText = continueOnErrorText(t);
     const { owner, edited, write } = useManagementForm(ownerTabId);
     const read = useReadTabsTransaction();
     const detail = mode !== 'create' && pCode?.id != null;
     const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
     const setResTimerList = useSetRecoilState<TimerItemType[] | undefined>(gTimerList);
-    const [sResMessage, setResMessage] = useState<string | undefined>(undefined);
+    const [sResMessage, setResMessage] = useState<InlineResponseError>();
     const [sPayload, setPayload] = useState<any>(undefined);
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
-    const [sResOpenFile, setResOpenFile] = useState<string | undefined>(undefined);
+    const [sResOpenFile, setResOpenFile] = useState<LoadBoardError | undefined>(undefined);
     const [sIsCommandLoading, setIsCommandLoading] = useState<boolean>(false);
     const { toggleTimerState } = useTimerStateAction();
     const sKeepMessageRef = useRef<boolean>(false);
@@ -43,11 +48,19 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
             setResTimerList(list.success ? remaining : []);
             if (!current()) return;
             if (unchanged()) owner.commitSave(board => ({ ...board, ...detailFields('TIMER', remaining[0]) }));
-            Toast.success(`Timer '${pCode.name}' deleted`, { id: 'timer-delete' });
+            Toast.success(i18n.t('timer-ui.deleted.label', { name: pCode.name }), {
+                id: 'timer-delete',
+                content: <LiveText render={(translate) => translate('timer-ui.deleted.label', { name: pCode.name })} />,
+            });
         } else if (current()) {
             // the confirm modal closes either way — without this the failure is indistinguishable
             // from a no-op
-            Toast.error(resMessage(sRes, `Failed to delete timer '${pCode.name}'`), { id: 'timer-delete', testId: 'timer-delete-error-toast' });
+            const serverMessage = resMessage(sRes, '');
+            Toast.error(serverMessage || i18n.t('timer-ui.delete-error.label', { name: pCode.name }), {
+                id: 'timer-delete',
+                testId: 'timer-delete-error-toast',
+                ...(!serverMessage ? { content: <LiveText render={(translate) => translate('timer-ui.delete-error.label', { name: pCode.name })} /> } : {}),
+            });
         }
 
         if (current()) setIsDeleteModal(false);
@@ -67,7 +80,7 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
         if (read.getSessionRevision() !== startSession) return;
         // #1570 F-145: even a failed update can have stored the submitted task.
         // A rejected schedule stays editable if the server never changed.
-        if (current()) setResMessage(sResult.success ? undefined : resMessage(sResult, 'Failed to save timer'));
+        if (current()) setResMessage(sResult.success ? undefined : inlineResponseError(sResult));
         const info = await getTimerItem(sPayload.id);
         if (read.getSessionRevision() !== startSession) return;
         if (!info.success && !sResult.success) return;
@@ -90,7 +103,12 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
             ...board, name: 'TIMER: ' + saved.name, savedCode: saved,
             code: mergeCode(board.code),
         }));
-        if (sResult.success) Toast.success("Timer '" + saved.name + "' saved", { id: 'timer-save' });
+        if (sResult.success) {
+            Toast.success(i18n.t('timer-ui.saved.label', { name: saved.name }), {
+                id: 'timer-save',
+                content: <LiveText render={(translate) => translate('timer-ui.saved.label', { name: saved.name })} />,
+            });
+        }
     });
     const handleCommand = async () => {
         if (!sPayload || sIsCommandLoading) return;
@@ -108,7 +126,11 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
             }
         } else if (!sResCommand.ignored) {
             // same toast the side panel's toggle raises, so the two entry points behave alike
-            Toast.error(resMessage(sResCommand, 'Cannot connect to server'), { id: 'timer-command' });
+            const serverMessage = resMessage(sResCommand, '');
+            Toast.error(serverMessage || i18n.t('timer-ui.connection-error.label'), {
+                id: 'timer-command',
+                ...(!serverMessage ? { content: <LiveText render={(translate) => translate('timer-ui.connection-error.label')} /> } : {}),
+            });
         }
 
         setIsCommandLoading(false);
@@ -157,12 +179,12 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
                                 <Page.ContentBlock>
                                     <Page.SubTitle>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', flexDirection: 'row', alignContent: 'center' }}>
-                                            <div style={{ display: 'flex' }}>Timer</div>
+                                            <div style={{ display: 'flex' }}>{t('timer-ui.timer.label')}</div>
                                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'end', marginTop: '20px' }}>
                                                 <Page.Switch
                                                     pState={isTimerRunningState(sPayload.state)}
                                                     pCallback={handleCommand}
-                                                    pBadge={splitTimerState(sPayload.state).word}
+                                                    pBadge={timerStateLabel(splitTimerState(sPayload.state).word, t)}
                                                     pBadgeL={true}
                                                     pReadOnly={sIsCommandLoading}
                                                 />
@@ -174,54 +196,54 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     {/* NAME */}
-                                    <Page.ContentTitle>Name</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('timer-ui.name.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{sPayload.name}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     {/* Auto start */}
-                                    <Page.ContentTitle>Auto start</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('timer-ui.auto-start.label')}</Page.ContentTitle>
                                     <Checkbox
                                         size="sm"
-                                        label={<Page.ContentDesc>{AUTO_START_DESC}</Page.ContentDesc>}
+                                        label={<Page.ContentDesc>{t('timer-ui.auto-help.label')}</Page.ContentDesc>}
                                         checked={sPayload.autoStart}
                                         onChange={(e: any) => handlePayload('autoStart', { target: { value: e.target.checked } } as any)}
                                     />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Continue on error</Page.ContentTitle>
+                                    <Page.ContentTitle>{continueText.title}</Page.ContentTitle>
                                     <Checkbox
                                         size="sm"
-                                        label={<Page.ContentDesc>{CONTINUE_ON_ERROR_DESC}</Page.ContentDesc>}
+                                        label={<Page.ContentDesc>{continueText.description}</Page.ContentDesc>}
                                         checked={sPayload.continueOnError}
                                         onChange={(e: any) => handlePayload('continueOnError', { target: { value: e.target.checked } } as any)}
                                     />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     {/* Schedule */}
-                                    <Page.ContentTitle>schedule</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('timer-ui.schedule.label')}</Page.ContentTitle>
                                     <Page.Input data-testid="timer-detail-schedule" pValue={sPayload.schedule} pCallback={(event: React.FormEvent<HTMLInputElement>) => handlePayload('schedule', event)} />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     {/* Task */}
-                                    <Page.ContentTitle>task</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('timer-ui.task.label')}</Page.ContentTitle>
                                     <Page.DpRow>
                                         <Page.Input data-testid="timer-detail-task" pValue={sPayload.task} pCallback={(event: React.FormEvent<HTMLInputElement>) => handlePayload('task', event)} />
                                         <Button.Group>
                                             <div />
                                             <SelectFileBtn pType="tql" pCallback={handleTql} />
-                                            <OpenFileBtn canApply={() => !!owner.read()} pType="tql" pFileInfo={{ path: sPayload.task }} pErrorCallback={setResOpenFile} />
+                                            <OpenFileBtn canApply={() => !!owner.read()} pType="tql" pFileInfo={{ path: sPayload.task }} pFailureCallback={setResOpenFile} />
                                         </Button.Group>
                                     </Page.DpRow>
                                 </Page.ContentBlock>
                                 <TimerLastError pLastError={sPayload.lastError} pLastErrorAt={sPayload.lastErrorAt} />
-                                <Page.ContentBlock pHoverNone>{sResOpenFile && <Alert variant="error" message={sResOpenFile} />}</Page.ContentBlock>
+                                <Page.ContentBlock pHoverNone>{sResOpenFile && <Alert variant="error" message={localizeLoadedBoardError(sResOpenFile, t)} />}</Page.ContentBlock>
                                 <Page.ContentBlock>
                                     {/* BTN */}
                                     <Page.DpRow>
-                                        <Page.TextButton data-testid="timer-delete" pText="Delete" pType="DELETE" pCallback={handleDelete} />
-                                        <Page.TextButton pText="Save" pType="CREATE" pCallback={editItem} />
+                                        <Page.TextButton data-testid="timer-delete" pText={t('timer-ui.delete.label')} pType="DELETE" pCallback={handleDelete} />
+                                        <Page.TextButton pText={t('timer-ui.save.label')} pType="CREATE" pCallback={editItem} />
                                     </Page.DpRow>
-                                    {sResMessage && <Alert variant="error" message={sResMessage} />}
+                                    {sResMessage && <Alert variant="error" message={sResMessage.kind === 'local' ? t('timer-ui.save-error.label') : sResMessage.message} />}
                                 </Page.ContentBlock>
                             </Page.Body>
                         </Pane>
@@ -238,7 +260,7 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
                     pIsDarkMode
                     setIsOpen={setIsDeleteModal}
                     pCallback={deleteTimer}
-                    pContents={<div className="body-content">{`Do you want to delete this timer?`}</div>}
+                    pContents={<div className="body-content">{t('timer-ui.delete-question.label')}</div>}
                 />
             )}
         </>

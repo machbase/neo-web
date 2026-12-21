@@ -1,3 +1,4 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { backupStatus, getTableInfo } from '@/api/repository/api';
 import { normalizeBackupStatus } from '@/components/database/backup/backupPayload';
 import { Toast } from '@/design-system/components';
@@ -56,7 +57,7 @@ export function useExplorerTabs() {
                     columns = response.data?.rows;
                 } catch (error) {
                     if (!alive()) return;
-                    Toast.error(error instanceof Error ? error.message : 'Failed to load table columns.');
+                    showTranslatedToast(Toast.error, t => error instanceof Error ? error.message : t('db-tree.load-columns-error.error'));
                 }
             }
             if (!alive()) return;

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { RangeState } from '../../rangeControl/rangeControlModel';
 import { VscTrash } from '@/assets/icons/Icon';
 import DistanceRangeTab from '@/components/modal/DistanceRangeTab';
@@ -42,13 +43,14 @@ export default function EditorRangeTab({
     pOnAutoNavigatorInputChange?: (input: RangeExpressionInput | undefined) => void;
     pIsActive: boolean;
 }) {
+    const { t } = useTranslation();
     if (!pIsActive) return null;
     if (!pAxisKind) {
         return <Text variant="caption" tone="danger">{pDataValidationMessage}</Text>;
     }
     const sections = [
-        { key: 'rangeInput', title: 'Main Range', testId: 'editor-main-range', current: pMainRange },
-        { key: 'navigatorRangeInput', title: 'Nav Range', testId: 'editor-nav-range', current: pNavigatorRange },
+        { key: 'rangeInput', title: t('tag-range.main.label'), testId: 'editor-main-range', current: pMainRange },
+        { key: 'navigatorRangeInput', title: t('tag-range.nav.label'), testId: 'editor-nav-range', current: pNavigatorRange },
     ] as const;
     const distanceBounds = pDataRange.end === Number.MAX_SAFE_INTEGER
         ? { min: 0, max: 0 }
@@ -91,7 +93,7 @@ export default function EditorRangeTab({
                             disabled={isEmpty}
                             onClick={() => setRange('', '')}
                         >
-                            Reset
+                            {t('tag-range.reset.label')}
                         </Button>
                     )}>
                         {pAxisKind === 'numeric' ? (
@@ -104,10 +106,10 @@ export default function EditorRangeTab({
                                 pOnChange={setRange}
                                 pOnTextChange={setRange}
                                 pOnResetToFull={() => setRange('', '')}
-                                pResetLabel="Reset"
-                                pResetTitle={key === 'rangeInput' ? 'Clear the custom Main range and use the automatic range' : undefined}
+                                pResetLabel={t('tag-range.reset.label')}
+                                pResetTitle={key === 'rangeInput' ? t('tag-range.reset-main.label') : undefined}
                                 pResetDisabled={isEmpty}
-                                pBadge={isEmpty ? 'Auto' : 'Custom'}
+                                pBadge={t(isEmpty ? 'tag-range.auto.label' : 'tag-range.custom.label')}
                                 pMuted={isEmpty}
                             />
                         ) : (
@@ -116,9 +118,9 @@ export default function EditorRangeTab({
                                     <DatePicker
                                         key={field}
                                         pTestId={`tag-analyzer-range-${field === 'start' ? 'from' : 'to'}-input`}
-                                        pLabel={field === 'start' ? 'From' : 'To'}
+                                        pLabel={t(field === 'start' ? 'range-editor.from.label' : 'range-editor.to.label')}
                                         pTimeValue={input[field]}
-                                        placeholder="now-1h, last-1d, or date/time"
+                                        placeholder={t('tag-range.placeholder.label')}
                                         onChange={(event) => setRange(
                                             field === 'start' ? event.target.value : input.start,
                                             field === 'end' ? event.target.value : input.end,
@@ -130,6 +132,7 @@ export default function EditorRangeTab({
                                     />
                                 ))}
                                 <QuickTimeRange
+                                    translatePresets
                                     layout="responsive"
                                     options={TIME_RANGE_PRESETS}
                                     onSelect={({ value: [start = '', end = ''] }) => setRange(start, end)}
@@ -137,7 +140,7 @@ export default function EditorRangeTab({
                             </Stack>
                         )}
                         {!isEditorRangeValid(input, pAxisKind, pDataRange, current) && (
-                            <Text variant="caption" tone="danger" role="alert">Enter both range boundaries in a valid order.</Text>
+                            <Text variant="caption" tone="danger" role="alert">{t('tag-range.invalid-editor.label')}</Text>
                         )}
                     </Section>
                 );

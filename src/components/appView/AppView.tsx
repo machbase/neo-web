@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { localizeBridgeError } from '@/components/tagAnalyzer/application/localizeBridgeError';
+import { useTranslation } from 'react-i18next';
 import { Page, Toast } from '@/design-system/components';
 import { useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { createTagAnalyzerBoardFromTagSet, TAG_ANALYZER_BRIDGE_APP_NAME } from '@/components/tagAnalyzer/application/adapters';
@@ -15,6 +18,7 @@ interface AppViewProps {
 }
 
 export const AppView = ({ pAppName, pIsActiveTab }: AppViewProps) => {
+    const { t } = useTranslation();
     const { appendAndSelectTab, allocateTabId } = useTabRuntimeCommands();
     const iframeRef = useRef<HTMLIFrameElement>(null);
     // Mount on first activation, then never unmount. Tearing the iframe down on
@@ -50,7 +54,7 @@ export const AppView = ({ pAppName, pIsActiveTab }: AppViewProps) => {
             const sResult = createTagAnalyzerBoardFromTagSet(aEvent.data, pAppName);
             if (sResult.status === 'ignored') return;
             if (sResult.status === 'error') {
-                Toast.error(sResult.reason);
+                showTranslatedToast(Toast.error, t => localizeBridgeError(sResult.issue, t));
                 return;
             }
 
@@ -59,7 +63,7 @@ export const AppView = ({ pAppName, pIsActiveTab }: AppViewProps) => {
 
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);
-    }, [pAppName, pIsActiveTab, appendAndSelectTab, allocateTabId]);
+    }, [pAppName, pIsActiveTab, appendAndSelectTab, allocateTabId, t]);
 
     return (
         <Page>
@@ -77,7 +81,7 @@ export const AppView = ({ pAppName, pIsActiveTab }: AppViewProps) => {
                         type="button"
                         className={`app-view-readme-toggle${sReadmeOpen ? ' app-view-readme-toggle--on' : ''}`}
                         aria-pressed={sReadmeOpen}
-                        title={sReadmeOpen ? 'Hide README' : 'Show README'}
+                        title={t(sReadmeOpen ? 'app-readme.hide.label' : 'app-readme.show.label')}
                         onClick={() => setReadmeOpen((prev) => !prev)}
                     >
                         <VscBook size={13} />
@@ -89,7 +93,7 @@ export const AppView = ({ pAppName, pIsActiveTab }: AppViewProps) => {
                 {sMounted && sFrameUrl && (
                     <div className="app-view-stack">
                         <div className="app-frame">
-                            <iframe ref={iframeRef} src={sFrameUrl} title={`App: ${pAppName}`} data-testid={`app-frame-${encodeURIComponent(pAppName)}`} />
+                            <iframe ref={iframeRef} src={sFrameUrl} title={t('app-frame.frame.title', { name: pAppName })} data-testid={`app-frame-${encodeURIComponent(pAppName)}`} />
                             {pIsActiveTab && <AppFrameStatus pAppName={pAppName} pHealth={health} />}
                         </div>
                         {sReadmeOpen && readme.readme && (

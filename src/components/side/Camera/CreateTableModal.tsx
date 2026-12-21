@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
 import { Alert, Button, Input, Modal, Page, TextHighlight, Toast } from '@/design-system/components';
 import { createTable } from '@/api/repository/mediaSvr';
@@ -10,22 +12,23 @@ export type CreateTableModalProps = {
 };
 
 export const CreateTableModal = ({ isOpen, onClose, onCreated, baseUrl }: CreateTableModalProps) => {
+    const { t } = useTranslation();
     const [tableName, setTableName] = useState('');
-    const [error, setError] = useState('');
+    const [error, setError] = useState<{ kind: 'local'; key: 'required' | 'failed' } | { kind: 'server'; message: string }>();
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
         if (isOpen) {
             setTableName('');
-            setError('');
+            setError(undefined);
         }
     }, [isOpen]);
 
     const handleConfirm = async () => {
-        setError('');
+        setError(undefined);
 
         if (!tableName.trim()) {
-            setError('Table name is required');
+            setError({ kind: 'local', key: 'required' });
             return;
         }
 
@@ -33,17 +36,16 @@ export const CreateTableModal = ({ isOpen, onClose, onCreated, baseUrl }: Create
         try {
             const res = await createTable({ table_name: tableName.trim() }, baseUrl);
             if (res.success && res.data?.created) {
-                Toast.success(`Table '${tableName.trim()}' created successfully.`);
+                showTranslatedToast(Toast.success, t => t('camera-controls.created.success', { name: tableName.trim() }));
                 onCreated(tableName.trim());
                 onClose(true);
             } else {
-                const reason = res.reason || 'Failed to create table';
-                Toast.error(reason);
-                setError(reason);
+                showTranslatedToast(Toast.error, t => res.reason || t('camera-controls.failed.error'));
+                setError(res.reason ? { kind: 'server', message: res.reason } : { kind: 'local', key: 'failed' });
             }
         } catch (err) {
-            Toast.error('Failed to create table');
-            setError('Failed to create table');
+            showTranslatedToast(Toast.error, t => t('camera-controls.failed.error'));
+            setError({ kind: 'local', key: 'failed' });
         } finally {
             setIsLoading(false);
         }
@@ -52,7 +54,7 @@ export const CreateTableModal = ({ isOpen, onClose, onCreated, baseUrl }: Create
     const handleClose = () => {
         if (!isLoading) {
             setTableName('');
-            setError('');
+            setError(undefined);
             onClose(false);
         }
     };
@@ -60,23 +62,23 @@ export const CreateTableModal = ({ isOpen, onClose, onCreated, baseUrl }: Create
     return (
         <Modal.Root isOpen={isOpen} onClose={handleClose}>
             <Modal.Header>
-                <Modal.Title>Create Table</Modal.Title>
+                <Modal.Title>{t('camera-controls.create-table.label')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
                 <Modal.Content style={{ gap: '8px' }}>
                     <TextHighlight variant="neutral" style={{ fontSize: '12px', marginBottom: '12px', paddingBottom: '8px' }}>
-                        Used to store camera information and video chunk data.
+                        {t('camera-controls.table.description')}
                     </TextHighlight>
                     <Page.Space />
-                    <Input label="Table name" placeholder="Enter table name" fullWidth value={tableName} onChange={(e) => setTableName(e.target.value)} />
+                    <Input label={t('camera-controls.table-name.label')} placeholder={t('camera-controls.enter-table.label')} fullWidth value={tableName} onChange={(e) => setTableName(e.target.value)} />
                 </Modal.Content>
-                <Alert variant="error" message={error} onClose={() => setError('')} />
+                <Alert variant="error" message={error ? (error.kind === 'local' ? t(`camera-controls.${error.key}.error`) : error.message) : ''} onClose={() => setError(undefined)} />
             </Modal.Body>
             <Modal.Footer>
                 <Button.Group>
                     <Modal.Confirm onClick={handleConfirm} loading={isLoading} disabled={!tableName.trim() || isLoading}>
-                        Create
+                        {t('camera-controls.create.label')}
                     </Modal.Confirm>
                     <Modal.Cancel onClick={handleClose} />
                 </Button.Group>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { VscRecord } from '@/assets/icons/Icon';
 import { logLevelColor } from './logLevelColor';
 import icons from '@/utils/icons';
@@ -5,6 +6,7 @@ import { useState } from 'react';
 import './ConsoleTab.scss';
 
 const ConsoleTab = ({ pSelectedTab, pNewLog, pDeleteConsoleTab, pHandleSelectedTab, pTab, pConsoleList }: any) => {
+    const { t } = useTranslation();
     const [sMouseHover, setMouseHover] = useState(false);
     const setColor = logLevelColor;
     return (
@@ -16,7 +18,7 @@ const ConsoleTab = ({ pSelectedTab, pNewLog, pDeleteConsoleTab, pHandleSelectedT
             data-testid={`tab-${encodeURIComponent(pTab.id)}`}
             data-selected={pSelectedTab === pTab.id}
         >
-            <span className={`tabs ${pSelectedTab === pTab.id ? 'active-tab' : 'inactive-tab'}`}>{pTab.name}</span>
+            <span className={`tabs ${pSelectedTab === pTab.id ? 'active-tab' : 'inactive-tab'}`}>{pTab.type === 'console' ? t('shell-ui.console.label') : pTab.name}</span>
             <span>
                 {pTab.type !== 'console' && sMouseHover && (
                     <span className="tab_close" onClick={(aEvent: any) => pDeleteConsoleTab(aEvent, pTab)} data-testid="close">

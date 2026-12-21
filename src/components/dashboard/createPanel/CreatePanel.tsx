@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { IoArrowBackOutline } from '@/assets/icons/Icon';
 import { SplitPane, Pane, Page, Button, ErrorBoundary } from '@/design-system/components';
 import { useEffect, useState } from 'react';
@@ -22,15 +24,19 @@ import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
 import { Toast } from '@/design-system/components';
 import { upgradeDashboardPanel } from '@/utils/version/utils';
 import { handlePanelEdit } from '@/hooks/useVideoSync';
-import {
-    getFirstMissingTagSelectionBlockId,
-    getPanelTimeRangeValidationMessage,
-    getTagSelectionValidationMessage,
-    getTimeFieldValidationMessage,
-    getValueFieldValidationMessage,
-} from './validation';
+import type en from '@/i18n/locales/en.json';
+import { getFirstMissingTagSelectionBlockId, getPanelEditorIssue, type PanelEditorIssue } from './validation';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
 import RangeChips from '../RangeChips';
+
+type EditorSection = 'panel-block' | 'panel-editor-ui' | 'range-editor';
+type EditorKey = { [S in EditorSection]: `${S}.${keyof (typeof en)[S] & string}.error` }[EditorSection];
+const issueKeys = {
+    'tag-required': 'panel-block.tag-required.error',
+    'missing-time': 'panel-editor-ui.missing-time.error',
+    'missing-value': 'panel-editor-ui.missing-value.error',
+    'start-before-end': 'range-editor.start-before-end.error',
+} satisfies Record<PanelEditorIssue['code'], EditorKey>;
 
 const CreatePanel = ({
     pLoopMode,
@@ -64,6 +70,7 @@ const CreatePanel = ({
     pChartVariableId: string;
     pSetBoardTimeMinMax: (aTimeRange: { min: number; max: number }) => void;
 }) => {
+    const { t } = useTranslation();
     const [sSideSizes, setSideSizes] = useState<any>(['75%', '25%']);
     const [sBottomSizes, setBottomSizes] = useState<any>(['50%', '50%']);
     const [sInsetDraging, setInsetDraging] = useState(false);
@@ -72,11 +79,11 @@ const CreatePanel = ({
     const [sTableList, setTableList] = useState<any>([]);
     const dialog = useTabDialog(pBoardInfo.id);
     const isActiveTab = useSelectedTabId() === dialog.ownerTabId;
-    const saveBoard = useBoardFileSave();
+    const saveBoard = useBoardFileSave({ onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')) });
     const [sCreateModeTimeMinMax, setCreateModeTimeMinMax] = useState<any>(undefined);
     const [sIsPreview, setIsPreview] = useState<boolean>(false);
     const [sBoardTimeRange, setBoardTimeRange] = useState<any>(undefined);
-    const [sMissingTagBlockId, setMissingTagBlockId] = useState<string | null>(null);
+    const [sMissingTagBlockId, setMissingTagBlockId] = useState<string | number | null>(null);
     const [sRangeModal, setRangeModal] = useState(false);
 
     const updatePanels = (edit: (panels: any[]) => any[]) => {
@@ -91,22 +98,7 @@ const CreatePanel = ({
     // Create
     const addPanel = async () => {
         if (!dialog.current()) return;
-        // Validate transform aliases first
-        if (!validateTransformAliases(sPanelOption)) {
-            return;
-        }
-        if (!validateTagSelection(sPanelOption)) {
-            return;
-        }
-        if (!validateTimeField(sPanelOption)) {
-            return;
-        }
-        if (!validateValueField(sPanelOption)) {
-            return;
-        }
-        if (!validatePanelTimeRange(sPanelOption)) {
-            return;
-        }
+        if (!validatePanel(sPanelOption)) return;
 
         if (sPanelOption.useCustomTime) {
             let sStart: any;
@@ -116,7 +108,7 @@ const CreatePanel = ({
             } else {
                 sStart = moment(sPanelOption.timeRange.start).unix() * 1000;
                 if (sStart < 0 || isNaN(sStart)) {
-                    Toast.error('Please check the entered time.', { testId: 'dashboard-panel-editor-toast' });
+                    showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                     return;
                 }
             }
@@ -125,7 +117,7 @@ const CreatePanel = ({
             } else {
                 sEnd = moment(sPanelOption.timeRange.end).unix() * 1000;
                 if (sEnd < 0 || isNaN(sEnd)) {
-                    Toast.error('Please check the entered time.', { testId: 'dashboard-panel-editor-toast' });
+                    showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                     return;
                 }
             }
@@ -154,22 +146,7 @@ const CreatePanel = ({
     // Edit
     const editPanel = () => {
         if (!dialog.current()) return;
-        // Validate transform aliases first
-        if (!validateTransformAliases(sPanelOption)) {
-            return;
-        }
-        if (!validateTagSelection(sPanelOption)) {
-            return;
-        }
-        if (!validateTimeField(sPanelOption)) {
-            return;
-        }
-        if (!validateValueField(sPanelOption)) {
-            return;
-        }
-        if (!validatePanelTimeRange(sPanelOption)) {
-            return;
-        }
+        if (!validatePanel(sPanelOption)) return;
 
         const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval(sPanelOption));
 
@@ -215,57 +192,24 @@ const CreatePanel = ({
         if (aPanelInfo?.transformBlockList && aPanelInfo.transformBlockList.length > 0) {
             for (const transformBlock of aPanelInfo.transformBlockList) {
                 if (!transformBlock.alias || transformBlock.alias.trim() === '') {
-                    Toast.error('Transform alias cannot be empty. Please enter an alias for all transform blocks.', { testId: 'dashboard-panel-editor-toast' });
+                    showTranslatedToast(Toast.error, t => t('panel-editor-ui.alias-required.error'), { testId: 'dashboard-panel-editor-toast' });
                     return false;
                 }
             }
         }
         return true;
     };
-    const validateTagSelection = (aPanelInfo: any) => {
-        const sMissingBlockId = getFirstMissingTagSelectionBlockId(aPanelInfo);
-        const message = getTagSelectionValidationMessage(aPanelInfo);
-        if (!message) {
-            setMissingTagBlockId(null);
-            return true;
-        }
-
-        setMissingTagBlockId(sMissingBlockId ?? null);
-        Toast.error(message, { testId: 'dashboard-panel-editor-toast' });
-        return false;
-    };
-
-    /**
-     * A block with no time column cannot produce a query the engine will accept, so it is stopped
-     * here rather than saved and left to fail server-side with a syntax error.
-     */
-    const validateTimeField = (aPanelInfo: any) => {
-        const sMessage = getTimeFieldValidationMessage(aPanelInfo);
-        if (!sMessage) return true;
-        Toast.error(sMessage, { testId: 'dashboard-panel-editor-toast' });
-        return false;
-    };
-
-    /**
-     * The same refusal for the Value field: a block whose table offers nothing to plot builds a
-     * query with an empty select item, so it is stopped here rather than saved and left to fail.
-     */
-    const validateValueField = (aPanelInfo: any) => {
-        const sMessage = getValueFieldValidationMessage(aPanelInfo);
-        if (!sMessage) return true;
-        Toast.error(sMessage, { testId: 'dashboard-panel-editor-toast' });
-        return false;
-    };
-
-    const validatePanelTimeRange = (aPanelInfo: any) => {
-        const sMessage = getPanelTimeRangeValidationMessage(aPanelInfo);
-        if (!sMessage) return true;
-        Toast.error(sMessage, { testId: 'dashboard-panel-editor-toast' });
+    const validatePanel = (aPanelInfo: any) => {
+        if (!validateTransformAliases(aPanelInfo)) return false;
+        const issue = getPanelEditorIssue(aPanelInfo);
+        setMissingTagBlockId(issue?.code === 'tag-required' ? issue.params.blockId : null);
+        if (!issue) return true;
+        showTranslatedToast(Toast.error, t => t(issueKeys[issue.code]), { testId: 'dashboard-panel-editor-toast' });
         return false;
     };
 
     useEffect(() => {
-        if (!sMissingTagBlockId) return;
+        if (sMissingTagBlockId == null) return;
         if (getFirstMissingTagSelectionBlockId(sPanelOption) !== sMissingTagBlockId) {
             setMissingTagBlockId(null);
         }
@@ -273,22 +217,7 @@ const CreatePanel = ({
     // Preview
     const applyPanel = async (aTime?: any) => {
         if (!dialog.current()) return;
-        // Validate transform aliases first
-        if (!validateTransformAliases(sPanelOption)) {
-            return;
-        }
-        if (!validateTagSelection(sPanelOption)) {
-            return;
-        }
-        if (!validateTimeField(sPanelOption)) {
-            return;
-        }
-        if (!validateValueField(sPanelOption)) {
-            return;
-        }
-        if (!validatePanelTimeRange(sPanelOption)) {
-            return;
-        }
+        if (!validatePanel(sPanelOption)) return;
 
         const sTmpPanelOption = upgradeDashboardPanel(checkXAxisInterval(sPanelOption));
 
@@ -301,7 +230,7 @@ const CreatePanel = ({
                 } else {
                     sStart = moment(sTmpPanelOption.timeRange.start).unix() * 1000;
                     if (sStart < 0 || isNaN(sStart)) {
-                        Toast.error('Please check the entered time.', { testId: 'dashboard-panel-editor-toast' });
+                        showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                         return;
                     }
                 }
@@ -310,7 +239,7 @@ const CreatePanel = ({
                 } else {
                     sEnd = moment(sTmpPanelOption.timeRange.end).unix() * 1000;
                     if (sEnd < 0 || isNaN(sEnd)) {
-                        Toast.error('Please check the entered time.', { testId: 'dashboard-panel-editor-toast' });
+                        showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                         return;
                     }
                 }
@@ -336,7 +265,7 @@ const CreatePanel = ({
                 } else {
                     sStart = moment(sTmpPanelOption.timeRange.start).unix() * 1000;
                     if (sStart < 0 || isNaN(sStart)) {
-                        Toast.error('Please check the entered time.', { testId: 'dashboard-panel-editor-toast' });
+                        showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                         return;
                     }
                 }
@@ -345,7 +274,7 @@ const CreatePanel = ({
                 } else {
                     sEnd = moment(sTmpPanelOption.timeRange.end).unix() * 1000;
                     if (sEnd < 0 || isNaN(sEnd)) {
-                        Toast.error('Please check the entered time.', { testId: 'dashboard-panel-editor-toast' });
+                        showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                         return;
                     }
                 }
@@ -483,8 +412,8 @@ const CreatePanel = ({
         await getTables(true);
     };
     const handlePreviewText = () => {
-        if (JSON.stringify(sPanelOption) !== JSON.stringify(sAppliedPanelOption)) return 'Apply';
-        return 'Refresh';
+        if (JSON.stringify(sPanelOption) !== JSON.stringify(sAppliedPanelOption)) return t('panel-editor-ui.apply.label');
+        return t('panel-editor-ui.refresh.label');
     };
 
     useEffect(() => {
@@ -507,7 +436,7 @@ const CreatePanel = ({
             <Page.Header>
                 <Page.DpRow>
                     <Button variant="ghost" size="icon" icon={<IoArrowBackOutline size={16} />} onClick={handleDiscard} data-testid="back" />
-                    {pType === 'edit' ? 'Edit panel' : 'Create panel'}
+                    {t(pType === 'edit' ? 'panel-editor.header.title' : 'panel-editor-ui.create-panel.label')}
                 </Page.DpRow>
                 <Page.DpRow>
                     <RangeChips
@@ -520,9 +449,9 @@ const CreatePanel = ({
                     />
                     <Page.Divi direction={'vertical'} />
                     <Page.DpRow>
-                        <Page.TextButton pText="Discard" pType="DELETE" pCallback={handleDiscard} pWidth="75px" mb="0px" mr="4px" data-testid="discard" />
+                        <Page.TextButton pText={t('panel-editor-ui.discard.label')} pType="DELETE" pCallback={handleDiscard} pWidth="75px" mb="0px" mr="4px" data-testid="discard" />
                         <Page.TextButton pText={handlePreviewText()} pType="STATUS" pCallback={() => applyPanel()} pWidth="75px" mb="0px" mr="4px" data-testid="apply" />
-                        <Page.TextButton pText="Save" pType="CREATE" pCallback={pType === 'create' ? () => addPanel() : () => editPanel()} pWidth="65px" mb="0px" mr="4px" data-testid="save" />
+                        <Page.TextButton pText={t('panel-editor-ui.save.label')} pType="CREATE" pCallback={pType === 'create' ? () => addPanel() : () => editPanel()} pWidth="65px" mb="0px" mr="4px" data-testid="save" />
                     </Page.DpRow>
                 </Page.DpRow>
             </Page.Header>

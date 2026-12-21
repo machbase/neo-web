@@ -8,6 +8,10 @@ import {
     getPanelSeriesValueSummaryLabel,
     type RollupTableMap,
 } from './rollupMetadata';
+import {
+    formatLocalizedRollupIntervalList,
+    formatLocalizedRollupRangeLabel,
+} from '../format/rollupFormat';
 
 describe('rollup metadata lookup', () => {
     beforeEach(() => setCurrentDatabase({ id: '1', name: 'FACTORY_A' }));
@@ -81,4 +85,19 @@ describe('rollup metadata lookup', () => {
             columnName: 'VALUE', intervals: [5_000], minimumInterval: 5_000, maximumInterval: 5_000,
         })).toBe('5s');
     });
+});
+
+it('translates rollup durations while retaining interval values and range rules', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const values = [500, 1_000, 60_000, 3_600_000, 86_400_000, 31_536_000_000];
+    const range = { columnName: 'SQL_VALUE', intervals: values, minimumInterval: 1_000, maximumInterval: 60_000 };
+    try {
+        await i18n.changeLanguage('en');
+        expect(formatLocalizedRollupIntervalList(values, i18n.t)).toBe('500ms, 1s, 1min, 1h, 1d, 1y');
+        await i18n.changeLanguage('ko');
+        expect(formatLocalizedRollupIntervalList(values, i18n.t)).toBe('500밀리초, 1초, 1분, 1시간, 1일, 1년');
+        expect(formatLocalizedRollupRangeLabel(range, i18n.t)).toBe('1초 - 1분');
+        expect(values).toEqual([500, 1_000, 60_000, 3_600_000, 86_400_000, 31_536_000_000]);
+        expect(range.columnName).toBe('SQL_VALUE');
+    } finally { await i18n.changeLanguage('en'); }
 });

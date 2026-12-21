@@ -350,7 +350,9 @@ describe.each([
         expect(sResult.dashboard.panels).toHaveLength(2);
         expect(sResult.dashboard.panels[0]).toEqual(aBroken);
         expect(sResult.dashboard.panels[1].id).toBe('good');
-        expect(aGetError(sResult.dashboard.panels[0])).toEqual(expect.any(String));
+        const sLoadError = aGetError(sResult.dashboard.panels[0]);
+        expect(sLoadError).toBeDefined();
+        expect(sLoadError?.kind === 'validation' ? sLoadError.issues.length > 0 : typeof sLoadError?.message === 'string' && sLoadError.message.length > 0).toBe(true);
         expect(aGetError(sResult.dashboard.panels[1])).toBeUndefined();
     });
 });

@@ -1,6 +1,8 @@
+import { useChartUnits } from './useChartUnits';
+import { useTranslation } from 'react-i18next';
 import { HierarchicalCombobox, Dropdown, Input, Checkbox, Page, BadgeSelect, type BadgeSelectItem } from '@/design-system/components';
 import { E_CHART_TYPE } from '@/type/eChart';
-import { ChartAxisUnits, findUnitById, UNITS } from '@/utils/Chart/AxisConstants';
+import { ChartAxisUnits, findUnitById } from '@/utils/Chart/AxisConstants';
 import { getChartSeriesName } from '@/utils/dashboardUtil';
 import { chartTypeConverter } from '@/utils/eChartHelper';
 import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
@@ -12,6 +14,8 @@ interface XAxisOptionProps {
 }
 
 export const XAxisOptions = (props: XAxisOptionProps) => {
+    const { t } = useTranslation();
+    const units = useChartUnits();
     const { pPanelOption, pSetPanelOption } = props;
     // distance (numeric base) panels render a value x-axis: expose unit/decimals/min/max and use a
     // raw numeric interval ('value') instead of time units.
@@ -50,7 +54,7 @@ export const XAxisOptions = (props: XAxisOptionProps) => {
         return (
             pPanelOption?.blockList?.map((block: any, idx: number) => ({
                 name: block.customFullTyping.use
-                    ? 'custom'
+                    ? t('panel-block.custom.label')
                     : getChartSeriesName({
                           alias: block?.useCustom ? block?.values[0]?.alias : block?.alias,
                           table: block?.table,
@@ -61,7 +65,7 @@ export const XAxisOptions = (props: XAxisOptionProps) => {
                 idx: idx,
             })) ?? []
         );
-    }, [pPanelOption.blockList]);
+    }, [pPanelOption.blockList, t]);
 
     const HandleMinMax = (aTarget: string, aValue: number | string) => {
         const sCurrentXAxis = JSON.parse(JSON.stringify(pPanelOption.xAxisOptions));
@@ -98,11 +102,11 @@ export const XAxisOptions = (props: XAxisOptionProps) => {
     return (
         <>
             <Page.Divi />
-            <Page.Collapse title="xAxis" data-testid="xaxis-section">
+            <Page.Collapse title={t('dashboard-chart-options.x-axis.label')} data-testid="xaxis-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                     <Dropdown.Root
-                        label="Interval type"
-                        options={sIntervalTypeList.map((option) => ({ label: option, value: option }))}
+                        label={t('dashboard-chart-options.interval-type.label')}
+                        options={sIntervalTypeList.map((option) => ({ label: t(`chart-choice.interval.${option}.label`), value: option }))}
                         value={pPanelOption.axisInterval.IntervalType || 'none'}
                         onChange={(value: string) => handleAxisInterval(value, pPanelOption.axisInterval.IntervalValue)}
                         fullWidth
@@ -113,10 +117,10 @@ export const XAxisOptions = (props: XAxisOptionProps) => {
                         </Dropdown.Menu>
                     </Dropdown.Root>
                     <Input
-                        label="Interval value"
+                        label={t('dashboard-chart-options.interval-value.label')}
                         type="number"
                         fullWidth
-                        placeholder="auto"
+                        placeholder={t('dashboard-chart-options.auto.label')}
                         value={pPanelOption.axisInterval.IntervalValue.toString() ?? ''}
                         onChange={(aEvent) => handleAxisInterval(pPanelOption.axisInterval.IntervalType, aEvent.target.value)}
                         data-testid="interval-value"
@@ -124,49 +128,49 @@ export const XAxisOptions = (props: XAxisOptionProps) => {
                     {sShowValueAxisOptions && (
                         <>
                             <Page.Divi />
-                            <Page.Collapse title="Options" data-testid="options-section">
+                            <Page.Collapse title={t('dashboard-chart-options.options.label')} data-testid="options-section">
                                 <Page.ContentBlock pHoverNone style={{ padding: 0, gap: '8px', display: 'flex', flexDirection: 'column' }}>
                                     <HierarchicalCombobox.Root
-                                        label="Unit"
+                                        label={t('dashboard-chart-options.unit.label')}
                                         value={pPanelOption?.xAxisOptions[0]?.unit?.id ?? ''}
-                                        categories={UNITS}
+                                        categories={units}
                                         onChange={(value) => handleXAxisOption('unit', value)}
                                     >
                                         <HierarchicalCombobox.Input />
                                         <HierarchicalCombobox.Menu>
-                                            <HierarchicalCombobox.List emptyMessage="No units available" />
+                                            <HierarchicalCombobox.List emptyMessage={t('dashboard-chart-options.no-units-available.label')} />
                                         </HierarchicalCombobox.Menu>
                                     </HierarchicalCombobox.Root>
                                     <Input
-                                        label="Decimals"
+                                        label={t('dashboard-chart-options.decimals.label')}
                                         type="number"
                                         fullWidth
-                                        placeholder="auto"
+                                        placeholder={t('dashboard-chart-options.auto.label')}
                                         value={pPanelOption?.xAxisOptions[0]?.label?.decimals ?? ''}
                                         onChange={(aEvent) => handleXAxisOption('decimals', aEvent)}
                                         data-testid="decimals"
                                     />
                                     <Input
-                                        label="Min"
+                                        label={t('dashboard-chart-options.min.label')}
                                         type="number"
                                         fullWidth
-                                        placeholder="auto"
+                                        placeholder={t('dashboard-chart-options.auto.label')}
                                         value={pPanelOption?.xAxisOptions[0]?.min ?? ''}
                                         onChange={(aEvent: any) => HandleMinMax('min', aEvent.target.value)}
                                         data-testid="min"
                                     />
                                     <Input
-                                        label="Max"
+                                        label={t('dashboard-chart-options.max.label')}
                                         type="number"
                                         fullWidth
-                                        placeholder="auto"
+                                        placeholder={t('dashboard-chart-options.auto.label')}
                                         value={pPanelOption?.xAxisOptions[0]?.max ?? ''}
                                         onChange={(aEvent: any) => HandleMinMax('max', aEvent.target.value)}
                                         data-testid="max"
                                     />
                                     <Checkbox
                                         size="sm"
-                                        label="Start at zero"
+                                        label={t('dashboard-chart-options.start-at-zero.label')}
                                         defaultChecked={!pPanelOption?.xAxisOptions[0]?.scale}
                                         onChange={(aEvent: any) => handleXAxisOption('scale', aEvent)}
                                         data-testid="start-at-zero"
@@ -178,7 +182,7 @@ export const XAxisOptions = (props: XAxisOptionProps) => {
                     {sIsAdvScatter && (
                         <>
                             <Page.Divi />
-                            <BadgeSelect label="Series" selectedList={pPanelOption?.xAxisOptions[0]?.useBlockList || [0]} list={getBlockList} onChange={handleSeries} />
+                            <BadgeSelect label={t('dashboard-chart-options.series.label')} selectedList={pPanelOption?.xAxisOptions[0]?.useBlockList || [0]} list={getBlockList} onChange={handleSeries} />
                         </>
                     )}
                 </Page.ContentBlock>

@@ -1,4 +1,6 @@
-import { cloneReplaceMessage, ensureFolderPath, findExistingEntry, getTypedFileList, keepTypeEntries, readTargetDir, resolveCloneTarget, resolveNewFolder, resolveOverwrite } from './fileExistence';
+import i18n from '@/i18n';
+import { localizeFileDecision } from './localizeFileDecision';
+import { ensureFolderPath, findExistingEntry, getTypedFileList, keepTypeEntries, readTargetDir, resolveCloneTarget, resolveNewFolder, resolveOverwrite } from './fileExistence';
 import { getFiles } from '@/api/repository/fileTree';
 import { getFileList, postFileList } from '@/api/repository/api';
 
@@ -66,7 +68,7 @@ describe('readTargetDir (r20 — the one lookup)', () => {
     });
     it("a file used as the folder (GET /f.sql/ answers the file's text, measured) → not a folder", async () => {
         (getFiles as jest.Mock).mockResolvedValue('select 1');
-        expect(await readTargetDir('/f.sql/')).toEqual({ ok: false, reason: "'/f.sql/' is not a folder." });
+        expect(await readTargetDir('/f.sql/')).toMatchObject({ ok: false, reason: "'/f.sql/' is not a folder." });
     });
 });
 
@@ -97,7 +99,7 @@ describe('ensureFolderPath (#1572)', () => {
     });
     it('stops with the reason when a level is a file', async () => {
         (getFiles as jest.Mock).mockResolvedValue('file content');
-        expect(await ensureFolderPath(DIR)).toEqual({ ok: false, reason: "'/.neo-web/' is not a folder." });
+        expect(await ensureFolderPath(DIR)).toEqual({ ok: false, reason: "'/.neo-web/' is not a folder.", local: { kind: 'not-folder', path: '/.neo-web/' } });
         expect(postFileList).not.toHaveBeenCalled();
     });
     it('stops with the reason when a lookup fails', async () => {
@@ -145,7 +147,7 @@ describe('resolveOverwrite (shared check)', () => {
     });
     it('a missing folder → failed (a file POST does not create folders)', async () => {
         (getFiles as jest.Mock).mockResolvedValue(NOT_FOUND);
-        expect(await resolveOverwrite('nope', 'a.sql', jest.fn())).toEqual({ status: 'failed', reason: "The folder '/nope/' does not exist." });
+        expect(await resolveOverwrite('nope', 'a.sql', jest.fn())).toMatchObject({ status: 'failed', reason: "The folder '/nope/' does not exist." });
     });
 });
 
@@ -153,13 +155,13 @@ describe('resolveNewFolder (r20 — plain mkdir)', () => {
     beforeEach(() => jest.clearAllMocks());
     it('blocks only the EXACT same name; a case-only difference goes to the server', async () => {
         (getFiles as jest.Mock).mockResolvedValue(dirOf([{ name: 'Dir', isDir: true }]));
-        expect(await resolveNewFolder('/', 'Dir')).toEqual({ status: 'exists', reason: "'Dir' already exists." });
+        expect(await resolveNewFolder('/', 'Dir')).toEqual({ status: 'exists', conflict: { kind: 'exists', name: 'Dir' }, reason: "'Dir' already exists." });
         expect(await resolveNewFolder('/', 'dir')).toEqual({ status: 'none' });
         expect(await resolveNewFolder('/', 'other')).toEqual({ status: 'none' });
     });
     it('a missing parent → failed (mkdir does not create intermediate folders, measured)', async () => {
         (getFiles as jest.Mock).mockResolvedValue(NOT_FOUND);
-        expect(await resolveNewFolder('/a/', 'b')).toEqual({ status: 'failed', reason: "Parent folder '/a/' does not exist." });
+        expect(await resolveNewFolder('/a/', 'b')).toMatchObject({ status: 'failed', reason: "Parent folder '/a/' does not exist." });
     });
 });
 
@@ -190,11 +192,6 @@ describe('resolveCloneTarget (r14)', () => {
         const sAsk = jest.fn();
         expect(await resolveCloneTarget('/a/b/', 'edu', sAsk)).toEqual({ status: 'none' });
         expect(sAsk).not.toHaveBeenCalled();
-    });
-    it('the clone message says what is lost', () => {
-        expect(cloneReplaceMessage('Repo')).toBe(
-            "A folder named 'Repo' already exists. Cloning will replace its contents and delete the files in it. Do you want to continue?"
-        );
     });
 });
 
@@ -256,4 +253,85 @@ it('typed listings forward the live cancellation predicate to authentication ret
     expect(getFileList).toHaveBeenLastCalledWith('','/work/','',{canRetryFileRequest:canRead});
     (getFileList as jest.Mock).mockClear();canRead.mockReturnValue(false);
     expect(await getTypedFileList('sql','/work/',canRead)).toBeUndefined();expect(getFileList).not.toHaveBeenCalled();
+});
+
+it('translates locally detected folder errors while preserving identical server messages', async () => {
+    await i18n.changeLanguage('ko');
+    try {
+        (getFiles as jest.Mock).mockResolvedValue(NOT_FOUND);
+        const missing = await resolveOverwrite('/SQL/', 'x.sql', jest.fn());
+        if (missing.status !== 'failed') throw new Error('expected failure');
+        expect(localizeFileDecision(missing, i18n.t)).toBe("'/SQL/' 폴더가 없습니다.");
+        (getFiles as jest.Mock).mockResolvedValue({ status: 500, headers: {}, data: { reason: "The folder '/SQL/' does not exist." } });
+        const server = await resolveOverwrite('/SQL/', 'x.sql', jest.fn());
+        if (server.status !== 'failed') throw new Error('expected failure');
+        expect(localizeFileDecision(server, i18n.t)).toBe("The folder '/SQL/' does not exist.");
+    } finally { await i18n.changeLanguage('en'); }
+});
+
+it('translates the local folder lookup fallback without translating a server message', async () => {
+    await i18n.changeLanguage('ko');
+    try {
+        (getFiles as jest.Mock).mockResolvedValue(null);
+        const fallback = await resolveOverwrite('/docs/', 'file.sql', jest.fn());
+        expect(fallback).toEqual({ status: 'failed', reason: 'Failed to read the target folder.', local: { kind: 'lookup-failed', path: '/docs/' } });
+        if (fallback.status !== 'failed') throw new Error('expected failure');
+        expect(localizeFileDecision(fallback, i18n.t)).toBe('대상 폴더를 읽지 못했습니다.');
+        (getFiles as jest.Mock).mockResolvedValue({ status: 500, headers: {}, data: { reason: 'Failed to read the target folder.' } });
+        const server = await resolveOverwrite('/docs/', 'file.sql', jest.fn());
+        expect(server).toEqual({ status: 'failed', reason: 'Failed to read the target folder.' });
+    } finally { await i18n.changeLanguage('en'); }
+});
+
+it('translates only locally detected conflicts and preserves the original spelling', async () => {
+    (getFiles as jest.Mock).mockResolvedValue(dirOf([{ name: 'Report.SQL', isDir: true }]));
+    const conflict = await resolveOverwrite('/', 'report.sql', jest.fn());
+    if (conflict.status !== 'folder') throw new Error('expected a folder');
+    const t = i18n.getFixedT('ko');
+    expect(localizeFileDecision(conflict, t)).toBe("'Report.SQL' 이름의 폴더가 이미 있습니다.");
+    expect(localizeFileDecision({ status: 'folder', reason: conflict.reason }, t)).toBe(conflict.reason);
+});
+
+it('keeps a folder creation fallback distinct from an identical server reason', async () => {
+    (getFiles as jest.Mock).mockResolvedValue(NOT_FOUND);
+    const reason = "Failed to create the folder '/docs/'.";
+    (postFileList as jest.Mock).mockResolvedValueOnce({ success: false, reason: '' }).mockResolvedValueOnce({ success: false, reason });
+    const local = await ensureFolderPath('/docs');
+    const external = await ensureFolderPath('/docs');
+    if (local.ok || external.ok) throw new Error('expected failures');
+    const t = i18n.getFixedT('ko');
+    expect(localizeFileDecision({ status: 'failed', ...local }, t)).toBe("'/docs/' 폴더를 만들지 못했습니다.");
+    expect(localizeFileDecision({ status: 'failed', ...external }, t)).toBe(reason);
+});
+
+it('localizes tracked folder and target file identification fallbacks while keeping server reasons raw', async () => {
+    const { resolveTrackedOverwrite } = await import('./fileTargetInspection');
+    const t = i18n.getFixedT('ko');
+
+    (getFiles as jest.Mock)
+        .mockResolvedValueOnce(dirOf([]))
+        .mockResolvedValueOnce(dirOf([]));
+    const missingFolder = await resolveTrackedOverwrite('/Team/', 'a.sql', jest.fn());
+    expect(missingFolder.status).toBe('failed');
+    if (missingFolder.status === 'failed') {
+        expect(localizeFileDecision(missingFolder, t)).toBe("'/Team/' 폴더를 확인하지 못했습니다.");
+    }
+
+    (getFiles as jest.Mock)
+        .mockResolvedValueOnce(dirOf([{ name: 'REPORT.SQL', isDir: false }]))
+        .mockResolvedValueOnce({ status: 500, headers: {}, data: {} });
+    const fileFallback = await resolveTrackedOverwrite('/', 'report.sql', jest.fn());
+    expect(fileFallback.status).toBe('failed');
+    if (fileFallback.status === 'failed') {
+        expect(localizeFileDecision(fileFallback, t)).toBe('대상 파일을 확인하지 못했습니다.');
+    }
+
+    (getFiles as jest.Mock)
+        .mockResolvedValueOnce(dirOf([{ name: 'REPORT.SQL', isDir: false }]))
+        .mockResolvedValueOnce({ status: 500, headers: {}, data: { reason: 'Failed to identify the target file.' } });
+    const serverReason = await resolveTrackedOverwrite('/', 'report.sql', jest.fn());
+    expect(serverReason.status).toBe('failed');
+    if (serverReason.status === 'failed') {
+        expect(localizeFileDecision(serverReason, t)).toBe('Failed to identify the target file.');
+    }
 });

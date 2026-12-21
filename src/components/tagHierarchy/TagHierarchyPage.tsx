@@ -1,4 +1,8 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import type en from '@/i18n/locales/en.json';
+import type { ExternalError, Issue } from '@/utils/domainIssue';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import {
     FiArrowLeft,
     FiChevronRight,
@@ -75,6 +79,13 @@ import {
     type HierarchyValidationIssue,
 } from '@/api/repository/tagHierarchy';
 import styles from './TagHierarchyPage.module.scss';
+import { localizeValidation } from './localizeValidation';
+
+type IndexWarning = { action: 'create' | 'drop'; name: string; reason?: string };
+type HierarchyDisplayIssue =
+    | HierarchyValidationIssue
+    | { level: 'blocking'; loadError: ExternalError | Issue<'error-template' | 'no-document'> }
+    | { level: 'warning'; indexWarning: IndexWarning };
 
 type DetailTab = 'tags' | 'query';
 
@@ -151,13 +162,7 @@ const HOVER_EXPAND_MS = 500;
 const pathKey = (path: HierarchyPathItem[]) =>
     path.length === 0 ? ROOT_KEY : path.map((item) => `${item.key}=${item.value}`).join('/');
 
-const pathLabel = (path: HierarchyPathItem[]) =>
-    path.length === 0 ? 'Root' : path.map((item) => item.value).join(' / ');
-
-const selectedNodeLabel = (node: SelectedNode) => {
-    if (node.isUnassigned) return 'Unassigned Tags';
-    return pathLabel(node.path);
-};
+const selectedNodeLabel = (node: SelectedNode) => node.path.map((item) => item.value).join(' / ');
 
 const tagTableData = (rows: HierarchyTagRow[]) => ({
     columns: ['NAME', 'ASSET', 'SPEC'],
@@ -247,6 +252,7 @@ export const TagHierarchyPage = ({
     canEdit,
     onMetadataSchemaChange,
 }: TagHierarchyPageProps) => {
+    const { t } = useTranslation();
     // The "Query" detail tab is experimental, so it's only exposed when experiment mode is on.
     const { getExperiment } = useExperiment();
     const isExperiment = getExperiment();
@@ -257,7 +263,7 @@ export const TagHierarchyPage = ({
     const [sHierarchyDocument, setHierarchyDocument] = useState<HierarchyDocument | undefined>();
     const [sHasHierarchyRow, setHasHierarchyRow] = useState(false);
     const [sValueTree, setValueTree] = useState<HierarchyValueNode[]>([]);
-    const [sIssues, setIssues] = useState<HierarchyValidationIssue[]>([]);
+    const [sIssues, setIssues] = useState<HierarchyDisplayIssue[]>([]);
     const [sSchemaDraft, setSchemaDraft] = useState<string[]>(DEFAULT_HIERARCHY_DOCUMENT.schema);
     const [sValueTreeDraft, setValueTreeDraft] = useState<HierarchyValueNode[]>([]);
     const [sIsTemplateEditing, setIsTemplateEditing] = useState(false);
@@ -283,7 +289,8 @@ export const TagHierarchyPage = ({
     const [sUnassignedSearch, setUnassignedSearch] = useState('');
     const [sActiveTab, setActiveTab] = useState<DetailTab>('tags');
     const [sLastQuery, setLastQuery] = useState('');
-    const [sError, setError] = useState('');
+    const [sError, setError] = useState<string | { key: keyof (typeof en)['hierarchy-ui']; name?: string }>('');
+    const sErrorText = typeof sError === 'string' ? sError : t(`hierarchy-ui.${sError.key}.error`, { name: sError.name });
     const [sIsLoading, setIsLoading] = useState(false);
     // Tag selection (checkbox + SHIFT range) drives the placement panel.
     const [sSelectedTagNames, setSelectedTagNames] = useState<Set<string>>(new Set());
@@ -447,33 +454,31 @@ export const TagHierarchyPage = ({
     const mEditIssues = useMemo(() => {
         if (!sIsTemplateEditing) return sIssues;
         const schema = sSchemaDraft.map((key) => key.trim());
-        return validateHierarchyDocument({
-            schema,
-            tree: normalizeTreeKeys(sValueTreeDraft, schema),
-        });
-    }, [sIsTemplateEditing, sSchemaDraft, sValueTreeDraft, sIssues]);
+        const document = { schema, tree: normalizeTreeKeys(sValueTreeDraft, schema), column: sJsonColumn };
+        return [...validateHierarchyDocument(document), ...sIssues.filter((issue) => issue.level === 'warning')];
+    }, [sIsTemplateEditing, sSchemaDraft, sValueTreeDraft, sIssues, sJsonColumn]);
     // pathKey -> messages, so each tree row can render its own issue(s) inline.
     const mTreeErrorMap = useMemo(() => {
         const map = new Map<string, string[]>();
         mEditIssues.forEach((issue) => {
-            if (!issue.path) return;
+            if (!('path' in issue) || !issue.path) return;
             const key = issue.path.join('-');
-            map.set(key, (map.get(key) ?? []).concat(issue.message));
+            map.set(key, (map.get(key) ?? []).concat(localizeValidation(issue, t)));
         });
         return map;
-    }, [mEditIssues]);
+    }, [mEditIssues, t]);
     // schemaIndex -> messages, so each schema input can render its own issue(s) inline.
     const mSchemaErrorMap = useMemo(() => {
         const map = new Map<number, string[]>();
         mEditIssues.forEach((issue) => {
-            if (issue.schemaIndex === undefined) return;
-            map.set(issue.schemaIndex, (map.get(issue.schemaIndex) ?? []).concat(issue.message));
+            if (!('schemaIndex' in issue) || issue.schemaIndex === undefined) return;
+            map.set(issue.schemaIndex, (map.get(issue.schemaIndex) ?? []).concat(localizeValidation(issue, t)));
         });
         return map;
-    }, [mEditIssues]);
+    }, [mEditIssues, t]);
     // Issues tied to neither a value node nor a schema key (truly global) stay in the list below.
     const mGlobalIssues = useMemo(
-        () => mEditIssues.filter((issue) => !issue.path && issue.schemaIndex === undefined),
+        () => mEditIssues.filter((issue) => !('code' in issue) || (!issue.path && issue.schemaIndex === undefined)),
         [mEditIssues],
     );
     const mBlockingCount = mEditIssues.filter((issue) => issue.level === 'blocking').length;
@@ -527,7 +532,7 @@ export const TagHierarchyPage = ({
                     setLastQuery(buildGetUnassignedTagsByDocumentSql(mConfig, document));
                     const tags = await getUnassignedTagsByDocument(mConfig, document, page);
                     applyRows(tags.rows);
-                    if (!tags.success) setError(tags.reason ?? 'Failed to load unassigned tags.');
+                    if (!tags.success) setError(tags.reason ?? { key: 'error-unassigned' });
                     return;
                 }
 
@@ -541,7 +546,7 @@ export const TagHierarchyPage = ({
                 setLastQuery(buildGetHierarchyTagsSql(mConfig, node.path));
                 const tags = await getHierarchyTags(mConfig, node.path, page);
                 applyRows(tags.rows);
-                if (!tags.success) setError(tags.reason ?? 'Failed to load hierarchy tags.');
+                if (!tags.success) setError(tags.reason ?? { key: 'error-hierarchy-tags' });
             } finally {
                 setIsLoadingTags(false);
             }
@@ -579,7 +584,7 @@ export const TagHierarchyPage = ({
                 if (result.success) {
                     nextLinks[key] = result.rows;
                 } else {
-                    setError(result.reason ?? 'Failed to load tag links.');
+                    setError(result.reason ?? { key: 'error-links' });
                 }
             });
 
@@ -613,7 +618,7 @@ export const TagHierarchyPage = ({
                     setUnassignedHasMore(tags.rows.length === HIERARCHY_PAGE_SIZE);
                     setTagLinksByPath((prev) => ({ ...prev, [UNASSIGNED_TREE_KEY]: tags.rows }));
                 } else {
-                    setError(tags.reason ?? 'Failed to load unassigned tags.');
+                    setError(tags.reason ?? { key: 'error-unassigned' });
                 }
             } finally {
                 if (reqId === unassignedReqRef.current) setIsLoadingUnassigned(false);
@@ -633,7 +638,7 @@ export const TagHierarchyPage = ({
                 // A reload (search/refresh) happened while this page was in flight — drop it.
                 if (reqId !== unassignedReqRef.current) return;
                 if (!res.success) {
-                    setError(res.reason ?? 'Failed to load more unassigned tags.');
+                    setError(res.reason ?? { key: 'error-more-unassigned' });
                     return;
                 }
                 setUnassignedPage(nextPage);
@@ -676,12 +681,12 @@ export const TagHierarchyPage = ({
             setHierarchyDocument(undefined);
             setValueTree([]);
             setTags([]);
-            setIssues([
-                {
-                    level: 'blocking',
-                    message: templateResult.reason ?? 'Failed to load hierarchy template.',
-                },
-            ]);
+            setIssues(templateResult.issues ?? [{
+                level: 'blocking',
+                loadError: templateResult.reason == null
+                    ? { code: 'error-template' }
+                    : { kind: 'external', message: templateResult.reason },
+            }]);
             setIsLoading(false);
             return;
         }
@@ -710,10 +715,10 @@ export const TagHierarchyPage = ({
             setSchemaDraft(DEFAULT_HIERARCHY_DOCUMENT.schema);
             setValueTreeDraft([]);
             setIssues(
-                (templateResult.issues as HierarchyValidationIssue[] | undefined) ?? [
+                templateResult.issues ?? [
                     {
                         level: 'blocking',
-                        message: 'No schema/tree hierarchy document found. Recreate the tree.',
+                        loadError: { code: 'no-document' },
                     },
                 ],
             );
@@ -730,7 +735,7 @@ export const TagHierarchyPage = ({
         setValueTree(document.tree);
         setSchemaDraft(document.schema);
         setValueTreeDraft(cloneValueTree(document.tree));
-        setIssues((templateResult.issues as HierarchyValidationIssue[] | undefined) ?? []);
+        setIssues(templateResult.issues ?? []);
 
         if (keys.length === 0) {
             setTags([]);
@@ -930,12 +935,12 @@ export const TagHierarchyPage = ({
         setLastQuery(buildMoveTagsToHierarchyPathSql(mConfig, names, sKeys, mPlacementTargetPath));
         const result = await moveTagsToHierarchyPath(mConfig, names, sKeys, mPlacementTargetPath);
         if (result.svrState) {
-            Toast.success(`${names.length} tag(s) placed.`);
+            showTranslatedToast(Toast.success, t => t('hierarchy-ui.tags-placed.label', { amount: names.length }));
             clearTagSelection();
             expandPathToTarget(mPlacementTargetPath);
             await refreshHierarchy();
         } else {
-            setError(result.svrReason ?? 'Failed to place tags.');
+            setError(result.svrReason ?? { key: 'error-place' });
         }
         setIsSaving(false);
     };
@@ -947,11 +952,11 @@ export const TagHierarchyPage = ({
         setLastQuery(buildDetachTagsSql(mConfig, names, sKeys));
         const result = await detachTagsFromHierarchy(mConfig, names, sKeys);
         if (result.svrState) {
-            Toast.success(`${names.length} tag(s) moved to unassigned.`);
+            showTranslatedToast(Toast.success, t => t('hierarchy-ui.tags-unassigned.label', { amount: names.length }));
             clearTagSelection();
             await refreshHierarchy();
         } else {
-            setError(result.svrReason ?? 'Failed to unassign tags.');
+            setError(result.svrReason ?? { key: 'error-unassign' });
         }
         setIsSaving(false);
     };
@@ -1129,9 +1134,9 @@ export const TagHierarchyPage = ({
 
     const schemaKeyRemoveReason = (index: number) => {
         if (index !== sSchemaDraft.length - 1)
-            return 'Remove schema keys from the deepest depth first.';
+            return t('hierarchy-ui.remove-deepest.label');
         if (hierarchyTreeHasDepth(sValueTreeDraft, index))
-            return 'Remove all tree nodes at this depth before removing the schema key.';
+            return t('hierarchy-ui.remove-nodes-first.label');
         return '';
     };
 
@@ -1142,18 +1147,18 @@ export const TagHierarchyPage = ({
         const addedKeys = nextSchema.filter((key) => key && !previousSchema.includes(key));
         const removedKeys = previousSchema.filter((key) => key && !nextSchema.includes(key));
         const sqls: string[] = [];
-        const warnings: string[] = [];
+        const warnings: IndexWarning[] = [];
         for (const key of addedKeys) {
             const res = await createJsonPathIndex(mConfig, key);
             sqls.push(res.sql);
             if (!res.success)
-                warnings.push(`Index create failed for "${key}": ${res.reason ?? 'unknown error'}`);
+                warnings.push({ action: 'create', name: key, reason: res.reason ?? undefined });
         }
         for (const key of removedKeys) {
             const res = await dropJsonPathIndex(mConfig, key);
             sqls.push(res.sql);
             if (!res.success)
-                warnings.push(`Index drop failed for "${key}": ${res.reason ?? 'unknown error'}`);
+                warnings.push({ action: 'drop', name: key, reason: res.reason ?? undefined });
         }
 
         return { sqls, warnings };
@@ -1191,17 +1196,15 @@ export const TagHierarchyPage = ({
             if (warnings.length > 0) {
                 setIssues((prev) =>
                     prev.concat(
-                        warnings.map((message) => ({ level: 'warning' as const, message })),
+                        warnings.map((indexWarning) => ({ level: 'warning' as const, indexWarning })),
                     ),
                 );
-                Toast.warning(
-                    'Hierarchy saved, but some index operations failed. See validation notes.',
-                );
+                showTranslatedToast(Toast.warning, t => t('hierarchy-ui.index-warning.warning'));
             } else {
-                Toast.success('Hierarchy template updated.');
+                showTranslatedToast(Toast.success, t => t('hierarchy-ui.saved.success'));
             }
         } else {
-            setError(result.svrReason ?? 'Failed to update hierarchy template.');
+            setError(result.svrReason ?? { key: 'error-save' });
         }
         setIsSaving(false);
     };
@@ -1221,13 +1224,13 @@ export const TagHierarchyPage = ({
                 ? await updateHierarchyTemplate(mConfig, document)
                 : result;
         if (!finalResult.svrState) {
-            setError(finalResult.svrReason ?? 'Failed to initialize hierarchy.');
+            setError(finalResult.svrReason ?? { key: 'error-initialize' });
             setIsSaving(false);
             return;
         }
 
         const { sqls, warnings } = await applySchemaIndexLifecycle(previousSchema, document.schema);
-        Toast.success(sHasHierarchyRow ? 'Hierarchy reset.' : 'Hierarchy initialized.');
+        showTranslatedToast(Toast.success, t => t(sHasHierarchyRow ? 'hierarchy-ui.reset-done.message' : 'hierarchy-ui.initialize-done.message'));
         await refreshHierarchy();
         setSchemaDraft(document.schema);
         setValueTreeDraft(cloneValueTree(document.tree));
@@ -1236,7 +1239,7 @@ export const TagHierarchyPage = ({
         if (sqls.length > 0) setLastQuery(sqls.join(';\n'));
         if (warnings.length > 0)
             setIssues((prev) =>
-                prev.concat(warnings.map((message) => ({ level: 'warning' as const, message }))),
+                prev.concat(warnings.map((indexWarning) => ({ level: 'warning' as const, indexWarning }))),
             );
         setIsSaving(false);
     };
@@ -1250,11 +1253,11 @@ export const TagHierarchyPage = ({
         setLastQuery(buildCreateJsonMetadataColumnSql(tableName, columnName));
         const result = await createJsonMetadataColumn(tableName, columnName);
         if (result.svrState) {
-            Toast.success(`${columnName} metadata column created.`);
+            showTranslatedToast(Toast.success, t => t('hierarchy-ui.column-created.success', { name: columnName }));
             setJsonColumn(columnName);
             onMetadataSchemaChange?.();
         } else {
-            setError(result.svrReason ?? `Failed to create ${columnName} metadata column.`);
+            setError(result.svrReason ?? { key: 'column-error', name: columnName });
         }
         setIsCreatingAssetColumn(false);
     };
@@ -1281,7 +1284,7 @@ export const TagHierarchyPage = ({
         const count = parseDragPayload(payload).length;
         if (count > 1) {
             const ghost = document.createElement('div');
-            ghost.textContent = `${count} tags`;
+            ghost.textContent = t('hierarchy-ui.drag-tags.label', { amount: count });
             ghost.className = styles.dragGhost;
             document.body.appendChild(ghost);
             event.dataTransfer.setDragImage(ghost, 12, 12);
@@ -1297,12 +1300,12 @@ export const TagHierarchyPage = ({
         setLastQuery(buildMoveTagsToHierarchyPathSql(mConfig, names, sKeys, targetPath));
         const result = await moveTagsToHierarchyPath(mConfig, names, sKeys, targetPath);
         if (result.svrState) {
-            Toast.success(`${names.length} tag(s) moved.`);
+            showTranslatedToast(Toast.success, t => t('hierarchy-ui.tags-moved.label', { amount: names.length }));
             clearTagSelection();
             expandPathToTarget(targetPath);
             await refreshHierarchy();
         } else {
-            setError(result.svrReason ?? 'Failed to move tags.');
+            setError(result.svrReason ?? { key: 'error-move' });
         }
         setIsSaving(false);
     };
@@ -1316,11 +1319,11 @@ export const TagHierarchyPage = ({
         setLastQuery(buildDetachTagsSql(mConfig, names, sKeys));
         const result = await detachTagsFromHierarchy(mConfig, names, sKeys);
         if (result.svrState) {
-            Toast.success(`${names.length} tag(s) moved to unassigned.`);
+            showTranslatedToast(Toast.success, t => t('hierarchy-ui.tags-unassigned.label', { amount: names.length }));
             clearTagSelection();
             await refreshHierarchy();
         } else {
-            setError(result.svrReason ?? 'Failed to unassign tags.');
+            setError(result.svrReason ?? { key: 'error-unassign' });
         }
         setIsSaving(false);
     };
@@ -1394,8 +1397,8 @@ export const TagHierarchyPage = ({
                 </span>
                 <IconButton
                     className={styles.rowAction}
-                    aria-label={`Details for ${node.value}`}
-                    title="Details"
+                    aria-label={t('hierarchy-ui.details-for.label', { name: node.value })}
+                    title={t('hierarchy-ui.details.label')}
                     size="icon"
                     variant="ghost"
                     icon={<FiMoreHorizontal />}
@@ -1438,7 +1441,7 @@ export const TagHierarchyPage = ({
                     checked={isSelected}
                     readOnly
                     tabIndex={-1}
-                    aria-label={`Select ${row.name}`}
+                    aria-label={t('hierarchy-ui.select.label', { name: row.name })}
                 />
                 <span className={styles.tagLinkButton}>
                     <FiTag />
@@ -1446,8 +1449,8 @@ export const TagHierarchyPage = ({
                 </span>
                 <IconButton
                     className={styles.rowAction}
-                    aria-label={`Details for ${row.name}`}
-                    title="Details"
+                    aria-label={t('hierarchy-ui.details-for.label', { name: row.name })}
+                    title={t('hierarchy-ui.details.label')}
                     size="icon"
                     variant="ghost"
                     icon={<FiMoreHorizontal />}
@@ -1502,7 +1505,7 @@ export const TagHierarchyPage = ({
                         size="sm"
                         variant={errors ? 'error' : 'default'}
                         value={node.value}
-                        placeholder={sSchemaDraft[depth - 1] ?? 'value'}
+                        placeholder={sSchemaDraft[depth - 1] ?? t('hierarchy-ui.value.placeholder')}
                         onChange={(event) =>
                             updateTemplateDraftAtPath(path, (current) => ({
                                 ...current,
@@ -1518,11 +1521,11 @@ export const TagHierarchyPage = ({
                         <span
                             className={styles.treeRowActionTip}
                             data-tooltip-id="tagHierarchyTreeRowTip"
-                            data-tooltip-content="Indent (Tab)"
+                            data-tooltip-content={t('hierarchy-ui.indent.label')}
                         >
                             <IconButton
                                 className={styles.treeRowAction}
-                                aria-label="Indent (Tab)"
+                                aria-label={t('hierarchy-ui.indent.label')}
                                 size="icon"
                                 variant="ghost"
                                 disabled={!canIndent}
@@ -1533,11 +1536,11 @@ export const TagHierarchyPage = ({
                         <span
                             className={styles.treeRowActionTip}
                             data-tooltip-id="tagHierarchyTreeRowTip"
-                            data-tooltip-content="Outdent (Shift+Tab)"
+                            data-tooltip-content={t('hierarchy-ui.outdent.label')}
                         >
                             <IconButton
                                 className={styles.treeRowAction}
-                                aria-label="Outdent (Shift+Tab)"
+                                aria-label={t('hierarchy-ui.outdent.label')}
                                 size="icon"
                                 variant="ghost"
                                 disabled={!canOutdent}
@@ -1551,11 +1554,11 @@ export const TagHierarchyPage = ({
                         <span
                             className={styles.treeRowActionTip}
                             data-tooltip-id="tagHierarchyTreeRowTip"
-                            data-tooltip-content="Add sibling row — same level (Enter)"
+                            data-tooltip-content={t('hierarchy-ui.add-sibling.hint')}
                         >
                             <IconButton
                                 className={styles.treeRowAction}
-                                aria-label="Add sibling (Enter)"
+                                aria-label={t('hierarchy-ui.add-sibling.label')}
                                 size="icon"
                                 variant="ghost"
                                 disabled={path.length <= 1}
@@ -1566,11 +1569,11 @@ export const TagHierarchyPage = ({
                         <span
                             className={styles.treeRowActionTip}
                             data-tooltip-id="tagHierarchyTreeRowTip"
-                            data-tooltip-content="Add child row — one level deeper"
+                            data-tooltip-content={t('hierarchy-ui.add-child.hint')}
                         >
                             <IconButton
                                 className={styles.treeRowAction}
-                                aria-label="Add child"
+                                aria-label={t('hierarchy-ui.add-child.label')}
                                 size="icon"
                                 variant="ghost"
                                 disabled={path.length + 1 > sSchemaDraft.length}
@@ -1582,12 +1585,12 @@ export const TagHierarchyPage = ({
                             className={styles.treeRowActionTip}
                             data-tooltip-id="tagHierarchyTreeRowTip"
                             data-tooltip-content={
-                                canDelete ? 'Delete row' : 'Delete child rows first'
+                                t(canDelete ? 'hierarchy-ui.delete-row.label' : 'hierarchy-ui.delete-children-first.label')
                             }
                         >
                             <IconButton
                                 className={styles.treeRowAction}
-                                aria-label="Delete row"
+                                aria-label={t('hierarchy-ui.delete-row.label')}
                                 size="icon"
                                 variant="ghost"
                                 disabled={!canDelete}
@@ -1618,14 +1621,14 @@ export const TagHierarchyPage = ({
             <div className={styles.container}>
                 <div className={styles.emptyState}>
                     <div className={styles.emptyTitle}>
-                        Hierarchy requires a JSON metadata column
+                        {t('hierarchy-ui.requires-column.label')}
                     </div>
                     <div className={styles.emptyText}>
                         {hasAssetColumn
-                            ? `${DEFAULT_HIERARCHY_JSON_COLUMN} already exists, but it is not a JSON metadata column. Create a JSON metadata column for the hierarchy.`
-                            : `Create a JSON metadata column to store tag hierarchy values (default ${DEFAULT_HIERARCHY_JSON_COLUMN}).`}
+                            ? t('hierarchy-ui.column-exists.label', { column: DEFAULT_HIERARCHY_JSON_COLUMN })
+                            : t('hierarchy-ui.create-column.hint', { column: DEFAULT_HIERARCHY_JSON_COLUMN })}
                     </div>
-                    {sError ? <div className={styles.error}>{sError}</div> : null}
+                    {sErrorText ? <div className={styles.error}>{sErrorText}</div> : null}
                     <Button.Group>
                         {/* Hierarchy column name — defaults to ASSET, freely editable before Create. */}
                         <Input
@@ -1641,7 +1644,7 @@ export const TagHierarchyPage = ({
                             loading={sIsCreatingAssetColumn}
                             onClick={handleCreateAssetColumn}
                         >
-                            Create
+                            {t('hierarchy-ui.create.label')}
                         </Button>
                     </Button.Group>
                     {/* {sLastQuery ? <pre className={styles.queryBox}>{sLastQuery}</pre> : null} */}
@@ -1670,7 +1673,7 @@ export const TagHierarchyPage = ({
                                 icon={<FiArrowLeft />}
                                 onClick={backFromTemplateEdit}
                             >
-                                Back
+                                {t('hierarchy-ui.back.label')}
                             </Button>
                             <div className={styles.toolbarEditActions}>
                                 <span className={styles.editorStatus}>
@@ -1682,8 +1685,8 @@ export const TagHierarchyPage = ({
                                         }
                                     />
                                     {mBlockingCount > 0
-                                        ? `${mBlockingCount} validation issue${mBlockingCount > 1 ? 's' : ''}`
-                                        : 'No validation issues.'}
+                                        ? t('hierarchy-ui.validation.label', { count: mBlockingCount })
+                                        : t('hierarchy-ui.no-issues.label')}
                                 </span>
                                 <Button.Group>
                                     <Button
@@ -1692,14 +1695,14 @@ export const TagHierarchyPage = ({
                                         loading={sIsSaving}
                                         onClick={saveTemplateEdit}
                                     >
-                                        Save Tree
+                                        {t('hierarchy-ui.save-tree.label')}
                                     </Button>
                                     <Button
                                         size="sm"
                                         variant="secondary"
                                         onClick={resetTemplateEdit}
                                     >
-                                        Discard
+                                        {t('hierarchy-ui.discard.label')}
                                     </Button>
                                 </Button.Group>
                             </div>
@@ -1716,13 +1719,13 @@ export const TagHierarchyPage = ({
                                     disabled={!canEdit}
                                     onClick={startTemplateEdit}
                                 >
-                                    Edit Tree
+                                    {t('hierarchy-ui.edit-tree.label')}
                                 </Button>
                                 <IconButton
                                     size="sm"
                                     variant="secondary"
-                                    aria-label="Refresh tree"
-                                    title="Refresh tree"
+                                    aria-label={t('hierarchy-ui.refresh.label')}
+                                    title={t('hierarchy-ui.refresh.label')}
                                     style={{ width: '28px', height: '28px' }}
                                     icon={<Refresh style={{ padding: '2px' }} />}
                                     loading={sIsLoading}
@@ -1736,14 +1739,14 @@ export const TagHierarchyPage = ({
             {!mHasTemplate && !sIsTemplateEditing ? (
                 <div className={styles.emptyState}>
                     <div className={styles.emptyTitle}>
-                        {sHasHierarchyRow ? 'Tree data needs reset' : 'Tree is not set up yet'}
+                        {t(sHasHierarchyRow ? 'hierarchy-ui.needs-reset.label' : 'hierarchy-ui.not-setup.label')}
                     </div>
                     <div className={styles.emptyText}>
                         {sHasHierarchyRow
-                            ? `The hierarchy data in ${sJsonColumn} is not in the current tree format. Reset it to start from a clean tree.`
-                            : `Start a hierarchy tree for ${sJsonColumn}. A default schema and first root node will be created automatically.`}
+                            ? t('hierarchy-ui.reset.hint', { column: sJsonColumn })
+                            : t('hierarchy-ui.setup.hint', { column: sJsonColumn })}
                     </div>
-                    {sError ? <div className={styles.error}>{sError}</div> : null}
+                    {sErrorText ? <div className={styles.error}>{sErrorText}</div> : null}
                     <Button
                         size="sm"
                         variant="primary"
@@ -1751,7 +1754,7 @@ export const TagHierarchyPage = ({
                         loading={sIsSaving}
                         onClick={handleInitializeHierarchy}
                     >
-                        {sHasHierarchyRow ? 'Reset Tree' : 'Start Tree Setup'}
+                        {t(sHasHierarchyRow ? 'hierarchy-ui.reset.label' : 'hierarchy-ui.start-setup.label')}
                     </Button>
                 </div>
             ) : (
@@ -1769,15 +1772,15 @@ export const TagHierarchyPage = ({
                                         size="sm"
                                         fullWidth
                                         leftIcon={<FiSearch />}
-                                        placeholder="Search nodes"
+                                        placeholder={t('hierarchy-ui.search-nodes.label')}
                                         value={sSearchText}
                                         onChange={(event) => setSearchText(event.target.value)}
                                         rightIcon={
                                             <span className={styles.searchActions}>
                                                 <IconButton
                                                     className={styles.searchAction}
-                                                    aria-label="Collapse all tree nodes"
-                                                    title="Collapse all"
+                                                    aria-label={t('hierarchy-ui.collapse-all-aria.aria-label')}
+                                                    title={t('hierarchy-ui.collapse-all.label')}
                                                     size="xsm"
                                                     variant="ghost"
                                                     icon={<LuChevronsDownUp size={10} />}
@@ -1786,8 +1789,8 @@ export const TagHierarchyPage = ({
                                                 />
                                                 <IconButton
                                                     className={styles.searchAction}
-                                                    aria-label="Expand all tree nodes"
-                                                    title="Expand all"
+                                                    aria-label={t('hierarchy-ui.expand-all-aria.aria-label')}
+                                                    title={t('hierarchy-ui.expand-all.label')}
                                                     size="xsm"
                                                     variant="ghost"
                                                     icon={<LuChevronsUpDown size={10} />}
@@ -1802,8 +1805,7 @@ export const TagHierarchyPage = ({
                                     <div className={styles.treeSection}>
                                         {sValueTree.length === 0 ? (
                                             <div className={styles.message}>
-                                                Tree is empty. Use Edit Tree to set up the
-                                                hierarchy.
+                                                {t('hierarchy-ui.empty-tree.label')}
                                             </div>
                                         ) : mTreeRows.length > VIRTUALIZE_ROW_THRESHOLD ? (
                                             <Virtuoso
@@ -1854,9 +1856,9 @@ export const TagHierarchyPage = ({
                                                 <FiTag className={styles.unassignedIcon} />
                                                 <span
                                                     className={styles.unassignedTitle}
-                                                    title="Unassigned Tags"
+                                                    title={t('hierarchy-ui.unassigned.label')}
                                                 >
-                                                    Unassigned Tags
+                                                    {t('hierarchy-ui.unassigned.label')}
                                                 </span>
                                                 {/* Server-side total (reflects the search NAME LIKE
                                                     filter), pinned left next to the title. */}
@@ -1872,7 +1874,7 @@ export const TagHierarchyPage = ({
                                                             scroll only loaded rows can be selected. */}
                                                         {mSelectedUnassignedCount > 0 ? (
                                                             <span className={styles.selectedCount}>
-                                                                {mSelectedUnassignedCount} selected
+                                                                {t('hierarchy-ui.selected-count.label', { count: mSelectedUnassignedCount })}
                                                             </span>
                                                         ) : null}
                                                         <label className={styles.selectAll}>
@@ -1889,14 +1891,14 @@ export const TagHierarchyPage = ({
                                                                     )
                                                                 }
                                                             />
-                                                            Select all
+                                                            {t('hierarchy-ui.select-all.label')}
                                                         </label>
                                                     </>
                                                 ) : null}
                                                 <IconButton
                                                     className={styles.unassignedDetailBtn}
-                                                    aria-label="Details for unassigned tags"
-                                                    title="Details"
+                                                    aria-label={t('hierarchy-ui.unassigned-details.label')}
+                                                    title={t('hierarchy-ui.details.label')}
                                                     size="icon"
                                                     variant="ghost"
                                                     icon={<FiMoreHorizontal />}
@@ -1915,7 +1917,7 @@ export const TagHierarchyPage = ({
                                                     size="sm"
                                                     fullWidth
                                                     leftIcon={<FiSearch />}
-                                                    placeholder="Search unassigned tags"
+                                                    placeholder={t('hierarchy-ui.search-unassigned.label')}
                                                     value={sUnassignedSearch}
                                                     onChange={(event) =>
                                                         setUnassignedSearch(event.target.value)
@@ -1927,8 +1929,8 @@ export const TagHierarchyPage = ({
                                                         // (no layout jump when text appears).
                                                         <IconButton
                                                             className={styles.searchAction}
-                                                            aria-label="Clear unassigned search"
-                                                            title="Clear"
+                                                            aria-label={t('hierarchy-ui.clear-unassigned.label')}
+                                                            title={t('hierarchy-ui.clear.label')}
                                                             size="xsm"
                                                             variant="ghost"
                                                             icon={<FiX size={10} />}
@@ -1949,15 +1951,15 @@ export const TagHierarchyPage = ({
                                                 <div
                                                     className={styles.tableProgress}
                                                     role="progressbar"
-                                                    aria-label="Loading unassigned tags"
+                                                    aria-label={t('hierarchy-ui.loading-unassigned.label')}
                                                 />
                                             ) : null}
                                             <div className={styles.unassignedList}>
                                                 {mUnassignedRows.length === 0 ? (
                                                     <div className={styles.message}>
                                                         {sUnassignedSearch
-                                                            ? 'No tags match the search.'
-                                                            : 'No unassigned tags.'}
+                                                            ? t('hierarchy-ui.no-matching-tags.label')
+                                                            : t('hierarchy-ui.no-unassigned.label')}
                                                     </div>
                                                 ) : mUnassignedRows.length >
                                                       VIRTUALIZE_ROW_THRESHOLD ||
@@ -2002,11 +2004,10 @@ export const TagHierarchyPage = ({
                         <div className={styles.details}>
                             {sIsTemplateEditing ? (
                                 <div className={styles.editorScroll}>
-                                    {sError ? <div className={styles.error}>{sError}</div> : null}
+                                    {sErrorText ? <div className={styles.error}>{sErrorText}</div> : null}
                                     <div style={{ display: 'grid', gap: 8 }}>
                                         <div className={styles.label}>
-                                            Edit schema and value tree. Save updates the reserved{' '}
-                                            <code>__machbase_hierarchy__</code> row.
+                                            <Trans i18nKey="hierarchy-ui.schema.hint" components={{ code: <code /> }} />
                                         </div>
                                         <div className={styles.schemaSection}>
                                             <button
@@ -2025,9 +2026,9 @@ export const TagHierarchyPage = ({
                                                         .join(' ')}
                                                 />
                                                 <FiLayers className={styles.schemaIcon} />
-                                                <span className={styles.schemaTitle}>SCHEMA</span>
+                                                <span className={styles.schemaTitle}>{t('hierarchy-ui.schema.label')}</span>
                                                 <span className={styles.schemaLevels}>
-                                                    · {sSchemaDraft.length} levels
+                                                    · {t('hierarchy-ui.levels.label', { count: sSchemaDraft.length })}
                                                 </span>
                                                 {!mSchemaEditorOpen ? (
                                                     <span className={styles.schemaBreadcrumb}>
@@ -2050,8 +2051,8 @@ export const TagHierarchyPage = ({
                                                 ) : null}
                                                 <span className={styles.schemaToggleLabel}>
                                                     {mSchemaEditorOpen
-                                                        ? 'Collapse'
-                                                        : 'Expand to edit'}
+                                                        ? t('hierarchy-ui.collapse.label')
+                                                        : t('hierarchy-ui.expand-edit.label')}
                                                 </span>
                                             </button>
                                             <div
@@ -2145,17 +2146,16 @@ export const TagHierarchyPage = ({
                                                                                             styles.schemaDepth
                                                                                         }
                                                                                     >
-                                                                                        depth{' '}
-                                                                                        {index + 1}
+                                                                                        {t('hierarchy-ui.depth.label', { level: index + 1 })}
                                                                                     </span>
                                                                                     <IconButton
                                                                                         className={
                                                                                             styles.schemaRemove
                                                                                         }
-                                                                                        aria-label={`Remove level ${index + 1}`}
+                                                                                        aria-label={t('hierarchy-ui.remove-level-aria.aria-label', { level: index + 1 })}
                                                                                         title={
                                                                                             canRemoveSchemaKey
-                                                                                                ? 'Remove level'
+                                                                                                ? t('hierarchy-ui.remove-level.label')
                                                                                                 : schemaKeyRemoveReason(
                                                                                                       index,
                                                                                                   )
@@ -2205,7 +2205,7 @@ export const TagHierarchyPage = ({
                                                             onClick={addSchemaDraftKey}
                                                         >
                                                             <FiPlus />
-                                                            Add level
+                                                            {t('hierarchy-ui.add-level.label')}
                                                         </button>
                                                     </div>
                                                 </div>
@@ -2214,25 +2214,25 @@ export const TagHierarchyPage = ({
                                         <div className={styles.treeEditor}>
                                             <div className={styles.treeHints}>
                                                 <span className={styles.treeHint}>
-                                                    <kbd className={styles.kbd}>Enter</kbd> New row
+                                                    <kbd className={styles.kbd}>Enter</kbd> {t('hierarchy-ui.new-row.label')}
                                                 </span>
                                                 <span className={styles.treeHint}>
-                                                    <kbd className={styles.kbd}>Tab</kbd> Indent
+                                                    <kbd className={styles.kbd}>Tab</kbd> {t('hierarchy-ui.indent-short.label')}
                                                 </span>
                                                 <span className={styles.treeHint}>
-                                                    <kbd className={styles.kbd}>⇧Tab</kbd> Outdent
+                                                    <kbd className={styles.kbd}>⇧Tab</kbd> {t('hierarchy-ui.outdent-short.label')}
                                                 </span>
                                                 <span className={styles.treeHint}>
-                                                    <kbd className={styles.kbd}>↑↓</kbd> Navigate
+                                                    <kbd className={styles.kbd}>↑↓</kbd> {t('hierarchy-ui.navigate.label')}
                                                 </span>
                                                 <span className={styles.treeHint}>
                                                     <kbd className={styles.kbd}>
                                                         {ALT_KEY_LABEL}↑↓
                                                     </kbd>{' '}
-                                                    Move row
+                                                    {t('hierarchy-ui.move-row.label')}
                                                 </span>
                                                 <span className={styles.treeHint}>
-                                                    <kbd className={styles.kbd}>⌫</kbd> Delete empty
+                                                    <kbd className={styles.kbd}>⌫</kbd> {t('hierarchy-ui.delete-empty.label')}
                                                 </span>
                                             </div>
                                             <div className={styles.treeRows}>
@@ -2246,17 +2246,14 @@ export const TagHierarchyPage = ({
                                                         onClick={handleTreeAddRoot}
                                                     >
                                                         <FiPlus />
-                                                        Add row
+                                                        {t('hierarchy-ui.add-row.label')}
                                                     </button>
                                                 ) : null}
                                             </div>
                                         </div>
                                         {/* Node-level issues render inline on their row; only
                                         schema/global issues and warnings remain here. */}
-                                        {[
-                                            ...mGlobalIssues,
-                                            ...sIssues.filter((issue) => issue.level === 'warning'),
-                                        ].map((issue, index) => (
+                                        {mGlobalIssues.map((issue, index) => (
                                             <div
                                                 key={`${issue.level}-${index}`}
                                                 className={
@@ -2265,25 +2262,30 @@ export const TagHierarchyPage = ({
                                                         : styles.warning
                                                 }
                                             >
-                                                {issue.level}: {issue.message}
+                                                {t(issue.level === 'blocking' ? 'hierarchy-ui.blocking.label' : 'hierarchy-ui.warning.message')}: {issue.level === 'warning'
+                                                    ? t(issue.indexWarning.action === 'create' ? 'hierarchy-ui.index-create-error.error' : 'hierarchy-ui.index-drop-error.error', { name: issue.indexWarning.name, reason: issue.indexWarning.reason ?? t('hierarchy-ui.unknown-error.error') })
+                                                    : 'loadError' in issue
+                                                        ? 'code' in issue.loadError
+                                                            ? t(`hierarchy-ui.${issue.loadError.code satisfies keyof (typeof en)['hierarchy-ui']}.error`)
+                                                            : issue.loadError.message
+                                                        : localizeValidation(issue, t)}
                                             </div>
                                         ))}
                                     </div>
                                 </div>
                             ) : sSelectedTagNames.size > 0 ? (
                                 <div className={styles.panel}>
-                                    {sError ? <div className={styles.error}>{sError}</div> : null}
+                                    {sErrorText ? <div className={styles.error}>{sErrorText}</div> : null}
                                     <div className={styles.placementHeader}>
-                                        <strong>{sSelectedTagNames.size} selected</strong>
+                                        <strong>{t('hierarchy-ui.selected-count.label', { count: sSelectedTagNames.size })}</strong>
                                         <span className={styles.placementCount}>
-                                            · {mPlacedSelectedNames.length} placed
+                                            · {t('hierarchy-ui.placed-count.label', { count: mPlacedSelectedNames.length })}
                                         </span>
                                     </div>
                                     <div className={styles.placementHint}>
-                                        Choose where to place (or move) the tags. You can also drag
-                                        them onto the tree on the left.
+                                        {t('hierarchy-ui.choose-placement.label')}
                                     </div>
-                                    <div className={styles.label}>Target location</div>
+                                    <div className={styles.label}>{t('hierarchy-ui.target-location.label')}</div>
                                     <div className={styles.placementTargets}>
                                         {mAllValuePaths.map((path) => {
                                             const key = pathKey(path);
@@ -2319,7 +2321,7 @@ export const TagHierarchyPage = ({
                                     </div>
                                     {mPlacementTargetPath.length > 0 ? (
                                         <div className={styles.placementBreadcrumb}>
-                                            <FiCornerDownRight /> Target{' '}
+                                            <FiCornerDownRight /> {t('hierarchy-ui.target.label')}{' '}
                                             <span>
                                                 {mPlacementTargetPath
                                                     .map((item) => item.value)
@@ -2335,10 +2337,10 @@ export const TagHierarchyPage = ({
                                             disabled={!canEdit || mPlacementTargetPath.length === 0}
                                             onClick={handlePlaceSelectedTags}
                                         >
-                                            Place {sSelectedTagNames.size} here
+                                            {t('hierarchy-ui.place-here.label', { count: sSelectedTagNames.size })}
                                         </Button>
                                         <Button variant="secondary" onClick={clearTagSelection}>
-                                            Clear
+                                            {t('hierarchy-ui.clear.label')}
                                         </Button>
                                     </div>
                                     {mPlacedSelectedNames.length > 0 ? (
@@ -2350,19 +2352,18 @@ export const TagHierarchyPage = ({
                                             disabled={!canEdit}
                                             onClick={handleDetachSelectedTags}
                                         >
-                                            Unassign ( {mPlacedSelectedNames.length} )
+                                            {t('hierarchy-ui.unassign-count.label', { count: mPlacedSelectedNames.length })}
                                         </Button>
                                     ) : null}
                                     <div className={styles.placementFootHint}>
-                                        <FiTag /> Click a tag to select. Shift+click for a range, or
-                                        use Select all.
+                                        <FiTag /> {t('hierarchy-ui.placement.hint')}
                                     </div>
                                 </div>
                             ) : sDetailOpen ? (
                                 <>
                                     <div className={styles.summary}>
                                         <div className={styles.path}>
-                                            {selectedNodeLabel(sSelectedNode)}
+                                            {sSelectedNode.isUnassigned ? t('hierarchy-ui.unassigned.label') : sSelectedNode.path.length === 0 ? t('hierarchy-ui.root.label') : selectedNodeLabel(sSelectedNode)}
                                         </div>
                                     </div>
                                     <div className={styles.tabs}>
@@ -2378,13 +2379,13 @@ export const TagHierarchyPage = ({
                                                     .join(' ')}
                                                 onClick={() => setActiveTab(tab)}
                                             >
-                                                {tab[0].toUpperCase() + tab.slice(1)}
+                                                {t(tab === 'tags' ? 'hierarchy-ui.tags-tab.label' : 'hierarchy-ui.query-tab.label')}
                                             </button>
                                         ))}
                                     </div>
                                     <div className={styles.panel}>
-                                        {sError ? (
-                                            <div className={styles.error}>{sError}</div>
+                                        {sErrorText ? (
+                                            <div className={styles.error}>{sErrorText}</div>
                                         ) : null}
                                         {mActiveDetailTab === 'tags' ? (
                                             <div className={styles.detailTableWrap}>
@@ -2392,7 +2393,7 @@ export const TagHierarchyPage = ({
                                                     <div
                                                         className={styles.tableProgress}
                                                         role="progressbar"
-                                                        aria-label="Loading tags"
+                                                        aria-label={t('hierarchy-ui.loading-tags.label')}
                                                     />
                                                 ) : null}
                                                 <CommonTable
@@ -2401,7 +2402,7 @@ export const TagHierarchyPage = ({
                                                     showCopyButton
                                                     activeRow
                                                     style={{ padding: 0, height: '100%' }}
-                                                    emptyMessage="No tags."
+                                                    emptyMessage={t('hierarchy-ui.no-tags.label')}
                                                     // Virtualized rows + paged loading on scroll-end,
                                                     // the same pattern as the SQL result table. (Plain
                                                     // infiniteScroll disables CommonTable's row
@@ -2417,14 +2418,14 @@ export const TagHierarchyPage = ({
                                                         className={styles.queryCopy}
                                                         size="side"
                                                         variant="ghost"
-                                                        aria-label="Copy query"
+                                                        aria-label={t('hierarchy-ui.copy-query.label')}
                                                         onClick={() => ClipboardCopy(sLastQuery)}
                                                     />
                                                     <pre className={styles.query}>{sLastQuery}</pre>
                                                 </div>
                                             ) : (
                                                 <div className={styles.queryEmpty}>
-                                                    No query executed.
+                                                    {t('hierarchy-ui.no-query.label')}
                                                 </div>
                                             )
                                         ) : null}
@@ -2432,11 +2433,9 @@ export const TagHierarchyPage = ({
                                 </>
                             ) : (
                                 <div className={styles.panel}>
-                                    {sError ? <div className={styles.error}>{sError}</div> : null}
+                                    {sErrorText ? <div className={styles.error}>{sErrorText}</div> : null}
                                     <div className={styles.message}>
-                                        Click a tag to select it for placement. Shift+click for a
-                                        range, or use Select all. Use ⋯ on a node or tag to view
-                                        tag/query details.
+                                        {t('hierarchy-ui.detail.hint')}
                                     </div>
                                 </div>
                             )}

@@ -6,7 +6,8 @@ import { getId } from '@/utils';
 import { useNavigate } from 'react-router-dom';
 import { useWsRouter } from '@/hooks/websocket/useWsRouter';
 import { useExperiment } from '@/hooks/useExperiment';
-import { showSessionExpiredToast } from '@/api/core';
+import { createConnectionLog } from '@/components/console/connectionMessages';
+import { notifySessionExpired } from '@/api/core';
 import { JsonRpcRequest, JsonRpcResponse, RpcTransportError, setJsonRpcWebSocketCaller } from '@/api/repository/rpc';
 
 interface PendingRpc {
@@ -241,7 +242,7 @@ export const WebSocketProvider = ({ children }: WebSocketProviderProps) => {
             if (!isCurrent()) return;
             localStorage.setItem('consoleId', sId);
             isConnectingRef.current = false;
-            setConsoleList((prevData: any) => [...prevData, { timestamp: new Date().getTime(), level: '', task: '', message: 'Connection established' }]);
+            setConsoleList((prevData: any) => [...prevData, createConnectionLog('connected', new Date().getTime())]);
         };
 
         socket.onclose = () => {
@@ -255,9 +256,9 @@ export const WebSocketProvider = ({ children }: WebSocketProviderProps) => {
                 intentionalCloseRef.current = false;
                 return;
             }
-            setConsoleList((prevData: any) => [...prevData, { timestamp: new Date().getTime(), level: '', task: '', message: 'Connection lost' }]);
+            setConsoleList((prevData: any) => [...prevData, createConnectionLog('lost', new Date().getTime())]);
             exitTabSession(SessionExitReason.SocketClosed);
-            showSessionExpiredToast('Unable to connect to server.');
+            notifySessionExpired('unable-to-connect');
             localStorage.removeItem('accessToken');
             localStorage.removeItem('refreshToken');
             navigate('/login');

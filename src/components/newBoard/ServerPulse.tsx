@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import moment from 'moment';
+import { useTranslation } from 'react-i18next';
 import { fetchServerPulse, MetricPoint, PULSE_METRICS, ServerPulse as ServerPulseData } from './serverMetrics';
 
 const REFRESH_MS = 60_000;
@@ -45,6 +46,7 @@ const formatValue = (aValue: number, aDecimals: number) => aValue.toLocaleString
  * one and the browser tab is visible. Says so when the metrics cannot be read.
  */
 export const ServerPulse = ({ pIsActive, pIsOpeningDashboard = false, pOnOpenDashboard }: { pIsActive: boolean; pIsOpeningDashboard?: boolean; pOnOpenDashboard: () => void }) => {
+    const { t } = useTranslation();
     const [sPulse, setPulse] = useState<ServerPulseData | undefined | null>(null);
 
     const load = useCallback(async () => {
@@ -64,7 +66,7 @@ export const ServerPulse = ({ pIsActive, pIsOpeningDashboard = false, pOnOpenDas
         return () => window.clearInterval(sTimer);
     }, [pIsActive, load]);
 
-    if (sPulse === undefined) return <p className="nb-empty-line">Server metrics are not available for this account.</p>;
+    if (sPulse === undefined) return <p className="nb-empty-line">{t('server-pulse.unavailable.error')}</p>;
 
     const sLatest = sPulse ? Math.max(0, ...PULSE_METRICS.map((aMetric) => sPulse.series[aMetric.name]?.at(-1)?.time ?? 0)) : 0;
 
@@ -77,12 +79,12 @@ export const ServerPulse = ({ pIsActive, pIsOpeningDashboard = false, pOnOpenDas
                     return (
                         <div className="pulse-tile" key={aMetric.name} data-testid={`pulse-${encodeURIComponent(aMetric.name)}`}>
                             <div className="pulse-key">
-                                <span data-testid="label">{aMetric.label}</span>
+                                <span data-testid="label">{aMetric.name === 'sys:append:data:success' ? t('server-pulse.rows-appended.label') : aMetric.name === 'ps:cpu_percent' ? t('server-pulse.cpu.label') : aMetric.name === 'ps:mem_percent' ? t('server-pulse.memory.label') : aMetric.label}</span>
                                 <code title={aMetric.name}>{aMetric.name}</code>
                             </div>
                             <div className="pulse-value" data-testid="value">
                                 {sLast ? formatValue(sLast.value, aMetric.decimals) : sPulse ? '–' : '…'}
-                                {sLast && aMetric.unit ? <span>{aMetric.unit}</span> : null}
+                                {sLast && aMetric.unit ? <span>{aMetric.name === 'sys:append:data:success' ? t('server-pulse.per-minute.label') : aMetric.unit}</span> : null}
                             </div>
                             <Sparkline pPoints={sPoints} pColor={aMetric.color} />
                         </div>
@@ -90,13 +92,13 @@ export const ServerPulse = ({ pIsActive, pIsOpeningDashboard = false, pOnOpenDas
                 })}
                 <div className="pulse-tile pulse-tile--cta" data-testid="pulse-recorded">
                     <div className="pulse-key">
-                        <span data-testid="label">Recorded so far</span>
+                        <span data-testid="label">{t('server-pulse.recorded.label')}</span>
                     </div>
                     <div className="pulse-value pulse-value--small">
                         {sPulse ? sPulse.metricCount : '…'}
-                        <span>metrics</span>
+                        <span>{t('server-pulse.metrics.label')}</span>
                     </div>
-                    <p>{sPulse?.recordingSince ? `Since ${moment(sPulse.recordingSince).format('YYYY-MM-DD HH:mm')}. Already in your database.` : 'Already in your database.'}</p>
+                    <p>{sPulse?.recordingSince ? t('server-pulse.since.label', { date: moment(sPulse.recordingSince).format('YYYY-MM-DD HH:mm') }) : t('server-pulse.in-database.label')}</p>
                     <button
                         type="button"
                         className="new-board-primary"
@@ -104,11 +106,11 @@ export const ServerPulse = ({ pIsActive, pIsOpeningDashboard = false, pOnOpenDas
                         disabled={pIsOpeningDashboard}
                         onClick={pOnOpenDashboard}
                     >
-                        {pIsOpeningDashboard ? 'Opening…' : 'Open as dashboard'} <span aria-hidden="true">→</span>
+                        {t(pIsOpeningDashboard ? 'server-pulse.opening.label' : 'server-pulse.open-dashboard.label')} <span aria-hidden="true">→</span>
                     </button>
                 </div>
             </div>
-            {sLatest ? <p className="pulse-asof">Last reading {moment(sLatest).format('HH:mm')}</p> : null}
+            {sLatest ? <p className="pulse-asof">{t('server-pulse.last-reading.label', { time: moment(sLatest).format('HH:mm') })}</p> : null}
         </div>
     );
 };

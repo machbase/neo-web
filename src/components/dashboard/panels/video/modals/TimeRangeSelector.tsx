@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import { MdCalendarToday } from '@/assets/icons/Icon';
@@ -29,6 +30,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
     maxTime,
     baseUrl,
 }) => {
+    const { t, i18n } = useTranslation();
     type PopupMode = 'start' | 'end';
     type PopupTab = 'basic' | 'preset';
 
@@ -70,8 +72,22 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
     const [modalMaxTime, setModalMaxTime] = useState<Date | null>(null);
 
     // Master Timeline Range
-    const availableMin = useMemo(() => modalMinTime || minTime || new Date(new Date().getTime() - 24 * 60 * 60 * 1000), [modalMinTime, minTime]);
-    const availableMax = useMemo(() => modalMaxTime || maxTime || new Date(), [modalMaxTime, maxTime]);
+    const isValidDate = (value: Date | null | undefined): value is Date =>
+        value instanceof Date && Number.isFinite(value.getTime());
+    const availableMax = useMemo(() => {
+        if (isValidDate(modalMaxTime)) return modalMaxTime;
+        if (isValidDate(maxTime)) return maxTime;
+        const now = new Date();
+        return isValidDate(initialEndTime) && initialEndTime.getTime() > now.getTime() ? initialEndTime : now;
+    }, [modalMaxTime, maxTime, initialEndTime]);
+    const availableMin = useMemo(() => {
+        const candidate = isValidDate(modalMinTime) ? modalMinTime : isValidDate(minTime) ? minTime : undefined;
+        if (candidate && candidate.getTime() <= availableMax.getTime()) return candidate;
+        const anchorMs = isValidDate(initialStartTime)
+            ? Math.min(initialStartTime.getTime(), availableMax.getTime() - 24 * 60 * 60 * 1000)
+            : availableMax.getTime() - 24 * 60 * 60 * 1000;
+        return new Date(anchorMs);
+    }, [modalMinTime, minTime, availableMax, initialStartTime]);
     const missingSegments = useCameraRollupGaps(cameraId, availableMin, availableMax, true, baseUrl);
 
     useEffect(() => {
@@ -124,14 +140,21 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
                 [start, end] = [end, start];
             }
 
-            // Clamp to available range
+            // Clamp both endpoints to the available recording range
             if (availableMin && start < availableMin) start = availableMin;
             if (availableMax && end > availableMax) end = availableMax;
+            if (availableMin && end < availableMin) end = availableMin;
+            if (availableMax && start > availableMax) start = availableMax;
 
-            // Ensure min duration if clamped
+            // Ensure min duration within the available window if clamping collapsed the range
             if (start >= end) {
-                start = new Date(end.getTime() - 60 * 1000); // 1 min duration
-                if (availableMin && start < availableMin) start = availableMin;
+                const candidateStart = new Date(end.getTime() - 60 * 1000);
+                if (!availableMin || candidateStart >= availableMin) {
+                    start = candidateStart;
+                } else {
+                    const candidateEnd = new Date(start.getTime() + 60 * 1000);
+                    end = availableMax && candidateEnd > availableMax ? availableMax : candidateEnd;
+                }
             }
 
             updateAllFromDates(start, end);
@@ -216,17 +239,14 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
         return `${y}/${m}/${d} ${hh}:${mm}:${ss}`;
     };
 
-    // Format for timeline tick labels
+    const locale = i18n.resolvedLanguage ?? i18n.language;
+    const dateTick = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }), [locale]);
     const formatTickLabel = (date: Date, index: number, total: number) => {
-        const month = date.toLocaleString('en', { month: 'short' });
-        const day = date.getDate();
+        if (!Number.isFinite(date.getTime())) return '';
+        if (index === 0 || index === total - 1) return dateTick.format(date);
         const hour = String(date.getHours()).padStart(2, '0');
         const minute = String(date.getMinutes()).padStart(2, '0');
 
-        // First and last: show date, middle: show time
-        if (index === 0 || index === total - 1) {
-            return `${month} ${day}`;
-        }
         return `${hour}:${minute}`;
     };
 
@@ -492,7 +512,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
     };
 
     const handleApply = () => {
-        if (!isNaN(startDateTime.getTime()) && !isNaN(endDateTime.getTime())) {
+        if (!isNaN(startDateTime.getTime()) && !isNaN(endDateTime.getTime()) && startDateTime.getTime() <= endDateTime.getTime()) {
             onApply(startDateTime, endDateTime);
             onClose();
         }
@@ -695,7 +715,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
         );
     };
 
-    const renderReadonlyTimeRow = (label: 'Start time' | 'End time', value: Date) => (
+    const renderReadonlyTimeRow = (label: string, value: Date) => (
         <div className="time-readonly-row">
             <span className="time-readonly-label">{label}</span>
             <span className="time-readonly-value">{formatWindowRange(value)}</span>
@@ -711,7 +731,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
             <div className={`datetime-popup ${type}`} ref={popupRef}>
                 <div className="popup-header">
                     <MdCalendarToday size={18} />
-                    <span>{isStartPopup ? 'START' : 'END'} DATE & TIME</span>
+                    <span>{t(isStartPopup ? 'video-dialogs.start-date.label' : 'video-dialogs.end-date.label')}</span>
                 </div>
 
                 <Tabs.Root
@@ -728,10 +748,10 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
                     <Tabs.Header variant="sub" className="popup-tabs-header">
                         <Tabs.List>
                             <Tabs.Item value="basic" variant="sub">
-                                BASIC
+                                {t('video-dialogs.basic.label')}
                             </Tabs.Item>
                             <Tabs.Item value="preset" variant="sub">
-                                PRESET
+                                {t('video-dialogs.preset.label')}
                             </Tabs.Item>
                         </Tabs.List>
                     </Tabs.Header>
@@ -741,20 +761,20 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
                             <div className={`time-section time-section--start ${isStartPopup ? 'time-section--editable' : 'time-section--readonly'}`}>
                                 {isStartPopup ? (
                                     <>
-                                        <div className="time-section-label">Start time</div>
+                                        <div className="time-section-label">{t('video-dialogs.start.label')}</div>
                                         {renderEditableDateTimeFields('start')}
                                     </>
                                 ) : (
-                                    renderReadonlyTimeRow('Start time', startDateTime)
+                                    renderReadonlyTimeRow(t('video-dialogs.start.label'), startDateTime)
                                 )}
                             </div>
 
                             <div className={`time-section time-section--end ${isStartPopup ? 'time-section--readonly' : 'time-section--editable'}`}>
                                 {isStartPopup ? (
-                                    renderReadonlyTimeRow('End time', endDateTime)
+                                    renderReadonlyTimeRow(t('video-dialogs.end.label'), endDateTime)
                                 ) : (
                                     <>
-                                        <div className="time-section-label">End time</div>
+                                        <div className="time-section-label">{t('video-dialogs.end.label')}</div>
                                         {renderEditableDateTimeFields('end')}
                                     </>
                                 )}
@@ -765,7 +785,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
                             <div className={`time-section time-section--start ${isStartPopup ? 'time-section--editable' : 'time-section--readonly'}`}>
                                 {isStartPopup ? (
                                     <>
-                                        <div className="time-section-label">Start time</div>
+                                        <div className="time-section-label">{t('video-dialogs.start.label')}</div>
                                         <div className="preset-controls-group">
                                             <div className="preset-controls-row">
                                                 <InputSelect
@@ -788,28 +808,28 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
                                                             (e.target as HTMLInputElement).blur();
                                                         }
                                                     }}
-                                                    placeholder="Select preset"
-                                                    selectPlaceholder="Select preset"
+                                                    placeholder={t('video-dialogs.select-preset.label')}
+                                                    selectPlaceholder={t('video-dialogs.select-preset.label')}
                                                 />
                                                 <Button size="fit" variant="secondary" className="tab-apply-btn" onClick={() => handlePresetApply(type)}>
-                                                    Apply
+                                                    {t('common.apply.label')}
                                                 </Button>
                                             </div>
                                             {popupTab === 'preset' && (
-                                                <div className="popup-result-inline">Result:{popupResultText ? ` ${popupResultText}` : ''}</div>
+                                                <div className="popup-result-inline">{t('video-dialogs.result.label')}{popupResultText ? ` ${popupResultText}` : ''}</div>
                                             )}
                                         </div>
                                     </>
                                 ) : (
-                                    renderReadonlyTimeRow('Start time', startDateTime)
+                                    renderReadonlyTimeRow(t('video-dialogs.start.label'), startDateTime)
                                 )}
                             </div>
                             <div className={`time-section time-section--end ${isStartPopup ? 'time-section--readonly' : 'time-section--editable'}`}>
                                 {isStartPopup ? (
-                                    renderReadonlyTimeRow('End time', endDateTime)
+                                    renderReadonlyTimeRow(t('video-dialogs.end.label'), endDateTime)
                                 ) : (
                                     <>
-                                        <div className="time-section-label">End time</div>
+                                        <div className="time-section-label">{t('video-dialogs.end.label')}</div>
                                         <div className="preset-controls-group">
                                             <div className="preset-controls-row">
                                                 <InputSelect
@@ -832,15 +852,15 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
                                                             (e.target as HTMLInputElement).blur();
                                                         }
                                                     }}
-                                                    placeholder="Select preset"
-                                                    selectPlaceholder="Select preset"
+                                                    placeholder={t('video-dialogs.select-preset.label')}
+                                                    selectPlaceholder={t('video-dialogs.select-preset.label')}
                                                 />
                                                 <Button size="fit" variant="secondary" className="tab-apply-btn" onClick={() => handlePresetApply(type)}>
-                                                    Apply
+                                                    {t('common.apply.label')}
                                                 </Button>
                                             </div>
                                             {popupTab === 'preset' && (
-                                                <div className="popup-result-inline">Result:{popupResultText ? ` ${popupResultText}` : ''}</div>
+                                                <div className="popup-result-inline">{t('video-dialogs.result.label')}{popupResultText ? ` ${popupResultText}` : ''}</div>
                                             )}
                                         </div>
                                     </>
@@ -863,9 +883,9 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
         return (
             <div className="timeline-container">
                 <div className="timeline-header">
-                    <span className="timeline-label">MASTER TIMELINE</span>
+                    <span className="timeline-label">{t('video-dialogs.timeline.label')}</span>
                     <span className="window-range">
-                        Window Range: <span className="range-value">{formatWindowRange(startDateTime)} - {formatWindowRange(endDateTime)}</span>
+                        {t('video-dialogs.window.label')} <span className="range-value">{formatWindowRange(startDateTime)} - {formatWindowRange(endDateTime)}</span>
                     </span>
                 </div>
 
@@ -960,7 +980,7 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
             <Modal.Header>
                 <Modal.Title>
                     <MdCalendarToday style={{ marginRight: '8px', fontSize: '20px', verticalAlign: 'bottom' }} />
-                    SELECT TIME RANGE
+                    {t('video-dialogs.select-range.label')}
                 </Modal.Title>
                 <Modal.Close />
             </Modal.Header>
@@ -973,9 +993,9 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
             </Modal.Body>
 
             <Modal.Footer>
-                <Modal.Cancel onClick={onClose}>Cancel</Modal.Cancel>
+                <Modal.Cancel onClick={onClose}>{t('common.cancel.label')}</Modal.Cancel>
                 <Modal.Confirm onClick={handleApply}>
-                    Apply Range
+                    {t('video-dialogs.apply-range.label')}
                 </Modal.Confirm>
             </Modal.Footer>
         </Modal.Root>

@@ -2,9 +2,10 @@
 import { checkPwdPolicy, parsePwd } from './utils';
 
 test.each([
+    ['비밀번호 확인 불일치', 'abc', 'xyz', 'confirm'],
     ['대소문자 - [new 에만 대문자 포함]', 'TEST', 'test', undefined],
     ['대소문자 - [confirm 에만 대문자 포함]', 'test', 'TEST', undefined],
-    ['최소길이 - [0자]', '', '', 'Password must be at least 1 character.'],
+    ['최소길이 - [0자]', '', '', 'minimum'],
     [
         '최대길이 - [256자]',
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
@@ -15,9 +16,9 @@ test.each([
         '최대길이 - [257자]',
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-        'Password can be up to 256 characters long.',
+        'maximum',
     ],
-    ['특수문자 - [;]', 'ab;c', 'ab;c', 'Password cannot contain ";".'],
+    ['특수문자 - [;]', 'ab;c', 'ab;c', 'semicolon'],
 ])('PWD - %s', (_, aNew, aConf, expected) => {
     expect(checkPwdPolicy(aNew, aConf)).toEqual(expected);
 });

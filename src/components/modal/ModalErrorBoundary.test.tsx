@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import i18n from '@/i18n';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Modal } from '@/design-system/components/Modal';
+import { Modal as PublicModal } from '@/public-dashboard/components/modal/Modal';
 import { Modal as LegacyModal } from '@/components/modal/Modal';
 
 const Bomb = () => {
@@ -56,4 +58,32 @@ describe('Modal error boundary', () => {
         fireEvent.click(screen.getByTestId('close-dialog'));
         expect(onClose).toHaveBeenCalledTimes(1);
     });
+});
+
+it('translates the legacy error close action and still closes the dialog', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const onClose = jest.fn();
+        render(<LegacyModal onOutSideClose={onClose}><Bomb /></LegacyModal>);
+        fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+        consoleError.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates the public dashboard error close action and closes it', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const onClose = jest.fn();
+        render(<PublicModal onOutSideClose={onClose}><Bomb /></PublicModal>);
+        fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+        consoleError.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

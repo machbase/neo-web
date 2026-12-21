@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useRef, useEffect } from 'react';
 import styles from './index.module.scss';
 
@@ -50,13 +51,14 @@ const TimeColumn: React.FC<TimeColumnProps> = ({ value, onChange, max, label }) 
 };
 
 export const TimePicker: React.FC<TimePickerProps> = ({ hours, minutes, seconds, onHoursChange, onMinutesChange, onSecondsChange, className }) => {
+    const { t } = useTranslation();
     const containerClasses = [styles['time-picker'], className].filter(Boolean).join(' ');
 
     return (
         <div className={containerClasses}>
-            <TimeColumn value={hours} onChange={onHoursChange} max={24} label="Hours" />
-            <TimeColumn value={minutes} onChange={onMinutesChange} max={60} label="Minutes" />
-            <TimeColumn value={seconds} onChange={onSecondsChange} max={60} label="Seconds" />
+            <TimeColumn value={hours} onChange={onHoursChange} max={24} label={t('common-controls.hours.label')} />
+            <TimeColumn value={minutes} onChange={onMinutesChange} max={60} label={t('common-controls.minutes.label')} />
+            <TimeColumn value={seconds} onChange={onSecondsChange} max={60} label={t('common-controls.seconds.label')} />
         </div>
     );
 };

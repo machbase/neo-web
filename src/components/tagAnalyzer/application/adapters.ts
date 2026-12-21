@@ -1,3 +1,5 @@
+import type { Issue } from '@/utils/domainIssue';
+import { getSeriesIssue, type SeriesIssue } from '../seriesIssue';
 import { isArrayTypeColumn } from '@/utils/arrayValue';
 import { getId } from '@/utils';
 import type { GBoardListType } from '@/features/tabs/runtime';
@@ -77,7 +79,7 @@ export const TAG_ANALYZER_BRIDGE_APP_NAME = 'neo-pkg-opcua-client';
 
 export const createTagAnalyzerBoardFromPayload = (aPayload: unknown): Exclude<BridgeResult, { status: 'ignored' }> => {
     const sPayload = normalizePayload(aPayload);
-    if (!sPayload.ok) return { status: 'error', reason: sPayload.reason };
+    if (!sPayload.ok) return { status: 'error', reason: sPayload.reason, issue: sPayload.issue };
     const { title, range, tags, isNumericBase } = sPayload.value;
     // Preserve numeric round trips and millisecond ISO timestamps in range inputs; display
     // rounding must not change the query range. Use the same pairing
@@ -85,7 +87,7 @@ export const createTagAnalyzerBoardFromPayload = (aPayload: unknown): Exclude<Br
     // from the setup dialog have to be the same board.
     const hasArraySelection = tags.some((tag) => tag.sourceColumns.arrayIndex !== undefined);
     if (hasArraySelection && range.kind === 'absent') {
-        return { status: 'error', reason: 'ARRAY series require an explicit valid range.' };
+        return { status: 'error', reason: 'ARRAY series require an explicit valid range.', issue: { code: 'array-range' } };
     }
     let sRangeInput: RangeExpressionInput;
     try {
@@ -95,11 +97,11 @@ export const createTagAnalyzerBoardFromPayload = (aPayload: unknown): Exclude<Br
             const start = toValue(sRangeInput.start);
             const end = toValue(sRangeInput.end);
             if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || start !== toValue(range.min) || end !== toValue(range.max)) {
-                return { status: 'error', reason: 'The selected range could not be preserved.' };
+                return { status: 'error', reason: 'The selected range could not be preserved.', issue: { code: 'range-preserve' } };
             }
         }
     } catch {
-        return { status: 'error', reason: 'The selected range could not be preserved.' };
+        return { status: 'error', reason: 'The selected range could not be preserved.', issue: { code: 'range-preserve' } };
     }
 
     return {
@@ -181,18 +183,36 @@ type TagAnalyzerBridgeMessage = {
     payload: unknown;
 };
 
+export type BridgeIssue =
+    | Issue<'payload-required' | 'tags-required' | 'tags-empty' | 'range-object' | 'range-numeric' | 'range-iso'
+        | 'range-epoch' | 'range-fields' | 'range-needs-number' | 'range-needs-time' | 'mixed-axis' | 'array-range' | 'range-preserve'>
+    | Issue<'tag-limit', { limit: number }>
+    | Issue<'field-required' | 'field-invalid' | 'field-object' | 'field-sql', { field: string }>
+    | SeriesIssue;
+
 type BridgeResult =
     | { status: 'ignored' }
-    | { status: 'error'; reason: string }
+    | { status: 'error'; reason: string; issue: BridgeIssue }
     | {
           status: 'ok';
           board: GBoardListType & BoardInfo;
       };
 
-type Result<T> = { ok: true; value: T } | { ok: false; reason: string };
+type Failure = { ok: false; reason: string; issue: BridgeIssue };
+type Result<T> = { ok: true; value: T } | Failure;
 
 const ok = <T>(aValue: T): Result<T> => ({ ok: true, value: aValue });
-const fail = (aReason: string): { ok: false; reason: string } => ({ ok: false, reason: aReason });
+// Keep the diagnostic for bridge callers. Only the issue crosses into the UI.
+const fail = (reason: string, issue: BridgeIssue): Failure => ({ ok: false, reason, issue });
+const fieldFailure = (field: string, code: 'field-required' | 'field-invalid' | 'field-object' | 'field-sql') => {
+    const suffix = {
+        'field-required': 'is required',
+        'field-invalid': 'is invalid',
+        'field-object': 'must be an object',
+        'field-sql': 'contains invalid SQL identifiers',
+    };
+    return fail(`${field} ${suffix[code]}`, { code, params: { field } });
+};
 
 const optionalText = (aValue: unknown, aFallback = '') => {
     if (aValue === undefined || aValue === null) return aFallback;
@@ -205,7 +225,7 @@ const optionalText = (aValue: unknown, aFallback = '') => {
 
 const requiredText = (aValue: unknown, aFieldName: string): Result<string> => {
     const sText = optionalText(aValue);
-    if (!sText) return fail(`${aFieldName} is required`);
+    if (!sText) return fieldFailure(aFieldName, 'field-required');
     return ok(sText);
 };
 
@@ -228,7 +248,7 @@ type NormalizedRange =
 
 const normalizeRange = (aRange: unknown): Result<NormalizedRange> => {
     if (aRange === undefined || aRange === null) return ok({ kind: 'absent' });
-    if (!isPlainObject(aRange)) return fail('range must be an object');
+    if (!isPlainObject(aRange)) return fail('range must be an object', { code: 'range-object' });
 
     // Checked before the time vocabularies: a numeric sender states `startValue`/`endValue` and
     // nothing else, so reaching a date parse with those in hand means the branch order is wrong.
@@ -236,7 +256,7 @@ const normalizeRange = (aRange: unknown): Result<NormalizedRange> => {
         const sStartValue = Number(aRange.startValue);
         const sEndValue = Number(aRange.endValue);
         if (!Number.isFinite(sStartValue) || !Number.isFinite(sEndValue) || sEndValue <= sStartValue) {
-            return fail('range numeric values are invalid');
+            return fail('range numeric values are invalid', { code: 'range-numeric' });
         }
         return ok({ kind: 'numeric', min: sStartValue, max: sEndValue });
     }
@@ -246,22 +266,22 @@ const normalizeRange = (aRange: unknown): Result<NormalizedRange> => {
     if (sStartIso || sEndIso) {
         const sStart = Date.parse(sStartIso);
         const sEnd = Date.parse(sEndIso);
-        if (!Number.isFinite(sStart) || !Number.isFinite(sEnd) || sEnd <= sStart) return fail('range ISO values are invalid');
+        if (!Number.isFinite(sStart) || !Number.isFinite(sEnd) || sEnd <= sStart) return fail('range ISO values are invalid', { code: 'range-iso' });
         return ok({ kind: 'time', min: sStartIso, max: sEndIso });
     }
 
     const sStartMs = Number(aRange.startEpochMs);
     const sEndMs = Number(aRange.endEpochMs);
     if (Number.isFinite(sStartMs) || Number.isFinite(sEndMs)) {
-        if (!Number.isFinite(sStartMs) || !Number.isFinite(sEndMs) || sEndMs <= sStartMs) return fail('range epoch values are invalid');
+        if (!Number.isFinite(sStartMs) || !Number.isFinite(sEndMs) || sEndMs <= sStartMs) return fail('range epoch values are invalid', { code: 'range-epoch' });
         return ok({ kind: 'time', min: sStartMs, max: sEndMs });
     }
 
-    return fail('range must include startIso/endIso, startEpochMs/endEpochMs, or startValue/endValue');
+    return fail('range must include startIso/endIso, startEpochMs/endEpochMs, or startValue/endValue', { code: 'range-fields' });
 };
 
 const normalizeColumnInfo = (aValue: unknown, aIndex: number): Result<TagAnalyzerColumnInfo> => {
-    if (!isPlainObject(aValue)) return fail(`tags[${aIndex}].colName is required`);
+    if (!isPlainObject(aValue)) return fieldFailure(`tags[${aIndex}].colName`, 'field-required');
 
     const sName = requiredText(aValue.name, `tags[${aIndex}].colName.name`);
     if (!sName.ok) return sName;
@@ -278,22 +298,22 @@ const normalizeColumnInfo = (aValue: unknown, aIndex: number): Result<TagAnalyze
 
     if (aValue.timeType !== undefined) {
         const sTimeType = Number(aValue.timeType);
-        if (!Number.isFinite(sTimeType)) return fail(`tags[${aIndex}].colName.timeType is invalid`);
+        if (!Number.isFinite(sTimeType)) return fieldFailure(`tags[${aIndex}].colName.timeType`, 'field-invalid');
         sColumnInfo.timeType = sTimeType;
     }
     if (aValue.timeBaseTime !== undefined) {
         if (typeof aValue.timeBaseTime !== 'boolean') {
-            return fail(`tags[${aIndex}].colName.timeBaseTime is invalid`);
+            return fieldFailure(`tags[${aIndex}].colName.timeBaseTime`, 'field-invalid');
         }
         sColumnInfo.timeBaseTime = aValue.timeBaseTime;
     }
     if (aValue.arrayType !== undefined) {
-        if (typeof aValue.arrayType !== 'number' || !isArrayTypeColumn(aValue.arrayType)) return fail(`tags[${aIndex}].colName.arrayType is invalid`);
+        if (typeof aValue.arrayType !== 'number' || !isArrayTypeColumn(aValue.arrayType)) return fieldFailure(`tags[${aIndex}].colName.arrayType`, 'field-invalid');
         sColumnInfo.arrayType = aValue.arrayType;
     }
     if (aValue.arrayIndex !== undefined) {
         if (typeof aValue.arrayIndex !== 'number' || !Number.isInteger(aValue.arrayIndex) || aValue.arrayIndex < 0) {
-            return fail(`tags[${aIndex}].colName.arrayIndex is invalid`);
+            return fieldFailure(`tags[${aIndex}].colName.arrayIndex`, 'field-invalid');
         }
         sColumnInfo.arrayIndex = aValue.arrayIndex;
     }
@@ -304,7 +324,7 @@ const normalizeColumnInfo = (aValue: unknown, aIndex: number): Result<TagAnalyze
 };
 
 const normalizeTag = (aValue: unknown, aIndex: number): Result<PanelSeriesDefinition> => {
-    if (!isPlainObject(aValue)) return fail(`tags[${aIndex}] must be an object`);
+    if (!isPlainObject(aValue)) return fieldFailure(`tags[${aIndex}]`, 'field-object');
 
     const sTagName = requiredText(aValue.tagName, `tags[${aIndex}].tagName`);
     if (!sTagName.ok) return sTagName;
@@ -319,7 +339,7 @@ const normalizeTag = (aValue: unknown, aIndex: number): Result<PanelSeriesDefini
             PanelSeriesCalculationMode.Average,
         ),
     );
-    if (!sCalculationMode) return fail(`tags[${aIndex}].calculationMode is invalid`);
+    if (!sCalculationMode) return fieldFailure(`tags[${aIndex}].calculationMode`, 'field-invalid');
 
     try {
         return ok(createPanelSeriesDefinition({
@@ -331,11 +351,10 @@ const normalizeTag = (aValue: unknown, aIndex: number): Result<PanelSeriesDefini
             columns: sColName.value,
         }));
     } catch (error) {
-        return fail(
-            error instanceof Error
-                ? error.message
-                : `tags[${aIndex}] contains invalid SQL identifiers`,
-        );
+        const issue = getSeriesIssue(error);
+        return issue && error instanceof Error
+            ? fail(error.message, issue)
+            : fieldFailure(`tags[${aIndex}]`, 'field-sql');
     }
 };
 
@@ -347,10 +366,10 @@ type NormalizedPayload = {
 };
 
 const normalizePayload = (aPayload: unknown): Result<NormalizedPayload> => {
-    if (!isPlainObject(aPayload)) return fail('payload is required');
-    if (!Array.isArray(aPayload.tags)) return fail('payload.tags is required');
-    if (aPayload.tags.length < 1) return fail('payload.tags must not be empty');
-    if (aPayload.tags.length > PANEL_TAG_LIMIT) return fail(`payload.tags supports up to ${PANEL_TAG_LIMIT} tags`);
+    if (!isPlainObject(aPayload)) return fail('payload is required', { code: 'payload-required' });
+    if (!Array.isArray(aPayload.tags)) return fail('payload.tags is required', { code: 'tags-required' });
+    if (aPayload.tags.length < 1) return fail('payload.tags must not be empty', { code: 'tags-empty' });
+    if (aPayload.tags.length > PANEL_TAG_LIMIT) return fail(`payload.tags supports up to ${PANEL_TAG_LIMIT} tags`, { code: 'tag-limit', params: { limit: PANEL_TAG_LIMIT } });
 
     const sRange = normalizeRange(aPayload.range);
     if (!sRange.ok) return sRange;
@@ -365,7 +384,7 @@ const normalizePayload = (aPayload: unknown): Result<NormalizedPayload> => {
     // One chart, one x-axis. A payload naming both a datetime base and a numeric one describes a
     // board that cannot be drawn, and the board already refuses this combination once it is open —
     // refusing it at the door names the sender instead of the board.
-    if (hasMixedXAxisValueKinds(sTags)) return fail(MIXED_X_AXIS_KIND_WARNING);
+    if (hasMixedXAxisValueKinds(sTags)) return fail(MIXED_X_AXIS_KIND_WARNING, { code: 'mixed-axis' });
 
     // The columns are the authority on which axis this board has: the payload states the base
     // column's own type, and every other reader in Tag Analyzer derives the axis from exactly this
@@ -375,10 +394,10 @@ const normalizePayload = (aPayload: unknown): Result<NormalizedPayload> => {
     // The check the 1970 board was missing. Both windows are finite numbers, so neither side can
     // catch this alone — only holding the range and the columns together can.
     if (sIsNumericBase && sRange.value.kind === 'time') {
-        return fail('range must be numeric when the base column is not a datetime column');
+        return fail('range must be numeric when the base column is not a datetime column', { code: 'range-needs-number' });
     }
     if (!sIsNumericBase && sRange.value.kind === 'numeric') {
-        return fail('range must be a time range when the base column is a datetime column');
+        return fail('range must be a time range when the base column is a datetime column', { code: 'range-needs-time' });
     }
 
     return ok({

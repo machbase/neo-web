@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Input, Page, TextHighlight } from '@/design-system/components';
 import { useRecoilValue } from 'recoil';
 import { gMediaServer } from '@/recoil/recoil';
@@ -8,6 +9,7 @@ export type ServerPageProps = {
 };
 
 export const ServerPage = ({ pCode }: ServerPageProps) => {
+    const { t } = useTranslation();
     const sMediaServer = useRecoilValue(gMediaServer);
     const config = pCode || sMediaServer;
 
@@ -20,7 +22,7 @@ export const ServerPage = ({ pCode }: ServerPageProps) => {
                 <Page.ContentBlock pHoverNone pSticky style={{ padding: '12px 0 0 0' }}>
                     <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                         <Page.DpRow style={{ width: '100%', justifyContent: 'space-between' }}>
-                            <Page.SubTitle>{config.alias || 'Unnamed Server'}</Page.SubTitle>
+                            <Page.SubTitle>{config.alias || t('camera-server.unnamed.label')}</Page.SubTitle>
                         </Page.DpRow>
                     </Page.ContentBlock>
                     <Page.Divi spacing="0" />
@@ -28,22 +30,22 @@ export const ServerPage = ({ pCode }: ServerPageProps) => {
 
                 <Page.ContentBlock pHoverNone>
                     <Page.DpRow style={{ textWrap: 'nowrap', gap: '20px' }}>
-                        <Page.ContentTitle>Server Information</Page.ContentTitle>
+                        <Page.ContentTitle>{t('camera-server.information.label')}</Page.ContentTitle>
                         <Page.Divi direction="horizontal" />
                     </Page.DpRow>
                     <Page.ContentBlock pHoverNone>
-                        <Input label="Alias" value={config.alias} readOnly />
+                        <Input label={t('camera-server.alias.label')} value={config.alias} readOnly />
                     </Page.ContentBlock>
                     <Page.ContentBlock pHoverNone>
-                        <Input label="IP Address" value={config.ip} readOnly />
+                        <Input label={t('camera-server.ip.label')} value={config.ip} readOnly />
                     </Page.ContentBlock>
                     <Page.ContentBlock pHoverNone>
-                        <Input label="Port" value={String(config.port)} readOnly />
+                        <Input label={t('camera-server.port.label')} value={String(config.port)} readOnly />
                     </Page.ContentBlock>
                     <Page.ContentBlock pHoverNone>
                         <Page.ContentDesc>
                             <TextHighlight variant="muted">
-                                API Base URL: http://{config.ip}:{config.port}
+                                {t('camera-server.api-url.label')} http://{config.ip}:{config.port}
                             </TextHighlight>
                         </Page.ContentDesc>
                     </Page.ContentBlock>

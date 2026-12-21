@@ -1,7 +1,9 @@
 import { useTabListItem } from '@/features/tabs/runtime/hooks';
 import type { GBoardListType } from '@/features/tabs/runtime/types';
+import { localizeTabTitle } from '@/i18n/tabTitle';
 import icons from '@/utils/icons';
 import React, { memo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SaveCricle } from '@/assets/icons/Icon';
 import styles from './Tab.module.scss';
 
@@ -22,11 +24,13 @@ type TabProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoard: GB
 };
 
 const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTabDragInfo, pOnCloseTab, pOnContextMenu }: TabProps) => {
+    const { t } = useTranslation();
     const [sHover, setHover] = useState(false);
     const id = tabId ?? pBoard.id;
     const item = useTabListItem(id, 'tabBar', pBoard);
     if (!item) return null;
     const isActive = pSelectedTab === undefined ? item.isActive : pSelectedTab === id;
+    const title = localizeTabTitle(item, t);
 
     const closeTab = (aEvent: React.MouseEvent) => {
         aEvent.stopPropagation();
@@ -98,7 +102,7 @@ const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo,
                 <span className={styles['tab-name']}>
                     <div style={{ display: 'flex', alignItems: 'center', width: '19px' }}>{icons(item.iconKey)}</div>
                     <div style={{ display: 'flex', alignItems: 'center', paddingLeft: '0 !important' }}>
-                        <span className={styles['tab-text']}>{item.title}</span>
+                        <span className={styles['tab-text']}>{title}</span>
                     </div>
                 </span>
                 <span style={{ width: '16px' }}>

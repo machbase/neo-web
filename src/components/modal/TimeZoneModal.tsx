@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Modal, Combobox } from '@/design-system/components';
 import { useEffect, useState } from 'react';
 import { RiTimeZoneLine } from 'react-icons/ri';
@@ -17,6 +18,7 @@ const FORMAT_OPTIONS = TIME_FORMAT_LIST.map((aOption) => ({ ...aOption, testId: 
 const ZONE_OPTIONS = IANA_TIMEZONES.map((aOption) => ({ ...aOption, testId: `time-zone-${encodeURIComponent(aOption.value)}` }));
 
 export const TimeZoneModal = ({ isOpen, onClose, formatInitValue = '2006-01-02 15:04:05', zoneInitValue = 'LOCAL' }: TimeZoneModalProps) => {
+    const { t } = useTranslation();
     const [sTimeFormat, setTimeFormat] = useState(formatInitValue ?? '2006-01-02 15:04:05');
     const [sTimeZone, setTimeZone] = useState(zoneInitValue ?? 'LOCAL');
 
@@ -40,19 +42,19 @@ export const TimeZoneModal = ({ isOpen, onClose, formatInitValue = '2006-01-02 1
             <Modal.Header>
                 <Modal.Title>
                     <RiTimeZoneLine size={16} />
-                    <span>Format & Timezone</span>
+                    <span>{t('timezone.title.label')}</span>
                 </Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
-                <Combobox.Root label="Time format" labelPosition="left" options={FORMAT_OPTIONS} value={sTimeFormat} onChange={setTimeFormat} placeholder="Select time format">
+                <Combobox.Root label={t('timezone.format.label')} labelPosition="left" options={FORMAT_OPTIONS} value={sTimeFormat} onChange={setTimeFormat} placeholder={t('timezone.format-placeholder.label')}>
                     <Combobox.Input data-testid="format" />
                     <Combobox.Trigger icon={<VscChevronDown size={14} />} />
                     <Combobox.Dropdown>
                         <Combobox.List />
                     </Combobox.Dropdown>
                 </Combobox.Root>
-                <Combobox.Root label="Time zone" labelPosition="left" options={ZONE_OPTIONS} value={sTimeZone} onChange={setTimeZone} placeholder="Select time zone">
+                <Combobox.Root label={t('timezone.zone.label')} labelPosition="left" options={ZONE_OPTIONS} value={sTimeZone} onChange={setTimeZone} placeholder={t('timezone.zone-placeholder.label')}>
                     <Combobox.Input data-testid="zone" />
                     <Combobox.Trigger icon={<VscChevronDown size={14} />} />
                     <Combobox.Dropdown>
@@ -61,8 +63,8 @@ export const TimeZoneModal = ({ isOpen, onClose, formatInitValue = '2006-01-02 1
                 </Combobox.Root>
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Confirm onClick={handleSave} data-testid="apply">Apply</Modal.Confirm>
-                <Modal.Cancel onClick={handleClose} data-testid="cancel">Cancel</Modal.Cancel>
+                <Modal.Confirm onClick={handleSave} data-testid="apply">{t('common.apply.label')}</Modal.Confirm>
+                <Modal.Cancel onClick={handleClose} data-testid="cancel">{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

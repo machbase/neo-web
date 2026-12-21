@@ -1,10 +1,13 @@
+import type { Issue } from '@/utils/domainIssue';
 import { isBaseTimeColumn } from '@/utils/timeFieldColumns';
 import { isJsonTypeColumn } from '@/utils/dashboardJsonValue';
 import { isNumberTypeColumn, isTimeRangeOutOfOrder } from '@/utils/dashboardUtil';
 import moment from 'moment';
 import { visibleColumnsForTableType } from '@/utils/dashboardTableKind';
 
-export const TAG_SELECTION_REQUIRED_MESSAGE = 'Please select tag.';
+export type PanelEditorIssue =
+    | Issue<'tag-required' | 'missing-time' | 'missing-value', { blockId: string | number }>
+    | Issue<'start-before-end'>;
 
 // Panel types that do not depend on tag selection. Values must match ChartTypeList keys in src/utils/constants.ts.
 export const TAG_INDEPENDENT_PANEL_TYPES = ['Video', 'Tql chart'];
@@ -23,27 +26,6 @@ export const getFirstMissingTagSelectionBlockId = (panelOption: any) => {
 
     return missingBlock?.id;
 };
-
-export const getTagSelectionValidationMessage = (panelOption: any) => {
-    const hasMissingTagSelection = !!getFirstMissingTagSelectionBlockId(panelOption);
-
-    return hasMissingTagSelection ? TAG_SELECTION_REQUIRED_MESSAGE : undefined;
-};
-
-/** Shown in the Time field's own box, where there is only room for the fact. */
-export const TIME_FIELD_MISSING_MESSAGE = 'No DATETIME column.';
-/**
- * The Value field's counterpart, shown in its box for the same reason.
- *
- * A value column is a numeric one or a JSON one, so both are named: a VARCHAR-only view offers
- * neither, and the field then sat empty with nothing saying why while the Time field beside it
- * explained itself.
- */
-export const VALUE_FIELD_MISSING_MESSAGE = 'No numeric or JSON column.';
-/** Shown as a toast when a save is refused, where there is room to say what to do about it. */
-export const TIME_FIELD_REQUIRED_MESSAGE = 'This table has no DATETIME column to plot against. Choose another table, or write the query yourself.';
-/** The Value field's counterpart, for the same refusal at the same moment. */
-export const VALUE_FIELD_REQUIRED_MESSAGE = 'This table has no numeric or JSON column to plot. Choose another table, or write the query yourself.';
 
 const hasSelectedTimeField = (block: any) => typeof block?.time === 'string' && block.time.trim() !== '';
 
@@ -85,10 +67,6 @@ export const getFirstMissingTimeFieldBlockId = (panelOption: any) => {
     return missingBlock?.id;
 };
 
-export const getTimeFieldValidationMessage = (panelOption: any) => {
-    return getFirstMissingTimeFieldBlockId(panelOption) ? TIME_FIELD_REQUIRED_MESSAGE : undefined;
-};
-
 /**
  * The columns of a block's table that its Value field can offer — the same filter Block applies to
  * fill the picker, read back from the `tableInfo` the block carries.
@@ -124,19 +102,26 @@ export const getFirstMissingValueFieldBlockId = (panelOption: any) => {
     return missingBlock?.id;
 };
 
-export const getValueFieldValidationMessage = (panelOption: any) => {
-    return getFirstMissingValueFieldBlockId(panelOption) ? VALUE_FIELD_REQUIRED_MESSAGE : undefined;
-};
-
 /**
  * A panel's own time range (Custom Time Range) that ends at or before it starts. The board range dialog
  * refuses one since #1561; the panel editor applied and saved it, and the panel then showed
  * "No data available" for data that was there (#1563). Edges are read as the editor reads them on Apply:
  * now/last expressions as written, anything else as a date.
  */
-export const getPanelTimeRangeValidationMessage = (panelOption: any) => {
-    if (!panelOption?.useCustomTime) return '';
+const invalidPanelTimeRange = (panelOption: any) => {
+    if (!panelOption?.useCustomTime) return false;
     const sEdge = (aValue: any) => (typeof aValue === 'string' && (aValue.includes('now') || aValue.includes('last')) ? aValue : moment(aValue).valueOf());
     const { start, end } = panelOption.timeRange ?? {};
-    return isTimeRangeOutOfOrder(sEdge(start), sEdge(end)) ? 'The start time must be earlier than the end time.' : '';
+    return isTimeRangeOutOfOrder(sEdge(start), sEdge(end));
 };
+
+/** Save, preview and apply must stop at the same first block, including a block numbered 0. */
+export function getPanelEditorIssue(panelOption: any): PanelEditorIssue | undefined {
+    const tag = getFirstMissingTagSelectionBlockId(panelOption);
+    if (tag != null) return { code: 'tag-required', params: { blockId: tag } };
+    const time = getFirstMissingTimeFieldBlockId(panelOption);
+    if (time != null) return { code: 'missing-time', params: { blockId: time } };
+    const value = getFirstMissingValueFieldBlockId(panelOption);
+    if (value != null) return { code: 'missing-value', params: { blockId: value } };
+    if (invalidPanelTimeRange(panelOption)) return { code: 'start-before-end' };
+}

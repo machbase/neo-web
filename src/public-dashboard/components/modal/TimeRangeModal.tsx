@@ -1,8 +1,11 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { Calendar } from '@/assets/icons/Icon';
 import { useState } from 'react';
 import moment from 'moment';
 import { Toast } from '@/design-system/components';
-import { isTimeRangeOutOfOrder, refreshTimeOptions } from '@/utils/dashboardUtil';
+import { isTimeRangeOutOfOrder } from '@/utils/dashboardUtil';
+import { useRefreshTimeOptions } from '@/i18n/refreshOptions';
 import { TIME_RANGE } from '@/utils/constants';
 import { DatePicker, Dropdown, Modal, Page, QuickTimeRange, type QuickTimeRangeOption } from '@/design-system/components';
 
@@ -19,6 +22,8 @@ interface TimeRangeModalProps {
 const formatInputTime = (value: string | number) => (typeof value === 'number' ? moment.unix(value / 1000).format('YYYY-MM-DD HH:mm:ss') : value);
 
 const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = false, pStartTime, pEndTime, pRefresh, pSetTime }: TimeRangeModalProps) => {
+    const { t } = useTranslation();
+    const refreshTimeOptions = useRefreshTimeOptions();
     const [sStartTime, setStartTime] = useState(() => formatInputTime(pStartTime));
     const [sEndTime, setEndTime] = useState(() => formatInputTime(pEndTime));
     const [sRefresh, setRefresh] = useState(pRefresh);
@@ -49,7 +54,7 @@ const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = fals
         } else {
             sStart = moment(sStartTime).unix() * 1000;
             if (sStart < 0 || isNaN(sStart)) {
-                Toast.error('Please check the entered time.');
+                showTranslatedToast(Toast.error, t => t('range-editor.invalid-time.label'));
                 return;
             }
         }
@@ -58,13 +63,13 @@ const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = fals
         } else {
             sEnd = moment(sEndTime).unix() * 1000;
             if (sEnd < 0 || isNaN(sEnd)) {
-                Toast.error('Please check the entered time.');
+                showTranslatedToast(Toast.error, t => t('range-editor.invalid-time.label'));
                 return;
             }
         }
 
         if (isTimeRangeOutOfOrder(sStart, sEnd)) {
-            Toast.error('The start time must be earlier than the end time.');
+            showTranslatedToast(Toast.error, t => t('range-editor.start-before-end.error'));
             return;
         }
 
@@ -86,23 +91,23 @@ const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = fals
             <Modal.Header>
                 <Modal.Title>
                     <Calendar />
-                    Time Range
+                    {t('range-editor.time-title.label')}
                 </Modal.Title>
                 <Modal.Close />
             </Modal.Header>
 
             <Modal.Body>
-                <DatePicker pLabel="From" pTopPixel={32} pTimeValue={sStartTime} onChange={(date: any) => handleStartTime(date)} pSetApply={(date: any) => setStartTime(date)} />
-                <DatePicker pLabel="To" pTopPixel={32} pTimeValue={sEndTime} onChange={(date: any) => handleEndTime(date)} pSetApply={(date: any) => setEndTime(date)} />
+                <DatePicker pLabel={t('range-editor.from.label')} pTopPixel={32} pTimeValue={sStartTime} onChange={(date: any) => handleStartTime(date)} pSetApply={(date: any) => setStartTime(date)} />
+                <DatePicker pLabel={t('range-editor.to.label')} pTopPixel={32} pTimeValue={sEndTime} onChange={(date: any) => handleEndTime(date)} pSetApply={(date: any) => setEndTime(date)} />
                 {pShowRefresh && (
                     <Dropdown.Root
-                        label="Refresh"
+                        label={t('public-time-range.refresh.label')}
                         labelPosition="left"
                         fullWidth
                         options={refreshTimeOptions}
                         value={sRefresh}
                         onChange={HandleRefresh}
-                        placeholder="Select refresh time"
+                        placeholder={t('public-time-range.refresh.placeholder')}
                     >
                         <Dropdown.Trigger />
                         <Dropdown.Menu>
@@ -111,12 +116,12 @@ const TimeRangeModal = ({ pSetTimeRangeModal, pSaveCallback, pShowRefresh = fals
                     </Dropdown.Root>
                 )}
                 <Page.Space />
-                <QuickTimeRange options={TIME_RANGE} onSelect={handleQuickTime} title="Quick Range" />
+                <QuickTimeRange translatePresets options={TIME_RANGE} onSelect={handleQuickTime} title={t('public-time-range.quick-range.title')} />
             </Modal.Body>
 
             <Modal.Footer>
-                <Modal.Confirm onClick={setGlobalTime}>Apply</Modal.Confirm>
-                <Modal.Cancel>Cancel</Modal.Cancel>
+                <Modal.Confirm onClick={setGlobalTime}>{t('common.apply.label')}</Modal.Confirm>
+                <Modal.Cancel>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

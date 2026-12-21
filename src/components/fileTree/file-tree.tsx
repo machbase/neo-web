@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { localizeFileDecision } from '@/utils/localizeFileDecision';
 import { filePathOf } from '@/features/tabs/runtime/hooks';
 import React, { useState, useEffect, useRef } from 'react';
 import styled from '@emotion/styled';
@@ -21,7 +23,7 @@ import { resolveCloneTarget } from '@/utils/fileExistence';
 import { useClonePrompt } from '@/components/modal/useOverwritePrompt';
 import { isTypingName, validateName } from '@/utils/fileName';
 import { isInDropSection, isMultiSelectClick } from './fileTreePath';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { fileMutationMessage, getFileMutationFailure, type FileMutationFailure } from '@/utils/fileMutationFailure';
 import { Toast } from '@/design-system/components';
 import { Tooltip } from 'react-tooltip';
 import { EXTENSION_SET } from '@/utils/constants';
@@ -266,8 +268,10 @@ export const FileTree = (props: FileTreeProps) => {
             await handlers.onMoved?.(context);
             if (context.isCurrent()) props.onRename(aFile, aName + sExpand);
         }});
-        const sFailure = getFileRequestFailure(sRenameResult, 'Failed to rename.');
-        if (sFailure) Toast.error(sFailure.reason, { testId: 'file-explorer-error-toast', id: 'file-explorer-rename' });
+        const sFailure = getFileMutationFailure(sRenameResult);
+        if (sFailure) showTranslatedToast(Toast.error, t => fileMutationMessage(sFailure, t, t('file-explorer-errors.rename-failed.error')), {
+            testId: 'file-explorer-error-toast', id: 'file-explorer-rename',
+        });
     };
     const handleDragOver: any = () => {
         const sTargetItem = findItemByUniqueKey(props.rootDir, sDragOverItem);
@@ -310,7 +314,7 @@ export const FileTree = (props: FileTreeProps) => {
             }
 
             (async () => {
-                const sFailReasons: string[] = [];
+                const sFailedMoves: Array<{ name: string; failure: FileMutationFailure }> = [];
 
                 const session = getRequestSession();
                 const isCurrent = () => session === getRequestSession();
@@ -329,8 +333,11 @@ export const FileTree = (props: FileTreeProps) => {
                         },
                     }).then((aResult: any) => {
                         if (!isCurrent()) return;
-                        const sFailure = getFileRequestFailure(aResult, 'Failed to move.');
-                        if (sFailure) {sFailReasons.push(`${aItem.name}: ${sFailure.reason}`); return;}
+                        const sFailure = getFileMutationFailure(aResult);
+                        if (sFailure) {
+                            sFailedMoves.push({ name: aItem.name, failure: sFailure });
+                            return;
+                        }
                         // Apply each completed move to today's tree, keeping
                         // unrelated file changes made while this gesture waited.
                         let tree = JSON.parse(JSON.stringify(getFileTree()));
@@ -353,7 +360,13 @@ export const FileTree = (props: FileTreeProps) => {
                 });
                 await Promise.all(pending);
                 if (!isCurrent()) return;
-                if (sFailReasons.length > 0) Toast.error(sFailReasons.join('\n'), { testId: 'file-explorer-error-toast', id: 'file-explorer-move' });
+                if (sFailedMoves.length > 0) {
+                    showTranslatedToast(
+                        Toast.error,
+                        t => sFailedMoves.map(({ name, failure }) => `${name}: ${fileMutationMessage(failure, t, t('file-explorer-errors.move-failed.error'))}`).join('\n'),
+                        { testId: 'file-explorer-error-toast', id: 'file-explorer-move' },
+                    );
+                }
                 DndClear();
             })();
         }
@@ -502,7 +515,7 @@ export const handleGit = async (aFile: FileTreeType, aRefreshCallback: any, e?: 
                 // (case-insensitive, the virtual item itself excluded) is asked about; a same-name file is an error.
                 const sDecision = await resolveCloneTarget(aFile.path, aFile.name, aAskClone ?? (() => Promise.resolve(false)));
                 if (sDecision.status === 'failed' || sDecision.status === 'file') {
-                    Toast.error(sDecision.reason, { testId: 'file-explorer-error-toast', id: 'file-explorer-clone' });
+                    showTranslatedToast(Toast.error, t => localizeFileDecision(sDecision, t), { testId: 'file-explorer-error-toast', id: 'file-explorer-clone' });
                     return;
                 }
                 if (sDecision.status === 'cancel') return;
@@ -514,11 +527,13 @@ export const handleGit = async (aFile: FileTreeType, aRefreshCallback: any, e?: 
                     .filter((aDir: string) => aDir)
                     .join('/');
                 const sResult: any = await postFileList(sPayload, sPath, '');
-                const sFailure = getFileRequestFailure(sResult, 'Clone failed.');
+                const sFailure = getFileMutationFailure(sResult);
                 if (!sFailure) {
                     aRefreshCallback();
                 } else {
-                    Toast.error(sFailure.reason, { testId: 'file-explorer-error-toast', id: 'file-explorer-clone' });
+                    showTranslatedToast(Toast.error, t => fileMutationMessage(sFailure, t, t('file-create.clone-failed.error')), {
+                        testId: 'file-explorer-error-toast', id: 'file-explorer-clone',
+                    });
                 }
             }
             break;

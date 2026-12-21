@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { AppReadmePanel } from './AppReadmePanel';
 import { README_PANEL_DEFAULT_WIDTH, README_PANEL_MAX_WIDTH, README_PANEL_MIN_WIDTH } from './useReadmePanelWidth';
@@ -268,4 +269,15 @@ describe('resizing', () => {
         expect(widthOf()).toBe(README_PANEL_DEFAULT_WIDTH + 100);
         fireEvent.pointerUp(window, { clientX: 800, pointerId: 1 });
     });
+});
+
+test('translates controls while preserving package README and close action', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const { onClose } = setup({ pReadme: '# SELECT * FROM TAG' });
+        expect(screen.getByRole('separator', { name: 'README 패널 크기 조절' })).toBeInTheDocument();
+        expect(screen.getByTestId('markdown')).toHaveTextContent('# SELECT * FROM TAG');
+        fireEvent.click(screen.getByRole('button', { name: 'README 닫기' }));
+        expect(onClose).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

@@ -125,8 +125,20 @@ export function getPanelSeriesRollupInfo(
     return undefined;
 }
 
+export type RollupDurationUnit = 'y' | 'd' | 'h' | 'min' | 's' | 'ms';
+
+export function decomposeRollupInterval(intervalMs: number): { value: number; unit: RollupDurationUnit } {
+    const sUnit = ROLLUP_INTERVAL_UNITS.find(
+        ([unitMs]) => intervalMs % unitMs === 0,
+    );
+    return {
+        value: sUnit ? intervalMs / sUnit[0] : intervalMs,
+        unit: sUnit?.[1] ?? 'ms',
+    };
+}
+
 export function formatRollupIntervalList(intervals: number[]): string {
-    return intervals.map(formatRollupInterval).join(', ');
+    return intervals.map((interval) => formatRollupInterval(interval)).join(', ');
 }
 
 export function formatRollupRangeLabel(rollupInfo: PanelSeriesRollupInfo): string {
@@ -149,10 +161,6 @@ const ROLLUP_INTERVAL_UNITS = [
 ] as const;
 
 function formatRollupInterval(intervalMs: number): string {
-    const sUnit = ROLLUP_INTERVAL_UNITS.find(
-        ([unitMs]) => intervalMs % unitMs === 0,
-    );
-    return sUnit
-        ? `${intervalMs / sUnit[0]}${sUnit[1]}`
-        : `${intervalMs}ms`;
+    const { value, unit } = decomposeRollupInterval(intervalMs);
+    return `${value}${unit}`;
 }

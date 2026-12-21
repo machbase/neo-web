@@ -1,3 +1,6 @@
+import type { RangeIssue } from '../panel/rangeControl/rangeRuntime';
+import { localizeRangeIssue } from '../panel/rangeControl/localizeRangeIssue';
+import { showTranslatedToast } from '@/i18n/LiveText';
 import type { RangeState, ResolvedRangeState } from '../panel/rangeControl/rangeControlModel';
 import './Board.scss';
 import {
@@ -9,6 +12,7 @@ import {
     useState,
 } from 'react';
 import { MdHelpOutline as Help } from 'react-icons/md';
+import { useTranslation } from 'react-i18next';
 import {
     GoArrowBoth,
     PlusCircle,
@@ -19,6 +23,7 @@ import {
     LuTimerReset,
 } from '@/assets/icons/Icon';
 import { Button, ErrorBoundary, ErrorCard, Page, Toast } from '@/design-system/components';
+import { showFileSaveError } from '@/components/side/FileExplorer/fileSaveError';
 import RangeChips from '@/components/dashboard/RangeChips';
 import TimeRangeModal from '@/components/modal/TimeRangeModal';
 import Panel from '../panel/Panel';
@@ -27,7 +32,8 @@ import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import OverlapModal from '../overlap/OverlapModal';
 import { CreatePanelModal } from '../panel/CreatePanelModal';
 import { SaveAsModal } from '../persistence/SaveAsModal';
-import { useBoardSave, type SavedBoardOptions } from './useBoardSave';
+import { useBoardSave, type BoardSaveNotice, type SavedBoardOptions } from './useBoardSave';
+import { localizeTazPanelError } from '../persistence/tazPanelError';
 import type { BoardInfo, UnreadableTazPanel } from './boardModel';
 import type { PanelInfo } from '../panel/panelModel';
 import { getSeriesListAxisKind } from '../seriesModel';
@@ -56,6 +62,7 @@ export default function Board({
     pendingShortcut,
     rollupTableList,
 }: BoardProps) {
+    const { t } = useTranslation();
     const [sIsHelpModalOpen, setIsHelpModalOpen] = useState(false);
     const [sBoardRangeModalOpenedAt, setBoardRangeModalOpenedAt] = useState<
         number | undefined
@@ -125,17 +132,32 @@ export default function Board({
         },
     };
     const reportBroadcastError = useCallback(
-        (broadcastKey: string, message: string): void => {
-            const sErrorKey = `${broadcastKey}\0${message}`;
+        (broadcastKey: string, issue: RangeIssue): void => {
+            const sErrorKey = `${broadcastKey}\0${JSON.stringify(issue)}`;
             if (sReportedBroadcastErrorsRef.current.has(sErrorKey)) {
                 return;
             }
 
             sReportedBroadcastErrorsRef.current.add(sErrorKey);
-            Toast.error(message);
+            showTranslatedToast(Toast.error, t => localizeRangeIssue(issue, t));
         },
         [],
     );
+    const handleSaveNotice = useCallback((notice: BoardSaveNotice): void => {
+        if (notice.kind === 'save-success') {
+            showTranslatedToast(Toast.success, t => t('taz-board.save-success.success'), {
+                testId: 'tag-analyzer-save-success-toast',
+            });
+            return;
+        }
+        if (notice.kind === 'tree-refresh-error') {
+            showTranslatedToast(Toast.error, t => t('taz-board.tree-refresh-error.error'));
+            return;
+        }
+        if (notice.code) showFileSaveError(notice.code);
+        else if (notice.reason != null) Toast.error(notice.reason);
+        else showTranslatedToast(Toast.error, t => t('taz-board.save-error.error'));
+    }, []);
     const boardSave = useBoardSave({
         board: sBoardInfoForSave,
         isActive: isActiveTab,
@@ -143,6 +165,7 @@ export default function Board({
         applySaveResult,
         onSavedBoard,
         onFileSaved,
+        onSaveNotice: handleSaveNotice,
         getSaveBoards,
     });
 
@@ -228,24 +251,24 @@ export default function Board({
         {
             key: 'refresh-data',
             'data-testid': 'refresh-data-button',
-            'aria-label': 'Refresh all panel data',
-            toolTipContent: 'Refresh data',
+            'aria-label': t('taz-board.refresh-data-aria.aria-label'),
+            toolTipContent: t('taz-board.refresh-data.label'),
             icon: <Refresh size={15} />,
             onClick: () => broadcastPanelCommand('refreshDataVersion'),
         },
         {
             key: 'refresh-range',
             'data-testid': 'refresh-range-button',
-            'aria-label': 'Refresh all panel ranges',
-            toolTipContent: 'Refresh ranges',
+            'aria-label': t('taz-board.refresh-ranges-aria.aria-label'),
+            toolTipContent: t('taz-board.refresh-ranges.label'),
             icon: <LuTimerReset size={16} />,
             onClick: () => broadcastPanelCommand('refreshRangeVersion'),
         },
         {
             key: 'expand-full-range',
             'data-testid': 'expand-full-range-button',
-            'aria-label': 'Expand all panels to full data range',
-            toolTipContent: 'Expand all panels to full data range',
+            'aria-label': t('taz-board.full-range.label'),
+            toolTipContent: t('taz-board.full-range.label'),
             icon: <GoArrowBoth size={15} />,
             onClick: () =>
                 broadcastPanelCommand('expandFullRangeVersion'),
@@ -253,29 +276,29 @@ export default function Board({
         {
             key: 'save',
             'data-testid': 'save-button',
-            'aria-label': 'Save Tag Analyzer board',
+            'aria-label': t('taz-board.save-aria.aria-label'),
             className: boardSave.hasUnsavedChanges
                 ? 'tag-analyzer-board-header__save-button--unsaved'
                 : undefined,
             toolTipContent: boardSave.hasUnsavedChanges
-                ? 'Save runtime changes to TAZ'
-                : 'Save',
+                ? t('taz-board.save-runtime.label')
+                : t('taz-board.save.label'),
             icon: <Save size={16} />,
             onClick: () => void boardSave.save(),
         },
         {
             key: 'save-as',
             'data-testid': 'save-as-button',
-            toolTipContent: 'Save as',
-            'aria-label': 'Open Save As',
+            toolTipContent: t('taz-board.save-as.label'),
+            'aria-label': t('taz-board.save-as-aria.aria-label'),
             icon: <SaveAs size={16} />,
             onClick: boardSave.openSaveAs,
         },
         {
             key: 'overlap',
             'data-testid': 'overlap-button',
-            toolTipContent: overlap.compatibilityMessage ?? 'Overlap chart',
-            'aria-label': 'Open overlap chart',
+            toolTipContent: overlap.compatibilityMessage ?? t('taz-board.overlap.label'),
+            'aria-label': t('taz-board.overlap-aria.aria-label'),
             icon: <MdOutlineStackedLineChart size={16} />,
             onClick: overlap.openOverlapChart,
             disabled: !overlap.canOpenOverlapChart,
@@ -283,10 +306,10 @@ export default function Board({
         {
             key: 'help',
             'data-testid': 'help-button',
-            toolTipContent: 'help',
+            toolTipContent: t('taz-board.help.label'),
             icon: <Help size={16} />,
             onClick: () => setIsHelpModalOpen(true),
-            'aria-label': 'Open help',
+            'aria-label': t('taz-board.help-aria.aria-label'),
         },
     ];
 
@@ -301,7 +324,7 @@ export default function Board({
                     <Page.Space />
                     {boardSave.hasUnsavedChanges && (
                         <Text variant="label" tone="warning" className="tag-analyzer-board-header__unsaved-message">
-                            Runtime change not saved to TAZ
+                            {t('taz-board.unsaved.label')}
                         </Text>
                     )}
                     <Button.Group className="tag-analyzer-board-header__actions">
@@ -341,7 +364,7 @@ export default function Board({
                                 name={`taz-panel:${sPanelInfo.key}`}
                                 variant="unit"
                                 resetKeys={[sPanelInfo]}
-                                actions={[{ label: 'Delete panel', testId: 'delete-panel', onClick: () => setDeletePanelKey(sPanelInfo.key) }]}
+                                actions={[{ label: t('taz-board.delete-panel.label'), testId: 'delete-panel', onClick: () => setDeletePanelKey(sPanelInfo.key) }]}
                             >
                                 <Panel
                                     panelInfo={sPanelInfo}
@@ -366,9 +389,9 @@ export default function Board({
                             <ErrorCard
                                 name={`taz-panel:unreadable-${aUnreadable.index}`}
                                 variant="unit"
-                                title="Can't load this panel."
-                                message={`Its saved settings can't be read, so it can't be shown or edited here. Delete it, or fix it in the file. (${aUnreadable.error})`}
-                                actions={[{ label: 'Delete panel', testId: 'delete-panel', onClick: () => setDeleteUnreadableIndex(aUnreadable.index) }]}
+                                title={t('taz-board.unreadable.title')}
+                                message={t('taz-board.unreadable-message.label', { reason: localizeTazPanelError(aUnreadable.error, aUnreadable.localError, t) })}
+                                actions={[{ label: t('taz-board.delete-panel.label'), testId: 'delete-panel', onClick: () => setDeleteUnreadableIndex(aUnreadable.index) }]}
                             />
                         </Page.ContentBlock>
                     ),
@@ -383,7 +406,7 @@ export default function Board({
                         onClick={() => setIsNewPanelModalOpen(true)}
                         style={{ height: '60px' }}
                     >
-                        New Chart
+                        {t('taz-board.new-chart.label')}
                     </Button>
                     {sIsNewPanelModalOpen && (
                         <CreatePanelModal
@@ -403,7 +426,7 @@ export default function Board({
                         removeUnreadablePanel(sDeleteUnreadableIndex);
                         setDeleteUnreadableIndex(undefined);
                     }}
-                    pContents={<div className="body-content">Do you want to delete this panel?</div>}
+                    pContents={<div className="body-content">{t('taz-board.delete-confirm.body')}</div>}
                 />
             )}
             {sDeletePanelKey !== undefined && (
@@ -415,7 +438,7 @@ export default function Board({
                         removePanel(sDeletePanelKey);
                         setDeletePanelKey(undefined);
                     }}
-                    pContents={<div className="body-content">Do you want to delete this panel?</div>}
+                    pContents={<div className="body-content">{t('taz-board.delete-confirm.body')}</div>}
                 />
             )}
             {sIsHelpModalOpen && (

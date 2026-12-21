@@ -16,6 +16,8 @@ export function loadTazBoard(
     path: string,
 ): BoardInfo {
     const document = decodeTaz(parsedTaz);
+    // The tab carries this warning until save. The wire format never supplies it.
+    const loadWarning = getOutdatedTazFormatWarning(document.version, document.panels.length);
     return createTazBoardSnapshot({
         ...document,
         id,
@@ -24,10 +26,7 @@ export function loadTazBoard(
         type: 'taz',
         code: '',
         savedCode: false,
-        loadWarning: getOutdatedTazFormatWarning(
-            document.version,
-            document.panels.length,
-        ),
+        loadWarning,
     });
 }
 

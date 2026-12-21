@@ -1,3 +1,5 @@
+import { useDatePickerLocale } from '@/i18n/datePickerLocale';
+import { useTranslation } from 'react-i18next';
 import styles from './index.module.scss';
 import { ArrowDown, Calendar, VscWarning } from '@/assets/icons/Icon';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -52,6 +54,7 @@ const Body = React.forwardRef<
         footer?: boolean;
     }
 >(({ children, pSpyder, pSpyderChildren, fixed = false, fullHeight = false, style, className, scrollButtons = false, footer = false }, ref) => {
+    const { t } = useTranslation();
     const internalRef = useRef<HTMLDivElement>(null);
     const contentRef = (ref as React.RefObject<HTMLDivElement>) || internalRef;
     const SCROLL_THRESHOLD = 100;
@@ -128,11 +131,11 @@ const Body = React.forwardRef<
                             variant="secondary"
                             shadow
                             isToolTip
-                            toolTipContent="Scroll to top"
+                            toolTipContent={t('common-controls.scroll-top.label')}
                             toolTipPlace="left"
                             icon={<VscChevronUp size={16} />}
                             onClick={handleScrollToTop}
-                            aria-label="Scroll to top"
+                            aria-label={t('common-controls.scroll-top.label')}
                         />
                     )}
                     {showScrollButtons.bottom && (
@@ -141,11 +144,11 @@ const Body = React.forwardRef<
                             variant="secondary"
                             shadow
                             isToolTip
-                            toolTipContent="Scroll to bottom"
+                            toolTipContent={t('common-controls.scroll-bottom.label')}
                             toolTipPlace="left"
                             icon={<VscChevronDown size={16} />}
                             onClick={handleScrollToBottom}
-                            aria-label="Scroll to bottom"
+                            aria-label={t('common-controls.scroll-bottom.label')}
                         />
                     )}
                 </div>
@@ -364,6 +367,8 @@ const Group = ({ children }: { children: React.ReactNode }) => {
 };
 
 const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTime: any }) => {
+    const { t, i18n } = useTranslation();
+    const pickerLocale = useDatePickerLocale(i18n.resolvedLanguage);
     const [sOpenDate, setOpenDate] = useState<boolean>(false);
     const [sHours, setHours] = useState<any>(0);
     const [sMinute, setMinute] = useState<any>(0);
@@ -405,7 +410,7 @@ const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTi
             </div>
             {sOpenDate && (
                 <div className={styles['page-date-time-picker']}>
-                    <LocalizationProvider dateAdapter={AdapterDayjs}>
+                    <LocalizationProvider dateAdapter={AdapterDayjs} {...pickerLocale}>
                         <div className={styles[`page-date-time-picker-content`]}>
                             <div
                                 style={{
@@ -501,7 +506,7 @@ const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTi
                             </Page.DpRow>
                             <Page.Hr />
                             <Page.DpRow style={{ display: 'flex', justifyContent: 'end', paddingTop: '8px' }}>
-                                <TextButton pText="Apply" pType="CREATE" pCallback={apply} />
+                                <TextButton pText={t('common.apply.label')} pType="CREATE" pCallback={apply} />
                             </Page.DpRow>
                         </div>
                     </LocalizationProvider>
@@ -512,6 +517,8 @@ const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTi
 };
 
 const DatePicker = ({ pSetApply, pTime, pPlaceholder }: { pSetApply: (e: any) => void; pTime: any; pPlaceholder?: string }) => {
+    const { i18n } = useTranslation();
+    const pickerLocale = useDatePickerLocale(i18n.resolvedLanguage, 'moment');
     const [sOpenDate, setOpenDate] = useState<boolean>(false);
     const sOptionRef = useRef(null);
 
@@ -550,7 +557,7 @@ const DatePicker = ({ pSetApply, pTime, pPlaceholder }: { pSetApply: (e: any) =>
             </div>
             {sOpenDate && (
                 <div className={styles['page-date-picker']}>
-                    <LocalizationProvider dateAdapter={AdapterMoment}>
+                    <LocalizationProvider dateAdapter={AdapterMoment} {...pickerLocale}>
                         <div className={styles['page-date-picker-content']}>
                             <DateCalendar
                                 className="date-calendar"

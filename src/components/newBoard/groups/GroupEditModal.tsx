@@ -1,8 +1,8 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '@/design-system/components';
 import { accountKey } from '../layout/newTabStorage';
 import { Group, GROUP_CAPTION_MAX, GROUP_COLORS, GroupItem, GroupVisibility, itemKey, newGroupId } from './groupModel';
-import { KIND_LABELS } from './groupResources';
 import { GroupItemIcon } from './GroupItemIcon';
 import { useDialogFocus } from '../useDialogFocus';
 
@@ -17,6 +17,7 @@ interface GroupEditModalProps {
 }
 
 export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDelete, pOnClose }: GroupEditModalProps) => {
+    const { t } = useTranslation();
     const [sName, setName] = useState(pGroup?.name ?? '');
     const [sCaption, setCaption] = useState(pGroup?.caption ?? '');
     const [sColor, setColor] = useState(pGroup?.color ?? pDefaultColor ?? GROUP_COLORS[0]);
@@ -49,19 +50,19 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
             }}
         >
             <Modal.Header>
-                <Modal.Title>{pGroup ? 'Edit group' : 'New group'}</Modal.Title>
+                <Modal.Title>{t(pGroup ? 'group-edit.edit.label' : 'group-edit.new.label')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
                 <Modal.Content>
                     <div className="nb-form">
                         <label className="nb-field">
-                            <span>Name</span>
-                            <input className="nb-input" data-testid="name" type="text" autoFocus maxLength={40} value={sName} placeholder="e.g. Plant A monitoring" onChange={(aEvent) => setName(aEvent.target.value)} />
+                            <span>{t('group-edit.name.label')}</span>
+                            <input className="nb-input" data-testid="name" type="text" autoFocus maxLength={40} value={sName} placeholder={t('group-edit.name.placeholder')} onChange={(aEvent) => setName(aEvent.target.value)} />
                         </label>
                         <label className="nb-field">
                             <span>
-                                Caption <small className="nb-muted">optional</small>
+                                {t('group-edit.caption.label')} <small className="nb-muted">{t('group-edit.optional.label')}</small>
                             </span>
                             <input
                                 className="nb-input"
@@ -69,20 +70,20 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
                                 type="text"
                                 maxLength={GROUP_CAPTION_MAX}
                                 value={sCaption}
-                                placeholder="e.g. Line 3 sensors, dashboards and the rollup timer"
+                                placeholder={t('group-edit.caption.placeholder')}
                                 onChange={(aEvent) => setCaption(aEvent.target.value)}
                             />
                         </label>
                         <div className="nb-field">
-                            <span>Color</span>
-                            <div className="nb-swatches" role="radiogroup" aria-label="Color">
+                            <span>{t('group-edit.color.label')}</span>
+                            <div className="nb-swatches" role="radiogroup" aria-label={t('group-edit.color.label')}>
                                 {GROUP_COLORS.map((aColor) => (
                                     <button
                                         type="button"
                                         key={aColor}
                                         role="radio"
                                         aria-checked={sColor === aColor}
-                                        aria-label={`Color ${aColor}`}
+                                        aria-label={t('group-edit.color-value.label', { color: aColor })}
                                         className="nb-swatch"
                                         style={{ background: aColor }}
                                         onClick={() => setColor(aColor)}
@@ -90,20 +91,20 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
                                 ))}
                             </div>
                         </div>
-                        <div className="nb-field" role="radiogroup" aria-label="Who can see it">
-                            <span>Who can see it</span>
+                        <div className="nb-field" role="radiogroup" aria-label={t('group-edit.visibility.label')}>
+                            <span>{t('group-edit.visibility.label')}</span>
                             <label className={`nb-radio${sVisibility === 'private' ? ' is-checked' : ''}`}>
                                 <input type="radio" name="nb-group-visibility" data-testid="visibility-private" checked={sVisibility === 'private'} onChange={() => setVisibility('private')} />
                                 <span>
-                                    <b>Only me</b>
-                                    <small>Shown to the account you are signed in with ({accountKey()}).</small>
+                                    <b>{t('group-edit.private.label')}</b>
+                                    <small>{t('group-edit.private.hint', { account: accountKey() })}</small>
                                 </span>
                             </label>
                             <label className={`nb-radio${sVisibility === 'shared' ? ' is-checked' : ''}`}>
                                 <input type="radio" name="nb-group-visibility" data-testid="visibility-shared" checked={sVisibility === 'shared'} onChange={() => setVisibility('shared')} />
                                 <span>
-                                    <b>Everyone on this server</b>
-                                    <small>Every account can add it to their New tab, and change it.</small>
+                                    <b>{t('group-edit.shared.label')}</b>
+                                    <small>{t('group-edit.shared.hint')}</small>
                                 </span>
                             </label>
                         </div>
@@ -111,7 +112,7 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
                         {sItems.length ? (
                             <div className="nb-field">
                                 <span>
-                                    Shortcuts <small className="nb-muted">removing one leaves the item itself where it is</small>
+                                    {t('group-edit.shortcuts.label')} <small className="nb-muted">{t('group-edit.shortcuts.hint')}</small>
                                 </span>
                                 <div className="nb-list nb-list--scroll" data-testid="items">
                                     {sItems.map((aItem) => {
@@ -122,15 +123,15 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
                                                 <span className="nb-list-name">
                                                     {aItem.label}
                                                     <small>
-                                                        {sMissing ? 'Not found · ' : ''}
-                                                        {KIND_LABELS[aItem.kind].one} · {aItem.ref}
+                                                        {sMissing ? `${t('group-edit.not-found.error')} · ` : ''}
+                                                        {t(`group-kind.${aItem.kind}.one.label`)} · {aItem.ref}
                                                     </small>
                                                 </span>
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
                                                     data-testid="remove"
-                                                    aria-label={`Remove ${aItem.label} from the group`}
+                                                    aria-label={t('group-edit.remove-aria.aria-label', { name: aItem.label })}
                                                     onClick={(aEvent) => {
                                                         // The row goes with its button: focus moves to the next row's Remove (or the last one's).
                                                         const sList = aEvent.currentTarget.closest('[data-testid="items"]');
@@ -142,7 +143,7 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
                                                         });
                                                     }}
                                                 >
-                                                    Remove
+                                                    {t('group-edit.remove.label')}
                                                 </Button>
                                             </div>
                                         );
@@ -154,12 +155,11 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
                             sConfirmDelete ? (
                                 <div className="nb-confirm" role="alert">
                                     <span>
-                                        Delete “{pGroup.name}”? It disappears from every New tab that shows it
-                                        {pGroup.visibility === 'shared' ? ', for every account' : ''}. Files and other items stay where they are.
+                                        {t(pGroup.visibility === 'shared' ? 'group-edit.delete-confirm-shared.label' : 'group-edit.delete-confirm.body', { name: pGroup.name })}
                                     </span>
                                     <span className="nb-confirm-actions">
                                         <Button size="sm" variant="secondary" onClick={() => setConfirmDelete(false)}>
-                                            Keep
+                                            {t('group-edit.keep.label')}
                                         </Button>
                                         <Button
                                             size="sm"
@@ -172,14 +172,14 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
                                                 if (sOk) pOnClose();
                                             }}
                                         >
-                                            Delete group
+                                            {t('group-edit.delete.label')}
                                         </Button>
                                     </span>
                                 </div>
                             ) : (
                                 <div>
                                     <Button size="sm" variant="ghost" className="nb-danger-text" onClick={() => setConfirmDelete(true)}>
-                                        Delete group
+                                        {t('group-edit.delete.label')}
                                     </Button>
                                 </div>
                             )
@@ -190,7 +190,7 @@ export const GroupEditModal = ({ pGroup, pMissing, pDefaultColor, pOnSave, pOnDe
             <Modal.Footer>
                 <Modal.Cancel onClick={pOnClose} />
                 <Modal.Confirm data-testid="new-board-group-save" onClick={save} disabled={!sName.trim()} loading={sBusy}>
-                    {pGroup ? 'Save' : 'Create group'}
+                    {t(pGroup ? 'group-edit.save.label' : 'group-edit.create.label')}
                 </Modal.Confirm>
             </Modal.Footer>
         </Modal.Root>

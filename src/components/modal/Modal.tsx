@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import './Modal.scss';
 import { ErrorBoundary } from '@/design-system/components/ErrorBoundary';
 import useEsc from '@/hooks/useEsc';
@@ -12,6 +13,7 @@ export interface ModalProps extends ChildProps {
 }
 
 export const Modal = (props: ModalProps) => {
+    const { t } = useTranslation();
     const { children, className, pIsDarkMode, onOutSideClose } = props;
     const [sIsStartInner, setIsStartInner] = useState<any>(null);
     const ModalRef = useRef<HTMLDivElement>(null);
@@ -42,7 +44,7 @@ export const Modal = (props: ModalProps) => {
         <div className="modal-overlay" onClick={handleClose}>
             <div ref={ModalRef} className={`modal ${className} ${pIsDarkMode ? 'modal-theme-dark' : 'modal-theme-white'}`}>
                 {/* A dialog that fails to render keeps its failure inside the dialog (#1547). */}
-                <ErrorBoundary name={`dialog:${className || 'modal'}`} variant="unit" actions={onOutSideClose ? [{ label: 'Close', testId: 'close-dialog', onClick: onOutSideClose }] : []}>
+                <ErrorBoundary name={`dialog:${className || 'modal'}`} variant="unit" actions={onOutSideClose ? [{ label: t('common.close.label'), testId: 'close-dialog', onClick: onOutSideClose }] : []}>
                     {children}
                 </ErrorBoundary>
             </div>

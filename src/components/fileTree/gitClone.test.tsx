@@ -10,6 +10,7 @@ jest.mock('@/design-system/components/Toast', () => ({
 }));
 jest.mock('react-tooltip', () => ({ Tooltip: () => null }));
 
+import i18n from '@/i18n';
 import { render, fireEvent, screen, waitFor, act, within } from '@testing-library/react';
 import { GitIcon, handleGit } from './file-tree';
 import { postFileList } from '@/api/repository/api';
@@ -109,4 +110,24 @@ describe('GitIcon renders the clone dialog itself', () => {
         });
         await waitFor(() => expect(postFileList).toHaveBeenCalledTimes(1));
     });
+});
+
+it('translates clone conflicts and fallback while preserving file names and server reasons', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        (getFiles as jest.Mock).mockResolvedValue(sameFile);
+        await handleGit(VIRTUAL, jest.fn(), undefined, jest.fn());
+        expect(Toast.error).toHaveBeenLastCalledWith("'neo-apps' 이름의 파일이 이미 있습니다.", expect.anything());
+        expect(postFileList).not.toHaveBeenCalled();
+        (getFiles as jest.Mock).mockResolvedValue(onlySelf);
+        (postFileList as jest.Mock).mockResolvedValueOnce(null);
+        const refresh = jest.fn();
+        await handleGit(VIRTUAL, refresh);
+        expect(Toast.error).toHaveBeenLastCalledWith('복제하지 못했습니다.', expect.anything());
+        expect(refresh).not.toHaveBeenCalled();
+        (postFileList as jest.Mock).mockResolvedValueOnce({ success: false, reason: 'SERVER ORIGINAL SQL' });
+        await handleGit(VIRTUAL, refresh);
+        expect(Toast.error).toHaveBeenLastCalledWith('SERVER ORIGINAL SQL', expect.anything());
+        expect(refresh).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

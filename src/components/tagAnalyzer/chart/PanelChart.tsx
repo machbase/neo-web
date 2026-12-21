@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { EChart } from '@/components/chart/EChart';
 import { useEcharts } from '@/plugin/echartsRuntime';
 import { VscChevronLeft, VscChevronRight } from '@/assets/icons/Icon';
@@ -13,6 +14,7 @@ export default function PanelChart({
     displayNotice,
     ...runtimeProps
 }: PanelChartProps) {
+    const { t } = useTranslation();
     const { refs, handlers } = runtimeProps;
     // The chart runtime is a server script now, so it can be absent for the first paint. Gate at
     // this level rather than inside ReadyPanelChart: that component runs useChartInteraction, and
@@ -30,8 +32,8 @@ export default function PanelChart({
                 size="md"
                 variant="secondary"
                 isToolTip
-                toolTipContent="Move range backward"
-                aria-label="Move range backward"
+                toolTipContent={t('markup-editor.backward.label')}
+                aria-label={t('markup-editor.backward.label')}
                 icon={<VscChevronLeft size={16} />}
                 disabled={!rangeReady}
                 onClick={handlers.rangeActions.shiftMainRangeLeft}
@@ -48,7 +50,7 @@ export default function PanelChart({
                     }
                 }}
                 role="region"
-                aria-label={`${presentation.title} chart`}
+                aria-label={t('markup-editor.chart-aria.aria-label', { title: presentation.title })}
                 aria-busy={isLoading}
             >
                 {rangeState && echarts && (
@@ -71,7 +73,7 @@ export default function PanelChart({
                         {(isLoading || !echarts) && (
                             <span className="panel-main-chart-loading-spinner" />
                         )}
-                        <span>{isLoading || !echarts ? 'Loading...' : displayNotice}</span>
+                        <span>{isLoading || !echarts ? t('dashboard-display.loading.label') : displayNotice}</span>
                     </div>
                 )}
             </div>
@@ -80,8 +82,8 @@ export default function PanelChart({
                 size="md"
                 variant="secondary"
                 isToolTip
-                toolTipContent="Move range forward"
-                aria-label="Move range forward"
+                toolTipContent={t('markup-editor.forward.label')}
+                aria-label={t('markup-editor.forward.label')}
                 icon={<VscChevronRight size={16} />}
                 disabled={!rangeReady}
                 onClick={handlers.rangeActions.shiftMainRangeRight}

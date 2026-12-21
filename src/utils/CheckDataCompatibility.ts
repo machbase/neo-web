@@ -5,7 +5,8 @@ import { DIFF_LIST } from './aggregatorConstants';
 import { TransformBlockType } from '@/components/dashboard/createPanel/Transform/type';
 import { useExperiment } from '@/hooks/useExperiment';
 import { getVersionByKey } from './version/utils';
-import { validateAndRepairDashboardPanel, BLOCK_CHART_TYPES, AXIS_CHART_TYPES } from './panelValidator';
+import { requireDashboardPanel, PanelValidationError, type PanelValidationIssue, BLOCK_CHART_TYPES, AXIS_CHART_TYPES } from './panelValidator';
+import type { ExternalError } from './domainIssue';
 import { getDefaultTimeFieldColumn } from './timeFieldColumns';
 import { findUnitById } from './Chart/AxisConstants';
 
@@ -38,12 +39,11 @@ export const RefreshUnitSnapshots = (aValue: any): any => {
  */
 const repairDashboardPanel = (aRawPanel: any) => {
     // Phase 1: Validate and repair (structural integrity)
-    const sValidated = validateAndRepairDashboardPanel(aRawPanel);
-    if (!sValidated.valid) throw new Error(sValidated.errors.join(' '));
+    const sValidated = requireDashboardPanel(aRawPanel);
 
     // Phase 2: Semantic compatibility patches (type-aware)
     // Re-read every persisted unit snapshot from UNITS before anything reads a suffix off it.
-    const aPanel = RefreshUnitSnapshots(sValidated.panel);
+    const aPanel = RefreshUnitSnapshots(sValidated);
 
     // Version stamp (all types)
     aPanel.version = getVersionByKey(aPanel);
@@ -160,6 +160,8 @@ const repairDashboardPanel = (aRawPanel: any) => {
     return aPanel;
 };
 
+export type PanelLoadError = { kind: 'validation'; issues: PanelValidationIssue[] } | ExternalError;
+
 /**
  * Why this panel cannot be shown, or undefined when it can — the loader's own repair, run on a copy.
  * The loader keeps a panel it cannot repair exactly as it was in the file (#1547): dropping it lost it
@@ -167,36 +169,47 @@ const repairDashboardPanel = (aRawPanel: any) => {
  * shows as an error card in its own grid cell. Nothing is stored on the panel, so nothing extra
  * reaches the saved file.
  */
-const sPanelLoadErrors = new WeakMap<object, string | undefined>();
-export const getPanelLoadError = (aPanel: any): string | undefined => {
+const sPanelLoadErrors = new WeakMap<object, PanelLoadError | undefined>();
+export const getPanelLoadError = (aPanel: any): PanelLoadError | undefined => {
     // Panels in state are replaced, never mutated, so the answer for one object never changes.
     if (aPanel !== null && typeof aPanel === 'object' && sPanelLoadErrors.has(aPanel)) return sPanelLoadErrors.get(aPanel);
-    let sError: string | undefined;
+    let sError: PanelLoadError | undefined;
     try {
         repairDashboardPanel(JSON.parse(JSON.stringify(aPanel ?? null)));
     } catch (aError) {
-        sError = aError instanceof Error ? aError.message : String(aError);
+        sError = aError instanceof PanelValidationError
+            ? { kind: 'validation', issues: aError.issues }
+            : { kind: 'external', message: aError instanceof Error ? aError.message : String(aError) };
     }
     if (aPanel !== null && typeof aPanel === 'object') sPanelLoadErrors.set(aPanel, sError);
     return sError;
 };
+
+export class DashboardShapeError extends Error {
+    constructor(readonly code: 'missing-dashboard' | 'invalid-panels') {
+        super(code === 'missing-dashboard' ? 'Not a dashboard file: "dashboard" is missing.' : 'Not a dashboard file: "panels" is not a list.');
+        this.name = 'DashboardShapeError';
+    }
+}
 
 /**
  * Why a parsed `.dsh` is not a dashboard, or null when it is one. The repair below fills keys a
  * dashboard is missing; it cannot turn `[]`, `{}` or `{"dashboard": null}` into one, and those used to
  * open as an empty board with no notice, or (panels not a list) fail further in (#1563).
  */
-export const dashboardShapeError = (aParsed: unknown): string | null => {
+const checkDashboardShape = (aParsed: unknown): DashboardShapeError | null => {
     const sDashboard = (aParsed as any)?.dashboard;
-    if (!sDashboard || typeof sDashboard !== 'object' || Array.isArray(sDashboard)) return 'Not a dashboard file: "dashboard" is missing.';
-    if (sDashboard.panels != null && !Array.isArray(sDashboard.panels)) return 'Not a dashboard file: "panels" is not a list.';
+    if (!sDashboard || typeof sDashboard !== 'object' || Array.isArray(sDashboard)) return new DashboardShapeError('missing-dashboard');
+    if (sDashboard.panels != null && !Array.isArray(sDashboard.panels)) return new DashboardShapeError('invalid-panels');
     return null;
 };
 
+export const dashboardShapeError = (aParsed: unknown): string | null => checkDashboardShape(aParsed)?.message ?? null;
+
 const DashboardCompatibility = (aData: any) => {
     const sDashboardInfo = JSON.parse(aData);
-    const sShapeError = dashboardShapeError(sDashboardInfo);
-    if (sShapeError) throw new Error(sShapeError);
+    const sShapeError = checkDashboardShape(sDashboardInfo);
+    if (sShapeError) throw sShapeError;
 
     // Check variables
     if (!sDashboardInfo?.dashboard?.variables) {

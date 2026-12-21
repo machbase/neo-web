@@ -1,4 +1,8 @@
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { fileMutationMessage, getFileMutationFailure } from '@/utils/fileMutationFailure';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
+import { localizeFileDecision } from '@/utils/localizeFileDecision';
+import { urlFileNameError } from '@/utils/fileNameMessages';
 import { getReferenceList, postFileList } from '@/api/repository/api';
 import { gSelectedExtension } from '@/recoil/recoil';
 import { gFileTree } from '@/recoil/fileTree';
@@ -29,6 +33,17 @@ const EDUCATION: REFERENCE_ITEM = {
     address: 'https://github.com/machbase/education',
 };
 
+const BUILTIN_EDUCATION_ITEMS = new WeakSet<REFERENCE_ITEM>();
+
+export const createBuiltinEducationReference = (): REFERENCE_ITEM => {
+    const item: REFERENCE_ITEM = { ...EDUCATION };
+    BUILTIN_EDUCATION_ITEMS.add(item);
+    return item;
+};
+
+export const isBuiltinEducationReference = (aItem?: REFERENCE_ITEM): boolean =>
+    Boolean(aItem && BUILTIN_EDUCATION_ITEMS.has(aItem));
+
 /** Entries whose repository can be cloned into the server's files ("Quick install"). */
 const SUPPORT_QUICK_INSTALL_LIST = ['Tutorials', 'Demo web app', 'Education'];
 
@@ -47,11 +62,11 @@ export const fetchReferences = async (): Promise<REFERENCE_GROUP[]> => {
     const sData: any = await getReferenceList();
     // the request layer resolves a network failure or an HTTP error instead of rejecting; neither is
     // an empty list (issue #1570 F-103)
-    const sFailure = getFileRequestFailure(sData, 'Failed to load the reference list.');
-    if (sFailure) throw new Error(sFailure.reason);
+    const sFailure = getFileRequestFailureDetails(sData);
+    if (sFailure) throw new Error(sFailure.fallbackUsed ? undefined : sFailure.reason);
     const sRefs: REFERENCE_GROUP[] = sData?.data?.refs ?? [];
     sRefs.forEach((aRef) => {
-        if (aRef?.label?.toUpperCase() === 'REFERENCES' && !aRef.items?.some((aItem) => aItem?.address === EDUCATION.address)) aRef.items?.push({ ...EDUCATION });
+        if (aRef?.label?.toUpperCase() === 'REFERENCES' && !aRef.items?.some((aItem) => aItem?.address === EDUCATION.address)) aRef.items?.push(createBuiltinEducationReference());
     });
     return sRefs;
 };
@@ -80,7 +95,7 @@ export const useQuickInstall = () => {
     const install = async (aItem: REFERENCE_ITEM) => {
         const sRepo = quickInstallFolder(aItem);
         if (!sRepo.ok) {
-            Toast.error(`Quick install failed: ${sRepo.reason}`);
+            showTranslatedToast(Toast.error, t => t('reference-install.failed.message', { reason: urlFileNameError(sRepo, t, 'folder') }));
             return;
         }
         const sFolder = sRepo.name;
@@ -91,7 +106,7 @@ export const useQuickInstall = () => {
             const sDecision = await resolveCloneTarget('/', sFolder, askClone);
             if (sDecision.status === 'cancel') return;
             if (sDecision.status === 'file' || sDecision.status === 'failed') {
-                Toast.error(`Quick install failed: ${sDecision.reason}`);
+                showTranslatedToast(Toast.error, t => t('reference-install.failed.message', { reason: localizeFileDecision(sDecision, t) }));
                 return;
             }
             // r20 M1: cloned under the name derived from the URL, even after a case-insensitive match was confirmed
@@ -107,14 +122,17 @@ export const useQuickInstall = () => {
                 });
                 await quickInstallQueueRef.current;
                 setSelectedExtension('EXPLORER');
-                Toast.success(`Creating in ${sTarget} folder`);
+                showTranslatedToast(Toast.success, t => t('reference-install.creating.message', { name: sTarget }));
             } else {
                 // the server answers a failed clone (no such repository, auth, network) with
                 // success:false and its reason — say so instead of nothing (issue #1570 F-103)
-                Toast.error(`Quick install failed: ${getFileRequestFailure(sResult, 'clone failed')?.reason ?? 'clone failed'}`);
+                const failure = getFileMutationFailure(sResult) ?? { kind: 'fallback' };
+                showTranslatedToast(Toast.error, t => t('reference-install.failed.message', {
+                    reason: fileMutationMessage(failure, t, t('file-create.clone-failed.error')),
+                }));
             }
         } catch (error) {
-            Toast.error(`Quick install failed: ${error}`);
+            showTranslatedToast(Toast.error, t => t('reference-install.failed.message', { reason: String(error) }));
         } finally {
             setProcessingList((prev) => prev.filter((item) => item !== sFolder));
         }

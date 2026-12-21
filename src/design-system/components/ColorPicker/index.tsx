@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { CompactPicker, ColorResult } from 'react-color';
@@ -28,7 +29,9 @@ export interface ColorPickerProps {
     className?: string;
 }
 
-export const ColorPicker = ({ color, onChange, disabled = false, tooltipContent = 'Color', className, 'data-testid': testId }: ColorPickerProps) => {
+export const ColorPicker = ({ color, onChange, disabled = false, tooltipContent, className, 'data-testid': testId }: ColorPickerProps) => {
+    const { t } = useTranslation();
+    const label = tooltipContent ?? t('color-picker.field.label');
     const [isOpen, setIsOpen] = useState(false);
     const [position, setPosition] = useState({ top: 0, left: 0, showAbove: false });
     const buttonRef = useRef<HTMLDivElement>(null);
@@ -150,9 +153,9 @@ export const ColorPicker = ({ color, onChange, disabled = false, tooltipContent 
                     />
                 }
                 onClick={() => setIsOpen(!isOpen)}
-                aria-label={tooltipContent}
+                aria-label={label}
                 isToolTip
-                toolTipContent={tooltipContent}
+                toolTipContent={label}
             />
 
             {isOpen &&

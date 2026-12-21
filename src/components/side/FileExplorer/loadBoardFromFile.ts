@@ -1,5 +1,10 @@
-import {observeFileAccess} from '@/utils/fileTargetInspection';
-import {getRequestSession} from '@/api/core/requestSession';
+import type en from '@/i18n/locales/en.json';
+import { classifyTazDocumentError, localizeTazDocumentError, type TazDocumentErrorInfo } from '@/components/tagAnalyzer/persistence/tazDocumentError';
+import { isPlainObject } from '@/components/tagAnalyzer/objectGuards';
+import { getFileResponseBody } from '@/utils/fileRequestResult';
+import { observeFileAccess } from '@/utils/fileTargetInspection';
+import { getRequestSession } from '@/api/core/requestSession';
+import type { TFunction } from 'i18next';
 import axios from 'axios';
 import { getFiles } from '@/api/repository/fileTree';
 import { getId, isImage, extractionExtension } from '@/utils';
@@ -7,8 +12,8 @@ import { useExperiment } from '@/hooks/useExperiment';
 import { decodeWrk, toWorksheetDocument } from '@/features/tabs/codecs/wrkCodec';
 import { decodeImage, decodeText, decodeUnknown } from '@/features/tabs/codecs/textCodec';
 import { loadTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
-import { readDshContent } from '@/components/newBoard/openFileContent';
-import { ConsistentFileReader, readFileConsistently, captureFileObservation, type FileObservation } from '@/api/repository/fileWriteQueue';
+import { readDshContent, validateBoardContent } from '@/components/newBoard/openFileContent';
+import { ConsistentFileReader, readFileConsistently, captureFileObservation, isBlockedFileResult, isCancelledFileResult, type FileObservation } from '@/api/repository/fileWriteQueue';
 
 const hasOwn = (aValue: unknown, aKey: string) => typeof aValue === 'object' && aValue !== null && Object.prototype.hasOwnProperty.call(aValue, aKey);
 
@@ -16,7 +21,45 @@ const hasOwn = (aValue: unknown, aKey: string) => typeof aValue === 'object' && 
 // rejects) and does NOT toast a network failure, so callers must report it themselves.
 // `invalid` marks a file that exists but whose content is corrupt or not a board of its type, so
 // callers can tell it apart from a missing file (keep it in Recent, say it is damaged).
-export type LoadBoardResult = { board: any; observation: FileObservation; error?: undefined } | { board?: undefined; error: string; transport?: boolean; invalid?: boolean; blocked?: boolean };
+type LoadBoardErrorCode = 'dashboard-shape' | 'worksheet-shape' | 'open-failed' | 'unconfirmed' | 'unknown-error' | 'file-load-failed' | 'invalid-json';
+export type LoadBoardError = {
+    error: string;
+    transport?: boolean;
+    invalid?: boolean;
+    blocked?: boolean;
+    cancelled?: boolean;
+    code?: LoadBoardErrorCode;
+    extension?: string;
+    invalidPanels?: boolean;
+    tazError?: TazDocumentErrorInfo;
+};
+export type LoadBoardResult = { board: any; observation: FileObservation; error?: undefined } | ({ board?: undefined } & LoadBoardError);
+
+// Only classify local decoding failures. A server may return the very same text.
+// Reuse the New tab's validation on failure without parsing successful files twice.
+function invalidBoard(error: unknown, extension: 'wrk' | 'dsh' | 'taz', raw: unknown): LoadBoardError {
+    if (!(error instanceof Error)) {
+        const type = extension.toUpperCase();
+        return { error: `Failed to load ${type} file.`, invalid: true, code: 'file-load-failed', extension: type };
+    }
+    const failure = { error: error.message, invalid: true };
+    if (error instanceof SyntaxError) {
+        return { ...failure, code: 'invalid-json' };
+    }
+    if (extension === 'taz') {
+        const tazError = classifyTazDocumentError(error);
+        return tazError ? { ...failure, tazError } : failure;
+    }
+    let parsed: unknown;
+    try {
+        parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch {
+        return failure;
+    }
+    if (!validateBoardContent(extension, parsed)) return failure;
+    if (extension === 'wrk') return { ...failure, code: 'worksheet-shape' };
+    return { ...failure, code: 'dashboard-shape', invalidPanels: isPlainObject(parsed) && isPlainObject(parsed.dashboard) };
+}
 
 /**
  * Read a saved file and turn it into a tab (board) the way the file explorer opens it.
@@ -40,17 +83,16 @@ export const loadBoardFromFile = async (aFile: { name: string; path: string; id?
         observation = captureFileObservation(); return result;
     });
     const sFileExtension = extractionExtension(sId);
-    if (axios.isAxiosError(sContentResult)) return { error: sContentResult.message || 'Failed to open the file.', transport: true };
+    if (axios.isAxiosError(sContentResult)) return sContentResult.message
+        ? { error: sContentResult.message, transport: true }
+        : { error: 'Failed to open the file.', transport: true, code: 'open-failed' };
+    // A server response can have the same fields and reason as a local queue result.
+    if (isCancelledFileResult(sContentResult)) return { error: sContentResult.reason, blocked: true, cancelled: true };
+    if (isBlockedFileResult(sContentResult)) return { error: sContentResult.reason, blocked: true, code: 'unconfirmed' };
     if (hasOwn(sContentResult, 'headers') || hasOwn(sContentResult, 'reason') || hasOwn(sContentResult?.data, 'reason')) {
-        let sParseData = sContentResult?.data;
-        if (typeof sParseData === 'string') {
-            try {
-                sParseData = JSON.parse(sParseData);
-            } catch {
-                // Invalid JSON response from server
-            }
-        }
-        return { error: sContentResult?.reason ?? sParseData?.reason ?? 'Unknown error', blocked: !!sContentResult?.fileMutationBlocked || !!sContentResult?.fileOperationCancelled };
+        const reason = sContentResult.reason ?? getFileResponseBody(sContentResult)?.reason;
+        const empty = reason == null || (typeof reason === 'string' && !reason.trim());
+        return empty ? { error: 'Unknown error', code: 'unknown-error', blocked: false } : { error: reason, blocked: false };
     }
 
     let sTmpBoard: any = { id: aBoardId, name: aFile.name, type: sFileExtension, path: aFile.path, savedCode: sContentResult, code: '' };
@@ -61,20 +103,20 @@ export const loadBoardFromFile = async (aFile: { name: string; path: string; id?
             sTmpBoard.sheet = sCells;
             sTmpBoard.savedCode = JSON.stringify(sCells);
         } catch (error) {
-            return { error: error instanceof Error ? error.message : 'Failed to load WRK file.', invalid: true };
+            return invalidBoard(error, sFileExtension, sContentResult);
         }
     } else if (sFileExtension === 'dsh') {
         try {
             sTmpBoard = { ...sTmpBoard, ...readDshContent(sContentResult) };
         } catch (error) {
-            return { error: error instanceof Error ? error.message : 'Failed to load DSH file.', invalid: true };
+            return invalidBoard(error, sFileExtension, sContentResult);
         }
     } else if (sFileExtension === 'taz') {
         try {
             const sParsedTaz = typeof sContentResult === 'string' ? JSON.parse(sContentResult) : sContentResult;
             sTmpBoard = loadTazBoard(sParsedTaz, aBoardId, aFile.name, aFile.path);
         } catch (error) {
-            return { error: error instanceof Error ? error.message : 'Failed to load TAZ file.', invalid: true };
+            return invalidBoard(error, sFileExtension, sContentResult);
         }
     } else if (isImage(sId)) {
         const base64 = decodeImage(sContentResult);
@@ -102,4 +144,21 @@ export const readBoardSnapshots = async (paths: Iterable<string>, context: {read
         if (!context.isCurrent()) return;
         if (loaded.error === undefined) onRead(loaded.board, loaded.observation);
     }
+};
+
+const loadKeys: Record<LoadBoardErrorCode, keyof (typeof en)['open-file-error']> = {
+    'dashboard-shape': 'dashboard',
+    'worksheet-shape': 'worksheet',
+    'unknown-error': 'unknown',
+    'open-failed': 'open-failed',
+    unconfirmed: 'unconfirmed',
+    'file-load-failed': 'load-failed',
+    'invalid-json': 'invalid-detail',
+};
+
+export const localizeLoadedBoardError = (result: LoadBoardError, t: TFunction) => {
+    if (result.cancelled) return t('file-explorer-errors.cancelled.error');
+    if (result.invalidPanels) return t('dashboard-view.damaged-file.error');
+    if (result.tazError) return localizeTazDocumentError(result.tazError, t);
+    return result.code ? t(`open-file-error.${loadKeys[result.code]}.error`, { extension: result.extension, reason: result.error }) : result.error;
 };

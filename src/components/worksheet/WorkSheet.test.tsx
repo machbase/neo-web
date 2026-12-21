@@ -10,6 +10,7 @@ import { decodeWrk, toWorksheetDocument } from '@/features/tabs/codecs/wrkCodec'
 import { storeExperiment } from '@/hooks/useExperiment';
 import { isBoardSaved } from '@/utils/boardSaveStatus';
 import { getBoardSaveData } from '@/utils/boardSaveResult';
+import i18n from '@/i18n';
 import { WorkSheet } from './WorkSheet';
 
 jest.mock('react-tooltip', () => ({ Tooltip: () => null }));
@@ -162,6 +163,25 @@ it('shows chat as markdown and edits only the chosen ID-less sibling', () => {
     expect(getBoardSaveData(tab.board())).toEqual({ data: tab.board().sheet });
     fireEvent.change(screen.getByDisplayValue('hello'), { target: { value: 'updated' } });
     expect(tab.board().sheet?.[0]).toEqual({ ...chat, contents: 'updated' });
+});
+
+it('translates the selected SQL result mode without changing the cell or running SQL', async () => {
+    const sql = { type: 'sql', contents: 'select 1', extra: { keep: true } };
+    const tab = openSheet([sql]);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(tab.writes).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: '간단히' }));
+        fireEvent.click(screen.getByText('결과 전체 보기'));
+        expect(screen.getByRole('button', { name: '전체' })).toBeInTheDocument();
+        expect(tab.board().sheet).toEqual([{ ...sql, brief: false }]);
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByRole('button', { name: 'all' })).toBeInTheDocument();
+        expect(tab.writes).toHaveBeenCalledTimes(1);
+        expect(postSplitter).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });
 
 it('changes language, result mode and collapse separately without adding editor defaults', () => {

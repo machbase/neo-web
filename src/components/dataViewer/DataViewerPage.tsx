@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next';
+import { ArrayMetadataLocalError } from '@/api/repository/arrayMetadata';
+import { getViewerIssue, localizeViewerError, viewerLocalError, type ViewerIssue } from './dataViewerError';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { TableVirtuoso, type TableComponents } from 'react-virtuoso';
@@ -37,6 +40,7 @@ import { arrayTimestampIso, arrayTimestampNanoseconds, type ArrayTimeUnit } from
 import { isArrayColumnType, type ArrayColumnMetadata } from '@/utils/arrayValue';
 import { fetchDataViewerArrayMetadata } from './dataViewerApi';
 import { jsonKeyDocumentHasKeys } from './jsonKeyTree';
+import { localizeDataViewerHandoffError, type DataViewerHandoffError } from './handoffError';
 import { toTagAnalyzerJsonKeyPath } from '@/utils/jsonKeyCatalog';
 import {
     DEFAULT_DATA_VIEWER_ROWS_PER_TAG,
@@ -117,24 +121,14 @@ type FrozenWindow = { from: string | number; to: string | number; key: string };
 // Both edges are mandatory: an open edge is exactly the unbounded scan the frozen window exists to
 // prevent. The shared TimeRangeModal still allows an empty side (dashboards rely on it), so the
 // rule is enforced here, on the Data Viewer's own apply path.
-const TIME_RANGE_REQUIRED_MESSAGE = 'Time range requires both From and To.';
-const TIME_RANGE_INVALID_MESSAGE = 'Please check the entered time.';
-const TIME_RANGE_ORDER_MESSAGE = 'From should be earlier than To.';
-const TAG_HAS_NO_DATA_MESSAGE = 'The selected tag has no data to anchor the time range to.';
 // The same three rules, said in the axis's own vocabulary. A distance window is bounded on both
 // edges for the identical reason a time window is, but "check the entered time" would send someone
 // looking for a clock on a table that has an odometer.
-const DISTANCE_RANGE_REQUIRED_MESSAGE = 'Distance range requires both From and To.';
-const DISTANCE_RANGE_INVALID_MESSAGE =
-    'Distance range accepts numbers, or first / last (e.g. last-5000).';
-const DISTANCE_RANGE_ORDER_MESSAGE = 'From should be smaller than To.';
 // A JSON value column holds a document, not a scalar. Raw is unaffected — the grid prints the
 // document as text, which is exactly what someone reading a JSON column wants to see. What breaks
 // is everything that needs a *number*: the chart plots NaN, and Tag Analyzer aggregates (avg/min/
 // max) over the same non-numeric column. So those two doors are the ones that close, and this is
 // what they say when asked why. See `isDataViewerJsonValueColumn`.
-const JSON_VALUE_COLUMN_BLOCK_REASON =
-    'Unavailable: the value column of this table is a JSON type, which cannot be charted or analyzed.';
 
 // A key is a number once it has been projected out of the document, and the average is Tag
 // Analyzer's own default for a numeric series.
@@ -239,6 +233,7 @@ function ResultPagination({
     rowsPerTag: number;
     onRowsPerTagChange: (value: string) => number;
 }) {
+    const { t } = useTranslation();
     const [value, setValue] = useState(String(page));
     const [rowsPerTagValue, setRowsPerTagValue] = useState(String(rowsPerTag));
     const hasNextPage = hasDataViewerRawNextPage({ rowCount, pageSize, forceOpen: forceNextPage });
@@ -273,7 +268,7 @@ function ResultPagination({
                 className="btn btn-sm btn-ghost"
                 disabled={page <= 1 || loading}
                 onClick={() => go(1)}
-                aria-label="First page"
+                aria-label={t('selection-controls.first.label')}
             >
                 <MdKeyboardDoubleArrowLeft className="icon-sm" />
             </button>
@@ -282,7 +277,7 @@ function ResultPagination({
                 className="btn btn-sm btn-ghost"
                 disabled={page <= 1 || loading}
                 onClick={() => go(page - 1)}
-                aria-label="Previous page"
+                aria-label={t('selection-controls.previous.label')}
             >
                 <VscChevronLeft className="icon-sm" />
             </button>
@@ -297,14 +292,14 @@ function ResultPagination({
                     if (event.key === 'Enter') commit();
                 }}
                 className="pagination-input"
-                aria-label="Current result page"
+                aria-label={t('viewer-controls.result-page.label')}
             />
             <button
                 type="button"
                 className="btn btn-sm btn-ghost"
                 disabled={!hasNextPage || loading || endLoading}
                 onClick={() => go(page + 1)}
-                aria-label="Next page"
+                aria-label={t('selection-controls.next.label')}
             >
                 <VscChevronRight className="icon-sm" />
             </button>
@@ -313,13 +308,13 @@ function ResultPagination({
                 className="btn btn-sm btn-ghost"
                 disabled={!hasNextPage || loading || endLoading}
                 onClick={onEndPage}
-                aria-label="Move to end page"
-                title="Move to end page"
+                aria-label={t('viewer-controls.end-page.label')}
+                title={t('viewer-controls.end-page.label')}
             >
                 <MdKeyboardDoubleArrowRight className="icon-sm" />
             </button>
             <label className="pagination-page-size">
-                <span>Rows / tag</span>
+                <span>{t('viewer-controls.rows-label.label')}</span>
                 <input
                     type="text"
                     inputMode="numeric"
@@ -331,7 +326,7 @@ function ResultPagination({
                         if (event.key === 'Enter') commitRowsPerTag();
                     }}
                     className="pagination-input pagination-page-size-input"
-                    aria-label="Rows per tag"
+                    aria-label={t('viewer-controls.rows-per-tag.label')}
                     disabled={loading || endLoading}
                 />
             </label>
@@ -439,6 +434,7 @@ interface DataViewerPageProps {
 }
 
 export default function DataViewerPage({ pCode, embedded = false }: DataViewerPageProps) {
+    const { t } = useTranslation();
     const [params] = useSearchParams();
     const commands = useTabRuntimeCommands();
     const dbName = pCode?.dbName ?? getParam(params, 'db');
@@ -513,7 +509,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     const [arrayPicker, setArrayPicker] = useState<{ tagName: string; baseLabel: string; preview: unknown; selected: number[] } | null>(null);
     const [arrayDetail, setArrayDetail] = useState<number[] | null>(null);
     const arrayPickerViewRef = useRef<ArrayPickerView>();
-    const [arrayMetadataRead, setArrayMetadataRead] = useState<{ key: string; metadata?: ArrayColumnMetadata; error?: string } | null>(null);
+    const [arrayMetadataRead, setArrayMetadataRead] = useState<{ key: string; metadata?: ArrayColumnMetadata; error?: ViewerIssue } | null>(null);
     const [arrayMetadataRetry, setArrayMetadataRetry] = useState(0);
     const [selectedTagNames, setSelectedTagNames] = useState<string[]>([]);
     const [mode, setMode] = useState<'raw' | 'chart'>('raw');
@@ -563,7 +559,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     >({});
     const [splitChartRows, setSplitChartRows] = useState<Record<string, ResultRow[]>>({});
     const [chartLoading, setChartLoading] = useState(false);
-    const [chartError, setChartError] = useState('');
+    const [chartError, setChartError] = useState<ViewerIssue>();
     const [backwardScan, setBackwardScan] = useState(true);
     const [timeFormat, setTimeFormat] = useState(DEFAULT_TIME_FORMAT);
     const [timeZone, setTimeZone] = useState(DEFAULT_TIME_ZONE);
@@ -583,7 +579,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
     const [rowsWindowKey, setRowsWindowKey] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [endLoading, setEndLoading] = useState(false);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<ViewerIssue | DataViewerHandoffError>();
     const [rawRowsPerTag, setRawRowsPerTag] = useState(DEFAULT_DATA_VIEWER_ROWS_PER_TAG);
     const [rawPageBounds, setRawPageBounds] =
         useState<ReturnType<typeof buildDataViewerRawPageBounds>>(null);
@@ -719,7 +715,13 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         setArrayMetadataRead(null);
         fetchDataViewerArrayMetadata({ dbName, userName, tableName, valueColumn, signal: abort.signal })
             .then((metadata) => { if (alive) setArrayMetadataRead({ key: arrayMetadataKey, metadata }); })
-            .catch((reason) => { if (alive) setArrayMetadataRead({ key: arrayMetadataKey, error: reason instanceof Error ? reason.message : 'Array metadata unavailable' }); });
+            .catch((reason) => {
+                if (!alive) return;
+                const error = reason instanceof ArrayMetadataLocalError
+                    ? viewerLocalError(reason.localKey)
+                    : getViewerIssue(reason, 'array-unavailable');
+                setArrayMetadataRead({ key: arrayMetadataKey, error });
+            });
         return () => { alive = false; abort.abort(); };
     }, [dbName, userName, tableName, valueColumn, valueColumnIsArray, arrayMetadataKey, arrayMetadataRetry]);
     // The single gate every query path in this component already reads. Only the two table reads are
@@ -1047,7 +1049,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         const readKey = tableKey;
         let alive = true;
         setTagsLoading(true);
-        setError('');
+        setError(undefined);
         listTableTags({ dbName, userName, tableName, tagColumn: metaTagColumn })
             .then((result) => {
                 if (!alive) return;
@@ -1069,7 +1071,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 // `loadedTagsKey` deliberately stays where it was: a table whose tags could not be
                 // listed has no tags to query for, and leaving the key behind is what keeps the
                 // previous table's selection from being aimed at this one.
-                setError(err?.message || 'Failed to load tags');
+                setError(getViewerIssue(err, 'load-tags-failed'));
             })
             .finally(() => {
                 if (alive) setTagsLoading(false);
@@ -1210,17 +1212,17 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     // missing, so `null` can only mean the edge was not a number.
                     setError(
                         distance
-                            ? DISTANCE_RANGE_INVALID_MESSAGE
+                            ? viewerLocalError('distance-invalid')
                             : missingBoundary
-                              ? TAG_HAS_NO_DATA_MESSAGE
-                              : TIME_RANGE_INVALID_MESSAGE,
+                              ? viewerLocalError('no-anchor')
+                              : viewerLocalError('time-invalid'),
                     );
                     return;
                 }
                 if (isMissingRangeEdge(from) || isMissingRangeEdge(to)) {
                     setFrozenWindow(null);
                     setError(
-                        distance ? DISTANCE_RANGE_REQUIRED_MESSAGE : TIME_RANGE_REQUIRED_MESSAGE,
+                        distance ? viewerLocalError('distance-required') : viewerLocalError('time-required'),
                     );
                     return;
                 }
@@ -1229,7 +1231,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 // 0 ~ 1000 window reversed and refuse to open the table at all.
                 if (isDataViewerRangeReversed(from, to, baseKind)) {
                     setFrozenWindow(null);
-                    setError(distance ? DISTANCE_RANGE_ORDER_MESSAGE : TIME_RANGE_ORDER_MESSAGE);
+                    setError(distance ? viewerLocalError('distance-order') : viewerLocalError('time-order'));
                     return;
                 }
                 setFrozenWindow({ from, to, key: windowKey });
@@ -1238,7 +1240,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 if (!alive) return;
                 setRangeResolving(false);
                 setFrozenWindow(null);
-                setError(err?.message || 'Failed to resolve the time range');
+                setError(getViewerIssue(err, 'resolve-failed'));
             });
 
         return () => {
@@ -1325,7 +1327,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         // resolving the next one.
         const windowKey = activeWindow.key;
         setLoading(true);
-        setError('');
+        setError(undefined);
         try {
             const result = await queryTagData({
                 preserveArrayNumbers: valueColumnIsArray,
@@ -1365,7 +1367,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             // state, instead of holding the previous window's panels behind a spinner forever.
             setRowsWindowKey(windowKey);
             setRawPageBounds(null);
-            setError(err?.message || 'Failed to load data');
+            setError(getViewerIssue(err, 'load-data-failed'));
         } finally {
             if (rowsRequestRef.current === requestId) setLoading(false);
         }
@@ -1434,7 +1436,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
 
         if (!canQuery || mode !== 'chart' || valueColumnNeedsSelection) {
             setChartResults({});
-            setChartError('');
+            setChartError(undefined);
             setChartLoading(false);
             return undefined;
         }
@@ -1455,7 +1457,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         }
 
         setChartLoading(true);
-        setChartError('');
+        setChartError(undefined);
         const nextResults = buildDataViewerChartResultsFromRawRows({
             rows,
             rowsByGroup: splitChartRows,
@@ -1517,6 +1519,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         activeRange.from,
         activeRange.to,
         baseKind,
+        { timeNotSet: t('viewer-range.time-not-set.label'), distanceNotSet: t('viewer-range.distance-not-set.label'), start: t('viewer-range.start.label'), end: t('viewer-range.end.label') },
     );
     const resolvedRangeText = activeWindow
         ? `${formatBaseValue(activeWindow.from)} ~ ${formatBaseValue(activeWindow.to)}`
@@ -1578,7 +1581,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         const requestId = endPageRequestRef.current + 1;
         endPageRequestRef.current = requestId;
         setEndLoading(true);
-        setError('');
+        setError(undefined);
         try {
             // The total counts cycles, not projected rows — the key fan-out happens after the read,
             // so multiplying it here would overstate the page count by the number of selected keys.
@@ -1608,7 +1611,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             setPage(request.page);
         } catch (err: any) {
             if (endPageRequestRef.current !== requestId) return;
-            setError(err?.message || 'Failed to calculate end page');
+            setError(getViewerIssue(err, 'end-page-failed'));
         } finally {
             if (endPageRequestRef.current === requestId) setEndLoading(false);
         }
@@ -1635,8 +1638,12 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             buildRawResultColumns(rows, {
                 hiddenKeys: assetHierarchy ? [assetHierarchy.column || 'asset'] : [],
                 baseKind,
+            }).map((column) => {
+                const key = column.key === 'time' ? (baseKind === 'distance' ? 'header-distance' : 'header-time')
+                    : column.key === 'name' ? 'header-name' : column.key === 'value' ? 'header-value' : undefined;
+                return { ...column, exportLabel: column.label, label: key ? t(`viewer-controls.${key}.label`) : column.label };
             }),
-        [assetHierarchy, baseKind, rows],
+        [assetHierarchy, baseKind, rows, t],
     );
     useEffect(() => {
         if (!rawScrollEl) return undefined;
@@ -1690,19 +1697,23 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
         () => rawColumns.reduce((total, column) => total + (rawColumnWidths[column.key] || 0), 0),
         [rawColumnWidths, rawColumns],
     );
-    // Memoised because react-virtuoso subscribes to `components.Table` with a strict-equality
-    // `distinctUntilChanged` — a fresh component identity on every render remounts the whole
-    // `<table>` (and with it the scroll position) on each keystroke elsewhere in the page.
-    const rawComponents = useMemo<TableComponents<ResultRow>>(
+    const rawTableContext = useMemo(
+        () => ({ columns: rawColumns, columnWidths: rawColumnWidths, minWidth: rawTableMinWidth }),
+        [rawColumns, rawColumnWidths, rawTableMinWidth],
+    );
+    // Keep component identities completely stable across language and column-width updates:
+    // react-virtuoso compares `components.Table` / `TableRow` by reference and remounts the
+    // whole `<table>` (dropping keyboard focus on rows and scroll state) if they change.
+    const rawComponents = useMemo<TableComponents<ResultRow, typeof rawTableContext>>(
         () => ({
             // The whole row opens the detail. Confining it to the value cell made the target a
             // sliver of the row, and the cell is also the one part a user may want to select text in.
             TableRow: (props) => {
-                // `item` is the row object Virtuoso passes alongside the DOM props; spreading it onto
-                // a <tr> would emit it as an attribute. The index it also passes is what the detail
-                // view needs, since that view moves between rows on its own.
-                const { item, ...rest } = props as typeof props & { item?: unknown };
+                // `item` and `context` are passed by Virtuoso alongside the DOM props; spreading
+                // them onto a <tr> would emit invalid attributes.
+                const { item, context, ...rest } = props as typeof props & { item?: unknown; context?: unknown };
                 void item;
+                void context;
                 const index = rest['data-index'] as number;
                 // The row is the only door into the key flow, so it has to be a control and not just
                 // a click target: a bare `<tr onClick>` is invisible to the keyboard, and a 120-press
@@ -1726,25 +1737,25 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     />
                 );
             },
-            Table: ({ style, children, ...props }) => (
+            Table: ({ style, children, context, ...props }) => (
                 // `children` has to be destructured and re-rendered after the colgroup: TableProps
                 // carries thead/tbody as a `children` prop, so writing JSX children on a spread
                 // `<table {...props}>` would overwrite them and leave an empty grid.
                 <table
                     {...props}
                     className="table-clean data-viewer-raw-table"
-                    style={{ ...style, minWidth: rawTableMinWidth }}
+                    style={{ ...style, minWidth: context?.minWidth }}
                 >
                     <colgroup>
-                        {rawColumns.map((column) => (
-                            <col key={column.key} style={{ width: rawColumnWidths[column.key] }} />
+                        {context?.columns.map((column) => (
+                            <col key={column.key} style={{ width: context.columnWidths[column.key] }} />
                         ))}
                     </colgroup>
                     {children}
                 </table>
             ),
         }),
-        [rawColumns, rawColumnWidths, rawTableMinWidth],
+        [],
     );
     const handleRangeApply = useCallback(
         async (next: DataViewerTimeRange) => {
@@ -1756,8 +1767,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             // overlay would otherwise cover.
             const requiredMessage =
                 baseKind === 'distance'
-                    ? DISTANCE_RANGE_REQUIRED_MESSAGE
-                    : TIME_RANGE_REQUIRED_MESSAGE;
+                    ? viewerLocalError('distance-required')
+                    : viewerLocalError('time-required');
             if (!String(next.from ?? '').trim() || !String(next.to ?? '').trim()) {
                 if (rangeEditor?.type === 'split') setChartError(requiredMessage);
                 else setError(requiredMessage);
@@ -1779,15 +1790,15 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 if (rangeChanged && canQuery) {
                     const splitRequestId = splitRangeRequestRef.current + 1;
                     splitRangeRequestRef.current = splitRequestId;
-                    setChartError('');
+                    setChartError(undefined);
                     try {
                         const { from, to } = await resolveRangeForTagNames(next, group.tagNames);
                         if (!isCurrent() || splitRangeRequestRef.current !== splitRequestId) return;
                         if (from === null || to === null) {
                             setChartError(
                                 baseKind === 'distance'
-                                    ? DISTANCE_RANGE_INVALID_MESSAGE
-                                    : TIME_RANGE_INVALID_MESSAGE,
+                                    ? viewerLocalError('distance-invalid')
+                                    : viewerLocalError('time-invalid'),
                             );
                             return;
                         }
@@ -1798,8 +1809,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                         if (isDataViewerRangeReversed(from, to, baseKind)) {
                             setChartError(
                                 baseKind === 'distance'
-                                    ? DISTANCE_RANGE_ORDER_MESSAGE
-                                    : TIME_RANGE_ORDER_MESSAGE,
+                                    ? viewerLocalError('distance-order')
+                                    : viewerLocalError('time-order'),
                             );
                             return;
                         }
@@ -1825,7 +1836,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                         nextResolvedRange = { from: from ?? '', to: to ?? '' };
                     } catch (err: any) {
                         if (!isCurrent() || splitRangeRequestRef.current !== splitRequestId) return;
-                        setChartError(err?.message || 'Failed to update chart range');
+                        setChartError(getViewerIssue(err, 'update-range-failed'));
                         return;
                     }
                 }
@@ -1834,14 +1845,16 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     setChartViewRanges((current) => {
                         if (!Object.prototype.hasOwnProperty.call(current, rangeEditor.groupId))
                             return current;
-                        const { [rangeEditor.groupId]: _removed, ...rest } = current;
-                        return rest;
+                        const next = { ...current };
+                        delete next[rangeEditor.groupId];
+                        return next;
                     });
                     setChartNavigatorRanges((current) => {
                         if (!Object.prototype.hasOwnProperty.call(current, rangeEditor.groupId))
                             return current;
-                        const { [rangeEditor.groupId]: _removed, ...rest } = current;
-                        return rest;
+                        const next = { ...current };
+                        delete next[rangeEditor.groupId];
+                        return next;
                     });
                 }
                 setSplitChartRanges((current) => ({
@@ -1893,10 +1906,10 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             valueColumnIsArray,
         ],
     );
-    const openAnalysis = useCallback((payload: unknown) => {
+    const openAnalysis = useCallback((payload: unknown): DataViewerHandoffError | undefined => {
         if (!isCurrent()) return;
         const result = createTagAnalyzerBoardFromPayload(payload);
-        if (result.status !== 'ok') return result.reason || 'Cannot open Tag Analyzer.';
+        if (result.status !== 'ok') return { kind: 'bridge', issue: result.issue };
         commands.appendAndSelectTab({ ...result.board, id: commands.allocateTabId() });
     }, [commands, isCurrent]);
 
@@ -1994,8 +2007,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             const row = rows[index];
             if (!row || !isCurrent()) return;
             if (valueColumnIsArray) {
-                if (!arrayMetadata) { setError(arrayMetadataError || 'Loading declared array metadata. Retry when it is available.'); return; }
-                setError('');
+                if (!arrayMetadata) { setError(arrayMetadataError || viewerLocalError('array-pending')); return; }
+                setError(undefined);
                 arrayPickerViewRef.current = undefined;
                 setArrayDetail(null);
                 setArrayPicker({ tagName: String(row.name ?? ''), baseLabel: formatRawBaseValue(row.time), preview: row.value, selected: [] });
@@ -2059,7 +2072,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             tagName: string,
             paths: string[],
             window: { from?: string | number; to?: string | number },
-        ): string | undefined => {
+        ): DataViewerHandoffError | undefined => {
             const normalizedRange = buildDataViewerJsonKeyTagAnalyzerRange(window, baseKind);
 
             // Querying a long key is fine; it is only Tag Analyzer's own field that cannot hold one,
@@ -2068,9 +2081,9 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             const converted = paths.map((path) =>
                 path ? toTagAnalyzerJsonKeyPath(path) : ({ ok: true, path: '' } as const),
             );
-            const refused = converted.flatMap((entry) => (entry.ok ? [] : [entry.reason]));
+            const refused = converted.flatMap((entry) => (entry.ok ? [] : [entry]));
             if (refused.length > 0) {
-                return refused[0] || 'Cannot open Tag Analyzer.';
+                return { kind: 'json-key', issue: refused[0].issue };
             }
             const jsonKeys = converted.flatMap((entry) => (entry.ok ? [entry.path] : []));
 
@@ -2109,9 +2122,9 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             valueColumnIsArray,
         ],
     );
-    const handleOpenTagAnalyzerArray = (tagName: string, indexes: number[], window: { from?: string | number; to?: string | number }): string | undefined => {
+    const handleOpenTagAnalyzerArray = (tagName: string, indexes: number[], window: { from?: string | number; to?: string | number }): DataViewerHandoffError | undefined => {
         const normalizedRange = buildDataViewerJsonKeyTagAnalyzerRange(window, baseKind);
-        if (!normalizedRange) return 'Choose a valid range whose start is before its end.';
+        if (!normalizedRange) return { kind: 'viewer', key: 'valid-range' };
         return openAnalysis({
             title: tagName || 'Data Viewer', range: normalizedRange,
             tags: indexes.map((arrayIndex) => ({ tagName, table: tagAnalyzerTableName,
@@ -2134,7 +2147,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 baseKind,
             });
             if (!update) {
-                setError('Cannot set global time from this chart.');
+                setError(viewerLocalError('global-unavailable'));
                 return;
             }
 
@@ -2189,7 +2202,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 setSplitChartRows(Object.fromEntries(nextEntries));
             } catch (err: any) {
                 if (splitRangeRequestRef.current !== splitRequestId) return;
-                setChartError(err?.message || 'Failed to set global time');
+                setChartError(getViewerIssue(err, 'global-failed'));
             }
         },
         [
@@ -2232,13 +2245,15 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                     return;
                 }
                 rowsRequestRef.current += 1;
-                setChartError('');
+                setChartError(undefined);
                 setChartViewRanges((current) => {
-                    const { default: _defaultRange, ...next } = current;
+                    const next = { ...current };
+                    delete next.default;
                     return next;
                 });
                 setChartNavigatorRanges((current) => {
-                    const { default: _defaultRange, ...next } = current;
+                    const next = { ...current };
+                    delete next.default;
                     return next;
                 });
                 setRawPageRequest(update.rawPageRequest);
@@ -2259,7 +2274,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             chartRequestRef.current += 1;
             const splitRequestId = splitRangeRequestRef.current + 1;
             splitRangeRequestRef.current = splitRequestId;
-            setChartError('');
+            setChartError(undefined);
             setChartViewRanges((current) => ({
                 ...current,
                 [group.id]: update.range,
@@ -2305,7 +2320,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 }));
             } catch (err: any) {
                 if (splitRangeRequestRef.current !== splitRequestId) return;
-                setChartError(err?.message || 'Failed to move chart range');
+                setChartError(getViewerIssue(err, 'shift-failed'));
             }
         },
         [
@@ -2364,8 +2379,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             rowsRequestRef.current += 1;
             chartRequestRef.current += 1;
             endPageRequestRef.current += 1;
-            setError('');
-            setChartError('');
+            setError(undefined);
+            setChartError(undefined);
             setChartViewRanges({});
             setChartNavigatorRanges({});
             setRangeOverride(update);
@@ -2399,14 +2414,14 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                             {!assetHierarchy ? (
                                 <div className="form-card-header data-viewer-tags-header">
                                     <span className="section-dot" />
-                                    Tags
+                                    {t('viewer-controls.tags.label')}
                                 </div>
                             ) : null}
                             {assetHierarchy ? (
                                 <div
                                     className="data-viewer-tag-tabs"
                                     role="tablist"
-                                    aria-label="Tag views"
+                                    aria-label={t('viewer-controls.tag-views.label')}
                                 >
                                     <button
                                         type="button"
@@ -2415,7 +2430,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                         role="tab"
                                         aria-selected={activeTagTab === 'tags'}
                                     >
-                                        Tags
+                                        {t('viewer-controls.tags.label')}
                                     </button>
                                     <button
                                         type="button"
@@ -2424,7 +2439,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                         role="tab"
                                         aria-selected={activeTagTab === 'asset'}
                                     >
-                                        Hierarchy
+                                        {t('viewer-controls.hierarchy.label')}
                                     </button>
                                 </div>
                             ) : null}
@@ -2433,22 +2448,22 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                     className="w-full"
                                     value={tagFilter}
                                     onChange={(event) => setTagFilter(event.target.value)}
-                                    placeholder="Filter tags..."
+                                    placeholder={t('viewer-controls.filter.label')}
                                 />
                             </div>
                             <div className="data-viewer-tag-list">
                                 {tagsLoading ? (
-                                    <div className="empty-state">Loading tags...</div>
+                                    <div className="empty-state">{t('viewer-controls.loading-tags.label')}</div>
                                 ) : null}
                                 {!tagsLoading &&
                                 activeTagTab === 'tags' &&
                                 visibleTags.length === 0 ? (
-                                    <div className="empty-state">No tags</div>
+                                    <div className="empty-state">{t('viewer-controls.no-tags.label')}</div>
                                 ) : null}
                                 {!tagsLoading &&
                                 activeTagTab === 'asset' &&
                                 assetRows.length === 0 ? (
-                                    <div className="empty-state">No asset tags</div>
+                                    <div className="empty-state">{t('viewer-controls.no-asset-tags.label')}</div>
                                 ) : null}
                                 {activeTagTab === 'tags'
                                     ? visibleTags.map((tag) => {
@@ -2466,7 +2481,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                           onChange={() =>
                                                               handleTagSelectionChange(tag.name)
                                                           }
-                                                          aria-label={`${tag.name} select`}
+                                                          aria-label={t('viewer-controls.select-tag.label', { name: tag.name })}
                                                       />
                                                   </span>
                                                   <span className="node-tree-label truncate">
@@ -2500,7 +2515,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                           type="button"
                                                           className="node-tree-toggle"
                                                           onClick={() => toggleAssetFolder(row.id)}
-                                                          aria-label={`${row.label} ${collapsed ? 'expand' : 'collapse'}`}
+                                                          aria-label={t(collapsed ? 'viewer-controls.expand-folder.label' : 'viewer-controls.collapse-folder.label', { name: row.label })}
                                                       >
                                                           {collapsed ? (
                                                               <VscChevronRight className="icon-sm" />
@@ -2530,7 +2545,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                           onChange={() =>
                                                               handleTagSelectionChange(row.name)
                                                           }
-                                                          aria-label={`${row.name} select`}
+                                                          aria-label={t('viewer-controls.select-tag.label', { name: row.name })}
                                                       />
                                                   </span>
                                                   <span className="node-tree-label truncate">
@@ -2557,10 +2572,10 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                         <button
                                             type="button"
                                             className="btn btn-sm btn-ghost data-viewer-time-range-refresh"
-                                            title="Re-apply the time range and reload"
+                                            title={t('viewer-controls.refresh.title')}
                                             onClick={handleRefreshRange}
                                             disabled={rawLoading || endLoading}
-                                            aria-label="Refresh time range"
+                                            aria-label={t('viewer-controls.refresh.label')}
                                         >
                                             <MdRefresh className="icon-sm" />
                                         </button>
@@ -2578,7 +2593,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                             <div
                                                 className="data-viewer-segmented data-viewer-scan-control"
                                                 role="group"
-                                                aria-label="Scan direction"
+                                                aria-label={t('viewer-controls.scan.label')}
                                             >
                                                 <button
                                                     type="button"
@@ -2586,7 +2601,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                     onClick={() => setBackwardScan(true)}
                                                     aria-pressed={backwardScan}
                                                 >
-                                                    Backward
+                                                    {t(baseKind === 'distance' ? 'viewer-controls.backward-distance.label' : 'viewer-controls.backward.label')}
                                                 </button>
                                                 <button
                                                     type="button"
@@ -2594,7 +2609,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                     onClick={() => setBackwardScan(false)}
                                                     aria-pressed={!backwardScan}
                                                 >
-                                                    Forward
+                                                    {t(baseKind === 'distance' ? 'viewer-controls.forward-distance.label' : 'viewer-controls.forward.label')}
                                                 </button>
                                             </div>
                                         ) : null}
@@ -2611,7 +2626,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                     className="btn btn-sm btn-ghost data-viewer-format-button"
                                                     title={timeFormatButtonText}
                                                     onClick={() => setFormatOpen(true)}
-                                                    aria-label="Set time format and timezone"
+                                                    aria-label={t('viewer-controls.format.label')}
                                                 >
                                                     <MaterialIcon
                                                         name="public"
@@ -2628,7 +2643,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                 role="button"
                                                 tabIndex={0}
                                                 title={timeRangeButtonTitle}
-                                                aria-label="Set time range"
+                                                aria-label={t('viewer-controls.range.label')}
                                                 onClick={handleOpenGlobalRangeEditor}
                                                 onKeyDown={(event) => {
                                                     if (event.key !== 'Enter' && event.key !== ' ')
@@ -2643,7 +2658,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                 <button
                                                     type="button"
                                                     className="data-viewer-range-chip-chevron"
-                                                    aria-label={`${baseAxisLabel} previous`}
+                                                    aria-label={t('viewer-controls.previous-axis.label', { axis: baseAxisLabel })}
                                                     onClick={(event) => {
                                                         event.stopPropagation();
                                                         handleShiftBaseRange('backward');
@@ -2657,7 +2672,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                 <button
                                                     type="button"
                                                     className="data-viewer-range-chip-chevron"
-                                                    aria-label={`${baseAxisLabel} next`}
+                                                    aria-label={t('viewer-controls.next-axis.label', { axis: baseAxisLabel })}
                                                     onClick={(event) => {
                                                         event.stopPropagation();
                                                         handleShiftBaseRange('forward');
@@ -2670,7 +2685,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                         <div
                                             className="data-viewer-segmented data-viewer-mode-control"
                                             role="tablist"
-                                            aria-label="Result mode"
+                                            aria-label={t('viewer-controls.result-mode.label')}
                                         >
                                             <button
                                                 type="button"
@@ -2679,7 +2694,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                 className={`data-viewer-segmented-item ${mode === 'raw' ? 'is-active' : ''}`}
                                                 onClick={() => handleModeChange('raw')}
                                             >
-                                                Raw
+                                                {t('viewer-controls.raw.label')}
                                             </button>
                                             {/* Not rendered at all on a JSON value column, rather than rendered
                                                 disabled: a dead segment still presents Chart as a mode this table
@@ -2695,21 +2710,21 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                     className={`data-viewer-segmented-item ${mode === 'chart' ? 'is-active' : ''}`}
                                                     onClick={() => handleModeChange('chart')}
                                                 >
-                                                    Chart
+                                                    {t('viewer-controls.chart.label')}
                                                 </button>
                                             )}
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                            {error ? <div className="error-box">{error}</div> : null}
+                            {error ? <div className="error-box">{'code' in error || error.kind === 'external' ? localizeViewerError(error, t) : localizeDataViewerHandoffError(error, t)}</div> : null}
                             {/* Gated on the inputs, not on `canQuery` — otherwise a table whose schema
                                 is still being read would be told to pick a tag it has already got.
                                 A JSON value column is not part of this: Raw serves it normally, so
                                 there is nothing to say here about it. */}
                             {!queryInputsReady && !error ? (
                                 <div className="empty-state">
-                                    Database table and tag are required
+                                    {t('viewer-controls.required.error')}
                                 </div>
                             ) : null}
                             {queryInputsReady && mode === 'raw' ? (
@@ -2718,6 +2733,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                         {rawScrollEl ? (
                                             <TableVirtuoso
                                                 data={rows}
+                                                context={rawTableContext}
                                                 customScrollParent={rawScrollEl}
                                                 fixedItemHeight={RAW_ROW_HEIGHT}
                                                 components={rawComponents}
@@ -2799,10 +2815,10 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                             />
                                         ) : null}
                                         {rawLoading ? (
-                                            <div className="empty-state">Loading...</div>
+                                            <div className="empty-state">{t('viewer-controls.loading.label')}</div>
                                         ) : null}
                                         {!rawLoading && rows.length === 0 ? (
-                                            <div className="empty-state">No data</div>
+                                            <div className="empty-state">{t('viewer-controls.no-data.label')}</div>
                                         ) : null}
                                     </div>
                                     <ResultPagination
@@ -2822,7 +2838,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                             {queryInputsReady && mode === 'chart' ? (
                                 <div className="data-viewer-chart-stack">
                                     {chartError ? (
-                                        <div className="error-box">{chartError}</div>
+                                        <div className="error-box">{localizeViewerError(chartError, t)}</div>
                                     ) : null}
                                     {/* An overlay, not a replacement. Swapping the panels out for a
                                         "Loading..." block unmounts every ECharts instance under it and
@@ -2835,7 +2851,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                             className="data-viewer-chart-loading-overlay"
                                             aria-live="polite"
                                         >
-                                            Loading...
+                                            {t('viewer-controls.loading.label')}
                                         </div>
                                     ) : null}
                                     {chartGroups.map((group) => {
@@ -2881,7 +2897,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                             className="icon-sm text-primary"
                                                         />
                                                         <span className="truncate">
-                                                            {group.title}
+                                                            {group.split ? group.title : t('viewer-controls.selected-tags.label')}
                                                         </span>
                                                         <span className="badge badge-muted">
                                                             {group.tagNames.length}
@@ -2893,7 +2909,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                         splitChartGroups.length > 0) ? (
                                                         <div
                                                             className="data-viewer-chart-tag-actions"
-                                                            aria-label="Split individual tags"
+                                                            aria-label={t('viewer-controls.split.label')}
                                                             onWheel={(event) => {
                                                                 const target = event.currentTarget;
                                                                 if (
@@ -2922,8 +2938,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                                         className={`data-viewer-chart-tag-chip${split ? ' is-split' : ''}`}
                                                                         title={
                                                                             split
-                                                                                ? `Remove split ${tagName}`
-                                                                                : `Split ${tagName}`
+                                                                                ? t('viewer-controls.unsplit-tag.label', { name: tagName })
+                                                                                : t('viewer-controls.split-tag.label', { name: tagName })
                                                                         }
                                                                         onClick={() =>
                                                                             handleToggleSplitChart(
@@ -2952,8 +2968,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                             <button
                                                                 type="button"
                                                                 className="btn btn-sm btn-ghost btn-icon data-viewer-chart-menu-button"
-                                                                title="Chart actions"
-                                                                aria-label="Chart actions"
+                                                                title={t('viewer-controls.actions.label')}
+                                                                aria-label={t('viewer-controls.actions.label')}
                                                                 aria-haspopup="menu"
                                                                 aria-expanded={chartMenuOpen}
                                                                 onClick={() =>
@@ -2981,12 +2997,12 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                                         disabled={valueColumnNeedsSelection}
                                                                         title={
                                                                             valueColumnIsJson
-                                                                                ? JSON_VALUE_COLUMN_BLOCK_REASON
+                                                                                ? t('viewer-controls.json-block.error')
                                                                                 : undefined
                                                                         }
                                                                         aria-label={
                                                                             valueColumnIsJson
-                                                                                ? `Tag Analyzer — ${JSON_VALUE_COLUMN_BLOCK_REASON}`
+                                                                                ? `${t('new-board.card.taz.title')} — ${t('viewer-controls.json-block.error')}`
                                                                                 : undefined
                                                                         }
                                                                         onClick={() => {
@@ -3003,7 +3019,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                                             name="monitoring"
                                                                             className="icon-sm"
                                                                         />
-                                                                        <span>Tag Analyzer</span>
+                                                                        <span>{t('new-board.card.taz.title')}</span>
                                                                     </button>
                                                                     <button
                                                                         type="button"
@@ -3036,8 +3052,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                                         />
                                                                         <span>
                                                                             {baseKind === 'distance'
-                                                                                ? 'Global Distance'
-                                                                                : 'Global Time'}
+                                                                                ? t('viewer-controls.global-distance.label')
+                                                                                : t('viewer-controls.global-time.label')}
                                                                         </span>
                                                                     </button>
                                                                     {group.split ? (
@@ -3060,7 +3076,7 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                                                 name="calendar_month"
                                                                                 className="icon-sm"
                                                                             />
-                                                                            <span>Time Range</span>
+                                                                            <span>{t('viewer-controls.time-range.label')}</span>
                                                                         </button>
                                                                     ) : null}
                                                                 </div>
@@ -3070,8 +3086,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                                                             <button
                                                                 type="button"
                                                                 className="btn btn-sm btn-ghost btn-icon data-viewer-chart-close-button"
-                                                                title="Remove split chart"
-                                                                aria-label="Remove split chart"
+                                                                title={t('viewer-controls.remove-split.label')}
+                                                                aria-label={t('viewer-controls.remove-split.label')}
                                                                 onClick={() =>
                                                                     handleRemoveSplitChart(group.id)
                                                                 }
@@ -3141,11 +3157,13 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
             {rowDetailIndex !== null && rows[rowDetailIndex] ? (
                 <RawRowDetailModal
                     subtitle={tableName}
-                    position={`row ${rowDetailIndex + 1} of ${rows.length}`}
+                    rowKey={rowDetailIndex}
+                    position={t('viewer-controls.row-position.label', { index: rowDetailIndex + 1, total: rows.length })}
                     title={String(rows[rowDetailIndex].name ?? '')}
                     fields={rawColumns.map((column) => ({
                         key: column.key,
                         label: column.label,
+                        exportLabel: column.exportLabel,
                         // The type the table declares for this column, written under its name — the
                         // one thing about a value the value itself does not say.
                         // The query aliases every column (`... as time, ... as name, ... as value`),
@@ -3188,8 +3206,8 @@ export default function DataViewerPage({ pCode, embedded = false }: DataViewerPa
                 than to an empty one. The picker stays in state while the detail is up, and is
                 simply not rendered; closing the detail is what ends both. */}
             {valueColumnIsArray && !arrayMetadata ? <div className="array-message" role="status">
-                {arrayMetadataError || 'Loading declared array metadata…'}
-                {arrayMetadataError ? <button onClick={() => setArrayMetadataRetry((value) => value + 1)}>Retry array metadata</button> : null}
+                {arrayMetadataError ? localizeViewerError(arrayMetadataError, t) : t('viewer-controls.array-loading.label')}
+                {arrayMetadataError ? <button onClick={() => setArrayMetadataRetry((value) => value + 1)}>{t('viewer-controls.array-retry.label')}</button> : null}
             </div> : null}
             {arrayPicker && arrayMetadata && !arrayDetail ? <ArrayElementPickerModal
                 tagName={arrayPicker.tagName} baseLabel={arrayPicker.baseLabel} valueColumn={valueColumn}

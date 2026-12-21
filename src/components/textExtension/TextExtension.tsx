@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, Dispatch, SetStateAction } from 'react';
 import type { EditableTextKind } from '@/features/tabs/core/fileCapabilities';
 import { useFileEditor } from '@/components/monaco/useFileEditor';
@@ -23,6 +24,7 @@ export interface TextExtensionProps {
 }
 
 export const TextExtension = (props: TextExtensionProps) => {
+    const { t } = useTranslation();
     const { pIsActiveTab, pLang, pCode, pHandleSaveModalOpen, setIsOpenModal } = props;
     const sText = typeof pCode === 'object' ? JSON.stringify(pCode, null, 4) : pCode;
     const { owner, markdownProps, packagePage, handleChangeText, handleCopyLink, handleWindowOpen } = useFileEditor(props.ownerTabId, pIsActiveTab);
@@ -43,8 +45,8 @@ export const TextExtension = (props: TextExtensionProps) => {
                             size="icon"
                             variant="ghost"
                             isToolTip
-                            toolTipContent={sRunUnavailable ? 'Not available on this server.' : 'Run code'}
-                            aria-label="Run code"
+                            toolTipContent={sRunUnavailable ? t('text-editor.run-unavailable.error') : t('worksheet-page.run-code.label')}
+                            aria-label={t('worksheet-page.run-code.label')}
                             disabled={sRunUnavailable}
                             icon={<Play size={16} />}
                             onClick={handleWindowOpen}
@@ -59,14 +61,14 @@ export const TextExtension = (props: TextExtensionProps) => {
                             variant="ghost"
                             active={!sIsPreview}
                             isToolTip
-                            toolTipContent="Edit"
+                            toolTipContent={t('text-editor.edit.label')}
                             icon={<BiSolidEdit size={16} />}
                             onClick={() => setIsPreView(!sIsPreview)}
                         />
                     ) : null}
-                    <Button size="icon" variant="ghost" isToolTip toolTipContent="Save" icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
-                    <Button size="icon" variant="ghost" isToolTip toolTipContent="Save as" icon={<SaveAs size={16} />} onClick={() => setIsOpenModal(true)} />
-                    {pLang === 'html' && sShareAvailable ? <Button size="icon" variant="ghost" isToolTip toolTipContent="Copy link" onClick={handleCopyLink} icon={<MdLink size={16} />} data-testid="html-copy-link" /> : null}
+                    <Button size="icon" variant="ghost" isToolTip toolTipContent={t('taz-board.save.label')} icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
+                    <Button size="icon" variant="ghost" isToolTip toolTipContent={t('taz-board.save-as.label')} icon={<SaveAs size={16} />} onClick={() => setIsOpenModal(true)} />
+                    {pLang === 'html' && sShareAvailable ? <Button size="icon" variant="ghost" isToolTip toolTipContent={t('text-editor.copy-link.label')} onClick={handleCopyLink} icon={<MdLink size={16} />} data-testid="html-copy-link" /> : null}
                 </Button.Group>
             </Page.Header>
             <Page.Body>

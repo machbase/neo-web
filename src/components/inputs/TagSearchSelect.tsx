@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Search } from '@/assets/icons/Icon';
 import { MdKeyboardDoubleArrowLeft, MdOutlineKeyboardArrowDown, MdOutlineKeyboardArrowUp, MdOutlineKeyboardDoubleArrowRight, MdOutlineOpenInNew } from 'react-icons/md';
@@ -10,6 +11,7 @@ import './TagSearchSelect.scss';
 import useEsc from '@/hooks/useEsc';
 
 export const TagSearchSelect = ({ pTable, pCallback, pBlockOption, pUseDialog }: { pTable: string; pCallback: (aSelectTag: string) => void; pBlockOption: any; pUseDialog?: boolean }) => {
+    const { t } = useTranslation();
     const [sIsOpen, setIsOpen] = useState<boolean>(false);
     const [sTagPagination, setTagPagination] = useState(1);
     const [sKeepPageNum, setKeepPageNum] = useState<any>(1);
@@ -152,7 +154,7 @@ export const TagSearchSelect = ({ pTable, pCallback, pBlockOption, pUseDialog }:
                             );
                         })}
 
-                        {sTagList.length <= 0 && <div className="tag-search-select-body-content-no">no-data</div>}
+                        {sTagList.length <= 0 && <div className="tag-search-select-body-content-no">{t('tag-picker.empty.label')}</div>}
                     </div>
                     <div className="tag-search-select-bottom">
                         <div className="tag-search-select-bottom-pagination">

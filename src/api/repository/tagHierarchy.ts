@@ -1,3 +1,4 @@
+import type { Issue } from '@/utils/domainIssue';
 import { hasLogicalDatabases } from '@/utils/currentDatabaseState';
 import { sqlContains, sqlIdentifier, sqlIdentifierPath, sqlString } from '@/utils/queryText';
 import { fetchQuery, fetchTqlWithoutConsole } from './database';
@@ -58,9 +59,16 @@ export type HierarchyQueryConfig = {
     specColumn?: string;
 };
 
-export type HierarchyValidationIssue = {
-    level: 'blocking' | 'warning';
-    message: string;
+type HierarchyViolation =
+    | Issue<'document-arrays' | 'schema-empty' | 'empty-key' | 'reserved-key'>
+    | Issue<'duplicate-key' | 'unsafe-key', { key: string }>
+    | Issue<'empty-value', { depth: number }>
+    | Issue<'wrong-key', { value: string; key: string; expected: string }>
+    | Issue<'duplicate-node', { value: string; key: string }>
+    | Issue<'exceeds-depth', { value: string }>;
+
+export type HierarchyValidationIssue = HierarchyViolation & {
+    level: 'blocking';
     // Numeric tree path of the offending value node, when the issue targets one
     // (lets the editor surface it inline on that row's input).
     path?: number[];
@@ -86,7 +94,7 @@ export type HierarchyParseResult = {
     document?: HierarchyDocument;
     legacyTemplate?: HierarchyTemplate;
     mode: 'document' | 'legacy' | 'empty' | 'invalid';
-    reason?: string;
+    issue?: HierarchyValidationIssue;
 };
 
 export const HIERARCHY_PAGE_SIZE = 50;
@@ -446,14 +454,14 @@ export const getUniqueHierarchyKeys = (nodes: HierarchyTemplateNode[]): string[]
 export const parseHierarchyDocument = (template: unknown): HierarchyParseResult => {
     if (!template) return { mode: 'empty' };
     if (typeof template !== 'object' || Array.isArray(template))
-        return { mode: 'invalid', reason: 'Hierarchy document must be an object.' };
+        return { mode: 'invalid', issue: { level: 'blocking', code: 'document-arrays' } };
 
     const candidate = template as Partial<HierarchyDocument>;
     if (Array.isArray(candidate.schema) || Array.isArray(candidate.tree)) {
         if (!Array.isArray(candidate.schema) || !Array.isArray(candidate.tree)) {
             return {
                 mode: 'invalid',
-                reason: 'Hierarchy document requires both schema and tree arrays.',
+                issue: { level: 'blocking', code: 'document-arrays' },
             };
         }
 
@@ -732,52 +740,30 @@ const valuePathsFromTree = (
         return [path].concat(valuePathsFromTree(node.children, path));
     });
 
+// Legacy templates have no editable schema row, but use the same key rules.
+function validateHierarchyKeys(keys: string[], includeIndex: boolean): HierarchyValidationIssue[] {
+    const issues: HierarchyValidationIssue[] = [];
+    const seen = new Set<string>();
+    if (keys.length === 0) issues.push({ level: 'blocking', code: 'schema-empty' });
+    keys.forEach((key, index) => {
+        const location = includeIndex ? { schemaIndex: index } : {};
+        if (!key.trim()) issues.push({ level: 'blocking', code: 'empty-key', ...location });
+        if (key === HIERARCHY_RESERVED_NAME) issues.push({ level: 'blocking', code: 'reserved-key', ...location });
+        if (seen.has(key.toUpperCase())) issues.push({ level: 'blocking', code: 'duplicate-key', params: { key }, ...location });
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) issues.push({ level: 'blocking', code: 'unsafe-key', params: { key }, ...location });
+        seen.add(key.toUpperCase());
+    });
+    return issues;
+}
+
 export const validateHierarchyDocument = (
     document: HierarchyDocument,
 ): HierarchyValidationIssue[] => {
-    const issues: HierarchyValidationIssue[] = [];
-    const seenSchema = new Set<string>();
-
     if (!document || !Array.isArray(document.schema) || !Array.isArray(document.tree)) {
-        return [
-            { level: 'blocking', message: 'Hierarchy document requires schema and tree arrays.' },
-        ];
+        return [{ level: 'blocking', code: 'document-arrays' }];
     }
 
-    if (document.schema.length === 0)
-        issues.push({
-            level: 'blocking',
-            message: 'Hierarchy schema must contain at least one key.',
-        });
-
-    document.schema.forEach((key, index) => {
-        if (!key.trim())
-            issues.push({
-                level: 'blocking',
-                message: 'Hierarchy schema contains an empty key.',
-                schemaIndex: index,
-            });
-        if (key === HIERARCHY_RESERVED_NAME)
-            issues.push({
-                level: 'blocking',
-                message: 'Hierarchy key cannot use the reserved row name.',
-                schemaIndex: index,
-            });
-        if (seenSchema.has(key.toUpperCase()))
-            issues.push({
-                level: 'blocking',
-                message: `Hierarchy key "${key}" is duplicated.`,
-                schemaIndex: index,
-            });
-        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
-            issues.push({
-                level: 'blocking',
-                message: `Hierarchy key "${key}" is not safe for JSON path queries.`,
-                schemaIndex: index,
-            });
-        seenSchema.add(key.toUpperCase());
-    });
-
+    const issues = validateHierarchyKeys(document.schema, true);
     const visit = (
         nodes: HierarchyValueNode[],
         depth: number,
@@ -791,25 +777,29 @@ export const validateHierarchyDocument = (
             if (!node.value.trim())
                 issues.push({
                     level: 'blocking',
-                    message: `Hierarchy node at depth ${depth + 1} contains an empty value.`,
+                    code: 'empty-value',
+                    params: { depth: depth + 1 },
                     path,
                 });
             if (node.key !== expectedKey)
                 issues.push({
                     level: 'blocking',
-                    message: `Hierarchy node "${node.value}" uses key "${node.key}", expected "${expectedKey}".`,
+                    code: 'wrong-key',
+                    params: { value: node.value, key: node.key, expected: String(expectedKey) },
                     path,
                 });
             if (siblingKeys.has(nodeIdentity))
                 issues.push({
                     level: 'blocking',
-                    message: `Sibling node "${node.value}" is duplicated under key "${node.key}".`,
+                    code: 'duplicate-node',
+                    params: { value: node.value, key: node.key },
                     path,
                 });
             if (depth >= document.schema.length)
                 issues.push({
                     level: 'blocking',
-                    message: `Hierarchy node "${node.value}" exceeds schema depth.`,
+                    code: 'exceeds-depth',
+                    params: { value: node.value },
                     path,
                 });
             siblingKeys.add(nodeIdentity);
@@ -894,48 +884,15 @@ export const buildGetUnassignedTagCountByDocumentSql = (
 };
 
 export const validateHierarchyTemplate = (template: unknown): HierarchyValidationIssue[] => {
-    const issues: HierarchyValidationIssue[] = [];
-    const tree = parseHierarchyTemplateTree(template);
     const keys: string[] = [];
-    const seen = new Set<string>();
-
     const collectKeys = (nodes: HierarchyTemplateNode[]) => {
         nodes.forEach((node) => {
             keys.push(node.key);
             collectKeys(node.children);
         });
     };
-    collectKeys(tree);
-
-    if (keys.length === 0) {
-        issues.push({
-            level: 'blocking',
-            message: 'Hierarchy template must contain at least one key.',
-        });
-    }
-
-    keys.forEach((key) => {
-        if (!key.trim())
-            issues.push({
-                level: 'blocking',
-                message: 'Hierarchy template contains an empty key.',
-            });
-        if (key === HIERARCHY_RESERVED_NAME)
-            issues.push({
-                level: 'blocking',
-                message: 'Hierarchy key cannot use the reserved row name.',
-            });
-        if (seen.has(key.toUpperCase()))
-            issues.push({ level: 'blocking', message: `Hierarchy key "${key}" is duplicated.` });
-        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
-            issues.push({
-                level: 'blocking',
-                message: `Hierarchy key "${key}" is not safe for JSON path queries.`,
-            });
-        seen.add(key.toUpperCase());
-    });
-
-    return issues;
+    collectKeys(parseHierarchyTemplateTree(template));
+    return validateHierarchyKeys(keys, false);
 };
 
 const firstCell = (data: any) => data?.rows?.[0]?.[0];
@@ -1030,7 +987,7 @@ export const getHierarchyTemplate = async (config: HierarchyQueryConfig) => {
     // A cell that matched the marker keys but won't parse cleanly is corrupt — surface it.
     return {
         success: false,
-        reason: parsed.mode === 'invalid' ? parsed.reason : 'Hierarchy document is invalid.',
+        issues: parsed.issue ? [parsed.issue] : undefined,
         column: chosen.name,
         template: chosen.doc,
         keys: [],
@@ -1053,6 +1010,8 @@ export const createJsonMetadataColumn = async (
     columnName = DEFAULT_HIERARCHY_JSON_COLUMN,
 ) => fetchQuery(buildCreateJsonMetadataColumnSql(tableName, columnName));
 
+// The SQL endpoint exposes these idempotent DDL outcomes only as server text.
+// Keep this compatibility check at the response boundary, separate from UI localization.
 const indexAlreadyExists = (reason?: string) => /already exist|duplicate/i.test(reason ?? '');
 const indexDoesNotExist = (reason?: string) =>
     /not exist|does not exist|not found|no such/i.test(reason ?? '');

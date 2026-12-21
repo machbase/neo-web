@@ -1,5 +1,6 @@
 import './Shell.scss';
 import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -58,6 +59,7 @@ interface ShellProps {
 }
 
 export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
+    const { t } = useTranslation();
     // ref ele
     const term_view: Element | any = useRef();
     const sTermUIDRef = useRef<any>(undefined);
@@ -307,7 +309,7 @@ export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
 
     // the theme's signal colours; the dark terminal's own greens and ambers as fallbacks
     const wsStatusColor = sWsStatus === 'connected' ? 'var(--neo-success-main, #37aa3b)' : sWsStatus === 'connecting' ? 'var(--neo-warning-main, #d67f00)' : 'var(--neo-error-main, rgb(255, 83, 83))';
-    const wsStatusLabel = sWsStatus === 'connected' ? 'Connected' : sWsStatus === 'connecting' ? 'Connecting' : 'Disconnected';
+    const wsStatusLabel = t(`shell-status.${sWsStatus}.label`);
 
     useEffect(() => {
         const lifetime = new AbortController();
@@ -348,7 +350,7 @@ export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
                         <span style={{ fontSize: '12px', color: 'var(--neo-text-tertiary, #a3a3a3)' }}>{wsStatusLabel}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Dropdown.Root options={THEME_OPTIONS} value={sCurrentTheme} onChange={handleThemeChange}>
+                        <Dropdown.Root options={THEME_OPTIONS.map((option) => ({ ...option, label: t(`shell-theme.${option.value}.label`) }))} value={sCurrentTheme} onChange={handleThemeChange}>
                             <Dropdown.Trigger />
                             <Dropdown.Menu>
                                 <Dropdown.List />

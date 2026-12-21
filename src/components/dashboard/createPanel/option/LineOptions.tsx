@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Dropdown, Input, Checkbox, Page } from '@/design-system/components';
 import { ChartSymbolList } from '@/utils/constants';
 
@@ -7,6 +8,7 @@ interface LineOptionProps {
 }
 
 export const LineOptions = (props: LineOptionProps) => {
+    const { t } = useTranslation();
     const { pPanelOption, pSetPanelOption } = props;
 
     const handleLineOption = (aEvent: any, aKey: any, aIsCheckbox: boolean) => {
@@ -25,7 +27,7 @@ export const LineOptions = (props: LineOptionProps) => {
         <div>
             <Checkbox
                 size="sm"
-                label="Fill area"
+                label={t('dashboard-chart-options.fill-area.label')}
                 defaultChecked={pPanelOption.chartOptions?.areaStyle ?? false}
                 onChange={(aEvent: any) => handleLineOption(aEvent, 'areaStyle', true)}
                 data-testid="fill-area"
@@ -35,7 +37,7 @@ export const LineOptions = (props: LineOptionProps) => {
                 <>
                     <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                         <Input
-                            label="Opacity (0 ~ 1)"
+                            label={t('dashboard-chart-options.opacity-0-1.label')}
                             type="number"
                             fullWidth
                             min={0}
@@ -52,7 +54,7 @@ export const LineOptions = (props: LineOptionProps) => {
             )}
             <Checkbox
                 size="sm"
-                label="Smooth line"
+                label={t('dashboard-chart-options.smooth-line.label')}
                 defaultChecked={pPanelOption.chartOptions?.smooth ?? false}
                 onChange={(aEvent: any) => handleLineOption(aEvent, 'smooth', true)}
                 data-testid="smooth-line"
@@ -60,7 +62,7 @@ export const LineOptions = (props: LineOptionProps) => {
             <div style={{ height: '10px' }} />
             <Checkbox
                 size="sm"
-                label="Step line"
+                label={t('dashboard-chart-options.step-line.label')}
                 defaultChecked={pPanelOption.chartOptions?.isStep ?? false}
                 onChange={(aEvent: any) => handleLineOption(aEvent, 'isStep', true)}
                 data-testid="step-line"
@@ -68,7 +70,7 @@ export const LineOptions = (props: LineOptionProps) => {
             <div style={{ height: '10px' }} />
             <Checkbox
                 size="sm"
-                label="Stack mode"
+                label={t('dashboard-chart-options.stack-mode.label')}
                 defaultChecked={pPanelOption.chartOptions?.isStack ?? false}
                 onChange={(aEvent: any) => handleLineOption(aEvent, 'isStack', true)}
                 data-testid="stack-mode"
@@ -76,7 +78,7 @@ export const LineOptions = (props: LineOptionProps) => {
             <div style={{ height: '10px' }} />
             <Checkbox
                 size="sm"
-                label="Large data mode"
+                label={t('dashboard-chart-options.large-data-mode.label')}
                 defaultChecked={pPanelOption.chartOptions?.isSampling ?? false}
                 onChange={(aEvent: any) => handleLineOption(aEvent, 'isSampling', true)}
                 data-testid="large-data-mode"
@@ -84,7 +86,7 @@ export const LineOptions = (props: LineOptionProps) => {
             <Page.Divi />
             <Checkbox
                 size="sm"
-                label="Symbol"
+                label={t('dashboard-chart-options.symbol.label')}
                 defaultChecked={pPanelOption.chartOptions?.isSymbol ?? true}
                 onChange={(aEvent: any) => handleLineOption(aEvent, 'isSymbol', true)}
                 data-testid="symbol"
@@ -92,8 +94,8 @@ export const LineOptions = (props: LineOptionProps) => {
             <div style={{ height: '10px' }} />
             <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                 <Dropdown.Root
-                    label="Type"
-                    options={ChartSymbolList.map((option) => ({ label: option, value: option }))}
+                    label={t('dashboard-chart-options.type.label')}
+                    options={ChartSymbolList.map((option) => ({ label: t(`chart-choice.symbol.${option}.label`), value: option }))}
                     value={pPanelOption.chartOptions?.symbol}
                     onChange={(value: string) => handleLineOption({ target: { value } }, 'symbol', false)}
                     fullWidth
@@ -105,7 +107,7 @@ export const LineOptions = (props: LineOptionProps) => {
                     </Dropdown.Menu>
                 </Dropdown.Root>
                 <Input
-                    label="Size"
+                    label={t('dashboard-chart-options.size.label')}
                     type="text"
                     fullWidth
                     disabled={pPanelOption.chartOptions?.symbol === 'none' || !pPanelOption.chartOptions?.isSymbol}

@@ -3,6 +3,7 @@
 // tree), leave '...' forever on a network failure, and swallow folder/delete failures — or crash
 // on `.data.reason` of an AxiosError (issue-1544).
 
+import i18n from '@/i18n';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
 import { AxiosError } from 'axios';
@@ -185,4 +186,49 @@ describe('FileExplorer failure notice', () => {
         await waitFor(() => expect(Toast.error).toHaveBeenCalled());
         expect((Toast.error as jest.Mock).mock.calls.at(-1)[0]).toContain('busy');
     });
+});
+
+it('translates local refresh fallback and preserves server reasons and the existing tree', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.clearAllMocks();
+        await mountWithTree();
+        (getFiles as jest.Mock).mockResolvedValueOnce(null);
+        await clickRefresh();
+        expect(Toast.error).toHaveBeenLastCalledWith('파일 목록을 불러오지 못했습니다.', expect.any(Object));
+        expect(screen.getByTestId(itemId('/keep.sql'))).toBeInTheDocument();
+        (getFiles as jest.Mock).mockResolvedValueOnce({ success: false, reason: 'SERVER SQL ERROR' });
+        await clickRefresh();
+        expect(Toast.error).toHaveBeenLastCalledWith('SERVER SQL ERROR', expect.any(Object));
+        expect(screen.getByTestId(itemId('/keep.sql'))).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('translates delete failures on the same tree and leaves an identical server reason intact', async () => {
+    await mountWithTree();
+    try {
+        for (const [lang, reason] of [['en', ''], ['ko', ''], ['ko', 'Failed to delete.'], ['en', '']]) {
+            await act(async () => { await i18n.changeLanguage(lang); });
+            (deleteFile as jest.Mock).mockResolvedValueOnce({ status: 409, headers: {}, data: { success: false, reason } });
+            fireEvent.contextMenu(screen.getByTestId(itemId('/keep.sql')));
+            fireEvent.click(await screen.findByText(i18n.t('explorer.delete.label')));
+            await act(async () => { fireEvent.click(await screen.findByTestId('file-delete-confirm')); });
+            expect(Toast.error).toHaveBeenLastCalledWith(reason || i18n.t('file-explorer-errors.delete-failed.error'), expect.anything());
+            expect(screen.getByTestId(itemId('/keep.sql'))).toBeInTheDocument();
+        }
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('reports a translated multi-delete failure with each original file name and server reason', async () => {
+    const selected = [{ type: 0, path: '/', name: 'keep.sql' }, { type: 1, path: '/', name: 'docs' }];
+    await mountWithTree(set => set(gDeleteFileList, selected as any));
+    (deleteFile as jest.Mock).mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: false, reason: 'Failed to delete.' });
+    fireEvent.contextMenu(screen.getByTestId(itemId('/keep.sql')));
+    fireEvent.click(await screen.findByText('Delete'));
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await act(async () => { fireEvent.click(await screen.findByTestId('file-delete-confirm')); });
+        expect(Toast.error).toHaveBeenLastCalledWith('keep.sql: 삭제하지 못했습니다.\ndocs: Failed to delete.', expect.anything());
+        for (const item of selected) expect(screen.getByTestId(itemId('/' + item.name))).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

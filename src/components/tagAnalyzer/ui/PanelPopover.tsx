@@ -7,6 +7,7 @@ import {
     type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { MdDragIndicator } from 'react-icons/md';
 import type { ContextMenuPosition } from '@/design-system/components';
 import { Inline, Stack, Surface, Text } from './Presentation';
@@ -35,6 +36,7 @@ export default function PanelPopover({
     size: PanelPopoverSize;
     'data-testid'?: string;
 }) {
+    const { t } = useTranslation();
     const popoverRef = useRef<HTMLDivElement>(null);
     const dragCleanupRef = useRef<(() => void) | undefined>(undefined);
     const [adjustedPosition, setAdjustedPosition] = useState(position);
@@ -181,7 +183,7 @@ export default function PanelPopover({
         >
             <button
                 type="button"
-                aria-label="Drag markup editor"
+                aria-label={t('markup-editor.drag.label')}
                 className={styles['dragHandle']}
                 onPointerDown={handlePopoverDragStart}
             >

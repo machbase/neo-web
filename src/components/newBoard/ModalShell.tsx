@@ -1,6 +1,8 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { postShell } from '@/api/repository/api';
 import { useState } from 'react';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import './ModalShell.scss';
 import icons from '@/utils/icons';
 import { Close } from '@/assets/icons/Icon';
@@ -11,6 +13,7 @@ import { Input } from '@/components/inputs/Input';
 import { Select } from '@/components/inputs/Select';
 
 const ModalShell = ({ pGetInfo, pSetIsModal, pInfo }: any) => {
+    const { t } = useTranslation();
     const [sName, setName] = useState('');
     const [sCommand, setCommand] = useState('');
     const [sTheme, setTheme] = useState('');
@@ -54,11 +57,11 @@ const ModalShell = ({ pGetInfo, pSetIsModal, pInfo }: any) => {
         // top-level `reason` on error, so the old check would report success the moment that
         // envelope was made consistent with the other repositories
         if (sResult.success) {
-            Toast.success(`Shell '${sName}' saved`, { id: 'shell-save' });
+            showTranslatedToast(Toast.success, t => t('shell-edit.saved.success', { name: sName }), { id: 'shell-save' });
             pGetInfo();
             pSetIsModal(false);
         } else {
-            Toast.error(resMessage(sResult, 'Failed to save shell'), { id: 'shell-save' });
+            showTranslatedToast(Toast.error, t => resMessage(sResult, t('shell-edit.failed.error')), { id: 'shell-save' });
         }
     };
 
@@ -74,19 +77,19 @@ const ModalShell = ({ pGetInfo, pSetIsModal, pInfo }: any) => {
                 </div>
                 <div className="edit-shell-info">
                     <div className="edit-shell-name">
-                        <span>Name</span>
+                        <span>{t('shell-edit.name.label')}</span>
                         <Input pWidth={210} pHeight={30} pValue={sName} pSetValue={() => null} onChange={handleName} />
                     </div>
                     <div className="edit-shell-command">
-                        <span>Command</span>
+                        <span>{t('shell-edit.command.label')}</span>
                         <Input pWidth={210} pHeight={30} pValue={sCommand} pSetValue={() => null} onChange={handleCommand} />
                     </div>
                     <div className="edit-shell-theme">
-                        <span>Theme</span>
-                        {sTheme && <Select pWidth={210} pHeight={30} pInitValue={sTheme} onChange={handleTheme} pOptions={sThemeList} />}
+                        <span>{t('shell-edit.theme.label')}</span>
+                        {sTheme && <Select pWidth={210} pHeight={30} pInitValue={sTheme} onChange={handleTheme} pOptions={sThemeList} pOptionLabels={sThemeList.map((theme) => t(`shell-edit-theme.${theme}.label`))} />}
                     </div>
                     <div className="edit-shell-icon">
-                        <span>Icon</span>
+                        <span>{t('shell-edit.icon.label')}</span>
                         <div className="icon-list">
                             {sIconList.map((aItem: any, aIdx: number) => {
                                 return (
@@ -99,8 +102,8 @@ const ModalShell = ({ pGetInfo, pSetIsModal, pInfo }: any) => {
                     </div>
                 </div>
                 <div className="edit-shell-footer">
-                    <TextButton pWidth={100} pHeight={30} pText="Save" pBackgroundColor="var(--neo-button-primary-bg, #005fb8)" pFontColor="var(--neo-text-on-accent, #ffffff)" onClick={save} />
-                    <TextButton pWidth={100} pHeight={30} pText="Cancel" pBackgroundColor="var(--neo-neutral-main, #6f7173)" onClick={() => pSetIsModal(false)} />
+                    <TextButton pWidth={100} pHeight={30} pText={t('shell-edit.save.label')} pBackgroundColor="var(--neo-button-primary-bg, #005fb8)" pFontColor="var(--neo-text-on-accent, #ffffff)" onClick={save} />
+                    <TextButton pWidth={100} pHeight={30} pText={t('shell-edit.cancel.label')} pBackgroundColor="var(--neo-neutral-main, #6f7173)" onClick={() => pSetIsModal(false)} />
                 </div>
             </div>
         </div>

@@ -3,6 +3,10 @@ import { sqlQueryUrl } from '@/utils/queryText';
 import { getErrorMessageFromValue } from '../errorMessage';
 import { isPlainObject } from '../objectGuards';
 
+export class LocalQueryError extends Error {
+    constructor(message: string, readonly kind: 'request' | 'malformed' | 'http', readonly status?: number) { super(message); }
+}
+
 export type QueryResponse = {
     rows: unknown[];
     columns: unknown[] | undefined;
@@ -22,7 +26,7 @@ export function parseQueryResponse(
     malformedRowsMessage = requestFailureMessage,
 ): QueryResponse {
     if (!isPlainObject(response)) {
-        throw new Error(requestFailureMessage);
+        throw new LocalQueryError(requestFailureMessage, 'request');
     }
 
     const responseEnvelope: QueryResponseEnvelope = response;
@@ -33,19 +37,16 @@ export function parseQueryResponse(
     if (hasHttpError || responseEnvelope.success !== true) {
         const errorMessage: string | undefined =
             getResponseErrorMessage(responseEnvelope);
-        throw new Error(
-            errorMessage ??
-                (hasHttpError
-                    ? `Request failed (${responseEnvelope.status})`
-                    : requestFailureMessage),
-        );
+        if (errorMessage !== undefined) throw new Error(errorMessage);
+        if (hasHttpError) throw new LocalQueryError(`Request failed (${responseEnvelope.status})`, 'http', responseEnvelope.status as number);
+        throw new LocalQueryError(requestFailureMessage, 'request');
     }
 
     if (
         !isPlainObject(responseEnvelope.data) ||
         !Array.isArray(responseEnvelope.data.rows)
     ) {
-        throw new Error(malformedRowsMessage);
+        throw new LocalQueryError(malformedRowsMessage, 'malformed');
     }
 
     return {
@@ -60,7 +61,8 @@ export function getUnknownErrorMessage(
     error: unknown,
     fallbackMessage: string,
 ): string {
-    return getOptionalErrorMessageFromValue(error)?.trim() || fallbackMessage;
+    const message = getOptionalErrorMessageFromValue(error);
+    return message?.trim() ? message : fallbackMessage;
 }
 
 // -------------------- Local --------------------

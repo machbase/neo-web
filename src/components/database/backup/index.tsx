@@ -1,3 +1,4 @@
+import type en from '@/i18n/locales/en.json';
 import { useSelectedTabId } from '@/features/tabs/runtime';
 import { useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { isNeoInternalTable } from '@/utils/internalTable';
@@ -5,45 +6,46 @@ import { Alert, Page, CommonTable } from '@/design-system/components';
 import { SplitPane, Pane } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { backupStatus, databaseBackup, getAllowBackupTable, getBackupDBList } from '@/api/repository/api';
 import { IconButton } from '@/components/buttons/IconButton';
 import { LuFlipVertical } from 'react-icons/lu';
-import {
-    backupSyntax,
-    backupTable,
-    exampleBackup,
-    explainEntireInstanceBackup,
-    explainEtc1,
-    explainEtc2,
-    explainEtc3,
-    explainEtc4,
-    explainPathAndTime,
-    explainRestoreCmd,
-    explainTableNeedsDatabaseFirst,
-    explainTagRestore,
-} from './contents';
+import { backupSyntax, exampleBackup, explainRestoreCmd } from './contents';
 import { useSetRecoilState } from 'recoil';
 import { gBackupList } from '@/recoil/recoil';
 import moment from 'moment';
 import { changeUtcToText } from '@/utils/helpers/date';
 import { useSchedule } from '@/hooks/useSchedule';
 import { useTargetDatabases } from '@/components/database/targetDatabase';
-import { buildBackupRequest, createBackupCode, ENTIRE_INSTANCE, normalizeBackupStatus, TABLE_BACKUP_NEEDS_ONE_DATABASE } from './backupPayload';
+import { buildBackupRequest, createBackupCode, ENTIRE_INSTANCE, normalizeBackupStatus, type BackupIssue } from './backupPayload';
 
-/** The row that stands for "do not name a database", and the placeholder before a row is picked. */
-const DATABASE_OPTION_ALL = 'All databases (entire instance)';
-const DATABASE_OPTION_NONE = 'Select a database';
+const backupKeys: Record<BackupIssue, keyof (typeof en)['backup-ui']['errors']> = {
+    'select-type': 'select-type',
+    'enter-path': 'enter-path',
+    'select-table': 'select-table',
+    'select-duration': 'select-duration',
+    'enter-previous': 'enter-previous',
+    'select-database': 'select-database',
+    'table-requires-database': 'table-requires-database',
+    'invalid-database': 'invalid-database',
+};
 
 // The API interceptor unwraps successful responses but leaves transport errors intact.
 type BackupResponse = { success?: boolean; data: any; statusText?: string };
 
+function backupResponseError(result: BackupResponse) {
+    const reason = result?.data?.reason ?? result?.statusText;
+    return reason ? { kind: 'external' as const, value: reason } : undefined;
+}
+
 export const BackupDatabase = ({ pCode }: { pCode: any }) => {
+    const { t } = useTranslation();
     const [sPayload, setPayload] = useState<any>(pCode);
     const [sPageMode, setPageMode] = useState<'VIEW' | 'CREATE'>('CREATE');
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sGroupWidth, setGroupWidth] = useState<any[]>(['50', '50']);
     const [sTableList, setTableList] = useState<{ database: string | null; rows: any[] }>({ database: undefined as any, rows: [] });
-    const [sCreateRes, setCreateRes] = useState<any>(undefined);
+    const [sCreateRes, setCreateRes] = useState<{ kind: 'local'; value: BackupIssue } | { kind: 'external'; value: string }>();
     const { owner, edited, write } = useManagementForm(pCode.id);
     const tableRequest = useRef(0);
     const statusRequest = useRef(0);
@@ -76,6 +78,19 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
         sPayload?.type === 'table' && sHasDatabaseChoice && (sPayload?.database === null || sPayload?.database === ENTIRE_INSTANCE);
     /** The same rule read from the other side: "all databases" is chosen, so `table` cannot be. */
     const sTableTypeBlocked = sHasDatabaseChoice && sPayload?.database === ENTIRE_INSTANCE;
+
+    const typeOptions = [
+        { name: t('backup-ui.type-database.label'), data: 'database' },
+        { name: t('backup-ui.type-table.label'), data: 'table', disabled: sTableTypeBlocked, hint: t('backup-ui.one-database-hint.hint') },
+    ];
+    const durationOptions = [
+        { name: t('backup-ui.full.label'), data: 'full' },
+        { name: t('backup-ui.incremental.label'), data: 'incremental' },
+        { name: t('backup-ui.time-range.label'), data: 'time range' },
+    ];
+    const typeLabel = typeOptions.find(option => option.data === sPayload?.type)?.name;
+    const duration = sPayload?.duration?.type;
+    const durationLabel = durationOptions.find(option => option.data === (duration === 'time' ? 'time range' : duration))?.name ?? duration;
 
     const setDurationTypeSelect = (aSelectedItem: 'full' | 'incremental' | 'time range') => {
         edited();
@@ -120,7 +135,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
         const sIsVaildTime = moment(aTime, sMomentValid, true).isValid() || aTime === '';
         if (!sIsVaildTime)
             setTimestampErr((prev: any) => {
-                return { ...prev, [aKey]: 'Please check the entered time.' };
+                return { ...prev, [aKey]: true };
             });
         else
             setTimestampErr((prev: any) => {
@@ -168,7 +183,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
         if (request !== statusRequest.current || !unchanged()) return;
         setLastCheckTime(moment().format('yyyy-MM-DD HH:mm:ss'));
         if (afterCreate && !result?.success) {
-            setCreateRes(result?.data?.reason ?? result?.statusText);
+            setCreateRes(backupResponseError(result));
             return;
         }
         const code = normalizeBackupStatus(result?.success ? result.data : undefined);
@@ -184,12 +199,12 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
     const createBackup = () => write(async ({ unchanged }) => {
         if (sTimestampErr.from || sTimestampErr.to) return;
         const built = buildBackupRequest(sPayload, sBuildOptions);
-        if ('error' in built) return setCreateRes(built.error);
+        if ('error' in built) return setCreateRes({ kind: 'local', value: built.error });
         setCreateRes(undefined);
         const result: BackupResponse = await databaseBackup(built.request);
         if (!unchanged()) return;
         if (result?.success) await checkStatus(true, unchanged);
-        else setCreateRes(result?.data?.reason ?? result?.statusText);
+        else setCreateRes(backupResponseError(result));
     });
 
     const Resizer = () => {
@@ -225,11 +240,11 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                 {sPageMode === 'VIEW' && (
                                     <Page.ContentBlock>
                                         <Page.DpRowBetween>
-                                            <Page.SubTitle>Backup in progress...</Page.SubTitle>
+                                            <Page.SubTitle>{t('backup-ui.in-progress.label')}</Page.SubTitle>
                                             <div style={{ display: 'flex', marginTop: '12px', flexDirection: 'column', alignItems: 'end' }}>
-                                                <Page.TextButton pText="Check" pType="CREATE" pCallback={handleStatusRefresh} />
+                                                <Page.TextButton pText={t('backup-ui.check.label')} pType="CREATE" pCallback={handleStatusRefresh} />
                                                 <div style={{ marginRight: '16px', marginTop: '-12px' }}>
-                                                    <span style={{ fontSize: '10px', color: 'var(--neo-text-muted, #818181)' }}>last checked at {sLastCheckTime}</span>
+                                                    <span style={{ fontSize: '10px', color: 'var(--neo-text-muted, #818181)' }}>{t('backup-ui.last-checked.label', { time: sLastCheckTime ?? '' })}</span>
                                                 </div>
                                             </div>
                                         </Page.DpRowBetween>
@@ -240,7 +255,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                     running backup actually named a database. */}
                                 {(sPageMode === 'CREATE' ? sHasDatabaseChoice : !!sPayload?.database) && (
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>target database</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('backup-ui.target-database.label')}</Page.ContentTitle>
                                         {sPageMode === 'CREATE' && (
                                             <>
                                                 <div onClick={reloadDatabases}>
@@ -252,14 +267,14 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                                             // than removed: a row that disappears when the type changes
                                                             // takes its own explanation with it.
                                                             {
-                                                                name: DATABASE_OPTION_ALL,
+                                                                name: t('backup-ui.all-databases.label'),
                                                                 data: ENTIRE_INSTANCE,
                                                                 disabled: sPayload?.type === 'table',
-                                                                hint: 'database backup only',
+                                                                hint: t('backup-ui.database-only.label'),
                                                             },
                                                             ...sBackupTargets.map((aDb) => ({ name: aDb.name, data: aDb.name })),
                                                         ]}
-                                                        pSelectedItem={sPayload?.database === null ? DATABASE_OPTION_NONE : sPayload.database || DATABASE_OPTION_ALL}
+                                                        pSelectedItem={sPayload?.database === null ? t('backup-ui.select-database.label') : sPayload.database || t('backup-ui.all-databases.label')}
                                                         pCallback={(aSelectedItem: any) => {
                                                             setTargetDatabase(aSelectedItem);
                                                         }}
@@ -268,7 +283,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                                 {sPayload?.database === ENTIRE_INSTANCE && sPayload?.type !== 'table' && (
                                                     <>
                                                         <Page.Space />
-                                                        <Alert variant="warning" message={explainEntireInstanceBackup} />
+                                                        <Alert variant="warning" message={t('backup-ui.entire-instance.label')} />
                                                     </>
                                                 )}
                                             </>
@@ -278,17 +293,12 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                 )}
                                 {/* 2. Backup type */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>backup type</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('backup-ui.backup-type.label')}</Page.ContentTitle>
                                     {sPageMode === 'CREATE' && (
                                         <>
                                             <Page.Selector
-                                                pList={[
-                                                    { name: 'database', data: 'database' },
-                                                    // The other half of the same rule, so the pair cannot be reached
-                                                    // from either side and neither side has to undo the other's choice.
-                                                    { name: 'table', data: 'table', disabled: sTableTypeBlocked, hint: 'needs one target database' },
-                                                ]}
-                                                pSelectedItem={sPayload?.type}
+                                                pList={typeOptions}
+                                                pSelectedItem={typeLabel ?? sPayload?.type}
                                                 pCallback={(aSelectedItem: any) => {
                                                     setTypeSelect(aSelectedItem);
                                                 }}
@@ -296,23 +306,23 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                             {sTableTypeBlocked && (
                                                 <>
                                                     <Page.Space />
-                                                    <Alert variant="warning" message={TABLE_BACKUP_NEEDS_ONE_DATABASE} />
+                                                    <Alert variant="warning" message={t('backup-ui.errors.table-requires-database.error')} />
                                                 </>
                                             )}
                                         </>
                                     )}
-                                    {sPageMode === 'VIEW' && <Page.ContentDesc>{sPayload.type.toUpperCase()}</Page.ContentDesc>}
+                                    {sPageMode === 'VIEW' && <Page.ContentDesc>{typeLabel ?? sPayload.type.toUpperCase()}</Page.ContentDesc>}
                                 </Page.ContentBlock>
                                 {/* 3. Table name — a step of its own, below the two choices that decide whether it
                                     can be taken at all. A table the chosen database cannot reach says so instead of
                                     offering a picker that would list the wrong database's tables. */}
                                 {sPayload?.type === 'table' && (
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>table name</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('backup-ui.table-name.label')}</Page.ContentTitle>
                                         {/* Only the "step not answered yet" case belongs here. When the target is
                                             "all databases" the backup-type block above already carries the reason,
                                             and it is a different one — not late, but incompatible. */}
-                                        {sPageMode === 'CREATE' && sNeedsDatabaseFirst && !sTableTypeBlocked && <Alert variant="warning" message={explainTableNeedsDatabaseFirst} />}
+                                        {sPageMode === 'CREATE' && sNeedsDatabaseFirst && !sTableTypeBlocked && <Alert variant="warning" message={t('backup-ui.database-first.error')} />}
                                         {sPageMode === 'CREATE' && !sNeedsDatabaseFirst && (
                                             <div onClick={getTableNameList}>
                                                 <Page.Selector
@@ -331,45 +341,41 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                 )}
                                 {/* Backup duration type  */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>time duration</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('backup-ui.duration.label')}</Page.ContentTitle>
                                     {sPageMode === 'CREATE' && (
                                         <Page.Selector
-                                            pList={[
-                                                { name: 'full', data: 'full' },
-                                                { name: 'incremental', data: 'incremental' },
-                                                { name: 'time range', data: 'time range' },
-                                            ]}
-                                            pSelectedItem={sPayload?.duration?.type}
+                                            pList={durationOptions}
+                                            pSelectedItem={durationLabel}
                                             pCallback={(aSelectedItem: any) => {
                                                 setDurationTypeSelect(aSelectedItem);
                                             }}
                                         />
                                     )}
                                     {sPageMode === 'VIEW' && (
-                                        <Page.ContentDesc>{sPayload.duration.type === 'time' ? 'time range'.toUpperCase() : sPayload.duration.type}</Page.ContentDesc>
+                                        <Page.ContentDesc>{durationLabel}</Page.ContentDesc>
                                     )}
                                     {/* Incremental backup */}
                                     {sPayload?.duration?.type === 'incremental' && sPageMode === 'CREATE' && (
                                         <>
                                             <Page.Space />
-                                            <Page.ContentText pContent="Previous backup directory"></Page.ContentText>
-                                            <Page.ContentDesc>Path of full or previous incremental backup.</Page.ContentDesc>
+                                            <Page.ContentText pContent={t('backup-ui.previous-directory.label')}></Page.ContentText>
+                                            <Page.ContentDesc>{t('backup-ui.previous-hint.hint')}</Page.ContentDesc>
                                             <Page.Input pAutoFocus pCallback={(event: React.FormEvent<HTMLInputElement>) => setDurationAfter(event)} />
-                                            <Page.ContentDesc>Applies to Log/Tag tables; Lookup tables are always fully backed up.</Page.ContentDesc>
+                                            <Page.ContentDesc>{t('backup-ui.incremental-hint.hint')}</Page.ContentDesc>
                                         </>
                                     )}
                                     {/* Time Duration backup */}
                                     {sPayload?.duration?.type === 'time range' && sPageMode === 'CREATE' && (
                                         <>
                                             <Page.Space />
-                                            <Page.ContentText pContent="From" />
+                                            <Page.ContentText pContent={t('backup-ui.from.label')} />
                                             <Page.DateTimePicker pTime={sPayload?.duration?.from} pSetApply={(e: any) => handleTime('from', e)} />
-                                            <Page.ContentText pContent="to" />
+                                            <Page.ContentText pContent={t('backup-ui.to.label')} />
                                             <Page.DateTimePicker pTime={sPayload?.duration?.to} pSetApply={(e: any) => handleTime('to', e)} />
                                             <Page.Space />
                                             {((sTimestampErr?.from && String(sTimestampErr?.from)) || (sTimestampErr?.to && String(sTimestampErr?.to))) && (
                                                 <Page.ContentDesc>
-                                                    <Page.TextResErr pText={sTimestampErr?.from ?? sTimestampErr?.to} />
+                                                    <Page.TextResErr pText={t('backup-ui.invalid-time.error')} />
                                                 </Page.ContentDesc>
                                             )}
                                         </>
@@ -379,7 +385,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                 {sPayload?.duration?.type === 'incremental' && sPageMode === 'VIEW' && (
                                     <>
                                         <Page.Space />
-                                        <Page.ContentTitle>Previous backup directory</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('backup-ui.previous-directory.label')}</Page.ContentTitle>
                                         <Page.ContentDesc>{sPayload.duration.after}</Page.ContentDesc>
                                     </>
                                 )}
@@ -387,21 +393,21 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                 {sPayload?.duration?.type === 'time' && sPageMode === 'VIEW' && (
                                     <>
                                         <Page.ContentBlock>
-                                            <Page.ContentTitle>From</Page.ContentTitle>
+                                            <Page.ContentTitle>{t('backup-ui.from.label')}</Page.ContentTitle>
                                             <Page.ContentDesc>{sPayload.duration.from ? changeUtcToText(Number(sPayload.duration.from)) : sPayload.duration.from}</Page.ContentDesc>
                                         </Page.ContentBlock>
                                         <Page.ContentBlock>
-                                            <Page.ContentTitle>to</Page.ContentTitle>
+                                            <Page.ContentTitle>{t('backup-ui.to.label')}</Page.ContentTitle>
                                             <Page.ContentDesc>{sPayload.duration.to ? changeUtcToText(Number(sPayload.duration.to)) : sPayload.duration.to}</Page.ContentDesc>
                                         </Page.ContentBlock>
                                     </>
                                 )}
                                 {/* Backup path */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>destination Path</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('backup-ui.destination.label')}</Page.ContentTitle>
                                     {sPageMode === 'CREATE' && (
                                         <>
-                                            <Page.ContentDesc>Absolute and relative path can be used for backup directory.</Page.ContentDesc>
+                                            <Page.ContentDesc>{t('backup-ui.path-hint.hint')}</Page.ContentDesc>
                                             <Page.Input pAutoFocus pValue={sPayload?.path ?? ''} pCallback={(event: React.FormEvent<HTMLInputElement>) => setPath(event)} />
                                         </>
                                     )}
@@ -410,10 +416,10 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                 {/* Create btn */}
                                 {sPageMode === 'CREATE' && (
                                     <Page.ContentBlock>
-                                        <Page.TextButton pText="Backup" pType="CREATE" pCallback={createBackup} />
+                                        <Page.TextButton pText={t('backup-ui.backup.label')} pType="CREATE" pCallback={createBackup} />
                                         {sCreateRes && (
                                             <Page.ContentDesc>
-                                                <Page.TextResErr pText={sCreateRes} />
+                                                <Page.TextResErr pText={sCreateRes.kind === 'local' ? t(`backup-ui.errors.${backupKeys[sCreateRes.value]}.error`) : sCreateRes.value} />
                                             </Page.ContentDesc>
                                         )}
                                     </Page.ContentBlock>
@@ -427,7 +433,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                             <div style={{ display: 'flex' }}>
                                 <IconButton
                                     pIsToopTip
-                                    pToolTipContent="Vertical"
+                                    pToolTipContent={t('backup-ui.vertical.label')}
                                     pToolTipId="timer-tab-hori"
                                     pIcon={<LuFlipVertical style={{ transform: 'rotate(90deg)' }} />}
                                     pIsActive={isVertical}
@@ -435,7 +441,7 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                                 />
                                 <IconButton
                                     pIsToopTip
-                                    pToolTipContent="Horizontal"
+                                    pToolTipContent={t('backup-ui.horizontal.label')}
                                     pToolTipId="timer-tab-ver"
                                     pIcon={<LuFlipVertical />}
                                     pIsActive={!isVertical}
@@ -446,44 +452,54 @@ export const BackupDatabase = ({ pCode }: { pCode: any }) => {
                         {sPageMode === 'CREATE' && (
                             <Page.Body>
                                 <Page.ContentBlock>
-                                    <Page.SubTitle>Database Backup</Page.SubTitle>
+                                    <Page.SubTitle>{t('backup-ui.header.title')}</Page.SubTitle>
                                     <Page.ContentDesc>
-                                        Machbase’s database backup is classified as follows, and either backup of the entire database or backup of the specific table is possible.
+                                        {t('backup-ui.introduction.label')}
                                     </Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     <div style={{ width: 'auto', maxWidth: '1000px' }}>
-                                        <CommonTable data={backupTable} dotted />
+                                        <CommonTable
+                                            data={{
+                                                columns: ['', '', ''],
+                                                rows: [
+                                                    [t('backup-ui.table.full.label'), t('backup-ui.table.full-desc.description')],
+                                                    [t('backup-ui.table.incremental.label'), t('backup-ui.table.incremental-desc.description')],
+                                                    [t('backup-ui.table.duration.label'), t('backup-ui.table.duration-desc.description')],
+                                                ],
+                                            }}
+                                            dotted
+                                        />
                                     </div>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentDesc>Syntax:</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('backup-ui.syntax.label')}</Page.ContentDesc>
                                     <Page.CopyBlock pContent={backupSyntax} />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentDesc>{explainPathAndTime}</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('backup-ui.path-and-time.label')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentDesc>Example:</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('backup-ui.example.label')}</Page.ContentDesc>
                                     <Page.CopyBlock pContent={exampleBackup} />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Restore</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('backup-ui.restore.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{explainRestoreCmd}</Page.ContentDesc>
-                                    <Page.ContentDesc>{explainTagRestore}</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('backup-ui.tag-restore.warning')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>backup type</Page.ContentTitle>
-                                    <Page.ContentDesc>{explainEtc1}</Page.ContentDesc>
+                                    <Page.ContentTitle>{t('backup-ui.backup-type.label')}</Page.ContentTitle>
+                                    <Page.ContentDesc>{t('backup-ui.explain-type.description')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Time Duration</Page.ContentTitle>
-                                    <Page.ContentDesc>{explainEtc2}</Page.ContentDesc>
+                                    <Page.ContentTitle>{t('backup-ui.duration.label')}</Page.ContentTitle>
+                                    <Page.ContentDesc>{t('backup-ui.explain-duration.label')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>destination Path</Page.ContentTitle>
-                                    <Page.ContentDesc>{explainEtc3}</Page.ContentDesc>
-                                    <Page.ContentDesc>{explainEtc4}</Page.ContentDesc>
+                                    <Page.ContentTitle>{t('backup-ui.destination.label')}</Page.ContentTitle>
+                                    <Page.ContentDesc>{t('backup-ui.explain-path.description')}</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('backup-ui.explain-default-path.label')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                             </Page.Body>
                         )}

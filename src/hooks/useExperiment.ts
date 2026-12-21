@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { useLocalStorage } from './useLocalStorage';
 
 export const LOCAL_STORAGE_EXPERIMENT_KEY = 'experimentMode';
@@ -17,6 +18,20 @@ export const isExperimentOn = (): boolean => {
 const notifyIfChanged = (aBefore: boolean) => {
     if (isExperimentOn() !== aBefore) window.dispatchEvent(new Event(EXPERIMENT_CHANGE_EVENT));
 };
+
+function subscribeExperiment(notify: () => void) {
+    const onStorage = (event: StorageEvent) => {
+        if (event.key === LOCAL_STORAGE_EXPERIMENT_KEY || event.key === null) notify();
+    };
+    window.addEventListener(EXPERIMENT_CHANGE_EVENT, notify);
+    window.addEventListener('storage', onStorage);
+    return () => {
+        window.removeEventListener(EXPERIMENT_CHANGE_EVENT, notify);
+        window.removeEventListener('storage', onStorage);
+    };
+}
+
+export const useExperimentEnabled = () => useSyncExternalStore(subscribeExperiment, isExperimentOn);
 
 /** Store the experiment flag (JSON, as useLocalStorage writes it) and say so when it turns on or off. Outside React too: the App Store's hub fetch stores what the server answers. */
 export const storeExperiment = <T>(value: T) => {

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs, Button } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
@@ -8,7 +9,7 @@ import { Table } from './Table';
 import './index.scss';
 import { Markdown } from '../worksheet/Markdown';
 import { isValidJSON } from '@/utils';
-import { JSON_TOO_DEEP_TO_FORMAT, stringifyJsonSafely } from '@/utils/safeJson';
+import { stringifyJsonSafely } from '@/utils/safeJson';
 import { MonacoEditor } from '@/components/monaco/MonacoEditor';
 import {
     AiOutlineFileDone,
@@ -29,6 +30,7 @@ import { TqlCsvParser } from '@/utils/tqlCsvParser';
 import { Loader } from '../loader';
 import { ShowVisualization } from './ShowVisualization';
 import { DetermineTqlResultType, E_TQL_SCR, TqlResType } from '@/utils/TQL/TqlResParser';
+import { createErrorLog } from '../console/connectionMessages';
 import { gWsLog } from '@/recoil/websocket';
 import { useAbortController } from '@/hooks/useAbortController';
 import { useShareAvailability } from '@/hooks/useShareAvailability';
@@ -44,6 +46,7 @@ interface TqlProps {
 }
 
 const Tql = (props: TqlProps) => {
+    const { t } = useTranslation();
     const { pIsActiveTab, pCode, pHandleSaveModalOpen, setIsSaveModal, pSetDragStat, pIsSave } = props;
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const { owner, markdownProps, handleChangeText, handleCopyLink } = useFileEditor(props.ownerTabId, pIsActiveTab);
@@ -57,6 +60,8 @@ const Tql = (props: TqlProps) => {
     // const [sMapData, setMapData] = useState<any>(undefined);
     const [sResultType, setResultType] = useState<string>('text');
     const [sTextField, setTextField] = useState<string>('');
+    // UI status is separate from server text, which may happen to say the same thing.
+    const [sUiStatus, setUiStatus] = useState<'processing' | 'cancelled' | 'error' | null>(null);
     const [sIsPrettier, setIsPrettier] = useState<boolean>(false);
     // Whether the result is JSON, and its indented form — undefined when it is nested too deeply to
     // print back. Such a result is shown as received, and the format button says why it cannot help.
@@ -76,34 +81,24 @@ const Tql = (props: TqlProps) => {
     const handleSplitHorizontal = () => {
         setIsVertical(false);
     };
-    const ErrorConsole = (aMessage: string) => {
-        setConsoleList((prev: any) => [
-            ...prev,
-            {
-                timestamp: new Date().getTime(),
-                level: 'ERROR',
-                task: '',
-                message: aMessage,
-            },
-        ]);
-    };
-    const HandleResutTypeAndTxt = (aText: string, aUseErrorConsole: boolean) => {
+    const showText = useCallback((aText: string) => {
         setResultType('text');
         setTextField(aText);
-        aUseErrorConsole && ErrorConsole(aText);
-    };
+    }, []);
 
     const getTqlData = useCallback(async (aText: string) => {
         setIsPrettier(false);
         setHeader(true);
         setLoadState(true);
-        HandleResutTypeAndTxt('Processing...', false);
+        setUiStatus('processing');
+        showText('');
 
         const signal = createSignal();
 
         try {
             const sResult: any = await getTqlChart(aText, undefined, signal);
 
+            setUiStatus(null);
             const { parsedType, parsedData } = DetermineTqlResultType(E_TQL_SCR.TQL, { status: sResult?.status, headers: sResult?.headers, data: sResult?.data, text: sResult?.request?.response });
 
             setResultType(parsedType);
@@ -126,18 +121,22 @@ const Tql = (props: TqlProps) => {
                 setTextField(parsedData);
             } else {
                 setIsPrettier(true);
-                HandleResutTypeAndTxt(parsedData, false);
+                showText(parsedData);
             }
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
-                HandleResutTypeAndTxt('Cancelled.', false);
+                setUiStatus('cancelled');
+                showText('');
                 return;
             }
-            HandleResutTypeAndTxt(e?.message || 'Error', true);
+            setUiStatus(e?.message ? null : 'error');
+            showText(e?.message || '');
+            const entry = createErrorLog(e?.message, 'tql-ui.error.label');
+            setConsoleList((prev: any) => [...prev, entry]);
         } finally {
             setLoadState(false);
         }
-    }, [createSignal]);
+    }, [createSignal, showText, setConsoleList]);
 
     // A tab opened from a New-tab example runs once on arrival, so its result is already showing.
     useEffect(() => {
@@ -182,22 +181,22 @@ const Tql = (props: TqlProps) => {
                             variant="ghost"
                             size="icon"
                             isToolTip
-                            toolTipContent={sLoadState ? 'Stop code' : 'Run code'}
+                            toolTipContent={t(sLoadState ? 'sql-ui.stop.label' : 'sql-ui.run.label')}
                             icon={sLoadState ? <FaStop size={14} /> : <Play size={16} />}
                             onClick={() => (sLoadState ? abort() : getTqlData(pCode))}
                             data-testid="tql-run"
-                            aria-label={sLoadState ? 'Stop code' : 'Run code'}
+                            aria-label={t(sLoadState ? 'sql-ui.stop.label' : 'sql-ui.run.label')}
                         />
                         <Button.Group>
-                            <Button variant="ghost" size="icon" isToolTip toolTipContent="Save" icon={<Save size={16} />} onClick={pHandleSaveModalOpen} aria-label="Save" />
+                            <Button variant="ghost" size="icon" isToolTip toolTipContent={t('save-dialog.save.label')} icon={<Save size={16} />} onClick={pHandleSaveModalOpen} aria-label={t('save-dialog.save.label')} />
                             <Button
                                 variant="ghost"
                                 size="icon"
                                 isToolTip
-                                toolTipContent="Save as"
+                                toolTipContent={t('sql-ui.save-as.label')}
                                 icon={<SaveAs size={16} />}
                                 onClick={() => setIsSaveModal(true)}
-                                aria-label="Save as"
+                                aria-label={t('sql-ui.save-as.label')}
                             />
                             {pIsSave && sShareAvailable && (
                                 <Button
@@ -205,10 +204,10 @@ const Tql = (props: TqlProps) => {
                                     variant="ghost"
                                     size="icon"
                                     isToolTip
-                                    toolTipContent="Copy link"
+                                    toolTipContent={t('tql-ui.copy-link.label')}
                                     onClick={handleCopyLink}
                                     data-testid="tql-copy-link"
-                                    aria-label="Copy link"
+                                    aria-label={t('tql-ui.copy-link.label')}
                                 />
                             )}
                         </Button.Group>
@@ -230,7 +229,7 @@ const Tql = (props: TqlProps) => {
                                             {sResultType === 'mrk' ? <AiOutlineFileMarkdown size={12} /> : null}
                                             {sResultType === 'csv' ? <PiFileCsvThin size={12} /> : null}
                                             {sResultType === 'html' ? <BarChart size={12} /> : null}
-                                            <span>RESULT</span>
+                                            <span>{t('sql-ui.result.label')}</span>
                                         </Tabs.Item>
                                     </Tabs.List>
                                 </Tabs.Header>
@@ -241,12 +240,12 @@ const Tql = (props: TqlProps) => {
                                         variant="ghost"
                                         size="icon"
                                         isToolTip
-                                        toolTipContent={sCannotFormatJson ? JSON_TOO_DEEP_TO_FORMAT : 'JSON format'}
+                                        toolTipContent={t(sCannotFormatJson ? 'sql-result.json-too-deep.label' : 'sql-result.json-format.label')}
                                         icon={<VscJson size={16} />}
                                         active={sIsPrettier && !sCannotFormatJson}
                                         disabled={sCannotFormatJson}
                                         onClick={() => setIsPrettier(!sIsPrettier)}
-                                        aria-label="JSON format"
+                                        aria-label={t('sql-result.json-format.label')}
                                         data-testid="tql-json-format"
                                     />
                                 ) : null}
@@ -255,49 +254,49 @@ const Tql = (props: TqlProps) => {
                                         variant="ghost"
                                         size="icon"
                                         isToolTip
-                                        toolTipContent={`${sIsHeader ? 'Hide' : 'Show'} header`}
+                                        toolTipContent={t(sIsHeader ? 'tql-ui.hide-header.label' : 'tql-ui.show-header.label')}
                                         icon={sIsHeader ? <TableHeader size={16} /> : <TableNotHeader size={16} />}
                                         active={sIsHeader}
                                         onClick={() => handleChangeHeader(sCsv)}
-                                        aria-label={`${sIsHeader ? 'Hide' : 'Show'} header`}
+                                        aria-label={t(sIsHeader ? 'tql-ui.hide-header.label' : 'tql-ui.show-header.label')}
                                     />
                                 ) : null}
                                 <Button
                                     variant="ghost"
                                     size="icon"
                                     isToolTip
-                                    toolTipContent="Vertical"
+                                    toolTipContent={t('dashboard-variable.vertical.label')}
                                     icon={<LuFlipVertical size={16} style={{ transform: 'rotate(90deg)' }} />}
                                     active={isVertical}
                                     onClick={handleSplitVertical}
-                                    aria-label="Vertical"
+                                    aria-label={t('dashboard-variable.vertical.label')}
                                 />
                                 <Button
                                     variant="ghost"
                                     size="icon"
                                     isToolTip
-                                    toolTipContent="Horizontal"
+                                    toolTipContent={t('dashboard-variable.horizontal.label')}
                                     icon={<LuFlipVertical size={16} />}
                                     active={!isVertical}
                                     onClick={handleSplitHorizontal}
-                                    aria-label="Horizontal"
+                                    aria-label={t('dashboard-variable.horizontal.label')}
                                 />
                             </Button.Group>
                         </Page.Header>
                         <Page.Body style={{ padding: '2px 4px' }}>
                             {sResultType === 'csv' ? (
                                 sCsv.length === 0 ? (
-                                    <div style={{ textAlign: 'center', padding: '20px' }}>No record</div>
+                                    <div style={{ textAlign: 'center', padding: '20px' }}>{t('tql-ui.no-record.label')}</div>
                                 ) : (
                                     <Table headers={sCsvHeader} items={sIsHeader ? sCsv : sCsv.filter((_, aIdx) => aIdx !== 0)} />
                                 )
                             ) : null}
-                            {sResultType === 'text' && sTextField ? (
+                            {sResultType === 'text' && (sTextField || sUiStatus) ? (
                                 sIsPrettier && sPrettyText !== undefined ? (
                                     <pre className="tql-result-text-pre" data-testid="tql-result-text">{sPrettyText}</pre>
                                 ) : (
                                     <div style={{ margin: '-2px -4px', padding: '0 1rem', display: 'flex', alignItems: 'center' }}>
-                                        <pre className="tql-result-text-pre" data-testid="tql-result-text">{sTextField}</pre>
+                                        <pre className="tql-result-text-pre" data-testid="tql-result-text">{sUiStatus === 'error' ? t('tql-ui.error.label') : sUiStatus ? t(`sql-ui.${sUiStatus}.label`) : sTextField}</pre>
                                         {sLoadState && (
                                             <div style={{ marginLeft: '4px' }}>
                                                 <Loader width="12px" height="12px" borderRadius="90%" />
@@ -310,7 +309,7 @@ const Tql = (props: TqlProps) => {
                                 (sTextField && String(sTextField).trim() !== '' ? (
                                     <pre>{sTextField}</pre>
                                 ) : (
-                                    <div style={{ textAlign: 'center', padding: '20px' }}>No record</div>
+                                    <div style={{ textAlign: 'center', padding: '20px' }}>{t('tql-ui.no-record.label')}</div>
                                 ))}
                             {/* Map & Chart */}
                             {sResultType === 'visual' ? <ShowVisualization pData={sVisualData} pLoopMode={false} /> : null}

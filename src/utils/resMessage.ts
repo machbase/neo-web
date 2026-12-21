@@ -21,3 +21,10 @@ export const resMessage = (aRes: any, aFallback: string): string => {
     const sMsg = sRaw.trim();
     return sMsg === '' || sMsg === 'success' ? aFallback : sMsg;
 };
+
+/** Keep the origin so an app fallback can follow the selected language. */
+export type InlineResponseError = { kind: 'local' } | { kind: 'server'; message: string };
+export const inlineResponseError = (response: unknown): InlineResponseError => {
+    const message = resMessage(response, '');
+    return message ? { kind: 'server', message } : { kind: 'local' };
+};

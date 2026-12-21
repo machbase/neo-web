@@ -331,3 +331,60 @@ describe('FileModal — existing name', () => {
         expect(await screen.findByTestId('file-new-error')).toHaveTextContent('permission denied');
     });
 });
+
+it('translates validation while preserving the rejected filename and blocking the request', async () => {
+    const i18n = (await import('@/i18n')).default;
+    (postFileList as jest.Mock).mockClear();
+    renderModal('/Plant.EXE');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await clickOk();
+        expect(screen.getByTestId('file-new-error')).toHaveTextContent('지원하지 않는 파일 형식');
+        expect(screen.getByTestId('file-new-error')).toHaveTextContent('.EXE');
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('updates a local filename error after switching languages without changing the path', async () => {
+    const i18n = (await import('@/i18n')).default;
+    renderModal('/Plant.EXE');
+    try {
+        await clickOk();
+        expect(screen.getByTestId('file-new-error')).toHaveTextContent("'.EXE' is not a supported file type.");
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('file-new-error')).toHaveTextContent('지원하지 않는 파일 형식');
+        expect(screen.getByTestId('file-new-path-input')).toHaveValue('/Plant.EXE');
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([false, true])('switches only a client fallback, preserving an identical server error (server=%s)', async (server) => {
+    const i18n = (await import('@/i18n')).default;
+    (getFiles as jest.Mock).mockResolvedValue(parent([]));
+    (postFileList as jest.Mock).mockResolvedValue(server ? { success: false, reason: 'Failed to create the file.' } : { success: false });
+    renderModal('/plant.sql');
+    try {
+        await clickOk();
+        expect(await screen.findByTestId('file-new-error')).toHaveTextContent('Failed to create the file.');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('file-new-error')).toHaveTextContent(server ? 'Failed to create the file.' : '파일을 만들지 못했습니다.');
+        expect(screen.getByTestId('file-new-path-input')).toHaveValue('/plant.sql');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('updates a folder conflict on language change while keeping its original name', async () => {
+    const i18n = (await import('@/i18n')).default;
+    (postFileList as jest.Mock).mockClear();
+    (getFiles as jest.Mock).mockResolvedValue(parent([{ name: 'Plant.SQL', isDir: true }]));
+    renderModal('/plant.sql');
+    try {
+        await clickOk();
+        expect(screen.getByTestId('file-new-error')).toHaveTextContent("A folder named 'Plant.SQL' already exists.");
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('file-new-error')).toHaveTextContent("'Plant.SQL'");
+        expect(screen.getByTestId('file-new-error')).not.toHaveTextContent('A folder named');
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});

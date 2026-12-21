@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { getLanguage } from '@/i18n/languages';
 import { useEffect, useMemo, useState } from 'react';
 import { isValidTimeZone } from './timeZone';
 
@@ -61,12 +63,13 @@ const offsetLabel = (aDate: Date, aZone?: string) => {
 const pad = (aValue: number) => String(aValue).padStart(2, '0');
 
 export const ClockWidget = ({ pSettings, pActive }: { pSettings?: ClockSettings; pActive: boolean }) => {
+    const { t, i18n } = useTranslation();
     const sZone = pSettings?.timeZone && isValidTimeZone(pSettings.timeZone) ? pSettings.timeZone : undefined;
     const sAnalog = (pSettings?.style ?? 'analog') === 'analog';
     const sNow = useNow(pActive, 1000);
     const sP = partsIn(sNow, sZone);
-    const sCaption = pSettings?.label || zoneCaption(sZone);
-    const sDate = new Intl.DateTimeFormat('en-US', { timeZone: sZone, weekday: 'short', month: 'short', day: 'numeric' }).format(sNow);
+    const sCaption = pSettings?.label || (sZone ? zoneCaption(sZone) : t('widget-settings.local-time.label'));
+    const sDate = new Intl.DateTimeFormat(getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US', { timeZone: sZone, weekday: 'short', month: 'short', day: 'numeric' }).format(sNow);
     const sOffset = offsetLabel(sNow, sZone);
     const sSpoken = `${sCaption} ${sP.hour}:${pad(sP.minute)}`;
 
@@ -82,7 +85,7 @@ export const ClockWidget = ({ pSettings, pActive }: { pSettings?: ClockSettings;
                     {pad(sHour)}
                     <span className="nb-clock-colon">:</span>
                     {pad(sP.minute)}
-                    <span className="nb-clock-sec">{pSettings?.hour12 ? (sP.hour < 12 ? 'AM' : 'PM') : pad(sP.second)}</span>
+                    <span className="nb-clock-sec">{pSettings?.hour12 ? (sP.hour < 12 ? t('widget-settings.am.label') : t('widget-settings.pm.label')) : pad(sP.second)}</span>
                 </span>
                 <span className="nb-clock-date">{sDate}</span>
             </div>
@@ -144,7 +147,6 @@ export const ClockWidget = ({ pSettings, pActive }: { pSettings?: ClockSettings;
     );
 };
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 interface DayCell {
     day: number;
@@ -156,6 +158,8 @@ interface DayCell {
 }
 
 export const CalendarWidget = ({ pSettings, pActive }: { pSettings?: CalendarSettings; pActive: boolean }) => {
+    const { t, i18n } = useTranslation();
+    const sLocale = getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US';
     // A minute is plenty to roll over at midnight.
     const sNow = useNow(pActive, 60_000);
     const [sOffset, setOffset] = useState(0);
@@ -179,15 +183,17 @@ export const CalendarWidget = ({ pSettings, pActive }: { pSettings?: CalendarSet
                 weekend: sDate.getDay() === 0 || sDate.getDay() === 6,
             };
         });
-        return { sTitle: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(sView), sCells: sList };
-    }, [sNow, sOffset, sStart]);
+        return { sTitle: new Intl.DateTimeFormat(sLocale, { month: 'long', year: 'numeric' }).format(sView), sCells: sList };
+    }, [sNow, sOffset, sStart, sLocale]);
 
-    const sHeads = [...WEEKDAYS.slice(sStart), ...WEEKDAYS.slice(0, sStart)];
-    const sWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(sNow);
+    const sHeads = Array.from({ length: 7 }, (_, index) => (index + sStart) % 7);
+    const sDayHeading = new Intl.DateTimeFormat(sLocale, { weekday: 'narrow' });
+    const sWeekday = new Intl.DateTimeFormat(sLocale, { weekday: 'long' }).format(sNow);
+    const sAccessibleDate = new Intl.DateTimeFormat(sLocale, { year: 'numeric', month: 'long', day: 'numeric' }).format(sNow);
     return (
         <div className="nb-tile nb-calendar" data-testid="new-board-calendar">
             <div className="nb-calendar-head">
-                <span className="nb-calendar-today" aria-label={`Today is ${sWeekday}, ${sNow.toDateString()}`}>
+                <span className="nb-calendar-today" aria-label={t('widget-settings.today-aria.label', { weekday: sWeekday, date: sAccessibleDate })}>
                     <span className="nb-calendar-bigday">{sNow.getDate()}</span>
                     <span className="nb-calendar-when">
                         <span className="nb-calendar-weekname" data-testid="weekday">{sWeekday}</span>
@@ -197,21 +203,21 @@ export const CalendarWidget = ({ pSettings, pActive }: { pSettings?: CalendarSet
                 <span className="nb-calendar-nav">
                     {sOffset !== 0 ? (
                         <button type="button" className="nb-calendar-back" onClick={() => setOffset(0)}>
-                            Today
+                            {t('widget-settings.today.label')}
                         </button>
                     ) : null}
-                    <button type="button" className="nb-icon-btn" aria-label="Previous month" onClick={() => setOffset((aValue) => aValue - 1)}>
+                    <button type="button" className="nb-icon-btn" aria-label={t('widget-settings.previous-month.label')} onClick={() => setOffset((aValue) => aValue - 1)}>
                         ‹
                     </button>
-                    <button type="button" className="nb-icon-btn" aria-label="Next month" onClick={() => setOffset((aValue) => aValue + 1)}>
+                    <button type="button" className="nb-icon-btn" aria-label={t('widget-settings.next-month.label')} onClick={() => setOffset((aValue) => aValue + 1)}>
                         ›
                     </button>
                 </span>
             </div>
             <div className="nb-calendar-grid" role="grid" aria-label={sTitle}>
                 {sHeads.map((aHead) => (
-                    <span key={aHead} className={`nb-calendar-weekday${aHead === 'Sun' || aHead === 'Sat' ? ' is-weekend' : ''}`} role="columnheader">
-                        {aHead.slice(0, 1)}
+                    <span key={aHead} className={`nb-calendar-weekday${aHead === 0 || aHead === 6 ? ' is-weekend' : ''}`} role="columnheader">
+                        {sDayHeading.format(new Date(2023, 0, 1 + aHead))}
                     </span>
                 ))}
                 {sCells.map((aCell, aIndex) => (

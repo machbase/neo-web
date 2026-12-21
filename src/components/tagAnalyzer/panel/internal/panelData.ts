@@ -1,4 +1,5 @@
 import type { RangeState, ResolvedRangeState } from '../rangeControl/rangeControlModel';
+import type { RangeIssue } from '../rangeControl/rangeRuntime';
 import { useMemo, useState } from 'react';
 import {
     seriesDataApi,
@@ -9,7 +10,6 @@ import {
     type ChartSeriesData,
 } from '../../chart/chartData';
 import {
-    getAsyncRequestErrorMessage,
     useLatestAsyncRequest,
 } from '../../hooks/useLatestAsyncRequest';
 import {
@@ -37,10 +37,18 @@ export type PanelIntervalInfo = Exclude<
     { kind: 'raw' }
 >;
 
+export type PanelSeriesFetchError = NonNullable<PanelDataFetchResult[number]['error']>;
+
+export type PanelDataError =
+    | { kind: 'range'; issue: RangeIssue }
+    | { kind: 'request'; error: unknown; target: 'main' | 'navigator' }
+    | { kind: 'load'; target: 'main' | 'navigator'; message?: string }
+    | { kind: 'series'; errors: PanelSeriesFetchError[] };
+
 export type PanelDataIssue =
     | { kind: 'noData' }
     | { kind: 'partialData' }
-    | { kind: 'error'; message: string };
+    | { kind: 'error'; error: PanelDataError };
 
 export type PanelDataState = {
     main: {
@@ -106,7 +114,7 @@ export function usePanelData(params: UsePanelDataParams): PanelDataState {
             main: { series: [], status: 'failed', interval: undefined },
             navigator: { series: [], status: 'failed' },
             rawLimitRange: undefined,
-            issue: { kind: 'error', message: rangeLoadError },
+            issue: { kind: 'error', error: { kind: 'range', issue: rangeLoadError } },
         };
     }
     return {
@@ -145,7 +153,7 @@ type UsePanelDataParams = {
     panelInfo: PanelQueryInfo;
     isActive: boolean;
     rangeState: ResolvedRangeState | undefined;
-    rangeLoadError?: string;
+    rangeLoadError?: RangeIssue;
     chartAreaWidth: number | undefined;
     navigatorTrackWidth: number | undefined;
     rollupTables: RollupTableMap;
@@ -155,11 +163,11 @@ type UsePanelDataParams = {
 type PanelRequestState =
     | { status: 'idle' | 'loading'; result?: undefined }
     | { status: 'ready'; result: PanelDataFetchResult | undefined }
-    | { status: 'failed'; error: string; result?: undefined };
+    | { status: 'failed'; error: PanelDataError; result?: undefined };
 
 type PanelRequestOutcome =
     | { result: PanelDataFetchResult | undefined }
-    | { error: string };
+    | { error: PanelDataError };
 
 type RetainedPanelRequest = {
     request?: PanelSeriesDataRequest;
@@ -168,7 +176,7 @@ type RetainedPanelRequest = {
 
 type PanelRequestInput =
     | PanelSeriesDataRequest
-    | { error: string }
+    | { error: PanelDataError }
     | undefined;
 
 type PanelDataLane = {
@@ -202,10 +210,11 @@ function usePanelDataLane(
             retain({ result }),
         onError: (error: unknown) =>
             retain({
-                error: getAsyncRequestErrorMessage(
-                    error,
-                    `Failed to load ${target} panel data.`,
-                ),
+                error: {
+                    kind: 'load',
+                    target,
+                    ...(error instanceof Error && error.message ? { message: error.message } : {}),
+                },
             }),
     });
     return {
@@ -231,13 +240,11 @@ function resolvePanelRequestState(
     if (result?.some(({ error }) => error === undefined)) {
         return { status: 'ready', result };
     }
-    const messages = new Set(
-        result?.flatMap(({ error }) =>
-            error?.kind === 'request-failed' ? [error.message] : [],
-        ) ?? [],
-    );
-    return messages.size
-        ? { status: 'failed', error: [...messages].join(' ') }
+    const errors = result?.flatMap(({ error }) =>
+        error?.kind === 'request-failed' ? [error] : [],
+    ) ?? [];
+    return errors.length
+        ? { status: 'failed', error: { kind: 'series', errors } }
         : { status: 'ready', result };
 }
 
@@ -282,7 +289,7 @@ function resolvePanelDataRequest(
     context: UsePanelDataParams | undefined,
     target: PanelDataTarget,
     visibleRange: AxisRange | undefined,
-): PanelSeriesDataRequest | { error: string } | undefined {
+): PanelSeriesDataRequest | { error: PanelDataError } | undefined {
     if (!context || !visibleRange || !context.rangeState) return undefined;
     try {
         return resolvePanelSeriesRequest({
@@ -296,10 +303,7 @@ function resolvePanelDataRequest(
         });
     } catch (error) {
         return {
-            error: getAsyncRequestErrorMessage(
-                error,
-                `Invalid ${target} panel data request.`,
-            ),
+            error: { kind: 'request', error, target },
         };
     }
 }
@@ -383,7 +387,7 @@ function resolvePanelDataIssue(
     hasHandledRawLimit: boolean,
 ): PanelDataIssue | undefined {
     if (main.status === 'failed') {
-        return { kind: 'error', message: main.error };
+        return { kind: 'error', error: main.error };
     }
     if (main.status !== 'ready' || !mainRange) return undefined;
     if (!hasVisiblePoints(mainSeries, mainRange)) {

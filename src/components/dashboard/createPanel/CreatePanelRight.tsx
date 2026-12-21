@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { ChangeEvent, useEffect, useMemo, useState } from 'react';
 import { ChartCommonOptions } from './option/ChartCommonOptions';
 import { CheckCustomChartType, chartTypeConverter, getAvailableChartTypeKeys } from '@/utils/eChartHelper';
@@ -29,6 +30,7 @@ interface CreatePanelRightProps {
 }
 
 const CreatePanelRight = (props: CreatePanelRightProps) => {
+    const { t } = useTranslation();
     const { pPanelOption, pSetPanelOption, pType, pBoardInfo } = props;
     const [sInstalledPkgs, setInstalledPkgs] = useState<Set<string>>(new Set());
     const sIsTql = chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.TQL;
@@ -68,7 +70,7 @@ const CreatePanelRight = (props: CreatePanelRightProps) => {
             <Page.Body fullHeight style={{ padding: '8px', borderRadius: 'calc(4px * var(--neo-radius-scale, 1))', border: '1px solid var(--neo-border-color-default, rgba(255, 255, 255, 0.13))' }}>
                 <ConfirmableSelect
                     pConfirmTrigger="Geomap"
-                    pConfirmMessage={`Changing to geomap type will remove transform data.`}
+                    pConfirmMessage={t('panel-editor-ui.type-confirm.body')}
                     pUseConfirmRule={getHasTrxBlock}
                     pFontSize={14}
                     pWidth={'100%'}
@@ -77,6 +79,7 @@ const CreatePanelRight = (props: CreatePanelRightProps) => {
                     pHeight={30}
                     onChange={(aEvent: any) => changeTypeOfSeriesOption(aEvent)}
                     pOptions={sChartTypeOptions}
+                    pOptionLabels={sChartTypeOptions.map((option) => t(`chart-type-choice.${option}.label`))}
                     data-testid="chart-type"
                     menuTestId="dashboard-panel-editor-type-menu"
                     confirmTestId="dashboard-panel-type-confirm"
@@ -102,7 +105,7 @@ const CreatePanelRight = (props: CreatePanelRightProps) => {
                         ) : null}
                     </>
                 ) : (
-                    <Page.Collapse pTrigger="Chart option" data-testid="chart-options">
+                    <Page.Collapse pTrigger={t('dashboard-chart-options.chart-option.label')} data-testid="chart-options">
                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                             {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.LINE ? <LineOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}
                             {chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.BAR ? <BarOptions pSetPanelOption={pSetPanelOption} pPanelOption={pPanelOption} /> : null}

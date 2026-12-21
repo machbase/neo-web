@@ -1,4 +1,4 @@
-import { loadNeoStatzDashboard, NEO_STATZ_DASHBOARD, STARTER_TEMPLATES } from './starterTemplates';
+import { MissingNeoStatzDashboardError, loadNeoStatzDashboard, NEO_STATZ_DASHBOARD, STARTER_TEMPLATES } from './starterTemplates';
 import { STATZ_TABLE } from './serverMetrics';
 import { getTutorial } from '@/api/repository/api';
 
@@ -9,6 +9,7 @@ const mockGetTutorial = getTutorial as jest.Mock;
 
 const NEO_STATZ_FILE = {
     id: 'file-id',
+    displayKey: 'new',
     type: 'dsh',
     name: 'neo_statz.dsh',
     path: '/',
@@ -28,6 +29,7 @@ describe('loadNeoStatzDashboard', () => {
         const sBoard = await loadNeoStatzDashboard();
         expect(mockGetTutorial).toHaveBeenCalledWith(NEO_STATZ_DASHBOARD.address);
         expect(sBoard).toMatchObject({ type: 'dsh', name: 'neo_statz', path: '', _CHEAT_SHEET: true });
+        expect(sBoard).not.toHaveProperty('displayKey');
         expect(sBoard.dashboard.title).toBe('NEO STATZ');
         expect(sBoard).not.toHaveProperty('id');
         expect(sBoard.savedCode).toBe(JSON.stringify(NEO_STATZ_FILE.dashboard));
@@ -38,6 +40,17 @@ describe('loadNeoStatzDashboard', () => {
     it('accepts the file as text too', async () => {
         mockGetTutorial.mockResolvedValue(JSON.stringify(NEO_STATZ_FILE));
         await expect(loadNeoStatzDashboard()).resolves.toMatchObject({ name: 'neo_statz' });
+    });
+
+    it('marks a missing dashboard as a local error but preserves the same server reason', async () => {
+        mockGetTutorial.mockResolvedValueOnce({}).mockResolvedValueOnce({ reason: 'The server did not return the neo_statz dashboard.' });
+        await expect(loadNeoStatzDashboard()).rejects.toBeInstanceOf(MissingNeoStatzDashboardError);
+        try { await loadNeoStatzDashboard(); throw new Error('expected rejection'); }
+        catch (error) {
+            expect(error).toBeInstanceOf(Error);
+            expect(error).not.toBeInstanceOf(MissingNeoStatzDashboardError);
+            expect((error as Error).message).toBe('The server did not return the neo_statz dashboard.');
+        }
     });
 
     it('fails with the server reason when no dashboard comes back', async () => {

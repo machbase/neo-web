@@ -28,3 +28,8 @@ test('an HTTP error response is a failure carrying its reason', async () => {
     mockedRpcCall.mockResolvedValue({ status: 500, statusText: 'Internal Server Error', data: { reason: 'boom' } } as any);
     await expect(getBridge()).resolves.toMatchObject({ success: false, reason: 'boom' });
 });
+
+test('an HTTP error response without reason leaves reason empty for UI fallback localization', async () => {
+    mockedRpcCall.mockResolvedValue({ status: 500, headers: {}, data: {} } as any);
+    await expect(getBridge()).resolves.toMatchObject({ success: false, reason: '' });
+});

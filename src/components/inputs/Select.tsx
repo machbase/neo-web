@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import './Select.scss';
 import { ArrowDown } from '@/assets/icons/Icon';
 import useOutsideClick from '@/hooks/useOutsideClick';
@@ -6,6 +7,8 @@ import { Tooltip } from 'react-tooltip';
 
 export interface SelectProps {
     pOptions: string[];
+    /** Display labels correspond to pOptions; changes still return the original values. */
+    pOptionLabels?: string[];
     onChange: React.ChangeEventHandler<HTMLInputElement>;
     pIsReadonly?: boolean;
     pWidth?: number | string;
@@ -29,6 +32,7 @@ export const Select = (props: SelectProps) => {
         pFontSize = 13,
         pHeight = 40,
         pOptions,
+        pOptionLabels,
         pIsFullWidth = false,
         pBorderRadius = 8,
         pIsReadonly = true,
@@ -36,6 +40,7 @@ export const Select = (props: SelectProps) => {
         onChange,
         pIsToolTip = false,
     } = props;
+    const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState<boolean>(false);
     const [selectValue, setSelectValue] = useState<string>(pInitValue);
     const optionRef = useRef<HTMLDivElement>(null);
@@ -87,7 +92,7 @@ export const Select = (props: SelectProps) => {
             }}
         >
             <div className="select-input" onClick={handleClick}>
-                <input disabled={pIsDisabled} readOnly={pIsReadonly} value={selectValue} style={{ fontSize: pFontSize, cursor: 'inherit' }} placeholder="Select..." />
+                <input disabled={pIsDisabled} readOnly={pIsReadonly} value={pOptionLabels?.[pOptions.indexOf(selectValue)] ?? selectValue} style={{ fontSize: pFontSize, cursor: 'inherit' }} placeholder={t('select-ui.input.placeholder')} />
                 <ArrowDown />
             </div>
             <div
@@ -100,14 +105,14 @@ export const Select = (props: SelectProps) => {
                     {!pIsToolTip &&
                         pOptions.map((aOption: string, aIdx) => (
                             <div key={aOption + aIdx} className="options-item" onClick={() => handleSelect(aOption, aIdx)} style={{ fontSize: pFontSize }}>
-                                {aOption}
+                                {pOptionLabels?.[aIdx] ?? aOption}
                             </div>
                         ))}
                     {pIsToolTip &&
                         pOptions.map((aOption: string, aIdx) => (
                             <button key={aIdx} className={`select-tooltip-${aIdx} options-item`} onClick={() => handleSelect(aOption, aIdx)} style={{ fontSize: pFontSize }}>
-                                <Tooltip anchorSelect={`.select-tooltip-${aIdx}`} content={aOption} />
-                                <div className="select-text">{aOption}</div>
+                                <Tooltip anchorSelect={`.select-tooltip-${aIdx}`} content={pOptionLabels?.[aIdx] ?? aOption} />
+                                <div className="select-text">{pOptionLabels?.[aIdx] ?? aOption}</div>
                             </button>
                         ))}
                 </div>

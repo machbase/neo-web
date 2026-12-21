@@ -1,6 +1,5 @@
 import React, { createContext, useContext, ReactNode, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import useOutsideClick from '@/hooks/useOutsideClick';
 import styles from './index.module.scss';
 
 // Context for sharing menu state
@@ -9,9 +8,19 @@ interface MenuContextValue {
     setIsOpen: (open: boolean) => void;
     triggerRef: React.RefObject<HTMLDivElement>;
     containerRef: React.RefObject<HTMLDivElement>;
+    menuId: string;
 }
 
 const MenuContext = createContext<MenuContextValue | null>(null);
+
+const elementOf = (target: EventTarget | null): Element | null =>
+    target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+
+const isInsideMenuLayer = (target: EventTarget | null, menuId: string): boolean => {
+    const el = elementOf(target);
+    if (!el) return false;
+    return el.closest('[data-menu-id]')?.getAttribute('data-menu-id') === menuId;
+};
 
 const useMenuContext = () => {
     const context = useContext(MenuContext);
@@ -19,6 +28,12 @@ const useMenuContext = () => {
         throw new Error('Menu compound components must be used within Menu.Root');
     }
     return context;
+};
+
+// A menu item disappears when it opens a dialog. Its trigger remains available for keyboard focus.
+const useFocusTrigger = () => {
+    const { triggerRef } = useMenuContext();
+    return () => triggerRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
 };
 
 // Root Component
@@ -31,15 +46,19 @@ const MenuRoot = ({ children, className }: MenuRootProps) => {
     const [isOpen, setIsOpen] = useState(false);
     const triggerRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const menuId = React.useId();
 
-    // Close menu when clicking outside
-    const handleOutsideClick = React.useCallback(() => {
-        if (isOpen) {
+    // Close menu when clicking outside the trigger and portaled content
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleClickOutside = (event: MouseEvent) => {
+            const target = event.target;
+            if ((target instanceof Node && containerRef.current?.contains(target)) || isInsideMenuLayer(target, menuId)) return;
             setIsOpen(false);
-        }
-    }, [isOpen]);
-
-    useOutsideClick(containerRef, handleOutsideClick);
+        };
+        document.addEventListener('click', handleClickOutside);
+        return () => document.removeEventListener('click', handleClickOutside);
+    }, [isOpen, menuId]);
 
     // Close menu when pressing ESC
     useEffect(() => {
@@ -54,7 +73,7 @@ const MenuRoot = ({ children, className }: MenuRootProps) => {
     }, [isOpen]);
 
     return (
-        <MenuContext.Provider value={{ isOpen, setIsOpen, triggerRef, containerRef }}>
+        <MenuContext.Provider value={{ isOpen, setIsOpen, triggerRef, containerRef, menuId }}>
             <div ref={containerRef} className={`${styles.menu} ${className ?? ''}`}>
                 {children}
             </div>
@@ -75,8 +94,13 @@ const MenuTrigger = ({ children, className }: MenuTriggerProps) => {
         setIsOpen(!isOpen);
     };
 
+    const handleKeyDown = (event: React.KeyboardEvent) => {
+        // A dialog may have returned focus here while its activation key is still held.
+        if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+    };
+
     return (
-        <div ref={triggerRef} onClick={handleClick} className={`${styles['menu__trigger']} ${className ?? ''}`} tabIndex={-1}>
+        <div ref={triggerRef} onKeyDown={handleKeyDown} onClick={handleClick} className={`${styles['menu__trigger']} ${className ?? ''}`} tabIndex={-1}>
             {children}
         </div>
     );
@@ -91,7 +115,7 @@ interface MenuContentProps {
 }
 
 const MenuContent = ({ children, className, align = 'left', 'data-testid': testId }: MenuContentProps) => {
-    const { isOpen, setIsOpen, triggerRef, containerRef } = useMenuContext();
+    const { isOpen, setIsOpen, triggerRef, containerRef, menuId } = useMenuContext();
     const menuRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState({ top: 0, left: 0 });
 
@@ -141,21 +165,21 @@ const MenuContent = ({ children, className, align = 'left', 'data-testid': testI
     useEffect(() => {
         if (!isOpen) return;
         const handleClickOutside = (event: MouseEvent) => {
-            const target = event.target as Node;
-            const isClickInsideTrigger = containerRef.current?.contains(target);
-            const isClickInsideMenu = menuRef.current?.contains(target);
+            const target = event.target;
+            const isClickInsideTrigger = target instanceof Node && Boolean(containerRef.current?.contains(target));
+            const isClickInsideMenu = (target instanceof Node && Boolean(menuRef.current?.contains(target))) || isInsideMenuLayer(target, menuId);
             if (!isClickInsideTrigger && !isClickInsideMenu) {
                 setIsOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [isOpen, setIsOpen, containerRef]);
+    }, [isOpen, setIsOpen, containerRef, menuId]);
 
     if (!isOpen) return null;
 
     return createPortal(
-        <div ref={menuRef} data-testid={testId} className={`${styles['menu__content']} ${className ?? ''}`} style={{ position: 'absolute', top: `${position.top}px`, left: `${position.left}px` }}>
+        <div ref={menuRef} data-testid={testId} data-menu-id={menuId} className={`${styles['menu__content']} ${className ?? ''}`} style={{ position: 'absolute', top: `${position.top}px`, left: `${position.left}px` }}>
             {children}
         </div>,
         document.body
@@ -164,6 +188,7 @@ const MenuContent = ({ children, className, align = 'left', 'data-testid': testI
 
 // Item Component
 interface MenuItemProps {
+    tabIndex?: number;
     'data-testid'?: string;
     children: ReactNode;
     onClick?: () => void;
@@ -171,23 +196,25 @@ interface MenuItemProps {
     rightIcon?: ReactNode;
     disabled?: boolean;
     className?: string;
-    /** On/off state of a toggle item, for assistive technology. */
     'aria-pressed'?: boolean;
+    restoreTriggerFocusOnKeyboardSelect?: boolean;
 }
 
-const MenuItem = ({ children, onClick, icon, disabled = false, className, rightIcon, 'data-testid': testId, 'aria-pressed': ariaPressed }: MenuItemProps) => {
+const MenuItem = ({ children, tabIndex, onClick, icon, disabled = false, className, rightIcon, 'aria-pressed': ariaPressed, restoreTriggerFocusOnKeyboardSelect = false, 'data-testid': testId }: MenuItemProps) => {
     const { setIsOpen } = useMenuContext();
+    const focusTrigger = useFocusTrigger();
 
-    const handleClick = () => {
+    const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
         if (disabled) return;
         onClick?.();
+        if (restoreTriggerFocusOnKeyboardSelect && event.detail === 0) focusTrigger();
         setIsOpen(false);
     };
 
     const itemClasses = [styles['menu__item'], disabled && styles['menu__item--disabled'], className].filter(Boolean).join(' ');
 
     return (
-        <button type="button" data-testid={testId} className={itemClasses} onClick={handleClick} disabled={disabled} aria-pressed={ariaPressed}>
+        <button type="button" tabIndex={tabIndex} aria-pressed={ariaPressed} data-testid={testId} className={itemClasses} onClick={handleClick} disabled={disabled}>
             {icon && <span className={styles['menu__item-icon']}>{icon}</span>}
             <span className={styles['menu__item-label']}>{children}</span>
             {rightIcon && <span className={styles['menu__item-icon']}>{rightIcon}</span>}
@@ -207,4 +234,5 @@ export const Menu = {
     Content: MenuContent,
     Item: MenuItem,
     Divider: MenuDivider,
+    useFocusTrigger,
 };

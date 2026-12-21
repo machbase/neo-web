@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { getTqlChart } from '@/api/repository/machiot';
@@ -116,6 +117,20 @@ describe('SQL editor: a run with nothing to run (#1606)', () => {
         // The warning that belongs to the kept result stays with it.
         expect(screen.getByText(WARNING)).toBeTruthy();
         expect(fetchTql).toHaveBeenCalledTimes(1);
+    });
+
+    test('translates an existing notice without running the query or clearing its result', async () => {
+        await runAt(2);
+        await runAt(1);
+        expect(notice()).toBe(COMMENT);
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(notice()).toBe('커서가 주석에 있어 실행하지 않았습니다.');
+            expect(rows()[0][0]).toBe('a0');
+            expect(fetchTql).toHaveBeenCalledTimes(1);
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
     });
 
     test('the first run shows only the reason', async () => {

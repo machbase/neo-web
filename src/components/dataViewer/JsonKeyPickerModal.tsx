@@ -1,6 +1,8 @@
+import { localizeJsonPathIssue } from '@/utils/dashboardJsonValueMessages';
 import ValuePickerDialog from './ValuePickerDialog';
 import { parseManualJsonPath } from '@/utils/manualJsonPath';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     VscAdd,
     VscChevronDown,
@@ -12,7 +14,7 @@ import {
     VscSymbolNumeric,
     VscSymbolString,
 } from 'react-icons/vsc';
-import { displayJsonPathSegments, jsonPathToSqlPath, normalizeJsonPath } from '@/utils/dashboardJsonValue';
+import { JsonPathError, displayJsonPathSegments, jsonPathToSqlPath, normalizeJsonPath } from '@/utils/dashboardJsonValue';
 import { jsonKeyPathLabel } from '@/utils/jsonKeyCatalog';
 import {
     buildJsonKeyTree,
@@ -88,7 +90,7 @@ const jsonKeyBadgeTone = (dataType: string) =>
  * uses for the same job.
  */
 const JsonKeyTypeGlyph = ({ node }: { node: JsonKeyTreeNode }) => {
-    if (!node.leaf) return node.preview.startsWith('array') ? <VscSymbolArray /> : <VscSymbolNamespace />;
+    if (!node.leaf) return node.branch === 'array' ? <VscSymbolArray /> : <VscSymbolNamespace />;
     if (node.dataType === 'NUMBER') return <VscSymbolNumeric />;
     if (node.dataType === 'BOOLEAN') return <VscSymbolBoolean />;
     return <VscSymbolString />;
@@ -109,6 +111,7 @@ const TREE_INDENT_STEP = 16;
 const TREE_INDENT_BUDGET = 200;
 
 export const JsonKeyPickerModal = ({ tagName, baseLabel, document, valueColumn = 'VALUE', initialSelected, initialView, onViewChange, onClose, onConfirm }: JsonKeyPickerModalProps) => {
+    const { t } = useTranslation();
     const nodes = useMemo(() => buildJsonKeyTree(document, valueColumn), [document, valueColumn]);
 
     // A drag that began inside and ended past the edge is still that gesture, not a click
@@ -129,9 +132,11 @@ export const JsonKeyPickerModal = ({ tagName, baseLabel, document, valueColumn =
         if (selectedRef.current) selectedRef.current.scrollTop = scrollRef.current.selectedScrollTop;
     }, []);
     const manual = useMemo(() => {
-        if (!filter.trim()) return { path: '', error: '' };
-        try { return { path: parseManualJsonPath(filter).path, error: '' }; }
-        catch (error) { return { path: '', error: (error as Error).message }; }
+        if (!filter.trim()) return { path: '' };
+        try { return { path: parseManualJsonPath(filter).path }; }
+        catch (error) {
+            return { path: '', error: error instanceof JsonPathError ? error.issue : String(error instanceof Error ? error.message : error) };
+        }
     }, [filter]);
     const alreadySelected = selected.includes(manual.path);
     const addManual = () => {
@@ -236,7 +241,7 @@ export const JsonKeyPickerModal = ({ tagName, baseLabel, document, valueColumn =
             // A label, exactly as the tag list does it: the whole row is the checkbox's target
             // without a second control having to be wired up to it.
             return (
-                <label key={node.path} className={rowClass} style={indent} title={node.queryable ? node.dotted : 'This JSON key cannot be queried.'}>
+                <label key={node.path} className={rowClass} style={indent} title={node.queryable ? node.dotted : t('json-picker.not-queryable.error')}>
                     <span className="json-key-caret" />
                     {box}
                     {/* Wrapped, never truncated: sibling keys share long prefixes, and an ellipsis
@@ -264,7 +269,7 @@ export const JsonKeyPickerModal = ({ tagName, baseLabel, document, valueColumn =
                     // Folding a branch out of a flattened list would hide nothing that is on screen.
                     disabled={filtering}
                     aria-expanded={!isCollapsed}
-                    aria-label={`${node.dotted} ${isCollapsed ? 'expand' : 'collapse'}`}
+                    aria-label={t(isCollapsed ? 'json-picker.expand.label' : 'json-picker.collapse.label', { name: node.dotted })}
                 >
                     {filtering ? null : isCollapsed ? <VscChevronRight className="icon-sm" /> : <VscChevronDown className="icon-sm" />}
                 </button>
@@ -283,27 +288,27 @@ export const JsonKeyPickerModal = ({ tagName, baseLabel, document, valueColumn =
                         <JsonKeyTypeGlyph node={node} />
                     </span>
                     {label}
-                    <span className="badge badge-muted">{node.preview}</span>
+                    <span className="badge badge-muted">{t(node.branch === 'array' ? 'json-picker.array-branch.label' : 'json-picker.object-branch.label', { total: node.childCount })}</span>
                 </div>
             </div>
         );
     };
 
 
-    return <ValuePickerDialog className="json-key-manual-picker" label={`Choose keys from ${tagName}`} title="Select keys"
-        meta={[tagName, `${documentKeyCount} keys`, baseLabel].filter(Boolean).join(' · ')}
-        filter={filter} onFilter={setFilter} filterLabel="Filter keys" placeholder="Search or enter a key path"
+    return <ValuePickerDialog className="json-key-manual-picker" label={t('json-picker.field.label', { name: tagName })} title={t('json-picker.header.title')}
+        meta={[tagName, t('json-picker.key-count.label', { total: documentKeyCount }), baseLabel].filter(Boolean).join(' · ')}
+        filter={filter} onFilter={setFilter} filterLabel={t('json-picker.filter-label.label')} placeholder={t('json-picker.filter.label')}
         inputRef={inputRef} onInputKeyDown={event => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); addManual(); }
         }}
         treeRef={treeRef} selectedRef={selectedRef}
         onTreeScroll={event => { scrollRef.current.scrollTop = event.currentTarget.scrollTop; viewChangeRef.current?.({ filter, collapsed: Array.from(collapsed), ...scrollRef.current }); }}
         onSelectedScroll={event => { scrollRef.current.selectedScrollTop = event.currentTarget.scrollTop; viewChangeRef.current?.({ filter, collapsed: Array.from(collapsed), ...scrollRef.current }); }}
-        tree={<>{nodes.length === 0 ? <div className="empty-state">No keys in this row. Enter a key path to query other rows.</div> : null}{nodes.length > 0 && visible.length === 0 ? <div className="empty-state">No keys match.</div> : null}{visible.map(renderRow)}
+        tree={<>{nodes.length === 0 ? <div className="empty-state">{t('json-picker.empty.label')}</div> : null}{nodes.length > 0 && visible.length === 0 ? <div className="empty-state">{t('json-picker.no-match.label')}</div> : null}{visible.map(renderRow)}
             {filter.trim() ? <div className="json-key-manual-entry">
-                {manual.error ? <div role="status">{manual.error}</div> : alreadySelected ? <div role="status">This key is already selected.</div> : <>
-                    <button type="button" className="json-key-manual-add json-key-row is-active" aria-label={`+ Add “${filter.trim()}”`} onClick={addManual}><VscAdd className="icon-sm" /><span>Add “{filter.trim()}”</span><kbd>Enter</kbd></button>
-                    {!nodes.some(node => node.path === manual.path) ? <div className="json-key-manual-hint">Not found in this row. Values will be checked in the selected range.</div> : null}
+                {manual.error ? <div role="status">{typeof manual.error === 'string' ? manual.error : localizeJsonPathIssue(manual.error, t)}</div> : alreadySelected ? <div role="status">{t('json-picker.already-selected.label')}</div> : <>
+                    <button type="button" className="json-key-manual-add json-key-row is-active" aria-label={t('json-picker.add-aria.aria-label', { name: filter.trim() })} onClick={addManual}><VscAdd className="icon-sm" /><span>{t('json-picker.add.label', { name: filter.trim() })}</span><kbd>Enter</kbd></button>
+                    {!nodes.some(node => node.path === manual.path) ? <div className="json-key-manual-hint">{t('json-picker.manual.hint')}</div> : null}
                 </>}
             </div> : null}</>}
         selected={< >{selected.map((path) => {
@@ -311,12 +316,12 @@ export const JsonKeyPickerModal = ({ tagName, baseLabel, document, valueColumn =
                                 const name = jsonKeyPathLabel(path) || node?.dotted || path;
                                 return (
                                     <span key={path} className={`json-key-picker-chip${node?.numeric ? '' : ' is-flat'}`} title={name}>
-                                        <span className="json-key-picker-chip-name">{name}{!node ? <small className="json-key-manual-hint">Not found in this row</small> : null}</span>
+                                        <span className="json-key-picker-chip-name">{name}{!node ? <small className="json-key-manual-hint">{t('json-picker.not-found.error')}</small> : null}</span>
                                         <button
                                             type="button"
                                             onClick={() => setSelected((current) => current.filter((entry) => entry !== path))}
-                                            aria-label={`Remove ${name}`}
-                                            title={`Remove ${name}`}
+                                            aria-label={t('json-picker.remove.label', { name })}
+                                            title={t('json-picker.remove.label', { name })}
                                         >
                                             <VscChromeClose />
                                         </button>
@@ -324,7 +329,7 @@ export const JsonKeyPickerModal = ({ tagName, baseLabel, document, valueColumn =
                                 );
                             })}</>}
         selectedCount={selected.length} onClear={clearAll}
-        count={`${selected.length} ${selected.length === 1 ? 'key' : 'keys'} selected · ${seriesCount} numeric in this row${selected.some(path => !nodes.some(node => node.path === path)) ? ` · ${selected.filter(path => !nodes.some(node => node.path === path)).length} unverified` : ''}`}
+        count={`${t(selected.length === 1 ? 'json-picker.summary-one.label' : 'json-picker.summary-other.label', { selected: selected.length, numeric: seriesCount })}${selected.some(path => !nodes.some(node => node.path === path)) ? ` · ${t('json-picker.unverified.label', { total: selected.filter(path => !nodes.some(node => node.path === path)).length })}` : ''}`}
         onConfirm={() => onConfirm(selected)} onClose={onClose} />;
 };
 

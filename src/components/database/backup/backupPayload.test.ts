@@ -1,5 +1,5 @@
 import moment from 'moment';
-import { buildBackupRequest, createBackupCode, ENTIRE_INSTANCE, normalizeBackupStatus, TABLE_BACKUP_NEEDS_ONE_DATABASE, type BackupCode } from './backupPayload';
+import { buildBackupRequest, createBackupCode, ENTIRE_INSTANCE, normalizeBackupStatus, type BackupCode } from './backupPayload';
 
 /** A ready-to-send form value, so each test can vary the one field it is about. */
 const code = (aOverrides: Partial<BackupCode> = {}): BackupCode => ({ ...createBackupCode(), path: 'bk1', ...aOverrides });
@@ -67,11 +67,11 @@ describe('buildBackupRequest — per-database backup', () => {
     });
 
     it('refuses to guess when the choice was offered and not made', () => {
-        expect(failed(buildBackupRequest(code(), { requireDatabase: true }))).toBe('Select a target database.');
+        expect(failed(buildBackupRequest(code(), { requireDatabase: true }))).toBe('select-database');
     });
 
     it('drops a name that is not a plain identifier', () => {
-        expect(failed(buildBackupRequest(code({ database: 'FACTORY A; DROP' }), { requireDatabase: true }))).toBe('Invalid database name.');
+        expect(failed(buildBackupRequest(code({ database: 'FACTORY A; DROP' }), { requireDatabase: true }))).toBe('invalid-database');
     });
 
     it('applies to incremental and time backups too', () => {
@@ -98,11 +98,11 @@ describe('buildBackupRequest — table backup', () => {
         // Sending no `database` on a table backup does not mean "everywhere": the backup daemon
         // resolves the bare name in its own default database, so the request either fails with
         // ERR-2025 or backs up the wrong copy of a name that exists twice.
-        expect(failed(buildBackupRequest(code({ type: 'table', tableName: 'EXAMPLE', database: ENTIRE_INSTANCE }), OPTIONS))).toBe(TABLE_BACKUP_NEEDS_ONE_DATABASE);
+        expect(failed(buildBackupRequest(code({ type: 'table', tableName: 'EXAMPLE', database: ENTIRE_INSTANCE }), OPTIONS))).toBe('table-requires-database');
     });
 
     it('asks for a database first, like a database backup does', () => {
-        expect(failed(buildBackupRequest(code({ type: 'table', tableName: 'EXAMPLE' }), OPTIONS))).toBe('Select a target database.');
+        expect(failed(buildBackupRequest(code({ type: 'table', tableName: 'EXAMPLE' }), OPTIONS))).toBe('select-database');
     });
 
     it('asks nothing of a server that offered no choice', () => {
@@ -120,10 +120,10 @@ describe('buildBackupRequest — table backup', () => {
 
 describe('buildBackupRequest — the guards the page used to apply silently', () => {
     it.each([
-        [code({ database: ENTIRE_INSTANCE, path: '' }), 'Enter a destination path.'],
-        [code({ type: 'table', tableName: '', database: ENTIRE_INSTANCE }), 'Select a table.'],
-        [code({ database: ENTIRE_INSTANCE, duration: { type: '', after: '', from: '', to: '' } }), 'Select a time duration.'],
-        [code({ database: ENTIRE_INSTANCE, duration: { type: 'incremental', after: '', from: '', to: '' } }), 'Enter the previous backup directory.'],
+        [code({ database: ENTIRE_INSTANCE, path: '' }), 'enter-path'],
+        [code({ type: 'table', tableName: '', database: ENTIRE_INSTANCE }), 'select-table'],
+        [code({ database: ENTIRE_INSTANCE, duration: { type: '', after: '', from: '', to: '' } }), 'select-duration'],
+        [code({ database: ENTIRE_INSTANCE, duration: { type: 'incremental', after: '', from: '', to: '' } }), 'enter-previous'],
     ])('reports why it cannot send: %#', (aCode, aError) => {
         expect(failed(buildBackupRequest(aCode as BackupCode, { requireDatabase: true }))).toBe(aError);
     });

@@ -1,4 +1,6 @@
-import { enteredFormulaError } from '@/utils/fileRequestResult';
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { showFormulaError } from '../formulaError';
+import { Trans, useTranslation } from 'react-i18next';
 import './index.scss';
 import { Close, PlusCircle } from '@/assets/icons/Icon';
 import { useMemo, useState } from 'react';
@@ -46,6 +48,7 @@ export const Transform = ({
     pSetPanelOption: React.Dispatch<React.SetStateAction<any>>;
     pBlockCount: any;
 }) => {
+    const { t } = useTranslation();
     const [isModal, setIsModal] = useState<boolean>(false);
 
     function handleTransformBlockItem(aKey: TransformBlockKeyType, aValue: boolean | string | BadgeSelectItem, aIdx: number) {
@@ -91,13 +94,13 @@ export const Transform = ({
             pPanelOption?.blockList?.map((block: any, idx: number) => ({
                 label: TRX_REPLACE_LIST[idx],
                 // The legend's name for the block, so two blocks on one table and column read as their tags (#1566).
-                name: block.customFullTyping.use ? `custom(${idx})` : getBlockLegendName(block),
+                name: block.customFullTyping.use ? t('panel-block.custom-index.label', { index: idx }) : getBlockLegendName(block),
                 color: block.color,
                 idx: idx,
                 testId: `series-${encodeURIComponent(block.id)}`,
             })) ?? []
         );
-    }, [pPanelOption?.blockList]);
+    }, [pPanelOption?.blockList, t]);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -140,6 +143,7 @@ const TransformBlock = ({
     handleItem: (aKey: TransformBlockKeyType, aValue: boolean | string | BadgeSelectItem) => void;
     handleModal: () => void;
 }) => {
+    const { t } = useTranslation();
     const handleFormula = async () => {
         if (pTransformItem?.selectedBlockIdxList.length > 0) {
             let sMapValue = pTransformItem.value;
@@ -149,7 +153,7 @@ const TransformBlock = ({
                 end: '',
             });
             if (sParsedVasParsedFormula.match(VARIABLE_REGEX)) {
-                Toast.error('Please check the entered formula.', { testId: 'dashboard-panel-editor-toast' });
+                showTranslatedToast(Toast.error, t => t('panel-block.formula-invalid.error'), { testId: 'dashboard-panel-editor-toast' });
                 return handleItem('valid', false);
             }
             sMapValue = sParsedVasParsedFormula;
@@ -162,7 +166,7 @@ const TransformBlock = ({
             const sink = TQL.SINK._JSON();
             const sResult: any = await getTqlChart(`${src}\n${map}\n${sink}`);
             if (!sResult?.data?.success || !sResult?.data?.data?.rows?.length) {
-                Toast.error(enteredFormulaError(sResult), { testId: 'dashboard-panel-editor-toast' });
+                showFormulaError(sResult);
                 handleItem('valid', false);
             } else handleItem('valid', true);
         } else handleItem('valid', false);
@@ -176,7 +180,7 @@ const TransformBlock = ({
             <Page.ContentBlock style={{ padding: '4px' }} pHoverNone>
                 <Page.DpRow style={{ gap: '4px', justifyContent: 'space-between', alignItems: 'center' }}>
                     <DSInput
-                        label="Alias"
+                        label={t('panel-block.alias.label')}
                         labelPosition="left"
                         type="text"
                         value={pTransformItem.alias}
@@ -186,7 +190,7 @@ const TransformBlock = ({
                         data-testid="alias"
                     />
                     <Button.Group>
-                        <Button size="side" variant="ghost" icon={<RxQuestionMark />} onClick={handleModal} data-testid="help" />
+                        <Button size="side" variant="ghost" icon={<RxQuestionMark />} onClick={handleModal} data-testid="help" aria-label={t('panel-help.formula-help.hint')} />
                         <Button
                             size="side"
                             variant="ghost"
@@ -195,22 +199,22 @@ const TransformBlock = ({
                             onClick={() => handleItem('isVisible', !pTransformItem?.isVisible)}
                             data-testid="visibility-toggle"
                             isToolTip
-                            toolTipContent={pTransformItem?.isVisible ? 'Visible' : 'Invisible'}
+                            toolTipContent={t(pTransformItem?.isVisible ? 'panel-block.visible.label' : 'panel-block.invisible.label')}
                         />
                         <ColorPicker
                             color={pTransformItem.color}
                             onChange={(color: string) => handleItem('color', color)}
                             data-testid="color"
                             disabled={chartTypeConverter(pChartType) === E_CHART_TYPE.TEXT}
-                            tooltipContent="Color"
+                            tooltipContent={t('panel-block.color.label')}
                         />
-                        <Button size="side" variant="ghost" icon={<Close size={16} />} onClick={handleBlock} data-testid="delete" />
+                        <Button size="side" variant="ghost" icon={<Close size={16} />} onClick={handleBlock} data-testid="delete" aria-label={t('panel-help.delete-transform.label')} />
                     </Button.Group>
                 </Page.DpRow>
             </Page.ContentBlock>
             <Page.ContentBlock style={{ padding: '4px' }} pHoverNone>
                 <BadgeSelect
-                    label="Series"
+                    label={t('panel-help.series.label')}
                     labelPosition="left"
                     selectedList={pTransformItem.selectedBlockIdxList ?? []}
                     list={pQueryBlockList}
@@ -224,7 +228,7 @@ const TransformBlock = ({
                     label={
                         <>
                             <span style={{ fontSize: '13px', width: '40px', paddingTop: '8px', display: 'flex', gap: '4px', alignItems: 'start' }}>
-                                Formula
+                                {t('panel-help.formula.label')}
                                 {pTransformItem.valid !== undefined && !pTransformItem.valid && (
                                     <div style={{ marginTop: '3px' }} data-testid="formula-invalid">
                                         <BadgeStatus />
@@ -232,7 +236,7 @@ const TransformBlock = ({
                                             className="tooltip-transform"
                                             positionStrategy="absolute"
                                             anchorSelect={`.tooltip-transform-block`}
-                                            content={'Please check the entered formula. (Variables are not supported)'}
+                                            content={t('panel-help.formula-invalid-vars.error')}
                                             delayShow={700}
                                         />
                                     </div>
@@ -256,6 +260,7 @@ const TransformBlock = ({
     );
 };
 const TransformAddBlock = ({ isDisable, callback }: { isDisable: boolean; callback: () => void }) => {
+    const { t } = useTranslation();
     return (
         <Button
             variant="secondary"
@@ -266,30 +271,40 @@ const TransformAddBlock = ({ isDisable, callback }: { isDisable: boolean; callba
             icon={<PlusCircle />}
             onClick={callback}
             style={{ height: '60px' }}
+            aria-label={t('panel-help.add-transform.label')}
             data-testid="add-transform"
         />
     );
 };
 const TrxHelpModal = ({ callback }: { callback: () => void }) => {
-    const handleLink = () => {
-        window.open('https://docs.machbase.com/neo/tql/utilities/#math', '_blank');
+    const { t } = useTranslation();
+    const handleLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault();
+        window.open(event.currentTarget.href, '_blank');
     };
     return (
         <Modal.Root isOpen={true} onClose={callback} size="md">
             <Modal.Header>
-                <Modal.Title>Formula</Modal.Title>
+                <Modal.Title>{t('panel-help.formula.label')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
                 <Modal.Content style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     <span style={{ fontSize: '13px', color: 'var(--neo-text-secondary, #c4c4c4)' }}>
-                        The formula field in Transform supports arithmetic operations and{' '}
-                        <a onClick={handleLink} style={{ color: 'var(--neo-accent-text, #4199ff)', cursor: 'pointer', textDecoration: 'underline' }}>
-                            mathematical functions
-                        </a>
-                        .
+                        <Trans
+                            i18nKey="panel-help.formula.description"
+                            components={{
+                                mathLink: (
+                                    <a
+                                        href="https://docs.machbase.com/neo/tql/utilities/#math"
+                                        onClick={handleLink}
+                                        style={{ color: 'var(--neo-accent-text, #4199ff)', cursor: 'pointer', textDecoration: 'underline' }}
+                                    />
+                                ),
+                            }}
+                        />
                     </span>
-                    <span style={{ fontSize: '12px', color: 'var(--neo-text-tertiary, #a3a3a3)', marginTop: '4px' }}>examples)</span>
+                    <span style={{ fontSize: '12px', color: 'var(--neo-text-muted, #818181)', marginTop: '4px' }}>{t('panel-help.examples.label')}</span>
                     <Page.CopyBlock pContent={TRX_FORMULA_EX.EX_1} pHover />
                     <Page.CopyBlock pContent={TRX_FORMULA_EX.EX_2} pHover />
                     <Page.CopyBlock pContent={TRX_FORMULA_EX.EX_3} pHover />

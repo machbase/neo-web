@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom';
 import { TextDecoder, TextEncoder } from 'node:util';
 import { deserialize as v8Deserialize, serialize as v8Serialize } from 'node:v8';
+import testI18n from './src/i18n';
+import testKorean from './src/i18n/locales/ko.json';
+
+// Existing UI tests exercise both installed languages. Production loads Korean only on installation.
+testI18n.addResourceBundle('ko', 'translation', testKorean, true, true);
 
 if (typeof global.TextEncoder === 'undefined') {
     (global as any).TextEncoder = TextEncoder;

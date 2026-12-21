@@ -12,15 +12,32 @@ import {
 } from '@/utils/tagAnalyzerFields';
 import { DATETIME_COLUMN_TYPE } from '@/utils/timeFieldColumns';
 import { resolveStoredTableName } from '@/utils/qualifiedTableName';
-import { tableMetadataApi, type TableColumn } from '../../api/tableMetadataApi';
+import { TableListLocalError, TableMetadataLocalError, tableMetadataApi, type TableColumn, type TableMetadataErrorKey } from '../../api/tableMetadataApi';
 import type { PanelSeriesSourceColumns } from '../../seriesModel';
 import { getErrorMessageFromValue } from '../../errorMessage';
 import { useLatestAsyncRequest } from '../../hooks/useLatestAsyncRequest';
+import { useStableCallback } from '../../hooks/useStableCallback';
+
+export type SeriesEditorLocalMessage =
+    | { code: 'table-list-failed' | 'table-list-malformed' }
+    | { code: TableMetadataErrorKey; status?: number }
+    | { code: 'ambiguous-table'; table: string; count: number; candidates: string }
+    | { code: 'missing-table'; table: string }
+    | { code: 'mixed-warning' | 'axis-warning' | 'select-table' | 'select-time' | 'select-value' | 'select-json' | 'array-retry' | 'duplicate' }
+    | { code: 'max-tags'; count: number }
+    | { code: 'array-range'; max: number };
+
+export type PanelSeriesTimeColumn = {
+    name: string;
+    isDateTime: boolean;
+};
 
 export function usePanelSeriesSource(
     onTagSourceChange: (table: string, tagColumn: string | undefined) => void,
     onError: (message: string | undefined) => void,
+    onLocalError: (message: SeriesEditorLocalMessage) => void,
 ) {
+    const notifyLocalError = useStableCallback(onLocalError);
     const [sAvailableSourceTableNames, setAvailableSourceTableNames] =
         useState<string[] | undefined>();
     const [sSource, setSource] = useState<{
@@ -38,7 +55,8 @@ export function usePanelSeriesSource(
         onSuccess: setAvailableSourceTableNames,
         onError: (error) => {
             setAvailableSourceTableNames([]);
-            onError(getErrorMessageFromValue(error));
+            if (error instanceof TableListLocalError) onLocalError({ code: error.key });
+            else onError(getErrorMessageFromValue(error));
         },
     });
 
@@ -106,12 +124,11 @@ export function usePanelSeriesSource(
             })),
         [sActiveOwnerTables],
     );
-    const sTimeColumnOptions = useMemo<ComboboxOption[]>(
+    const sTimeColumns = useMemo<PanelSeriesTimeColumn[]>(
         () =>
             getTagAnalyzerTimeColumns(tableColumns).map((item) => ({
-                label: `${item[0]} (${item[1] === DATETIME_COLUMN_TYPE ? 'DateTime' : 'Numeric'})`,
-                value: item[0],
-                testId: `source-time-option-${encodeURIComponent(item[0])}`,
+                name: item[0],
+                isDateTime: item[1] === DATETIME_COLUMN_TYPE,
             })),
         [tableColumns],
     );
@@ -166,7 +183,9 @@ export function usePanelSeriesSource(
         }) => {
             onSourceChange(table, nextSourceColumns, nextTableColumns);
         },
-        onError: (error) => onError(getErrorMessageFromValue(error)),
+        onError: (error) => error instanceof TableMetadataLocalError
+            ? onLocalError({ code: error.key, status: error.status })
+            : onError(getErrorMessageFromValue(error)),
     });
 
     const changeTable = useCallback(
@@ -244,15 +263,15 @@ export function usePanelSeriesSource(
             );
             return;
         }
-        onError(
+        notifyLocalError(
             sResolved.status === 'ambiguous'
-                ? `${selectedTable} matches ${sResolved.candidates.length} tables (${sResolved.candidates.join(', ')}). Pick one so the series names its database.`
-                : `${selectedTable} is not in this server's tag table list. The series still points at it.`,
+                ? { code: 'ambiguous-table', table: selectedTable, count: sResolved.candidates.length, candidates: sResolved.candidates.join(', ') }
+                : { code: 'missing-table', table: selectedTable },
         );
     }, [
         availableSourceTableNames,
         changeTable,
-        onError,
+        notifyLocalError,
         sActiveOwnerTables,
         selectedTable,
     ]);
@@ -299,7 +318,7 @@ export function usePanelSeriesSource(
         databaseOptions: sDatabaseOptions, activeDatabase: sActiveDatabase,
         ownerOptions: sOwnerOptions, activeOwner: sActiveOwner,
         tableOptions: sTableOptions, hasOwners: sOwnerOptions.length > 0,
-        timeColumnOptions: sTimeColumnOptions, valueColumnOptions: sValueColumnOptions,
+        timeColumns: sTimeColumns, valueColumnOptions: sValueColumnOptions,
         isJsonValue: sIsJsonValue,
         changeDatabase, changeOwner, changeTable, patchColumnSelection,
         changeValueColumn, applyJsonKey,

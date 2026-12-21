@@ -265,25 +265,40 @@ export const CheckIndexFlag = (aIndexFlag: number, aTableType?: number) => {
             return '';
     }
 };
-export const GettColumnFlag = (aColFlag: number, aColType?: number) => {
-    if ((aColFlag & E_COLUMN_FLAG.PK) > 0) return 'PK';
-    if ((aColFlag & E_COLUMN_FLAG.TAGNAME) > 0) return 'tag name';
+const columnFlagCode = (aColFlag: number, aColType?: number) => {
+    if ((aColFlag & E_COLUMN_FLAG.PK) > 0) return 'pk';
+    if ((aColFlag & E_COLUMN_FLAG.TAGNAME) > 0) return 'tag-name';
     if ((aColFlag & E_COLUMN_FLAG.BASETIME) > 0) {
         // base time and base distance share the same BASETIME flag; the column TYPE disambiguates them.
         // datetime -> base time, otherwise (e.g. double odometer) -> base distance.
-        return aColType !== undefined && aColType !== DATETIME_COLUMN_TYPE ? 'base distance' : 'base time';
+        return aColType !== undefined && aColType !== DATETIME_COLUMN_TYPE ? 'base-distance' : 'base-time';
     }
     if ((aColFlag & E_COLUMN_FLAG.SUMMARIZED) > 0) return 'summarized';
     if ((aColFlag & E_COLUMN_FLAG.METACOLUMN) > 0) {
-        if ((aColFlag & E_COLUMN_FLAG.LSL) > 0) return 'meta (lsl)';
-        if ((aColFlag & E_COLUMN_FLAG.USL) > 0) return 'meta (usl)';
+        if ((aColFlag & E_COLUMN_FLAG.LSL) > 0) return 'meta-lsl';
+        if ((aColFlag & E_COLUMN_FLAG.USL) > 0) return 'meta-usl';
         return 'meta';
     }
-    return '';
+    return 'none';
 };
 
+// These values are part of the computation table's contract with DataViewer and the base-column resolver.
+const flagValues = {
+    pk: 'PK',
+    'tag-name': 'tag name',
+    'base-time': 'base time',
+    'base-distance': 'base distance',
+    summarized: 'summarized',
+    meta: 'meta',
+    'meta-lsl': 'meta (lsl)',
+    'meta-usl': 'meta (usl)',
+    none: '',
+} as const;
+
+export const GettColumnFlag = (flag: number, type?: number) => flagValues[columnFlagCode(flag, type)];
+
 /** The display DESC `GettColumnFlag` writes for the one column a tag table orders its rows by. */
-export const BASE_DISTANCE_DESC = 'base distance';
+export const BASE_DISTANCE_DESC = flagValues['base-distance'];
 
 /**
  * The table header's base column: its name, and whether it measures distance rather than time.
@@ -388,12 +403,26 @@ export const formatDisplayColumnType = (typeValue: string | number, lengthValue:
     return code === VECTOR_COLUMN_TYPE && isVectorDimension(length) ? `${type}[${length}]` : type;
 };
 
-const formatColumnDesc = (descValue: string | number, typeValue: string | number) => {
-    if (typeof descValue === 'number' && !Number.isNaN(descValue)) {
-        return GettColumnFlag(descValue, toNumber(typeValue));
-    }
+export type ColumnDescription = { kind: 'flag'; code: keyof typeof flagValues } | { kind: 'server'; text: string };
+type DecodedColumn = { name: string | number; type: string | number; length: string | number; description: ColumnDescription };
 
-    return `${descValue ?? ''}`;
+const descriptionValue = (description: ColumnDescription) => description.kind === 'flag' ? flagValues[description.code] : description.text;
+
+/** Decode once per catalog row. Duplicate names must keep their own type and description. */
+export const decodeColumns = (raw: CatalogColumnInfo): DecodedColumn[] => {
+    const [nameIndex, typeIndex, lengthIndex, descIndex] = ['NAME', 'TYPE', 'LENGTH', 'DESC'].map(key => getColumnIndex(raw.columns, key));
+    return raw.rows.map(row => {
+        const type = getCellValue(row, typeIndex);
+        const desc = getCellValue(row, descIndex);
+        return {
+            name: getCellValue(row, nameIndex),
+            type,
+            length: toNumericValue(getCellValue(row, lengthIndex)),
+            description: typeof desc === 'number' && !Number.isNaN(desc)
+                ? { kind: 'flag', code: columnFlagCode(desc, toNumber(type)) }
+                : { kind: 'server', text: String(desc) },
+        };
+    });
 };
 
 export const normalizeLogicalLengthInfo = (columnInfo?: FetchCommonType): FetchCommonType | undefined => {
@@ -433,34 +462,6 @@ export const normalizeLogicalLengthInfo = (columnInfo?: FetchCommonType): FetchC
         rows,
         types,
     };
-};
-
-const getFilteredDisplayColumnRows = (
-    columnInfo: FetchCommonType,
-    opt: { includeMeta: boolean; hideHidden: boolean }
-) => {
-    const nameIdx = getColumnIndex(columnInfo.columns, 'NAME');
-    const descIdx = getColumnIndex(columnInfo.columns, 'DESC');
-
-    return columnInfo.rows.filter((row) => {
-        const columnName = String(getCellValue(row, nameIdx));
-        const desc = String(getCellValue(row, descIdx));
-        const isMetaColumn = desc.includes('meta');
-        const isHiddenColumn = COLUMN_HIDDEN_REGEX.test(columnName);
-
-        if (opt.includeMeta !== isMetaColumn) return false;
-        if (!opt.includeMeta && opt.hideHidden && isHiddenColumn) return false;
-
-        return true;
-    });
-};
-
-const getColumnNames = (columnInfo: FetchCommonType) => {
-    const nameIdx = getColumnIndex(columnInfo.columns, 'NAME');
-
-    if (nameIdx < 0) return [];
-
-    return columnInfo.rows.map((row) => String(getCellValue(row, nameIdx))).filter((columnName) => columnName !== '');
 };
 
 const getLogicalLengthMatchCount = (targetColumnNames: string[], descColumnInfo?: FetchCommonType) => {
@@ -511,33 +512,24 @@ export const resolveLogicalLengthInfo = (
 };
 
 export const resolveDisplayColumnInfo = (
-    rawColumnInfo: CatalogColumnInfo,
+    decoded: DecodedColumn[],
     logicalLengthCandidates: Array<FetchCommonType | undefined>,
     opt: { includeMeta: boolean; hideHidden: boolean }
-): { columnInfo: FetchCommonType; status: 'missing' | 'partial' | 'complete' } => {
-    const rawDisplayColumnInfo = buildDisplayColumnInfo(rawColumnInfo);
-    const filteredRawDisplayColumnInfo = {
-        ...rawDisplayColumnInfo,
-        rows: getFilteredDisplayColumnRows(rawDisplayColumnInfo, opt),
-    };
-    const logicalLengthResolution = resolveLogicalLengthInfo(getColumnNames(filteredRawDisplayColumnInfo), logicalLengthCandidates);
-    const displayColumnInfo = buildDisplayColumnInfo(rawColumnInfo, logicalLengthResolution.logicalLengthInfo);
-
+) => {
+    const columns = decoded.filter(({ name, description }) => {
+        const isMeta = description.kind === 'flag' ? description.code.startsWith('meta') : description.text.includes('meta');
+        return isMeta === opt.includeMeta && (isMeta || !opt.hideHidden || !COLUMN_HIDDEN_REGEX.test(String(name)));
+    });
+    const names = columns.map(column => String(column.name)).filter(Boolean);
+    const { logicalLengthInfo, status } = resolveLogicalLengthInfo(names, logicalLengthCandidates);
     return {
-        columnInfo: {
-            ...displayColumnInfo,
-            rows: getFilteredDisplayColumnRows(displayColumnInfo, opt),
-        },
-        status: logicalLengthResolution.status,
+        columnInfo: buildDisplayColumnInfo(columns, logicalLengthInfo),
+        descriptions: columns.map(column => column.description),
+        status,
     };
 };
 
-export const buildDisplayColumnInfo = (rawColumnInfo: CatalogColumnInfo, descColumnInfo?: CatalogColumnInfo): FetchCommonType => {
-    const rawNameIdx = getColumnIndex(rawColumnInfo.columns, 'NAME');
-    const rawTypeIdx = getColumnIndex(rawColumnInfo.columns, 'TYPE');
-    const rawLengthIdx = getColumnIndex(rawColumnInfo.columns, 'LENGTH');
-    const rawDescIdx = getColumnIndex(rawColumnInfo.columns, 'DESC');
-
+export const buildDisplayColumnInfo = (columns: DecodedColumn[], descColumnInfo?: CatalogColumnInfo): FetchCommonType => {
     const descNameIdx = descColumnInfo ? getColumnIndex(descColumnInfo.columns, 'NAME') : -1;
     const descLengthIdx = descColumnInfo ? getColumnIndex(descColumnInfo.columns, 'LENGTH') : -1;
     const descLengthMap = new Map<string, string | number>();
@@ -553,11 +545,9 @@ export const buildDisplayColumnInfo = (rawColumnInfo: CatalogColumnInfo, descCol
 
     return {
         columns: ['NAME', 'TYPE', 'LENGTH', 'BYTE', 'DESC'],
-        rows: rawColumnInfo.rows.map((row) => {
-            const columnName = getCellValue(row, rawNameIdx);
-            const typeValue = getCellValue(row, rawTypeIdx);
+        rows: columns.map(({ name: columnName, type: typeValue, length, description }) => {
             const isVector = Number(typeValue) === VECTOR_COLUMN_TYPE;
-            let rawLength = toNumericValue(getCellValue(row, rawLengthIdx));
+            let rawLength = length;
             const descLength = descLengthMap.get(String(columnName));
             let vectorDim: number | undefined;
             let byteLength = rawLength;
@@ -573,7 +563,7 @@ export const buildDisplayColumnInfo = (rawColumnInfo: CatalogColumnInfo, descCol
                 formatDisplayColumnType(typeValue, vectorDim ?? rawLength),
                 descLength ?? rawLength,
                 byteLength,
-                formatColumnDesc(getCellValue(row, rawDescIdx), typeValue),
+                descriptionValue(description),
             ];
         }),
         types: ['string', 'string', 'number', 'number', 'string'],

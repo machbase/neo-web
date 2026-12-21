@@ -40,6 +40,7 @@ const examples = {
     key: { kind: 'key', page: detail },
     'shell-manage': { kind: 'shell-manage', page: { mode: 'detail', shell, isDirty: false } },
     'ssh-key': { kind: 'ssh-key', page: {} },
+    language: { kind: 'language', page: {} },
     backupdb: { kind: 'backupdb', page: { mode: 'CREATE', path: '' } },
     appStore: { kind: 'appStore', page: { app: { name: 'app' }, status: 'EXACT' } },
     appView: { kind: 'appView', page: { appName: 'app' } },
@@ -74,6 +75,7 @@ const handlers = {
     key: tab => tab.payload.kind,
     'shell-manage': tab => tab.payload.kind,
     'ssh-key': tab => tab.payload.kind,
+    language: tab => tab.payload.kind,
     backupdb: tab => tab.payload.kind,
     appStore: tab => tab.payload.kind,
     appView: tab => tab.payload.kind,
@@ -97,8 +99,8 @@ it.each(cases)('dispatches $kind to a handler with a narrowed return type', payl
     expect(kind).toBe(payload.kind);
 });
 
-it('has exactly the 31 declared rules and infers the selected result type', () => {
-    expect(cases).toHaveLength(31);
+it('has exactly the 32 declared rules and infers the selected result type', () => {
+    expect(cases).toHaveLength(32);
     expect(Object.keys(TAB_KIND_RULES).sort()).toEqual(Object.keys(examples).sort());
     const sql: 'sql' = dispatchTabKind(createTabRecord(id, examples.sql), handlers);
     expect(sql).toBe('sql');
@@ -108,7 +110,7 @@ it('has exactly the 31 declared rules and infers the selected result type', () =
 function invalidExamples() {
     const check = <K extends TabKind>(kind: K, payload: PayloadByKind[NoInfer<K>]) => payload.kind === kind;
 
-    // 31 malformed payloads.
+    // 32 malformed payloads.
     // @ts-expect-error invalid new payload
     check('new', { kind: 'new', page: {} });
     // @ts-expect-error invalid term payload
@@ -153,6 +155,8 @@ function invalidExamples() {
     check('key', { kind: 'key', page: { ...detail, id: 'zero' } });
     // @ts-expect-error invalid shell-manage payload
     check('shell-manage', { kind: 'shell-manage', page: { mode: 'detail', name: 'x', isDirty: false } });
+    // @ts-expect-error the language page does not store a draft
+    check('language', { kind: 'language', page: { draft: 'ko' } });
     // @ts-expect-error invalid ssh-key payload
     check('ssh-key', { kind: 'ssh-key', page: { key: 2 } });
     // @ts-expect-error invalid backupdb payload
@@ -172,7 +176,7 @@ function invalidExamples() {
     // @ts-expect-error invalid blackboxsvr payload
     check('blackboxsvr', { kind: 'blackboxsvr', page: { ip: '127.0.0.1' } });
 
-    // 31 cross-kind calls, including pairs with identical field shapes.
+    // 32 cross-kind calls, including pairs with identical field shapes.
     // @ts-expect-error new handler cannot receive term
     handlers['new'](createTabRecord(id, examples['term']));
     // @ts-expect-error term handler cannot receive sql
@@ -217,6 +221,8 @@ function invalidExamples() {
     handlers['key'](createTabRecord(id, examples['shell-manage']));
     // @ts-expect-error shell-manage handler cannot receive ssh-key
     handlers['shell-manage'](createTabRecord(id, examples['ssh-key']));
+    // @ts-expect-error language and ssh-key share a page shape but have distinct kinds
+    handlers.language(createTabRecord(id, examples['ssh-key']));
     // @ts-expect-error ssh-key handler cannot receive backupdb
     handlers['ssh-key'](createTabRecord(id, examples['backupdb']));
     // @ts-expect-error backupdb handler cannot receive appStore
@@ -253,11 +259,11 @@ function invalidExamples() {
 
     // A new kind must update both registries.
     type ExtendedKind = TabKind | 'next';
-    // @ts-expect-error the rule for the 32nd kind is missing
+    // @ts-expect-error the rule for the next kind is missing
     const extendedRules: Record<ExtendedKind, unknown> = TAB_KIND_RULES;
     void extendedRules;
     type ExtendedHandlers = typeof handlers & { next: () => 'next' };
-    // @ts-expect-error dispatch still needs a handler for the 32nd kind
+    // @ts-expect-error dispatch still needs a handler for the next kind
     dispatchTabKind<'sql', ExtendedHandlers>(createTabRecord(id, examples.sql), handlers);
 }
 void invalidExamples;

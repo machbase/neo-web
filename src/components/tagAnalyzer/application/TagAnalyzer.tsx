@@ -1,10 +1,17 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import Board from '../board/Board';
-import { Page } from '@/design-system/components';
+import { Page, Toast } from '@/design-system/components';
 import type { BoardInfo } from '../board/boardModel';
-import { useTagAnalyzerAppState } from './useTagAnalyzerAppState';
+import { localizeTagAnalyzerAppNotice, useTagAnalyzerAppState, type TagAnalyzerAppNotice } from './useTagAnalyzerAppState';
 
 export default function TagAnalyzer({ info }: { info: BoardInfo }) {
+    const handleNotice = useCallback((notice: TagAnalyzerAppNotice) => {
+        if (notice.kind === 'external-warning') Toast.warning(notice.message, undefined);
+        else if (notice.kind === 'rollup-error' && notice.issue?.kind === 'external') Toast.error(notice.issue.message);
+        else showTranslatedToast(notice.kind === 'rollup-error' ? Toast.error : Toast.warning, t => localizeTagAnalyzerAppNotice(notice, t).message);
+    }, []);
+
     const {
         isActiveTab: sIsActiveTab,
         isLoading,
@@ -15,7 +22,7 @@ export default function TagAnalyzer({ info }: { info: BoardInfo }) {
         reportUnsavedChanges,
         updateRuntimeBoard,
         getSaveBoards,
-    } = useTagAnalyzerAppState(info);
+    } = useTagAnalyzerAppState(info, handleNotice);
 
     // The board is absent during the first metadata request. Keep one intent
     // for this active tab until its own save listener takes over.

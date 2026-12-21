@@ -5,8 +5,9 @@ import { sqlIdentifier, sqlIdentifierPath, sqlString } from '@/utils/queryText';
 import { SQL_BASE_LIMIT } from '@/utils/sqlFormatter';
 import { buildTagStatExtentSelect, tagStatAxisColumns } from '@/utils/tagStatColumns';
 import { parseDataViewerDistanceValue, type DataViewerBaseKind } from './dataViewerModel';
-import { buildArrayElementSql, type ArrayColumnMetadata } from '@/utils/arrayValue';
+import { ArrayValueError, buildArrayElementSql, type ArrayColumnMetadata } from '@/utils/arrayValue';
 import { arrayTimestampNanoseconds, type ArrayTimeUnit } from './arrayTimestamp';
+import { DataViewerLocalError } from './dataViewerError';
 export { fetchArrayColumnMetadata as fetchDataViewerArrayMetadata } from '@/api/repository/arrayMetadata';
 
 export interface DataViewerTableParams {
@@ -303,7 +304,7 @@ export async function listTableTags(params: DataViewerTableParams & { tagColumn?
     const metaTable = buildQualifiedMetaTableName(params);
     const tagColumn = columnName(params.tagColumn, 'NAME');
     const { svrState, svrData, svrReason } = await fetchQuery(`select * from ${metaTable} where ${sqlIdentifier(tagColumn)} is not null order by _id asc limit 10000`);
-    if (!svrState) throw new Error(svrReason || 'Failed to load tags');
+    if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to load tags', 'load-tags-failed');
 
     let assetHierarchy: DataViewerAssetHierarchy | undefined;
     const rows = normalizeRows(svrData);
@@ -441,7 +442,7 @@ export async function queryTagData({
     const limitClause = cursor || !boundedRange ? ` limit ${offset}, ${pageSize}` : '';
     const sql = `select ${timeColumnExpr} as time, ${tagColumnExpr} as name, ${valueColumnExpr} as value from ${table} where ${queryWhere.join(' and ')} order by ${timeColumnExpr} ${orderTime}, ${tagColumnExpr} ${orderName}${limitClause}`;
     const { svrState, svrData, svrReason } = await fetchQuery(sql, preserveArrayNumbers);
-    if (!svrState) throw new Error(svrReason || 'Failed to load data');
+    if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to load data', 'load-data-failed');
 
     const rows = normalizeRows(svrData);
     return {
@@ -516,7 +517,7 @@ export async function queryTagJsonKeyData({
     // `table` already names the database. Omitting `use(...)` also keeps this query working on
     // servers older than v8.7, which do not understand that TQL directive.
     const { svrState, svrData, svrReason } = await fetchTqlWithoutConsole(sql, undefined, signal);
-    if (!svrState) throw new Error(svrReason || 'Failed to load data');
+    if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to load data', 'json-data-failed');
 
     return { rows: collectJsonKeyCycles(normalizeRows(svrData), keyPaths) };
 }
@@ -540,24 +541,32 @@ export type ArrayElementQuery = DataViewerTableParams & {
 
 function assertArrayQueryIdentifiers(query: DataViewerTableParams & { tagColumn?: string; timeColumn?: string; valueColumn?: string }) {
     for (const value of [query.dbName, query.userName, query.tableName, query.tagColumn ?? 'NAME', query.timeColumn ?? 'TIME', query.valueColumn ?? 'VALUE']) {
-        if (!String(value ?? '').trim()) throw new Error('Invalid ARRAY query identifier.');
+        if (!String(value ?? '').trim()) throw new DataViewerLocalError('Invalid ARRAY query identifier.', 'array-invalid-identifier');
     }
 }
 
 export async function queryTagArrayElementData(query: ArrayElementQuery): Promise<{ rows: JsonKeyCycleRow[]; hasMore: boolean }> {
     assertArrayQueryIdentifiers(query);
     const { indexes, metadata, page = 0, pageSize = 50, signal, valueColumn = 'VALUE' } = query;
-    if (!Number.isInteger(page) || page < 0 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 20_000) throw new Error('Invalid ARRAY page size.');
+    if (!Number.isInteger(page) || page < 0 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 20_000) throw new DataViewerLocalError('Invalid ARRAY page size.', 'array-invalid-page');
     if (!indexes.length) return { rows: [], hasMore: false };
-    if (indexes.length > metadata.cardinality || new Set(indexes).size !== indexes.length) throw new Error('Invalid ARRAY selection.');
-    const expressions = indexes.map((index) => buildArrayElementSql(valueColumn, index, metadata));
+    if (indexes.length > metadata.cardinality || new Set(indexes).size !== indexes.length) throw new DataViewerLocalError('Invalid ARRAY selection.', 'array-invalid-selection');
+    const expressions = indexes.map((index) => {
+        try { return buildArrayElementSql(valueColumn, index, metadata); }
+        catch (error) {
+            if (error instanceof ArrayValueError && (error.code === 'invalid-column' || error.code === 'invalid-index')) {
+                throw new DataViewerLocalError(error.message, `array-${error.code}`);
+            }
+            throw error;
+        }
+    });
     const { timeColumnExpr, where } = buildTagDataWhere({ ...query, names: [query.tagName] });
     // Public TAG tables do not expose _RID. Break equal-axis ties by the projected
     // values; remaining ties are identical visible rows, preserving their multiplicity.
     const order = [timeColumnExpr, ...expressions].join(', ');
     const sql = `SELECT ${timeColumnExpr} AS time, ${expressions.map((expr, index) => `${expr} AS AV${index}`).join(', ')} FROM ${buildQualifiedTableName(query)} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${page * pageSize}, ${pageSize + 1}`;
     const { svrState, svrData, svrReason } = await fetchTqlWithoutConsole(sql, undefined, signal, true);
-    if (!svrState) throw new Error(svrReason || 'Failed to load ARRAY elements.');
+    if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to load ARRAY elements.', 'array-elements-failed');
     const rows = normalizeRows(svrData);
     return { rows: rows.slice(0, pageSize).map((row) => ({ base: row.time, values: indexes.map((_, index) => row[`av${index}`] ?? null) })), hasMore: rows.length > pageSize };
 }
@@ -566,11 +575,11 @@ export async function queryTagArrayBoundaryRange(query: Omit<ArrayElementQuery, 
     assertArrayQueryIdentifiers(query);
     const { timeColumnExpr, where } = buildTagDataWhere({ ...query, names: [query.tagName] });
     const anchor = buildCursorBaseSql(query.anchor, query.baseKind ?? 'time', query.anchorTimeUnit);
-    if (anchor === null) throw new Error('Invalid ARRAY range boundary.');
+    if (anchor === null) throw new DataViewerLocalError('Invalid ARRAY range boundary.', 'array-invalid-boundary');
     const read = async (side: 'before' | 'after') => {
         const sql = `SELECT ${timeColumnExpr} AS time FROM ${buildQualifiedTableName(query)} WHERE ${where.join(' AND ')} AND ${timeColumnExpr} ${side === 'before' ? '<' : '>'} ${anchor} ORDER BY ${timeColumnExpr} ${side === 'before' ? 'DESC' : 'ASC'} LIMIT 1`;
         const { svrState, svrData, svrReason } = await fetchTqlWithoutConsole(sql, undefined, query.signal, true);
-        if (!svrState) throw new Error(svrReason || 'Failed to load ARRAY range boundary.');
+        if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to load ARRAY range boundary.', 'array-boundary-failed');
         return normalizeRows(svrData)[0]?.time as string | number | undefined;
     };
     const [before, after] = await Promise.all([read('before'), read('after')]);
@@ -602,7 +611,7 @@ export async function queryTagDataTotal({
     const { where } = buildTagDataWhere({ names, from, to, tagColumn, timeColumn, baseKind });
     const sql = `select count(*) as row_count from ${table} where ${where.join(' and ')}`;
     const { svrState, svrData, svrReason } = await fetchQuery(sql);
-    if (!svrState) throw new Error(svrReason || 'Failed to calculate end page');
+    if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to calculate end page', 'end-page-failed');
 
     const row = normalizeRows(svrData)[0] || {};
     const total = Number(row.row_count ?? row.count ?? Object.values(row)[0] ?? 0);
@@ -680,7 +689,7 @@ export async function queryTagBoundaryTime({
     // boundary the fixed MIN_TIME / MAX_TIME columns do not describe. Correctness over speed.
     const sql = `select ${timeColumnExpr} as time from ${table} where ${tagCondition} order by ${timeColumnExpr} ${order} limit 1`;
     const { svrState, svrData, svrReason } = await (preserveArrayNumbers ? fetchQuery(sql, true) : fetchQuery(sql));
-    if (!svrState) throw new Error(svrReason || 'Failed to load time range base');
+    if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to load time range base', 'time-base-failed');
 
     return normalizeRows(svrData)[0]?.time;
 }
@@ -835,7 +844,7 @@ export async function queryTagChartData({
     const { tagColumnExpr, timeColumnExpr, where } = buildTagDataWhere({ names, from, to, tagColumn, timeColumn, baseKind });
     const sql = `select ${timeColumnExpr} as time, ${tagColumnExpr} as name, ${valueColumnExpr} as value from ${table} where ${where.join(' and ')} order by ${timeColumnExpr} asc`;
     const { svrState, svrData, svrReason } = await fetchQuery(sql);
-    if (!svrState) throw new Error(svrReason || 'Failed to load chart data');
+    if (!svrState) throw svrReason ? new Error(svrReason) : new DataViewerLocalError('Failed to load chart data', 'chart-data-failed');
     const rows = normalizeChartSeriesRows(svrData);
     return {
         query: sql,

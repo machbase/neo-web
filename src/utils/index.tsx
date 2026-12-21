@@ -3,6 +3,7 @@ import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
 import { qualifyThreePart } from '@/utils/qualifiedTableName';
 import { buildRollupTimeExpression } from './rollupQueryBuilder';
 import { findRollupColumnMatch, getRollupColumnNameCandidates } from './rollupColumnCandidates';
+import type { TFunction } from 'i18next';
 
 export const getId = () => {
     return new Date().getTime() + (Math.random() * 1000).toFixed();
@@ -188,25 +189,25 @@ export const isObjectEmpty = (aObj: Object) => {
     return Object.keys(aObj).length === 0;
 };
 
-export const elapsedTime = (date: number): string => {
+export const elapsedTime = (date: number, t?: TFunction): string => {
     if (typeof date === 'string') return '';
     const start = date;
     const end = new Date();
 
     const seconds = Math.floor((end.getTime() - start) / 1000);
-    if (seconds < 60) return 'just a moment ago';
+    if (seconds < 60) return t ? t('elapsed-time.moment.label') : 'just a moment ago';
 
     const minutes = seconds / 60;
-    if (minutes < 60) return `${Math.floor(minutes)}min ago`;
+    if (minutes < 60) return t ? t('elapsed-time.minutes.label', { value: Math.floor(minutes) }) : `${Math.floor(minutes)}min ago`;
 
     const hours = minutes / 60;
-    if (hours < 24) return `${Math.floor(hours)}hour ago`;
+    if (hours < 24) return t ? t('elapsed-time.hours.label', { value: Math.floor(hours) }) : `${Math.floor(hours)}hour ago`;
 
     const days = hours / 24;
-    if (days < 30) return `${Math.floor(days)}day ago`;
+    if (days < 30) return t ? t('elapsed-time.days.label', { value: Math.floor(days) }) : `${Math.floor(days)}day ago`;
 
     const months = days / 30;
-    return `${Math.floor(months)}month ago`;
+    return t ? t('elapsed-time.months.label', { value: Math.floor(months) }) : `${Math.floor(months)}month ago`;
 };
 
 export const elapsedSize = (aSize: number): string => {

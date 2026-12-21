@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { localizeColumnDescriptions } from './localizeColumnDescriptions';
 import moment from 'moment';
 import { getCurrentDatabaseId, hasLogicalDatabases, isDatabaseWritable, isSameDatabaseId, normalizeDatabaseId } from '@/utils/currentDatabaseState';
 import { isMountedTableName } from '@/utils/qualifiedTableName';
@@ -24,6 +26,7 @@ import {
     FetchCommonType,
     formatTableBaseExtent,
     normalizeLogicalLengthInfo,
+    decodeColumns,
     resolveDisplayColumnInfo,
     resolveTableBaseColumn,
 } from './utils';
@@ -86,6 +89,7 @@ const buildLogicalLengthQueries = ({
 
 // Custom cell component for ROLLUP column with SRC hover tooltip
 const RollupNameCell = ({ row, columns }: { row: (string | number)[]; columns: string[] }) => {
+    const { t } = useTranslation();
     const rollupIdx = columns.indexOf('ROLLUP');
     const srcIdx = columns.indexOf('SRC');
     const rollupValue = row[rollupIdx];
@@ -112,7 +116,7 @@ const RollupNameCell = ({ row, columns }: { row: (string | number)[]; columns: s
                 </div>
                 <Tooltip id={tooltipId} place="top" style={{ maxWidth: '400px', zIndex: 9999 }}>
                     <div>
-                        <strong>Sources:</strong>
+                        <strong>{t('db-table-detail.sources.label')}</strong>
                         <div>
                             {srcArray.map((src: string, idx: number) => (
                                 <div key={idx} style={{ whiteSpace: 'nowrap' }}>
@@ -131,6 +135,7 @@ const RollupNameCell = ({ row, columns }: { row: (string | number)[]; columns: s
 
 // Custom cell component for GAP column with hover tooltip
 const RollupGapCell = ({ row, columns }: { row: (string | number)[]; columns: string[] }) => {
+    const { t } = useTranslation();
     const gapIdx = columns.indexOf('GAP');
     const srcIdx = columns.indexOf('SRC');
     const rollupIdx = columns.indexOf('ROLLUP');
@@ -170,7 +175,7 @@ const RollupGapCell = ({ row, columns }: { row: (string | number)[]; columns: st
                 <Tooltip id={tooltipId} place="top" style={{ maxWidth: '500px', zIndex: 9999 }}>
                     <div>
                         <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>
-                            Total: {gapSum.toLocaleString()}
+                            {t('db-table-detail.total.label', { count: gapSum.toLocaleString() })}
                         </div>
                         <div
                             style={{
@@ -178,10 +183,10 @@ const RollupGapCell = ({ row, columns }: { row: (string | number)[]; columns: st
                                 paddingTop: '8px',
                             }}
                         >
-                            <strong>Details:</strong>
+                            <strong>{t('db-table-detail.details.label')}</strong>
                             <div>
                                 {gapArray.map((val: number, idx: number) => {
-                                    const src = srcArray[idx] || 'Unknown';
+                                    const src = srcArray[idx] || t('db-table-detail.unknown.label');
                                     return (
                                         <div key={idx} style={{ whiteSpace: 'nowrap' }}>
                                             <span>{src}</span>
@@ -248,6 +253,7 @@ export const DBTablePage = (props: DBTablePageProps) => {
 };
 
 const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
+    const { t } = useTranslation();
     const owner = useTabOwner(pCode?.id ?? '');
     const { openDataViewer } = useExplorerTabs();
     const [sLastFetchTime, setLastFetchTime] = useState<string>('');
@@ -290,13 +296,13 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
         const ms = duration.milliseconds();
 
         const parts = [];
-        if (years > 0) parts.push(`${years}y`);
-        if (months > 0) parts.push(`${months}M`);
-        if (days > 0) parts.push(`${days}d`);
-        if (hours > 0) parts.push(`${hours}h`);
-        if (minutes > 0) parts.push(`${minutes}m`);
-        if (seconds > 0) parts.push(`${seconds}s`);
-        if (unit === 'ms' && ms > 0) parts.push(`${ms}ms`);
+        if (years > 0) parts.push(t('table-duration.year.label', { value: years }));
+        if (months > 0) parts.push(t('table-duration.month.label', { value: months }));
+        if (days > 0) parts.push(t('table-duration.day.label', { value: days }));
+        if (hours > 0) parts.push(t('table-duration.hour.label', { value: hours }));
+        if (minutes > 0) parts.push(t('table-duration.minute.label', { value: minutes }));
+        if (seconds > 0) parts.push(t('table-duration.second.label', { value: seconds }));
+        if (unit === 'ms' && ms > 0) parts.push(t('table-duration.millisecond.label', { value: ms }));
 
         return parts?.join(' ') ?? '';
     };
@@ -325,15 +331,15 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
         if (!mTableInfo || !mIsTagTable) return;
         return openDataViewer(mTableInfo, mColList?.rows, pCode?.id ? () => !!owner.read() : undefined);
     };
-    // Memoization column list
+    const decodedColumns = useMemo(() => sRawColumnInfo && decodeColumns(sRawColumnInfo), [sRawColumnInfo]);
     const mMainColumnSection = useMemo(() => {
-        if (!sRawColumnInfo) return undefined;
+        if (!decodedColumns) return undefined;
 
-        return resolveDisplayColumnInfo(sRawColumnInfo, sLogicalLengthCandidates, {
+        return resolveDisplayColumnInfo(decodedColumns, sLogicalLengthCandidates, {
             includeMeta: false,
             hideHidden: sIsHiddenCol,
         });
-    }, [sRawColumnInfo, sLogicalLengthCandidates, sIsHiddenCol]);
+    }, [decodedColumns, sLogicalLengthCandidates, sIsHiddenCol]);
     const mColList = mMainColumnSection?.columnInfo;
     // Which column the rows are ordered by, and whether it measures distance. Both the extent query
     // and the header readout below key on it: a base distance is a plain number in its own unit, not
@@ -341,28 +347,18 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
     const mBaseColumn = useMemo(() => resolveTableBaseColumn(mColList), [mColList]);
     // Memoization meta column list
     const mMetaColumnSection = useMemo(() => {
-        if (!sRawColumnInfo) return undefined;
+        if (!decodedColumns) return undefined;
 
-        return resolveDisplayColumnInfo(sRawColumnInfo, sLogicalLengthCandidates, {
+        return resolveDisplayColumnInfo(decodedColumns, sLogicalLengthCandidates, {
             includeMeta: true,
             hideHidden: false,
         });
-    }, [sRawColumnInfo, sLogicalLengthCandidates]);
+    }, [decodedColumns, sLogicalLengthCandidates]);
     const mMetaColList = mMetaColumnSection?.columnInfo;
-    const mColErrMsg = useMemo(() => {
-        if (mMainColumnSection?.status === 'missing')
-            return 'logical LENGTH lookup failed. showing catalog lengths.';
-        if (mMainColumnSection?.status === 'partial')
-            return 'some logical LENGTH values are unavailable. showing catalog lengths for those columns.';
-        return '';
-    }, [mMainColumnSection]);
-    const mMetaColErrMsg = useMemo(() => {
-        if (mMetaColumnSection?.status === 'missing')
-            return 'logical LENGTH lookup failed. showing catalog lengths.';
-        if (mMetaColumnSection?.status === 'partial')
-            return 'some logical LENGTH values are unavailable. showing catalog lengths for those columns.';
-        return '';
-    }, [mMetaColumnSection]);
+    const lengthWarning = (status?: 'missing' | 'partial' | 'complete') =>
+        status === 'missing' ? t('db-table-detail.length-missing.error') : status === 'partial' ? t('db-table-detail.length-partial.label') : '';
+    const mColErrMsg = lengthWarning(mMainColumnSection?.status);
+    const mMetaColErrMsg = lengthWarning(mMetaColumnSection?.status);
 
     const FetchRecordCount = async () => {
         let sSubCol = '';
@@ -623,22 +619,6 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                 return mergedRow;
             });
 
-            // Apply INTERVAL formatting
-            mergedRows.forEach((row: (string | number)[]) => {
-                const intervalValue = row[svrData.columns.indexOf('INTERVAL')];
-                if (
-                    intervalValue !== null &&
-                    intervalValue !== undefined &&
-                    !Number.isNaN(intervalValue as number) &&
-                    typeof intervalValue === 'number'
-                ) {
-                    row[svrData.columns.indexOf('INTERVAL')] = formatDuration(
-                        intervalValue as number,
-                        'ms',
-                    );
-                }
-            });
-
             setRollupInfo({ ...svrData, rows: mergedRows });
         } else setRollupInfo(undefined);
     };
@@ -655,35 +635,8 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
         });
         const { svrState, svrData } = await fetchTqlWithoutConsole(sQuery);
         if (svrState) {
-            svrData.rows.map((row: (string | number)[]) => {
-                const durationValue = row[svrData.columns.indexOf('DURATION')];
-                if (
-                    durationValue === null ||
-                    durationValue === undefined ||
-                    Number.isNaN(durationValue as number)
-                )
-                    return row;
-                else
-                    return (row[svrData.columns.indexOf('DURATION')] = formatDuration(
-                        durationValue as number,
-                        's',
-                    ));
-            });
-            svrData.rows.map((row: (string | number)[]) => {
-                const intervalValue = row[svrData.columns.indexOf('INTERVAL')];
-                if (
-                    intervalValue === null ||
-                    intervalValue === undefined ||
-                    Number.isNaN(intervalValue as number)
-                )
-                    return row;
-                else
-                    return (row[svrData.columns.indexOf('INTERVAL')] = formatDuration(
-                        intervalValue as number,
-                        's',
-                    ));
-            });
-            svrData.rows.map((row: (string | number)[]) => {
+            const rows = svrData.rows.map((sourceRow: (string | number)[]) => {
+                const row = [...sourceRow];
                 const lastDeletedTime = row[svrData.columns.indexOf('LAST_DELETED_TIME')];
                 if (
                     lastDeletedTime === null ||
@@ -691,12 +644,14 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                     Number.isNaN(lastDeletedTime as number)
                 )
                     return row;
-                else
-                    return (row[svrData.columns.indexOf('LAST_DELETED_TIME')] = moment(
+                else {
+                    row[svrData.columns.indexOf('LAST_DELETED_TIME')] = moment(
                         (lastDeletedTime as number) / 1000000,
-                    ).format('YYYY-MM-DD HH:mm:ss'));
+                    ).format('YYYY-MM-DD HH:mm:ss');
+                    return row;
+                }
             });
-            setRetentionInfo(svrData);
+            setRetentionInfo({ ...svrData, rows });
         } else setRetentionInfo(undefined);
     };
     const FetchViewSql = async () => {
@@ -864,7 +819,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                         textWrap: 'nowrap',
                                     }}
                                 >
-                                    <Page.SubTitle>Table</Page.SubTitle>
+                                    <Page.SubTitle>{t('db-table-detail.table.label')}</Page.SubTitle>
                                     <BadgeSelectorItem
                                         item={{
                                             name: CheckTableFlag(mTableInfo[E_TABLE_INFO.TB_TYPE]),
@@ -881,7 +836,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                         size="xsm"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent={`Copy "${mQualifiedTableName}"`}
+                                        toolTipContent={t('db-table-detail.copy.label', { name: mQualifiedTableName })}
                                         onClick={handleCopyTableName}
                                     />
                                     {mIsTagTable && (
@@ -890,9 +845,9 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                             variant="ghost"
                                             icon={<MaterialIcon name="query_stats" size={14} />}
                                             isToolTip
-                                            toolTipContent="Open Data Viewer"
+                                            toolTipContent={t('db-table-detail.open-viewer.label')}
                                             onClick={handleOpenDataViewer}
-                                            aria-label="Open Data Viewer"
+                                            aria-label={t('db-table-detail.open-viewer.label')}
                                         />
                                     )}
                                 </Page.DpRow>
@@ -907,14 +862,14 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                 >
                                     <Page.DpRow style={{ gap: '4px' }}>
                                         <Page.ContentDesc data-testid="record-count">
-                                            Record: {sRecordInfo?.cnt?.toLocaleString() ?? '0'}
+                                            {t('db-table-detail.record.label', { count: sRecordInfo?.cnt?.toLocaleString() ?? '0' })}
                                         </Page.ContentDesc>
                                         <Button
                                             data-testid="refresh"
                                             size="xsm"
                                             variant="ghost"
                                             isToolTip
-                                            toolTipContent={`last fetch: ${sLastFetchTime}`}
+                                            toolTipContent={t('db-table-detail.last-fetch.label', { time: sLastFetchTime })}
                                             icon={<Refresh size={14} />}
                                             onClick={() => setRefreshCnt(sRefreshCnt + 1)}
                                         />
@@ -956,10 +911,10 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                         }}
                     >
                         {/* COLUMN */}
-                        {mColList?.rows && mColList?.rows?.length > 0 && (
+                        {mMainColumnSection && mMainColumnSection.columnInfo.rows.length > 0 && (
                             <Page.ContentBlock data-testid="columns-section">
                                 <Page.DpRowBetween>
-                                    <Page.ContentTitle>Column</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('db-table-detail.column.label')}</Page.ContentTitle>
                                     <Button
                                         size="xsm"
                                         variant="ghost"
@@ -981,7 +936,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                     cellWidthFix
                                     copyableColumns={['NAME']}
                                     getRowTestId={(row: (string | number)[]) => `row-${encodeURIComponent(String(row[0] ?? ''))}`}
-                                    data={{ columns: mColList?.columns, rows: mColList.rows }}
+                                    data={localizeColumnDescriptions(mMainColumnSection, t)}
                                 />
                                 {mColErrMsg ? <Page.TextResErr pText={mColErrMsg} /> : null}
                             </Page.ContentBlock>
@@ -990,7 +945,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                         {sViewSqlInfo?.rows && sViewSqlInfo?.rows?.length > 0 && (
                             <Page.ContentBlock>
                                 <Page.DpRow>
-                                    <Page.ContentTitle>View SQL</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('db-table-detail.view-sql.label')}</Page.ContentTitle>
                                 </Page.DpRow>
                                 <CommonTable
                                     scrollX={false}
@@ -1001,20 +956,17 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                             </Page.ContentBlock>
                         )}
                         {/* COLUMN (META) */}
-                        {mMetaColList?.rows && mMetaColList?.rows?.length > 0 && (
+                        {mMetaColumnSection && mMetaColumnSection.columnInfo.rows.length > 0 && (
                             <Page.ContentBlock>
                                 <Page.DpRow>
-                                    <Page.ContentTitle>Meta Column</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('db-table-detail.meta-column.label')}</Page.ContentTitle>
                                 </Page.DpRow>
                                 {/* Same fixed-column guarantee as the Column section above: 'NAME' is always present at index 0, so copyableColumns={['NAME']} matches by header name. */}
                                 <CommonTable
                                     scrollX={false}
                                     cellWidthFix
                                     copyableColumns={['NAME']}
-                                    data={{
-                                        columns: mMetaColList?.columns,
-                                        rows: mMetaColList.rows,
-                                    }}
+                                    data={localizeColumnDescriptions(mMetaColumnSection, t)}
                                 />
                                 {mMetaColErrMsg ? <Page.TextResErr pText={mMetaColErrMsg} /> : null}
                             </Page.ContentBlock>
@@ -1023,7 +975,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                         {sTagIndexGap?.rows && sTagIndexGap?.rows?.length > 0 && (
                             <Page.ContentBlock>
                                 <Page.DpRow>
-                                    <Page.ContentTitle>tag index gap</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('db-table-detail.tag-gap.label')}</Page.ContentTitle>
                                 </Page.DpRow>
                                 <CommonTable
                                     scrollX={false}
@@ -1038,7 +990,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                         {/* INDEX */}
                         {sIndexInfo?.rows && sIndexInfo?.rows?.length > 0 && (
                             <Page.ContentBlock data-testid="indexes-section">
-                                <Page.ContentTitle>indexes</Page.ContentTitle>
+                                <Page.ContentTitle>{t('db-table-detail.indexes.label')}</Page.ContentTitle>
                                 <CommonTable
                                     scrollX={false}
                                     cellWidthFix
@@ -1057,7 +1009,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                         {/* ROLLUP */}
                         {sRollupInfo?.rows && sRollupInfo?.rows?.length > 0 && (
                             <Page.ContentBlock>
-                                <Page.ContentTitle>Rollup</Page.ContentTitle>
+                                <Page.ContentTitle>{t('db-table-detail.rollup.label')}</Page.ContentTitle>
                                 <CommonTable
                                     scrollX={false}
                                     cellWidthFix
@@ -1068,9 +1020,11 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                         rows: sRollupInfo.rows.map((row: (string | number)[]) => {
                                             const srcIdx = sRollupInfo.columns.indexOf('SRC');
                                             // Store original row for custom renderers to access
-                                            const filteredRow = row.filter(
-                                                (_: any, idx: number) => idx !== srcIdx,
-                                            );
+                                            const filteredRow = row.flatMap((value: any, idx: number) => {
+                                                if (idx === srcIdx) return [];
+                                                if (sRollupInfo.columns[idx] === 'INTERVAL' && typeof value === 'number' && !Number.isNaN(value)) return [formatDuration(value, 'ms')];
+                                                return [value];
+                                            });
                                             (filteredRow as any).__originalRow = row;
                                             (filteredRow as any).__originalColumns =
                                                 sRollupInfo.columns;
@@ -1127,14 +1081,16 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                         {/* RETENTION */}
                         {sRetentionInfo?.rows && sRetentionInfo?.rows?.length > 0 && (
                             <Page.ContentBlock>
-                                <Page.ContentTitle>Retention</Page.ContentTitle>
+                                <Page.ContentTitle>{t('db-table-detail.retention.label')}</Page.ContentTitle>
                                 <CommonTable
                                     scrollX={false}
                                     cellWidthFix
                                     textWrap
                                     data={{
                                         columns: sRetentionInfo?.columns,
-                                        rows: sRetentionInfo.rows,
+                                        rows: sRetentionInfo.rows.map((row: (string | number)[]) => row.map((value, idx) =>
+                                            (sRetentionInfo.columns[idx] === 'DURATION' || sRetentionInfo.columns[idx] === 'INTERVAL') && value !== null && value !== undefined && !Number.isNaN(value)
+                                                ? formatDuration(value as number, 's') : value)),
                                     }}
                                 />
                             </Page.ContentBlock>
@@ -1151,10 +1107,10 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                 <Tabs.Header variant="sub">
                                     <Tabs.List>
                                         <Tabs.Item value="table" variant="sub">
-                                            Meta Table
+                                            {t('db-table-detail.meta-table.label')}
                                         </Tabs.Item>
                                         <Tabs.Item value="hierarchy" variant="sub">
-                                            Hierarchy
+                                            {t('db-table-detail.hierarchy.label')}
                                         </Tabs.Item>
                                     </Tabs.List>
                                 </Tabs.Header>
@@ -1165,7 +1121,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                 size="sm"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Vertical"
+                                toolTipContent={t('db-table-detail.vertical.label')} aria-label={t('db-table-detail.vertical.label')}
                                 active={isVertical}
                                 icon={<LuFlipVertical style={{ transform: 'rotate(90deg)' }} />}
                                 onClick={() => setIsVertical(true)}
@@ -1174,7 +1130,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                 size="sm"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Horizontal"
+                                toolTipContent={t('db-table-detail.horizontal.label')} aria-label={t('db-table-detail.horizontal.label')}
                                 icon={<LuFlipVertical />}
                                 active={!isVertical}
                                 onClick={() => setIsVertical(false)}

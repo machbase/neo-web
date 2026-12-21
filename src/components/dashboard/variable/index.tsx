@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { Button, Page, CommonTable, Modal, Toast } from '@/design-system/components';
 import { SplitPane, Pane } from '@/design-system/components';
 import { LuFlipVertical } from 'react-icons/lu';
@@ -9,7 +11,7 @@ import { Close, PlusCircle } from '@/assets/icons/Icon';
 import { DOWNLOADER_EXTENSION, sqlOriginDataDownloader as Downloader } from '@/utils/sqlOriginDataDownloader';
 import Papa from 'papaparse';
 import { VARIABLE_RM_REGEX } from '@/utils/CheckDataCompatibility';
-import { mergeVariables, parseVariableCsv, VARIABLE_CSV_HEADER, variableCsvRow } from './variableCsv';
+import { mergeVariables, parseVariableCsv, VARIABLE_CSV_HEADER, variableCsvRow, type VariableCsvParseResult } from './variableCsv';
 import type { VARIABLE_ITEM_TYPE, VARIABLE_TYPE } from './defaultVariables';
 
 export { DEFAULT_VARIABLE_LIST, VARIABLE_DEFAULT_TYPE, type VARIABLE_ITEM_TYPE, type VARIABLE_TYPE } from './defaultVariables';
@@ -40,13 +42,16 @@ const DEFAULT_VARIABLE = {
 };
 
 export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal: React.Dispatch<React.SetStateAction<boolean>> }) => {
-    const updateVariables = useDashboardVariables(pBoardInfo.id);
+    const { t } = useTranslation();
+    const updateVariables = useDashboardVariables(pBoardInfo.id, {
+        onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')),
+    });
     const sBodyRef: any = useRef(null);
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
     const [sUpdateVariable, setUpdateVariable] = useState<{ open: boolean; mode: MODE_TYPE; data: VARIABLE_TYPE }>(DEFAULT_VARIABLE);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const [sImportPending, setImportPending] = useState<{ variables: VARIABLE_TYPE[]; skipped: string[] } | null>(null);
+    const [sImportPending, setImportPending] = useState<VariableCsvParseResult | null>(null);
 
     const variableNmValidator = (value: string) => {
         const sResult = value.replace(VARIABLE_RM_REGEX, '');
@@ -173,18 +178,26 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                 return { ...prev, data: { ...prev.data, valueList: tmp } };
             });
     };
+    const skippedRows = (rows: VariableCsvParseResult['skipped'], translate = t) =>
+        rows.map(({ number, label }) => {
+            const row = translate('dashboard-variable-import.row.label', { number });
+            return label ? `${row} (${label})` : row;
+        }).join(', ');
+
     // Import asks before it touches the board (#1566): it used to replace every variable and save the
     // file on the spot. The choice only changes the open board; the file is written by the board's Save.
     const createVariableList = (result: unknown[][]) => {
         const { headerError, variables, skipped } = parseVariableCsv(result);
         if (headerError) {
-            Toast.error(`Cannot import: ${headerError}`, { testId: 'variable-import-toast' });
+            showTranslatedToast(Toast.error, t => t('dashboard-variable-import.failed.error', {
+                reason: t('dashboard-variable-import.header.error', { header: VARIABLE_CSV_HEADER.join(',') }),
+            }), { testId: 'variable-import-toast' });
             return;
         }
         if (variables.length === 0) {
-            Toast.error(`Nothing to import: ${skipped.length ? `${skipped.join(', ')} left out (empty label, name or values).` : 'the file has no variables.'}`, {
-                testId: 'variable-import-toast',
-            });
+            showTranslatedToast(Toast.error, t => skipped.length
+                ? t('dashboard-variable-import.all-skipped.label', { rows: skippedRows(skipped, t) })
+                : t('dashboard-variable-import.empty.label'), { testId: 'variable-import-toast' });
             return;
         }
         setImportPending({ variables, skipped });
@@ -194,7 +207,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
         const updated = updateVariables(current => aMode === 'REPLACE' ? sImportPending.variables : mergeVariables(current, sImportPending.variables), false);
         if (!updated) return;
         setImportPending(null);
-        Toast.success(`Imported ${sImportPending.variables.length} variable(s). Save the board to keep them.`, { testId: 'variable-import-toast' });
+        showTranslatedToast(Toast.success, t => t('dashboard-variable-import.imported.success', { count: sImportPending.variables.length }), { testId: 'variable-import-toast' });
     };
     const handleExport = () => {
         const DEFAULT_COLUMN = `${VARIABLE_CSV_HEADER.join(',')}\n`;
@@ -244,8 +257,8 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                     </Page.Header>
                     <Page.Body>
                         <Page.ContentBlock>
-                            <Page.SubTitle>Variables</Page.SubTitle>
-                            <Page.ContentDesc>Variables can make your dashboard more dynamic.</Page.ContentDesc>
+                            <Page.SubTitle>{t('dashboard-display.variables.label')}</Page.SubTitle>
+                            <Page.ContentDesc>{t('dashboard-variable.description.label')}</Page.ContentDesc>
                         </Page.ContentBlock>
                         {/* <Page.ContentBlock>
                                 <div className="board-preview-variable">
@@ -270,9 +283,9 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                             <Page.DpRowBetween>
                                 <div />
                                 <Page.DpRow>
-                                    <Page.TextButton pText={'Export'} pType="COPY" pCallback={handleExport} pWidth="80px" data-testid="export" />
+                                    <Page.TextButton pText={t('dashboard-variable.export.label')} pType="COPY" pCallback={handleExport} pWidth="80px" data-testid="export" />
                                     <div className="variable-export-wrapper">
-                                        <Page.TextButton pText={'Import'} pType="COPY" pCallback={handleFileButtonWrapperClick} pWidth="80px" data-testid="import" />
+                                        <Page.TextButton pText={t('dashboard-variable.import.label')} pType="COPY" pCallback={handleFileButtonWrapperClick} pWidth="80px" data-testid="import" />
                                         <input ref={fileInputRef} type="file" accept=".csv" style={{ display: 'none' }} onChange={handleImport} data-testid="import-input" />
                                     </div>
                                 </Page.DpRow>
@@ -280,7 +293,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                             <CommonTable
                                 activeRow
                                 data={{
-                                    columns: ['LABEL', 'VARIABLE NAME', 'VALUE'],
+                                    columns: [t('dashboard-variable.table-label.label'), t('dashboard-variable.table-name.label'), t('dashboard-variable.table-value.label')],
                                     rows: sVariableRows.map((aItem) => aItem.row),
                                 }}
                                 onRowSelect={handleVariableRowSelect}
@@ -290,7 +303,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                         </Page.ContentBlock>
                         {!sUpdateVariable.open && (
                             <Page.ContentBlock>
-                                <Page.TextButton pText={'+ New variable'} pType={'CREATE'} pCallback={handleResetUpdateVariable} pWidth="120px" data-testid="new-variable" />
+                                <Page.TextButton pText={t('dashboard-variable.new.label')} pType={'CREATE'} pCallback={handleResetUpdateVariable} pWidth="120px" data-testid="new-variable" />
                             </Page.ContentBlock>
                         )}
                         {sUpdateVariable.open && (
@@ -310,21 +323,21 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                                     </Page.ContentBlock> */}
 
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Label</Page.ContentTitle>
-                                    <Page.ContentDesc>Label is a descriptive name that helps you identify the variable.</Page.ContentDesc>
+                                    <Page.ContentTitle>{t('dashboard-variable.label.label')}</Page.ContentTitle>
+                                    <Page.ContentDesc>{t('dashboard-variable.label-description.label')}</Page.ContentDesc>
                                     <Page.Input pValue={sUpdateVariable.data.label} pCallback={(item) => handleVarOpt('label', item)} data-testid="label-input" />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Variable name</Page.ContentTitle>
-                                    <Page.ContentDesc>{`Variables in this system follow a specific syntax format to ensure consistency and ease of use.`}</Page.ContentDesc>
-                                    <Page.ContentDesc>{`The syntax for defining a variable is as follows:`}</Page.ContentDesc>
-                                    <Page.ContentDesc>{`ex) {{VARIABLE_NAME}}`}</Page.ContentDesc>
+                                    <Page.ContentTitle>{t('dashboard-variable.name.label')}</Page.ContentTitle>
+                                    <Page.ContentDesc>{t('dashboard-variable.syntax-description.label')}</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('dashboard-variable.syntax-intro.label')}</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('dashboard-variable.example.label', { syntax: '{{VARIABLE_NAME}}' })}</Page.ContentDesc>
                                     <Page.Input pValue={sUpdateVariable.data.key} pCallback={(item) => handleVarOpt('key', item)} data-testid="name-input" />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Value</Page.ContentTitle>
-                                    <Page.ContentDesc>Each variable can have multiple options. These options can be used interchangeably within the system.</Page.ContentDesc>
-                                    <Page.ContentDesc>The options are stored in a list and can be accessed or modified as needed.</Page.ContentDesc>
+                                    <Page.ContentTitle>{t('dashboard-variable.value.label')}</Page.ContentTitle>
+                                    <Page.ContentDesc>{t('dashboard-variable.value-description.label')}</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('dashboard-variable.value-list.label')}</Page.ContentDesc>
                                     {sUpdateVariable.data.valueList.map((valueDetail: VARIABLE_ITEM_TYPE, idx: number) => {
                                         return (
                                             <Page.DpRow key={`variable-value-${idx.toString()}`} style={{ gap: '4px' }} data-testid={`value-${encodeURIComponent(valueDetail.id)}`}>
@@ -341,8 +354,8 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     <Page.DpRow>
-                                        <Page.TextButton pText={'Cancel'} pType="DELETE" pCallback={handleResetUpdateVariable} pWidth="80px" data-testid="cancel" />
-                                        <Page.TextButton pText={'Save'} pType="CREATE" pCallback={handleUpdateVarOrigin} pWidth="80px" data-testid="save" />
+                                        <Page.TextButton pText={t('common.cancel.label')} pType="DELETE" pCallback={handleResetUpdateVariable} pWidth="80px" data-testid="cancel" />
+                                        <Page.TextButton pText={t('save-dialog.save.label')} pType="CREATE" pCallback={handleUpdateVarOrigin} pWidth="80px" data-testid="save" />
                                     </Page.DpRow>
                                 </Page.ContentBlock>
                             </>
@@ -358,7 +371,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                                 size="sm"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Vertical"
+                                toolTipContent={t('dashboard-variable.vertical.label')}
                                 icon={<LuFlipVertical size={16} style={{ transform: 'rotate(90deg)' }} />}
                                 active={isVertical}
                                 onClick={() => setIsVertical(true)}
@@ -367,7 +380,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
                                 size="sm"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Horizontal"
+                                toolTipContent={t('dashboard-variable.horizontal.label')}
                                 icon={<LuFlipVertical size={16} />}
                                 active={!isVertical}
                                 onClick={() => setIsVertical(false)}
@@ -379,28 +392,28 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
             {sImportPending && (
                 <Modal.Root isOpen onClose={() => setImportPending(null)} data-testid="variable-import-dialog">
                     <Modal.Header>
-                        <Modal.Title>Import variables</Modal.Title>
+                        <Modal.Title>{t('dashboard-variable-import.header.title')}</Modal.Title>
                         <Modal.Close data-testid="close" />
                     </Modal.Header>
                     <Modal.Body>
-                        <div>{`The file has ${sImportPending.variables.length} variable(s):`}</div>
+                        <div>{t('dashboard-variable-import.result.summary', { count: sImportPending.variables.length })}</div>
                         <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
                             {sImportPending.variables.map((aVariable) => (
                                 <li key={aVariable.id}>{`${aVariable.label} ${aVariable.key}: ${aVariable.valueList.map((aValue) => JSON.stringify(aValue.value)).join(', ')}`}</li>
                             ))}
                         </ul>
-                        {sImportPending.skipped.length > 0 && <div data-testid="skipped">{`Left out (empty label, name or values): ${sImportPending.skipped.join(', ')}`}</div>}
-                        <div>{`Replace the board's ${pBoardInfo?.dashboard?.variables?.length ?? 0} variable(s), or merge (a variable with the same name is replaced)?`}</div>
+                        {sImportPending.skipped.length > 0 && <div data-testid="skipped">{t('dashboard-variable-import.skipped.label', { rows: skippedRows(sImportPending.skipped) })}</div>}
+                        <div>{t('dashboard-variable-import.choice.label', { count: pBoardInfo?.dashboard?.variables?.length ?? 0 })}</div>
                     </Modal.Body>
                     <Modal.Footer>
                         <Modal.Confirm data-testid="replace" onClick={() => applyImport('REPLACE')}>
-                            Replace
+                            {t('dashboard-variable-import.replace.label')}
                         </Modal.Confirm>
                         <Modal.Confirm data-testid="merge" onClick={() => applyImport('MERGE')}>
-                            Merge
+                            {t('dashboard-variable-import.merge.label')}
                         </Modal.Confirm>
                         <Modal.Cancel data-testid="cancel" autoFocus onClick={() => setImportPending(null)}>
-                            Cancel
+                            {t('common.cancel.label')}
                         </Modal.Cancel>
                     </Modal.Footer>
                 </Modal.Root>

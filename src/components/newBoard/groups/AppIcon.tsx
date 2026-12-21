@@ -1,5 +1,5 @@
-import { GroupItem, itemKey } from './groupModel';
-import { KIND_LABELS } from './groupResources';
+import { useTranslation } from 'react-i18next';
+import { GroupItem, isKnownGroupKind, itemKey } from './groupModel';
 import { GroupItemIcon } from './GroupItemIcon';
 import { TimerSwitch } from './TimerSwitch';
 import { appColor } from './appColor';
@@ -19,17 +19,19 @@ interface AppIconProps {
  * icon, its name underneath. Timers carry their on/off switch under the name.
  */
 export const AppIcon = ({ pItem, pMissing = false, pDetail, pActive, pOnOpen, pSize = 'md' }: AppIconProps) => {
-    const sKind = KIND_LABELS[pItem.kind];
+    const { t } = useTranslation();
+    const sKind = isKnownGroupKind(pItem.kind) ? t(`group-kind.${pItem.kind}.one.label`) : t('group-shortcut.item.label');
+    const sAction = pItem.kind === 'folder' ? 'reveal' : pItem.kind === 'package' || pItem.kind === 'shell' ? 'launch' : 'open';
     const sTitle = pMissing
-        ? `${sKind?.one ?? 'Item'} "${pItem.label}" was not found. Edit the group to remove it.`
-        : [`${sKind?.action ?? 'Open'} ${pItem.label}`, pDetail || (pItem.kind === 'file' || pItem.kind === 'folder' ? pItem.ref : sKind?.one)].filter(Boolean).join('\n');
+        ? t('group-shortcut.missing.hint', { kind: sKind, name: pItem.label })
+        : [t(`group-shortcut.action-${sAction}.label`, { name: pItem.label }), pDetail || (pItem.kind === 'file' || pItem.kind === 'folder' ? pItem.ref : sKind)].filter(Boolean).join('\n');
     return (
         <div className={`nb-app nb-app--${pSize}${pMissing ? ' is-missing' : ''}`} data-testid={`app-${encodeURIComponent(itemKey(pItem))}`}>
             <button type="button" className="nb-app-btn" data-testid="open" title={sTitle} onClick={pOnOpen}>
                 <span className="nb-app-icon" style={{ ['--nb-app-color' as string]: appColor(pItem) }}>
                     <GroupItemIcon pKind={pItem.kind} pRef={pItem.ref} />
                     {pMissing ? (
-                        <span className="nb-app-badge" aria-label="Not found">
+                        <span className="nb-app-badge" aria-label={t('group-shortcut.not-found.error')}>
                             !
                         </span>
                     ) : null}

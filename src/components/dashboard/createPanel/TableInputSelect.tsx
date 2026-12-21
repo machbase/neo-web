@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import { InputSelect, type InputSelectOptionBadge } from '@/design-system/components';
 import { splitQualifiedTableName } from '@/utils/qualifiedTableName';
@@ -77,6 +78,7 @@ interface TableInputSelectProps {
  * a second line without making the field taller than the ones below it.
  */
 export const TableInputSelect = ({ label, options, value, onInputChange, onSelectChange, style, 'data-testid': testId, menuTestId }: TableInputSelectProps) => {
+    const { t } = useTranslation();
     const [sIsEditing, setIsEditing] = useState(false);
 
     const sMatched = useMemo(() => options.find((aOption) => aOption.value === value), [options, value]);
@@ -111,7 +113,7 @@ export const TableInputSelect = ({ label, options, value, onInputChange, onSelec
             // what a 300px menu shows at once. Typing the field itself cannot narrow it — that text
             // is the stored value — so the filter lives in the menu.
             searchable
-            searchPlaceholder="Search tables..."
+            searchPlaceholder={t('table-select.search.label')}
             style={style}
             data-testid={testId}
             menuTestId={menuTestId}

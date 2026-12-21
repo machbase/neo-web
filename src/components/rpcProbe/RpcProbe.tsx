@@ -1,3 +1,4 @@
+import { useTranslation, Trans } from 'react-i18next';
 import { useState, CSSProperties } from 'react';
 import { rpcCall, JsonRpcResponse } from '@/api/repository/rpc';
 import { rpcServerInfoGet, rpcServerCertificateGet } from '@/api/repository/server';
@@ -29,7 +30,7 @@ const PRESET_METHODS: ProbeMethod[] = [
     { label: 'server.certificate.get', call: rpcServerCertificateGet },
     { label: 'service.port.list', call: rpcServicePortList },
     { label: 'session.list', call: rpcSessionList },
-    { label: 'session.stat', note: 'may require arguments', call: rpcSessionStat },
+    { label: 'session.stat', note: 'rpc-probe.requires-arguments.label', call: rpcSessionStat },
     { label: 'session.limit.get', call: rpcSessionLimitGet },
     { label: 'proxy.list', call: rpcProxyList },
 ];
@@ -41,6 +42,7 @@ interface CallResult {
     elapsedMs?: number;
     response?: JsonRpcResponse<unknown>;
     errorMessage?: string;
+    errorKey?: string;
 }
 
 const STATUS_COLOR: Record<CallStatus, string> = {
@@ -49,14 +51,6 @@ const STATUS_COLOR: Record<CallStatus, string> = {
     ok: '#3fb950',
     'rpc-error': '#d29922',
     'transport-error': '#f85149',
-};
-
-const STATUS_LABEL: Record<CallStatus, string> = {
-    idle: 'idle',
-    loading: 'calling…',
-    ok: 'OK (result)',
-    'rpc-error': 'RPC error',
-    'transport-error': 'transport failed',
 };
 
 /**
@@ -77,12 +71,12 @@ const runCall = async (call: () => Promise<unknown>): Promise<CallResult> => {
         const elapsedMs = Math.round(performance.now() - t0);
         const r = res as Record<string, unknown> | null | undefined;
         if (r == null) {
-            return { status: 'transport-error', elapsedMs, errorMessage: 'empty response (undefined) — endpoint missing or the interceptor swallowed the response' };
+            return { status: 'transport-error', elapsedMs, errorKey: 'rpc-probe.empty-response.label' };
         }
         if (r.error) return { status: 'rpc-error', elapsedMs, response: res as JsonRpcResponse<unknown> };
         if (r.jsonrpc === '2.0' || 'result' in r) return { status: 'ok', elapsedMs, response: res as JsonRpcResponse<unknown> };
         // Not a JSON-RPC shape — usually an axios error response (404 etc.) that the interceptor resolved.
-        return { status: 'rpc-error', elapsedMs, response: res as JsonRpcResponse<unknown>, errorMessage: 'not a JSON-RPC response (check the raw below — endpoint/method may be unsupported)' };
+        return { status: 'rpc-error', elapsedMs, response: res as JsonRpcResponse<unknown>, errorKey: 'rpc-probe.invalid-response.label' };
     } catch (e) {
         const elapsedMs = Math.round(performance.now() - t0);
         return { status: 'transport-error', elapsedMs, errorMessage: e instanceof Error ? e.message : String(e) };
@@ -90,7 +84,7 @@ const runCall = async (call: () => Promise<unknown>): Promise<CallResult> => {
 };
 
 /** Safely serialize objects that may contain circular references (e.g. AxiosResponse). */
-const safeStringify = (v: unknown): string => {
+const safeStringify = (v: unknown, t: import('i18next').TFunction): string => {
     const seen = new WeakSet();
     try {
         return JSON.stringify(
@@ -105,19 +99,20 @@ const safeStringify = (v: unknown): string => {
             2
         );
     } catch (e) {
-        return String(v) + (e instanceof Error ? ` (stringify failed: ${e.message})` : '');
+        return String(v) + (e instanceof Error ? ` ${t('rpc-probe.stringify-failed.error', { reason: e.message })}` : '');
     }
 };
 
 const ResultBlock = ({ result }: { result?: CallResult }) => {
+    const { t } = useTranslation();
     if (!result || result.status === 'idle') return null;
     return (
         <div style={{ marginTop: 6 }}>
-            <span style={{ color: STATUS_COLOR[result.status], fontWeight: 600 }}>{STATUS_LABEL[result.status]}</span>
+            <span style={{ color: STATUS_COLOR[result.status], fontWeight: 600 }}>{t(`rpc-probe.status.${result.status}.label`)}</span>
             {result.elapsedMs != null && <span style={{ color: 'var(--neo-text-muted, #818181)', marginLeft: 8 }}>{result.elapsedMs}ms</span>}
             {result.status !== 'loading' && (
                 <>
-                    {result.errorMessage && <div style={{ color: 'var(--neo-error-text, #f0883e)', fontSize: 12, margin: '4px 0' }}>{result.errorMessage}</div>}
+                    {(result.errorMessage || result.errorKey) && <div style={{ color: 'var(--neo-error-text, #f0883e)', fontSize: 12, margin: '4px 0' }}>{result.errorKey ? t(result.errorKey, { reason: result.errorMessage }) : result.errorMessage}</div>}
                     {result.response !== undefined && (
                         <pre
                             style={{
@@ -134,7 +129,7 @@ const ResultBlock = ({ result }: { result?: CallResult }) => {
                                 overflow: 'auto',
                             }}
                         >
-                            {safeStringify(result.response)}
+                            {safeStringify(result.response, t)}
                         </pre>
                     )}
                 </>
@@ -144,6 +139,7 @@ const ResultBlock = ({ result }: { result?: CallResult }) => {
 };
 
 const RpcProbe = () => {
+    const { t } = useTranslation();
     const [results, setResults] = useState<Record<number, CallResult>>({});
     const [customMethod, setCustomMethod] = useState('bridge.list');
     const [customParams, setCustomParams] = useState('[]');
@@ -163,9 +159,12 @@ const RpcProbe = () => {
         let params: unknown[];
         try {
             params = JSON.parse(customParams || '[]');
-            if (!Array.isArray(params)) throw new Error('params must be a JSON array');
+            if (!Array.isArray(params)) {
+                setCustomResult({ status: 'transport-error', errorKey: 'rpc-probe.params-array.error' });
+                return;
+            }
         } catch (e) {
-            setCustomResult({ status: 'transport-error', errorMessage: `params parse error: ${e instanceof Error ? e.message : String(e)}` });
+            setCustomResult({ status: 'transport-error', errorKey: 'rpc-probe.params-error.error', errorMessage: e instanceof Error ? e.message : String(e) });
             return;
         }
         setCustomResult({ status: 'loading' });
@@ -185,26 +184,25 @@ const RpcProbe = () => {
 
     return (
         <div style={{ padding: 24, fontFamily: 'monospace', color: 'var(--neo-text-secondary, #c9d1d9)', background: 'var(--neo-bg-primary, #161b22)', minHeight: '100vh', boxSizing: 'border-box' }}>
-            <h2 style={{ marginTop: 0 }}>🧪 RPC Probe — UI-API read check (temporary)</h2>
+            <h2 style={{ marginTop: 0 }}>{t('rpc-probe.header.title')}</h2>
             <p style={{ color: 'var(--neo-text-tertiary, #8b949e)', fontSize: 13, lineHeight: 1.6 }}>
-                Calls the read RPCs of the #1334 new categories (server/session/proxy/service) via their <b>named wrappers</b> (e.g. <code>rpcServerInfoGet</code>) and shows the response.
-                Going through a wrapper means the method is traceable in the stack/message on error. The login token is injected automatically by axios core.
+                <Trans i18nKey="rpc-probe.content.description" components={{ bold: <b />, code: <code /> }} />
                 <br />
-                For reference (existing REST categories such as bridge.list), use the <b>custom call</b> below.
+                <Trans i18nKey="rpc-probe.reference.label" components={{ bold: <b /> }} />
                 <br />
-                ⚠️ This is a temporary tool. Remove <code>src/components/rpcProbe/</code> and its route once wired into the real UI.
+                <Trans i18nKey="rpc-probe.temporary.label" components={{ code: <code /> }} />
             </p>
 
             <button style={{ ...btnStyle, marginBottom: 12, padding: '6px 16px' }} onClick={runAll}>
-                ▶ Run all reads
+                {t('rpc-probe.run-all.label')}
             </button>
 
             <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--neo-bg-primary, #0d1117)', border: '1px solid var(--neo-border-color-default, #30363d)', borderRadius: 'calc(6px * var(--neo-radius-scale, 1))', fontSize: 13 }}>
                 <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--neo-text-tertiary, #8b949e)' }}>
-                        <th style={cellStyle}>method (named wrapper)</th>
-                        <th style={{ ...cellStyle, width: 90 }}>call</th>
-                        <th style={cellStyle}>response</th>
+                        <th style={cellStyle}>{t('rpc-probe.method.label')}</th>
+                        <th style={{ ...cellStyle, width: 90 }}>{t('rpc-probe.call.label')}</th>
+                        <th style={cellStyle}>{t('rpc-probe.response.label')}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -212,11 +210,11 @@ const RpcProbe = () => {
                         <tr key={idx}>
                             <td style={cellStyle}>
                                 <b>{m.label}</b>
-                                {m.note && <div style={{ color: 'var(--neo-text-tertiary, #8b949e)', fontSize: 11 }}>{m.note}</div>}
+                                {m.note && <div style={{ color: 'var(--neo-text-tertiary, #8b949e)', fontSize: 11 }}>{t(m.note)}</div>}
                             </td>
                             <td style={cellStyle}>
                                 <button style={btnStyle} onClick={() => runPreset(idx)}>
-                                    call
+                                    {t('rpc-probe.call.label')}
                                 </button>
                             </td>
                             <td style={cellStyle}>
@@ -227,22 +225,22 @@ const RpcProbe = () => {
                 </tbody>
             </table>
 
-            <h3 style={{ marginTop: 28 }}>Custom call (reference categories / ad-hoc)</h3>
+            <h3 style={{ marginTop: 28 }}>{t('rpc-probe.custom.label')}</h3>
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
                 <input
                     value={customMethod}
                     onChange={(e) => setCustomMethod(e.target.value)}
-                    placeholder="method (e.g. bridge.list)"
+                    placeholder={t('rpc-probe.method.placeholder')}
                     style={{ padding: 6, width: 260, background: 'var(--neo-bg-primary, #0d1117)', color: 'var(--neo-text-secondary, #c9d1d9)', border: '1px solid var(--neo-border-color-default, #30363d)', borderRadius: 'calc(4px * var(--neo-radius-scale, 1))', fontFamily: 'monospace' }}
                 />
                 <input
                     value={customParams}
                     onChange={(e) => setCustomParams(e.target.value)}
-                    placeholder='params (JSON array, e.g. ["name"])'
+                    placeholder={t('rpc-probe.params.placeholder')}
                     style={{ padding: 6, width: 320, background: 'var(--neo-bg-primary, #0d1117)', color: 'var(--neo-text-secondary, #c9d1d9)', border: '1px solid var(--neo-border-color-default, #30363d)', borderRadius: 'calc(4px * var(--neo-radius-scale, 1))', fontFamily: 'monospace' }}
                 />
                 <button style={btnStyle} onClick={runCustom}>
-                    call
+                    {t('rpc-probe.call.label')}
                 </button>
             </div>
             <ResultBlock result={customResult} />

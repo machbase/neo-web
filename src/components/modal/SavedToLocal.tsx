@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
 import { Save } from '@/assets/icons/Icon';
 import { validateName } from '@/utils/fileName';
@@ -13,6 +14,7 @@ export interface SaveDashboardModalProps {
 }
 
 export const SavedToLocalModal = (props: SaveDashboardModalProps) => {
+    const { t } = useTranslation();
     const { setIsOpen, pPanelInfo, pChartRef } = props;
     const [sSaveFileName, setSaveFileName] = useState<string>('');
 
@@ -41,18 +43,18 @@ export const SavedToLocalModal = (props: SaveDashboardModalProps) => {
             <Modal.Header>
                 <Modal.Title>
                     <Save size={16} />
-                    <span>Save to csv</span>
+                    <span>{t('save-dialog.save-csv.label')}</span>
                 </Modal.Title>
                 <Modal.Close data-testid="close" />
             </Modal.Header>
             <Modal.Body>
-                <Input data-testid="file-name" label="File Name" labelPosition="left" autoFocus onChange={changeSaveFileName} value={sSaveFileName} fullWidth placeholder="Enter file name" />
+                <Input data-testid="file-name" label={t('dashboard-save-ui.file-name.label')} labelPosition="left" autoFocus onChange={changeSaveFileName} value={sSaveFileName} fullWidth placeholder={t('dashboard-save-ui.enter-name.label')} />
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Confirm data-testid="confirm" onClick={saveFile} disabled={!validateName(sSaveFileName, { kind: 'folder' }).ok}>
-                    OK
+                    {t('common.ok.label')}
                 </Modal.Confirm>
-                <Modal.Cancel data-testid="cancel">Cancel</Modal.Cancel>
+                <Modal.Cancel data-testid="cancel">{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

@@ -1,3 +1,4 @@
+import type { Issue, ExternalError } from '@/utils/domainIssue';
 import { getId } from '@/utils';
 import { createEmptyTazDocument } from '@/features/tabs/codecs/tazCodec';
 import {
@@ -36,7 +37,7 @@ export type BoardInfo = {
     boardNumericRange: RangeExpressionInput;
     savedCode: string | false;
     version?: string;
-    loadWarning?: string;
+    loadWarning?: Issue<'outdated-format', { version: string }> | ExternalError;
     /** Panels in the file that could not be read (#1547): shown as error cards, written back unchanged on save. */
     unreadablePanels?: UnreadableTazPanel[];
 };
@@ -47,6 +48,7 @@ export type UnreadableTazPanel = {
     index: number;
     raw: unknown;
     error: string;
+    localError?: import('../persistence/tazPanelError').TazPanelErrorInfo;
 };
 
 export function createDefaultTazBoard(

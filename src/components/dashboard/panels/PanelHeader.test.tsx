@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
@@ -249,4 +250,22 @@ describe('panel menu ownership', () => {
         });
         expect(sqlOriginDataDownloader).not.toHaveBeenCalled();
     });
+});
+
+test('translates the video panel menu while preserving the child board path', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+        const panel = createPanel([createBlock()], { type: 'Video', chartOptions: { childBoard: 'd/X.DSH', source: {} } });
+        const original = JSON.stringify(panel);
+        const { container } = renderHeader(panel);
+        openPanelMenu(container);
+        expect(screen.getByRole('button', { name: '설정' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '하위 Dashboard' }));
+        expect(open).toHaveBeenCalledWith(window.location.origin + '/web/ui/view/d/X.DSH');
+        expect(JSON.stringify(panel)).toBe(original);
+    } finally {
+        open.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

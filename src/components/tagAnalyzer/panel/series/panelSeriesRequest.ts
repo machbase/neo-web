@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { ResolvedRangeState } from '../rangeControl/rangeControlModel';
 import type {
     SeriesRowsQuery,
@@ -26,6 +27,27 @@ import {
 import type { RollupTableMap } from '../../api/rollupMetadata';
 import type { PanelInfo } from '../panelModel';
 
+export type PanelSeriesRequestErrorKey = 'range' | 'width' | 'axis' | 'sample-count' | 'pixel-density';
+
+export class PanelSeriesRequestError extends Error {
+    constructor(message: string, readonly key: PanelSeriesRequestErrorKey) {
+        super(message);
+    }
+}
+
+export function localizePanelSeriesRequestError(error: unknown, t: TFunction, fallback: string): string {
+    if (error instanceof PanelSeriesRequestError) {
+        switch (error.key) {
+            case 'range': return t('panel-request-error.range.error');
+            case 'width': return t('panel-request-error.width.error');
+            case 'axis': return t('panel-request-error.axis.error');
+            case 'sample-count': return t('panel-request-error.sample-count.error');
+            case 'pixel-density': return t('panel-request-error.pixel-density.error');
+        }
+    }
+    return error instanceof Error && error.message ? error.message : fallback;
+}
+
 export type PanelQueryResolution =
     | { kind: 'raw' }
     | { kind: 'time'; interval: IntervalOption }
@@ -52,10 +74,10 @@ export function buildPanelSeriesQuery(
         !Number.isFinite(range.end) ||
         range.start >= range.end
     ) {
-        throw new Error('Panel data requests require a valid range.');
+        throw new PanelSeriesRequestError('Panel data requests require a valid range.', 'range');
     }
     if (!Number.isFinite(chartWidth) || chartWidth <= 0) {
-        throw new Error('Panel data requests require a positive chart width.');
+        throw new PanelSeriesRequestError('Panel data requests require a positive chart width.', 'width');
     }
 
     const seriesList =
@@ -69,8 +91,8 @@ export function buildPanelSeriesQuery(
             : panelInfo.query.tagSet;
     const axisKind = getSeriesListAxisKind(seriesList);
     if (axisKind === undefined) {
-        throw new Error(
-            'Panel data requests require compatible series with one x-axis kind.',
+        throw new PanelSeriesRequestError(
+            'Panel data requests require compatible series with one x-axis kind.', 'axis',
         );
     }
 
@@ -99,8 +121,8 @@ export function buildPanelSeriesQuery(
             !Number.isFinite(sampleCount) ||
             sampleCount <= 0
         ) {
-            throw new Error(
-                'Raw panel sampling requires a positive sample count.',
+            throw new PanelSeriesRequestError(
+                'Raw panel sampling requires a positive sample count.', 'sample-count',
             );
         }
 
@@ -117,8 +139,8 @@ export function buildPanelSeriesQuery(
         ? panelInfo.display.pixelsPerTick.calculated
         : panelInfo.display.pixelsPerTick.calculatedNavigator) ?? DEFAULT_CALCULATED_PIXELS_PER_TICK;
     if (!Number.isFinite(pixelsPerTick) || pixelsPerTick <= 0) {
-        throw new Error(
-            'Calculated panel data requires a positive pixel density.',
+        throw new PanelSeriesRequestError(
+            'Calculated panel data requires a positive pixel density.', 'pixel-density',
         );
     }
 

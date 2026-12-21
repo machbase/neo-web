@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
+import { refreshTimeLabel } from '@/i18n/refreshOptions';
 import moment from 'moment';
 import { Delete, GearFill, VscRecord, GoGrabber, VscGraphScatter, Download, VscSync, Duplicate, ZoomPan, Checkmark, VscMultipleWindows, VscScreenFull } from '@/assets/icons/Icon';
 import { gRollupTableList } from '@/recoil/recoil';
@@ -37,9 +40,10 @@ import { tqlString } from '@/utils/queryText';
 import { literalReplacement } from '@/utils/dashboardVariableText';
 
 const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscreen, pResolvedTheme, pRefreshCycleId, zoomEnabled, onToggleZoom }: any) => {
+    const { t } = useTranslation();
     const owner = useTabOwner(pBoardInfo.id);
     const { appendAndSelectTab, allocateTabId, updateTabs } = useTabRuntimeCommands();
-    const saveBoard = useBoardFileSave();
+    const saveBoard = useBoardFileSave({ onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')) });
     const active = useSelectedTabId() === owner.ownerTabId;
     const sRollupTableList = useRecoilValue(gRollupTableList);
     const [sDownloadModal, setDownloadModal] = useState<boolean>(false);
@@ -141,7 +145,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
             });
             appendAndSelectTab({ ...sTazBoard, id: allocateTabId() } as unknown as GBoardListType);
         } else {
-            Toast.error('Cannot view taganalyzer because there is no tag. (Custom tags are not supported in the TagAnalyzer)', { testId: 'dashboard-panel-toast' });
+            showTranslatedToast(Toast.error, t => t('panel-menu.no-tag.error'), { testId: 'dashboard-panel-toast' });
         }
     };
     const HandleDownload = () => {
@@ -248,14 +252,14 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
             const sBlockList = sAliasList as any[];
 
             if (sBlockList.length === 0) {
-                Toast.error('No data blocks found to download', { testId: 'dashboard-panel-toast' });
+                showTranslatedToast(Toast.error, t => t('panel-menu.no-blocks.label'), { testId: 'dashboard-panel-toast' });
                 return;
             }
 
             const blocksToDownload = Array.from({ length: sBlockList.length }, (_, index) => index).filter((index) => sBlockList?.[index]?.useQuery === true);
 
             if (blocksToDownload.length === 0) {
-                Toast.error('No data blocks found to download', { testId: 'dashboard-panel-toast' });
+                showTranslatedToast(Toast.error, t => t('panel-menu.no-blocks.label'), { testId: 'dashboard-panel-toast' });
                 return;
             }
 
@@ -309,7 +313,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
             sqlOriginDataDownloader(downloadUrl, DOWNLOADER_EXTENSION.CSV, filename);
         } catch (error) {
             if (!owner.read(true)) return;
-            Toast.error('Download failed. Please try again.', { testId: 'dashboard-panel-toast' });
+            showTranslatedToast(Toast.error, t => t('panel-download.failed.error'), { testId: 'dashboard-panel-toast' });
         }
     };
     // Writes a panel-menu change to the board's file, as saving a panel does; a board that has no
@@ -367,7 +371,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                             pCompact
                             pInk={ChartThemeTextColor[(pResolvedTheme ?? pPanelInfo.theme) as ChartTheme]}
                             pCycleId={pRefreshCycleId}
-                            pTitle={`Panel auto refresh: ${sPanelRefresh}`}
+                            pTitle={t('panel-menu.auto-refresh.label', { value: refreshTimeLabel(sPanelRefresh, t) })}
                             pMenuTestIdPrefix="dashboard-panel-"
                         />
                     </div>
@@ -395,7 +399,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                         </Menu.Trigger>
                         <Menu.Content data-testid="dashboard-panel-menu">
                             <Menu.Item data-testid="setting" onClick={() => handleMoveEditOnMenu(pPanelInfo.id)} icon={<GearFill />}>
-                                Setting
+                                {t('panel-menu.setting.label')}
                             </Menu.Item>
                             {pPanelInfo.type === 'Video' ? (
                                 <>
@@ -405,43 +409,43 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                                         icon={<VscSync size={16} />}
                                         rightIcon={<Page.Switch pState={pPanelInfo?.chartOptions?.source?.enableSync ?? false} pCallback={() => {}} />}
                                     >
-                                        Synchronization
+                                        {t('panel-menu.synchronization.label')}
                                     </Menu.Item>
                                     {/* <Menu.Item onClick={handleDetailBoard} icon={<VscMultipleWindows size={16} />}>
                                         Detail board
                                     </Menu.Item> */}
                                     <Menu.Item data-testid="child-board" onClick={handleChildBoard} icon={<VscMultipleWindows size={16} />}>
-                                        Child board
+                                        {t('panel-menu.child-board.label')}
                                     </Menu.Item>
                                     <Menu.Item data-testid="fullscreen" onClick={pOnFullscreen} icon={<VscScreenFull />}>
-                                        Fullscreen
+                                        {t('panel-menu.fullscreen.label')}
                                     </Menu.Item>
                                 </>
                             ) : null}
                             {pPanelInfo.type === 'Geomap' && (
                                 <Menu.Item data-testid="geomap-zoom" onClick={handleGeomapZoom} icon={<ZoomPan />} rightIcon={zoomEnabled ? <Checkmark /> : undefined}>
-                                    Use zoom control
+                                    {t('panel-menu.zoom-control.label')}
                                 </Menu.Item>
                             )}
                             <Menu.Item data-testid="duplicate" onClick={() => handleCopyPanel(pPanelInfo)} icon={<Duplicate />}>
-                                Duplicate
+                                {t('panel-menu.duplicate.label')}
                             </Menu.Item>
                             {sCanShowTagAnalyzer && pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
                                 <Menu.Item data-testid="tag-analyzer" onClick={handleMoveTagz} icon={<MuiTagAnalyzerGray className="mui-svg-hover" width={13} />}>
-                                    Show Taganalyzer
+                                    {t('panel-menu.tag-analyzer.label')}
                                 </Menu.Item>
                             )}
                             {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
                                 <Menu.Item data-testid="download-data" onClick={HandleDataDownload} icon={<Download />}>
-                                    Download data
+                                    {t('panel-menu.download.label')}
                                 </Menu.Item>
                             )}
                             <Menu.Item data-testid="delete" onClick={handleDelete} icon={<Delete />}>
-                                Delete
+                                {t('panel-menu.delete.label')}
                             </Menu.Item>
                             {pPanelInfo.type !== 'Tql chart' && pPanelInfo.type !== 'Geomap' && pPanelInfo.type !== 'Text' && pPanelInfo.type !== 'Video' && (
                                 <Menu.Item data-testid="save-to-tql" onClick={HandleDownload} icon={<VscGraphScatter />}>
-                                    Save to tql
+                                    {t('panel-menu.save-tql.label')}
                                 </Menu.Item>
                             )}
                         </Menu.Content>
@@ -455,7 +459,7 @@ const PanelMenu = ({ pShowEditPanel, pType, pPanelInfo, pBoardInfo, pOnFullscree
                     data-testid="dashboard-panel-delete-confirm"
                     setIsOpen={setIsDeleteModal}
                     pCallback={handleDeleteOnMenu}
-                    pContents={<div className="body-content">{`Do you want to delete this panel?`}</div>}
+                    pContents={<div className="body-content">{t('taz-board.delete-confirm.body')}</div>}
                 />
             )}
         </>

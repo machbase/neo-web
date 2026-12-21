@@ -1,9 +1,11 @@
+import './i18n';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import './design-system/global.scss';
 import { applyThemeState, checkThemeOwner, listenForThemeState } from './design-system/theme';
 import { listenForCursorFx } from './design-system/theme/cursorFx';
+import { registerSessionExpiredNotice } from './components/sessionExpiredNotice';
 
 // Prevent unhandled promise rejections from causing a blank screen
 window.addEventListener('unhandledrejection', (event) => {
@@ -19,5 +21,7 @@ listenForThemeState();
 void checkThemeOwner();
 // A theme can switch on a built-in pointer effect (Cyberpunk's Sandevistan trail).
 listenForCursorFx();
+// Translate and show the session-expired notice at the UI layer rather than inside src/api/core.
+registerSessionExpiredNotice();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<App></App>);

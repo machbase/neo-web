@@ -11,7 +11,7 @@ import { listPublicDirs } from '@/components/side/AppStore/pkgLifecycle/fsProbe'
 import { filterVisibleTableRows, E_TABLE_INFO } from '@/components/side/DBExplorer/utils';
 import { getTableType } from '@/utils/dashboardUtil';
 import { isTimerRunningState } from '@/components/timer/useTimerStateAction';
-import { expiryState } from '@/components/securityKey/detailParts';
+import { expiryState } from '@/components/securityKey/expiryState';
 import { shortenShellCommand } from '../shellCommand';
 import { GroupItem, GroupItemKind, itemKey, splitFilePath } from './groupModel';
 import { accountKey } from '../layout/newTabStorage';
@@ -22,25 +22,20 @@ export interface ResourceEntry {
     ref: string;
     label: string;
     detail?: string;
+    /** Separates our status label from the server's unmodified value. */
+    localDetail?: { value?: string; status: 'running' | 'stopped' | 'expired' | 'soon' };
     /** Original record, for opening it the way its own panel does. */
     raw?: any;
 }
 
-export const KIND_LABELS: Record<GroupItemKind, { one: string; many: string; action: string }> = {
-    file: { one: 'File', many: 'Files', action: 'Open' },
-    folder: { one: 'Folder', many: 'Folders', action: 'Reveal' },
-    package: { one: 'Package', many: 'Packages', action: 'Launch' },
-    timer: { one: 'Timer', many: 'Timers', action: 'Open' },
-    bridge: { one: 'Bridge', many: 'Bridges', action: 'Open' },
-    shell: { one: 'Shell', many: 'Shells', action: 'Launch' },
-    table: { one: 'Table', many: 'Tables', action: 'Open' },
-    token: { one: 'Token', many: 'Tokens', action: 'Open' },
-    cert: { one: 'Certificate', many: 'Certificates', action: 'Open' },
-};
-
 const expiryText = (aNotAfter: number) => {
     const sState = expiryState(aNotAfter);
     return sState === 'expired' ? 'Expired' : sState === 'soon' ? 'Expires soon' : '';
+};
+
+const expiryDetail = (aNotAfter: number, aValue?: string): ResourceEntry['localDetail'] => {
+    const sState = expiryState(aNotAfter);
+    return sState === 'expired' || sState === 'soon' ? { value: aValue, status: sState } : undefined;
 };
 
 /** Lists for every kind except files and folders, which are browsed a directory at a time. */
@@ -57,6 +52,7 @@ const LISTERS: Record<Exclude<GroupItemKind, 'file' | 'folder'>, () => Promise<R
             ref: String(aTimer.id),
             label: aTimer.name,
             detail: [aTimer.schedule, isTimerRunningState(aTimer.state) ? 'Running' : 'Stopped'].filter(Boolean).join(' · '),
+            localDetail: { value: aTimer.schedule, status: isTimerRunningState(aTimer.state) ? 'running' : 'stopped' },
             raw: aTimer,
         }));
     },
@@ -87,12 +83,13 @@ const LISTERS: Record<Exclude<GroupItemKind, 'file' | 'folder'>, () => Promise<R
             ref: String(aToken.id),
             label: aToken.name,
             detail: [aToken.hint, expiryText(aToken.notAfter)].filter(Boolean).join(' · '),
+            localDetail: expiryDetail(aToken.notAfter, aToken.hint),
             raw: aToken,
         }));
     },
     cert: async () => {
         const sRes = await getKeyList();
-        return (sRes.success ? sRes.data : []).map((aCert) => ({ kind: 'cert', ref: String(aCert.id), label: aCert.name, detail: expiryText(aCert.notAfter), raw: aCert }));
+        return (sRes.success ? sRes.data : []).map((aCert) => ({ kind: 'cert', ref: String(aCert.id), label: aCert.name, detail: expiryText(aCert.notAfter), localDetail: expiryDetail(aCert.notAfter), raw: aCert }));
     },
 };
 

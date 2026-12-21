@@ -19,7 +19,7 @@ export interface ToggleTimerStateResult {
 }
 
 const getReason = (response: any) => {
-    return response?.data?.reason || response?.reason || response?.statusText || 'Cannot connect to server';
+    return response?.data?.reason || response?.reason || response?.statusText;
 };
 
 export const isTimerRunningState = (state?: string) => {

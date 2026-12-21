@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Tooltip } from 'react-tooltip';
 import styles from './index.module.scss';
@@ -19,7 +20,8 @@ export interface ListProps {
     maxHeight?: string | number;
 }
 
-const List = React.forwardRef<HTMLDivElement, ListProps>(({ items, onItemClick, isLoading = false, emptyMessage = 'no-data', className, style, maxHeight }, ref) => {
+const List = React.forwardRef<HTMLDivElement, ListProps>(({ items, onItemClick, isLoading = false, emptyMessage, className, style, maxHeight }, ref) => {
+    const { t } = useTranslation();
     return (
         <div
             ref={ref}
@@ -30,7 +32,7 @@ const List = React.forwardRef<HTMLDivElement, ListProps>(({ items, onItemClick, 
             }}
         >
             {isLoading ? (
-                <div className={styles['list__empty']}>Loading...</div>
+                <div className={styles['list__empty']}>{t('viewer-controls.loading.label')}</div>
             ) : items.length > 0 ? (
                 <div className={`${styles['list__items']} scrollbar-dark`}>
                     {items.map((item) => {
@@ -46,7 +48,7 @@ const List = React.forwardRef<HTMLDivElement, ListProps>(({ items, onItemClick, 
                     })}
                 </div>
             ) : (
-                <div className={styles['list__empty']}>{emptyMessage}</div>
+                <div className={styles['list__empty']}>{emptyMessage === undefined ? t('tag-picker.empty.label') : emptyMessage}</div>
             )}
         </div>
     );

@@ -8,10 +8,9 @@ import { STATZ_TABLE } from './serverMetrics';
  */
 export interface StarterTemplate {
     id: string;
-    title: string;
-    summary: string;
     /** Shown as a monospace preview under the title. */
-    snippet: string;
+    snippet?: string;
+    snippetKey?: string;
     /** Fields that turn the current New tab into the example; the caller keeps the tab id. Absent for the neo_statz dashboard, which is loaded from the server. */
     build?: () => Record<string, any>;
     /** Reads `_NEO_STATZ`, so it is left out for an account that cannot (see widgetAccess). */
@@ -20,15 +19,22 @@ export interface StarterTemplate {
 
 /**
  * The server's own dashboard over `_NEO_STATZ`, shipped with machbase-neo and listed under
- * References as `neo_statz`. Opened the way the References list opens it — same title and the same
- * `_CHEAT_SHEET` mark — so either place finds the tab the other one opened instead of stacking a copy.
+ * References as `neo_statz`. Both entry points use the same canonical address. The shared opener
+ * records the origin once it knows which requester still owns the response.
  */
 export const NEO_STATZ_DASHBOARD = { title: 'neo_statz', address: './tutorials/neo_statz.dsh' };
+
+export class MissingNeoStatzDashboardError extends Error {
+    constructor() { super('The server did not return the neo_statz dashboard.'); }
+}
 
 export const loadNeoStatzDashboard = async (): Promise<Record<string, any>> => {
     const sContent: any = await getTutorial(NEO_STATZ_DASHBOARD.address);
     const sParsed = typeof sContent === 'string' ? JSON.parse(sContent) : sContent;
-    if (!sParsed?.dashboard) throw new Error(sParsed?.reason ?? 'The server did not return the neo_statz dashboard.');
+    if (!sParsed?.dashboard) {
+        if (sParsed?.reason != null) throw new Error(sParsed.reason);
+        throw new MissingNeoStatzDashboardError();
+    }
     return {
         ...readDshContent(sParsed),
         type: 'dsh',
@@ -51,23 +57,17 @@ CHART_LINE()`;
 export const STARTER_TEMPLATES: StarterTemplate[] = [
     {
         id: 'server-metrics',
-        title: 'Server metrics dashboard',
-        summary: 'CPU, memory, HTTP, DB pool, appends and rollups in 15 live panels',
-        snippet: 'neo_statz.dsh · _NEO_STATZ · last 1 hour',
+        snippetKey: 'new-board.template.server-metrics.snippet.label',
         needsStatz: true,
     },
     {
         id: 'cpu-sql',
-        title: "Query your server's CPU in SQL",
-        summary: 'Runs right away. Open the CHART tab to plot it',
         snippet: `SELECT TIME, VALUE FROM _NEO_STATZ\nWHERE NAME = 'ps:cpu_percent' AND TIME > NOW - 1h`,
         build: () => ({ type: 'sql', name: 'server-cpu.sql', path: '', code: CPU_SQL, savedCode: false, autoRun: true }),
         needsStatz: true,
     },
     {
         id: 'wave-tql',
-        title: 'Draw a chart with no table (TQL)',
-        summary: 'Generate a signal and plot it in two lines',
         snippet: `FAKE( oscillator(freq(1.5, 1.0), ...) )\nCHART_LINE()`,
         build: () => ({ type: 'tql', name: 'wave-chart.tql', path: '', code: WAVE_TQL, savedCode: false, autoRun: true }),
     },

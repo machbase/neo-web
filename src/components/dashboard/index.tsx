@@ -1,3 +1,7 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { tqlRangeNotice } from './tqlRangeNotice';
+import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
+import { useTranslation } from 'react-i18next';
 import GridLayout from 'react-grid-layout';
 import { useState, useEffect, useRef } from 'react';
 import '/node_modules/react-grid-layout/css/styles.css';
@@ -40,6 +44,7 @@ import { clearBoardVideoStore } from '@/hooks/useVideoSync';
 import { useShareAvailability } from '@/hooks/useShareAvailability';
 
 const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveModal, pIsSave }: any) => {
+    const { t } = useTranslation();
     const boardIdRef = useRef<string>(pInfo?.id);
     const [sTimeRangeModal, setTimeRangeModal] = useState<boolean>(false);
     const [sInitialRangeTab, setInitialRangeTab] = useState<'time' | 'distance'>('time');
@@ -185,10 +190,8 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
         setBoardTimeMinMax(() => (aIsAutoRefresh ? { ...sTimeMinMax, autoRefresh: true } : sTimeMinMax));
     };
     const handleSaveTimeRange = (sStart: any, sEnd: any) => {
-        const sChartpanelList = pInfo.dashboard.panels.filter((aPanel: any) => aPanel.type !== 'Tql chart');
-        const sTqlChartPanelList = pInfo.dashboard.panels.filter((aPanel: any) => aPanel.type === 'Tql chart');
-        if (sChartpanelList.length === 0 && sTqlChartPanelList.length > 0 && ((!Number(sStart) && sStart.includes('last')) || (!Number(sEnd) && sEnd.includes('last'))))
-            Toast.info('"Last of data" time range is applied as current time for TQL-only dashboards.');
+        const notice = tqlRangeNotice(pInfo.dashboard.panels, sStart, sEnd, t);
+        if (notice) showTranslatedToast(Toast.info, t => t('dashboard-range.tql-last.label'));
 
         handleDashboardTimeRange(sStart, sEnd);
     };
@@ -279,7 +282,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                         size="icon"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Variables"
+                                        toolTipContent={t('dashboard-controls.variables.label')}
                                         data-testid="variables-toggle"
                                         icon={<IoMdOptions size={16} />}
                                         onClick={() => handleSplitPaneSize()}
@@ -291,13 +294,13 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                             )}
                         </Button.Group>
                         <div style={{ display: 'flex', alignItems: 'center' }}>
-                            <Button size="icon" variant="ghost" icon={<TbSquarePlus size={16} />} isToolTip toolTipContent="New panel" data-testid="new-panel" onClick={() => showEditPanel('create')} />
+                            <Button size="icon" variant="ghost" icon={<TbSquarePlus size={16} />} isToolTip toolTipContent={t('dashboard-controls.new-panel.label')} data-testid="new-panel" onClick={() => showEditPanel('create')} />
                             <Button
                                 size="icon"
                                 variant="ghost"
                                 icon={<MdRefresh size={16} />}
                                 isToolTip
-                                toolTipContent="Refresh"
+                                toolTipContent={t('dashboard-controls.refresh.label')}
                                 data-testid="refresh"
                                 onClick={() => HandleRefresh(pInfo.dashboard.timeRange)}
                             />
@@ -323,16 +326,16 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                 <AutoRefreshControl pValue={pInfo.dashboard.timeRange.refresh} pOnChange={changeAutoRefresh} pCycleId={sRingCycleId} />
                             </ErrorBoundary>
                             <span style={{ width: '1px', height: '18px', margin: '0 6px', background: 'var(--neo-border-color-default, rgba(255, 255, 255, 0.13))' }} />
-                            <Button size="icon" variant="ghost" isToolTip toolTipContent="Save" data-testid="save" icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
-                            <Button size="icon" variant="ghost" isToolTip toolTipContent="Save as" data-testid="save-as" icon={<SaveAs size={16} />} onClick={() => pSetIsSaveModal(true)} />
+                            <Button size="icon" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.save.label')} data-testid="save" icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
+                            <Button size="icon" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.save-as.label')} data-testid="save-as" icon={<SaveAs size={16} />} onClick={() => pSetIsSaveModal(true)} />
                             {pIsSave && sShareAvailable ? (
-                                <Button size="icon" variant="ghost" isToolTip toolTipContent="Share" data-testid="share" icon={<Share size={16} />} onClick={() => setShareModal(true)} />
+                                <Button size="icon" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.share.label')} data-testid="share" icon={<Share size={16} />} onClick={() => setShareModal(true)} />
                             ) : null}
                             <Button
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Variable config"
+                                toolTipContent={t('dashboard-controls.variable-config.label')}
                                 data-testid="variable-config"
                                 icon={<SiVectorworks size={16} />}
                                 onClick={() => setVariableModal(!sVariableModal)}
@@ -368,9 +371,9 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                                     <ErrorCard
                                                         name={`dsh-panel:${aItem.id}`}
                                                         variant="unit"
-                                                        title="Can't load this panel."
-                                                        message={`Its saved settings can't be read, so it can't be shown or edited here. Delete it, or fix it in the file. (${sLoadError})`}
-                                                        actions={[{ label: 'Delete panel', testId: 'delete-panel', onClick: () => setDeletePanelId(aItem.id) }]}
+                                                        title={t('taz-board.unreadable.title')}
+                                                        message={t('taz-board.unreadable-message.label', { reason: localizePanelLoadError(sLoadError, t) })}
+                                                        actions={[{ label: t('taz-board.delete-panel.label'), testId: 'delete-panel', onClick: () => setDeletePanelId(aItem.id) }]}
                                                     />
                                                 ) : (
                                                     <ErrorBoundary
@@ -378,8 +381,8 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                                         variant="unit"
                                                         resetKeys={[aItem]}
                                                         actions={[
-                                                            { label: 'Edit panel', testId: 'edit-panel', onClick: () => showEditPanel('edit', aItem.id) },
-                                                            { label: 'Delete panel', testId: 'delete-panel', onClick: () => setDeletePanelId(aItem.id) },
+                                                            { label: t('panel-actions.edit-panel.label'), testId: 'edit-panel', onClick: () => showEditPanel('edit', aItem.id) },
+                                                            { label: t('taz-board.delete-panel.label'), testId: 'delete-panel', onClick: () => setDeletePanelId(aItem.id) },
                                                         ]}
                                                     >
                                                         <Panel
@@ -407,7 +410,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                             {isEmpty(pInfo.dashboard.panels) && (
                                 <div style={{ display: 'flex', width: '100%', height: 'calc(100% - 10px)', justifyContent: 'center', alignItems: 'center' }}>
                                     <Button
-                                        aria-label="Create New Panel"
+                                        aria-label={t('dashboard-controls.create-panel.label')}
                                         data-testid="create-first-panel"
                                         variant="secondary"
                                         size="lg"
@@ -420,7 +423,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
 
                             <Drawer.Root isOpen={sVariableCollapse} onClose={() => setVariableCollapse(false)} position="left" width={300} overlay={false} usePortal={false}>
                                 <Drawer.Header>
-                                    <span style={{ fontSize: '14px', fontWeight: 600 }}>Variables</span>
+                                    <span style={{ fontSize: '14px', fontWeight: 600 }}>{t('dashboard-display.variables.label')}</span>
                                     <Drawer.Close onClick={() => setVariableCollapse(false)} />
                                 </Drawer.Header>
                                 <Drawer.Body>
@@ -444,7 +447,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                             removePanel(sDeletePanelId);
                             setDeletePanelId(undefined);
                         }}
-                        pContents={<div className="body-content">{`Do you want to delete this panel?`}</div>}
+                        pContents={<div className="body-content">{t('taz-board.delete-confirm.body')}</div>}
                     />
                 )}
                 {sCreateModal && (

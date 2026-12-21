@@ -1,6 +1,7 @@
+import i18n from '@/i18n';
 import { getTqlChart } from '@/api/repository/machiot';
 import { PanelSeriesCalculationMode, type PanelSeriesDefinition } from '../seriesModel';
-import { FFT_CHART_REQUEST_FAILED_MESSAGE, fftApi } from './fftApi';
+import { FftChartRequestError, fftApi } from './fftApi';
 
 jest.mock('@/api/repository/machiot', () => ({ getTqlChart: jest.fn() }));
 jest.mock('./seriesSchemaValidation', () => ({
@@ -34,7 +35,12 @@ describe('fftApi.fetchFftChartData', () => {
 
     it('falls back to the generic message when the server gives no reason', async () => {
         jest.mocked(getTqlChart).mockResolvedValue(tqlResponse({ status: 200, headers: {}, data: {} }));
-        await expect(fetchFft()).rejects.toThrow(FFT_CHART_REQUEST_FAILED_MESSAGE);
+        await i18n.changeLanguage('ko');
+        try {
+            const request = fetchFft();
+            await expect(request).rejects.toBeInstanceOf(FftChartRequestError);
+            await expect(request).rejects.toThrow('Failed to load FFT chart.');
+        } finally { await i18n.changeLanguage('en'); }
     });
 
     it('returns the chart for an ECharts response', async () => {
@@ -45,4 +51,26 @@ describe('fftApi.fetchFftChartData', () => {
         }));
         await expect(fetchFft()).resolves.toMatchObject({ chartID: 'fft-chart' });
     });
+});
+
+test('FFT sends identical English TQL across languages for both 2D and 3D charts', async () => {
+    jest.mocked(getTqlChart).mockResolvedValue(tqlResponse({ status: 200, headers: { 'x-chart-type': 'echarts' }, data: { chartID: 'ok' } }));
+    try {
+        for (const interval of [undefined, 1000]) {
+            const run = async (lang: string) => {
+                await i18n.changeLanguage(lang);
+                await fftApi.fetchFftChartData(SERIES, { start: 0, end: 1_000 }, 10, 100, interval);
+                return jest.mocked(getTqlChart).mock.calls.at(-1)![0];
+            };
+            const en = await run('en');
+            const ko = await run('ko');
+            expect(ko).toBe(en);
+            expect(ko).toContain('name: "Hz"');
+            if (interval === undefined) expect(ko).toContain('name: "Amplitude"');
+            else {
+                expect(ko).toContain('type: "time", name: "time"');
+                expect(ko).toContain('name: "Amp"');
+            }
+        }
+    } finally { await i18n.changeLanguage('en'); }
 });

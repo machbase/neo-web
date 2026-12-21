@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { useModal, type UseModalProps } from '../../hooks/useModal';
@@ -25,11 +26,13 @@ interface ModalRootProps extends UseModalProps {
     style?: React.CSSProperties;
     size?: 'sm' | 'md' | 'lg' | 'xl' | 'fit';
     'data-testid'?: string;
+    'aria-label'?: string;
     /** Key handling for the dialog as a whole — e.g. Enter to apply, wherever focus sits inside it. */
     onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
 }
 
-const ModalRoot = ({ children, className, style, size = 'fit', 'data-testid': dataTestId, onKeyDown, ...modalProps }: ModalRootProps) => {
+const ModalRoot = ({ children, className, style, size = 'fit', 'data-testid': dataTestId, 'aria-label': ariaLabel, onKeyDown, ...modalProps }: ModalRootProps) => {
+    const { t } = useTranslation();
     const modal = useModal(modalProps);
 
     if (!modal.isOpen) return null;
@@ -39,11 +42,11 @@ const ModalRoot = ({ children, className, style, size = 'fit', 'data-testid': da
     return createPortal(
         <ModalContext.Provider value={modal}>
             <div {...modal.getOverlayProps()} className={styles['modal__overlay']} data-testid="modal-overlay">
-                <div {...modal.getContentProps()} data-testid={dataTestId} onKeyDown={onKeyDown} className={`${styles.modal} ${sizeClass} ${className ?? ''}`} style={style}>
+                <div {...modal.getContentProps()} aria-label={ariaLabel} data-testid={dataTestId} onKeyDown={onKeyDown} className={`${styles.modal} ${sizeClass} ${className ?? ''}`} style={style}>
                     <span {...modal.getFocusStartProps()} className={styles['modal__focus-start']} />
                     {/* A dialog that fails to render keeps its failure inside the dialog — closing it
                         leaves the screen behind as it was (#1547). */}
-                    <ErrorBoundary name={`dialog:${dataTestId ?? 'modal'}`} variant="unit" actions={[{ label: 'Close', testId: 'close-dialog', onClick: modal.close }]}>
+                    <ErrorBoundary name={`dialog:${dataTestId ?? 'modal'}`} variant="unit" actions={[{ label: t('common.close.label'), testId: 'close-dialog', onClick: modal.close }]}>
                         {children}
                     </ErrorBoundary>
                 </div>
@@ -152,10 +155,11 @@ interface ModalCloseProps {
 }
 
 const ModalClose = ({ children, className, style, 'data-testid': dataTestId }: ModalCloseProps) => {
+    const { t } = useTranslation();
     const modal = useModalContext();
 
     return (
-        <button {...modal.getCloseButtonProps()} data-testid={dataTestId} className={`${styles['modal__close']} ${className ?? ''}`} style={style}>
+        <button {...modal.getCloseButtonProps()} data-modal-close aria-label={t('common.modal-close.label')} data-testid={dataTestId} className={`${styles['modal__close']} ${className ?? ''}`} style={style}>
             {children ?? (
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M12 4L4 12M4 4L12 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -178,9 +182,10 @@ interface ModalConfirmProps {
 }
 
 const ModalConfirm = ({ children, className, style, onClick, disabled, loading, autoFocus, 'data-testid': dataTestId }: ModalConfirmProps) => {
+    const { t } = useTranslation();
     return (
         <Button data-testid={dataTestId} variant="primary" className={className} style={style} onClick={onClick} disabled={disabled} loading={loading} autoFocus={autoFocus}>
-            {children ?? 'Confirm'}
+            {children ?? t('common.confirm.title')}
         </Button>
     );
 };
@@ -196,6 +201,7 @@ interface ModalCancelProps {
 }
 
 const ModalCancel = ({ children, className, style, onClick, autoFocus, 'data-testid': dataTestId }: ModalCancelProps) => {
+    const { t } = useTranslation();
     const modal = useModalContext();
 
     const handleClick = () => {
@@ -208,7 +214,7 @@ const ModalCancel = ({ children, className, style, onClick, autoFocus, 'data-tes
 
     return (
         <Button data-testid={dataTestId} variant="secondary" className={className} style={style} onClick={handleClick} autoFocus={autoFocus}>
-            {children ?? 'Cancel'}
+            {children ?? t('common.cancel.label')}
         </Button>
     );
 };

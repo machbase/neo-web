@@ -1,4 +1,6 @@
+import { X_AXIS_KIND_CHANGE_WARNING } from '../editorValidation';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { PlusCircle, Close } from '@/assets/icons/Icon';
 import { Input, ColorPicker, Button } from '@/design-system/components';
 import { PanelSeriesEditor } from '../../series/PanelSeriesEditor';
@@ -10,7 +12,6 @@ import type { AxisKind } from '../../../rangeExpression/rangeModel';
 import {
     getPanelSeriesDisplayColor,
     getSeriesListAxisKind,
-    X_AXIS_KIND_CHANGE_WARNING,
     type PanelSeriesDefinition,
     updatePanelSeriesCalculationMode,
 } from '../../../seriesModel';
@@ -33,11 +34,12 @@ export default function EditorDataTab({
     ) => void;
     pIsActive: boolean;
 }) {
+    const { t } = useTranslation();
     const [sSeriesDraft, setSeriesDraft] = useState<
         PanelSeriesDefinition[] | undefined
     >();
     const [sSeriesFooterMessage, setSeriesFooterMessage] =
-        useState<string | undefined>();
+        useState<string | typeof X_AXIS_KIND_CHANGE_WARNING>();
     useEffect(() => {
         if (!pIsActive) {
             setSeriesDraft(undefined);
@@ -95,7 +97,7 @@ export default function EditorDataTab({
                         key={item.key}
                         data-testid={`series-${encodeURIComponent(item.key)}`}
                         role="group"
-                        aria-label={`${item.sourceTagName} (${item.table}) series`}
+                        aria-label={t('panel-data-editor.series-label.label', { name: item.sourceTagName, table: item.table })}
                     >
                         <Inline gap={16} align="end" wrap>
                             <Stack gap={8}
@@ -111,10 +113,10 @@ export default function EditorDataTab({
                                 >
                                     {item.sourceTagName}
                                 </Text>
-                                <Field label="Alias">
+                                <Field label={t('panel-data-editor.alias.label')}>
                                     <Input
                                         data-testid="alias"
-                                        aria-label="Alias"
+                                        aria-label={t('panel-data-editor.alias.label')}
                                         title={item.alias}
                                         value={item.alias}
                                         onChange={(event) =>
@@ -125,20 +127,20 @@ export default function EditorDataTab({
                                     />
                                 </Field>
                             </Stack>
-                            <Field label="Calculation mode" className={styles.editorNarrowControl}>
+                            <Field label={t('panel-data-editor.calculation.label')} className={styles.editorNarrowControl}>
                                 <SeriesCalculationModeField
                                     value={item.calculationMode}
                                     onChange={(mode) => updateItem((series) => updatePanelSeriesCalculationMode(series, mode))}
                                     className={controls.control}
                                 />
                             </Field>
-                            <Field label="Color">
+                            <Field label={t('panel-data-editor.color.label')}>
                                 <Inline className={controls.control}>
                                     <ColorPicker
                                         data-testid="series-color"
                                         color={getPanelSeriesDisplayColor(item, seriesIndex)}
                                         onChange={(color) => patchItem({ color })}
-                                        tooltipContent="Color"
+                                        tooltipContent={t('panel-data-editor.color.label')}
                                     />
                                 </Inline>
                             </Field>
@@ -164,10 +166,10 @@ export default function EditorDataTab({
             })}
             {sSeriesDraft && (
                 <SeriesDialog
-                    title="Edit Series"
+                    title={t('panel-data-editor.edit-series.label')}
                     onClose={closeSeriesModal}
                     onApply={applySeriesSelection}
-                    message={sSeriesFooterMessage}
+                    message={typeof sSeriesFooterMessage === 'object' ? t('panel-data-editor.axis-warning.warning') : sSeriesFooterMessage}
                     data-testid="editor-series-dialog"
                 >
                     <PanelSeriesEditor
@@ -186,11 +188,11 @@ export default function EditorDataTab({
                 size="sm"
                 shadow
                 icon={<PlusCircle size={16} />}
-                title="Click to add a new series"
-                aria-label="Click to add a new series"
+                title={t('panel-data-editor.add.title')}
+                aria-label={t('panel-data-editor.add.title')}
                 onClick={() => setSeriesDraft([...pQueryDraft.tagSet])}
             >
-                Add new series
+                {t('panel-data-editor.add.label')}
             </Button>
         </>
     );

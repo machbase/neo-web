@@ -1,12 +1,19 @@
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import { TabsTestRoot, withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
+import { removeRecentFile, useRecentFiles } from '@/utils/recentFiles';
+import { captureFileObservation } from '@/api/repository/fileWriteQueue';
 import {loadBoardFromFile} from '@/components/side/FileExplorer/loadBoardFromFile';
 import NewBoard from './index';
 
-jest.mock('@/components/side/FileExplorer/loadBoardFromFile', () => ({loadBoardFromFile: jest.fn()}));
-jest.mock('@/utils/recentFiles', () => ({useRecentFiles: () => [{name: 'recent.sql', path: '/', openedAt: 1}], recordRecentFile: jest.fn(), removeRecentFile: jest.fn()}));
-jest.mock('./layout/useNewTabLayout', () => ({useNewTabLayout: () => ({nodes: [], save: jest.fn(), refresh: async () => ({ok: true, nodes: [{id: 'recent', kind: 'section', title: 'Recent', children: []}]})}), LAYOUT_TOAST_POSITION: 'bottom-right'}));
+jest.mock('@/components/side/FileExplorer/loadBoardFromFile', () => ({
+    ...jest.requireActual('@/components/side/FileExplorer/loadBoardFromFile'),
+    loadBoardFromFile: jest.fn(),
+}));
+jest.mock('@/utils/recentFiles', () => ({useRecentFiles: jest.fn(() => [{name: 'recent.sql', path: '/', openedAt: 1}]), recordRecentFile: jest.fn(), removeRecentFile: jest.fn()}));
+jest.mock('./layout/useNewTabLayout', () => ({useNewTabLayout: () => ({nodes: [], save: jest.fn(), refresh: async () => ({ok: true, nodes: [{id: 'recent', kind: 'section', title: 'Recent', children: []}]})})}));
 jest.mock('./groups/useNewTabGroups', () => ({useNewTabGroups: () => ({groups: [], isPartial: false, saveGroup: jest.fn(), deleteGroup: jest.fn()})}));
 jest.mock('./widgetAccess', () => ({useStatzAccess: () => 'no', isWidgetAvailable: () => true}));
 jest.mock('@/components/side/Shell/useOpenShellCreate', () => ({useOpenShellCreate: () => jest.fn()}));
@@ -39,7 +46,7 @@ for (const action of ['active', 'edited', 'closed']) {
         ]));
         const before = latest;
         const board = {...source, id: placeholder.id, name: 'recent.sql', code: 'CURRENT FILE', savedCode: 'CURRENT FILE'};
-        await act(async () => release(outcome === 'success' ? {board} : {error: 'read failed', transport: outcome === 'transport'}));
+        await act(async () => release(outcome === 'success' ? {board, observation: captureFileObservation()} : {error: 'read failed', transport: outcome === 'transport'}));
         expect(latest.find(board => board.id === source.id)).toEqual(source);
         expect(latest.find(board => board.id === keep.id)).toEqual(keep);
         if (action === 'active' && outcome === 'success') expect(latest.find(item => item.id === placeholder.id)).toEqual(withConfirmedBaseline(board));
@@ -58,4 +65,26 @@ it('keeps the Customize draft and Done after a late Recent response', async () =
     expect(screen.getByTestId('new-board-done')).toBeVisible();
     expect(screen.getByLabelText('title')).toHaveValue('Keep this draft');
     expect(latest).toEqual([placeholder, keep]);
+});
+
+it('최근 파일 읽기 중 언어를 바꿔도 손상된 파일은 목록과 탭에 그대로 둔다', async () => {
+    jest.mocked(removeRecentFile).mockClear();
+    jest.mocked(useRecentFiles).mockReturnValueOnce([{ name: 'recent.DSH', path: '/', openedAt: 1 }]);
+    const error = jest.spyOn(Toast, 'error').mockImplementation(jest.fn());
+    let finish!: () => void;
+    jest.mocked(loadBoardFromFile).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ error: 'unexpected token', invalid: true });
+    }));
+    try {
+        render(<TabsTestRoot initialBoards={[placeholder, keep] as any} initialSelectedTab={placeholder.id}><App /></TabsTestRoot>);
+        fireEvent.click(screen.getByTestId('recent-%2Frecent.DSH'));
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await act(async () => { finish(); });
+        expect(error).toHaveBeenCalledWith('/recent.DSH 파일이 손상되어 열 수 없습니다: unexpected token', expect.objectContaining({ testId: 'new-board-open-file-error-toast' }));
+        expect(removeRecentFile).not.toHaveBeenCalled();
+        expect(latest).toEqual([placeholder, keep]);
+    } finally {
+        error.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

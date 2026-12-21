@@ -1,16 +1,34 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { Page, Toast } from '@/design-system/components';
 import { SplitPane, Pane } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
-import { useSubscriberTabActions } from './useSubscriberTabActions';
+import { isSubscriberStateUnavailable, useSubscriberTabActions } from './useSubscriberTabActions';
 import { useEffect, useState } from 'react';
 import { ConfirmModal } from '../../modal/ConfirmModal';
-import { SUBR_AUTO_START_DESC } from './content';
 import { CreateSubr } from './createSubr';
 import { resMessage } from '@/utils/resMessage';
 
+const subscriberStateLabel = (state: string, t: TFunction) => {
+    switch (state) {
+        case 'STOP':
+            return t('subscriber-ui.state.stop.label');
+        case 'RUNNING':
+            return t('subscriber-ui.state.running.label');
+        case 'STARTING':
+            return t('subscriber-ui.state.starting.label');
+        case 'FAILED':
+            return t('subscriber-ui.state.failed.label');
+        default:
+            return state;
+    }
+};
+
 export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: any }) => {
+    const { t } = useTranslation();
     const { deleteSubscriber, updateSubscriberState } = useSubscriberTabActions();
     const { owner } = useManagementForm(ownerTabId);
     const detail = mode !== 'create' && pCode?.subr?.id != null;
@@ -25,9 +43,9 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
         const sRes = await deleteSubscriber(pCode);
         if (!sRes) return;
         if (sRes.success) {
-            Toast.success(`Subscriber '${pCode.subr.name}' deleted`, { id: 'subr-delete' });
+            showTranslatedToast(Toast.success, t => t('subscriber-ui.deleted.label', { name: pCode.subr.name }), { id: 'subr-delete' });
         } else {
-            Toast.error(resMessage(sRes, `Failed to delete subscriber '${pCode.subr.name}'`), { id: 'subr-delete' });
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('subscriber-ui.delete-error.label', { name: pCode.subr.name })), { id: 'subr-delete' });
         }
         setIsDeleteModal(false);
     };
@@ -42,7 +60,7 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
         if (!sResCommand || !owner.read()) return;
         // success needs no toast — the switch and its state badge already say it
         if (!sResCommand.success) {
-            Toast.error(resMessage(sResCommand, `Failed to ${command} subscriber`), { id: 'subr-command' });
+            showTranslatedToast(Toast.error, t => resMessage(sResCommand, t(command === 'stop' ? 'subscriber-ui.stop-error.label' : 'subscriber-ui.start-error.label')), { id: 'subr-command' });
         }
     };
     const Resizer = () => {
@@ -66,13 +84,13 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
                                 <Page.ContentBlock>
                                     <Page.SubTitle>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', flexDirection: 'row', alignContent: 'center' }}>
-                                            <div style={{ display: 'flex' }}> Subscriber</div>
+                                            <div style={{ display: 'flex' }}>{t('subscriber-ui.title.label')}</div>
                                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'end', marginTop: '20px' }}>
                                                 {/* STATE */}
                                                 <Page.Switch
                                                     pState={sState.includes('RUNNING') || sState.includes('STARTING')}
                                                     pCallback={handleCommand}
-                                                    pBadge={sState}
+                                                    pBadge={isSubscriberStateUnavailable(sPayload.subr) ? t('subscriber-ui.unknown.label') : subscriberStateLabel(sState, t)}
                                                     pBadgeL={true}
                                                 />
                                             </div>
@@ -82,24 +100,24 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
                                 </Page.ContentBlock>
                                 {/* name */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>name</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('subscriber-ui.name.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{sPayload.subr.name}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 {/* Auto start */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Auto start</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('subscriber-ui.auto.label')}</Page.ContentTitle>
                                     <Page.DpRow>
-                                        <Page.Checkbox label={SUBR_AUTO_START_DESC} pValue={sPayload.subr.autoStart} pDisable />
+                                        <Page.Checkbox label={t('subscriber-ui.auto-help.label')} pValue={sPayload.subr.autoStart} pDisable />
                                     </Page.DpRow>
                                 </Page.ContentBlock>
                                 {/* bridge */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>bridge</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('subscriber-ui.bridge.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{sPayload.subr.bridge}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 {/* topic */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>topic</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('subscriber-ui.topic.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{sPayload.subr.topic}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 {/* QoS */}
@@ -113,24 +131,24 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
                                 {/* Queue — readable since the subscriber.* split; it used to be write-only */}
                                 {sPayload?.subr?.queue && (
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>Queue</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('subscriber-ui.queue.label')}</Page.ContentTitle>
                                         <Page.ContentDesc>{sPayload.subr.queue}</Page.ContentDesc>
                                     </Page.ContentBlock>
                                 )}
                                 {/* Stream (NATS JetStream) */}
                                 {sPayload?.subr?.stream && (
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>Stream</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('subscriber-ui.stream.label')}</Page.ContentTitle>
                                         <Page.ContentDesc>{sPayload.subr.stream}</Page.ContentDesc>
                                     </Page.ContentBlock>
                                 )}
                                 {/* TASK */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Destination</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('subscriber-ui.destination.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{sPayload.subr.task}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.TextButton pText="Delete" pWidth="80px" pType="DELETE" pCallback={handleDelete} mr="0px" />
+                                    <Page.TextButton pText={t('subscriber-ui.delete.label')} pWidth="80px" pType="DELETE" pCallback={handleDelete} mr="0px" />
                                 </Page.ContentBlock>
                             </Page.Body>
                         </Pane>
@@ -145,7 +163,7 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
                     pIsDarkMode
                     setIsOpen={setIsDeleteModal}
                     pCallback={deleteItem}
-                    pContents={<div className="body-content">{`Do you want to delete this subscriber?`}</div>}
+                    pContents={<div className="body-content">{t('subscriber-ui.delete-question.label')}</div>}
                 />
             )}
 

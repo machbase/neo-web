@@ -26,3 +26,17 @@ describe('PanelContextMenu', () => {
         );
     });
 });
+
+it('dispatches the same action from the translated context menu', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const { act } = await import('@testing-library/react');
+    const onAction = jest.fn();
+    render(<PanelContextMenu actionState={{ active: [], disabled: [] }} position={{ x: 10, y: 20 }} onClose={jest.fn()} onAction={onAction} />);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByRole('button', { name: '원본 데이터 모드 켜기' }));
+        expect(onAction).toHaveBeenCalledWith(PanelActionKey.TOGGLE_RAW);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});

@@ -8,6 +8,8 @@ import {
     queryTagData,
     queryTagDataTotal,
     queryTagJsonKeyData,
+    queryTagArrayElementData,
+    queryTagArrayBoundaryRange,
 } from './dataViewerApi';
 import { isDataViewerJsonValueColumn, resolveDataViewerBaseColumn, resolveDataViewerBaseKind } from './dataViewerModel';
 
@@ -18,6 +20,63 @@ jest.mock('@/api/repository/database', () => ({
 
 const mockedFetchQuery = fetchQuery as jest.MockedFunction<typeof fetchQuery>;
 const mockedFetchTql = fetchTqlWithoutConsole as jest.MockedFunction<typeof fetchTqlWithoutConsole>;
+
+test.each([
+    [{ dbName: '' }, 'array-invalid-identifier', 'Invalid ARRAY query identifier.'],
+    [{ pageSize: 0 }, 'array-invalid-page', 'Invalid ARRAY page size.'],
+    [{ indexes: [0, 0] }, 'array-invalid-selection', 'Invalid ARRAY selection.'],
+    [{ indexes: [9] }, 'array-invalid-index', 'Array element index is outside the declared length.'],
+    [{ valueColumn: 'bad.name' }, 'array-invalid-column', 'Array elements require a simple column name.'],
+])('classifies a local ARRAY validation error without sending a query', async (overrides, localKey, message) => {
+    mockedFetchTql.mockReset();
+    const query = { dbName: 'DB', userName: 'SYS', tableName: 'T', tagName: 'SQL tag', indexes: [0], metadata: { kind: 'array' as const, elementType: 8, cardinality: 2 }, from: 0, to: 20, baseKind: 'distance' as const, ...overrides };
+    const error = await queryTagArrayElementData(query).catch(error => error);
+    expect(error).toMatchObject({ message, localKey });
+    expect(mockedFetchTql).not.toHaveBeenCalled();
+});
+
+test('classifies an invalid ARRAY boundary without sending a query', async () => {
+    mockedFetchTql.mockReset();
+    const query = { dbName: 'DB', userName: 'SYS', tableName: 'T', tagName: 'SQL tag', metadata: { kind: 'array' as const, elementType: 8, cardinality: 2 }, anchor: 'bad', baseKind: 'distance' as const };
+    const error = await queryTagArrayBoundaryRange(query).catch(error => error);
+    expect(error).toMatchObject({ message: 'Invalid ARRAY range boundary.', localKey: 'array-invalid-boundary' });
+    expect(mockedFetchTql).not.toHaveBeenCalled();
+});
+
+test('marks a missing ARRAY error reason as local but preserves an identical server reason', async () => {
+    const query = { dbName: 'DB', userName: 'SYS', tableName: 'T', tagName: 'SQL tag', indexes: [0], metadata: { kind: 'array' as const, elementType: 8, cardinality: 2 }, from: 0, to: 20, baseKind: 'distance' as const };
+    const message = 'Failed to load ARRAY elements.';
+    mockedFetchTql.mockResolvedValueOnce({ svrState: false, svrReason: '' } as never).mockResolvedValueOnce({ svrState: false, svrReason: message } as never);
+    const local = await queryTagArrayElementData(query).catch(error => error);
+    const server = await queryTagArrayElementData(query).catch(error => error);
+    expect(local).toMatchObject({ message, localKey: 'array-elements-failed' });
+    expect(server.message).toBe(message);
+    expect(server.localKey).toBeUndefined();
+    expect(mockedFetchTql.mock.calls.at(-1)?.[0]).toContain('SQL tag');
+});
+
+test('classifies a missing ARRAY boundary reason without changing a server reason', async () => {
+    const query = { dbName: 'DB', userName: 'SYS', tableName: 'T', tagName: 'SQL tag', metadata: { kind: 'array' as const, elementType: 8, cardinality: 2 }, anchor: 10, from: 0, to: 20, baseKind: 'distance' as const };
+    const message = 'Failed to load ARRAY range boundary.';
+    mockedFetchTql.mockReset().mockResolvedValue({ svrState: false, svrReason: '' } as never);
+    const local = await queryTagArrayBoundaryRange(query).catch(error => error);
+    expect(local).toMatchObject({ message, localKey: 'array-boundary-failed' });
+    mockedFetchTql.mockResolvedValue({ svrState: false, svrReason: message } as never);
+    const server = await queryTagArrayBoundaryRange(query).catch(error => error);
+    expect(server.message).toBe(message);
+    expect(server.localKey).toBeUndefined();
+});
+
+test('marks a missing tag-list reason without translating the same server text', async () => {
+    const message = 'Failed to load tags';
+    mockedFetchQuery.mockReset().mockResolvedValueOnce({ svrState: false, svrReason: '' } as never).mockResolvedValueOnce({ svrState: false, svrReason: message } as never);
+    const params = { dbName: 'DB', userName: 'SYS', tableName: 'T' };
+    const local = await listTableTags(params).catch(error => error);
+    const server = await listTableTags(params).catch(error => error);
+    expect(local).toMatchObject({ message, localKey: 'load-tags-failed' });
+    expect(server.message).toBe(message);
+    expect(server.localKey).toBeUndefined();
+});
 
 const machbaseTime = (value: string) => {
     const date = new Date(value);
@@ -1036,6 +1095,15 @@ describe('queryTagJsonKeyData', () => {
         mockedFetchTql.mockResolvedValue({ svrState: false, svrData: null, svrReason: 'Error in json load.' } as any);
 
         await expect(queryTagJsonKeyData({ ...params, paths: ['[a]'] })).rejects.toThrow('Error in json load.');
+    });
+
+    test('distinguishes a missing reason from an identical server reason', async () => {
+        mockedFetchTql.mockResolvedValueOnce({ svrState: false, svrData: null, svrReason: '' } as any).mockResolvedValueOnce({ svrState: false, svrData: null, svrReason: 'Failed to load data' } as any);
+        const local = await queryTagJsonKeyData({ ...params, paths: ['[a]'] }).catch(error => error);
+        const server = await queryTagJsonKeyData({ ...params, paths: ['[a]'] }).catch(error => error);
+        expect(local).toMatchObject({ message: 'Failed to load data', localKey: 'json-data-failed' });
+        expect(server.message).toBe('Failed to load data');
+        expect(server.localKey).toBeUndefined();
     });
 });
 

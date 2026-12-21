@@ -62,4 +62,41 @@ describe('HierarchicalCombobox follows the value it is given (F-61)', () => {
         hoverField();
         expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument();
     });
+
+    it('keeps the browsed category open when category labels update (e.g. language change)', () => {
+        const english: HierarchicalComboboxCategory[] = [
+            ...UNITS,
+            { id: 'time', label: 'Time', items: [{ id: 'ms', label: 'milliseconds (ms)' }] },
+        ];
+        const korean: HierarchicalComboboxCategory[] = [
+            { id: 'temperature', label: '온도', items: [{ id: 'celsius', label: '섭씨 (°C)' }, { id: 'fahrenheit', label: '화씨 (°F)' }] },
+            { id: 'time', label: '시간', items: [{ id: 'ms', label: '밀리초 (ms)' }] },
+        ];
+        const onChange = jest.fn();
+        const view = render(
+            <HierarchicalCombobox.Root label="Unit" value="celsius" categories={english} onChange={onChange}>
+                <HierarchicalCombobox.Input />
+                <HierarchicalCombobox.Menu>
+                    <HierarchicalCombobox.List emptyMessage="No units available" />
+                </HierarchicalCombobox.Menu>
+            </HierarchicalCombobox.Root>,
+        );
+        fireEvent.focus(field());
+        fireEvent.click(screen.getByText('Time'));
+        expect(screen.getByText('milliseconds (ms)')).toBeInTheDocument();
+
+        view.rerender(
+            <HierarchicalCombobox.Root label="단위" value="celsius" categories={korean} onChange={onChange}>
+                <HierarchicalCombobox.Input />
+                <HierarchicalCombobox.Menu>
+                    <HierarchicalCombobox.List emptyMessage="사용 가능한 단위가 없습니다" />
+                </HierarchicalCombobox.Menu>
+            </HierarchicalCombobox.Root>,
+        );
+        expect(screen.getByText('밀리초 (ms)')).toBeInTheDocument();
+        expect(screen.queryByText('화씨 (°F)')).not.toBeInTheDocument();
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.click(document.body);
+        expect(field()).toHaveValue('섭씨 (°C)');
+    });
 });

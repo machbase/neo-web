@@ -1,6 +1,10 @@
+import i18n from '@/i18n';
+import { SeriesSchemaError } from '../api/seriesSchemaError';
+import { TableMetadataLocalError } from '../api/tableMetadataApi';
+import { Toast } from '@/design-system/components';
 import { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { fftApi, type FftChartData } from '../api/fftApi';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { FftChartRequestError, fftApi, type FftChartData } from '../api/fftApi';
 import type { ChartSeriesData } from '../chart/chartData';
 import type { PanelSeriesDefinition } from '../seriesModel';
 import { SelectionSummaryPopover } from './AnalysisModals';
@@ -10,7 +14,7 @@ import {
 } from './analysisModel';
 
 jest.mock('../api/fftApi', () => ({
-    FFT_CHART_REQUEST_FAILED_MESSAGE: 'Failed to load FFT chart.',
+    FftChartRequestError: jest.requireActual('../api/fftApi').FftChartRequestError,
     fftApi: {
         fetchFftChartData: jest.fn(),
     },
@@ -147,6 +151,41 @@ describe('FFT interactions', () => {
         fireEvent.click(show3d);
     }
 
+    test.each([
+        [new SeriesSchemaError('schema', { key: 'not-array' }), 'The selected value column is no longer an ARRAY.', '선택한 값 열이 더 이상 ARRAY가 아닙니다.'],
+        [new TableMetadataLocalError('metadata', 'columns-failed'), 'Table columns request failed.', '테이블 열을 불러오지 못했습니다.'],
+        [new Error('Table columns request failed.'), 'Table columns request failed.', 'Table columns request failed.'],
+    ] as const)('updates FFT error details without querying again %s', async (failure, en, ko) => {
+        const toast = jest.spyOn(Toast, 'error').mockImplementation(() => undefined);
+        jest.mocked(fftApi.fetchFftChartData).mockRejectedValueOnce(failure);
+        render(<SelectionSummaryPopover selection={SELECTION} position={{ x: 0, y: 0 }} isNumericXAxis={false} isRaw onClose={jest.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Open FFT chart' }));
+        const error = await screen.findByTestId('tag-analyzer-fft-error');
+        expect(error).toHaveTextContent(en);
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(error).toHaveTextContent(ko);
+            expect(fftApi.fetchFftChartData).toHaveBeenCalledTimes(1);
+            expect(toast).toHaveBeenCalledTimes(1);
+        } finally {
+            toast.mockRestore();
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
+    });
+
+    test('shows the generic FFT error once in the current language without retrying', async () => {
+        jest.mocked(fftApi.fetchFftChartData).mockRejectedValueOnce(new FftChartRequestError());
+        render(<SelectionSummaryPopover selection={SELECTION} position={{ x: 0, y: 0 }} isNumericXAxis={false} isRaw onClose={jest.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Open FFT chart' }));
+        const error = await screen.findByTestId('tag-analyzer-fft-error');
+        expect(within(error).getByText('Failed to load FFT chart.')).toBeInTheDocument();
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(within(error).getByText('FFT 차트를 불러오지 못했습니다.')).toBeInTheDocument();
+            expect(fftApi.fetchFftChartData).toHaveBeenCalledTimes(1);
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
+
     test('keeps the server reason of a rejected FFT request in the chart area', async () => {
         jest.mocked(fftApi.fetchFftChartData).mockRejectedValue(
             new Error('MACHCLI-ERR-2025, Table T does not exist.'),
@@ -165,6 +204,13 @@ describe('FFT interactions', () => {
         expect(await screen.findByTestId('tag-analyzer-fft-error')).toHaveTextContent(
             'Failed to load FFT chart. MACHCLI-ERR-2025, Table T does not exist.',
         );
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByTestId('tag-analyzer-fft-error')).toHaveTextContent(
+                'FFT 차트를 불러오지 못했습니다. MACHCLI-ERR-2025, Table T does not exist.',
+            );
+            expect(fftApi.fetchFftChartData).toHaveBeenCalledTimes(1);
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
     });
 
     test('keeps FFT disabled and nonfunctional outside Raw mode', () => {
@@ -241,6 +287,15 @@ describe('FFT interactions', () => {
             expect(fftApi.fetchFftChartData).toHaveBeenCalledTimes(3);
             expect(applyButton).toBeEnabled();
         });
+    });
+
+    test('keeps the interval warning live without repeating a chart request', async () => {
+        await open3dFft(DENSE_SELECTION);
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByTestId('tag-analyzer-fft-warning')).toHaveTextContent('모든 3D FFT 간격의 표본이 16개보다 적습니다.');
+            expect(fftApi.fetchFftChartData).toHaveBeenCalledTimes(1);
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
     });
 
     test('warns instead of requesting a 3D FFT with too few samples', async () => {
@@ -407,4 +462,35 @@ describe('FFT interactions', () => {
 
         expect(requestSignal?.aborted).toBe(true);
     });
+});
+
+test('shows Korean analysis controls and sends unchanged series and range to FFT', async () => {
+    const i18n = (await import('@/i18n')).default;
+    jest.mocked(fftApi.fetchFftChartData).mockResolvedValue({ chartID: 'fft-chart' });
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(<SelectionSummaryPopover selection={SELECTION} position={{ x: 0, y: 0 }} isNumericXAxis={false} isRaw onClose={jest.fn()} />);
+        expect(screen.getByText('선택 영역 요약')).toBeInTheDocument();
+        expect(screen.getByText('temperature')).toBeInTheDocument();
+        expect(screen.getByText('1.00000')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'FFT 차트 열기' }));
+        await waitFor(() => expect(fftApi.fetchFftChartData).toHaveBeenCalledWith(SERIES, { start: 10, end: 20 }, 0, 0, undefined, expect.any(AbortSignal)));
+        expect(screen.getByText('차트 차원')).toBeInTheDocument();
+        expect(screen.getByText('선택 범위')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates selected time duration while preserving the range and series', async () => {
+    jest.mocked(fftApi.fetchFftChartData).mockClear();
+    const i18n = (await import('@/i18n')).default;
+    render(<SelectionSummaryPopover selection={DENSE_SELECTION} position={{ x: 0, y: 0 }} isNumericXAxis={false} isRaw onClose={jest.fn()} />);
+    try {
+        expect(screen.getByText('( 7s 500ms )')).toBeInTheDocument();
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('( 7초 500밀리초 )')).toBeInTheDocument();
+        expect(screen.getByText('temperature')).toBeInTheDocument();
+        expect(DENSE_SELECTION.end).toBe(7_500);
+        expect(DENSE_SELECTION.seriesSummaries[0].sampleTimestamps).toHaveLength(16);
+        expect(fftApi.fetchFftChartData).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

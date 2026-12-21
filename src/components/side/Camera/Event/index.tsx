@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Badge, Button, CommonTable, DatePicker, Dropdown, Page, Pagination, TextHighlight } from '@/design-system/components';
 import type { ColumnDef } from '@/design-system/components';
 import { useEffect, useRef, useState } from 'react';
@@ -13,19 +14,14 @@ import { EventDetailModal } from './EventDetailModal';
 import moment from 'moment';
 import { Tooltip } from 'react-tooltip';
 
-const EVENT_TYPE_OPTIONS = [
-    { value: 'ALL', label: 'All' },
-    { value: 'MATCH', label: 'Match' },
-    { value: 'TRIGGER', label: 'Trigger' },
-    { value: 'RESOLVE', label: 'Resolve' },
-    { value: 'ERROR', label: 'Error' },
-];
+const EVENT_TYPE_OPTIONS = ['ALL', 'MATCH', 'TRIGGER', 'RESOLVE', 'ERROR'] as const;
 
 interface EventPageProps {
     pServerConfig?: MediaServerConfigItem;
 }
 
 export const EventPage = ({ pServerConfig }: EventPageProps) => {
+    const { t } = useTranslation();
     const baseUrl = pServerConfig ? buildBaseUrl(pServerConfig.ip, pServerConfig.port) : undefined;
     const svrName = pServerConfig ? pServerConfig.alias : undefined;
     const tableContainerRef = useRef<HTMLDivElement>(null);
@@ -33,7 +29,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
     const [sEndTime, setEndTime] = useState<string>(moment().format('YYYY-MM-DD HH:mm:ss'));
     const [recordMode, setRecordMode] = useState<CameraEventsQueryParams['event_type']>('ALL');
     const [selectedCamera, setSelectedCamera] = useState<string>('');
-    const [cameraOptions, setCameraOptions] = useState<{ value: string; label: string }[]>([{ value: '', label: 'All' }]);
+    const [cameraOptions, setCameraOptions] = useState<{ value: string; label: string }[]>([]);
     const [searchName, setSearchName] = useState<string>('');
     const [eventList, setEventList] = useState<VideoEvent[]>([]);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -109,7 +105,8 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
             const filtered = events.filter((e) => !Number.isNaN(e.timestamp.getTime()));
             setEventList(filtered);
             tableContainerRef.current?.scrollTo({ top: 0 });
-        } catch (err) {
+        } catch {
+            // Keep the last event list if the request fails.
         }
     };
 
@@ -167,13 +164,14 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
             const filtered = events.filter((e) => !Number.isNaN(e.timestamp.getTime()));
             setEventList(filtered);
             tableContainerRef.current?.scrollTo({ top: 0 });
-        } catch (err) {
+        } catch {
+            // Keep the last event list if the request fails.
         }
     };
 
     const getCameraList = async () => {
         const res = await loadCameras(baseUrl);
-        setCameraOptions([{ value: '', label: 'All' }, ...res.map((cam) => ({ value: cam.id, label: cam.label || cam.id }))]);
+        setCameraOptions(res.map((cam) => ({ value: cam.id, label: cam.label || cam.id })));
     };
 
     const init = () => {
@@ -188,7 +186,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
     const eventColumnDefs: ColumnDef<VideoEvent>[] = [
         {
             key: 'timestamp',
-            header: 'Time',
+            header: t('camera-events.time.label'),
             headerStyle: { padding: '6px 12px', textAlign: 'left' },
             style: { whiteSpace: 'nowrap', padding: '6px 12px', color: 'var(--neo-text-secondary, #c4c4c4)' },
             render: (event) => (
@@ -199,7 +197,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
         },
         {
             key: 'cameraId',
-            header: 'Camera',
+            header: t('camera-events.camera.label'),
             headerStyle: { padding: '6px 8px', textAlign: 'left' },
             style: { padding: '6px 8px' },
             render: (event) => (
@@ -210,7 +208,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
         },
         {
             key: 'rule_name',
-            header: 'Rule',
+            header: t('camera-events.rule.label'),
             headerStyle: { padding: '6px 8px', textAlign: 'left' },
             style: { padding: '6px 8px' },
             render: (event) => (
@@ -221,7 +219,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
         },
         {
             key: 'expressionText',
-            header: 'Expression',
+            header: t('camera-events.expression.label'),
             headerStyle: { padding: '6px 8px', textAlign: 'left' },
             style: { padding: '6px 8px', color: 'var(--neo-text-tertiary, #a3a3a3)', maxWidth: '300px', overflowX: 'auto', whiteSpace: 'nowrap' },
             render: (event) => (
@@ -234,12 +232,12 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
         },
         {
             key: 'type',
-            header: 'Type',
+            header: t('camera-events.type.label'),
             headerStyle: { padding: '6px 8px', textAlign: 'left' },
             render: (event) => {
                 const eventTypeStyleSuffix = getEventTypeStyleSuffix(event.valueLabel);
                 return (
-                    <span data-tooltip-id="event-tooltip" data-tooltip-content={normalizeEventTypeLabel(event.valueLabel)}>
+                    <span data-tooltip-id="event-tooltip" data-tooltip-content={t(`camera-events.${normalizeEventTypeLabel(event.valueLabel)}.label`)}>
                         <span className={`${styles.eventTypeDot} ${styles[`eventTypeDot--${eventTypeStyleSuffix}`]}`} />
                     </span>
                 );
@@ -247,7 +245,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
         },
         {
             key: 'content',
-            header: 'Content',
+            header: t('camera-events.content.label'),
             headerStyle: { padding: '6px 8px', textAlign: 'left' },
             style: { padding: '6px 8px', maxWidth: '300px', overflowX: 'auto' },
             render: (event) => (
@@ -259,7 +257,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                         <div style={{ display: 'flex', gap: '4px', flexWrap: 'nowrap' }}>
                             {Object.entries(event.usedCountsSnapshot).map(([key, value]) => (
                                 <Badge key={key} variant="primary" size="md">
-                                    <TextHighlight variant="neutral">
+                                    <TextHighlight variant="neutral" style={{ textTransform: 'none' }}>
                                         {key}: {value}
                                     </TextHighlight>
                                 </Badge>
@@ -289,7 +287,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                             <Page.DpRowBetween>
                                 <Page.DpRow style={{ flexDirection: 'column', alignItems: 'start' }}>
-                                    <Page.SubTitle style={{ minWidth: '200px' }}>Events</Page.SubTitle>
+                                    <Page.SubTitle style={{ minWidth: '200px' }}>{t('camera-events.events.label')}</Page.SubTitle>
                                     <TextHighlight>{svrName}</TextHighlight>
                                     <TextHighlight variant="muted" style={{ fontSize: '12px' }}>
                                         {baseUrl}
@@ -297,7 +295,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                                 </Page.DpRow>
                                 <Page.DpRow style={{ gap: '8px', flexWrap: 'wrap' }}>
                                     <DatePicker
-                                        pLabel="From"
+                                        pLabel={t('camera-events.from.label')}
                                         labelPosition="top"
                                         pTopPixel={32}
                                         pTimeValue={sStartTime}
@@ -305,7 +303,7 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                                         pSetApply={(date: any) => setStartTime(date)}
                                     />
                                     <DatePicker
-                                        pLabel="To"
+                                        pLabel={t('camera-events.to.label')}
                                         labelPosition="top"
                                         pTopPixel={32}
                                         pTimeValue={sEndTime}
@@ -314,9 +312,9 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                                     />
                                     <Dropdown.Root
                                         style={{ width: '200px' }}
-                                        label="Camera"
+                                        label={t('camera-events.camera.label')}
                                         labelPosition="top"
-                                        options={cameraOptions}
+                                        options={[{ value: '', label: t('camera-events.ALL.label') }, ...cameraOptions]}
                                         value={selectedCamera}
                                         onChange={setSelectedCamera}
                                     >
@@ -327,9 +325,9 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                                     </Dropdown.Root>
                                     <Dropdown.Root
                                         style={{ width: '200px' }}
-                                        label="Event type"
+                                        label={t('camera-events.event-type.label')}
                                         labelPosition="top"
-                                        options={EVENT_TYPE_OPTIONS}
+                                        options={EVENT_TYPE_OPTIONS.map((value) => ({ value, label: t(`camera-events.${value}.label`) }))}
                                         value={recordMode}
                                         onChange={(v: string) => setRecordMode(v as CameraEventsQueryParams['event_type'])}
                                     >
@@ -340,10 +338,10 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                                     </Dropdown.Root>
                                     <Page.DpRow style={{ gap: '4px', alignSelf: 'flex-end', paddingLeft: '20px' }}>
                                         <Button size="sm" onClick={handleSearch}>
-                                            Search
+                                            {t('camera-events.search.label')}
                                         </Button>
                                         <Button size="sm" variant="secondary" onClick={handleReset}>
-                                            Reset
+                                            {t('camera-events.reset.label')}
                                         </Button>
                                     </Page.DpRow>
                                 </Page.DpRow>
@@ -358,14 +356,14 @@ export const EventPage = ({ pServerConfig }: EventPageProps) => {
                             rowKey={(event) => event.id}
                             onRowClick={handleEventRowClick}
                             stickyHeader
-                            emptyMessage="No events found."
+                            emptyMessage={t('camera-events.empty.label')}
                             className={styles.rules__table}
                             style={{ borderCollapse: 'collapse', width: '100%' }}
                         />
                     </div>
                 </Page.Body>
                 <Page.Footer style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px' }}>
-                    {totalCount > 0 && <span style={{ fontSize: '12px', color: 'var(--neo-text-muted, #818181)' }}>Total {totalCount}</span>}
+                    {totalCount > 0 && <span style={{ fontSize: '12px', color: 'var(--neo-text-muted, #818181)' }}>{t('camera-events.total.label', { count: totalCount })}</span>}
                     {totalPages > 1 && (
                         <Pagination
                             showTotalPage

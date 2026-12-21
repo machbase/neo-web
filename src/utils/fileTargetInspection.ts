@@ -1,8 +1,8 @@
 import {getUnknownFileIdentityPaths} from '@/api/repository/fileWriteQueue';
 import {getFiles} from '@/api/repository/fileTree';
-import {getFileRequestFailure} from './fileRequestResult';
+import {getFileRequestFailureDetails} from './fileRequestResult';
 import {toDirPath} from './filePath';
-import {findExistingEntry, missingFolderReason, readTargetDir, type OverwriteDecision} from './fileExistence';
+import {folderConflict, findExistingEntry, missingFolderReason, readTargetDir, type LocalFolderError, type OverwriteDecision} from './fileExistence';
 import {getFileLookupKey, rememberDirectoryIdentity, rememberFileIdentity, rememberUnresolvedFileIdentity} from './fileIdentity';
 
 // File-operation identity observations are explicit. Ordinary create/download/clone
@@ -20,13 +20,13 @@ const findObservedEntry = (children: Parameters<typeof findExistingEntry>[0], na
 /** The folder endpoint echoes the requested spelling. Parent listings supply
  * the actual names; exact matches keep case-sensitive sibling folders distinct.
  * The caller has already verified that the requested full folder exists. */
-const resolveDirectoryIdentity = async (directory: string, canObserve: () => boolean): Promise<{path: string; uncertain: boolean} | {reason: string}> => {
+const resolveDirectoryIdentity = async (directory: string, canObserve: () => boolean): Promise<{path: string; uncertain: boolean} | {reason: string; local?: LocalFolderError}> => {
     let actual = '/', uncertain = false;
     for (const segment of directory.split('/').filter(Boolean)) {
         if (!canObserve()) return {reason: 'File lookup cancelled.'};
         const parent = await readTargetDir(actual, canObserve);
-        if (!parent.ok) return {reason: parent.reason};
-        if (parent.dir.missing) return {reason: missingFolderReason(actual)};
+        if (!parent.ok) return {reason: parent.reason, ...(parent.local ? {local: parent.local} : {})};
+        if (parent.dir.missing) return {reason: missingFolderReason(actual), local: {kind: 'missing-folder', path: actual}};
         const candidates = matchingEntries(parent.dir.children, segment);
         if (!candidates.some(entry => entry.name === segment) && candidates.length > 1) {
             // The complete requested directory was read successfully, but the API
@@ -36,7 +36,7 @@ const resolveDirectoryIdentity = async (directory: string, canObserve: () => boo
             continue;
         }
         const entry = findObservedEntry(parent.dir.children, segment);
-        if (!entry?.isDir) return {reason: `Failed to identify the folder '${directory}'.`};
+        if (!entry?.isDir) return {reason: `Failed to identify the folder '${directory}'.`, local: {kind: 'identify-folder-failed', path: directory}};
         actual += entry.name + '/';
     }
     return {path: actual, uncertain};
@@ -59,11 +59,11 @@ const inspectFileTarget = async (aDir: string, aName: string, canObserve: () => 
     if (!canObserve()) return {decision: {status: 'cancel'}};
     const dir = await readTargetDir(aDir, canObserve);
     if (!canObserve()) return {decision: {status: 'cancel'}};
-    if (!dir.ok) return {decision: {status: 'failed', reason: dir.reason}};
-    if (dir.dir.missing) return {decision: {status: 'failed', reason: missingFolderReason(aDir)}};
+    if (!dir.ok) return {decision: {status: 'failed', reason: dir.reason, ...(dir.local ? {local: dir.local} : {})}};
+    if (dir.dir.missing) return {decision: {status: 'failed', reason: missingFolderReason(aDir), local: {kind: 'missing-folder', path: toDirPath(aDir)}}};
     const directory = await resolveDirectoryIdentity(aDir, canObserve);
     if (!canObserve()) return {decision: {status: 'cancel'}};
-    if ('reason' in directory) return {decision: {status: 'failed', reason: directory.reason}};
+    if ('reason' in directory) return {decision: {status: 'failed', reason: directory.reason, ...(directory.local ? {local: directory.local} : {})}};
     const children = dir.dir.children;
     const path = toDirPath(aDir), entry = findObservedEntry(children, aName);
     const publishDirectory = () => {
@@ -71,7 +71,7 @@ const inspectFileTarget = async (aDir: string, aName: string, canObserve: () => 
         else rememberUnresolvedFileIdentity(path + aName);
     };
     if (!entry) return {decision: {status: 'none'}, publish: publishDirectory};
-    if (entry.isDir) return {decision: {status: 'folder', reason: `A folder named '${entry.name}' already exists.`}, publish: () => {
+    if (entry.isDir) return {decision: folderConflict(entry.name), publish: () => {
         if (!directory.uncertain && entry.name === aName) {
             publishDirectory(); rememberDirectoryIdentity(path + aName, directory.path + entry.name);
         }
@@ -81,8 +81,8 @@ const inspectFileTarget = async (aDir: string, aName: string, canObserve: () => 
         const response: any = await getFiles(path + aName, {rawText: true, canRetryFileRequest: canObserve});
         if (!canObserve()) return {decision: {status: 'cancel'}};
         if (response?.status !== 404) {
-            const failure = getFileRequestFailure(response, 'Failed to identify the target file.');
-            if (failure) return {decision: {status: 'failed', reason: failure.reason}};
+            const failure = getFileRequestFailureDetails(response, 'Failed to identify the target file.');
+            if (failure) return {decision: {status: 'failed', reason: failure.reason, ...(failure.fallbackUsed ? {local: {kind: 'identify-file-failed', path: path + aName}} : {})}};
             if (matchingEntries(children, aName).length > 1) uncertain = true;
             else actualName = entry.name;
         }

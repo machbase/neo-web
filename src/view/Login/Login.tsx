@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { ChangeEvent, useState, useEffect, useRef } from 'react';
 import LoginLogo from '@/assets/image/logo_machbaseNeo_general_a.png?inline';
 
@@ -13,6 +14,7 @@ import { readViewPath } from './loginRedirect';
 import { applyThemeState, readThemePicture, themeLoginPicture } from '@/design-system/theme';
 
 const Login = () => {
+    const { t } = useTranslation();
     const sNavigate = useNavigate();
     // The theme in use may bring its own picture, set in the Theme Builder and kept in IndexedDB: read
     // once the page is up — until then (undefined) no picture shows, so the built-in one does not
@@ -102,7 +104,7 @@ const Login = () => {
             }
         } else {
             if (sReturn?.data && sReturn?.data.reason) setIsLogin(sReturn?.data.reason);
-            else setIsLogin('Cannot connect to server');
+            else setIsLogin({ connectionError: true });
         }
     };
 
@@ -133,7 +135,7 @@ const Login = () => {
                                 data-testid="login-username-input"
                                 ref={sIdRef}
                                 className="input-id"
-                                placeholder="User"
+                                placeholder={t('login.user.placeholder')}
                                 type="text"
                                 onKeyDown={keyDownLogin}
                                 value={sLoginId}
@@ -149,19 +151,19 @@ const Login = () => {
                                 value={sPassword}
                                 onInput={handlePassword}
                                 onKeyDown={keyDownLogin}
-                                placeholder="Password"
+                                placeholder={t('login.password.placeholder')}
                                 size="lg"
                                 fullWidth
                                 style={{ height: '39px' }}
                             />
                             <Page.Space />
-                            <Checkbox checked={sRememberId} onChange={handleRememberId} label="Remember User ID" size="sm" />
+                            <Checkbox checked={sRememberId} onChange={handleRememberId} label={t('login.remember-user.label')} size="sm" />
                             <Page.Space />
                             <Page.Space />
-                            {sIsLogin ? <Alert variant="error" message={sIsLogin} /> : null}
+                            {sIsLogin ? <Alert variant="error" message={sIsLogin.connectionError ? t('login.connection.error') : sIsLogin} /> : null}
                             <Page.Space />
                             <Button data-testid="login-submit" size="lg" fullWidth variant="primary" type="submit" onKeyDown={keyDownLogin} onClick={login}>
-                                SIGN IN
+                                {t('login.submit.label')}
                             </Button>
                         </Page.ContentBlock>
                     </Page.Body>

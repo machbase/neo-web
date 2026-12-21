@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { getLicense, postLicense } from '@/api/repository/api';
 import { Modal, Button } from '@/design-system/components';
 import { useEffect, useState } from 'react';
@@ -10,6 +11,7 @@ export interface LicenseModalProps {
 }
 
 export const LicenseModal = (props: LicenseModalProps) => {
+    const { t } = useTranslation();
     const { isOpen, onClose } = props;
     const [sLicense, setLicense] = useState<any>();
 
@@ -49,7 +51,7 @@ export const LicenseModal = (props: LicenseModalProps) => {
             <Modal.Header>
                 <Modal.Title>
                     <Key />
-                    <span>License</span>
+                    <span>{t('settings.license.label')}</span>
                 </Modal.Title>
                 <Modal.Close />
             </Modal.Header>
@@ -57,37 +59,37 @@ export const LicenseModal = (props: LicenseModalProps) => {
             <Modal.Body className="license-modal-body">
                 <Modal.Content>
                     <div className="license-modal-content">
-                        <div>Type</div>
+                        <div>{t('license.type.label')}</div>
                         <div>{sLicense?.type}</div>
                     </div>
                 </Modal.Content>
                 <Modal.Content>
                     <div className="license-modal-content">
-                        <div>Customer</div>
+                        <div>{t('license.customer.label')}</div>
                         <div>{sLicense?.customer}</div>
                     </div>
                 </Modal.Content>
                 <Modal.Content>
                     <div className="license-modal-content">
-                        <div>Country Code</div>
+                        <div>{t('license.country.label')}</div>
                         <div>{sLicense?.countryCode}</div>
                     </div>
                 </Modal.Content>
                 <Modal.Content>
                     <div className="license-modal-content">
-                        <div>Project</div>
+                        <div>{t('license.project.label')}</div>
                         <div>{sLicense?.project}</div>
                     </div>
                 </Modal.Content>
                 <Modal.Content>
                     <div className="license-modal-content">
-                        <div>Install Date</div>
+                        <div>{t('license.date.label')}</div>
                         <div>{sLicense?.installDate}</div>
                     </div>
                 </Modal.Content>
                 <Modal.Content>
                     <div className="license-modal-content">
-                        <div>License Status</div>
+                        <div>{t('license.status.label')}</div>
                         <div>{sLicense?.licenseStatus}</div>
                     </div>
                 </Modal.Content>
@@ -96,11 +98,11 @@ export const LicenseModal = (props: LicenseModalProps) => {
             <Modal.Footer className="license-modal-footer">
                 <Button variant="secondary">
                     <div className="license-modal-register">
-                        <label htmlFor="license-register">Register License...</label>
+                        <label htmlFor="license-register">{t('license.register.label')}</label>
                         <input id="license-register" type="file" onChange={onUploadLicense} />
                     </div>
                 </Button>
-                <Modal.Cancel onClick={onClose}>Cancel</Modal.Cancel>
+                <Modal.Cancel onClick={onClose}>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

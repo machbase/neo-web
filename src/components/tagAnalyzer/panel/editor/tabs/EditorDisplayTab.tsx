@@ -1,3 +1,5 @@
+import type en from '@/i18n/locales/en.json';
+import { useTranslation } from 'react-i18next';
 import { Checkbox, Input } from '@/design-system/components';
 import {
     PANEL_DISPLAY_PRESETS,
@@ -19,6 +21,7 @@ export default function EditorDisplayTab({
     pOnChangeDisplayConfig: (config: PanelDisplay) => void;
     pIsActive: boolean;
 }) {
+    const { t } = useTranslation();
     if (!pIsActive) return null;
     const updateDisplayConfig = (patch: Partial<PanelDisplay>) => {
         pOnChangeDisplayConfig({ ...pDisplayConfig, ...patch });
@@ -38,7 +41,7 @@ export default function EditorDisplayTab({
     return (
         <Inline gap={12} align="stretch" wrap>
             <Section
-                title="Preset"
+                title={t('tag-editor.preset.label')}
                 className={styles.displayColumn}
                 testId="editor-display-preset"
             >
@@ -56,19 +59,19 @@ export default function EditorDisplayTab({
                                 <img
                                     className={pDisplayConfig.chartType === option.type ? 'chartTypeOptionActive' : undefined}
                                     src={option.src}
-                                    alt={option.alt}
+                                    alt={t(`tag-editor.${option.type}.label`)}
                                 />
-                            ) : 'Custom'}
+                            ) : t('tag-editor.custom.label')}
                         </button>
                     ))}
                 </Inline>
             </Section>
             <Section
-                title="Chart Config"
+                title={t('tag-editor.chart-config.label')}
                 className={styles.displayColumn}
                 testId="editor-display-chart-config"
             >
-                {DISPLAY_CHECKBOXES.map(({ field, label, forceCustom }) => (
+                {DISPLAY_CHECKBOXES.map(({ field, forceCustom }) => (
                     <Checkbox
                         key={field}
                         data-testid={field}
@@ -78,36 +81,39 @@ export default function EditorDisplayTab({
                                 [field]: event.target.checked,
                             })
                         }
-                        label={label}
+                        label={t(`tag-editor.${field}.label`)}
                         size="sm"
                     />
                 ))}
-                {DISPLAY_NUMBER_INPUTS.map(({ field, label }) => (
-                    <Input
-                        key={field}
-                        data-testid={field}
-                        label={label}
-                        labelPosition="left"
-                        type="number"
-                        value={
-                            Number.isFinite(pDisplayConfig[field] ?? NaN)
-                                ? pDisplayConfig[field]
-                                : ''
-                        }
-                        onChange={(event) =>
-                            updateCustomStyle({
-                                [field]:
-                                    event.target.value === ''
-                                        ? undefined
-                                        : Number(event.target.value),
-                            })
-                        }
-                        error={getDisplayNumberError(field, pDisplayConfig[field])}
-                        aria-invalid={getDisplayNumberError(field, pDisplayConfig[field]) ? true : undefined}
-                        size="md"
-                        fullWidth
-                    />
-                ))}
+                {DISPLAY_NUMBER_INPUTS.map(({ field }) => {
+                    const key: keyof (typeof en)['tag-editor'] | undefined = getDisplayNumberError(field, pDisplayConfig[field])?.code;
+                    return (
+                        <Input
+                            key={field}
+                            data-testid={field}
+                            label={t(`tag-editor.${field}.label`)}
+                            labelPosition="left"
+                            type="number"
+                            value={
+                                Number.isFinite(pDisplayConfig[field] ?? NaN)
+                                    ? pDisplayConfig[field]
+                                    : ''
+                            }
+                            onChange={(event) =>
+                                updateCustomStyle({
+                                    [field]:
+                                        event.target.value === ''
+                                            ? undefined
+                                            : Number(event.target.value),
+                                })
+                            }
+                            error={key && t(`tag-editor.${key}.error`)}
+                            aria-invalid={key ? true : undefined}
+                            size="md"
+                            fullWidth
+                        />
+                    );
+                })}
             </Section>
         </Inline>
     );
@@ -121,13 +127,13 @@ const CHART_TYPE_OPTIONS = [
 ] as const;
 
 const DISPLAY_CHECKBOXES = [
-    { field: 'showPoint', label: 'Display data points in the line chart', forceCustom: true },
-    { field: 'showLegend', label: 'Display legend', forceCustom: false },
-    { field: 'connectNulls', label: 'Connect gaps between missing data points', forceCustom: false },
+    { field: 'showPoint', forceCustom: true },
+    { field: 'showLegend', forceCustom: false },
+    { field: 'connectNulls', forceCustom: false },
 ] as const;
 
 const DISPLAY_NUMBER_INPUTS = [
-    { field: 'pointRadius', label: 'Point Radius' },
-    { field: 'fill', label: 'Opacity Of Fill Area' },
-    { field: 'stroke', label: 'Line Thickness' },
+    { field: 'pointRadius' },
+    { field: 'fill' },
+    { field: 'stroke' },
 ] as const;

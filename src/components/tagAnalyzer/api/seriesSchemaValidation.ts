@@ -1,8 +1,9 @@
 import { getUserName } from '@/utils';
 import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
-import { buildArrayElementSql, isArrayTypeColumn } from '@/utils/arrayValue';
+import { isArrayTypeColumn } from '@/utils/arrayValue';
 import { tableMetadataApi, type TableColumn } from './tableMetadataApi';
 import { validatePanelSeriesSourceColumns, type PanelSeriesSourceColumns, type ValidatedPanelSeriesSourceColumns } from '../seriesModel';
+import { SeriesSchemaError, validateArrayElement } from './seriesSchemaError';
 
 // Keep only in-flight work: reopening a board or retrying always observes the current schema.
 // Shared requests have no caller's AbortSignal, so cancelling one series cannot cancel another.
@@ -25,13 +26,13 @@ export async function validateSeriesSchema(table: string, source: PanelSeriesSou
     const schema = await request;
     if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
     const column = schema.find((item) => item.name.toUpperCase() === source.value.toUpperCase());
-    if (!column) throw new Error(`Value column ${source.value} is unavailable. Refresh the schema and retry.`);
+    if (!column) throw new SeriesSchemaError(`Value column ${source.value} is unavailable. Refresh the schema and retry.`, { key: 'missing-column', column: source.value });
     if (isArrayTypeColumn(column.type)) {
-        if (columns.arrayIndex === undefined) throw new Error('Select an ARRAY element before querying.');
-        if (!column.arrayMetadata) throw new Error('ARRAY metadata is unavailable. Retry the schema request.');
-        buildArrayElementSql(columns.value, columns.arrayIndex, column.arrayMetadata);
+        if (columns.arrayIndex === undefined) throw new SeriesSchemaError('Select an ARRAY element before querying.', { key: 'missing-element' });
+        if (!column.arrayMetadata) throw new SeriesSchemaError('ARRAY metadata is unavailable. Retry the schema request.', { key: 'missing-metadata' });
+        validateArrayElement(columns.value, columns.arrayIndex, column.arrayMetadata);
         return { ...columns, arrayMetadata: column.arrayMetadata };
     }
-    if (columns.arrayIndex !== undefined) throw new Error('The selected value column is no longer an ARRAY.');
+    if (columns.arrayIndex !== undefined) throw new SeriesSchemaError('The selected value column is no longer an ARRAY.', { key: 'not-array' });
     return columns;
 }

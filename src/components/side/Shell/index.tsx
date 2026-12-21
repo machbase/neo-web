@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { getLogin as getShellList } from '@/api/repository/login';
 import { MouseEvent, useEffect, useState } from 'react';
@@ -12,6 +14,7 @@ import icons from '@/utils/icons';
 import { Button, Side, Toast } from '@/design-system/components';
 
 export const ShellSide = () => {
+    const { t } = useTranslation();
     const getShowShellList = useRecoilValue<any>(gShowShellList);
     const setShellList = useSetRecoilState<any>(gShellList);
     const [sCollapseTree, setCollapseTree] = useState(true);
@@ -24,7 +27,7 @@ export const ShellSide = () => {
         if (sResShellList.success) {
             const sTermTypeList = sResShellList.shells.filter((aShell: any) => aShell.type === 'term');
             setShellList(sTermTypeList);
-        } else Toast.error(resMessage(sResShellList, 'Failed to load shells'), { id: 'shell-list' });
+        } else showTranslatedToast(Toast.error, t => resMessage(sResShellList, t('service-side.load-shell.error')), { id: 'shell-list' });
     };
     const { open } = useManagementTabs();
     const openShell = (shell: any) => open('shell-manage', detailFields('SHELL', shell));
@@ -44,17 +47,17 @@ export const ShellSide = () => {
         <Side.Container data-testid="shell-side">
             <Side.Section>
                 <Side.Collapse pCallback={() => setCollapseTree(!sCollapseTree)} pCollapseState={sCollapseTree}>
-                    <span>SHELL</span>
+                    <span>{t('service-side.shell.label')}</span>
                     <Button.Group>
                         <Button
                             size="side"
                             variant="ghost"
                             icon={<GoPlus size={16} />}
                             isToolTip
-                            data-testid="shell-new" toolTipContent="New shell"
+                            data-testid="shell-new" toolTipContent={t('service-side.new-shell.label')} aria-label={t('service-side.new-shell.label')}
                             onClick={(aEvent: MouseEvent) => handleCreateShell(aEvent)}
                         />
-                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="shell-refresh" toolTipContent="Refresh" onClick={(aEvent: MouseEvent) => shellList(aEvent)} />
+                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="shell-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={(aEvent: MouseEvent) => shellList(aEvent)} />
                     </Button.Group>
                 </Side.Collapse>
 

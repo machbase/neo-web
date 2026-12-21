@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Combobox, ComboboxOption, Modal } from '@/design-system/components';
 import { VscChevronDown } from 'react-icons/vsc';
@@ -30,6 +31,7 @@ interface Props {
 
 /** Options for the widgets that have any: clock, weather and calendar. */
 export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
+    const { t } = useTranslation();
     const [sSettings, setSettings] = useState<Record<string, any>>(pNode.settings ?? {});
     const sListOpenOnEscape = useRef(false);
     useDialogFocus('new-board-widget-settings');
@@ -40,16 +42,16 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
         // A saved zone the list leaves out (an alias such as Asia/Calcutta) still shows as chosen.
         const sAll = sSaved && !sZones.includes(sSaved) ? [sSaved, ...sZones] : sZones;
         return [
-            { value: BROWSER_ZONE, label: "This browser's time zone", testId: 'zone-browser' },
+            { value: BROWSER_ZONE, label: t('widget-settings.browser-zone.label'), testId: 'zone-browser' },
             ...sAll.map((aZone) => ({ value: aZone, label: aZone, testId: `zone-${encodeURIComponent(aZone)}` })),
         ];
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sZones]);
+    }, [sZones, t]);
 
     // Weather place search, debounced.
     const [sQuery, setQuery] = useState('');
     const [sPlaces, setPlaces] = useState<PlaceResult[]>([]);
-    const [sSearchError, setSearchError] = useState<string | undefined>(undefined);
+    const [sSearchError, setSearchError] = useState<'not-found' | 'offline' | undefined>(undefined);
     useEffect(() => {
         if (pNode.type !== 'weather' || sQuery.trim().length < 2) {
             setPlaces([]);
@@ -60,10 +62,10 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
             searchPlaces(sQuery.trim(), sController.signal)
                 .then((aPlaces) => {
                     setPlaces(aPlaces);
-                    setSearchError(aPlaces.length ? undefined : 'No place by that name.');
+                    setSearchError(aPlaces.length ? undefined : 'not-found');
                 })
                 .catch((aError) => {
-                    if (aError?.name !== 'AbortError') setSearchError('Place search needs internet access from this browser.');
+                    if (aError?.name !== 'AbortError') setSearchError('offline');
                 });
         }, 300);
         return () => {
@@ -73,12 +75,12 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
     }, [sQuery, pNode.type]);
 
     const sZoneInvalid = pNode.type === 'clock' && !!sSettings.timeZone && !isValidTimeZone(sSettings.timeZone);
-    const sTitle = pNode.type === 'clock' ? 'Clock' : pNode.type === 'weather' ? 'Weather' : 'Calendar';
+    const sTitle = t(pNode.type === 'clock' ? 'widget-settings.clock.label' : pNode.type === 'weather' ? 'widget-settings.weather.label' : 'widget-settings.calendar.label');
 
     return (
         <Modal.Root isOpen onClose={pOnClose} className="nb-modal" data-testid="new-board-widget-settings" style={{ width: '440px', maxWidth: '92vw', height: 'auto', maxHeight: '86vh' }}>
             <Modal.Header>
-                <Modal.Title>{sTitle} settings</Modal.Title>
+                <Modal.Title>{t('widget-settings.settings.label', { name: sTitle })}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
@@ -86,12 +88,12 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                     <div className="nb-form">
                         {pNode.type === 'clock' ? (
                             <>
-                                <div className="nb-field" role="radiogroup" aria-label="Style">
-                                    <span>Style</span>
+                                <div className="nb-field" role="radiogroup" aria-label={t('widget-settings.style.label')}>
+                                    <span>{t('widget-settings.style.label')}</span>
                                     <div className="nb-seg">
                                         {(['analog', 'digital'] as const).map((aStyle) => (
                                             <button type="button" key={aStyle} data-testid={`style-${aStyle}`} role="radio" aria-checked={((sSettings as ClockSettings).style ?? 'analog') === aStyle} onClick={() => set({ style: aStyle })}>
-                                                {aStyle === 'analog' ? 'Analog' : 'Digital'}
+                                                {t(aStyle === 'analog' ? 'widget-settings.analog.label' : 'widget-settings.digital.label')}
                                             </button>
                                         ))}
                                     </div>
@@ -108,7 +110,7 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                                         if (sListOpenOnEscape.current) aEvent.stopPropagation();
                                     }}
                                 >
-                                    <span>Time zone</span>
+                                    <span>{t('widget-settings.timezone.label')}</span>
                                     {/* The app's own combobox, as the worksheet's time zone uses, instead of the browser's datalist. */}
                                     <Combobox.Root
                                         fullWidth
@@ -116,7 +118,7 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                                         value={sSettings.timeZone || BROWSER_ZONE}
                                         onChange={(aValue) => set({ timeZone: aValue === BROWSER_ZONE ? undefined : aValue })}
                                         // The list clears the field while it is open; the chosen zone stays readable in it.
-                                        placeholder={sSettings.timeZone || "This browser's time zone"}
+                                        placeholder={sSettings.timeZone || t('widget-settings.browser-zone.label')}
                                     >
                                         <Combobox.Input data-testid="time-zone-input" />
                                         <Combobox.Trigger icon={<VscChevronDown size={14} />} />
@@ -124,15 +126,15 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                                             <Combobox.List />
                                         </Combobox.Dropdown>
                                     </Combobox.Root>
-                                    {sZoneInvalid ? <small className="nb-error-text">Not a time zone. Pick one from the list, e.g. Europe/Berlin.</small> : null}
+                                    {sZoneInvalid ? <small className="nb-error-text">{t('widget-settings.invalid-zone.label')}</small> : null}
                                 </div>
                                 <label className="nb-field">
-                                    <span>Label</span>
-                                    <input className="nb-input" data-testid="label" maxLength={30} value={sSettings.label ?? ''} placeholder="Shown under the clock, e.g. Plant B" onChange={(aEvent) => set({ label: aEvent.target.value })} />
+                                    <span>{t('widget-settings.label.label')}</span>
+                                    <input className="nb-input" data-testid="label" maxLength={30} value={sSettings.label ?? ''} placeholder={t('widget-settings.label-placeholder.label')} onChange={(aEvent) => set({ label: aEvent.target.value })} />
                                 </label>
                                 <label className="nb-check">
                                     <input type="checkbox" data-testid="hour12" checked={!!sSettings.hour12} onChange={(aEvent) => set({ hour12: aEvent.target.checked })} />
-                                    12-hour time (digital)
+                                    {t('widget-settings.hour12.label')}
                                 </label>
                             </>
                         ) : null}
@@ -140,14 +142,14 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                         {pNode.type === 'weather' ? (
                             <>
                                 <div className="nb-field">
-                                    <span>Place</span>
+                                    <span>{t('widget-settings.place.label')}</span>
                                     {(sSettings as WeatherSettings).place ? (
                                         <span className="nb-chosen">
                                             {(sSettings as WeatherSettings).place!.name}
                                             {(sSettings as WeatherSettings).place!.country ? `, ${(sSettings as WeatherSettings).place!.country}` : ''}
                                         </span>
                                     ) : null}
-                                    <input className="nb-input" type="search" value={sQuery} placeholder="Search a city" onChange={(aEvent) => setQuery(aEvent.target.value)} aria-label="Search a city" />
+                                    <input className="nb-input" type="search" value={sQuery} placeholder={t('widget-settings.city.label')} onChange={(aEvent) => setQuery(aEvent.target.value)} aria-label={t('widget-settings.city.label')} />
                                     {sPlaces.length ? (
                                         <div className="nb-list">
                                             {sPlaces.map((aPlace, aIndex) => (
@@ -169,10 +171,10 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                                             ))}
                                         </div>
                                     ) : null}
-                                    {sSearchError ? <small className="nb-muted">{sSearchError}</small> : null}
+                                    {sSearchError ? <small className="nb-muted">{t(sSearchError === 'not-found' ? 'widget-settings.no-place.label' : 'widget-settings.search-error.label')}</small> : null}
                                 </div>
-                                <div className="nb-field" role="radiogroup" aria-label="Unit">
-                                    <span>Unit</span>
+                                <div className="nb-field" role="radiogroup" aria-label={t('widget-settings.unit.label')}>
+                                    <span>{t('widget-settings.unit.label')}</span>
                                     <div className="nb-seg">
                                         {(['c', 'f'] as const).map((aUnit) => (
                                             <button type="button" key={aUnit} role="radio" aria-checked={(sSettings.unit ?? 'c') === aUnit} onClick={() => set({ unit: aUnit })}>
@@ -181,17 +183,17 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                                         ))}
                                     </div>
                                 </div>
-                                <small className="nb-muted">Weather comes from Open-Meteo. This browser sends it the place's coordinates.</small>
+                                <small className="nb-muted">{t('widget-settings.weather-notice.label')}</small>
                             </>
                         ) : null}
 
                         {pNode.type === 'calendar' ? (
-                            <div className="nb-field" role="radiogroup" aria-label="Week starts on">
-                                <span>Week starts on</span>
+                            <div className="nb-field" role="radiogroup" aria-label={t('widget-settings.week-start.label')}>
+                                <span>{t('widget-settings.week-start.label')}</span>
                                 <div className="nb-seg">
                                     {(['sun', 'mon'] as const).map((aDay) => (
                                         <button type="button" key={aDay} role="radio" aria-checked={((sSettings as CalendarSettings).weekStart ?? 'sun') === aDay} onClick={() => set({ weekStart: aDay })}>
-                                            {aDay === 'sun' ? 'Sunday' : 'Monday'}
+                                            {t(aDay === 'sun' ? 'widget-settings.sunday.label' : 'widget-settings.monday.label')}
                                         </button>
                                     ))}
                                 </div>
@@ -210,7 +212,7 @@ export const WidgetSettingsModal = ({ pNode, pOnSave, pOnClose }: Props) => {
                         pOnClose();
                     }}
                 >
-                    Save
+                    {t('save-dialog.save.label')}
                 </Modal.Confirm>
             </Modal.Footer>
         </Modal.Root>

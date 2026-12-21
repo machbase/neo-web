@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useActiveKey, useActiveToken } from '@/features/tabs/runtime';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { KeyItemType, getKeyList } from '@/api/repository/key';
@@ -30,6 +32,7 @@ const expiryState = (aNotAfter: number): 'expired' | 'soon' | 'ok' => {
 const asDate = (aUnixSec: number): string => (aUnixSec ? moment.unix(aUnixSec).format('YYYY-MM-DD') : '—');
 
 export const SecurityKeySide = () => {
+    const { t } = useTranslation();
     const sActiveKey = useActiveKey();
     const sActiveToken = useActiveToken();
     const [sCertList, setCertList] = useRecoilState<KeyItemType[] | undefined>(gKeyList);
@@ -44,7 +47,7 @@ export const SecurityKeySide = () => {
         // keep the current list on failure — clearing it renders "No certificates issued", which
         // claims something about the server that a failed call cannot know
         if (sRes.success) setCertList(sRes.data);
-        else Toast.error(resMessage(sRes, 'Failed to load certificates'), { id: 'cert-list' });
+        else showTranslatedToast(Toast.error, t => resMessage(sRes, t('security-side.load-certificates.error')), { id: 'cert-list' });
     };
     /** Set token list — `token.list` only */
     const tokenList = async (aEvent?: MouseEvent) => {
@@ -52,7 +55,7 @@ export const SecurityKeySide = () => {
         const sRes = await getApiTokens();
         // same as certList: a failed call must not render as "No tokens issued"
         if (sRes.success) setTokenList(sRes.data);
-        else Toast.error(resMessage(sRes, 'Failed to load tokens'), { id: 'token-list' });
+        else showTranslatedToast(Toast.error, t => resMessage(sRes, t('security-side.load-tokens.error')), { id: 'token-list' });
     };
 
     const { open } = useManagementTabs();
@@ -78,12 +81,12 @@ export const SecurityKeySide = () => {
             <Side.Section>
                 <Side.Collapse pCallback={() => setCollapseToken(!sCollapseToken)} pCollapseState={sCollapseToken}>
                     <span>
-                        TOKENS
+                        {t('security-side.tokens.label')}
                         <span className={styles.count}>{sTokenList?.length ?? 0}</span>
                     </span>
                     <Button.Group>
-                        <Button size="side" variant="ghost" isToolTip toolTipContent="Refresh" icon={<MdRefresh size={16} />} onClick={(aEvent: MouseEvent) => tokenList(aEvent)} data-testid="security-token-refresh" aria-label="Refresh tokens" />
-                        <Button size="side" variant="ghost" isToolTip toolTipContent="New token" icon={<GoPlus size={16} />} onClick={(aEvent: MouseEvent) => createToken(aEvent)} data-testid="security-new-token" aria-label="New token" />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.refresh.label')} icon={<MdRefresh size={16} />} onClick={(aEvent: MouseEvent) => tokenList(aEvent)} data-testid="security-token-refresh" aria-label={t('security-side.refresh-tokens.label')} />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.new-token.label')} icon={<GoPlus size={16} />} onClick={(aEvent: MouseEvent) => createToken(aEvent)} data-testid="security-new-token" aria-label={t('security-side.new-token.label')} />
                     </Button.Group>
                 </Side.Collapse>
                 {sCollapseToken && (
@@ -98,7 +101,7 @@ export const SecurityKeySide = () => {
                                         active={sActiveToken === aToken.id}
                                         onClick={() => openToken(aToken)}
                                         // the row shows the hint, not the date, so surface the expiry the dot refers to
-                                        tooltip={`id ${aToken.id} · ${aToken.user} · expires ${asDate(aToken.notAfter)}`}
+                                        tooltip={t('security-side.token.tooltip', { id: aToken.id, user: aToken.user, date: asDate(aToken.notAfter) })}
                                     >
                                         <Side.ItemContent>
                                             <Side.ItemIcon>
@@ -115,7 +118,7 @@ export const SecurityKeySide = () => {
                         ) : (
                             // the section header's + already issues one, two rows above; a second
                             // affordance here would just be the same button twice
-                            <div className={styles.empty}>No tokens issued</div>
+                            <div className={styles.empty}>{t('security-side.no-tokens.label')}</div>
                         )}
                     </Side.List>
                 )}
@@ -125,12 +128,12 @@ export const SecurityKeySide = () => {
             <Side.Section>
                 <Side.Collapse pCallback={() => setCollapseCert(!sCollapseCert)} pCollapseState={sCollapseCert}>
                     <span>
-                        CERTIFICATES
+                        {t('security-side.certificates.label')}
                         <span className={styles.count}>{sCertList?.length ?? 0}</span>
                     </span>
                     <Button.Group>
-                        <Button size="side" variant="ghost" isToolTip toolTipContent="Refresh" icon={<MdRefresh size={16} />} onClick={(aEvent: MouseEvent) => certList(aEvent)} aria-label="Refresh certificates" />
-                        <Button size="side" variant="ghost" isToolTip toolTipContent="New certificate" icon={<GoPlus size={16} />} onClick={(aEvent: MouseEvent) => createCert(aEvent)} data-testid="security-new-certificate" aria-label="New certificate" />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.refresh.label')} icon={<MdRefresh size={16} />} onClick={(aEvent: MouseEvent) => certList(aEvent)} aria-label={t('security-side.refresh-certificates.label')} />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.new-certificate.label')} icon={<GoPlus size={16} />} onClick={(aEvent: MouseEvent) => createCert(aEvent)} data-testid="security-new-certificate" aria-label={t('security-side.new-certificate.label')} />
                     </Button.Group>
                 </Side.Collapse>
                 {sCollapseCert && (
@@ -153,7 +156,7 @@ export const SecurityKeySide = () => {
                                 );
                             })
                         ) : (
-                            <div className={styles.empty}>No certificates issued</div>
+                            <div className={styles.empty}>{t('security-side.no-certificates.label')}</div>
                         )}
                     </Side.List>
                 )}

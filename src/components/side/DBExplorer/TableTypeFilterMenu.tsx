@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Popover } from '@/design-system/components';
 import { formatCount, TypeOption } from './explorerFilter';
 import { getTableTypeColor } from './utils';
@@ -19,6 +20,7 @@ export interface TableTypeFilterMenuProps {
  * is the common case — so it closes on Escape or on a click outside.
  */
 export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOnToggle, pOnSelectAll, pOnClear, pOnClose }: TableTypeFilterMenuProps) => {
+    const { t } = useTranslation();
     if (!pIsOpen) return null;
 
     const sSelectableTypes = pOptions.filter((aOption: TypeOption) => !aOption.disabled);
@@ -30,19 +32,19 @@ export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOn
             <div data-testid="db-explorer-type-menu" className="db-explorer-type-menu" onClick={(aEvent) => aEvent.stopPropagation()} onContextMenu={(aEvent) => aEvent.preventDefault()}>
                 <div className="db-explorer-type-menu-head">
                     <span className="db-explorer-type-menu-title" title={pDbName}>
-                        TABLE TYPES
+                        {t('database-ui.table-types.label')}
                     </span>
                     <span className="db-explorer-type-menu-head-actions">
                         <button type="button" className="db-explorer-inline-link" onClick={pOnSelectAll} disabled={sAllChecked || sSelectableTypes.length === 0}>
-                            All
+                            {t('database-ui.all.label')}
                         </button>
                         <button type="button" className="db-explorer-inline-link" onClick={pOnClear} disabled={!sAnyChecked}>
-                            None
+                            {t('database-ui.none.label')}
                         </button>
                     </span>
                 </div>
                 <div className="db-explorer-type-menu-list">
-                    {pOptions.length === 0 && <div className="db-explorer-type-menu-empty">No tables in this database</div>}
+                    {pOptions.length === 0 && <div className="db-explorer-type-menu-empty">{t('database-ui.no-tables.label')}</div>}
                     {pOptions.map((aOption: TypeOption) => {
                         // A checked type stays clickable even at count 0 — otherwise a filter
                         // that hides everything could not be undone from here.
@@ -73,9 +75,9 @@ export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOn
                 </div>
                 <div className="db-explorer-type-menu-foot">
                     <button type="button" className="db-explorer-inline-link" onClick={pOnClear} disabled={!sAnyChecked}>
-                        Reset
+                        {t('database-ui.reset.label')}
                     </button>
-                    <span className="db-explorer-type-menu-hint">esc to close</span>
+                    <span className="db-explorer-type-menu-hint">{t('database-ui.esc-close.label')}</span>
                 </div>
             </div>
         </Popover>

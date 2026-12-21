@@ -60,19 +60,19 @@ export const touchRecentDatabase = (aDatabase: string) => {
  * between the number and the unit (`4 min ago`, not `4min ago`), and five other screens already
  * depend on that function's exact wording.
  */
-export const formatUsedAgo = (aAt: number, aNow: number = Date.now()): string => {
+export const formatUsedAgo = (aAt: number, aNow: number = Date.now(), translate?: (key: string, options?: { count: number }) => string): string => {
     const sSeconds = Math.max(0, Math.floor((aNow - aAt) / 1000));
-    if (sSeconds < 60) return 'used just now';
+    if (sSeconds < 60) return translate ? translate('database-ui.just-now.label') : 'used just now';
 
     const sMinutes = Math.floor(sSeconds / 60);
-    if (sMinutes < 60) return `used ${sMinutes} min ago`;
+    if (sMinutes < 60) return translate ? translate('database-ui.minutes.label', { count: sMinutes }) : `used ${sMinutes} min ago`;
 
     const sHours = Math.floor(sMinutes / 60);
-    if (sHours < 24) return `used ${sHours} hr ago`;
+    if (sHours < 24) return translate ? translate('database-ui.hours.label', { count: sHours }) : `used ${sHours} hr ago`;
 
     const sDays = Math.floor(sHours / 24);
-    if (sDays < 30) return `used ${sDays} ${sDays === 1 ? 'day' : 'days'} ago`;
+    if (sDays < 30) return translate ? translate(sDays === 1 ? 'database-ui.day-one.label' : 'database-ui.day-other.label', { count: sDays }) : `used ${sDays} ${sDays === 1 ? 'day' : 'days'} ago`;
 
     const sMonths = Math.floor(sDays / 30);
-    return `used ${sMonths} ${sMonths === 1 ? 'month' : 'months'} ago`;
+    return translate ? translate(sMonths === 1 ? 'database-ui.month-one.label' : 'database-ui.month-other.label', { count: sMonths }) : `used ${sMonths} ${sMonths === 1 ? 'month' : 'months'} ago`;
 };

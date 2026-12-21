@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useRef, useEffect } from 'react';
 import './InputSelector.scss';
 import { ArrowDown } from '@/assets/icons/Icon';
@@ -19,6 +20,7 @@ export interface SelectProps {
 }
 
 export const InputSelector = (props: SelectProps) => {
+    const { t } = useTranslation();
     const {
         pWidth = 120,
         pNoneValue,
@@ -85,7 +87,7 @@ export const InputSelector = (props: SelectProps) => {
                     value={sValue}
                     disabled={pIsDisabled}
                     style={{ fontSize: pFontSize }}
-                    placeholder="Select..."
+                    placeholder={t('select-ui.input.placeholder')}
                     onChange={(e) => handleSelect(e.target.value, 'customInput')}
                 />
                 <div className="select-input-svg" onClick={handleClick}>

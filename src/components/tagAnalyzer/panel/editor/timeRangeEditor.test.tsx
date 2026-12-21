@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import i18n from '@/i18n';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { PanelInfo } from '../panelModel';
 import { RangeModal } from '../rangeControl/RangeModal';
 import EditorRangeTab from './tabs/EditorRangeTab';
@@ -70,4 +71,30 @@ test('the editor keeps its partial-input validation and updates its draft from t
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ rangeInput: { start: 'first', end: 'first+5s' } }));
     fireEvent.click(main.getByRole('button', { name: 'Reset' }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ rangeInput: { start: '', end: '' } }));
+});
+
+test('Korean first-data preset preserves the range expression', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    const { onApply } = renderModal();
+    fireEvent.click(screen.getByRole('button', { name: '데이터의 처음 5초' }));
+    fireEvent.click(screen.getByTestId('tag-analyzer-range-apply-button'));
+    expect(onApply).toHaveBeenCalledWith({ start: 'first', end: 'first+5s' }, { start: dataRange.start, end: dataRange.start + 5000 });
+    await act(async () => { await i18n.changeLanguage('en'); });
+});
+
+test('updates a range validation message on language change and preserves a custom title', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const apply = jest.fn();
+        render(<RangeModal title="Range" kind="time" initialRangeInput={{ start: 'first', end: 'last' }}
+            currentRange={currentRange} fullRange={dataRange} onApply={apply} onClose={jest.fn()} />);
+        expect(screen.getByTestId('tag-analyzer-range-title')).toHaveTextContent('Range');
+        fireEvent.change(screen.getByTestId('tag-analyzer-range-from-input'), { target: { value: '' } });
+        fireEvent.click(screen.getByTestId('tag-analyzer-range-apply-button'));
+        expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('tag-range.invalid-time.label'));
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('tag-range.invalid-time.label'));
+        expect(screen.getByTestId('tag-analyzer-range-to-input')).toHaveValue('last');
+        expect(apply).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

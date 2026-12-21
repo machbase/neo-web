@@ -351,7 +351,8 @@ const compactSuggestions = (value: string) => {
 const compactExamples = (section?: string): string[] => {
     if (!section) return [];
     const examples: string[] = [];
-    const pattern = /^###\s+(.+)\s*$([\s\S]*?)(?=^###\s+|\s*$)/gm;
+    // In multiline mode $ also matches the heading's own line ending.
+    const pattern = /^###[ \t]+(.+)$([\s\S]*?)(?=^###[ \t]+|(?![\s\S]))/gm;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(section)) !== null) {
         const title = match[1]?.trim() || 'Example';

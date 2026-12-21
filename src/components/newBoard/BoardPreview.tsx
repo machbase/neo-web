@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Small drawings of what each kind of tab looks like once it has content, shown on the New tab's
@@ -31,7 +32,7 @@ const Frame = ({ x, y, w, h }: { x: number; y: number; w: number; h: number }) =
 const BARS = [10, 18, 14, 24, 16, 28, 20];
 const SQL_ROWS = ['00:55:00    13.380', '00:56:00    13.625', '00:57:00    14.300', '00:58:00    18.605'];
 
-const drawings: Record<string, (aPhase: number, w: number) => JSX.Element> = {
+const drawings: Record<string, (aPhase: number, w: number, worksheetTitle: string) => JSX.Element> = {
     dsh: (p, w) => {
         const sCol = (w - 28) / 2;
         const sRight = 18 + sCol;
@@ -98,11 +99,11 @@ const drawings: Record<string, (aPhase: number, w: number) => JSX.Element> = {
             <rect x={w / 2 - 40 + Math.sin(p) * 60} y="74" width="70" height="20" style={{ fill: 'color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 22%, transparent)', stroke: 'var(--neo-accent-light, rgb(0, 108, 210))' }} />
         </>
     ),
-    wrk: (p, w) => (
+    wrk: (p, w, worksheetTitle) => (
         <>
             <Frame x={10} y={8} w={w - 20} h={24} />
             <text x="18" y="24" fontSize="9" fontFamily={MONO} style={{ fill: 'var(--neo-text-secondary, #c4c4c4)' }}>
-                ## Daily check
+                {`## ${worksheetTitle}`}
             </text>
             <Frame x={10} y={38} w={w - 20} h={24} />
             <text x="18" y="54" fontSize="9" fontFamily={MONO}>
@@ -131,6 +132,7 @@ const prefersReducedMotion = () => {
 
 /** Falls back to `pFallback` (the tab type's icon) for a type there is no drawing for. */
 export const BoardPreview = ({ pType, pActive = false, pFallback = null }: { pType: string; pActive?: boolean; pFallback?: React.ReactNode }) => {
+    const { t } = useTranslation();
     const [sPhase, setPhase] = useState(0);
     const [sWidth, setWidth] = useState(MIN_W);
     const sSvgRef = useRef<SVGSVGElement>(null);
@@ -169,7 +171,7 @@ export const BoardPreview = ({ pType, pActive = false, pFallback = null }: { pTy
     if (!sDraw) return <>{pFallback}</>;
     return (
         <svg ref={sSvgRef} viewBox={`0 0 ${sWidth} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-            {sDraw(sPhase, sWidth)}
+            {sDraw(sPhase, sWidth, t('new-board.preview-daily-check.label'))}
         </svg>
     );
 };

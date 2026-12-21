@@ -1,7 +1,9 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Calendar } from '@/assets/icons/Icon';
 import { Modal, Toast } from '@/design-system/components';
-import DistanceRangeTab from '@/components/modal/DistanceRangeTab';
+import DistanceRangeTab, { distanceValidityMessage, type DistanceValidityIssue } from '@/components/modal/DistanceRangeTab';
 import { fetchBlockBaseMinMax } from '../../utils/dashboardBaseMinMax';
 import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
 import { isDistanceEdgeSet } from '@/utils/distanceRange';
@@ -21,6 +23,7 @@ interface DistanceRangeModalProps {
  * is the same reason its time modal is a copy rather than the editor's.
  */
 const DistanceRangeModal = ({ pBoardInfo, pOnApply, pOnClose }: DistanceRangeModalProps) => {
+    const { t } = useTranslation();
     const sRange = pBoardInfo?.dashboard?.distanceRange ?? {};
     // The board's first distance panel is the reference extent, the same rule the dashboard header uses.
     const sDistancePanel = pBoardInfo?.dashboard?.panels?.find((aPanel: any) => aPanel.type !== 'Tql chart' && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
@@ -28,7 +31,7 @@ const DistanceRangeModal = ({ pBoardInfo, pOnApply, pOnClose }: DistanceRangeMod
     const [sBounds, setBounds] = useState<{ min: number; max: number }>({ min: 0, max: 0 });
     const [sFrom, setFrom] = useState<number | string>(isDistanceEdgeSet(sRange.start) ? sRange.start : 0);
     const [sTo, setTo] = useState<number | string>(isDistanceEdgeSet(sRange.end) ? sRange.end : 0);
-    const [sNotice, setNotice] = useState<string>('');
+    const [issue, setIssue] = useState<DistanceValidityIssue>('');
 
     useEffect(() => {
         if (!sDistancePanel) return;
@@ -47,8 +50,8 @@ const DistanceRangeModal = ({ pBoardInfo, pOnApply, pOnClose }: DistanceRangeMod
     }, []);
 
     const handleApply = () => {
-        if (sNotice) {
-            Toast.error(sNotice);
+        if (issue) {
+            showTranslatedToast(Toast.error, t => distanceValidityMessage(issue, t));
             return;
         }
         const sBothNumeric = typeof sFrom === 'number' && typeof sTo === 'number';
@@ -64,7 +67,7 @@ const DistanceRangeModal = ({ pBoardInfo, pOnApply, pOnClose }: DistanceRangeMod
             <Modal.Header>
                 <Modal.Title>
                     <Calendar />
-                    Distance Range
+                    {t('range-editor.distance-title.label')}
                 </Modal.Title>
                 <Modal.Close />
             </Modal.Header>
@@ -81,12 +84,12 @@ const DistanceRangeModal = ({ pBoardInfo, pOnApply, pOnClose }: DistanceRangeMod
                         pOnApply({ start: '', end: '' });
                         pOnClose();
                     }}
-                    pOnValidityChange={setNotice}
+                    pOnValidityIssueChange={setIssue}
                 />
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Confirm onClick={handleApply}>Apply</Modal.Confirm>
-                <Modal.Cancel>Cancel</Modal.Cancel>
+                <Modal.Confirm onClick={handleApply}>{t('common.apply.label')}</Modal.Confirm>
+                <Modal.Cancel>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

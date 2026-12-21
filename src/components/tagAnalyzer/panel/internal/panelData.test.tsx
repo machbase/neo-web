@@ -12,6 +12,8 @@ import { TimeUnit } from '../../rangeExpression/intervalResolver';
 import { getRangeWidth } from '../../rangeExpression/rangeArithmetic';
 import type { PanelInfo } from '../panelModel';
 import { usePanelData } from './panelData';
+import { localizePanelDataIssue } from './localizePanelDataIssue';
+import i18n from '@/i18n';
 
 const TIME_SERIES: PanelSeriesDefinition = {
     key: 'time-series',
@@ -30,6 +32,72 @@ const TIME_SERIES: PanelSeriesDefinition = {
         timeBaseTime: false,
     },
 };
+
+test('updates a local schema error on language change while retaining server messages and requests', async () => {
+    const serverMessage = 'The selected value column is no longer an ARRAY.';
+    const fetch = jest.spyOn(seriesDataApi, 'fetchSeriesRows').mockResolvedValue([
+        { seriesKey: 'local', data: [], error: { kind: 'request-failed', message: serverMessage, local: { key: 'not-array' } } },
+        { seriesKey: 'server', data: [], error: { kind: 'request-failed', message: serverMessage } },
+    ] as any);
+    const { result } = renderHook(() => usePanelData(createParams()));
+    await waitFor(() => expect(result.current.main.status).toBe('failed'));
+    const count = fetch.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(localizePanelDataIssue(result.current.issue, i18n.t)).toBe(`선택한 값 열이 더 이상 ARRAY가 아닙니다. ${serverMessage}`);
+        expect(fetch).toHaveBeenCalledTimes(count);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates a missing request error without changing an identical server error or refetching', async () => {
+    const fetch = jest.spyOn(seriesDataApi, 'fetchSeriesRows').mockRejectedValue(undefined);
+    const { result, unmount } = renderHook(() => usePanelData(createParams()));
+    await waitFor(() => expect(result.current.main.status).toBe('failed'));
+    const calls = fetch.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(localizePanelDataIssue(result.current.issue, i18n.t)).toBe('기본 패널 데이터를 불러오지 못했습니다.');
+        expect(fetch).toHaveBeenCalledTimes(calls);
+        unmount();
+        fetch.mockRejectedValue(new Error('Failed to load main panel data.'));
+        const server = renderHook(() => usePanelData(createParams()));
+        await waitFor(() => expect(server.result.current.main.status).toBe('failed'));
+        expect(localizePanelDataIssue(server.result.current.issue, i18n.t)).toBe('Failed to load main panel data.');
+        server.unmount();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('updates local chart response errors without changing the same server text or refetching', async () => {
+    const message = 'Chart data response contained malformed rows.';
+    const fetch = jest.spyOn(seriesDataApi, 'fetchSeriesRows').mockResolvedValue([
+        { seriesKey: 'local', data: [], error: { kind: 'request-failed', message, queryLocal: { key: 'malformed' } } },
+        { seriesKey: 'server', data: [], error: { kind: 'request-failed', message } },
+    ] as any);
+    const { result } = renderHook(() => usePanelData(createParams()));
+    await waitFor(() => expect(result.current.main.status).toBe('failed'));
+    const count = fetch.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(localizePanelDataIssue(result.current.issue, i18n.t)).toBe(`차트 데이터 응답의 행 형식이 올바르지 않습니다. ${message}`);
+        expect(fetch).toHaveBeenCalledTimes(count);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('updates local metadata errors while preserving the same server error', async () => {
+    const message = 'Table columns request failed.';
+    const fetch = jest.spyOn(seriesDataApi, 'fetchSeriesRows').mockResolvedValue([
+        { seriesKey: 'local', data: [], error: { kind: 'request-failed', message, metadataLocal: { key: 'columns-failed' } } },
+        { seriesKey: 'server', data: [], error: { kind: 'request-failed', message } },
+    ] as any);
+    const { result } = renderHook(() => usePanelData(createParams()));
+    await waitFor(() => expect(result.current.main.status).toBe('failed'));
+    const count = fetch.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(localizePanelDataIssue(result.current.issue, i18n.t)).toBe(`테이블 열을 불러오지 못했습니다. ${message}`);
+        expect(fetch).toHaveBeenCalledTimes(count);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
 
 type UsePanelDataParams = Parameters<typeof usePanelData>[0];
 
@@ -146,14 +214,15 @@ describe('usePanelData', () => {
     it('fails both charts with the reason when the panel range could not be loaded', () => {
         const fetchSpy = jest.spyOn(seriesDataApi, 'fetchSeriesRows');
         const { result } = renderHook(() =>
-            usePanelData({ ...createParams(), rangeState: undefined, rangeLoadError: 'Table T does not exist.' }),
+            usePanelData({ ...createParams(), rangeState: undefined, rangeLoadError: { kind: 'external', message: 'Table T does not exist.' } }),
         );
 
         expect(result.current).toMatchObject({
             main: { status: 'failed' },
             navigator: { status: 'failed' },
-            issue: { kind: 'error', message: 'Table T does not exist.' },
+            issue: { kind: 'error', error: { kind: 'range', issue: { kind: 'external', message: 'Table T does not exist.' } } },
         });
+        expect(localizePanelDataIssue(result.current.issue, i18n.t)).toBe('Table T does not exist.');
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
@@ -172,10 +241,12 @@ describe('usePanelData', () => {
             main: { status: 'failed' },
             issue: {
                 kind: 'error',
-                message:
-                    'Raw panel sampling requires a positive sample count.',
+                error: { kind: 'request', target: 'main' },
             },
         });
+        expect(localizePanelDataIssue(result.current.issue, i18n.t)).toBe(
+            'Raw panel sampling requires a positive sample count.',
+        );
     });
 
     it('loads independent chart data and reports the main interval', async () => {
@@ -233,7 +304,10 @@ describe('usePanelData', () => {
             expectedStatus: 'failed',
             expectedIssue: {
                 kind: 'error' as const,
-                message: 'Series unavailable.',
+                error: {
+                    kind: 'series' as const,
+                    errors: [{ kind: 'request-failed' as const, message: 'Series unavailable.' }],
+                },
             },
             expectedSeries: [],
         },

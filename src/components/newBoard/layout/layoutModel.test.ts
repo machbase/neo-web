@@ -24,7 +24,7 @@ import {
 
 const titles = (aNodes: SectionNode[]) => aNodes.map((aNode) => aNode.title);
 const ok = (aResult: ReturnType<typeof insertNode>) => {
-    if (!aResult.ok) throw new Error(aResult.reason);
+    if (!aResult.ok) throw new Error(aResult.reason.code);
     return aResult.nodes;
 };
 
@@ -165,7 +165,7 @@ describe('widths on the board\'s columns (#1572)', () => {
     it('a widget that cannot be that narrow is refused, with the reason', () => {
         const { sInner, sNodes } = nested(1);
         const sResult = insertNode(sNodes, createWidget('pulse', 2), sInner.id);
-        expect(sResult).toEqual({ ok: false, reason: 'That section is too narrow: this needs 2 columns and it has 1.' });
+        expect(sResult).toEqual({ ok: false, reason: { code: 'too-narrow', params: { need: 2, have: 1 } } });
     });
     it('a section moved into a narrower one is narrowed along with what it holds', () => {
         const sMoved = createSection('moved', [createWidget('recent', 4)], 4);

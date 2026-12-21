@@ -2,7 +2,9 @@
 // Covers: dsh-variable-edit-normalize-name, dsh-var-table-no-raw-json, dsh-var-table-row-edit-delete.
 jest.mock('@/api/repository/api', () => ({ postFileList: jest.fn() }));
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useTabById } from '@/features/tabs/runtime';
 import { Variable } from './index';
@@ -131,6 +133,49 @@ describe('variable CSV import', () => {
 
     beforeEach(() => postFileList.mockClear());
 
+    it('keeps a pending import and its raw CSV contents across language changes', async () => {
+        renderEditor([OTHER_VARIABLE]);
+        importCsv(CSV);
+        const dialog = await screen.findByTestId('variable-import-dialog');
+        try {
+            for (const language of ['en', 'ko', 'en']) {
+                await act(async () => { await i18n.changeLanguage(language); });
+                const ko = language === 'ko';
+                expect(dialog).toHaveTextContent(ko ? '변수 가져오기' : 'Import variables');
+                expect(dialog).toHaveTextContent('City {{city}}: "Seoul, Korea", "Busan"');
+                expect(within(dialog).getByTestId('skipped')).toHaveTextContent(ko ? '3행 (Empty)' : 'row 3 (Empty)');
+                expect(within(dialog).getByTestId('replace')).toHaveTextContent(ko ? '교체' : 'Replace');
+                expect(within(dialog).getByTestId('merge')).toHaveTextContent(ko ? '병합' : 'Merge');
+                expect(within(dialog).getByTestId('cancel')).toHaveTextContent(ko ? '취소' : 'Cancel');
+                expect(screen.getByTestId('variable-v1')).toHaveTextContent('{{tag}}');
+            }
+            fireEvent.click(within(dialog).getByTestId('merge'));
+            expect(screen.getByText('{{city}}')).toBeInTheDocument();
+            expect(screen.getByTestId('variable-v2')).toHaveTextContent('{{unit}}');
+            expect(postFileList).not.toHaveBeenCalled();
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
+
+    it.each([
+        ['label,variable name,values\n', '첫 행은 내보낸 파일과 같이 LABEL,VARIABLE NAME,VALUES여야 합니다.'],
+        ['LABEL,VARIABLE NAME,VALUES\n', '파일에 가져올 변수가 없습니다.'],
+        ['LABEL,VARIABLE NAME,VALUES\n\nEmpty,{{empty}},\n', '3행 (Empty)'],
+    ])('reports an unusable CSV in Korean without replacing data (%s)', async (csv, reason) => {
+        const error = jest.spyOn(Toast, 'error').mockImplementation(jest.fn());
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            renderEditor();
+            importCsv(csv);
+            await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining(reason), { content: expect.anything(), testId: 'variable-import-toast' }));
+            expect(screen.queryByTestId('variable-import-dialog')).not.toBeInTheDocument();
+            expect(screen.getByTestId('variable-v1')).toHaveTextContent('{{tag}}');
+            expect(postFileList).not.toHaveBeenCalled();
+        } finally {
+            error.mockRestore();
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
+    });
+
     it('changes nothing until Replace or Merge is chosen, and Cancel keeps the board', async () => {
         renderEditor([OTHER_VARIABLE]);
         importCsv(CSV);
@@ -170,4 +215,34 @@ describe('variable CSV import', () => {
         expect(screen.queryByTestId('variable-import-dialog')).not.toBeInTheDocument();
         expect(screen.getByTestId('variable-v1')).toBeInTheDocument();
     });
+});
+
+it('translates table headings without changing variable data', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        renderEditor();
+        expect(screen.getByRole('columnheader', { name: '표시 이름' })).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: '변수 이름' })).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: '값' })).toBeInTheDocument();
+        expect(screen.getByTestId('variable-v1')).toHaveTextContent('{{tag}}');
+        expect(screen.getByTestId('variable-v1')).toHaveTextContent('A, B');
+        openVariable();
+        renameTo('tag2');
+        fireEvent.click(screen.getByTestId('save'));
+        expect(screen.getByTestId('variable-v1')).toHaveTextContent('{{tag2}}');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('translates the example caption while retaining variable syntax and editable data', async () => {
+    renderEditor();
+    try {
+        openVariable();
+        expect(screen.getByText('ex) {{VARIABLE_NAME}}')).toBeInTheDocument();
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('예: {{VARIABLE_NAME}}')).toBeInTheDocument();
+        expect(screen.getByDisplayValue('{{tag}}')).toBeInTheDocument();
+        expect(screen.getByDisplayValue('TagLabel')).toBeInTheDocument();
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByText('ex) {{VARIABLE_NAME}}')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

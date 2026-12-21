@@ -1,5 +1,7 @@
 import type { RangeControlConfig, ResolvedRangeState } from './rangeControlModel';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import i18n from '@/i18n';
+import { SeriesRangeLocalError, SeriesSchemaError } from '../../api/seriesSchemaError';
 import type {
     AxisRange,
 } from '../../rangeExpression/rangeModel';
@@ -11,11 +13,72 @@ import {
     usePanelRangeRuntime,
     type PanelBroadcastRequests,
 } from './rangeRuntime';
+import { localizeRangeIssue } from './localizeRangeIssue';
 
 const FULL_RANGE: AxisRange = { start: 0, end: 100 };
 const mockLoadFullRange = jest.fn<Promise<AxisRange>, []>();
 
 beforeEach(() => mockLoadFullRange.mockReset().mockResolvedValue(FULL_RANGE));
+
+test('reports local schema errors in the selected language without altering the target', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    mockLoadFullRange.mockRejectedValue(new SeriesSchemaError('TAG.TEMPERATURE: The selected value column is no longer an ARRAY.', { key: 'not-array' }, 'TAG.TEMPERATURE: '));
+    try {
+        const runtime = renderPanelRangeRuntime({ ...createBroadcastRequests(), config: createRangeConfig(), rangeState: undefined });
+        act(() => runtime.result.current.actions.setChartWidths(400, 344));
+        await waitFor(() => expect(runtime.onBroadcastError).toHaveBeenCalledWith(expect.any(String), { kind: 'series', local: { key: 'not-array' }, prefix: 'TAG.TEMPERATURE: ' }));
+        expect(localizeRangeIssue(runtime.result.current.rangeLoadError!, i18n.t)).toBe('TAG.TEMPERATURE: 선택한 값 열이 더 이상 ARRAY가 아닙니다.');
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(localizeRangeIssue(runtime.result.current.rangeLoadError!, i18n.t)).toBe('TAG.TEMPERATURE: The selected value column is no longer an ARRAY.');
+        expect(runtime.onBroadcastError).toHaveBeenCalledTimes(1);
+        expect(mockLoadFullRange).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates only the local missing range error', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        mockLoadFullRange.mockRejectedValueOnce(undefined).mockRejectedValueOnce(new Error('Failed to resolve the panel data range.'));
+        const local = renderPanelRangeRuntime({ ...createBroadcastRequests(), config: createRangeConfig(), rangeState: undefined });
+        act(() => local.result.current.actions.setChartWidths(400, 344));
+        await waitFor(() => expect(local.onBroadcastError).toHaveBeenCalledWith(expect.any(String), { code: 'load' }));
+        expect(localizeRangeIssue(local.onBroadcastError.mock.calls[0][1], i18n.t)).toBe('패널 데이터 범위를 확인하지 못했습니다.');
+        local.unmount();
+        const server = renderPanelRangeRuntime({ ...createBroadcastRequests(), config: createRangeConfig(), rangeState: undefined });
+        act(() => server.result.current.actions.setChartWidths(400, 344));
+        await waitFor(() => expect(server.onBroadcastError).toHaveBeenCalledWith(expect.any(String), { kind: 'external', message: 'Failed to resolve the panel data range.' }));
+        expect(localizeRangeIssue(server.onBroadcastError.mock.calls[0][1], i18n.t)).toBe('Failed to resolve the panel data range.');
+        server.unmount();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates an invalid board range while retaining the full range', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const config = createRangeConfig();
+        config.rangeInput = { start: 'invalid', end: 'invalid' };
+        const broadcasts = createBroadcastRequests();
+        broadcasts.rangeRequests.board.time = { input: { start: 'invalid', end: 'invalid' }, applyVersion: 1 };
+        const runtime = renderPanelRangeRuntime({ ...broadcasts, config, rangeState: undefined });
+        act(() => runtime.result.current.actions.setChartWidths(400, 344));
+        await waitFor(() => expect(runtime.onBroadcastError).toHaveBeenCalledWith('board-range:time:1', { code: 'board' }));
+        expect(localizeRangeIssue(runtime.onBroadcastError.mock.calls[0][1], i18n.t)).toBe('보드 범위가 이 패널에 맞지 않습니다.');
+        expect(runtime.onRangeStateChange.mock.lastCall?.[0]).toMatchObject({ fullRange: FULL_RANGE });
+        runtime.unmount();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('reports a local range error in Korean with the original series name', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    mockLoadFullRange.mockRejectedValue(new SeriesRangeLocalError('TAG.TEMPERATURE: Series full-range response contained malformed rows.', { key: 'malformed' }, 'TAG.TEMPERATURE: '));
+    try {
+        const runtime = renderPanelRangeRuntime({ ...createBroadcastRequests(), config: createRangeConfig(), rangeState: undefined });
+        act(() => runtime.result.current.actions.setChartWidths(400, 344));
+        await waitFor(() => expect(runtime.onBroadcastError).toHaveBeenCalledWith(expect.any(String), { kind: 'series', rangeLocal: { key: 'malformed' }, prefix: 'TAG.TEMPERATURE: ' }));
+        expect(localizeRangeIssue(runtime.onBroadcastError.mock.calls[0][1], i18n.t)).toBe('TAG.TEMPERATURE: 계열 전체 범위 응답의 행 형식이 올바르지 않습니다.');
+        expect(mockLoadFullRange).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
 
 function createRangeConfig(): RangeControlConfig {
     return {
@@ -641,8 +704,11 @@ describe('usePanelRangeRuntime', () => {
         await waitFor(() =>
             expect(runtime.onBroadcastError).toHaveBeenCalledWith(
                 'board-range:time:1',
-                'The board range is invalid for this panel.',
+                { code: 'board' },
             ),
+        );
+        expect(localizeRangeIssue(runtime.onBroadcastError.mock.calls[0][1], i18n.t)).toBe(
+            'The board range is invalid for this panel.',
         );
         expect(runtime.onRangeStateChange.mock.lastCall?.[0]).toMatchObject({
             fullRange: FULL_RANGE,
@@ -1413,8 +1479,8 @@ describe('panel range load failure', () => {
         const runtime = renderPanelRangeRuntime({ rangeState: undefined });
         act(() => runtime.result.current.actions.setChartWidths(400, 344));
 
-        await waitFor(() => expect(runtime.result.current.rangeLoadError).toBe('Table T does not exist.'));
-        expect(runtime.onBroadcastError).toHaveBeenCalledWith(expect.any(String), 'Table T does not exist.');
+        await waitFor(() => expect(runtime.result.current.rangeLoadError).toEqual({ kind: 'external', message: 'Table T does not exist.' }));
+        expect(runtime.onBroadcastError).toHaveBeenCalledWith(expect.any(String), { kind: 'external', message: 'Table T does not exist.' });
 
         act(() => runtime.result.current.actions.refreshRange());
         expect(runtime.result.current.rangeLoadError).toBeUndefined();

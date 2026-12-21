@@ -11,6 +11,7 @@
 // statusText. Every failure mock below uses that real shape on purpose.
 
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import i18n from '@/i18n';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { detailFields, exitTabSession, SessionExitReason, useManagementTabs, useTabBoards, useTabMetaById } from '@/features/tabs/runtime';
 import { useRecoilValue } from 'recoil';
@@ -173,4 +174,52 @@ describe('Shell create with a failing icon/theme follow-up', () => {
         await waitFor(() => expect(Toast.success).toHaveBeenCalled());
         expect(Toast.warning).not.toHaveBeenCalled();
     });
+});
+
+test('translates shell theme choices while retaining the original stored values', async () => {
+    const draft = { label: '', command: '/bin/bash', icon: 'console', theme: 'default' };
+    const initial = {
+        id: 'draft', type: 'shell-manage', path: '', panels: [], range_bgn: '', range_end: '',
+        ...detailFields('SHELL'), code: draft,
+    };
+    let board!: ReturnType<typeof useTabBoards>[number];
+    function Host() {
+        [board] = useTabBoards();
+        return <ShellManage ownerTabId={board.id} mode={board.mode} pCode={board.code} />;
+    }
+    render(<TabsTestRoot initialBoards={[initial]}><Host /></TabsTestRoot>);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByText('기본'));
+        fireEvent.click(screen.getByText('어두운색'));
+        expect(board.code).toEqual({ ...draft, theme: 'dark' });
+        expect(draft).toEqual({ label: '', command: '/bin/bash', icon: 'console', theme: 'default' });
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('keeps shell name, command, and server error unchanged in Korean', async () => {
+    (postShell as jest.Mock).mockResolvedValue(shellErr('MACHCLI-ERR-2025'));
+    renderShell();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        expect(screen.getAllByText('이름').length).toBeGreaterThan(0);
+        expect(screen.getByTestId('shell-name')).toHaveValue('my-shell');
+        expect(screen.getByTestId('shell-command')).toHaveValue('/bin/neo shell');
+        await clickButton('저장');
+        expect(postShell).toHaveBeenCalledWith(expect.objectContaining({ label: 'my-shell', command: '/bin/neo shell' }));
+        expect(screen.getByText('MACHCLI-ERR-2025')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('updates local shell validation on language change without submitting', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        renderShell({ label: '', command: '/bin/neo shell', theme: 'default', icon: '' });
+        await clickButton('만들기');
+        expect(screen.getByText('이름을 입력하세요')).toBeInTheDocument();
+        expect(addShell).not.toHaveBeenCalled();
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByText('name is required')).toBeInTheDocument();
+        expect(addShell).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

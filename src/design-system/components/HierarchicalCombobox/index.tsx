@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { createContext, useContext, ReactNode, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { MdOutlineChevronRight, MdExpandMore, MdClose } from 'react-icons/md';
@@ -61,13 +62,14 @@ const HierarchicalComboboxRoot = ({
     children,
     value,
     onChange,
-    placeholder = 'Select an option',
+    placeholder,
     className,
     label,
     labelPosition = 'top',
     fullWidth = false,
     categories = [],
 }: HierarchicalComboboxRootProps) => {
+    const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
     const [selectedValue, setSelectedValue] = useState<string | undefined>(value);
     const [selectedLabel, setSelectedLabel] = useState<string | undefined>();
@@ -78,13 +80,16 @@ const HierarchicalComboboxRoot = ({
     const menuRef = useRef<HTMLDivElement>(null);
 
     // Follow the value the parent holds — also when it changes it, e.g. back to '' when a new panel's
-    // chart type is switched. Otherwise the field kept showing the old pick that was no longer saved.
+    // chart type is switched. Keep the category the user is browsing when only labels update (e.g. language change).
+    const prevValueRef = useRef(value);
     useEffect(() => {
         if (value === undefined) return;
+        const valueChanged = prevValueRef.current !== value;
+        prevValueRef.current = value;
         setSelectedValue(value);
         if (!value) {
             setSelectedLabel(undefined);
-            setSelectedCategory(null);
+            if (valueChanged) setSelectedCategory(null);
             return;
         }
         if (categories.length > 0) {
@@ -92,7 +97,7 @@ const HierarchicalComboboxRoot = ({
                 const item = category.items?.find((item) => item.id === value);
                 if (item) {
                     setSelectedLabel(item.label);
-                    setSelectedCategory(category.id);
+                    setSelectedCategory((current) => (valueChanged || current === null ? category.id : current));
                     break;
                 }
             }
@@ -161,7 +166,7 @@ const HierarchicalComboboxRoot = ({
                 inputRef,
                 menuRef,
                 handleSelect,
-                placeholder,
+                placeholder: placeholder ?? t('selection-controls.select-option.label'),
                 selectedCategory,
                 setSelectedCategory,
                 searchQuery,
@@ -188,6 +193,7 @@ interface HierarchicalComboboxInputProps {
 }
 
 const HierarchicalComboboxInput = ({ className }: HierarchicalComboboxInputProps) => {
+    const { t } = useTranslation();
     const dropdown = useHierarchicalComboboxContext();
     const [isHovered, setIsHovered] = useState(false);
 
@@ -236,7 +242,7 @@ const HierarchicalComboboxInput = ({ className }: HierarchicalComboboxInputProps
                     icon={<MdClose size={16} />}
                     onClick={handleClear}
                     className={styles['hierarchical-combobox__clear']}
-                    aria-label="Clear selection"
+                    aria-label={t('selection-controls.clear.label')}
                 />
             )}
             <Button
@@ -246,7 +252,7 @@ const HierarchicalComboboxInput = ({ className }: HierarchicalComboboxInputProps
                 icon={<MdExpandMore size={16} />}
                 onClick={() => dropdown.setIsOpen(!dropdown.isOpen)}
                 className={`${styles['hierarchical-combobox__trigger']} ${dropdown.isOpen ? styles['hierarchical-combobox__trigger--open'] : ''}`}
-                aria-label="Toggle menu"
+                aria-label={t('selection-controls.toggle-menu.label')}
                 aria-haspopup="listbox"
                 aria-expanded={dropdown.isOpen}
             />
@@ -347,8 +353,9 @@ interface HierarchicalComboboxListProps {
 const HierarchicalComboboxList = ({
     categories,
     className,
-    emptyMessage = 'No options available',
+    emptyMessage,
 }: HierarchicalComboboxListProps) => {
+    const { t } = useTranslation();
     const dropdown = useHierarchicalComboboxContext();
     const resolvedCategories = categories ?? dropdown.categories;
 
@@ -366,7 +373,7 @@ const HierarchicalComboboxList = ({
     if (filteredCategories.length === 0) {
         return (
             <div className={`${styles['hierarchical-combobox__list']} ${className ?? ''}`}>
-                <div className={styles['hierarchical-combobox__empty']}>{emptyMessage}</div>
+                <div className={styles['hierarchical-combobox__empty']}>{emptyMessage ?? t('selection-controls.no-options.label')}</div>
             </div>
         );
     }
@@ -417,7 +424,7 @@ const HierarchicalComboboxList = ({
                             );
                         })
                 ) : (
-                    <div className={styles['hierarchical-combobox__empty']}>Select a category</div>
+                    <div className={styles['hierarchical-combobox__empty']}>{t('selection-controls.select-category.label')}</div>
                 )}
             </ul>
         </div>

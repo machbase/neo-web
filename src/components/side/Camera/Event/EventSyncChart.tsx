@@ -1,9 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import {
     useEffect,
     useRef,
     useState,
     useMemo,
-    // useCallback
 } from 'react';
 import { getTqlChart } from '@/api/repository/machiot';
 import { getEcharts } from '@/plugin/echartsRuntime';
@@ -42,12 +42,13 @@ export const EventSyncChart = ({
     rangeEnd,
     baseUrl,
 }: EventSyncChartProps) => {
+    const { t } = useTranslation();
     const containerRef = useRef<HTMLDivElement>(null);
     const chartInstanceRef = useRef<any>(null);
     const chartIdRef = useRef<string>(`event-sync-${cameraId}-${Date.now()}`);
     const [isLoading, setIsLoading] = useState(true);
     const [hasData, setHasData] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState(false);
     const [visualData, setVisualData] = useState<any>(null);
 
     const chartStart = useMemo(() => rangeStart, [rangeStart.getTime()]);
@@ -78,7 +79,7 @@ export const EventSyncChart = ({
 
         const loadData = async () => {
             setIsLoading(true);
-            setError(null);
+            setError(false);
             setVisualData(null);
             chartInstanceRef.current = null;
 
@@ -229,7 +230,7 @@ CHART(
                 setIsLoading(false);
             } catch {
                 if (!cancelled) {
-                    setError('Failed to load detection data');
+                    setError(true);
                     setIsLoading(false);
                 }
             }
@@ -241,11 +242,12 @@ CHART(
         };
     }, [cameraId, eventTimestamp, chartStart, chartEnd, cameraDetail, baseUrl]);
 
-    // Find echarts instance after ShowVisualization renders
+    // Find echarts instance after ShowVisualization finishes loading scripts (for playback marker sync)
     useEffect(() => {
         if (!hasData || !visualData) return;
 
         const findInstance = () => {
+            if (!containerRef.current?.getAttribute('data-processed')) return false;
             const sEcharts = getEcharts();
             if (!sEcharts) return false;
             const dom = document.getElementById(chartIdRef.current);
@@ -355,17 +357,17 @@ CHART(
         <div ref={containerRef} style={{ width: '100%', height: '100%', position: 'relative' }}>
             {isLoading && (
                 <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ fontSize: '12px', color: 'var(--neo-text-muted, #818181)' }}>Loading detection data...</span>
+                    <span style={{ fontSize: '12px', color: 'var(--neo-text-muted, #818181)' }}>{t('event-detail.loading-data.label')}</span>
                 </div>
             )}
             {!isLoading && !hasData && !error && (
                 <div style={{ height: '60px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ fontSize: '11px', color: 'var(--neo-text-muted, #818181)' }}>No detection data available</span>
+                    <span style={{ fontSize: '11px', color: 'var(--neo-text-muted, #818181)' }}>{t('event-detail.no-data.label')}</span>
                 </div>
             )}
             {error && (
                 <div style={{ height: '60px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ fontSize: '11px', color: 'var(--neo-error-text, #fa6464)' }}>{error}</span>
+                    <span style={{ fontSize: '11px', color: 'var(--neo-error-text, #fa6464)' }}>{t('event-detail.load-failed.error')}</span>
                 </div>
             )}
             {hasData && visualData && <ShowVisualization pData={visualData} pLoopMode={false} pPanelRef={containerRef} />}

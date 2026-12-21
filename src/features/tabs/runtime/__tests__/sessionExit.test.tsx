@@ -40,7 +40,7 @@ jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn().mockResolved
 jest.mock('@/api/repository/database', () => ({ fetchQuery: jest.fn().mockResolvedValue({}) }));
 jest.mock('@/api/core', () => ({
     __esModule: true, default: jest.fn(async () => ({ reason: 'failed' })),
-    showSessionExpiredToast: jest.fn(), setUserInitiatedLogout: jest.fn(),
+    notifySessionExpired: jest.fn(), setUserInitiatedLogout: jest.fn(),
 }));
 jest.mock('@/design-system/components/Menu', () => {
     const wrap = ({ children }: { children: ReactNode }) => <>{children}</>;

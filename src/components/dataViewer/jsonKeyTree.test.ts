@@ -64,7 +64,7 @@ describe('buildJsonKeyTree', () => {
         const sNodes = buildJsonKeyTree('['.repeat(sDepth) + '1' + ']'.repeat(sDepth));
 
         expect(sNodes).toHaveLength(JSON_KEY_TREE_MAX_DEPTH + 1);
-        expect(sNodes.at(-1)).toMatchObject({ depth: JSON_KEY_TREE_MAX_DEPTH, leaf: false, childCount: 1, preview: 'array · 1' });
+        expect(sNodes.at(-1)).toMatchObject({ depth: JSON_KEY_TREE_MAX_DEPTH, leaf: false, childCount: 1, branch: 'array' });
         expect(sNodes.every((node) => !node.leaf)).toBe(true);
     });
 
@@ -215,8 +215,8 @@ describe('node previews', () => {
 
     // A branch says what it holds in the row, so its size is known without opening it.
     it('summarises a branch by kind and child count', () => {
-        expect(nodes.find((node) => node.label === 'pos')?.preview).toBe('object · 2');
-        expect(nodes.find((node) => node.label === 'readings')?.preview).toBe('array · 2');
+        expect(nodes.find((node) => node.label === 'pos')).toMatchObject({ branch: 'object', childCount: 2 });
+        expect(nodes.find((node) => node.label === 'readings')).toMatchObject({ branch: 'array', childCount: 2 });
     });
 
     it('shows a leaf as its own value', () => {

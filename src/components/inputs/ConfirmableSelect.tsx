@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { Dropdown, type DropdownOption } from '@/design-system/components';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
@@ -5,6 +6,7 @@ import { Tooltip } from 'react-tooltip';
 
 export interface ConfirmableSelectProps {
     pOptions: string[];
+    pOptionLabels?: string[];
     onChange: React.ChangeEventHandler<HTMLInputElement>;
     pConfirmMessage: string;
     pConfirmTrigger: string;
@@ -26,10 +28,12 @@ export interface ConfirmableSelectProps {
 }
 
 export const ConfirmableSelect = (props: ConfirmableSelectProps) => {
+    const { t } = useTranslation();
     const {
         pNoneValue,
         pIsDisabled = false,
         pOptions,
+        pOptionLabels,
         pIsFullWidth = false,
         pValue = '',
         onChange,
@@ -50,8 +54,8 @@ export const ConfirmableSelect = (props: ConfirmableSelectProps) => {
     const [sDropdownKey, setDropdownKey] = useState<number>(0);
 
     // Convert string options to DropdownOption format
-    const dropdownOptions: DropdownOption[] = pOptions.map((option) => ({
-        label: option,
+    const dropdownOptions: DropdownOption[] = pOptions.map((option, index) => ({
+        label: pOptionLabels?.[index] ?? option,
         value: option,
         testId: `option-${encodeURIComponent(option)}`,
     }));
@@ -103,7 +107,7 @@ export const ConfirmableSelect = (props: ConfirmableSelectProps) => {
                 options={dropdownOptions}
                 value={pValue}
                 onChange={handleSelect}
-                placeholder="Select..."
+                placeholder={t('select-ui.input.placeholder')}
                 disabled={pIsDisabled}
                 fullWidth={pIsFullWidth}
             >

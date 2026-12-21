@@ -1,5 +1,8 @@
-import { loadBoardFromFile } from './loadBoardFromFile';
+import { AxiosError } from 'axios';
+import i18n from '@/i18n';
+import { loadBoardFromFile, localizeLoadedBoardError } from './loadBoardFromFile';
 import { getFiles } from '@/api/repository/fileTree';
+import { createBlockedFileResult, createCancelledFileResult } from '@/api/repository/fileWriteQueue';
 import { EXTENSION_SET } from '@/utils/constants';
 import { isBoardContentSaved } from '@/utils/boardSaveStatus';
 import { applyBoardSaveResult, getBoardSaveData } from '@/utils/boardSaveResult';
@@ -13,8 +16,34 @@ const open = (aName: string, aContent: unknown) => {
     return loadBoardFromFile({ name: aName, path: '/d/' }, 'board-1');
 };
 
+it('keeps an identical server reason intact and distinguishes cancellation from a blocked open', async () => {
+    const blocked = createBlockedFileResult();
+    const server = await open('server.sql', { ...blocked });
+    const cancelled = await loadBoardFromFile({ path: '/d/', name: 'cancelled.sql' }, 'tab', async () => createCancelledFileResult());
+    if (server.error === undefined || cancelled.error === undefined) throw new Error('expected failed opens');
+    expect(server.blocked).toBeFalsy();
+    expect(localizeLoadedBoardError(server, i18n.getFixedT('ko'))).toBe(blocked.reason);
+    expect(cancelled.blocked).toBe(true);
+    expect(localizeLoadedBoardError(cancelled, i18n.getFixedT('ko'))).toBe('작업 중인 탭이나 로그인 상태가 바뀌어 파일 작업을 취소했습니다.');
+    expect(localizeLoadedBoardError(cancelled, i18n.getFixedT('ko'))).not.toContain('이전 파일 작업');
+});
+
 describe('loadBoardFromFile — corrupt boards', () => {
     beforeEach(() => jest.clearAllMocks());
+
+    it('translates a local TAZ version error but keeps an identical server response', async () => {
+        const message = 'Unsupported TagAnalyzer .taz version: "3.0.0"';
+        const local = await open('UPPER.TAZ', '{"version":"3.0.0","panels":[]}');
+        const server = await open('UPPER.TAZ', { reason: message });
+        if (!local.error || !server.error) throw new Error('expected errors');
+        try {
+            await i18n.changeLanguage('ko');
+            expect(localizeLoadedBoardError(local, i18n.t.bind(i18n))).toBe('지원하지 않는 Tag Analyzer .taz 버전: "3.0.0"');
+            expect(localizeLoadedBoardError(server, i18n.t.bind(i18n))).toBe(message);
+            expect(local.error).toBe(message);
+            expect(getFiles).toHaveBeenCalledWith('/d/UPPER.TAZ', { rawText: true });
+        } finally { await i18n.changeLanguage('en'); }
+    });
 
     it('returns {error} for a broken .dsh instead of throwing', async () => {
         const sOut = await open('x.dsh', '{broken');
@@ -193,4 +222,86 @@ it('publishes once per actual tab and path, keeping the original read time even 
         expect(repeated[index]).toBe(item);
         expect(isFileSnapshotCurrent(item, item.path + item.name)).toBe(false);
     }
+});
+
+it('translates only local board-shape failures and preserves server reasons', async () => {
+    await i18n.changeLanguage('ko');
+    try {
+        const badDashboard = await open('x.dsh', '{"name":"SQL"}');
+        const badWorksheet = await open('x.wrk', '{}');
+        const server = await open('x.dsh', { status: 500, headers: {}, data: { reason: 'Not a dashboard file: "dashboard" is missing.' } });
+        if (badDashboard.error === undefined || badWorksheet.error === undefined || server.error === undefined) throw new Error('expected failures');
+        expect(localizeLoadedBoardError(badDashboard, i18n.t)).toBe('Dashboard 파일이 아닙니다: "dashboard" 항목이 없습니다.');
+        expect(localizeLoadedBoardError(badWorksheet, i18n.t)).toBe('Worksheet 파일이 아닙니다: "data" 항목이 없습니다.');
+        expect(localizeLoadedBoardError(server, i18n.t)).toBe('Not a dashboard file: "dashboard" is missing.');
+        expect((await open('x.sql', 'SELECT * FROM TAG')).board.code).toBe('SELECT * FROM TAG');
+    } finally { await i18n.changeLanguage('en'); }
+});
+
+it('translates only a missing error reason and keeps an identical server reason untouched', async () => {
+    await i18n.changeLanguage('ko');
+    try {
+        const fallback = await open('x.sql', { status: 500, headers: {}, data: {} });
+        const server = await open('x.sql', { status: 500, headers: {}, data: { reason: 'Unknown error' } });
+        if (fallback.error === undefined || server.error === undefined) throw new Error('expected failures');
+        expect(localizeLoadedBoardError(fallback, i18n.t)).toBe('알 수 없는 오류');
+        expect(localizeLoadedBoardError(server, i18n.t)).toBe('Unknown error');
+    } finally { await i18n.changeLanguage('en'); }
+});
+
+it('keeps a local board structure error distinct from the same server text', async () => {
+    const local = await open('x.TAZ', 'null');
+    const server = await open('x.TAZ', { reason: 'Invalid TagAnalyzer .taz board structure.' });
+    if (local.error === undefined || server.error === undefined) throw new Error('expected failures');
+    expect(local.tazError).toEqual({ key: 'board' });
+    expect(localizeLoadedBoardError(local, i18n.getFixedT('ko'))).toBe('Tag Analyzer .taz 보드 구조가 올바르지 않습니다.');
+    expect(localizeLoadedBoardError(server, i18n.getFixedT('ko'))).toBe(server.error);
+});
+
+it('keeps the server reason when an HTTP failure on an image path returns bytes, and localizes empty reasons', async () => {
+    const reason = 'Failed to open the file.';
+    const data = new TextEncoder().encode(JSON.stringify({ success: false, reason })).buffer;
+    const failed = await open('x.png', { status: 404, headers: {}, data });
+    if (failed.error === undefined) throw new Error('expected a server error');
+    expect(localizeLoadedBoardError(failed, i18n.getFixedT('ko'))).toBe(reason);
+
+    const emptyData = new TextEncoder().encode(JSON.stringify({ success: false, reason: '' })).buffer;
+    const emptyFailed = await open('x.png', { status: 404, headers: {}, data: emptyData });
+    if (emptyFailed.error === undefined) throw new Error('expected an unknown error');
+    expect(emptyFailed.code).toBe('unknown-error');
+    expect(localizeLoadedBoardError(emptyFailed, i18n.getFixedT('ko'))).toBe('알 수 없는 오류');
+    expect(localizeLoadedBoardError(emptyFailed, i18n.getFixedT('en'))).toBe('Unknown error');
+
+    const literalUnknown = new TextEncoder().encode(JSON.stringify({ success: false, reason: 'Unknown error' })).buffer;
+    const literalFailed = await open('x.png', { status: 404, headers: {}, data: literalUnknown });
+    if (literalFailed.error === undefined) throw new Error('expected a literal server error');
+    expect(literalFailed.code).toBeUndefined();
+    expect(localizeLoadedBoardError(literalFailed, i18n.getFixedT('ko'))).toBe('Unknown error');
+});
+
+it('translates only the missing transport message and preserves the transport flag', async () => {
+    const fallback = await open('gap-03.SQL', new AxiosError('', 'ERR_NETWORK'));
+    const network = await open('gap-03.SQL', new AxiosError('Failed to open the file.', 'ERR_NETWORK'));
+    if (fallback.error === undefined || network.error === undefined) throw new Error('expected transport failures');
+    expect(fallback).toMatchObject({ transport: true, code: 'open-failed' });
+    expect(localizeLoadedBoardError(fallback, i18n.getFixedT('ko'))).toBe('파일을 열지 못했습니다.');
+    expect(network.transport).toBe(true);
+    expect(localizeLoadedBoardError(network, i18n.getFixedT('ko'))).toBe('Failed to open the file.');
+});
+
+it('distinguishes a damaged panel list from a missing dashboard', async () => {
+    const damaged = await open('x.DSH', '{"dashboard":{"panels":{}}}');
+    if (damaged.error === undefined) throw new Error('expected a damaged file');
+    expect(damaged).toMatchObject({ invalid: true, code: 'dashboard-shape' });
+    expect(localizeLoadedBoardError(damaged, i18n.getFixedT('ko'))).toBe('대시보드 파일을 읽을 수 없습니다. 파일이 손상되었을 수 있습니다.');
+});
+
+it.each(['x.DSH', 'x.WRK', 'x.TAZ'])('localizes invalid JSON parse failures for %s while keeping an identical server HTTP error verbatim', async (name) => {
+    const local = await open(name, '{broken');
+    if (local.error === undefined) throw new Error('expected local JSON error');
+    const server = await open(name, { status: 400, headers: {}, data: { reason: local.error } });
+    if (server.error === undefined) throw new Error('expected server error');
+    expect(local).toMatchObject({ invalid: true, code: 'invalid-json' });
+    expect(localizeLoadedBoardError(local, i18n.getFixedT('ko'))).toBe(`올바르지 않은 파일입니다: ${local.error}`);
+    expect(localizeLoadedBoardError(server, i18n.getFixedT('ko'))).toBe(local.error);
 });

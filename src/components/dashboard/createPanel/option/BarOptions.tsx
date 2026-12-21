@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Dropdown, Input, Checkbox, Page } from '@/design-system/components';
 import { ChartXAxisTypeList } from '@/utils/constants';
 
@@ -7,6 +8,7 @@ interface BarOptionProps {
 }
 
 export const BarOptions = (props: BarOptionProps) => {
+    const { t } = useTranslation();
     const { pPanelOption, pSetPanelOption } = props;
 
     const handleBarOption = (aEvent: any, aKey: any, aIsCheckbox: boolean) => {
@@ -24,15 +26,15 @@ export const BarOptions = (props: BarOptionProps) => {
 
     return (
         <div>
-            <Checkbox size="sm" label="Stack mode" defaultChecked={pPanelOption.chartOptions?.isStack ?? false} onChange={(aEvent: any) => handleBarOption(aEvent, 'isStack', true)} data-testid="stack-mode" />
+            <Checkbox size="sm" label={t('dashboard-chart-options.stack-mode.label')} defaultChecked={pPanelOption.chartOptions?.isStack ?? false} onChange={(aEvent: any) => handleBarOption(aEvent, 'isStack', true)} data-testid="stack-mode" />
             <div style={{ height: '10px' }} />
-            <Checkbox size="sm" label="Large data mode" defaultChecked={pPanelOption.chartOptions?.isLarge ?? false} onChange={(aEvent: any) => handleBarOption(aEvent, 'isLarge', true)} data-testid="large-data-mode" />
+            <Checkbox size="sm" label={t('dashboard-chart-options.large-data-mode.label')} defaultChecked={pPanelOption.chartOptions?.isLarge ?? false} onChange={(aEvent: any) => handleBarOption(aEvent, 'isLarge', true)} data-testid="large-data-mode" />
             <Page.Divi />
-            <Checkbox size="sm" label="Polar mode" defaultChecked={pPanelOption.chartOptions?.isPolar ?? false} onChange={(aEvent: any) => handleBarOption(aEvent, 'isPolar', true)} data-testid="polar-mode" />
+            <Checkbox size="sm" label={t('dashboard-chart-options.polar-mode.label')} defaultChecked={pPanelOption.chartOptions?.isPolar ?? false} onChange={(aEvent: any) => handleBarOption(aEvent, 'isPolar', true)} data-testid="polar-mode" />
             <div style={{ height: '10px' }} />
             <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                 <Input
-                    label="Max"
+                    label={t('dashboard-chart-options.max.label')}
                     type="number"
                     fullWidth
                     disabled={!pPanelOption.chartOptions?.isPolar}
@@ -41,7 +43,7 @@ export const BarOptions = (props: BarOptionProps) => {
                     data-testid="max"
                 />
                 <Input
-                    label="Start angle"
+                    label={t('dashboard-chart-options.start-angle.label')}
                     type="number"
                     fullWidth
                     disabled={!pPanelOption.chartOptions?.isPolar}
@@ -50,7 +52,7 @@ export const BarOptions = (props: BarOptionProps) => {
                     data-testid="start-angle"
                 />
                 <Input
-                    label="Radius"
+                    label={t('dashboard-chart-options.radius.label')}
                     type="number"
                     fullWidth
                     disabled={!pPanelOption.chartOptions?.isPolar}
@@ -59,7 +61,7 @@ export const BarOptions = (props: BarOptionProps) => {
                     data-testid="radius"
                 />
                 <Input
-                    label="Polar size"
+                    label={t('dashboard-chart-options.polar-size.label')}
                     type="number"
                     fullWidth
                     disabled={!pPanelOption.chartOptions?.isPolar}
@@ -68,8 +70,8 @@ export const BarOptions = (props: BarOptionProps) => {
                     data-testid="polar-size"
                 />
                 <Dropdown.Root
-                    label="Polar axis"
-                    options={ChartXAxisTypeList.map((option) => ({ label: option, value: option }))}
+                    label={t('dashboard-chart-options.polar-axis.label')}
+                    options={ChartXAxisTypeList.map((option) => ({ label: t(`chart-choice.axis-type.${option}.label`), value: option }))}
                     value={pPanelOption.chartOptions?.polarAxis}
                     onChange={(value: string) => handleBarOption({ target: { value } }, 'polarAxis', false)}
                     fullWidth

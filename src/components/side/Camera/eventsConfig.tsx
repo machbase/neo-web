@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
+import { TaggedText } from '@/i18n/TaggedText';
 import { useState, useEffect, useCallback } from 'react';
 import { Badge, Button, CommonTable, Page, TextHighlight, Toast } from '@/design-system/components';
 import type { ColumnDef } from '@/design-system/components';
@@ -33,6 +36,7 @@ export type EventsConfigProps = {
 };
 
 export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }: EventsConfigProps) => {
+    const { t } = useTranslation();
     const [rules, setRules] = useState<EventRule[]>([]);
     // const [currentPage, setCurrentPage] = useState(0);
 
@@ -110,15 +114,15 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
             const response = await deleteEventRule(selectedCamera, deleteRuleId, baseUrl);
 
             if (response.success) {
-                Toast.success('Event rule deleted successfully.');
+                showTranslatedToast(Toast.success, t => t('camera-rules.deleted.success'));
                 fetchRules(selectedCamera);
                 setIsDeleteModalOpen(false);
                 setDeleteRuleId(null);
             } else {
-                Toast.error(response.reason || 'Failed to delete rule');
+                showTranslatedToast(Toast.error, t => response.reason || t('camera-rules.delete-failed.error'));
             }
         } catch (error) {
-            Toast.error('Failed to delete rule');
+            showTranslatedToast(Toast.error, t => t('camera-rules.delete-failed.error'));
         }
     };
 
@@ -146,7 +150,7 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
     const ruleColumnDefs: ColumnDef<EventRule>[] = [
         {
             key: 'name',
-            header: 'Name',
+            header: t('camera-rules.name.label'),
             render: (rule) => (
                 <>
                     <div className={styles.rules__name}>{rule.name}</div>
@@ -156,7 +160,7 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
         },
         {
             key: 'expression',
-            header: 'DSL Expression',
+            header: t('camera-rules.expression.label'),
             render: (rule) => (
                 <Badge variant="primary" size="md">
                     <TextHighlight variant="neutral" style={{ whiteSpace: 'pre-wrap' }}>
@@ -168,9 +172,9 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
         },
         {
             key: 'recordMode',
-            header: 'Record Mode',
+            header: t('camera-rules.mode.label'),
             render: (rule) => (
-                <Badge variant="muted" isToolTip toolTipContent={rule.recordMode === 'ALL' ? 'Record all matches' : 'Trigger on change'}>
+                <Badge variant="muted" isToolTip toolTipContent={t(rule.recordMode === 'ALL' ? 'camera-rules.all.hint' : 'camera-rules.edge.hint')}>
                     <TextHighlight variant="neutral" style={{ whiteSpace: 'pre-wrap' }}>
                         {rule.recordMode}
                     </TextHighlight>
@@ -179,19 +183,19 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('camera-rules.status.label'),
             render: (rule) => <Page.Switch pState={rule.enabled} pCallback={() => handleToggleRule(rule.id)} />,
         },
         {
             key: 'actions',
-            header: 'Actions',
+            header: t('camera-rules.actions.label'),
             headerStyle: { textAlign: 'right' },
             render: (rule) => (
                 <div className={styles.rules__actions}>
-                    <Button size="sm" variant="ghost" onClick={() => handleEdit(rule)}>
+                    <Button size="sm" variant="ghost" onClick={() => handleEdit(rule)} aria-label={t('camera-rules.edit.label', { name: rule.name })}>
                         <MdEdit size={16} />
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleDeleteClick(rule.id)}>
+                    <Button size="sm" variant="ghost" onClick={() => handleDeleteClick(rule.id)} aria-label={t('camera-rules.delete.label', { name: rule.name })}>
                         <MdDelete size={16} />
                     </Button>
                 </div>
@@ -203,10 +207,10 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
         <>
             <div>
                 <Page.DpRow style={{ textWrap: 'nowrap', gap: '20px' }}>
-                    <Page.ContentTitle>Rules</Page.ContentTitle>
+                    <Page.ContentTitle>{t('camera-rules.rules.label')}</Page.ContentTitle>
                     <Page.Divi direction="horizontal" />
                     <Button variant="primary" size="sm" icon={<MdAdd size={14} />} onClick={handleCreate}>
-                        Create Rule
+                        {t('camera-rules.create.label')}
                     </Button>
                 </Page.DpRow>
                 <Page.Space />
@@ -215,7 +219,7 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
                         items={pagedRules}
                         columnDefs={ruleColumnDefs}
                         rowKey={(rule) => rule.id}
-                        emptyMessage="No registered event rules."
+                        emptyMessage={t('camera-rules.empty.label')}
                         className={styles.rules__table}
                     />
                 </Page.Body>
@@ -238,9 +242,9 @@ export const EventsConfig = ({ selectedCamera, onDetectObjectsChange, baseUrl }:
                     setIsOpen={setIsDeleteModalOpen}
                     pContents={
                         <>
-                            Are you sure you want to delete event rule <strong>"{rules.find((r) => r.id === deleteRuleId)?.name || deleteRuleId}"</strong>?
+                            <TaggedText i18nKey="camera-rules.confirm-delete.body" tag="1" value={rules.find((r) => r.id === deleteRuleId)?.name || deleteRuleId} element={<strong />} />
                             <br />
-                            This action cannot be undone.
+                            {t('camera-rules.irreversible.warning')}
                         </>
                     }
                     pCallback={handleConfirmDelete}

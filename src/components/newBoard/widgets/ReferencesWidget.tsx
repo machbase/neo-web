@@ -1,8 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { VscCloudDownload } from 'react-icons/vsc';
 import icons from '@/utils/icons';
 import { Loader } from '@/components/loader';
-import { fetchReferences, isQuickInstallable, openReferenceUrl, REFERENCE_GROUP, REFERENCE_ITEM, useQuickInstall } from '@/components/side/Reference/referenceActions';
+import { fetchReferences, isBuiltinEducationReference, isQuickInstallable, openReferenceUrl, REFERENCE_GROUP, REFERENCE_ITEM, useQuickInstall } from '@/components/side/Reference/referenceActions';
 
 /** Which of the server's reference lists (/api/refs, matched by label) a widget shows. */
 export type ReferenceListLabel = 'REFERENCES' | 'SDK';
@@ -30,6 +31,7 @@ const hostOf = (aAddress: string) => {
  * and Quick install are the panel's own, so an entry behaves the same in both places.
  */
 export const ReferencesWidget = ({ pLabel }: { pLabel: ReferenceListLabel }) => {
+    const { t } = useTranslation();
     const [sState, setState] = useState<{ status: 'loading' } | { status: 'ready'; items: REFERENCE_ITEM[] } | { status: 'error' }>({ status: 'loading' });
     const { install, isInstalling, prompt: sClonePrompt } = useQuickInstall();
 
@@ -50,37 +52,40 @@ export const ReferencesWidget = ({ pLabel }: { pLabel: ReferenceListLabel }) => 
     if (sState.status !== 'ready' || !sState.items.length) {
         return (
             <div className="nb-tile nb-refs nb-refs--empty" data-testid="new-board-refs">
-                {sState.status === 'loading' ? 'Loading…' : sState.status === 'error' ? 'Could not load the list from the server.' : 'The server lists no links here.'}
+                {t(sState.status === 'loading' ? 'reference-widget.loading.label' : sState.status === 'error' ? 'reference-widget.error.message' : 'reference-widget.empty.label')}
             </div>
         );
     }
 
     return (
         <div className="nb-tile nb-refs" data-testid="new-board-refs">
-            {sState.items.map((aItem) => (
-                <div className="nb-ref" key={aItem.address}>
-                    <button type="button" className="nb-ref-open" title={`Open ${aItem.address}`} onClick={() => openReferenceUrl(aItem)}>
-                        <span className="nb-ref-icon">{icons(aItem.type)}</span>
-                        <span className="nb-ref-text">
-                            <b>{aItem.title}</b>
-                            <small>{hostOf(aItem.address)}</small>
-                        </span>
-                    </button>
-                    {isQuickInstallable(aItem.title) ? (
-                        <button
-                            type="button"
-                            className="nb-icon-btn nb-ref-install"
-                            title={`Quick install: clone ${aItem.title} into the server's files`}
-                            aria-label={`Quick install ${aItem.title}`}
-                            data-testid={`quick-install-${encodeURIComponent(aItem.address)}`}
-                            disabled={isInstalling(aItem)}
-                            onClick={() => install(aItem)}
-                        >
-                            {isInstalling(aItem) ? <Loader width="14px" height="14px" /> : <VscCloudDownload size={16} />}
+            {sState.items.map((aItem) => {
+                const title = isBuiltinEducationReference(aItem) ? t('reference-widget.education.label') : aItem.title;
+                return (
+                    <div className="nb-ref" key={aItem.address}>
+                        <button type="button" className="nb-ref-open" title={t('reference-widget.open.label', { address: aItem.address })} onClick={() => openReferenceUrl(aItem)}>
+                            <span className="nb-ref-icon">{icons(aItem.type)}</span>
+                            <span className="nb-ref-text">
+                                <b>{title}</b>
+                                <small>{hostOf(aItem.address)}</small>
+                            </span>
                         </button>
-                    ) : null}
-                </div>
-            ))}
+                        {isQuickInstallable(aItem.title) ? (
+                            <button
+                                type="button"
+                                className="nb-icon-btn nb-ref-install"
+                                title={t('reference-widget.install.title', { name: title })}
+                                aria-label={t('reference-widget.install.label', { name: title })}
+                                data-testid={`quick-install-${encodeURIComponent(aItem.address)}`}
+                                disabled={isInstalling(aItem)}
+                                onClick={() => install(aItem)}
+                            >
+                                {isInstalling(aItem) ? <Loader width="14px" height="14px" /> : <VscCloudDownload size={16} />}
+                            </button>
+                        ) : null}
+                    </div>
+                );
+            })}
             {sClonePrompt}
         </div>
     );

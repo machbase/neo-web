@@ -1,9 +1,9 @@
-import { withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
+import i18n from '@/i18n';
 // OpenFileBtn picked the file only when the last segment contained `.${pType}` — case-sensitive and anywhere in the
 // name: `X.TQL` did nothing, `a.tqlx` was opened as a tql (issue-1544 r20 M4).
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { useTabBoards, useTabRuntimeCommands } from '@/features/tabs/runtime';
-import { TabsTestRoot, TabsStateObserver } from '@/features/tabs/runtime/testUtils';
+import { TabsTestRoot, TabsStateObserver, withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 import { OpenFileBtn } from './OpenFileBtn';
 import { getFiles } from '@/api/repository/fileTree';
 import * as fileLoader from '@/components/side/FileExplorer/loadBoardFromFile';
@@ -72,4 +72,44 @@ describe('Open file delayed completion', () => {
         expect(current).toEqual(outcome === 'success' ? [keep, newer, withConfirmedBaseline(loaded)] : [keep, newer]);
         if (outcome !== 'success') expect(error).toHaveBeenLastCalledWith('read unavailable');
     });
+});
+
+it('translates the default label while keeping the selected path, source and custom label', async () => {
+    (getFiles as jest.Mock).mockResolvedValue('SQL(`select 1`)');
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(<TabsTestRoot>
+            <OpenFileBtn pType="tql" pFileInfo={{ path: '/d/X.TQL' }} />
+            <OpenFileBtn pType="tql" pFileInfo={{ path: '' }} btnTxt="SQL custom" />
+            <TabsStateObserver onChange={({ boards }) => { sBoards = boards; }} />
+        </TabsTestRoot>);
+        expect(screen.getByText('SQL custom')).toBeInTheDocument();
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: '파일 열기' })); });
+        expect(getFiles).toHaveBeenCalledWith('/d/X.TQL', { rawText: true });
+        expect(sBoards.find(board => board.name === 'X.TQL')).toMatchObject({ path: '/d/', type: 'tql', code: 'SQL(`select 1`)' });
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('reports a local file error in the language active when the read finishes and provides structured failure for live updates', async () => {
+    let finish!: (value: string) => void;
+    const pending = new Promise<string>(resolve => { finish = resolve; });
+    const onError = jest.fn();
+    const onFailure = jest.fn();
+    (getFiles as jest.Mock).mockReturnValue(pending);
+    render(
+        <TabsTestRoot>
+            <OpenFileBtn pType="wrk" pFileInfo={{ path: '/d/gap-03.WRK' }} pErrorCallback={onError} pFailureCallback={onFailure} />
+        </TabsTestRoot>
+    );
+    try {
+        fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await act(async () => { finish('{}'); });
+        expect(onError).toHaveBeenLastCalledWith('Worksheet 파일이 아닙니다: "data" 항목이 없습니다.');
+        const failure = onFailure.mock.calls.at(-1)?.[0];
+        expect(failure).toMatchObject({ code: 'worksheet-shape', invalid: true });
+        expect(fileLoader.localizeLoadedBoardError(failure, i18n.t)).toBe('Worksheet 파일이 아닙니다: "data" 항목이 없습니다.');
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(fileLoader.localizeLoadedBoardError(failure, i18n.t)).toBe('Not a worksheet file: "data" is missing.');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useCallback, useRef, useId } from 'react';
 import { focusables, isShown } from './focusable';
 
@@ -8,6 +9,8 @@ export interface UseModalProps {
     isOpen: boolean;
     onClose: () => void;
     closeOnEscape?: boolean;
+    /** Consume Escape before document shortcuts can discard edits behind this dialog. */
+    captureEscape?: boolean;
     closeOnOutsideClick?: boolean;
 }
 
@@ -37,7 +40,8 @@ export interface UseModalReturn {
     };
 }
 
-export const useModal = ({ isOpen, onClose, closeOnEscape = true, closeOnOutsideClick = true }: UseModalProps): UseModalReturn => {
+export const useModal = ({ isOpen, onClose, closeOnEscape = true, captureEscape = false, closeOnOutsideClick = true }: UseModalProps): UseModalReturn => {
+    const { t } = useTranslation();
     const contentRef = useRef<HTMLDivElement>(null);
     const mouseDownInsideRef = useRef(false);
     const focusStartRef = useRef<HTMLSpanElement>(null);
@@ -74,14 +78,18 @@ export const useModal = ({ isOpen, onClose, closeOnEscape = true, closeOnOutside
                 // Only close if this is the topmost modal in the stack
                 const topModalId = modalStack[modalStack.length - 1];
                 if (topModalId === modalId) {
+                    if (captureEscape) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }
                     onClose();
                 }
             }
         };
 
-        document.addEventListener('keydown', handleEscape);
-        return () => document.removeEventListener('keydown', handleEscape);
-    }, [isOpen, closeOnEscape, onClose, modalId]);
+        document.addEventListener('keydown', handleEscape, captureEscape);
+        return () => document.removeEventListener('keydown', handleEscape, captureEscape);
+    }, [isOpen, closeOnEscape, captureEscape, onClose, modalId]);
 
     // Focus belongs to the dialog while it is open. Without this, keys typed right after it opened
     // (from a shortcut such as Cmd+S) went to the editor behind it, Tab never reached it, and closing
@@ -226,10 +234,10 @@ export const useModal = ({ isOpen, onClose, closeOnEscape = true, closeOnOutside
     const getCloseButtonProps = useCallback(
         () => ({
             onClick: close,
-            'aria-label': 'Close modal',
+            'aria-label': t('common.modal-close.label'),
             type: 'button' as const,
         }),
-        [close]
+        [close, t]
     );
 
     return {

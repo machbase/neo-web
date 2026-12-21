@@ -1,5 +1,5 @@
 import { AxiosError } from 'axios';
-import { enteredFormulaError, getChartRequestFailureReason, getFileRequestFailure } from './fileRequestResult';
+import { enteredFormulaErrorDetails, getChartRequestFailureDetails, getFileRequestFailureDetails, enteredFormulaError, getChartRequestFailureReason, getFileRequestFailure, isSuccessfulFileWrite } from './fileRequestResult';
 
 describe('getFileRequestFailure', () => {
     it('success body → null', () => {
@@ -81,4 +81,25 @@ describe('enteredFormulaError (#1566)', () => {
         expect(enteredFormulaError()).toBe('Please check the entered formula.');
         expect(enteredFormulaError({ status: 200, headers: {}, data: { success: true, data: { rows: [] } } })).toBe('Please check the entered formula.');
     });
+});
+
+test('identifies fallback reasons without confusing equal server text', () => {
+    expect(getFileRequestFailureDetails(undefined, 'same')).toEqual({ reason: 'same', transport: true, fallbackUsed: true });
+    expect(getFileRequestFailureDetails({ status: 500, headers: {}, data: {} }, 'same')).toEqual({ reason: 'same', transport: false, fallbackUsed: true });
+    expect(getFileRequestFailureDetails({ success: false, reason: 'same' }, 'same')).toEqual({ reason: 'same', transport: false, fallbackUsed: false });
+    expect(getFileRequestFailureDetails({ status: 500, headers: {}, data: { reason: 'same' } }, 'same')).toEqual({ reason: 'same', transport: false, fallbackUsed: false });
+    expect(getChartRequestFailureDetails({ status: 500, statusText: '', headers: {}, data: { success: false, reason: '' } })).toEqual({ reason: 'Failed to load the chart.', fallbackUsed: true });
+    expect(getChartRequestFailureDetails({ status: 500, statusText: '', headers: {}, data: { success: false, reason: 'Failed to load the chart.' } })).toEqual({ reason: 'Failed to load the chart.', fallbackUsed: false });
+    expect(enteredFormulaErrorDetails({ status: 500, statusText: '', headers: {}, data: { success: false, reason: '' } })).toEqual({ reason: 'Failed to load the chart.', fallbackUsed: true });
+    expect(enteredFormulaErrorDetails({ status: 500, statusText: '', headers: {}, data: { success: false, reason: 'Failed to load the chart.' } })).toEqual({ reason: 'Failed to load the chart.', fallbackUsed: false });
+});
+
+test('isSuccessfulFileWrite requires a top-level boolean success: true and rejects nested data.success', () => {
+    expect(isSuccessfulFileWrite({ success: true })).toBe(true);
+    expect(isSuccessfulFileWrite({ status: 200, headers: {}, data: { success: true } })).toBe(false);
+    expect(isSuccessfulFileWrite({ status: 200, headers: {}, message: 'read-only', data: { success: true } })).toBe(false);
+    expect(isSuccessfulFileWrite({ success: 0, status: 200, headers: {}, data: { success: true } })).toBe(false);
+    expect(isSuccessfulFileWrite({ reason: 'read-only', data: { success: true } })).toBe(false);
+    expect(isSuccessfulFileWrite({ success: false, reason: 'read-only', status: 200, headers: {}, data: { success: true } })).toBe(false);
+    expect(isSuccessfulFileWrite({ status: 200, headers: {}, data: { success: false, reason: 'denied' } })).toBe(false);
 });

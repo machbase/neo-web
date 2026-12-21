@@ -49,7 +49,7 @@ it('narrows plain and keyed titles and keeps argument-free messages free of valu
         { kind: 'i18nKey', key: 'tabs.timer.create' },
         { kind: 'i18nKey', key: 'tabs.timer.detail', values: { name: 'New' } },
     ]);
-    expect(Object.keys(TAB_TITLE_MESSAGES)).toHaveLength(23);
+    expect(Object.keys(TAB_TITLE_MESSAGES)).toHaveLength(24);
     for (const key of Object.keys(TAB_TITLE_MESSAGES)) expect(key).toMatch(/^\w+\.\w+\.\w+$/);
 });
 
@@ -69,6 +69,7 @@ const titleExamples: [TabPayload, string, string?][] = [
     [{ kind: 'shell-manage', page: { mode: 'create' } }, 'SHELL: create'],
     [{ kind: 'shell-manage', page: createManagementDetail({ shell }) }, 'SHELL: New', 'New'],
     [{ kind: 'ssh-key', page: {} }, 'SSH KEYS'],
+    [{ kind: 'language', page: {} }, 'Language'],
     [{ kind: 'backupdb', page: { mode: 'VIEW', path: '/backup' } }, 'DATABASE: backup'],
     [{ kind: 'DBTable', page: { curUserNm: 'user', tableInfo: [0, 'db', 'SYS', 'T'] } }, 'TABLE: T', 'T'],
     [{ kind: 'DataViewer', page: { tableName: 'T', selectedTableRevision: 0 } }, 'DATA: T', 'T'],
@@ -80,7 +81,7 @@ const titleExamples: [TabPayload, string, string?][] = [
     [{ kind: 'blackboxsvr', page: { alias: 'a' } }, 'BLACKBOX SERVER'],
 ];
 
-it('uses all 23 message keys with identical flat titles on both surfaces', () => {
+it('uses all message keys with identical flat titles on both surfaces', () => {
     const seen = new Set<string>();
     for (const [payload, expected, parameter] of titleExamples) {
         const tab = createTabRecord(id, payload);

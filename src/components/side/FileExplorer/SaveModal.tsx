@@ -1,6 +1,12 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { isSuccessfulFileWrite } from '@/utils/fileRequestResult';
+import { localizeLoadedBoardError } from './loadBoardFromFile';
 import { useAbortController } from '@/hooks/useAbortController';
 import { applyFileReadResult, applySaveAsResult, invalidateFileSaveResult } from '@/utils/boardSaveResult';
-import { saveBoardFile, type BoardFileSaveContext } from '@/utils/boardFileSave';
+import { saveBoardFile, type BoardFileSaveContext, type FileSaveErrorCode } from '@/utils/boardFileSave';
+import { fileSaveErrorKeys } from './fileSaveError';
+import { localizeFileDecision } from '@/utils/localizeFileDecision';
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useRef } from 'react';
 import { recordRecentFile } from '@/utils/recentFiles';
 import { getFileList, postFileList } from '@/api/repository/api';
@@ -37,6 +43,7 @@ export interface SaveModalProps {
 export const SaveModal = (props: SaveModalProps) => {
     const fileMutations = useFileMutationTabs();
     const refreshFileTree = useFileTreeRefresh();
+    const { t } = useTranslation();
     const { setIsOpen, pIsSave } = props;
     const sLocalSaveRequests = useAbortController();
     const sSaveRequests = props.saveRequests ?? sLocalSaveRequests;
@@ -67,7 +74,13 @@ export const SaveModal = (props: SaveModalProps) => {
     const sSaveInProgress = useRef(false);
     const [sModalPath, setModalPath] = useRecoilState(gRecentModalPath);
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
-    const [sSaveError, setSaveError] = useState<string | undefined>(undefined);
+    const [sSaveError, setSaveError] = useState<
+        Extract<OverwriteDecision, { reason: string }>
+        | { status: 'source-changed' }
+        | { status: 'local-save-error'; code: FileSaveErrorCode }
+        | string
+        | undefined
+    >(undefined);
     // Read current state when the response arrives. Update the tabs and their
     // selection together if an overwrite removes the active destination tab.
     const applyCurrentTabs = (update: (boards: GBoardListType[], meta: TabAdapterMeta) => GBoardListType[], ownerId: string) =>
@@ -189,7 +202,7 @@ export const SaveModal = (props: SaveModalProps) => {
     const checkSaveTarget = async (aPath: string, aFileName: string, canSave: () => boolean): Promise<OverwriteDecision> => {
         setSaveError(undefined);
         const sDecision = await resolveTrackedOverwrite(aPath, aFileName, name => canSave() ? askOverwrite(name) : Promise.resolve(false), canSave);
-        if (canSave() && (sDecision.status === 'folder' || sDecision.status === 'failed')) setSaveError(sDecision.reason);
+        if (canSave() && (sDecision.status === 'folder' || sDecision.status === 'failed')) setSaveError(sDecision);
         return sDecision;
     };
 
@@ -199,7 +212,7 @@ export const SaveModal = (props: SaveModalProps) => {
         const sCurrentBoards = getCurrentBoards();
         const sTab = sCurrentBoards.find(isSaveOwner);
         if (!sTab || !dialog.current()) {
-            setSaveError('The source tab was closed or changed. Please reopen Save As.');
+            setSaveError({ status: 'source-changed' });
             return;
         }
         const sOverwriteBoards = new Map(sCurrentBoards.map(board => [board.id, board]));
@@ -232,13 +245,17 @@ export const SaveModal = (props: SaveModalProps) => {
                 beforeWrite: async () => {
                     if (!canSave()) return false;
                     sDecision = await checkSaveTarget(sPath, sFileName, canSave);
-                    if (dialog.isOpen() && !sSignal.aborted && !canSave()) setSaveError('The source tab was closed or changed. Please reopen Save As.');
+                    if (dialog.isOpen() && !sSignal.aborted && !canSave()) setSaveError({ status: 'source-changed' });
                     return canSave() && (sDecision.status === 'none' || sDecision.status === 'confirmed');
                 },
                 canApply: () => sSaveRequests.isCurrentLifetime(sSignal),
                 canWrite: canSave,
                 getSaveBoards: getCurrentBoards,
-                onFailure: reason => { if (canSave()) setSaveError(current => current ?? reason); },
+                onFailure: (reason, details) => {
+                    if (canSave()) {
+                        setSaveError(current => current ?? (details?.fallbackUsed ? { status: 'local-save-error', code: details.code } : reason));
+                    }
+                },
                 onSuccess: applyTabs,
                 onRead: (loaded, observation) => applyCurrentTabs(boards => applyFileReadResult(boards, loaded, observation), sTab.id),
                 onUncertain: (target = {path: sPath, name: sFileName}) => applyCurrentTabs(boards => invalidateFileSaveResult(boards, target), sTab.id),
@@ -251,7 +268,7 @@ export const SaveModal = (props: SaveModalProps) => {
             handleClose();
             await refreshFileTree(sPath + sFileName, () => !sSignal.aborted && sSaveRequests.isCurrentLifetime(sSignal));
         } catch {
-            if (!sSignal.aborted) Toast.error('save file fail retry please');
+            if (!sSignal.aborted) showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error'));
         } finally {
             sSaveInProgress.current = false;
             sSaveRequests.releaseSignal(sSignal, sTab.id);
@@ -288,7 +305,7 @@ export const SaveModal = (props: SaveModalProps) => {
 
     const openFile = async (file: any) => {
         if (!file) {
-            Toast.error('please select file');
+            showTranslatedToast(Toast.error, t => t('file-save.select-file.message'));
             return;
         }
         if (file.isDir) {
@@ -297,7 +314,7 @@ export const SaveModal = (props: SaveModalProps) => {
         }
         const path = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
         const result = await openFileTab({ path, name: file.name }, { canApply: dialog.isOpen });
-        if (result.status === 'failed') Toast.error(result.failure.error);
+        if (result.status === 'failed') showTranslatedToast(Toast.error, t => localizeLoadedBoardError(result.failure, t));
         else if (result.status !== 'stale') handleClose();
     };
 
@@ -350,15 +367,15 @@ export const SaveModal = (props: SaveModalProps) => {
     };
 
     const deleteFile = async () => {
-        const sConfirm = confirm(`Do you want to delete this file (${sSelectedFile?.name})?`);
+        const sConfirm = confirm(t('file-save.delete-confirm.body', { name: sSelectedFile?.name }));
         if (sConfirm && sSelectedFile !== undefined) {
             const sResult: any = await deleteContextFile(sSelectedDir.join('/'), sSelectedFile.name, { recursive: false, handlers: fileMutations('/' + [...sSelectedDir, sSelectedFile.name].join('/')) });
-            if (sResult.reason === 'success') {
+            if (isSuccessfulFileWrite(sResult)) {
                 getFiles(sFileType);
                 const sPath = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
                 updateFileTree(sPath);
             } else {
-                Toast.error('delete fail');
+                showTranslatedToast(Toast.error, t => t('file-save.delete-error.error'));
             }
         }
         closeContextMenu();
@@ -388,7 +405,7 @@ export const SaveModal = (props: SaveModalProps) => {
                 <Modal.Header>
                     <Modal.Title>
                         {pIsSave ? <Save /> : <FolderOpen />}
-                        <span>{pIsSave ? 'Save' : 'Open'}</span>
+                        <span>{t(pIsSave ? 'file-save.title-save.title' : 'file-save.title-open.title')}</span>
                     </Modal.Title>
                     <Modal.Close />
                 </Modal.Header>
@@ -400,7 +417,7 @@ export const SaveModal = (props: SaveModalProps) => {
                         variant="ghost"
                         active={sSelectedDir.length > 0}
                         isToolTip
-                        toolTipContent="Backward"
+                        toolTipContent={t('file-picker.back.label')} aria-label={t('file-picker.back.label')}
                         icon={<ArrowLeft size={16} />}
                         onClick={() => handleBackPath()}
                     />
@@ -409,7 +426,7 @@ export const SaveModal = (props: SaveModalProps) => {
                         variant="ghost"
                         active={sDeletePath.length > 0}
                         isToolTip
-                        toolTipContent="Forward"
+                        toolTipContent={t('file-picker.forward.label')} aria-label={t('file-picker.forward.label')}
                         icon={<ArrowRight size={16} />}
                         onClick={() => handleForwardPath(sDeletePath[sDeletePath.length - 1])}
                     />
@@ -425,7 +442,7 @@ export const SaveModal = (props: SaveModalProps) => {
                                         size="sm"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Cancel"
+                                        toolTipContent={t('file-save.close-search.label')} aria-label={t('file-save.close-search.label')}
                                         icon={<Close size={14} />}
                                         onClick={() => setIsSearchMode(!sIsSearchMode)}
                                     />
@@ -447,7 +464,7 @@ export const SaveModal = (props: SaveModalProps) => {
                                         size="sm"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Search"
+                                        toolTipContent={t('file-save.search.label')} aria-label={t('file-save.search.label')}
                                         icon={<Search size={14} />}
                                         onClick={() => setIsSearchMode(!sIsSearchMode)}
                                     />
@@ -455,7 +472,7 @@ export const SaveModal = (props: SaveModalProps) => {
                             />
                         )}
                     </div>
-                    <Button size="sm" variant="ghost" isToolTip toolTipContent="New folder" icon={<TbFolderPlus size={16} />} onClick={makeFolder} />
+                    <Button size="sm" variant="ghost" isToolTip toolTipContent={t('file-save.new-folder.label')} aria-label={t('file-save.new-folder.label')} icon={<TbFolderPlus size={16} />} onClick={makeFolder} />
                 </div>
 
                 <FileListHeader />
@@ -486,7 +503,7 @@ export const SaveModal = (props: SaveModalProps) => {
                                             )}
                                             <span>{aItem.name}</span>
                                         </div>
-                                        <span className="save-modal__file-modified">{elapsedTime(aItem.lastModifiedUnixMillis)}</span>
+                                        <span className="save-modal__file-modified">{elapsedTime(aItem.lastModifiedUnixMillis, t)}</span>
                                         <span className="save-modal__file-size">{elapsedSize(aItem.size)}</span>
                                     </div>
                                 );
@@ -496,7 +513,10 @@ export const SaveModal = (props: SaveModalProps) => {
 
                 {sSaveError ? (
                     <div data-testid="save-modal-error">
-                        <Alert variant="error" message={sSaveError} />
+                        <Alert variant="error" message={typeof sSaveError === 'string' ? sSaveError :
+                            sSaveError.status === 'source-changed' ? t('file-save.source-changed.label') :
+                            sSaveError.status === 'local-save-error' ? t(fileSaveErrorKeys[sSaveError.code]) :
+                            localizeFileDecision(sSaveError, t)} />
                     </div>
                 ) : null}
 
@@ -507,7 +527,7 @@ export const SaveModal = (props: SaveModalProps) => {
                             <Input
                                 data-testid="file-name-input"
                                 autoFocus
-                                label="File name"
+                                label={t('save-dialog.file-name.label')}
                                 labelPosition="left"
                                 value={sSaveFileName}
                                 onChange={changeSaveFileName}
@@ -527,9 +547,9 @@ export const SaveModal = (props: SaveModalProps) => {
                                     : () => openFile(sSelectedFile)
                             }
                         >
-                            Apply
+                            {t(pIsSave ? 'file-save.save-action.label' : 'file-save.open-action.label')}
                         </Modal.Confirm>
-                        <Modal.Cancel>Cancel</Modal.Cancel>
+                        <Modal.Cancel>{t('common.cancel.label')}</Modal.Cancel>
                     </Button.Group>
                 </Modal.Footer>
                 {sOverwritePrompt}
@@ -540,11 +560,11 @@ export const SaveModal = (props: SaveModalProps) => {
                 <Menu isOpen={sIsContextMenu}>
                     <Menu.Item onClick={deleteFile}>
                         <Delete />
-                        <span>Delete</span>
+                        <span>{t('save-dialog.delete.label')}</span>
                     </Menu.Item>
                     <Menu.Item onClick={downloadFile}>
                         <Download />
-                        <span>Download</span>
+                        <span>{t('save-dialog.download.label')}</span>
                     </Menu.Item>
                 </Menu>
             </div>

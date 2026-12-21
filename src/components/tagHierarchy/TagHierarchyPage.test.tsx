@@ -1,4 +1,6 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TagHierarchyPage } from './TagHierarchyPage';
 import * as tagHierarchy from '@/api/repository/tagHierarchy';
@@ -268,4 +270,112 @@ describe('schema key duplicate validation', () => {
         expect(screen.getByText('No validation issues.')).toBeInTheDocument();
         expect(cityInput).toHaveValue('CITY');
     });
+});
+
+it('translates tree editing controls while keeping the draft and hierarchy identity', async () => {
+    const i18n = (await import('@/i18n')).default;
+    renderPage();
+    await enterEdit();
+    fireEvent.change(treeInputs()[0], { target: { value: 'Korea Factory' } });
+    const calls = mocked.getHierarchyTemplate.mock.calls.length;
+    mocked.updateHierarchyTemplate.mockResolvedValueOnce({ svrState: false, svrReason: 'Hierarchy schema contains an empty key.' } as any);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByRole('button', { name: '트리 저장' })).toBeInTheDocument();
+        expect(screen.getByText('깊이 1')).toBeInTheDocument();
+        expect(treeInputs()[0]).toHaveValue('Korea Factory');
+        expect(screen.getAllByRole('button', { name: '들여쓰기 (Tab)' }).length).toBeGreaterThan(0);
+        expect(mocked.getHierarchyTemplate).toHaveBeenCalledTimes(calls);
+        fireEvent.click(screen.getByRole('button', { name: '트리 저장' }));
+        await waitFor(() => expect(mocked.updateHierarchyTemplate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ column: 'ASSET', schema: SCHEMA, tree: [expect.objectContaining({ key: 'country', value: 'Korea Factory', children: [expect.objectContaining({ key: 'city', value: 'Seoul' })] })] })));
+        expect(await screen.findByText('Hierarchy schema contains an empty key.')).toBeInTheDocument();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates initial setup without changing the metadata column or engine error', async () => {
+    const i18n = (await import('@/i18n')).default;
+    mocked.createJsonMetadataColumn.mockResolvedValueOnce({ svrState: false, svrReason: 'Engine: permission denied' } as any);
+    render(<TagHierarchyPage active tableName="MACHBASEDB.SYS.SENSOR_TAG" nameColumn="NAME" jsonColumns={[]} hasAssetColumn={false} specColumn="SPEC" canEdit />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'PLANT_META' } });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('계층에는 JSON 메타데이터 열이 필요합니다')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '만들기' }));
+        await waitFor(() => expect(mocked.createJsonMetadataColumn).toHaveBeenCalledWith('MACHBASEDB.SYS.SENSOR_TAG', 'PLANT_META'));
+        expect(await screen.findByText('Engine: permission denied')).toBeInTheDocument();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates locally generated validation without changing the key or allowing invalid save', async () => {
+    const i18n = (await import('@/i18n')).default;
+    renderPage();
+    await enterEdit();
+    const input = screen.getByDisplayValue('city');
+    fireEvent.change(input, { target: { value: 'COUNTRY' } });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('계층 키 "COUNTRY"이(가) 중복되었습니다.')).toBeInTheDocument();
+        expect(input).toHaveValue('COUNTRY');
+        fireEvent.click(screen.getByRole('button', { name: '트리 저장' }));
+        expect(mocked.updateHierarchyTemplate).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates the moved-tag notice while preserving tag names and destination', async () => {
+    const toast = jest.spyOn(Toast, 'success').mockImplementation(() => undefined as never);
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        mocked.moveTagsToHierarchyPath.mockResolvedValue({ svrState: true } as never);
+        renderPage();
+        const node = await screen.findByText('Korea');
+        await act(async () => {
+            fireEvent.drop(node, { dataTransfer: { getData: () => 'SQL_TAG_A\nSQL_TAG_B' } });
+        });
+        expect(mocked.moveTagsToHierarchyPath).toHaveBeenCalledWith(expect.anything(), ['SQL_TAG_A', 'SQL_TAG_B'], SCHEMA, expect.arrayContaining([expect.objectContaining({ value: 'Korea' })]));
+        expect(toast).toHaveBeenCalledWith('태그 2개를 이동했습니다.', { content: expect.anything() });
+    } finally {
+        toast.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('updates index warnings when language changes while preserving the saved keys and server reason', async () => {
+    mocked.updateHierarchyTemplate.mockResolvedValue({ svrState: true } as never);
+    mocked.createJsonPathIndex.mockResolvedValue({ success: false, reason: 'SERVER INDEX ERROR', sql: 'CREATE INDEX sample' } as never);
+    mocked.dropJsonPathIndex.mockResolvedValue({ success: true, sql: 'DROP INDEX sample' } as never);
+    renderPage();
+    await enterEdit();
+    fireEvent.change(screen.getByDisplayValue('city'), { target: { value: 'town' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Tree' }));
+    expect(await screen.findByText(/Index create failed for "town": SERVER INDEX ERROR/)).toBeInTheDocument();
+    const calls = mocked.updateHierarchyTemplate.mock.calls.length;
+    expect(mocked.updateHierarchyTemplate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ schema: ['country', 'town', 'factory'] }));
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(/"town" 인덱스를 만들지 못했습니다: SERVER INDEX ERROR/)).toBeInTheDocument();
+        expect(screen.getByDisplayValue('town')).toBeInTheDocument();
+        expect(mocked.updateHierarchyTemplate).toHaveBeenCalledTimes(calls);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([true, false])('updates only an app-generated save error (local=%s)', async (local) => {
+    mocked.updateHierarchyTemplate.mockResolvedValueOnce(local ? { svrState: false } as never : { svrState: false, svrReason: 'Failed to update hierarchy template.' } as never);
+    renderPage();
+    await enterEdit();
+    fireEvent.change(treeInputs()[0], { target: { value: 'USER_VALUE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Tree' }));
+    expect(await screen.findByText('Failed to update hierarchy template.')).toBeInTheDocument();
+    const calls = mocked.updateHierarchyTemplate.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(local ? '계층 템플릿을 수정하지 못했습니다.' : 'Failed to update hierarchy template.')).toBeInTheDocument();
+        expect(treeInputs()[0]).toHaveValue('USER_VALUE');
+        expect(mocked.updateHierarchyTemplate).toHaveBeenCalledTimes(calls);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

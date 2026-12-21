@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Block } from './Block';
 import { useEffect, useMemo, useState } from 'react';
 import { PlusCircle } from '@/assets/icons/Icon';
@@ -21,6 +22,7 @@ import { normalizeFullTypingOption } from '@/utils/fullTypingDateBin';
 type FOOTER_MENU_TYPE = 'Series' | 'Transform' | 'Time';
 
 const CreatePanelFooter = ({ pTableList, pVariables, pType, pGetTables, pSetPanelOption, pPanelOption, pMissingTagBlockId }: any) => {
+    const { t } = useTranslation();
     const [sTab, setTab] = useState<FOOTER_MENU_TYPE>('Series');
     const isTqlChart = pPanelOption.type === 'Tql chart';
     const isVideo = pPanelOption.type === 'Video';
@@ -94,7 +96,7 @@ const CreatePanelFooter = ({ pTableList, pVariables, pType, pGetTables, pSetPane
     }, [pPanelOption.type]);
 
     useEffect(() => {
-        if (pMissingTagBlockId) setTab('Series');
+        if (pMissingTagBlockId != null) setTab('Series');
     }, [pMissingTagBlockId]);
 
     return (
@@ -104,21 +106,21 @@ const CreatePanelFooter = ({ pTableList, pVariables, pType, pGetTables, pSetPane
                     <Page.TabContainer>
                         <Page.TabList>
                             <Page.TabItem active={sTab === 'Series'} onClick={() => setTab('Series')} badge={getBlockCount.query} data-testid="tab-series">
-                                Series
+                                {t('panel-editor-ui.series.label')}
                             </Page.TabItem>
                             {CheckAllowedTransformChartType(chartTypeConverter(pPanelOption.type) as ChartType) && (
                                 <Page.TabItem active={sTab === 'Transform'} onClick={() => setTab('Transform')} badge={getBlockCount.trx} data-testid="tab-transform">
-                                    Transform
+                                    {t('panel-editor-ui.transform.label')}
                                 </Page.TabItem>
                             )}
                             {pTableList.length !== 0 && (
                                 <Page.TabItem active={sTab === 'Time'} onClick={() => setTab('Time')} data-testid="tab-range">
-                                    {isDistancePanel ? 'Distance' : 'Time'}
+                                    {t(isDistancePanel ? 'panel-editor-ui.distance.label' : 'panel-editor-ui.time.label')}
                                 </Page.TabItem>
                             )}
                         </Page.TabList>
                         <Page.TabInfo>
-                            <span>Total</span>
+                            <span>{t('panel-editor-ui.total.label')}</span>
                             <span className="page-tab-badge" style={{ width: '36px' }} data-testid="block-total">{`${getBlockCount.total} / ${getBlockCount.limit}`}</span>
                         </Page.TabInfo>
                     </Page.TabContainer>
@@ -153,10 +155,10 @@ const CreatePanelFooter = ({ pTableList, pVariables, pType, pGetTables, pSetPane
                                         disabled={!getBlockCount.addable}
                                         icon={<PlusCircle size={16} />}
                                         onClick={HandleAddBlock}
+                                        aria-label={t('panel-editor-ui.add-series.label')}
                                         data-testid="add-series"
-                                        aria-label="Add series"
                                         isToolTip={!getBlockCount.addable}
-                                        toolTipContent={`A panel holds up to ${getBlockCount.limit} series`}
+                                        toolTipContent={t('panel-editor-ui.series-limit.label', { limit: getBlockCount.limit })}
                                         style={{ height: '60px' }}
                                     />
                                 ) : (
@@ -168,7 +170,7 @@ const CreatePanelFooter = ({ pTableList, pVariables, pType, pGetTables, pSetPane
                                             alignItems: 'center',
                                         }}
                                     >
-                                        Please create a table.
+                                        {t('panel-editor-ui.no-tables.error')}
                                     </div>
                                 )}
                             </>

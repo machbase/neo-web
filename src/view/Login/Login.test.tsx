@@ -1,6 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom'; //toBeInTheDocument() 를 사용하기 위해서 필요합니다!
 import Login from './Login';
+import i18n from '@/i18n';
+import { postLogin } from '@/api/repository/login';
+
+jest.mock('@/api/repository/login', () => ({ postLogin: jest.fn() }));
 import { usePictureStore } from '@/design-system/theme';
 const mockedUsedNavigate = jest.fn();
 
@@ -10,6 +14,23 @@ jest.mock('react-router-dom', () => ({
 }));
 
 describe('Login Page', () => {
+    beforeEach(async () => {
+        localStorage.clear();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    });
+    it('switches language without losing input and preserves the server error', async () => {
+        (postLogin as jest.Mock).mockResolvedValue({ data: { reason: 'MACHCLI-ERR-2025' } });
+        render(<Login />);
+        fireEvent.input(screen.getByTestId('login-username-input'), { target: { value: 'user1' } });
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByPlaceholderText('사용자')).toHaveValue('user1');
+        expect(screen.getByText('로그인')).toBeInTheDocument();
+        expect(document.documentElement.lang).toBe('ko');
+        expect(localStorage.getItem('neo-web.language')).toBe('ko');
+        await act(async () => { fireEvent.click(screen.getByTestId('login-submit')); });
+        expect(screen.getByText('MACHCLI-ERR-2025')).toBeInTheDocument();
+    });
+
     it('render Login Page', () => {
         render(<Login />);
     });

@@ -1,10 +1,10 @@
 import { useTabOwner } from '@/features/tabs/runtime';
-import { useBoardFileSave } from '@/hooks/useBoardFileSave';
+import { useBoardFileSave, type UseBoardFileSaveOptions } from '@/hooks/useBoardFileSave';
 import type { VARIABLE_TYPE } from './defaultVariables';
 
-export function useDashboardVariables(ownerTabId: string) {
+export function useDashboardVariables(ownerTabId: string, options?: UseBoardFileSaveOptions) {
     const owner = useTabOwner(ownerTabId);
-    const saveBoard = useBoardFileSave();
+    const saveBoard = useBoardFileSave(options);
 
     return (edit: (variables: VARIABLE_TYPE[]) => VARIABLE_TYPE[], autoSave = true) => {
         const updated = owner.update(board => ({

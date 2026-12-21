@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react';
-import { tableMetadataApi } from '../../api/tableMetadataApi';
+import { TableMetadataLocalError, tableMetadataApi } from '../../api/tableMetadataApi';
 import { getErrorMessageFromValue } from '../../errorMessage';
 import { useLatestAsyncRequest } from '../../hooks/useLatestAsyncRequest';
+import type { SeriesEditorLocalMessage } from './usePanelSeriesSource';
 
 export function useSeriesTagSearch(
     setFooterMessage: (message: string | undefined) => void,
+    setLocalMessage: (message: SeriesEditorLocalMessage) => void,
 ) {
     const [tags, setTags] = useState<string[]>([]);
     const [total, setTotal] = useState(0);
@@ -70,7 +72,8 @@ export function useSeriesTagSearch(
         onError: (error) => {
             setTags([]);
             setTotal(0);
-            setFooterMessage(getErrorMessageFromValue(error));
+            if (error instanceof TableMetadataLocalError) setLocalMessage({ code: error.key, status: error.status });
+            else setFooterMessage(getErrorMessageFromValue(error));
         },
     });
 

@@ -248,7 +248,48 @@ function changeTitle(value: string): void {
     });
 }
 
+it('keeps the panel title verbatim in the editor across language changes and saves explicit renames', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const panel = createNewPanelInfo([TIME_SERIES], 'New chart', 'Line');
+    const apply = jest.fn();
+    renderEditor(panel, apply);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('editor-title-input')).toHaveValue('New chart');
+        fireEvent.click(screen.getByTestId('editor-use-zoom-checkbox'));
+        fireEvent.click(screen.getByTestId('editor-apply'));
+        expect(apply).toHaveBeenCalledWith(expect.objectContaining({ title: 'New chart' }));
+        changeTitle('새 차트');
+        expect(screen.getByTestId('editor-apply')).toBeEnabled();
+        fireEvent.click(screen.getByTestId('editor-apply'));
+        expect(apply).toHaveBeenLastCalledWith(expect.objectContaining({ title: '새 차트' }));
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
 describe('PanelEditor validation', () => {
+    it('translates the active input and tab error without changing the numeric draft', async () => {
+        const i18n = (await import('@/i18n')).default;
+        const panel = createNewPanelInfo([TIME_SERIES], 'Panel', 'Line');
+        const apply = jest.fn();
+        renderEditor(panel, apply);
+        fireEvent.click(screen.getByTestId('editor-tab-display'));
+        const fill = screen.getByTestId('fill');
+        fireEvent.change(fill, { target: { value: '1.5' } });
+        expect(screen.getByText('Enter a value from 0 to 1.')).toBeInTheDocument();
+        expect(screen.getByTestId('editor-apply')).toBeDisabled();
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByText('0에서 1 사이의 값을 입력하세요.')).toBeInTheDocument();
+            expect(screen.getByTitle('올바르지 않은 표시 설정을 확인하세요.')).toBeInTheDocument();
+            expect(fill).toHaveValue(1.5);
+            expect(apply).not.toHaveBeenCalled();
+            fireEvent.change(fill, { target: { value: '0' } });
+            expect(screen.getByTestId('editor-apply')).toBeEnabled();
+            fireEvent.click(screen.getByTestId('editor-apply'));
+            expect(apply).toHaveBeenCalledWith(expect.objectContaining({ display: expect.objectContaining({ fill: 0 }) }));
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
+
     it('shows right-axis settings only after the axis is enabled', () => {
         renderEditor(createNewPanelInfo([TIME_SERIES], 'Panel', 'Line'));
         fireEvent.click(screen.getByTestId('editor-tab-axes'));
@@ -1095,4 +1136,60 @@ describe('PanelEditor automatic Nav range', () => {
         fireEvent.click(screen.getByTestId('editor-apply'));
         expect(apply.mock.calls[0][0].time.navigatorRangeInput).toEqual({ start: '0', end: '300' });
     });
+});
+
+it('translates editor tabs while preserving the draft and applied panel data', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const panel = createNewPanelInfo([TIME_SERIES], 'Plant A', 'Line');
+    const apply = jest.fn();
+    renderEditor(panel, apply);
+    changeTitle('Plant B');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('패널 편집')).toBeInTheDocument();
+        expect(screen.getByTestId('editor-tab-general')).toHaveTextContent('일반');
+        expect(screen.getByTestId('editor-title-input')).toHaveValue('Plant B');
+        fireEvent.click(screen.getByTestId('editor-apply'));
+        expect(apply).toHaveBeenCalledWith(expect.objectContaining({ title: 'Plant B', query: expect.objectContaining({ tagSet: expect.arrayContaining([expect.objectContaining({ sourceTagName: 'TAG_A', table: 'TAG' })]) }) }));
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates invalid editor status and still prevents applying an invalid draft', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const apply = jest.fn();
+    renderEditor(createNewPanelInfo([TIME_SERIES], 'Panel', 'Line'), apply);
+    changeTitle('');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('editor-tab-general')).toHaveAttribute('aria-label', '일반, 올바르지 않은 설정');
+        expect(screen.getByTestId('editor-tab-general')).toHaveAttribute('title', '일반: 패널 제목을 입력하세요.');
+        expect(screen.getByTestId('editor-apply')).toBeDisabled();
+        fireEvent.click(screen.getByTestId('editor-apply'));
+        expect(apply).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates data controls while preserving the series and edited alias', async () => {
+    const i18n = (await import('@/i18n')).default;
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const apply = jest.fn();
+        renderEditor(createNewPanelInfo([TIME_SERIES], 'Panel', 'Line'), apply);
+        fireEvent.click(screen.getByTestId('editor-tab-data'));
+        expect(screen.getByLabelText('별칭')).toHaveValue('Tag A');
+        expect(screen.getByText('계산 방식')).toBeInTheDocument();
+        expect(screen.getByText('새 계열 추가')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('별칭'), { target: { value: '사용자 Alias' } });
+        fireEvent.click(screen.getByTestId('editor-apply'));
+        expect(apply.mock.calls[0][0].query.tagSet[0]).toMatchObject({
+            key: 'time-series', table: 'TAG', sourceTagName: 'TAG_A', alias: '사용자 Alias',
+            calculationMode: TIME_SERIES.calculationMode,
+        });
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

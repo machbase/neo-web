@@ -1,4 +1,5 @@
 import { getTqlChart } from '@/api/repository/machiot';
+import { useTranslation } from 'react-i18next';
 import { useRef, useState, useEffect } from 'react';
 import { sqlBasicChartFormatter, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { applyTargetDatabase } from '@/utils/sqlTargetDatabase';
@@ -24,6 +25,7 @@ const CHART = ({
     pTargetDb?: string | null;
     pSizes?: number[] | string[];
 }) => {
+    const { t } = useTranslation();
     const [sResult, setResult] = useState<any>(null);
     const [sStyle, setStyle] = useState({ width: 0, height: 0 });
     const [sSelectedXAxis, setSelectedXAxis] = useState<string>('');
@@ -100,7 +102,7 @@ const CHART = ({
                                 return (
                                     <Dropdown.Root
                                         key={aControl}
-                                        label={aControl}
+                                        label={t(aControl === 'X Axis' ? 'sql-chart.x-axis.label' : 'sql-chart.y-axis.label')}
                                         labelPosition="left"
                                         options={options}
                                         value={currentValue}

@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { RecoilRoot } from 'recoil';
 import { Block } from './Block';
 import { getTableInfo, getVirtualTableInfo } from '@/api/repository/api';
 import { resetCurrentDatabase, setCurrentDatabase, setDatabases } from '@/utils/currentDatabaseState';
+
+jest.mock('react-tooltip', () => ({ Tooltip: ({ content }: { content: string }) => <span role="tooltip">{content}</span> }));
 
 jest.mock('@/api/repository/api', () => ({
     getTableInfo: jest.fn(),
@@ -86,6 +90,58 @@ describe('Block full typing mode', () => {
 
     afterEach(() => {
         jest.clearAllMocks();
+    });
+
+    test.each([false, true])('updates series control names and deletion reason (linked = %s)', async (linked) => {
+        const block = createBlockInfo({ isVisible: !linked });
+        const option = {
+            type: 'Line',
+            blockList: linked ? [block, createBlockInfo({ id: 'other' })] : [block],
+            transformBlockList: linked ? [{ selectedBlockIdxList: [0] }] : [],
+        };
+        render(
+            <RecoilRoot>
+                <Block pBlockInfo={block} pPanelOption={option} pVariables={[]} pTableList={TABLE_LIST} pType="modify"
+                    pGetTables={jest.fn()} pSetPanelOption={jest.fn()} pBlockOrder={0} pBlockCount={{ addable: true }} />
+            </RecoilRoot>
+        );
+        await waitFor(() => expect(getTableInfo).toHaveBeenCalled());
+        try {
+            for (const language of ['en', 'ko', 'en']) {
+                await act(async () => { await i18n.changeLanguage(language); });
+                const ko = language === 'ko';
+                expect(screen.getByTestId('formula-toggle')).toHaveAccessibleName(ko ? '수식 입력' : 'Enter formula');
+                expect(screen.getByTestId('visibility-toggle')).toHaveAccessibleName(linked ? (ko ? '계열 표시' : 'Show series') : (ko ? '계열 숨기기' : 'Hide series'));
+                expect(screen.getByTestId('fold-toggle')).toHaveAccessibleName(ko ? '펼치기' : 'Expand');
+                const remove = screen.getByTestId('delete');
+                expect(remove).toHaveAccessibleName(ko ? '계열 삭제' : 'Delete series');
+                expect(remove).toBeDisabled();
+                const reason = linked ? (ko ? /변환에서 이 계열/ : /a transform uses this series/) : (ko ? /계열이 하나 이상/ : /at least one series/);
+                expect(screen.getByText(reason)).toBeInTheDocument();
+            }
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
+
+    test('keeps mixed axes out of the panel and shows the translated explanation', async () => {
+        const warn = jest.spyOn(Toast, 'error').mockImplementation(jest.fn());
+        const block = createBlockInfo();
+        const numeric = createBlockInfo({ id: 'distance', time: 'DIST', timeBaseTime: true, timeType: 20 });
+        const option = { type: 'Line', blockList: [block, numeric], transformBlockList: [] };
+        const saved = structuredClone(option);
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            render(
+                <RecoilRoot>
+                    <Block pBlockInfo={block} pPanelOption={option} pVariables={[]} pTableList={TABLE_LIST} pType="modify"
+                        pGetTables={jest.fn()} pSetPanelOption={jest.fn()} pBlockOrder={0} pBlockCount={{ addable: true }} />
+                </RecoilRoot>
+            );
+            await waitFor(() => expect(warn).toHaveBeenCalledWith(i18n.t('tag-bridge.mixed-axis.error'), { content: expect.anything(), testId: 'dashboard-panel-editor-toast' }));
+            expect(option).toEqual(saved);
+        } finally {
+            warn.mockRestore();
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
     });
 
     test('can return to selecting without deleting an edited query', async () => {
@@ -408,4 +464,19 @@ describe('Block filter operator', () => {
 
         expect(panelState.blockList[0].filter[0]).toMatchObject({ column: 'NAME', operator: '=', value: 'wave.sin', useFilter: true });
     });
+});
+
+test('translates editing controls while preserving a typed SQL query', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.mocked(getTableInfo).mockResolvedValue({ data: { rows: TABLE_ROWS } } as any);
+        const setPanelOption = jest.fn();
+        const block = createBlockInfo({ customFullTyping: { use: true, text: 'SELECT * FROM TAG', dirty: true } });
+        renderBlock(block, TABLE_LIST, 'Line', setPanelOption);
+        await waitFor(() => expect(getTableInfo).toHaveBeenCalled());
+        setPanelOption.mockClear();
+        fireEvent.click(screen.getByRole('button', { name: '선택 방식으로 전환' }));
+        const next = setPanelOption.mock.calls[0][0]({ type: 'Line', blockList: [block] });
+        expect(next.blockList[0].customFullTyping).toEqual({ use: false, text: 'SELECT * FROM TAG', dirty: true });
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

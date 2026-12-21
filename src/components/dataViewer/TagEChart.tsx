@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ECharts } from 'echarts';
 import { useEcharts } from '@/plugin/echartsRuntime';
 import { useThemeVersion } from '@/design-system/theme';
@@ -75,6 +76,7 @@ export function TagEChart({
     onDisplayRangeChange?: (range: DataViewerTimeRange, navigatorRange?: DataViewerTimeRange) => void;
     onShiftMainRange?: (direction: 'backward' | 'forward', currentRange: any, navigatorRange: any) => void;
 }) {
+    const { t } = useTranslation();
     const containerRef = useRef<HTMLDivElement | null>(null);
     /**
      * The container's height, watched.
@@ -466,22 +468,22 @@ export function TagEChart({
             <button
                 type="button"
                 className="data-viewer-chart-range-shift data-viewer-chart-range-shift-left"
-                title="Move range backward"
-                aria-label="Move range backward"
+                title={t('data-chart.backward.label')}
+                aria-label={t('data-chart.backward.label')}
                 disabled={zoomControlsDisabled}
                 onClick={() => onShiftMainRange?.('backward', currentRange, navigatorRange)}
             >
                 <VscChevronLeft size={20} />
             </button>
-            <div className="data-viewer-chart-footer-form" aria-label="Chart zoom controls">
+            <div className="data-viewer-chart-footer-form" aria-label={t('data-chart.controls.label')}>
                 <div className="data-viewer-chart-toolbar-controls">
                     <div className="data-viewer-chart-toolbar-group">
                         {[
-                            ['zoom-in', ZoomInFour, 'Zoom in', 0.4],
-                            ['zoom-in', ZoomInTwo, 'Zoom in', 0.2],
-                            ['focus', undefined, 'Focus', undefined],
-                            ['zoom-out', ZoomOutTwo, 'Zoom out', 0.2],
-                            ['zoom-out', ZoomOutFour, 'Zoom out', 0.4],
+                            ['zoom-in', ZoomInFour, t('data-chart.zoom-in.label'), 0.4],
+                            ['zoom-in', ZoomInTwo, t('data-chart.zoom-in.label'), 0.2],
+                            ['focus', undefined, t('data-chart.focus.label'), undefined],
+                            ['zoom-out', ZoomOutTwo, t('data-chart.zoom-out.label'), 0.2],
+                            ['zoom-out', ZoomOutFour, t('data-chart.zoom-out.label'), 0.4],
                         ].map(([action, image, label, zoom], index) => (
                             <button
                                 key={`${action}-${index}`}
@@ -522,11 +524,11 @@ export function TagEChart({
                 over it is the blink the user sees. See `chartRowsPending` on the page. */}
             {!hasChartData && !pending ? (
                 <div className="data-viewer-chart-empty-overlay" aria-live="polite">
-                    No chart data
+                    {t('data-chart.empty.label')}
                 </div>
             ) : null}
             {navigatorLabels.start || navigatorLabels.end ? (
-                <div className="data-viewer-chart-navigator-labels" aria-label="Mini chart time range">
+                <div className="data-viewer-chart-navigator-labels" aria-label={t('data-chart.navigator.label')}>
                     <span title={navigatorLabels.start}>{navigatorLabels.start}</span>
                     <span title={navigatorLabels.end}>{navigatorLabels.end}</span>
                 </div>
@@ -534,8 +536,8 @@ export function TagEChart({
             <button
                 type="button"
                 className="data-viewer-chart-range-shift data-viewer-chart-range-shift-right"
-                title="Move range forward"
-                aria-label="Move range forward"
+                title={t('data-chart.forward.label')}
+                aria-label={t('data-chart.forward.label')}
                 disabled={zoomControlsDisabled}
                 onClick={() => onShiftMainRange?.('forward', currentRange, navigatorRange)}
             >

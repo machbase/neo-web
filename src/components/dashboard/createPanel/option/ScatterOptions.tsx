@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Dropdown, Input, Checkbox, Page } from '@/design-system/components';
 import { ChartSymbolList } from '@/utils/constants';
 
@@ -7,6 +8,7 @@ interface ScatterOptionProps {
 }
 
 export const ScatterOptions = (props: ScatterOptionProps) => {
+    const { t } = useTranslation();
     const { pPanelOption, pSetPanelOption } = props;
 
     const handleScatterOption = (aEvent: any, aKey: any, aIsCheckbox: boolean) => {
@@ -25,17 +27,17 @@ export const ScatterOptions = (props: ScatterOptionProps) => {
         <>
             <Checkbox
                 size="sm"
-                label="Large data mode"
+                label={t('dashboard-chart-options.large-data-mode.label')}
                 defaultChecked={pPanelOption.chartOptions?.isLarge ?? false}
                 onChange={(aEvent: any) => handleScatterOption(aEvent, 'isLarge', true)}
                 data-testid="large-data-mode"
             />
             <Page.Divi />
-            <Page.ContentDesc>Symbol</Page.ContentDesc>
+            <Page.ContentDesc>{t('dashboard-chart-options.symbol.label')}</Page.ContentDesc>
             <Page.Space />
             <Dropdown.Root
-                label="Type"
-                options={ChartSymbolList.map((option) => ({ label: option, value: option }))}
+                label={t('dashboard-chart-options.type.label')}
+                options={ChartSymbolList.map((option) => ({ label: t(`chart-choice.symbol.${option}.label`), value: option }))}
                 value={pPanelOption.chartOptions?.symbol}
                 onChange={(value: string) => handleScatterOption({ target: { value } }, 'symbol', false)}
                 fullWidth
@@ -45,7 +47,7 @@ export const ScatterOptions = (props: ScatterOptionProps) => {
                     <Dropdown.List />
                 </Dropdown.Menu>
             </Dropdown.Root>
-            <Input label="Size" type="text" fullWidth value={pPanelOption.chartOptions?.symbolSize} onChange={(aEvent: any) => handleScatterOption(aEvent, 'symbolSize', false)} data-testid="size" />
+            <Input label={t('dashboard-chart-options.size.label')} type="text" fullWidth value={pPanelOption.chartOptions?.symbolSize} onChange={(aEvent: any) => handleScatterOption(aEvent, 'symbolSize', false)} data-testid="size" />
         </>
     );
 };

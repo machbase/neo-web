@@ -1,4 +1,5 @@
 import { Component, CSSProperties, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '../Button';
 import styles from './index.module.scss';
 
@@ -31,23 +32,6 @@ export interface ErrorBoundaryProps {
 interface State {
     error: Error | null;
 }
-
-const TITLES: Record<ErrorBoundaryVariant, string> = {
-    region: 'This area failed to render.',
-    tab: 'This tab failed to render.',
-    unit: 'Failed to render.',
-    inline: "Can't show this item.",
-};
-
-// A region or tab fails alone, so it may interrupt a screen reader. Panels and cells can fail many at
-// once (one bad option shared by a board), and an alert each would read the same line over and over:
-// those are labelled groups, read when reached instead of announced.
-const ROLE_PROPS: Record<ErrorBoundaryVariant, { role: string; 'aria-label'?: string }> = {
-    region: { role: 'alert' },
-    tab: { role: 'alert' },
-    unit: { role: 'group', 'aria-label': TITLES.unit },
-    inline: { role: 'group', 'aria-label': TITLES.inline },
-};
 
 const changed = (aPrev: unknown[] = [], aNext: unknown[] = []) => aPrev.length !== aNext.length || aPrev.some((aItem, aIdx) => !Object.is(aItem, aNext[aIdx]));
 
@@ -113,14 +97,17 @@ export interface ErrorCardProps {
  * for data it already knows it cannot show (a panel the loader could not read) — no exception is
  * thrown for that, so nothing is logged beyond the loader's one line.
  */
-export const ErrorCard = ({ name, variant, message, title, actions = [], onRetry, fallbackStyle }: ErrorCardProps) =>
-    variant === 'inline' ? (
+export const ErrorCard = ({ name, variant, message, title, actions = [], onRetry, fallbackStyle }: ErrorCardProps) => {
+    const { t } = useTranslation();
+    const fallbackTitle = t(`error-card.${variant}.title`);
+    const roleProps = variant === 'unit' || variant === 'inline' ? { role: 'group', 'aria-label': fallbackTitle } : { role: 'alert' };
+    return variant === 'inline' ? (
         // One line in the slot of the item it replaces; the message is on hover, there is no room to print it.
-        <div className={styles.inline} style={fallbackStyle} title={message} {...ROLE_PROPS.inline} data-testid={`error-boundary-${encodeURIComponent(name)}`}>
-            <span className={styles.inline__title}>{title ?? TITLES.inline}</span>
+        <div className={styles.inline} style={fallbackStyle} title={message} {...roleProps} data-testid={`error-boundary-${encodeURIComponent(name)}`}>
+            <span className={styles.inline__title}>{title ?? fallbackTitle}</span>
             {onRetry ? (
                 <button type="button" className={styles.inline__action} data-testid="retry" onClick={onRetry}>
-                    Retry
+                    {t('error-card.retry.label')}
                 </button>
             ) : null}
             {actions.map((aAction) => (
@@ -130,15 +117,15 @@ export const ErrorCard = ({ name, variant, message, title, actions = [], onRetry
             ))}
         </div>
     ) : (
-    <div className={[styles.fallback, styles[`fallback--${variant}`]].join(' ')} style={fallbackStyle} {...ROLE_PROPS[variant]} data-testid={`error-boundary-${encodeURIComponent(name)}`}>
-        <div className={styles.fallback__title}>{title ?? TITLES[variant]}</div>
+    <div className={[styles.fallback, styles[`fallback--${variant}`]].join(' ')} style={fallbackStyle} {...roleProps} data-testid={`error-boundary-${encodeURIComponent(name)}`}>
+        <div className={styles.fallback__title}>{title ?? fallbackTitle}</div>
         <div className={styles.fallback__message} title={message}>
             {message}
         </div>
         <div className={styles.fallback__actions}>
             {onRetry ? (
                 <Button size="sm" variant="primary" data-testid="retry" onClick={onRetry}>
-                    Retry
+                    {t('error-card.retry.label')}
                 </Button>
             ) : null}
             {actions.map((aAction) => (
@@ -149,3 +136,4 @@ export const ErrorCard = ({ name, variant, message, title, actions = [], onRetry
         </div>
     </div>
     );
+};

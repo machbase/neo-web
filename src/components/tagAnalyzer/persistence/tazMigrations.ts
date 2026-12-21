@@ -1,8 +1,10 @@
+import { TazDocumentError } from './tazDocumentError';
 import { prepareSeriesDefinitions } from '../seriesModel';
 import type { RangeState } from '../panel/rangeControl/rangeControlModel';
 import { validateAndRepairTazPanel } from '@/utils/panelValidator';
 import type { BoardRestoreInput } from '../board/boardReconstruction';
 import type { UnreadableTazPanel } from '../board/boardModel';
+import { classifyTazPanelError, TazPanelError } from './tazPanelError';
 import { asRecord, isFiniteNumber, isPlainObject } from '../objectGuards';
 import type {
     PanelAxisThreshold,
@@ -60,7 +62,8 @@ export function parseTazDocument(boardInfo: unknown): BoardRestoreInput {
         } catch (error) {
             const sError = error instanceof Error ? error.message : String(error);
             console.error('[TazLoad]', `panel ${index + 1} kept as saved: ${sError}`);
-            sUnreadablePanels.push({ index, raw: sOriginal, error: sError });
+            const localError = classifyTazPanelError(error);
+            sUnreadablePanels.push({ index, raw: sOriginal, error: sError, ...(localError ? { localError } : {}) });
         }
     });
     const sBoardTimeRange = normalizePersistedBoardRange(
@@ -341,8 +344,8 @@ function decodeLegacyFlatPanel(
             validation: 'compatible',
             fillMissingColors: true,
             source: 'TagAnalyzer .taz legacy panel',
-            invalidSeriesMessage: 'Invalid TagAnalyzer legacy panel series structure.',
-            invalidCalculationModeMessage: 'Invalid TagAnalyzer legacy panel series calculationMode.',
+            invalidSeriesError: () => new TazPanelError('Invalid TagAnalyzer legacy panel series structure.', { key: 'series-legacy' }),
+            invalidCalculationModeError: () => new TazPanelError('Invalid TagAnalyzer legacy panel series calculationMode.', { key: 'calculation-legacy' }),
         },
     );
     const sRangeConfig = resolveLegacyRangeConfig(
@@ -520,7 +523,7 @@ function decodeLegacyPanel(panelInfo: unknown): PanelRestoreInput {
         return decodeLegacyFlatPanel(panelInfo);
     }
 
-    throw new Error('Invalid TagAnalyzer legacy .taz panel structure.');
+    throw new TazPanelError('Invalid TagAnalyzer legacy .taz panel structure.', { key: 'legacy-panel' });
 }
 
 function isLegacyNestedPanelTaz(panelInfo: unknown): panelInfo is LegacyNestedPanelTaz {
@@ -667,7 +670,7 @@ function decodePanelTazVer200(
     version: TazVersion,
 ): PanelRestoreInput {
     if (!isPersistedPanelInfoV200(panelInfo)) {
-        throw new Error(`Invalid TagAnalyzer .taz ${version} panel structure.`);
+        throw new TazPanelError(`Invalid TagAnalyzer .taz ${version} panel structure.`, { key: 'panel-structure', version });
     }
 
     const { tagSet: sTagSet, isNumericAxis } = prepareSeriesDefinitions(
@@ -676,8 +679,8 @@ function decodePanelTazVer200(
             validation: 'compatible',
             fillMissingColors: true,
             source: 'TagAnalyzer .taz v2.0 panel',
-            invalidSeriesMessage: 'Invalid TagAnalyzer .taz panel series structure.',
-            invalidCalculationModeMessage: 'Invalid TagAnalyzer .taz panel series calculationMode.',
+            invalidSeriesError: () => new TazPanelError('Invalid TagAnalyzer .taz panel series structure.', { key: 'series' }),
+            invalidCalculationModeError: () => new TazPanelError('Invalid TagAnalyzer .taz panel series calculationMode.', { key: 'calculation' }),
         },
     );
     const sRangeInput = normalizePersistedPanelRangeInput(
@@ -685,7 +688,7 @@ function decodePanelTazVer200(
         isNumericAxis,
     );
     if (!sRangeInput) {
-        throw new Error('Invalid TagAnalyzer .taz panel time rangeConfig structure.');
+        throw new TazPanelError('Invalid TagAnalyzer .taz panel time rangeConfig structure.', { key: 'time-range-config' });
     }
     const sMainChartSampling =
         panelInfo.axes.mainChartSampling ?? panelInfo.axes.sampling;
@@ -811,9 +814,6 @@ function mapPersistedSeriesColumns(
     };
 }
 
-const V204_INVALID_AXIS_RANGE_MESSAGE =
-    'Invalid TagAnalyzer .taz panel axis range structure.';
-
 function isPersistedPanelInfoV204(
     panelInfo: unknown,
 ): panelInfo is PersistedPanelInfoV204 {
@@ -904,14 +904,14 @@ function decodePanelTazVer204(
     version: TazVersion,
 ): PanelRestoreInput {
     if (!isPersistedPanelInfoV204(panelInfo)) {
-        throw new Error(`Invalid TagAnalyzer .taz ${version} panel structure.`);
+        throw new TazPanelError(`Invalid TagAnalyzer .taz ${version} panel structure.`, { key: 'panel-structure', version });
     }
 
     const { tagSet: sTagSet, isNumericAxis } = prepareSeriesDefinitions(panelInfo.data.tag_set, {
         validation: 'strict',
         fillMissingColors: true,
         source: 'TagAnalyzer .taz panel',
-        invalidSeriesMessage: 'Invalid TagAnalyzer .taz panel series structure.',
+        invalidSeriesError: () => new TazPanelError('Invalid TagAnalyzer .taz panel series structure.', { key: 'series' }),
     });
 
     const sRangeInput = normalizePersistedPanelRangeInput(
@@ -919,7 +919,7 @@ function decodePanelTazVer204(
         isNumericAxis,
     );
     if (!sRangeInput) {
-        throw new Error('Invalid TagAnalyzer .taz panel time range_config structure.');
+        throw new TazPanelError('Invalid TagAnalyzer .taz panel time range_config structure.', { key: 'time-range-config-legacy' });
     }
     const sMainChartSampling =
         panelInfo.axes.main_chart_sampling ?? panelInfo.axes.sampling;
@@ -987,11 +987,11 @@ function mapPersistedYAxis(
         showTickline: axis.show_tickline,
         valueRange: parsePersistedValueRangeOrThrow(
             axis.value_range,
-            V204_INVALID_AXIS_RANGE_MESSAGE,
+            'axis',
         ),
         rawValueRange: parsePersistedValueRangeOrThrow(
             axis.raw_data_value_range,
-            V204_INVALID_AXIS_RANGE_MESSAGE,
+            'axis',
         ),
         upperControlLimit: { ...axis.upper_control_limit },
         lowerControlLimit: { ...axis.lower_control_limit },
@@ -1064,11 +1064,11 @@ function normalizeSeriesList(seriesList: unknown[]): unknown[] {
 
 function assertLoadedTazBoardData(boardInfo: unknown): LoadedTazBoardData {
     if (!isPlainObject(boardInfo)) {
-        throw new Error('Invalid TagAnalyzer .taz board structure.');
+        throw new TazDocumentError('Invalid TagAnalyzer .taz board structure.', { key: 'board' });
     }
 
     if (!Array.isArray(boardInfo.panels)) {
-        throw new Error('Invalid TagAnalyzer .taz board panels structure.');
+        throw new TazDocumentError('Invalid TagAnalyzer .taz board panels structure.', { key: 'panels' });
     }
 
     return boardInfo as LoadedTazBoardData;
@@ -1094,7 +1094,7 @@ function decodePanelTazByVersion(
         case TazVersion.V203:
             return decodePanelTazVer200(panelInfo, version);
         default:
-            throw new Error(`Unsupported TagAnalyzer .taz version: ${version}`);
+            throw new TazDocumentError(`Unsupported TagAnalyzer .taz version: ${version}`, { key: 'version', value: version });
     }
 }
 
@@ -1123,7 +1123,7 @@ function normalizePersistedBoardRange(
             ? normalizePersistedTimeRangeInput(boardRange)
             : normalizePersistedPanelRangeInput(boardRange, true);
     if (!sNormalizedBoardRange) {
-        throw new Error(`Invalid TagAnalyzer .taz ${rangeName} structure.`);
+        throw new TazDocumentError(`Invalid TagAnalyzer .taz ${rangeName} structure.`, { key: 'range', value: rangeName });
     }
 
     return sNormalizedBoardRange;

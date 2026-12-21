@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import moment from 'moment';
 import { Page } from '@/design-system/components';
 import { FORMAT_FULL_DATE } from '@/utils/constants';
@@ -16,12 +17,13 @@ const formatLastErrorAt = (aAt?: string): string => {
  * whether the timer runs (the switch and its badge say that). Nothing when there is no failure on record.
  */
 export const TimerLastError = ({ pLastError, pLastErrorAt }: { pLastError?: string; pLastErrorAt?: string }) => {
+    const { t } = useTranslation();
     if (!pLastError) return null;
     const sAt = formatLastErrorAt(pLastErrorAt);
 
     return (
         <Page.ContentBlock>
-            <Page.ContentTitle>Last Error</Page.ContentTitle>
+            <Page.ContentTitle>{t('timer-ui.last-error.label')}</Page.ContentTitle>
             <div data-testid="timer-last-error">
                 {sAt && (
                     <div className={styles.at} data-testid="timer-last-error-at">

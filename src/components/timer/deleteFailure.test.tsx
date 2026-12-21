@@ -4,7 +4,8 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Timer } from './index';
-import { delTimer, getTimer } from '@/api/repository/timer';
+import i18n from '@/i18n';
+import { delTimer, getTimer, getTimerItem, modTimer } from '@/api/repository/timer';
 import { Toast } from '@/design-system/components';
 import { gTimerList } from '@/recoil/recoil';
 
@@ -30,7 +31,7 @@ jest.mock('@/design-system/components/Toast', () => ({
     warning: jest.fn(),
 }));
 
-const TIMER: any = { id: 7, name: 'daily-backup', type: 'TIMER', state: 'STOP', task: '/a.tql', schedule: '@every 1h', autoStart: false };
+const TIMER: any = { id: 7, name: 'daily-backup', type: 'TIMER', state: 'STOP', task: '/a.tql', schedule: '@every 1h', autoStart: false, continueOnError: false };
 
 const renderTimer = () =>
     render(
@@ -77,4 +78,18 @@ describe('Timer delete failure', () => {
         await waitFor(() => expect(Toast.success).toHaveBeenCalled());
         expect(Toast.error).not.toHaveBeenCalled();
     });
+});
+
+it('keeps timer schedule, TQL path and server reason in Korean', async () => {
+    (modTimer as jest.Mock).mockResolvedValue({ success: false, reason: 'MACHCLI-ERR-2025' });
+    (getTimerItem as jest.Mock).mockResolvedValue({ success: true, data: TIMER });
+    renderTimer();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    expect(screen.getByText('타이머')).toBeInTheDocument();
+    expect(screen.getByTestId('timer-detail-schedule')).toHaveValue('@every 1h');
+    expect(screen.getByTestId('timer-detail-task')).toHaveValue('/a.tql');
+    await act(async () => { fireEvent.click(screen.getByText('저장')); });
+    expect(modTimer).toHaveBeenCalledWith({ autoStart: false, continueOnError: false, schedule: '@every 1h', path: '/a.tql' }, TIMER.id);
+    expect(screen.getByText('MACHCLI-ERR-2025')).toBeInTheDocument();
+    await act(async () => { await i18n.changeLanguage('en'); });
 });

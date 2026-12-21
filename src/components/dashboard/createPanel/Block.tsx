@@ -1,4 +1,6 @@
-import { enteredFormulaError } from '@/utils/fileRequestResult';
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { showFormulaError } from './formulaError';
+import { useTranslation } from 'react-i18next';
 import { getTableInfo, getVirtualTableInfo } from '@/api/repository/api';
 import { getCurrentDatabaseId, isSameDatabaseId } from '@/utils/currentDatabaseState';
 import { fetchDashboardJsonColumnSamples, getRollupTableList, getTqlChart } from '@/api/repository/machiot';
@@ -23,7 +25,6 @@ import {
 import { TableTypeOrderList } from '@/components/side/DBExplorer/utils';
 import { isCollapsibleTableType, isTaglessTableType, visibleColumnsForTableType } from '@/utils/dashboardTableKind';
 import { DEFAULT_FILTER_OPERATOR, filterValueSql, normalizeFilterOperator } from '@/utils/dashboardFilterOperators';
-import { TIME_FIELD_MISSING_MESSAGE, VALUE_FIELD_MISSING_MESSAGE } from './validation';
 import { DIFF_LIST } from '@/utils/aggregatorConstants';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -56,7 +57,6 @@ import fieldStyles from './fields.module.scss';
 import { isBaseTimeColumn, isTimeFieldColumn } from '@/utils/timeFieldColumns';
 import { repairDashboardBlockForTableColumns } from '@/utils/dashboardBlockColumns';
 import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
-import { MIXED_X_AXIS_KIND_WARNING } from '@/components/tagAnalyzer/seriesModel';
 import { isMountedTableName, matchesQualifiedName, qualifySiblingObject } from '@/utils/qualifiedTableName';
 import { isMountedDatabase } from '@/utils/currentDatabaseState';
 import { sqlString, tqlString } from '@/utils/queryText';
@@ -120,6 +120,7 @@ const findTableRow = (aTableList: any, aName: string, aUserName?: string): any =
 };
 
 export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTables, pSetPanelOption, pBlockOrder, pBlockCount, pShouldFocusTag }: any) => {
+    const { t } = useTranslation();
     // const [sTagList, setTagList] = useState<any>([]);
     const [sSelectedTableType, setSelectedTableType] = useState<any>('');
     const setRollupTabls = useSetRecoilState(gRollupTableList);
@@ -355,7 +356,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
         if (aKey === 'use' && aData?.target?.value === true) {
             const checkDiff = allowFullTyping();
             if (!checkDiff) {
-                Toast.error('Full typing is not available when using Diff aggregator.', { testId: 'dashboard-panel-editor-toast' });
+                showTranslatedToast(Toast.error, t => t('panel-block.full-unavailable.error'), { testId: 'dashboard-panel-editor-toast' });
                 return;
             }
         }
@@ -406,7 +407,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                 (aOther: any) => aOther.id !== pBlockInfo.id && aOther.table && aOther.table !== '' && isNumericBaseTimeBlock(aOther) !== sNewIsDistance
             );
             if (sHasMismatch) {
-                Toast.error(MIXED_X_AXIS_KIND_WARNING, { testId: 'dashboard-panel-editor-toast' });
+                showTranslatedToast(Toast.error, t => t('tag-bridge.mixed-axis.error'), { testId: 'dashboard-panel-editor-toast' });
                 return;
             }
             // Applied to the block as it is now, not as it was when the request went out: anything
@@ -681,7 +682,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
             setOption('isValidMath', true);
         } else {
             setOption('isValidMath', false);
-            Toast.error(enteredFormulaError(sResValidation.res), { testId: 'dashboard-panel-editor-toast' });
+            showFormulaError(sResValidation.res);
             setIsMath(false);
         }
     };
@@ -857,7 +858,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
         if (sQuery === '') return setIsValidCustomQuery(true);
         const sResult: any = await getTqlChart(`SQL(${tqlString(sQuery)})\nJSON()`, 'dsh');
         if (!sResult?.data?.success) {
-            Toast.error(enteredFormulaError(sResult), { testId: 'dashboard-panel-editor-toast' });
+            showFormulaError(sResult);
             setIsValidCustomQuery(false);
             return;
         }
@@ -894,9 +895,9 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 icon={<GoPencil size={14} />}
                                 data-testid="full-typing-toggle"
                                 onClick={() => changedOptionFullTyping('use', { target: { value: !pBlockInfo.customFullTyping.use } })}
-                                aria-label={pBlockInfo.customFullTyping.use ? 'Switch to selecting' : 'Switch to typing'}
+                                aria-label={t(pBlockInfo.customFullTyping.use ? 'panel-block.select-mode.label' : 'panel-block.typing-mode.label')}
                                 isToolTip
-                                toolTipContent={pBlockInfo.customFullTyping.use ? 'Selecting' : 'Typing'}
+                                toolTipContent={t(pBlockInfo.customFullTyping.use ? 'panel-block.selecting.label' : 'panel-block.typing.label')}
                             />
                             <div ref={sMathRef} style={{ position: 'relative', display: 'flex', alignContent: 'center' }}>
                                 <Button
@@ -924,9 +925,9 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                     }
                                     onClick={handleFormulaIconBtn}
                                     data-testid="formula-toggle"
-                                    aria-label="Formula"
+                                    aria-label={t('panel-block.formula.label')}
                                     isToolTip
-                                    toolTipContent={!pBlockInfo?.math || pBlockInfo?.math === '' ? 'Enter formula' : pBlockInfo?.math}
+                                    toolTipContent={!pBlockInfo?.math || pBlockInfo?.math === '' ? t('panel-block.formula.label') : pBlockInfo?.math}
                                 />
                                 {sIsMath &&
                                     createPortal(
@@ -972,9 +973,9 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 icon={pBlockInfo?.isVisible ? <VscEye size={16} /> : <VscEyeClosed size={16} />}
                                 onClick={() => setOption('isVisible', !pBlockInfo?.isVisible)}
                                 data-testid="visibility-toggle"
-                                aria-label={pBlockInfo?.isVisible ? 'Hide series' : 'Show series'}
+                                aria-label={t(pBlockInfo?.isVisible ? 'panel-block.hide-series.label' : 'panel-block.show-series.label')}
                                 isToolTip
-                                toolTipContent={pBlockInfo?.isVisible ? 'Visible' : 'Invisible'}
+                                toolTipContent={t(pBlockInfo?.isVisible ? 'panel-block.visible.label' : 'panel-block.invisible.label')}
                             />
                             <ColorPicker
                                 color={pBlockInfo.color}
@@ -984,7 +985,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                     chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.TEXT ||
                                     (chartTypeConverter(pPanelOption.type) === E_CHART_TYPE.ADV_SCATTER && pPanelOption.xAxisOptions[0].useBlockList[0] === pBlockOrder)
                                 }
-                                tooltipContent="Color"
+                                tooltipContent={t('panel-block.color.label')}
                             />
                             <Button
                                 size="side"
@@ -993,9 +994,9 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 icon={sSelectedTableType === 'tag' && pBlockInfo.useCustom ? <BsArrowsCollapse size={14} /> : <BsArrowsExpand size={14} />}
                                 onClick={isCollapsibleTableType(sSelectedTableType) ? () => HandleFold() : () => {}}
                                 data-testid="fold-toggle"
-                                aria-label={pBlockInfo.useCustom ? 'Collapse' : 'Expand'}
+                                aria-label={t(pBlockInfo.useCustom ? 'panel-block.collapse.label' : 'panel-block.expand.label')}
                                 isToolTip
-                                toolTipContent={pBlockInfo.useCustom ? 'Collapse' : 'Expand'}
+                                toolTipContent={t(pBlockInfo.useCustom ? 'panel-block.collapse.label' : 'panel-block.expand.label')}
                             />
                             <Button
                                 size="side"
@@ -1004,14 +1005,14 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 icon={<Close size={16} />}
                                 onClick={pPanelOption.blockList.length !== 1 ? () => deleteSeries() : () => {}}
                                 data-testid="delete"
-                                aria-label="Delete series"
+                                aria-label={t('panel-block.delete-series.label')}
                                 isToolTip
                                 toolTipContent={
                                     pPanelOption.blockList.length === 1
-                                        ? 'Delete (a panel needs at least one series)'
+                                        ? t('panel-block.delete-last.label')
                                         : checkTransformDataUsage()
-                                          ? 'Delete (a transform uses this series)'
-                                          : 'Delete'
+                                          ? t('panel-block.delete-in-use.label')
+                                          : t('panel-block.delete.label')
                                 }
                             />
                         </Button.Group>
@@ -1023,7 +1024,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 <TableInputSelect
                                     label={
                                         <>
-                                            Table
+                                            {t('panel-block.table.label')}
                                             <Button
                                                 size="side"
                                                 variant="ghost"
@@ -1046,7 +1047,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 {sIsVirtualStatTable && sPrimaryValue ? (
                                     <>
                                         <InputSelect
-                                            label="Value field"
+                                            label={t('panel-block.value.label')}
                                             data-testid="value-field"
                                             menuTestId="dashboard-panel-editor-select-menu"
                                             labelPosition="left"
@@ -1061,14 +1062,14 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                             selectValue={getValueFieldFromValue(sPrimaryValue.value)}
                                             onSelectChange={(value: string) => changeValueOption('value', { target: { value } }, sPrimaryValue.id, 'values')}
                                             disabled={!sValueFieldColumnList[0]}
-                                            placeholder={sHasNoValueField ? VALUE_FIELD_MISSING_MESSAGE : undefined}
+                                            placeholder={sHasNoValueField ? t('panel-block.no-value.label') : undefined}
                                             variant={sHasNoValueField ? 'error' : 'default'}
                                             size="md"
                                             style={sPrimaryJsonColumn ? FIELD_STYLE : WIDE_FIELD_STYLE}
                                         />
                                         {sPrimaryJsonColumn ? (
                                             <InputSelect
-                                                label="JSON key"
+                                                label={t('panel-block.json-key.label')}
                                                 data-testid="json-key"
                                                 menuTestId="dashboard-panel-editor-select-menu"
                                                 labelPosition="left"
@@ -1090,7 +1091,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                     </>
                                 ) : (
                                     <InputSelect
-                                        label="Time field"
+                                        label={t('panel-block.time.label')}
                                         data-testid="time-field"
                                         menuTestId="dashboard-panel-editor-select-menu"
                                         labelPosition="left"
@@ -1102,7 +1103,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                         selectValue={pBlockInfo.time}
                                         onSelectChange={(value: string) => changedOption('time', { target: { value, name: 'customSelect' } })}
                                         disabled={!sTimeFieldColumnList[0]}
-                                        placeholder={sHasNoTimeField ? TIME_FIELD_MISSING_MESSAGE : undefined}
+                                        placeholder={sHasNoTimeField ? t('panel-block.no-time.label') : undefined}
                                         variant={sHasNoTimeField ? 'error' : 'default'}
                                         size="md"
                                         style={WIDE_FIELD_STYLE}
@@ -1137,7 +1138,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 <TableInputSelect
                                     label={
                                         <>
-                                            Table
+                                            {t('panel-block.table.label')}
                                             <Button size="side" variant="ghost" icon={<Refresh size={12} />} onClick={HandleTable} disabled={sIsLoadingRollup} style={{ marginLeft: '4px' }} data-testid="table-refresh" />
                                         </>
                                     }
@@ -1152,7 +1153,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
 
                                 {sSelectedTableType !== 'vir_tag' ? (
                                     <InputSelect
-                                        label="Time field"
+                                        label={t('panel-block.time.label')}
                                         data-testid="time-field"
                                         menuTestId="dashboard-panel-editor-select-menu"
                                         labelPosition="left"
@@ -1164,7 +1165,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                         selectValue={pBlockInfo.time}
                                         onSelectChange={(value: string) => changedOption('time', { target: { value, name: 'customSelect' } })}
                                         disabled={!sTimeFieldColumnList[0]}
-                                        placeholder={sHasNoTimeField ? TIME_FIELD_MISSING_MESSAGE : undefined}
+                                        placeholder={sHasNoTimeField ? t('panel-block.no-time.label') : undefined}
                                         variant={sHasNoTimeField ? 'error' : 'default'}
                                         size="md"
                                         style={WIDE_FIELD_STYLE}
@@ -1175,7 +1176,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 <Page.DpRow style={FIELD_ROW_STYLE}>
                                     <div className={fieldStyles['align-spacer']} style={FIELD_ALIGN_SPACER_STYLE} />
                                     <InputSelect
-                                        label="Value field"
+                                        label={t('panel-block.value.label')}
                                         data-testid="value-field"
                                         menuTestId="dashboard-panel-editor-select-menu"
                                         labelPosition="left"
@@ -1189,14 +1190,14 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                         onChange={(aEvent: any) => changedOption('value', { target: { value: aEvent.target.value, name: 'customInput' } })}
                                         selectValue={getValueFieldFromValue(pBlockInfo.value)}
                                         onSelectChange={(value: string) => changedOption('value', { target: { value, name: 'customSelect' } })}
-                                        placeholder={sHasNoValueField ? VALUE_FIELD_MISSING_MESSAGE : undefined}
+                                        placeholder={sHasNoValueField ? t('panel-block.no-value.label') : undefined}
                                         variant={sHasNoValueField ? 'error' : 'default'}
                                         size="md"
                                         style={getJsonColumnFromValue(pBlockInfo.value) ? FIELD_STYLE : WIDE_FIELD_STYLE}
                                     />
                                     {getJsonColumnFromValue(pBlockInfo.value) ? (
                                         <InputSelect
-                                            label="JSON key"
+                                            label={t('panel-block.json-key.label')}
                                             data-testid="json-key"
                                             menuTestId="dashboard-panel-editor-select-menu"
                                             labelPosition="left"
@@ -1223,13 +1224,13 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                         <DSInput
                                             ref={sTagInputRef}
                                             data-testid="tag"
-                                            label="Tag"
+                                            label={t('panel-block.tag.label')}
                                             labelPosition="left"
                                             labelAlign="right"
                                             type="text"
                                             value={pBlockInfo.tag}
                                             onChange={(e) => changedOption('tag', e)}
-                                            error={sHasMissingTag ? 'Please select tag.' : undefined}
+                                            error={sHasMissingTag ? t('panel-block.tag-required.error') : undefined}
                                             size="md"
                                             style={FIELD_STYLE}
                                             rightIcon={<Button size="icon" variant="ghost" onClick={() => setIsTagDialogOpen(true)} icon={<MdOutlineOpenInNew />} data-testid="tag-picker-open" />}
@@ -1240,17 +1241,17 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                             data-testid="tag"
                                             style={FIELD_STYLE}
                                             size="md"
-                                            label="Tag"
+                                            label={t('panel-block.tag.label')}
                                             labelPosition="left"
                                             labelAlign="right"
                                             type="text"
                                             value={pBlockInfo.tag}
                                             onChange={(aEvent: any) => changedOption('tag', { target: { value: aEvent.target.value, name: 'customInput' } })}
-                                            error={sHasMissingTag ? 'Please select tag.' : undefined}
+                                            error={sHasMissingTag ? t('panel-block.tag-required.error') : undefined}
                                         />
                                     ))}
                                 <InputSelect
-                                    label="Aggregator"
+                                    label={t('panel-block.aggregator.label')}
                                     data-testid="aggregator"
                                     menuTestId="dashboard-panel-editor-select-menu"
                                     labelPosition="left"
@@ -1266,7 +1267,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                 />
                                 {SEPARATE_DIFF && (
                                     <InputSelect
-                                        label="Diff"
+                                        label={t('panel-block.diff.label')}
                                         data-testid="diff"
                                         menuTestId="dashboard-panel-editor-select-menu"
                                         labelPosition="left"
@@ -1282,7 +1283,7 @@ export const Block = ({ pBlockInfo, pPanelOption, pVariables, pTableList, pGetTa
                                     />
                                 )}
                                 <DSInput
-                                    label="Alias"
+                                    label={t('panel-block.alias.label')}
                                     data-testid="alias"
                                     labelPosition="left"
                                     labelAlign="right"

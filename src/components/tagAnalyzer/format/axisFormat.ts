@@ -1,4 +1,5 @@
 import moment from 'moment';
+import type { TFunction } from 'i18next';
 import { getRangeWidth } from '../rangeExpression/rangeArithmetic';
 import type { AxisRange } from '../rangeExpression/rangeModel';
 import { formatCompactNumber } from './numericFormat';
@@ -55,19 +56,20 @@ export function formatAxisSpan(
     start: number,
     end: number,
     isNumericAxis: boolean,
+    t?: TFunction,
 ): string {
     if (isNumericAxis) return formatCompactNumber(end - start);
 
     const duration = moment.duration(end - start);
     const days = Math.floor(duration.asDays());
+    const unit = (value: number, key: 'day' | 'hour' | 'minute' | 'second' | 'millisecond', suffix: string) =>
+        value === 0 ? '' : t ? t(`axis-duration.${key}.label`, { value }) : `${value}${suffix}`;
     return [
-        days === 0 ? '' : `${days}d`,
-        duration.hours() === 0 ? '' : `${duration.hours()}h`,
-        duration.minutes() === 0 ? '' : `${duration.minutes()}m`,
-        duration.seconds() === 0 ? '' : `${duration.seconds()}s`,
-        duration.milliseconds() === 0
-            ? ''
-            : `${duration.milliseconds()}ms`,
+        unit(days, 'day', 'd'),
+        unit(duration.hours(), 'hour', 'h'),
+        unit(duration.minutes(), 'minute', 'm'),
+        unit(duration.seconds(), 'second', 's'),
+        unit(duration.milliseconds(), 'millisecond', 'ms'),
     ]
         .filter(Boolean)
         .join(' ');

@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { localizeFileDecision } from '@/utils/localizeFileDecision';
+import { useTranslation } from 'react-i18next';
 import { getTabSessionRevision, useSelectedTabId, useTabDialog } from '@/features/tabs/runtime';
 import { useFileMoveTabs } from '@/hooks/useFileMoveTabs';
 import { useState, useEffect, useRef } from 'react';
@@ -22,7 +25,7 @@ import { DashboardChartCodeParser } from '@/utils/DashboardChartCodeParser';
 import { chartTypeConverter } from '@/utils/eChartHelper';
 import { validateName } from '@/utils/fileName';
 import { isSuccessfulFileWrite } from '@/utils/fileRequestResult';
-import { getTypedFileList, resolveOverwrite } from '@/utils/fileExistence';
+import { getTypedFileList, resolveOverwrite, type OverwriteDecision } from '@/utils/fileExistence';
 import { useExternalOverwrite } from '@/features/tabs/runtime/useExternalOverwrite';
 import { useOverwritePrompt } from '@/components/modal/useOverwritePrompt';
 import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
@@ -40,6 +43,7 @@ export interface SaveDashboardModalProps {
 }
 
 export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
+    const { t } = useTranslation();
     const { setIsOpen, pPanelInfo, pDashboardTime } = props;
     const [sSelectedDir, setSelectedDir] = useState<string[]>([]);
     const [sDeletePath, setDeletePath] = useState<string[]>([]);
@@ -65,7 +69,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
     const canRetry = () => dialog.current()?.type === 'dsh';
     const fileMutations = useFileMoveTabs();
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
-    const [sSaveError, setSaveError] = useState<string | undefined>(undefined);
+    const [sSaveError, setSaveError] = useState<Extract<OverwriteDecision, { reason: string }> | undefined>(undefined);
 
     const defaultMinMax = () => {
         const now = Date.now();
@@ -240,7 +244,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
         if (!canRetry()) return;
         if (sDecision.status === 'folder' || sDecision.status === 'failed') {
             // in-modal error (r13), like FileModal
-            setSaveError(sDecision.reason);
+            setSaveError(sDecision);
             return;
         }
         if (sDecision.status === 'cancel') return;
@@ -334,7 +338,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
     };
 
     const deleteFile = async () => {
-        const sConfirm = confirm(`Do you want to delete this file (${sSelectedFile?.name})?`);
+        const sConfirm = confirm(t('dashboard-save-ui.delete-confirm.body', { name: sSelectedFile?.name }));
         if (sConfirm && sSelectedFile !== undefined && canRetry()) {
             const sResult: any = await deleteContextFile(sSelectedDir.join('/'), sSelectedFile.name, { recursive: false, handlers: fileMutations('/' + [...sSelectedDir, sSelectedFile.name].join('/')) });
             if (sResult.reason === 'success') {
@@ -342,7 +346,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                 const sPath = sSelectedDir.length > 0 ? '/' + sSelectedDir.join('/') + '/' : '/';
                 updateFileTree(sPath);
             } else {
-                Toast.error('delete fail');
+                showTranslatedToast(Toast.error, t => t('dashboard-save-ui.delete-failed.error'));
             }
         }
         closeContextMenu();
@@ -383,7 +387,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                 <Modal.Header>
                     <Modal.Title>
                         <Save />
-                        <span>Save</span>
+                        <span>{t('save-dialog.save.label')}</span>
                     </Modal.Title>
                     <Modal.Close />
                 </Modal.Header>
@@ -395,7 +399,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                         variant="ghost"
                         active={sSelectedDir.length > 0}
                         isToolTip
-                        toolTipContent="Backward"
+                        toolTipContent={t('dashboard-save-ui.back.label')}
                         icon={<ArrowLeft size={16} />}
                         onClick={() => handleBackPath()}
                     />
@@ -404,7 +408,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                         variant="ghost"
                         active={sDeletePath.length > 0}
                         isToolTip
-                        toolTipContent="Forward"
+                        toolTipContent={t('dashboard-save-ui.forward.label')}
                         icon={<ArrowRight size={16} />}
                         onClick={() => handleForwardPath(sDeletePath[sDeletePath.length - 1])}
                     />
@@ -420,7 +424,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                                         size="sm"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Cancel"
+                                        toolTipContent={t('dashboard-save-ui.cancel-search.label')}
                                         icon={<Close size={14} />}
                                         onClick={() => setIsSearchMode(!sIsSearchMode)}
                                     />
@@ -442,7 +446,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                                         size="sm"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Search"
+                                        toolTipContent={t('dashboard-save-ui.search.label')}
                                         icon={<Search size={14} />}
                                         onClick={() => setIsSearchMode(!sIsSearchMode)}
                                     />
@@ -450,7 +454,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                             />
                         )}
                     </div>
-                    <Button size="sm" variant="ghost" isToolTip toolTipContent="New folder" icon={<TbFolderPlus size={16} />} onClick={makeFolder} />
+                    <Button size="sm" variant="ghost" isToolTip toolTipContent={t('dashboard-save-ui.new-folder.label')} icon={<TbFolderPlus size={16} />} onClick={makeFolder} />
                 </div>
 
                 <FileListHeader />
@@ -480,7 +484,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                                             )}
                                             <span>{aItem.name}</span>
                                         </div>
-                                        <span className="save-dashboard-modal__file-modified">{elapsedTime(aItem.lastModifiedUnixMillis)}</span>
+                                        <span className="save-dashboard-modal__file-modified">{elapsedTime(aItem.lastModifiedUnixMillis, t)}</span>
                                         <span className="save-dashboard-modal__file-size">{elapsedSize(aItem.size)}</span>
                                     </div>
                                 );
@@ -491,17 +495,17 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                 {/* Footer */}
                 {sSaveError ? (
                     <div data-testid="save-dashboard-error">
-                        <Alert variant="error" message={sSaveError} />
+                        <Alert variant="error" message={localizeFileDecision(sSaveError, t)} />
                     </div>
                 ) : null}
                 <Modal.Footer style={{ flexDirection: 'column', gap: '16px' }}>
                     <div className="save-dashboard-modal__options">
                         <div className="save-dashboard-modal__option-group">
-                            <Input label="File Name" labelPosition="top" value={sSaveFileName} onChange={changeSaveFileName} autoFocus data-testid="file-name" />
+                            <Input label={t('dashboard-save-ui.file-name.label')} labelPosition="top" value={sSaveFileName} onChange={changeSaveFileName} autoFocus data-testid="file-name" />
                         </div>
                         <div className="save-dashboard-modal__option-group">
                             <Dropdown.Root
-                                label="Output"
+                                label={t('dashboard-save-ui.output.label')}
                                 labelPosition="top"
                                 options={[
                                     { label: 'DATA(JSON)', value: 'DATA(JSON)' },
@@ -520,7 +524,7 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                         </div>
                         <div className="save-dashboard-modal__option-group" style={sOutput === 'CHART' ? { opacity: 0.5, pointerEvents: 'none' } : {}}>
                             <Dropdown.Root
-                                label="Block"
+                                label={t('dashboard-save-ui.block.label')}
                                 // Keyed by position: the saved query is the parsed block at this index, and two series can share a name.
                                 options={sBlockList.map((aAlias: any, aIdx: number) => ({ label: aAlias.name, value: String(aIdx) }))}
                                 value={sSelectedBlock.value}
@@ -540,9 +544,9 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                             disabled={!sIsValidSaveName}
                             onClick={sIsValidSaveName ? saveFile : () => null}
                         >
-                            OK
+                            {t('common.ok.label')}
                         </Modal.Confirm>
-                        <Modal.Cancel>Cancel</Modal.Cancel>
+                        <Modal.Cancel>{t('common.cancel.label')}</Modal.Cancel>
                     </Button.Group>
                 </Modal.Footer>
                 {sOverwritePrompt}
@@ -553,11 +557,11 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                 <Menu isOpen={sIsContextMenu}>
                     <Menu.Item onClick={deleteFile}>
                         <Delete />
-                        <span>Delete</span>
+                        <span>{t('save-dialog.delete.label')}</span>
                     </Menu.Item>
                     <Menu.Item onClick={downloadFile}>
                         <Download />
-                        <span>Download</span>
+                        <span>{t('save-dialog.download.label')}</span>
                     </Menu.Item>
                 </Menu>
             </div>

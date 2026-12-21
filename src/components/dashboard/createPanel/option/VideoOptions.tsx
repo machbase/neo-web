@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Page, Input, ColorPicker, Dropdown, Button } from '@/design-system/components';
 import { generateUUID } from '@/utils';
 import { ChartThemeList } from '@/utils/constants';
@@ -13,7 +14,7 @@ export interface DependentType {
 interface PanelInfo {
     id: string;
     title: string;
-    type: string;
+    typeLabel: string;
 }
 
 interface VideoOptionsProps {
@@ -22,19 +23,20 @@ interface VideoOptionsProps {
     pBoardInfo?: any;
 }
 
-const CHART_TYPES = ['Line', 'Bar', 'Scatter', 'Liquidfill', 'Pie', 'Gauge', 'Geomap'];
+const CHART_TYPES = ['Line', 'Bar', 'Scatter', 'Liquid fill', 'Pie', 'Gauge', 'Geomap'];
 
 export const VideoOptions = ({ pPanelOption, pSetPanelOption, pBoardInfo }: VideoOptionsProps) => {
+    const { t } = useTranslation();
     const dependentInfo: DependentType = { ...pPanelOption.chartOptions.dependent };
 
     // Get available chart panels from dashboard (exclude current panel and non-chart types)
     const availablePanels: PanelInfo[] = (pBoardInfo?.dashboard?.panels ?? [])
-        .filter((panel: any) => panel.id !== pPanelOption.id && CHART_TYPES.includes(panel.type))
-        .map((panel: any) => ({
-            id: panel.id,
-            title: panel.title || `${panel.type} Panel`,
-            type: panel.type,
-        }));
+        .flatMap((panel: any) => {
+            const type = /^liquid ?fill$/i.test(panel.type) ? 'Liquid fill' : panel.type;
+            if (panel.id === pPanelOption.id || !CHART_TYPES.includes(type)) return [];
+            const typeLabel = t(`chart-type-choice.${type}.label`);
+            return [{ id: panel.id, title: panel.title || t('video-options.default-panel.label', { type: typeLabel }), typeLabel }];
+        });
 
     const selectedPanels = availablePanels.filter((panel) => dependentInfo.panels?.includes(panel.id));
 
@@ -117,19 +119,19 @@ export const VideoOptions = ({ pPanelOption, pSetPanelOption, pBoardInfo }: Vide
     const dropdownOptions = availablePanels
         .filter((panel) => !dependentInfo.panels.includes(panel.id))
         .map((panel) => ({
-            label: `[${panel.type}] ${panel.title}`,
+            label: `[${panel.typeLabel}] ${panel.title}`,
             value: panel.id,
         }));
 
     return (
         <>
-            <Page.Collapse pTrigger="Panel option" pInitOpen data-testid="panel-option-section">
+            <Page.Collapse pTrigger={t('dashboard-chart-options.panel-option.label')} pInitOpen data-testid="panel-option-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
-                    <Input label="Title" type="text" fullWidth value={pPanelOption.title} onChange={(aEvent: any) => handleTitle(aEvent)} data-testid="title" />
+                    <Input label={t('dashboard-chart-options.header.title')} type="text" fullWidth value={pPanelOption.title} onChange={(aEvent: any) => handleTitle(aEvent)} data-testid="title" />
                     <Page.Space />
                     <Dropdown.Root
-                        label="Theme"
-                        options={ChartThemeList.map((option) => ({ label: option, value: option }))}
+                        label={t('dashboard-chart-options.theme.label')}
+                        options={ChartThemeList.map((option) => ({ label: t(`chart-choice.theme.${option}.label`), value: option }))}
                         value={pPanelOption.theme}
                         onChange={(value: string) => handleCustomOption(value, 'theme')}
                         fullWidth
@@ -144,9 +146,9 @@ export const VideoOptions = ({ pPanelOption, pSetPanelOption, pBoardInfo }: Vide
             <Page.Divi />
 
             {/* DEPENDENT */}
-            <Page.Collapse title="Dependent option" data-testid="dependent-option-section">
+            <Page.Collapse title={t('video-options.dependent.label')} data-testid="dependent-option-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
-                    <Page.ContentDesc>Linked synchronized charts</Page.ContentDesc>
+                    <Page.ContentDesc>{t('video-options.linked.label')}</Page.ContentDesc>
                     <Page.Space />
 
                     {/* Selected panels list */}
@@ -166,19 +168,19 @@ export const VideoOptions = ({ pPanelOption, pSetPanelOption, pBoardInfo }: Vide
                                 }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <span style={{ fontSize: '12px', color: 'var(--text-secondary, var(--neo-text-tertiary, #a3a3a3))' }}>{panel.type}</span>
+                                    <span style={{ fontSize: '12px', color: 'var(--text-secondary, var(--neo-text-tertiary, #a3a3a3))' }}>{panel.typeLabel}</span>
                                     <span style={{ fontSize: '13px' }}>{panel.title}</span>
                                 </div>
-                                <Button size="xsm" variant="ghost" icon={<VscClose />} style={{ cursor: 'pointer', opacity: 0.6 }} onClick={() => handleRemovePanel(panel.id)} />
+                                <Button size="xsm" variant="ghost" icon={<VscClose />} style={{ cursor: 'pointer', opacity: 0.6 }} onClick={() => handleRemovePanel(panel.id)} aria-label={t('video-options.remove.label', { title: panel.title })} />
                             </div>
                         ))}
                     </div>
 
                     {/* Add panel dropdown or empty message */}
                     {availablePanels.length === 0 ? (
-                        <Page.ContentDesc style={{ color: 'var(--neo-text-tertiary, #a3a3a3)', fontStyle: 'italic' }}>No available panels to link</Page.ContentDesc>
+                        <Page.ContentDesc style={{ color: 'var(--neo-text-tertiary, #a3a3a3)', fontStyle: 'italic' }}>{t('video-options.none.label')}</Page.ContentDesc>
                     ) : dropdownOptions.length > 0 ? (
-                        <Dropdown.Root label="" options={dropdownOptions} value="" onChange={(val) => handleAddPanel(val)} placeholder="Add panel..." fullWidth>
+                        <Dropdown.Root label="" options={dropdownOptions} value="" onChange={(val) => handleAddPanel(val)} placeholder={t('video-options.add.label')} fullWidth>
                             <Dropdown.Trigger />
                             <Dropdown.Menu>
                                 <Dropdown.List />
@@ -189,7 +191,7 @@ export const VideoOptions = ({ pPanelOption, pSetPanelOption, pBoardInfo }: Vide
                     <Page.Divi />
                     <Page.Space />
                     <Page.DpRow style={{ gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Page.ContentDesc>Time sync color</Page.ContentDesc>
+                        <Page.ContentDesc>{t('video-options.color.label')}</Page.ContentDesc>
                         <ColorPicker color={pPanelOption?.chartOptions.dependent.color ?? '#009CE0'} onChange={handleDependentColor} />
                     </Page.DpRow>
                 </Page.ContentBlock>
@@ -197,11 +199,11 @@ export const VideoOptions = ({ pPanelOption, pSetPanelOption, pBoardInfo }: Vide
             <Page.Divi />
 
             {/* CHILD BOARD */}
-            <Page.Collapse title="Child dashboard" data-testid="child-dashboard-section">
+            <Page.Collapse title={t('video-options.child.label')} data-testid="child-dashboard-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                     <Page.DpRow style={{ gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                         <Input
-                            label="Path"
+                            label={t('video-options.path.label')}
                             labelPosition="top"
                             fullWidth
                             type="text"

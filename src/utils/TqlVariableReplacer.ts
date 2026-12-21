@@ -1,4 +1,4 @@
-import { VARIABLE_TYPE } from '@/components/dashboard/variable';
+import type { VARIABLE_TYPE } from '@/components/dashboard/variable/defaultVariables';
 import { VariableParser } from './DashboardQueryParser';
 import { literalReplacement } from '@/utils/dashboardVariableText';
 

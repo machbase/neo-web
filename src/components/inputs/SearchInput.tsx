@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Search, Close } from '@/assets/icons/Icon';
 import { useState, useRef, useEffect } from 'react';
 import useDebounce from '@/hooks/useDebounce';
@@ -14,6 +15,7 @@ export interface SearchInputProps {
 }
 
 export const SearchInput = (props: SearchInputProps) => {
+    const { t } = useTranslation();
     const { pWidth = 120, pHeight = 20, pClickStopPropagation = true, pIsExpand, onChange, onResetFilter, onChangeExpand } = props;
     const [sValue, setValue] = useState<string>('');
     const inputRef = useRef<any>(null);
@@ -41,7 +43,7 @@ export const SearchInput = (props: SearchInputProps) => {
             {pIsExpand ? (
                 <div className="custom-input-wrapper" style={{ width: pWidth + 'px', height: pHeight + 'px', display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
                     <input ref={inputRef} type={'text'} value={sValue} onChange={(e) => setValue(e.target.value)} />
-                    <Close onClick={handleClose} title="Cancel search" aria-label="Cancel search" />
+                    <Close onClick={handleClose} title={t('common.search-cancel.label')} aria-label={t('common.search-cancel.label')} />
                 </div>
             ) : (
                 <Search onClick={() => onChangeExpand(true)} />

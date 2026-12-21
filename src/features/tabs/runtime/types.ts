@@ -1,3 +1,4 @@
+import type { TazLoadWarning } from '../core/documents';
 import type { SavedBaseline, TemplateRef } from '../core/unions';
 
 export interface GBoardListType {
@@ -23,7 +24,7 @@ export interface GBoardListType {
     boardTimeRange?: { start: string; end: string };
     boardNumericRange?: { start: string; end: string };
     unreadablePanels?: { index: number; raw: unknown; error: string }[];
-    loadWarning?: string;
+    loadWarning?: TazLoadWarning;
     refreshKey?: any;
     mode?: any;
     /** Set by the New tab's examples: the SQL/TQL editor runs the code once when it first mounts, then clears it. */

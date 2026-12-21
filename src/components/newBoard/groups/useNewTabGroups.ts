@@ -1,7 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { atom, useRecoilState } from 'recoil';
-import { Toast } from '@/design-system/components';
-import { accountKey, privateGroupsFileName, readJsonFile, SHARED_GROUPS_FILE, writeJsonFile } from '../layout/newTabStorage';
+import { accountKey, cancelledWrite, newTabWriteGuard, privateGroupsFileName, readJsonFile, SHARED_GROUPS_FILE, writeJsonFile } from '../layout/newTabStorage';
 import { Group, GroupVisibility, parseGroups, serializeGroups } from './groupModel';
 
 interface GroupsState {
@@ -46,9 +45,11 @@ const readFile = async (aVisibility: GroupVisibility): Promise<Group[] | undefin
  * file is written by everyone, so re-reading first keeps another account's edit to a different
  * group from being overwritten.
  */
-const commit = async (aVisibility: GroupVisibility, aChange: (aGroups: Group[]) => Group[]) => {
+const commit = async (current: () => boolean, aVisibility: GroupVisibility, aChange: (aGroups: Group[]) => Group[]) => {
+    if (!current()) return cancelledWrite;
     const sCurrent = await readFile(aVisibility);
-    if (!sCurrent) return { ok: false as const, reason: 'The saved groups could not be read.' };
+    if (!current()) return cancelledWrite;
+    if (!sCurrent) return { ok: false, unreadable: true } as const;
     const sNext = aChange(sCurrent);
     // Nothing to change (e.g. a group already out of a file): no write, so nothing to fail.
     if (JSON.stringify(serializeGroups(sNext)) === JSON.stringify(serializeGroups(sCurrent))) return { ok: true as const, groups: sNext };
@@ -92,46 +93,42 @@ export const useNewTabGroups = () => {
      */
     const saveGroup = useCallback(
         async (aGroup: Group, aPreviousVisibility?: GroupVisibility) => {
+            const current = newTabWriteGuard(sAccount);
             const sStamped: Group = { ...aGroup, owner: aGroup.owner || accountKey(), updatedAt: Date.now() };
-            const sResult = await commit(sStamped.visibility, (aGroups) =>
+            const sResult = await commit(current, sStamped.visibility, (aGroups) =>
                 aGroups.some((aOld) => aOld.id === sStamped.id) ? aGroups.map((aOld) => (aOld.id === sStamped.id ? sStamped : aOld)) : [...aGroups, sStamped]
             );
-            if (!sResult.ok) {
-                Toast.error(`Could not save "${aGroup.name}": ${sResult.reason}`, { id: 'new-tab-group-save' });
-                return false;
-            }
+            if (!current()) return cancelledWrite;
+            if (!sResult.ok) return sResult;
             replaceLocal(sStamped.visibility, sResult.groups);
             if (aPreviousVisibility && aPreviousVisibility !== sStamped.visibility) {
-                const sRemoved = await commit(aPreviousVisibility, (aGroups) => aGroups.filter((aOld) => aOld.id !== sStamped.id));
+                const sRemoved = await commit(current, aPreviousVisibility, (aGroups) => aGroups.filter((aOld) => aOld.id !== sStamped.id));
                 // Left in the old file too it still shows once here (the newer copy), and the next move or
                 // delete tidies it; meanwhile others may still see it there, so say so.
+                if (!current()) return cancelledWrite;
                 if (sRemoved.ok) replaceLocal(aPreviousVisibility, sRemoved.groups);
-                else
-                    Toast.warning(
-                        `"${aGroup.name}" was saved, but could not be taken out of ${aPreviousVisibility === 'shared' ? 'the shared groups, so other accounts may still see it' : 'your own groups'}: ${sRemoved.reason}`,
-                        { id: 'new-tab-group-save', duration: 8000 }
-                    );
+                else return { ok: true, warning: sRemoved, previous: aPreviousVisibility } as const;
             }
-            return true;
+            return { ok: true } as const;
         },
-        [replaceLocal]
+        [replaceLocal, sAccount]
     );
 
     const deleteGroup = useCallback(
         async (aGroup: Group) => {
-            const sResult = await commit(aGroup.visibility, (aGroups) => aGroups.filter((aOld) => aOld.id !== aGroup.id));
-            if (!sResult.ok) {
-                Toast.error(`Could not delete "${aGroup.name}": ${sResult.reason}`, { id: 'new-tab-group-save' });
-                return false;
-            }
+            const current = newTabWriteGuard(sAccount);
+            const sResult = await commit(current, aGroup.visibility, (aGroups) => aGroups.filter((aOld) => aOld.id !== aGroup.id));
+            if (!current()) return cancelledWrite;
+            if (!sResult.ok) return sResult;
             replaceLocal(aGroup.visibility, sResult.groups);
             // A copy left in the other file by a move that could not finish would show up again.
             const sOther: GroupVisibility = aGroup.visibility === 'shared' ? 'private' : 'shared';
-            const sTidied = await commit(sOther, (aGroups) => aGroups.filter((aOld) => aOld.id !== aGroup.id));
+            const sTidied = await commit(current, sOther, (aGroups) => aGroups.filter((aOld) => aOld.id !== aGroup.id));
+            if (!current()) return cancelledWrite;
             if (sTidied.ok) replaceLocal(sOther, sTidied.groups);
-            return true;
+            return { ok: true } as const;
         },
-        [replaceLocal]
+        [replaceLocal, sAccount]
     );
 
     return {

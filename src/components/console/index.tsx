@@ -1,3 +1,5 @@
+import { consoleMessage } from './connectionMessages';
+import { useTranslation } from 'react-i18next';
 import './index.scss';
 import { logLevelColor, logRepeatBadgeStyle } from './logLevelColor';
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -16,6 +18,7 @@ import { gWsLog } from '@/recoil/websocket';
 import { ErrorBoundary, Page } from '@/design-system/components';
 
 const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => {
+    const { t } = useTranslation();
     const [sConsoleTab, setConsoleTab] = useState<any>([]);
     const [sSelectedTab, setSelectedTab] = useState('Console');
     const [sConsoleList, setConsoleList] = useRecoilState<any>(gWsLog);
@@ -129,7 +132,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                     name={`console-tab:${aItem.id}`}
                                     variant="inline"
                                     resetKeys={[aItem]}
-                                    actions={aItem.type === 'console' ? [] : [{ label: 'Close', testId: 'close-tab', onClick: () => deleteConsoleTab({ stopPropagation: () => undefined }, aItem) }]}
+                                    actions={aItem.type === 'console' ? [] : [{ label: t('common.close.label'), testId: 'close-tab', onClick: () => deleteConsoleTab({ stopPropagation: () => undefined }, aItem) }]}
                                 >
                                 <ConsoleTab
                                     pDeleteConsoleTab={deleteConsoleTab}
@@ -153,12 +156,12 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                             <VscChevronDown size={16} />
                                         </>
                                     }
-                                    aria-label="Open shell"
+                                    aria-label={t('shell-ui.open.label')}
                                     data-testid="open-shell"
                                     variant="ghost"
                                     size="fit"
                                     isToolTip
-                                    toolTipContent="Open shell"
+                                    toolTipContent={t('shell-ui.open.label')}
                                     toolTipPlace="bottom-end"
                                 />
                             </Menu.Trigger>
@@ -175,11 +178,11 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                         {sConsoleTab && sSelectedTab === sConsoleTab[0]?.id && (
                             <Button
                                 icon={<VscTrash size={16} />}
-                                aria-label="Clear"
+                                aria-label={t('shell-ui.clear.label')}
                                 variant="ghost"
                                 size="icon"
                                 isToolTip
-                                toolTipContent="Clear"
+                                toolTipContent={t('shell-ui.clear.label')}
                                 toolTipPlace="bottom-end"
                                 onClick={() => setConsoleList([])}
                             />
@@ -234,7 +237,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                                             {bItem.repeat}
                                                         </div>
                                                     )}
-                                                    <span>{bItem.message}</span>
+                                                    <span>{consoleMessage(bItem, t)}</span>
                                                 </div>
                                                 </ErrorBoundary>
                                             );

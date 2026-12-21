@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Dropdown, Input, Page } from '@/design-system/components';
 import { ChartSymbolList } from '@/utils/constants';
 
@@ -7,6 +8,7 @@ interface ScatterOptionProps {
 }
 
 export const AdvancedScatterOptions = (props: ScatterOptionProps) => {
+    const { t } = useTranslation();
     const { pPanelOption, pSetPanelOption } = props;
 
     const handleScatterOption = (aEvent: any, aKey: any, aIsCheckbox: boolean) => {
@@ -22,20 +24,20 @@ export const AdvancedScatterOptions = (props: ScatterOptionProps) => {
     };
 
     return (
-        <Page.Collapse title="Chart option" data-testid="chart-option-section">
+        <Page.Collapse title={t('dashboard-chart-options.chart-option.label')} data-testid="chart-option-section">
             {/* <Checkbox
                 size="sm"
-                label="Large data mode"
+                label={t('dashboard-chart-options.large-data-mode.label')}
                 defaultChecked={pPanelOption.chartOptions?.isLarge ?? false}
                 onChange={(aEvent: any) => handleScatterOption(aEvent, 'isLarge', true)}
                 data-testid="large-data-mode"
             />
             <Page.Divi /> */}
             <Page.ContentBlock pHoverNone style={{ padding: 0, gap: '8px', display: 'flex', flexDirection: 'column' }}>
-                <Page.ContentDesc>Symbol</Page.ContentDesc>
+                <Page.ContentDesc>{t('dashboard-chart-options.symbol.label')}</Page.ContentDesc>
                 <Dropdown.Root
-                    label="Type"
-                    options={ChartSymbolList.map((option) => ({ label: option, value: option }))}
+                    label={t('dashboard-chart-options.type.label')}
+                    options={ChartSymbolList.map((option) => ({ label: t(`chart-choice.symbol.${option}.label`), value: option }))}
                     value={pPanelOption.chartOptions?.symbol}
                     onChange={(value: string) => handleScatterOption({ target: { value } }, 'symbol', false)}
                     fullWidth
@@ -46,7 +48,7 @@ export const AdvancedScatterOptions = (props: ScatterOptionProps) => {
                     </Dropdown.Menu>
                 </Dropdown.Root>
                 <Input
-                    label="Size"
+                    label={t('dashboard-chart-options.size.label')}
                     type="text"
                     fullWidth
                     value={pPanelOption.chartOptions?.symbolSize}

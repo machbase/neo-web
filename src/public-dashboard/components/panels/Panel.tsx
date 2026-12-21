@@ -1,5 +1,7 @@
 import './Panel.scss';
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { refreshTimeLabel } from '@/i18n/refreshOptions';
 import LineChart from './chart/LineChart';
 import VideoPanel from '@/components/dashboard/panels/video/VideoPanel';
 import PanelHeader from './PanelHeader';
@@ -8,6 +10,7 @@ import { ChartTheme } from '../../type/eChart';
 import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 
 const Panel = ({ ownerBasePath, pLoopMode, pChartVariableId, pBoardInfo, pPanelInfo, pParentWidth, pIsHeader, pBoardTimeMinMax, pIsActiveTab, pOnChangePanelRefresh }: any) => {
+    const { t } = useTranslation();
     // Match panel chrome to the theme the chart actually renders (issue #1435). TQL charts own their
     // theme in the .tql, so seed the chrome as undetermined (never the hardcoded 'dark' default) and
     // let LineChart lift the server-resolved theme. Non-TQL keep their explicit panel theme.
@@ -34,7 +37,7 @@ const Panel = ({ ownerBasePath, pLoopMode, pChartVariableId, pBoardInfo, pPanelI
                         pCompact
                         pInk={ChartThemeTextColor[(sResolvedTheme ?? pPanelInfo.theme) as ChartTheme]}
                         pCycleId={sRefreshCycleId}
-                        pTitle={`Panel auto refresh: ${pPanelInfo?.timeRange?.refresh ?? 'Off'}`}
+                        pTitle={t('panel-menu.auto-refresh.label', { value: refreshTimeLabel(pPanelInfo?.timeRange?.refresh ?? 'Off', t) })}
                     />
                 </div>
             )}

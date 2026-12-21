@@ -1,21 +1,34 @@
 import { useState } from 'react';
-import { Toast } from '@/design-system/components';
 import {
     filterChartDataByRange,
     mapFetchResultToChartData,
 } from '../chart/chartData';
-import { seriesDataApi } from '../api/seriesDataApi';
-import {
-    getAsyncRequestErrorMessage,
-    useLatestAsyncRequest,
-} from '../hooks/useLatestAsyncRequest';
+import { seriesDataApi, type PanelDataFetchResult } from '../api/seriesDataApi';
+import { PanelSeriesRequestError } from '../panel/series/panelSeriesRequest';
+import { useLatestAsyncRequest } from '../hooks/useLatestAsyncRequest';
+import { useStableCallback } from '../hooks/useStableCallback';
 import {
     createOverlapChartSeriesGroup,
     type OverlapChartSeriesGroup,
     type OverlapPanelInput,
 } from './overlapModel';
 
-export function useOverlapData(initialPanelsInfo: OverlapPanelInput[]) {
+export type OverlapSeriesError = NonNullable<PanelDataFetchResult[number]['error']>;
+
+export type OverlapLoadError =
+    | { kind: 'request'; error: PanelSeriesRequestError }
+    | { kind: 'message'; message: string }
+    | { kind: 'default' };
+
+export type UseOverlapDataCallbacks = {
+    onSeriesErrors?: (errors: OverlapSeriesError[]) => void;
+    onLoadError?: (error: OverlapLoadError) => void;
+};
+
+export function useOverlapData(
+    initialPanelsInfo: OverlapPanelInput[],
+    callbacks?: UseOverlapDataCallbacks,
+) {
     const [loadState, setLoadState] = useState<OverlapLoadState>(() => ({
         seriesGroups: initialPanelsInfo.map((panel) =>
             createOverlapChartSeriesGroup(panel, []),
@@ -24,6 +37,12 @@ export function useOverlapData(initialPanelsInfo: OverlapPanelInput[]) {
         loadError: undefined,
     }));
     const [refreshGeneration, setRefreshGeneration] = useState(0);
+    const notifySeriesErrors = useStableCallback((errors: OverlapSeriesError[]) => {
+        callbacks?.onSeriesErrors?.(errors);
+    });
+    const notifyLoadError = useStableCallback((error: OverlapLoadError) => {
+        callbacks?.onLoadError?.(error);
+    });
 
     useLatestAsyncRequest({
         enabled: true,
@@ -41,9 +60,8 @@ export function useOverlapData(initialPanelsInfo: OverlapPanelInput[]) {
             }));
         },
         onSuccess: (results) => {
-            new Set(results.flatMap(({ errors }) => errors)).forEach(
-                (message) => Toast.error(message, undefined),
-            );
+            const errors = results.flatMap(({ errors }) => errors);
+            if (errors.length > 0) notifySeriesErrors(errors);
             setLoadState((current) => {
                 const shifts = new Map(current.seriesGroups.map((group) => [
                     group.panelKey, group.shiftValue,
@@ -59,16 +77,19 @@ export function useOverlapData(initialPanelsInfo: OverlapPanelInput[]) {
             });
         },
         onError: (error) => {
-            const message = getAsyncRequestErrorMessage(
-                error,
-                OVERLAP_LOAD_ERROR_MESSAGE,
-            );
+            const loadError: OverlapLoadError = error instanceof PanelSeriesRequestError
+                ? { kind: 'request', error }
+                : error instanceof Error && error.message
+                    ? { kind: 'message', message: error.message }
+                    : typeof error === 'string' && error
+                        ? { kind: 'message', message: error }
+                        : { kind: 'default' };
             setLoadState((current) => ({
                 ...current,
                 isLoading: false,
-                loadError: message,
+                loadError,
             }));
-            Toast.error(message, undefined);
+            notifyLoadError(loadError);
         },
     });
 
@@ -97,19 +118,20 @@ export function useOverlapData(initialPanelsInfo: OverlapPanelInput[]) {
 
 // -------------------- Local --------------------
 
-const OVERLAP_LOAD_ERROR_MESSAGE = 'Failed to load overlap data.';
 
 type OverlapLoadState = {
     seriesGroups: OverlapChartSeriesGroup[];
     isLoading: boolean;
-    loadError: string | undefined;
+    loadError: OverlapLoadError | undefined;
 };
 
 async function fetchOverlapPanelData(
     panel: OverlapPanelInput,
     signal: AbortSignal,
 ) {
-    if ('error' in panel) throw new Error(panel.error);
+    if ('error' in panel) throw panel.errorKey
+        ? new PanelSeriesRequestError(panel.error, panel.errorKey)
+        : new Error(panel.error);
 
     const { query, visibleRange } = panel;
     const fetchResult = await seriesDataApi.fetchSeriesRows(
@@ -136,7 +158,7 @@ async function fetchOverlapPanelData(
         ),
         errors:
             fetchResult?.flatMap(({ error }) =>
-                error ? [error.message] : [],
+                error ? [error] : [],
             ) ?? [],
     };
 }

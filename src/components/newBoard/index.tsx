@@ -1,13 +1,16 @@
 import { NewBoardOwner, useNewBoardOpen } from './useNewBoardOpen';
 import { useOpenTemplate } from './useOpenTemplate';
+import { localizeLoadedBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
 import './index.scss';
 import { useRecoilValue } from 'recoil';
-import moment from 'moment';
+import { formatRelativeTime } from '@/utils/relativeTime';
 import { gShellList } from '@/recoil/recoil';
 import icons from '@/utils/icons';
 import { extractionExtension } from '@/utils';
 import { useMemo, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { Button, Page, Toast } from '@/design-system/components';
 import { OPEN_FILE_ACCEPT } from './openFileContent';
 import { RecentFile, recordRecentFile, removeRecentFile, useRecentFiles } from '@/utils/recentFiles';
@@ -18,16 +21,19 @@ import { useOpenShellCreate } from '@/components/side/Shell/useOpenShellCreate';
 import { NEO_STATZ_DASHBOARD, STARTER_TEMPLATES, StarterTemplate } from './starterTemplates';
 import { LayoutBoard } from './layout/LayoutBoard';
 import { WidgetPanel } from './layout/WidgetPanel';
-import { LAYOUT_TOAST_POSITION, useNewTabLayout } from './layout/useNewTabLayout';
+import { translateLayoutReason } from './layout/layoutReason';
+import { useNewTabLayout, type LayoutRead } from './layout/useNewTabLayout';
+import { localizeNewTabFailure } from './layout/newTabStorage';
 import {
-    BUILTIN_WIDGETS,
     createDefaultLayout,
+    defaultSectionKind,
     createWidget,
     findNode,
     hideUnavailable,
     insertNode,
     isItemSettings,
     LayoutNode,
+    type LayoutReason,
     removeGroupWidgets,
     removeNode,
     SectionNode,
@@ -44,7 +50,7 @@ import { GroupEditModal } from './groups/GroupEditModal';
 import { GroupItemPicker } from './groups/GroupItemPicker';
 import { CalendarSettings, CalendarWidget, ClockSettings, ClockWidget } from './widgets/TimeWidgets';
 import { ReferencesWidget } from './widgets/ReferencesWidget';
-import { isWidgetAvailable, UNAVAILABLE_REASON, useStatzAccess } from './widgetAccess';
+import { isWidgetAvailable, useStatzAccess } from './widgetAccess';
 // Weather is off for now; see WidgetPanel.
 // import { WeatherSettings, WeatherWidget } from './widgets/WeatherWidget';
 import { WidgetSettingsModal } from './widgets/WidgetSettingsModal';
@@ -58,19 +64,16 @@ interface NewBoardProps {
 }
 
 /** Card copy per tab type. Types the server adds later still get a card, from its own label. */
-const CARD_INFO: Record<string, { title: string; description: string }> = {
-    dsh: { title: 'Dashboard', description: 'Put several live charts on one screen and share it.' },
-    sql: { title: 'SQL', description: 'Query tables and see the result as a grid.' },
-    tql: { title: 'TQL', description: 'Transform data step by step and output charts, CSV or JSON.' },
-    taz: { title: 'Tag Analyzer', description: 'Compare tag time series and zoom into any range.' },
-    wrk: { title: 'Worksheet', description: 'Mix notes, SQL and TQL cells like a notebook.' },
-};
 const CARD_ORDER = ['dsh', 'sql', 'tql', 'taz', 'wrk'];
-
 
 const TERM_ICONS = ['console-network-outline', 'console-network', 'database-outline', 'database', 'console-line', 'powershell', 'monitor', 'monitor-small', 'laptop', 'fish', 'console'];
 
+// Keep notices clear of the Customize controls at the top right.
+const layoutNotice = { id: 'new-tab-layout-save', position: 'bottom-right' } as const;
+const groupNotice = { id: 'new-tab-group-save' };
+
 const NewBoard = (props: NewBoardProps) => {
+    const { t, i18n } = useTranslation();
     const { pExtentionList, pGetInfo, pIsActiveTab = true } = props;
     const { owner, cancelReplacement, openPicker, openLocal, replaceCurrentTab, changeTabOption } = useNewBoardOpen(props.ownerTabId);
     const openFile = useOpenFileTab();
@@ -115,11 +118,22 @@ const NewBoard = (props: NewBoardProps) => {
         if (result.status === 'stale') return;
         if (result.status === 'failed') {
             const failure = result.failure;
-            if (failure.blocked) Toast.error(failure.error);
-            else if (failure.invalid) {
-                Toast.error(`${aFile.path}${aFile.name} is damaged and cannot be opened: ${failure.error}`, { testId: 'new-board-open-file-error-toast' });
+            const liveT = i18n.t.bind(i18n);
+            const reason = localizeLoadedBoardError(failure, liveT);
+            const name = aFile.path + aFile.name;
+            if (failure.blocked) {
+                Toast.error(reason, {
+                    content: <LiveText render={(translate) => localizeLoadedBoardError(failure, translate)} />,
+                });
+            } else if (failure.invalid) {
+                Toast.error(liveT('new-board.recent-damaged.error', { name, reason }), {
+                    testId: 'new-board-open-file-error-toast',
+                    content: <LiveText render={(translate) => translate('new-board.recent-damaged.error', { name, reason: localizeLoadedBoardError(failure, translate) })} />,
+                });
             } else {
-                Toast.error(`Could not open ${aFile.path}${aFile.name}: ${failure.error}. It was removed from Recent.`);
+                Toast.error(liveT('new-board.recent-failed.error', { name, reason }), {
+                    content: <LiveText render={(translate) => translate('new-board.recent-failed.error', { name, reason: localizeLoadedBoardError(failure, translate) })} />,
+                });
                 removeRecentFile(aFile);
             }
             return;
@@ -162,13 +176,57 @@ const NewBoard = (props: NewBoardProps) => {
     };
 
     // ---------- widget board ----------
-    const { nodes: sSavedNodes, save: saveLayout, refresh: refreshLayout, loadError: sLayoutError } = useNewTabLayout();
+    const { nodes: sSavedNodes, save: writeLayout, refresh: refreshLayout, loadError: sLayoutError } = useNewTabLayout();
     const sStatz = useStatzAccess();
-    const { groups: sGroups, isPartial: sGroupsPartial, saveGroup, deleteGroup } = useNewTabGroups();
+    const { groups: sGroups, isPartial: sGroupsPartial, saveGroup: writeGroup, deleteGroup } = useNewTabGroups();
     const [sEditing, setEditing] = useState(false);
+    const layoutReadMessage = (failure: Extract<LayoutRead, { ok: false }>, translate = t) =>
+        failure.invalidJsonFile !== undefined
+            ? translate('new-tab-errors.invalid-json.error', { name: failure.invalidJsonFile })
+            : localizeNewTabFailure(failure, translate);
+
+    const saveLayout = async (nodes: SectionNode[]): Promise<boolean> => {
+        const result = await writeLayout(nodes);
+        if (!result.ok && 'cancelled' in result && result.cancelled) return false;
+        if (!result.ok) {
+            const liveT = i18n.t.bind(i18n);
+            const format = (translate: typeof liveT) => 'unreadable' in result
+                ? translate('new-tab-errors.unreadable-layout.error')
+                : translate('new-tab-errors.layout-save.error', { reason: localizeNewTabFailure(result, translate) });
+            Toast.error(format(liveT), { ...layoutNotice, content: <LiveText render={format} /> });
+        }
+        return result.ok;
+    };
+
+    const groupReason = (failure: Extract<Awaited<ReturnType<typeof writeGroup>>, { ok: false }>, translate = i18n.t.bind(i18n)) =>
+        'unreadable' in failure ? translate('new-tab-errors.groups-unreadable.error') : localizeNewTabFailure(failure, translate);
+
+    const saveGroup = async (group: Group, previous?: Group['visibility']): Promise<boolean> => {
+        const result = await writeGroup(group, previous);
+        if (!result.ok && 'cancelled' in result && result.cancelled) return false;
+        const liveT = i18n.t.bind(i18n);
+        if (!result.ok) {
+            Toast.error(liveT('new-tab-errors.group-save.error', { name: group.name, reason: groupReason(result, liveT) }), {
+                ...groupNotice,
+                content: <LiveText render={(translate) => translate('new-tab-errors.group-save.error', { name: group.name, reason: groupReason(result, translate) })} />,
+            });
+        } else if (result.warning) {
+            const warning = result.warning;
+            const key = result.previous === 'shared' ? 'new-tab-errors.group-move-shared.error' : 'new-tab-errors.group-move-private.error';
+            Toast.warning(liveT(key, { name: group.name, reason: groupReason(warning, liveT) }), {
+                ...groupNotice,
+                duration: 8000,
+                content: <LiveText render={(translate) => translate(key, { name: group.name, reason: groupReason(warning, translate) })} />,
+            });
+        }
+        return result.ok;
+    };
+
     const [sDraft, setDraft] = useState<SectionNode[]>(sSavedNodes);
     const [sSelectedSection, setSelectedSection] = useState<string | undefined>(undefined);
-    const [sUndo, setUndo] = useState<{ message: string; nodes: SectionNode[] } | undefined>(undefined);
+    type UndoLabel = { key: string } | { text: string };
+    type UndoMessage = { kind: 'reset' } | { kind: 'removed'; group: boolean; label: UndoLabel };
+    const [sUndo, setUndo] = useState<{ message: UndoMessage; nodes: SectionNode[] } | undefined>(undefined);
     const [sPanelOpen, setPanelOpen] = useState(true);
     const [sGroupModal, setGroupModal] = useState<{ group?: Group; missing?: Set<string> } | undefined>(undefined);
     const [sPickerGroup, setPickerGroup] = useState<Group | undefined>(undefined);
@@ -189,7 +247,11 @@ const NewBoard = (props: NewBoardProps) => {
         const sRead = await refreshLayout();
         setBusy(undefined);
         if (!sRead.ok) {
-            Toast.error(`Could not read your saved New tab: ${sRead.reason}. Customize once it can be read, so it is not saved over.`, { id: 'new-tab-layout-save', position: LAYOUT_TOAST_POSITION });
+            const liveT = i18n.t.bind(i18n);
+            Toast.error(liveT('new-board.load-before-edit-error.error', { reason: layoutReadMessage(sRead, liveT) }), {
+                ...layoutNotice,
+                content: <LiveText render={(translate) => translate('new-board.load-before-edit-error.error', { reason: layoutReadMessage(sRead, translate) })} />,
+            });
             return;
         }
         sDraftBase.current = sRead.nodes;
@@ -208,7 +270,10 @@ const NewBoard = (props: NewBoardProps) => {
             const sSaved = await saveLayout(sDraft);
             setBusy(undefined);
             if (!sSaved) return;
-            Toast.success('New tab saved', { id: 'new-tab-layout-save', position: LAYOUT_TOAST_POSITION });
+            Toast.success(i18n.t('new-board.saved.success'), {
+                ...layoutNotice,
+                content: <LiveText render={(translate) => translate('new-board.saved.success')} />,
+            });
         }
         setEditing(false);
         setUndo(undefined);
@@ -217,7 +282,7 @@ const NewBoard = (props: NewBoardProps) => {
      * A removal (or Reset) can be undone until the next edit: any other change ends the chance, so an
      * Undo never takes later edits with it. Heights the board fits by itself are not an edit.
      */
-    const changeDraft = (aNodes: SectionNode[], aUndoMessage?: string, aAutomatic = false) => {
+    const changeDraft = (aNodes: SectionNode[], aUndoMessage?: UndoMessage, aAutomatic = false) => {
         if (aUndoMessage) setUndo({ message: aUndoMessage, nodes: sDraft });
         else if (!aAutomatic) setUndo(undefined);
         // A selected section that is gone (removed, or replaced by Reset) is no longer where + adds.
@@ -225,27 +290,45 @@ const NewBoard = (props: NewBoardProps) => {
         setDraft(aNodes);
     };
 
-    const widgetLabel = (aNode: WidgetNode) => {
-        if (aNode.type === 'group') return sGroups.find((aGroup) => aGroup.id === aNode.groupId)?.name ?? (sGroupsPartial ? 'Group' : 'Deleted group');
-        if (aNode.type === 'clock') return String((aNode.settings as ClockSettings | undefined)?.label || (aNode.settings as ClockSettings | undefined)?.timeZone || 'Clock');
+    const widgetLabelSource = (aNode: WidgetNode): UndoLabel => {
+        if (aNode.type === 'group') {
+            const name = sGroups.find((aGroup) => aGroup.id === aNode.groupId)?.name;
+            return name !== undefined ? { text: name } : { key: sGroupsPartial ? 'new-board.group.label' : 'new-board.deleted-group.label' };
+        }
+        if (aNode.type === 'clock') {
+            const name = (aNode.settings as ClockSettings | undefined)?.label || (aNode.settings as ClockSettings | undefined)?.timeZone;
+            return name ? { text: String(name) } : { key: 'new-board.clock.label' };
+        }
         // if (aNode.type === 'weather') return String((aNode.settings as WeatherSettings | undefined)?.place?.name ?? 'Weather');
-        if (aNode.type === 'item') return isItemSettings(aNode.settings) ? aNode.settings.label : 'Shortcut';
-        return BUILTIN_WIDGETS[aNode.type].title;
+        if (aNode.type === 'item') return isItemSettings(aNode.settings) ? { text: aNode.settings.label } : { key: 'new-board.shortcut.label' };
+        return { key: `new-board.widget-title.${aNode.type}.title` };
+    };
+    const displayUndoLabel = (label: UndoLabel) => 'text' in label ? label.text : t(label.key);
+    const widgetLabel = (aNode: WidgetNode) => displayUndoLabel(widgetLabelSource(aNode));
+
+    const sectionLabelSource = (section: SectionNode): UndoLabel => {
+        const kind = defaultSectionKind(section);
+        if (kind) return { key: `widget-panel.builtin.${kind}.title` };
+        return section.title ? { text: section.title } : { key: 'new-board.untitled-section.label' };
     };
 
     const removeFromDraft = (aId: string) => {
         const sFound = findNode(sDraft, aId);
         const sResult = removeNode(sDraft, aId);
         if (!sFound || !sResult.ok) return;
-        const sLabel = sFound.node.kind === 'section' ? sFound.node.title || 'Untitled section' : widgetLabel(sFound.node);
+        const sLabel: UndoLabel = sFound.node.kind === 'section' ? sectionLabelSource(sFound.node) : widgetLabelSource(sFound.node);
         if (sSelectedSection && (sSelectedSection === aId || !findNode(sResult.nodes, sSelectedSection))) setSelectedSection(undefined);
-        changeDraft(sResult.nodes, sFound.node.kind === 'widget' && sFound.node.type === 'group' ? `Removed ${sLabel}. The group itself is kept.` : `Removed ${sLabel}.`);
+        changeDraft(sResult.nodes, { kind: 'removed', group: sFound.node.kind === 'widget' && sFound.node.type === 'group', label: sLabel });
     };
+
+    const showLayoutRefusal = (reason: LayoutReason) =>
+        showTranslatedToast(Toast.error, t => translateLayoutReason(reason, t), { id: 'new-tab-layout-refused' });
 
     const addFromPanel = (aCreate: () => LayoutNode) => {
         const sNode = aCreate();
-        const sResult = insertNode(sDraft, sNode, sSelectedSection ?? looseWidgetSection(sDraft, sNode));
-        if (!sResult.ok) return Toast.error(sResult.reason, { id: 'new-tab-layout-refused' });
+        const parentId = sSelectedSection ?? looseWidgetSection(sDraft, sNode);
+        const sResult = insertNode(sDraft, sNode, parentId);
+        if (!sResult.ok) return showLayoutRefusal(sResult.reason);
         changeDraft(sResult.nodes);
         if (sNode.kind === 'section') setSelectedSection(sNode.id);
         // Into a section scrolled out of view, the new widget would land unseen: bring it into view.
@@ -277,13 +360,23 @@ const NewBoard = (props: NewBoardProps) => {
         return sOk;
     };
     const handleDeleteGroup = async (aGroup: Group) => {
-        const sOk = await deleteGroup(aGroup);
-        if (sOk) {
+        const result = await deleteGroup(aGroup);
+        if (!result.ok && 'cancelled' in result && result.cancelled) return false;
+        const liveT = i18n.t.bind(i18n);
+        if (!result.ok) {
+            Toast.error(liveT('new-tab-errors.group-delete.error', { name: aGroup.name, reason: groupReason(result, liveT) }), {
+                ...groupNotice,
+                content: <LiveText render={(translate) => translate('new-tab-errors.group-delete.error', { name: aGroup.name, reason: groupReason(result, translate) })} />,
+            });
+        } else {
             saveLayout(removeGroupWidgets(sSavedNodes, aGroup.id));
             if (sEditing) changeDraft(removeGroupWidgets(sDraft, aGroup.id));
-            Toast.success(`Deleted ${aGroup.name}`, { id: 'new-tab-group-save' });
+            Toast.success(liveT('new-board.deleted.success', { name: aGroup.name }), {
+                ...groupNotice,
+                content: <LiveText render={(translate) => translate('new-board.deleted.success', { name: aGroup.name })} />,
+            });
         }
-        return sOk;
+        return result.ok;
     };
     const addItemsToGroup = async (aItems: GroupItem[]) => {
         if (!sPickerGroup) return false;
@@ -295,7 +388,7 @@ const NewBoard = (props: NewBoardProps) => {
     const renderCreate = () => (
         <div className="new-board-cards">
             {sCreateItems.map((aItem: any) => {
-                const sInfo = CARD_INFO[aItem.type];
+                const knownType = CARD_ORDER.includes(aItem.type);
                 return (
                     <button
                         type="button"
@@ -314,10 +407,10 @@ const NewBoard = (props: NewBoardProps) => {
                         <span className="new-board-card-body">
                             <span className="new-board-card-title">
                                 <span className="new-board-card-type-icon">{icons(aItem.type)}</span>
-                                <span className="new-board-card-name">{sInfo?.title ?? aItem.label}</span>
+                                <span className="new-board-card-name">{knownType ? t(`new-board.card.${aItem.type}.title`) : aItem.label}</span>
                                 <span className="new-board-ext">.{aItem.type}</span>
                             </span>
-                            {sInfo ? <span className="new-board-card-desc">{sInfo.description}</span> : null}
+                            {knownType ? <span className="new-board-card-desc">{t(`new-board.card.${aItem.type}.description`)}</span> : null}
                         </span>
                     </button>
                 );
@@ -350,10 +443,10 @@ const NewBoard = (props: NewBoardProps) => {
                 </span>
                 <span className="new-board-card-body">
                     <span className="new-board-card-title">
-                        <span className="new-board-card-name">Open a file</span>
-                        <span className="new-board-ext">from disk</span>
+                        <span className="new-board-card-name">{t('new-board.open-file.label')}</span>
+                        <span className="new-board-ext">{t('new-board.from-disk.label')}</span>
                     </span>
-                    <span className="new-board-card-desc">Bring in a file you already have, or drop it anywhere on this page.</span>
+                    <span className="new-board-card-desc">{t('new-board.open-file.hint')}</span>
                 </span>
             </label>
         </div>
@@ -363,12 +456,12 @@ const NewBoard = (props: NewBoardProps) => {
         <div className="new-board-template-list">
             {STARTER_TEMPLATES.filter((aTemplate) => !aTemplate.needsStatz || sStatz === 'yes').map((aTemplate) => (
                 <button type="button" key={aTemplate.id} className="new-board-template" data-testid={`new-board-template-${aTemplate.id}`} onClick={() => openTemplate(aTemplate)}>
-                    <span className="new-board-template-title">{aTemplate.title}</span>
+                    <span className="new-board-template-title">{t(`new-board.template.${aTemplate.id}.title`)}</span>
                     <span className="new-board-template-go" aria-hidden="true">
-                        Open →
+                        {t('new-board.open.label')} →
                     </span>
-                    <span className="new-board-template-summary">{aTemplate.summary}</span>
-                    <pre>{aTemplate.snippet}</pre>
+                    <span className="new-board-template-summary">{t(`new-board.template.${aTemplate.id}.summary`)}</span>
+                    <pre>{aTemplate.snippetKey ? t(aTemplate.snippetKey) : aTemplate.snippet}</pre>
                 </button>
             ))}
         </div>
@@ -378,9 +471,9 @@ const NewBoard = (props: NewBoardProps) => {
         <div className="new-board-recent-list" data-testid="new-board-recent">
             {sRecentFiles.length === 0 ? (
                 <p className="new-board-empty">
-                    Files you open or save will show up here.
+                    {t('new-board.recent-empty.label')}
                     <br />
-                    Try an example to make your first one.
+                    {t('new-board.recent.hint')}
                 </p>
             ) : (
                 sRecentFiles.slice(0, aSize === 1 ? 4 : undefined).map((aFile) => {
@@ -392,7 +485,7 @@ const NewBoard = (props: NewBoardProps) => {
                                 {aFile.name}
                                 <small>{aFile.path}</small>
                             </span>
-                            <time dateTime={new Date(aFile.openedAt).toISOString()}>{moment(aFile.openedAt).fromNow()}</time>
+                            <time dateTime={new Date(aFile.openedAt).toISOString()}>{formatRelativeTime(aFile.openedAt, i18n.language)}</time>
                         </button>
                     );
                 })
@@ -441,32 +534,33 @@ const NewBoard = (props: NewBoardProps) => {
     };
 
     const sSelectedFound = sSelectedSection ? findNode(sDraft, sSelectedSection) : undefined;
-    const sTargetLabel = sSelectedFound && sSelectedFound.node.kind === 'section' ? sSelectedFound.node.title || 'Untitled section' : undefined;
+    const sTargetSection = sSelectedFound?.node.kind === 'section' ? sSelectedFound.node : undefined;
+    const sTargetLabel = sTargetSection ? displayUndoLabel(sectionLabelSource(sTargetSection)) : undefined;
 
     return (
         <Page>
             <Page.Header>
-                <span>New...</span>
+                <span>{t('new-board.header.title')}</span>
                 {sEditing ? (
                     <span className="nb-head-actions">
-                        <Button size="sm" variant="ghost" data-testid="new-board-reset" onClick={() => changeDraft(createDefaultLayout(), 'Back to the default New tab.')}>
-                            Reset to default
+                        <Button size="sm" variant="ghost" data-testid="new-board-reset" onClick={() => changeDraft(createDefaultLayout(), { kind: 'reset' })}>
+                            {t('new-board.reset.label')}
                         </Button>
                         {!sPanelOpen ? (
                             <Button size="sm" variant="secondary" onClick={() => setPanelOpen(true)}>
-                                Widgets
+                                {t('widget-panel.widgets.label')}
                             </Button>
                         ) : null}
                         <Button size="sm" variant="secondary" data-testid="new-board-cancel" onClick={() => setEditing(false)}>
-                            Cancel
+                            {t('new-board.cancel.label')}
                         </Button>
                         <Button size="sm" variant="primary" data-testid="new-board-done" onClick={finishEditing} loading={sBusy === 'saving'}>
-                            Done
+                            {t('new-board.done.label')}
                         </Button>
                     </span>
                 ) : (
                     <Button size="sm" variant="secondary" data-testid="new-board-customize" onClick={startEditing} loading={sBusy === 'opening'} icon={<CustomizeIcon />}>
-                        Customize
+                        {t('new-board.customize.label')}
                     </Button>
                 )}
             </Page.Header>
@@ -484,15 +578,15 @@ const NewBoard = (props: NewBoardProps) => {
                         <div className="new-board-inner">
                             {sLayoutError && !sEditing ? (
                                 <div className="nb-notice" role="alert" data-testid="new-board-layout-error">
-                                    <span>Your saved New tab could not be read ({sLayoutError}). Nothing is saved over it until it can be.</span>
+                                    <span>{t('new-board.load-error.error', { reason: layoutReadMessage(sLayoutError) })}</span>
                                     <Button size="sm" variant="secondary" onClick={() => refreshLayout()}>
-                                        Try again
+                                        {t('new-board.try-again.label')}
                                     </Button>
                                 </div>
                             ) : null}
                             {sEditing ? (
                                 <div className="nb-editbar" role="status" data-testid="new-board-editbar">
-                                    <span>Select a section to add widgets into it. Move sections with ⋮⋮ or ↑ ↓ and widgets with ⋮⋮ or ← →. 1–4 sets how many of the board's four columns a widget takes<span className="nb-editbar-resize" data-testid="resize-hint">; drag a section's or a widget's bottom edge to change its height</span>.</span>
+                                    <span><Trans i18nKey="new-board.edit.hint" components={{ resize: <span className="nb-editbar-resize" data-testid="resize-hint" /> }} /></span>
                                 </div>
                             ) : null}
                             <NewBoardOwner.Provider value={owner}>
@@ -503,16 +597,16 @@ const NewBoard = (props: NewBoardProps) => {
                                     pOnSelect={setSelectedSection}
                                     pOnChange={(aNodes, aOptions) => changeDraft(aNodes, undefined, aOptions?.automatic)}
                                     pOnRemove={removeFromDraft}
-                                    pOnRefused={(aReason) => Toast.error(aReason, { id: 'new-tab-layout-refused' })}
+                                    pOnRefused={showLayoutRefusal}
                                     pRenderWidget={renderWidget}
                                     pWidgetLabel={widgetLabel}
                                     pOnConfigure={setSettingsNode}
-                                    pUnavailable={(aWidget) => (isWidgetAvailable(aWidget, sStatz) ? undefined : sStatz === 'checking' ? 'Checking access' : UNAVAILABLE_REASON)}
+                                    pUnavailable={(aWidget) => (isWidgetAvailable(aWidget, sStatz) ? undefined : sStatz === 'checking' ? t('new-board.checking-access.label') : t('new-board.unavailable.error'))}
                                 />
                             </NewBoardOwner.Provider>
                             {!sNodes.length && !sEditing ? (
                                 <p className="new-board-empty">
-                                    Your New tab is empty. Press Customize to add widgets, or choose Reset to default there.
+                                    {t('new-board.empty.label')}
                                 </p>
                             ) : null}
                         </div>
@@ -521,7 +615,7 @@ const NewBoard = (props: NewBoardProps) => {
                         {sEditing && sUndo ? (
                             <div className="nb-undo-dock">
                                 <div className="nb-undo-toast" role="status" data-testid="new-board-undo-toast" onClick={(aEvent) => aEvent.stopPropagation()}>
-                                    <span>{sUndo.message}</span>
+                                    <span>{sUndo.message.kind === 'reset' ? t('new-board.reset-done.label') : t(sUndo.message.group ? 'new-board.removed-group.label' : 'new-board.removed.success', { name: displayUndoLabel(sUndo.message.label) })}</span>
                                     <button
                                         type="button"
                                         className="nb-link-btn"
@@ -534,9 +628,9 @@ const NewBoard = (props: NewBoardProps) => {
                                             setUndo(undefined);
                                         }}
                                     >
-                                        Undo
+                                        {t('new-board.undo.label')}
                                     </button>
-                                    <button type="button" className="nb-icon-btn" aria-label="Dismiss" title="Dismiss" data-testid="new-board-undo-dismiss" onClick={() => setUndo(undefined)}>
+                                    <button type="button" className="nb-icon-btn" aria-label={t('new-board.dismiss.label')} title={t('new-board.dismiss.label')} data-testid="new-board-undo-dismiss" onClick={() => setUndo(undefined)}>
                                         ×
                                     </button>
                                 </div>
@@ -546,7 +640,7 @@ const NewBoard = (props: NewBoardProps) => {
                         {sIsDragging ? (
                             <div className="new-board-drop-overlay" aria-hidden="true">
                                 <div>
-                                    <b>Drop to open</b>
+                                    <b>{t('new-board.drop.label')}</b>
                                     <span>{OPEN_FILE_ACCEPT.split(',').join('  ')}</span>
                                 </div>
                             </div>
@@ -561,7 +655,7 @@ const NewBoard = (props: NewBoardProps) => {
                             pOnAdd={addFromPanel}
                             pOnNewGroup={() => setGroupModal({})}
                             pOnClose={() => setPanelOpen(false)}
-                            pUnavailable={(aType) => (isWidgetAvailable({ type: aType }, sStatz) ? undefined : sStatz === 'checking' ? 'Checking access' : UNAVAILABLE_REASON)}
+                            pUnavailable={(aType) => (isWidgetAvailable({ type: aType }, sStatz) ? undefined : sStatz === 'checking' ? t('new-board.checking-access.label') : t('new-board.unavailable.error'))}
                         />
                     ) : null}
                 </div>

@@ -29,8 +29,9 @@ export const GlobalChecker = () => {
         }
 
         // 2. Server & license status check
-        const res: any = await getLogin();
-        if (res) {
+        // The request interceptor also resolves HTTP and network errors.
+        const res: any = await getLogin().catch(() => undefined);
+        if (res?.success === true) {
             const nextLicenseStatus = res?.licenseStatus?.toUpperCase();
             const nextEulaRequired = res?.eulaRequired;
             setGLicense((prev: any) => {
@@ -42,7 +43,7 @@ export const GlobalChecker = () => {
                 }
                 return { ...prev, licenseStatus: nextLicenseStatus, eulaRequired: nextEulaRequired };
             });
-            setExperiment(res?.experimentMode ?? false);
+            if (typeof res.experimentMode === 'boolean') setExperiment(res.experimentMode);
         }
     };
 

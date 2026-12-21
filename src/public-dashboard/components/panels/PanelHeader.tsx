@@ -2,7 +2,9 @@ import { VscRecord } from '../../assets/icons/Icon';
 import './PanelHeader.scss';
 import { Tooltip } from 'react-tooltip';
 import { generateRandomString } from '../../utils';
+import { useTranslation } from 'react-i18next';
 const PanelHeader = ({ pPanelInfo, pIsHeader, pResolvedTheme }: any) => {
+    const { t } = useTranslation();
     const sHeaderId = generateRandomString();
     
     return (
@@ -10,7 +12,7 @@ const PanelHeader = ({ pPanelInfo, pIsHeader, pResolvedTheme }: any) => {
             className={`board-panel-header${!pIsHeader ? ' display-none' : ''}${(pResolvedTheme ?? pPanelInfo.theme) !== 'dark' ? ' panel-theme-white' : ''}`}
         >
             <div className="panel-title">
-                {pPanelInfo?.title || 'Chart'}
+                {pPanelInfo?.title || t('viewer-controls.chart.label')}
             </div>
             <div className="panel-header-navigator">
                 {/* Mirrors the editor's header dot: a distance panel's own window is numeric and lives

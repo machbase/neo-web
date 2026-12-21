@@ -23,27 +23,33 @@ export const fftApi = { fetchFftChartData };
 
 // -------------------- Local --------------------
 
-export const FFT_CHART_REQUEST_FAILED_MESSAGE: string = 'Failed to load FFT chart.';
+export class FftChartRequestError extends Error {
+    constructor() {
+        super('Failed to load FFT chart.');
+    }
+}
 
-const FFT_2D_QUERY_TEMPLATE: string = `MAPKEY('fft')
+function buildFftChartTql(frequency: string, interval?: number): string {
+    const chart = appChartTheme();
+    if (interval === undefined) return `MAPKEY('fft')
 GROUPBYKEY()
-FFT({MinMaxHz})
+FFT(${frequency})
 CHART(
     size('100%', '100%'),
-    theme("dark"),
+    theme("${chart.theme}"),
     chartOption({
         xAxis: { type: "category", name: "Hz", data: column(0) },
         yAxis: { name: "Amplitude" },
         dataZoom: [{ type: "slider", start: 0, end: 10 }],
-        backgroundColor: "#252525",
+        backgroundColor: "${chart.background}",
         tooltip: { trigger: "axis" },
         series: [{ type: "line", data: column(1) }]
     })
 )`;
 
-const FFT_3D_QUERY_TEMPLATE: string = `MAPKEY( roundTime(value(0), '{interval}ms') )
+    return `MAPKEY( roundTime(value(0), '${interval}ms') )
 GROUPBYKEY()
-FFT({MinMaxHz})
+FFT(${frequency})
 FLATTEN()
 PUSHKEY('fft')
 MAPVALUE(0, list(value(0), value(1), value(2)))
@@ -52,7 +58,7 @@ CHART(
     plugins("gl"),
     size('100%', '100%'),
     chartOption({
-        backgroundColor: "#252525",
+        backgroundColor: "${chart.background}",
         tooltip: { backgroundColor: "rgba(50,50,50,0.9)", borderColor: "#555", textStyle: { color: "#fff" } },
         xAxis3D: { type: "time", name: "time", nameTextStyle: { color: "#ccc" }, axisLabel: { color: "#aaa" }, axisLine: { lineStyle: { color: "#666" } }, splitLine: { lineStyle: { color: "#444" } }, axisPointer: { lineStyle: { color: "#888" } } },
         yAxis3D: { type: "value", name: "Hz", nameTextStyle: { color: "#ccc" }, axisLabel: { color: "#aaa" }, axisLine: { lineStyle: { color: "#666" } }, splitLine: { lineStyle: { color: "#444" } }, axisPointer: { lineStyle: { color: "#888" } } },
@@ -61,8 +67,9 @@ CHART(
         visualMap: { show: true, min: 0, max: 80.0, inRange: { color: ["#313695", "#4575b4", "#74add1", "#abd9e9", "#e0f3f8", "#ffffbf", "#fee090", "#fdae61", "#f46d43", "#d73027", "#a50026"] } },
         series: [{ type: "bar3D", data: column(0), shading: "lambert" }]
     }),
-    chartJSCode({ document.querySelector('.chart_container').firstChild.style.backgroundColor = '#252525'; })
+    chartJSCode({ document.querySelector('.chart_container').firstChild.style.backgroundColor = '${chart.background}'; })
 )`;
+}
 
 async function fetchFftChartData(
     series: PanelSeriesDefinition,
@@ -82,18 +89,11 @@ async function fetchFftChartData(
               value: configuredColumns.value.toLowerCase(),
           }
         : configuredColumns;
-    const tableName: string = assertSqlIdentifierPath(series.table, 'SQL table name');
+    const tableName: string = assertSqlIdentifierPath(series.table, 'table');
     const columns: ValidatedPanelSeriesSourceColumns =
         await validateSeriesSchema(series.table, sourceColumns, signal);
     const sql: string = buildFftSql(tableName, series.sourceTagName, columns, timeRange);
-    // The templates are written for the dark panel; the app theme's chart look replaces it (the
-    // server draws the chart, so it gets colours, not CSS variables).
-    const chart = appChartTheme();
-    const chartTql: string = (is3d ? FFT_3D_QUERY_TEMPLATE : FFT_2D_QUERY_TEMPLATE)
-        .replace('{MinMaxHz}', buildFftFrequencyArguments(minHz, maxHz))
-        .replace('{interval}', String(threeDimensionalIntervalMs))
-        .replaceAll('theme("dark")', `theme("${chart.theme}")`)
-        .replaceAll('#252525', chart.background);
+    const chartTql = buildFftChartTql(buildFftFrequencyArguments(minHz, maxHz), threeDimensionalIntervalMs);
 
     return parseFftChartData(
         await getTqlChart(
@@ -136,8 +136,8 @@ function parseFftChartData(value: unknown): FftChartData {
         typeof data?.chartID !== 'string'
     ) {
         // The server explains a rejected TQL request in `reason`; keep it for the user.
-        const reason = typeof data?.reason === 'string' ? data.reason.trim() : '';
-        throw new Error(reason || FFT_CHART_REQUEST_FAILED_MESSAGE);
+        const reason = typeof data?.reason === 'string' ? data.reason : '';
+        throw reason.trim() ? new Error(reason) : new FftChartRequestError();
     }
 
     return {

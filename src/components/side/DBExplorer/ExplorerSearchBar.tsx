@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Close, Search } from '@/assets/icons/Icon';
 import { VscFilterFilled } from 'react-icons/vsc';
 import { formatCount } from './explorerFilter';
@@ -30,6 +31,7 @@ export const ExplorerSearchBar = ({
     pFilteredTotal,
     pOnClearFilters,
 }: ExplorerSearchBarProps) => {
+    const { t } = useTranslation();
     const sHasQuery = pQuery.trim().length > 0;
     const sHasFilter = pFilteredDbCount > 0;
 
@@ -54,8 +56,8 @@ export const ExplorerSearchBar = ({
                     value={pQuery}
                     spellCheck={false}
                     autoComplete="off"
-                    data-testid="db-explorer-search" placeholder="Search tables"
-                    aria-label="Search databases, users and tables"
+                    data-testid="db-explorer-search" placeholder={t('db-explorer.search.placeholder')}
+                    aria-label={t('db-explorer.search.label')}
                     onChange={(aEvent) => pOnQueryChange(aEvent.target.value)}
                     onKeyDown={handleKeyDown}
                 />
@@ -64,7 +66,7 @@ export const ExplorerSearchBar = ({
                         <span className="db-explorer-search-count">
                             {formatCount(pMatched)}/{formatCount(pTotal)}
                         </span>
-                        <button type="button" className="db-explorer-search-clear" data-testid="db-explorer-search-clear" aria-label="Clear search" onClick={() => pOnQueryChange('')}>
+                        <button type="button" className="db-explorer-search-clear" data-testid="db-explorer-search-clear" aria-label={t('db-explorer.clear-search.label')} onClick={() => pOnQueryChange('')}>
                             <Close size={12} />
                         </button>
                     </>
@@ -76,10 +78,10 @@ export const ExplorerSearchBar = ({
                         <VscFilterFilled size={11} />
                     </span>
                     <span className="db-explorer-filter-summary-text">
-                        {pFilteredDbCount} {pFilteredDbCount === 1 ? 'filter' : 'filters'} · {formatCount(pFilteredShown)}/{formatCount(pFilteredTotal)} shown
+                        {t('db-explorer.filters.label', { count: pFilteredDbCount, shown: formatCount(pFilteredShown), total: formatCount(pFilteredTotal) })}
                     </span>
                     <button type="button" data-testid="db-explorer-clear-filters" className="db-explorer-inline-link" onClick={pOnClearFilters}>
-                        Clear all
+                        {t('db-explorer.clear-filters.label')}
                     </button>
                 </div>
             )}

@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { VscTrash } from '@/assets/icons/Icon';
 import {
@@ -17,6 +19,17 @@ import {
     DISTANCE_THUMB_WIDTH,
 } from '@/utils/distanceRange';
 import styles from './DistanceRangeTab.module.scss';
+
+export type DistanceValidityIssue = '' | 'required' | 'invalid' | 'order';
+
+export const distanceValidityMessage = (issue: DistanceValidityIssue, t: TFunction): string => {
+    switch (issue) {
+        case 'required': return t('range-editor.required.label');
+        case 'invalid': return t('range-editor.invalid.label');
+        case 'order': return t('range-editor.order.label');
+        default: return '';
+    }
+};
 
 interface DistanceRangeTabProps {
     /** Full data extent of the distance base column [first, last]. {0,0} when unknown. */
@@ -58,6 +71,7 @@ interface DistanceRangeTabProps {
      * would be worse than no message at all.
      */
     pOnValidityChange?: (aMessage: string) => void;
+    pOnValidityIssueChange?: (aIssue: DistanceValidityIssue) => void;
     /**
      * Draw the quick-window shortcuts somewhere else. The modal keeps them under the fields, where
      * the dialog is narrow and there is only one column; the panel editor is a wide row and puts
@@ -82,18 +96,19 @@ const sameEdge = (aText: string, aValue: number | string) => {
  * arithmetic as the ones `DistanceRangeTab` draws inline — only the position differs.
  */
 export const DistanceQuickWindows = ({ pBounds, pOnSelect }: { pBounds: { min: number; max: number }; pOnSelect: (aFrom: number | string, aTo: number | string) => void }) => {
+    const { t } = useTranslation();
     const sHasExtent = Number.isFinite(pBounds?.min) && Number.isFinite(pBounds?.max) && pBounds.max > pBounds.min;
     // Without an extent there is nothing for "First 25%" to be a quarter of, which is the same
     // reason the slider itself is not drawn.
     if (!sHasExtent) return null;
     return (
         <div className={styles.quick} data-testid="distance-quick">
-            <span className={styles.quickLabel} data-testid="distance-quick-label">Quick windows</span>
+            <span className={styles.quickLabel} data-testid="distance-quick-label">{t('range-editor.quick-windows.label')}</span>
             {DISTANCE_QUICK_WINDOWS.map((aRow, aIndex) => (
                 <div key={aIndex} className={styles.quickRow} data-testid="distance-quick-row">
                     {aRow.map((aItem) => (
                         <button
-                            key={aItem.label}
+                            key={`${aItem.edge}-${aItem.ratio}`}
                             data-testid={`${aItem.edge}-${aItem.ratio * 100}`}
                             type="button"
                             className={styles.quickButton}
@@ -105,7 +120,7 @@ export const DistanceQuickWindows = ({ pBounds, pOnSelect }: { pBounds: { min: n
                                 if (sNext) pOnSelect(sNext.from, sNext.to);
                             }}
                         >
-                            {aItem.label}
+                            {aItem.ratio === 1 ? t('range-editor.full.label') : t(`range-editor.${aItem.edge}.label`, { percent: aItem.ratio * 100 })}
                         </button>
                     ))}
                 </div>
@@ -137,15 +152,17 @@ const DistanceRangeTab = ({
     pOnChange,
     pOnTextChange,
     pOnResetToFull,
-    pResetLabel = 'Reset to default',
-    pResetTitle = 'Clear the saved range and follow the full data extent',
+    pResetLabel,
+    pResetTitle,
     pResetDisabled = false,
     pBadge,
     pMuted = false,
     pOnValidityChange,
+    pOnValidityIssueChange,
     pHideQuickWindows = false,
     pUnit = '',
 }: DistanceRangeTabProps) => {
+    const { t } = useTranslation();
     // The text is what the user is editing, the numbers are what the modal will apply. A half-typed
     // edge ('', '-', '1e') has no number in it, so it stays exactly as typed and simply does not
     // move the selection until it parses — rewriting it to 0 mid-keystroke is the one thing a
@@ -401,19 +418,21 @@ const DistanceRangeTab = ({
         pOnChange(emittableEdge(sFromText, sSliderFrom), emittableEdge(aText, sSliderTo));
     };
 
-    const sNotice =
+    const sNoticeIssue: DistanceValidityIssue =
         !sFromText.trim() || !sToText.trim()
-            ? 'Distance range requires both From and To.'
+            ? 'required'
             : sFromValue === null || sToValue === null
-            ? 'Distance range accepts numbers, or first / last (e.g. last-5000).'
+            ? 'invalid'
             : sFromValue > sToValue
-            ? 'Distance range starts after it ends.'
+            ? 'order'
             : '';
 
+    const sNotice = distanceValidityMessage(sNoticeIssue, t);
     useEffect(() => {
         pOnValidityChange?.(sNotice);
+        pOnValidityIssueChange?.(sNoticeIssue);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sNotice]);
+    }, [sNotice, sNoticeIssue]);
 
     return (
         <div className={styles.wrapper} data-testid="distance-body">
@@ -442,10 +461,10 @@ const DistanceRangeTab = ({
                         data-testid="reset-button"
                         onClick={pOnResetToFull}
                         disabled={pResetDisabled}
-                        title={pResetTitle}
+                        title={pResetTitle ?? t('range-editor.reset-title.label')}
                     >
                         <VscTrash size={12} />
-                        {pResetLabel}
+                        {pResetLabel ?? t('range-editor.reset.label')}
                     </button>
                 )}
             </div>
@@ -468,7 +487,7 @@ const DistanceRangeTab = ({
                             max={sMax}
                             step="any"
                             value={sSliderFrom}
-                            aria-label="Distance from slider"
+                            aria-label={t('range-editor.from-slider.label')}
                             data-testid="from-slider"
                             onKeyDown={(aEvent) => handleThumbKeyDown('from', aEvent)}
                             onChange={(aEvent) => moveEdgeTo('from', Number(aEvent.target.value))}
@@ -481,7 +500,7 @@ const DistanceRangeTab = ({
                             max={sMax}
                             step="any"
                             value={sSliderTo}
-                            aria-label="Distance to slider"
+                            aria-label={t('range-editor.to-slider.label')}
                             data-testid="to-slider"
                             onKeyDown={(aEvent) => handleThumbKeyDown('to', aEvent)}
                             onChange={(aEvent) => moveEdgeTo('to', Number(aEvent.target.value))}
@@ -517,15 +536,15 @@ const DistanceRangeTab = ({
             <div className={styles.fields} data-testid="distance-fields">
                 <label className={styles.field}>
                     <span className={styles.fieldLabel}>
-                        From {pUnit && <span className={styles.unit}>{pUnit}</span>}
+                        {t('range-editor.from.label')} {pUnit && <span className={styles.unit}>{pUnit}</span>}
                     </span>
-                    <input data-testid="from-input" value={sFromText} onChange={(aEvent) => handleFromText(aEvent.target.value)} inputMode="decimal" aria-label="Distance from" />
+                    <input data-testid="from-input" value={sFromText} onChange={(aEvent) => handleFromText(aEvent.target.value)} inputMode="decimal" aria-label={t('range-editor.from-input.label')} />
                 </label>
                 <label className={styles.field}>
                     <span className={styles.fieldLabel}>
-                        To {pUnit && <span className={styles.unit}>{pUnit}</span>}
+                        {t('range-editor.to.label')} {pUnit && <span className={styles.unit}>{pUnit}</span>}
                     </span>
-                    <input data-testid="to-input" value={sToText} onChange={(aEvent) => handleToText(aEvent.target.value)} inputMode="decimal" aria-label="Distance to" />
+                    <input data-testid="to-input" value={sToText} onChange={(aEvent) => handleToText(aEvent.target.value)} inputMode="decimal" aria-label={t('range-editor.to-input.label')} />
                 </label>
             </div>
 

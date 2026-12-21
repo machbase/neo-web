@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import './MonacoScrollBarTrack.scss';
 import type { useTabOwner } from '@/features/tabs/runtime';
 import { useCallback, useLayoutEffect, Dispatch, SetStateAction, useEffect, useRef, useState } from 'react';
@@ -33,6 +34,7 @@ export interface MonacoEditorProps {
 
 export const MonacoEditor = (props: MonacoEditorProps) => {
     const { editorRef, pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight } = props;
+    const { t } = useTranslation();
     const sMonaco = useMonaco();
     const [sEditor, setEditor] = useState<editor.IStandaloneCodeEditor | null>(null);
     const [sCurrentLang, setCurrentLang] = useState<string>('');
@@ -161,7 +163,7 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
         if (!sMonaco || !sEditor || !pIsActiveTab || pIsReadOnly) return;
         const action = sEditor.addAction({
             id: 'run-code',
-            label: 'Run Code',
+            label: t('monaco-editor.run-code.label'),
             keybindings: [sMonaco.KeyMod.CtrlCmd | sMonaco.KeyCode.Enter],
             run: () => {
                 const position = sEditor.getPosition(), selection = sEditor.getSelection();
@@ -169,7 +171,7 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
             },
         });
         return () => action.dispose();
-    }, [sEditor, sMonaco, pIsActiveTab, pIsReadOnly]);
+    }, [sEditor, sMonaco, pIsActiveTab, pIsReadOnly, t]);
 
     useEffect(() => {
         if (sEditor) {

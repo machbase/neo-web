@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal } from '@/design-system/components';
 import { Group, GROUP_KIND_ORDER, GroupItem, GroupItemKind, itemKey } from './groupModel';
-import { DirEntry, KIND_LABELS, listDirectory, listResources, ResourceEntry } from './groupResources';
+import { DirEntry, listDirectory, listResources, ResourceEntry } from './groupResources';
 import { GroupItemIcon } from './GroupItemIcon';
+import { resourceDetail } from './resourceDetail';
 import { useDialogFocus } from '../useDialogFocus';
 
 type Tab = Exclude<GroupItemKind, 'folder'>;
 const TABS: Tab[] = GROUP_KIND_ORDER.filter((aKind): aKind is Tab => aKind !== 'folder');
-const tabLabel = (aTab: Tab) => (aTab === 'file' ? 'Files & folders' : KIND_LABELS[aTab].many);
 
 interface GroupItemPickerProps {
     pGroup: Group;
@@ -17,6 +18,7 @@ interface GroupItemPickerProps {
 
 /** Choose shortcuts for a group: files and folders are browsed a folder at a time, every other kind is one searchable list. */
 export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerProps) => {
+    const { t } = useTranslation();
     useDialogFocus('new-board-group-picker');
     const sSearchRef = useRef<HTMLInputElement>(null);
     /** Opening a folder replaces the row that had focus; focus goes to the search of the new folder. */
@@ -28,7 +30,7 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
     const [sQuery, setQuery] = useState('');
     const [sDir, setDir] = useState('/');
     const [sRows, setRows] = useState<ResourceEntry[] | undefined>(undefined);
-    const [sError, setError] = useState<string | undefined>(undefined);
+    const [sError, setError] = useState<string | null | undefined>(undefined);
     const [sChosen, setChosen] = useState<Map<string, GroupItem>>(new Map());
     const [sBusy, setBusy] = useState(false);
     const sInGroup = useMemo(() => new Set(pGroup.items.map(itemKey)), [pGroup.items]);
@@ -48,14 +50,14 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
                 : listResources(sTab, true);
         sLoad
             .then((aRows) => sAlive && setRows(aRows))
-            .catch((aError) => sAlive && setError(aError instanceof Error ? aError.message : 'Could not load the list.'));
+            .catch((aError) => sAlive && setError(aError instanceof Error ? aError.message : null));
         return () => {
             sAlive = false;
         };
     }, [sTab, sDir]);
 
     const sTerm = sQuery.trim().toLowerCase();
-    const sVisible = (sRows ?? []).filter((aRow) => !sTerm || `${aRow.label} ${aRow.detail ?? ''} ${aRow.ref}`.toLowerCase().includes(sTerm));
+    const sVisible = (sRows ?? []).filter((aRow) => !sTerm || `${aRow.label} ${aRow.detail ?? ''} ${resourceDetail(aRow, t) ?? ''} ${aRow.ref}`.toLowerCase().includes(sTerm));
     const sCrumbs = sDir.split('/').filter(Boolean);
 
     const toggle = (aRow: ResourceEntry) =>
@@ -78,13 +80,13 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
     return (
         <Modal.Root isOpen onClose={pOnClose} className="nb-modal" data-testid="new-board-group-picker" style={{ width: '680px', maxWidth: '94vw', height: 'auto', maxHeight: '88vh' }}>
             <Modal.Header>
-                <Modal.Title>Add to “{pGroup.name}”</Modal.Title>
+                <Modal.Title>{t('group-picker.header.title', { name: pGroup.name })}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
                 <Modal.Content>
                     <div className="nb-form">
-                        <div className="nb-picker-tabs" role="tablist" aria-label="Kind">
+                        <div className="nb-picker-tabs" role="tablist" aria-label={t('group-picker.kind.label')}>
                             {TABS.map((aTab) => (
                                 <button
                                     type="button"
@@ -97,15 +99,15 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
                                         setQuery('');
                                     }}
                                 >
-                                    {tabLabel(aTab)}
+                                    {aTab === 'file' ? t('group-picker.files-folders.label') : t(`group-kind.${aTab}.many.label`)}
                                 </button>
                             ))}
                         </div>
                         {/* One fixed-height line on every tab, so switching tabs never moves the dialog. */}
                         {sTab === 'file' ? (
-                            <nav className="nb-crumbs" aria-label="Folder" data-testid="crumbs">
+                            <nav className="nb-crumbs" aria-label={t('group-kind.folder.one.label')} data-testid="crumbs">
                                 <button type="button" data-testid="crumb-root" onClick={() => setDir('/')}>
-                                    Files
+                                    {t('group-kind.file.many.label')}
                                 </button>
                                 {sCrumbs.map((aPart, aIndex) => (
                                     <span key={aIndex}>
@@ -122,14 +124,14 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
                             </nav>
                         ) : (
                             <p className="nb-crumbs nb-picker-count">
-                                {sRows ? `${sRows.length} ${sRows.length === 1 ? KIND_LABELS[sTab].one.toLowerCase() : KIND_LABELS[sTab].many.toLowerCase()} on this server` : ' '}
+                                {sRows ? t('group-picker.count.label', { count: sRows.length, kind: t(`group-kind.${sTab}.${sRows.length === 1 ? 'one' : 'many'}.label`).toLowerCase() }) : ' '}
                             </p>
                         )}
                         <input
                             className="nb-input"
                             type="search"
                             value={sQuery}
-                            placeholder={sTab === 'file' ? 'Filter this folder' : `Search ${KIND_LABELS[sTab].many.toLowerCase()}`}
+                            placeholder={sTab === 'file' ? t('group-picker.filter-folder.label') : t('group-picker.search-kind.label', { kind: t(`group-kind.${sTab}.many.label`).toLowerCase() })}
                             onChange={(aEvent) => setQuery(aEvent.target.value)}
                             onKeyDown={(aEvent) => {
                                 // Escape clears the search first (as in the widget panel) and goes no further, so the
@@ -142,13 +144,13 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
                             ref={sSearchRef}
                             autoFocus
                             data-testid="search"
-                            aria-label="Search"
+                            aria-label={t('group-picker.search.label')}
                         />
                         <div className="nb-list nb-picker-list" role="listbox" aria-multiselectable="true">
-                            {sError ? <p className="nb-empty">{sError}</p> : null}
-                            {!sError && !sRows ? <p className="nb-empty">Loading…</p> : null}
-                            {!sError && sRows && !sVisible.length ? (
-                                <p className="nb-empty">{sTerm ? `Nothing matches “${sQuery}”.` : sTab === 'file' ? 'This folder is empty.' : `No ${KIND_LABELS[sTab].many.toLowerCase()} on this server.`}</p>
+                            {sError !== undefined ? <p className="nb-empty">{sError ?? t('group-picker.load-error.error')}</p> : null}
+                            {sError === undefined && !sRows ? <p className="nb-empty">{t('group-picker.loading.label')}</p> : null}
+                            {sError === undefined && sRows && !sVisible.length ? (
+                                <p className="nb-empty">{sTerm ? t('group-picker.no-match.label', { query: sQuery }) : sTab === 'file' ? t('group-picker.empty-folder.label') : t('group-picker.empty-kind.label', { kind: t(`group-kind.${sTab}.many.label`).toLowerCase() })}</p>
                             ) : null}
                             {sVisible.map((aRow) => {
                                 const sKey = itemKey(aRow);
@@ -156,19 +158,19 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
                                 const sChecked = sAlready || sChosen.has(sKey);
                                 return (
                                     <div key={sKey} className={`nb-list-row nb-picker-row${sAlready ? ' is-in' : ''}`} role="option" aria-selected={sChecked} data-testid={`row-${encodeURIComponent(sKey)}`}>
-                                        <input type="checkbox" data-testid="select" aria-label={`Select ${aRow.label}`} checked={sChecked} disabled={sAlready} onChange={() => toggle(aRow)} />
+                                        <input type="checkbox" data-testid="select" aria-label={t('group-picker.select.label', { name: aRow.label })} checked={sChecked} disabled={sAlready} onChange={() => toggle(aRow)} />
                                         <GroupItemIcon pKind={aRow.kind} pRef={aRow.ref} />
                                         {aRow.kind === 'folder' ? (
-                                            <button type="button" className="nb-list-name nb-folder-link" data-testid="open-folder" title="Open this folder" onClick={() => openFolder(aRow.ref + '/')}>
+                                            <button type="button" className="nb-list-name nb-folder-link" data-testid="open-folder" title={t('group-picker.open-folder.label')} onClick={() => openFolder(aRow.ref + '/')}>
                                                 {aRow.label}/
                                             </button>
                                         ) : (
                                             <span className="nb-list-name" onClick={() => !sAlready && toggle(aRow)}>
                                                 {aRow.label}
-                                                {aRow.detail ? <small>{aRow.detail}</small> : null}
+                                                {resourceDetail(aRow, t) ? <small>{resourceDetail(aRow, t)}</small> : null}
                                             </span>
                                         )}
-                                        <span className="nb-list-side">{sAlready ? 'In group' : aRow.kind === 'folder' ? 'Folder' : ''}</span>
+                                        <span className="nb-list-side">{sAlready ? t('group-picker.in-group.label') : aRow.kind === 'folder' ? t('group-kind.folder.one.label') : ''}</span>
                                     </div>
                                 );
                             })}
@@ -177,10 +179,10 @@ export const GroupItemPicker = ({ pGroup, pOnAdd, pOnClose }: GroupItemPickerPro
                 </Modal.Content>
             </Modal.Body>
             <Modal.Footer>
-                <span className="nb-footer-note">{sChosen.size ? `${sChosen.size} selected` : 'Nothing selected'}</span>
+                <span className="nb-footer-note">{sChosen.size ? t('group-picker.selected.label', { count: sChosen.size }) : t('group-picker.nothing-selected.label')}</span>
                 <Modal.Cancel onClick={pOnClose} />
                 <Modal.Confirm data-testid="new-board-picker-add" onClick={add} disabled={!sChosen.size} loading={sBusy}>
-                    {sChosen.size ? `Add ${sChosen.size}` : 'Add'}
+                    {sChosen.size ? t('group-picker.add-count.label', { count: sChosen.size }) : t('group-widget.add.label')}
                 </Modal.Confirm>
             </Modal.Footer>
         </Modal.Root>

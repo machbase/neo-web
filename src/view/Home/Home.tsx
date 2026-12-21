@@ -1,3 +1,4 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import { exitTabSession, getTabSessionRevision, SessionExitReason } from '@/features/tabs/runtime/sessionExit';
 import './Home.scss';
@@ -37,6 +38,7 @@ const HomeContent = () => {
     const activeKind = useActiveTabKind();
     const [sDragStat, setDragStat] = useState<boolean>(false);
     const [sHome, setHome] = useState<boolean>(false);
+    const [sLoginChecked, setLoginChecked] = useState(false);
     const setShellList = useSetRecoilState<any>(gShellList);
     const setServerVersion = useSetRecoilState(gServerVersion);
     const [getLicense, setLicense] = useRecoilState(gLicense);
@@ -65,6 +67,7 @@ const HomeContent = () => {
         if (revision !== getTabSessionRevision()) return;
         if (sResult?.reason === 'success') {
             setExperiment(sResult?.experimentMode ?? false);
+            setLoginChecked(true);
             const sTermTypeList = sResult?.shells.filter((aShell: any) => aShell.type === 'term');
             setShellList(sTermTypeList);
             setOpenEula(true);
@@ -93,12 +96,13 @@ const HomeContent = () => {
     };
 
     const getInfo = async () => {
-        const sResult: any = await getLogin();
-        setExperiment(sResult?.experimentMode ?? false);
-        setLicense({ eulaRequired: sResult?.eulaRequired, licenseStatus: sResult?.licenseStatus?.toUpperCase() });
-        setServer(sResult?.server);
-        // (a check that failed does not make the version already told unknown)
-        if (sResult?.server?.version) setServerVersion(sResult.server.version);
+        const sResult: any = await getLogin().catch(() => undefined);
+        if (sResult?.success === true) {
+            if (typeof sResult.experimentMode === 'boolean') setExperiment(sResult.experimentMode);
+            setLicense({ eulaRequired: sResult.eulaRequired, licenseStatus: sResult.licenseStatus?.toUpperCase() });
+            setServer(sResult.server);
+            if (sResult.server?.version) setServerVersion(sResult.server.version);
+        }
         const sortAttributes = (aItem: string, bItem: string) => {
             const sOrder = ['editable', 'cloneable', 'removable'];
             return sOrder.indexOf(aItem) - sOrder.indexOf(bItem);
@@ -150,6 +154,7 @@ const HomeContent = () => {
 
     useEffect(() => {
         if (sHome) init();
+        else setLoginChecked(false);
         window.onbeforeunload = function () {
             return false;
         };
@@ -167,7 +172,13 @@ const HomeContent = () => {
                 drop its text and keep only Retry in this column. */}
             <div style={{ display: 'flex', flex: 'none', width: 52, containerType: 'inline-size' }}>
                 <ErrorBoundary name="region:gnb" variant="region">
-                    <GNBPanel pOpenSideBar={handleOpenSideBar} pCloseSideBar={handleCloseSideBar} pIsSidebar={sIsSidebar} pSetEula={setOpenEula} />
+                    <GNBPanel
+                        pOpenSideBar={handleOpenSideBar}
+                        pCloseSideBar={handleCloseSideBar}
+                        pIsSidebar={sIsSidebar}
+                        pSetEula={setOpenEula}
+                        pLoginChecked={sHome && sLoginChecked}
+                    />
                 </ErrorBoundary>
             </div>
             <div className="body-form">
@@ -258,7 +269,7 @@ const HomeContent = () => {
                     variant="unit"
                     onError={(aError) => {
                         setOpenEula(false);
-                        Toast.error(`The license dialog failed to open: ${aError?.message ?? aError}`);
+                        showTranslatedToast(Toast.error, t => t('dialog-errors.license.error', { reason: aError?.message ?? aError }));
                     }}
                 >
                     <EulaModal set={setOpenEula} />

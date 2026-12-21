@@ -16,6 +16,7 @@ import { Timer } from '../timer';
 import { ShellManage } from '@/components/ShellManage';
 import { Bridge } from '../bridge';
 import { SSHKey } from '../sshkey';
+import { LanguagePage } from '../extension/LanguageSettings';
 import { Subscriber } from '../bridge/subscriber';
 import { BackupDatabase } from '../database/backup';
 import { AppInfo } from '../side/AppStore/info';
@@ -111,6 +112,7 @@ export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
     subscriber: ({ board }) => <Subscriber {...management(board)} />,
     camera: ({ board, isActiveTab }) => <CameraPage {...management(board)} isActiveTab={isActiveTab} />,
     'ssh-key': () => <SSHKey />,
+    language: ({ isActiveTab }) => isActiveTab ? <LanguagePage /> : null,
     backupdb: ({ board }) => <BackupDatabase pCode={board} />,
     appStore: ({ board, isActiveTab }) => <AppInfo pCode={board.code} pIsActiveTab={isActiveTab} />,
     appView: ({ board, isActiveTab }) => <AppView pAppName={board.code?.appName} pIsActiveTab={isActiveTab} />,

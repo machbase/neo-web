@@ -1,12 +1,14 @@
+import i18n from '@/i18n';
 import { useState } from 'react';
 import {
+    act,
     fireEvent,
     render,
     screen,
     waitFor,
     within,
 } from '@testing-library/react';
-import { tableMetadataApi } from '../../api/tableMetadataApi';
+import { TableListLocalError, tableMetadataApi } from '../../api/tableMetadataApi';
 import {
     PanelSeriesCalculationMode,
     type PanelSeriesDefinition,
@@ -43,6 +45,21 @@ describe('PanelSeriesEditor', () => {
     afterEach(() => {
         jest.useRealTimers();
         jest.restoreAllMocks();
+    });
+
+    it('retains the selected table, time and value elements across a language change', async () => {
+        const fetch = jest.spyOn(tableMetadataApi, 'fetchTableNames').mockResolvedValue([]);
+        const onChange = jest.fn();
+        render(<PanelSeriesEditor seriesList={[SERIES]} rollupTableList={{}} onFooterMessageChange={jest.fn()} onSeriesListChange={onChange} />);
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+        const values = ['TAG', 'TIME', 'VALUE'];
+        const before = values.map(value => screen.getByText(value));
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            values.forEach((value, i) => expect(screen.getByText(value)).toBe(before[i]));
+            expect(fetch).toHaveBeenCalledTimes(1);
+            expect(onChange).not.toHaveBeenCalled();
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
     });
 
     it('updates a selected series calculation mode', async () => {
@@ -504,4 +521,68 @@ describe('PanelSeriesEditor', () => {
         expect(fetchColumns).toHaveBeenCalledTimes(2);
         expect(fetchTags).toHaveBeenCalledTimes(2);
     });
+});
+
+it('shows Korean labels while retaining selected series data and calculation values', async () => {
+    const { act } = await import('@testing-library/react');
+    const i18n = (await import('@/i18n')).default;
+    jest.spyOn(tableMetadataApi, 'fetchTableNames').mockResolvedValue([]);
+    const onSeriesListChange = jest.fn();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(<PanelSeriesEditor seriesList={[SERIES]} rollupTableList={{}} onFooterMessageChange={jest.fn()} onSeriesListChange={onSeriesListChange} />);
+        expect(screen.getByRole('group', { name: '데이터 위치' })).toBeInTheDocument();
+        expect(screen.getByLabelText('태그')).toHaveAttribute('placeholder', '태그 검색');
+        expect(screen.getByText('선택됨')).toBeInTheDocument();
+        expect(screen.getByText('TAG_A')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'AVG' }));
+        fireEvent.click(screen.getByRole('option', { name: 'SUM' }));
+        expect(onSeriesListChange).toHaveBeenCalledWith([{ ...SERIES, calculationMode: PanelSeriesCalculationMode.Sum }]);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('updates a local axis warning when language changes without modifying the series', async () => {
+    const fetchTables = jest.spyOn(tableMetadataApi, 'fetchTableNames').mockResolvedValue([]);
+    fetchTables.mockClear();
+    const onMessage = jest.fn();
+    const onChange = jest.fn();
+    render(<PanelSeriesEditor seriesList={[NUMERIC_SERIES]} rollupTableList={{}} lockedAxisKind="time" onFooterMessageChange={onMessage} onSeriesListChange={onChange} />);
+    await waitFor(() => expect(fetchTables).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'AVG' }));
+    fireEvent.click(screen.getByRole('option', { name: 'SUM' }));
+    expect(onMessage).toHaveBeenLastCalledWith('The panel x-axis type cannot be changed.');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(onMessage).toHaveBeenLastCalledWith('패널의 X축 종류는 변경할 수 없습니다.');
+        expect(onChange).not.toHaveBeenCalled();
+        expect(fetchTables).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); fetchTables.mockRestore(); }
+});
+
+it('translates a local table-list failure on language change without fetching again', async () => {
+    const fetchTables = jest.spyOn(tableMetadataApi, 'fetchTableNames').mockRejectedValue(new TableListLocalError('Failed to fetch table names.', 'table-list-failed'));
+    fetchTables.mockClear();
+    const onMessage = jest.fn();
+    render(<PanelSeriesEditor seriesList={[]} rollupTableList={{}} onFooterMessageChange={onMessage} onSeriesListChange={jest.fn()} />);
+    await waitFor(() => expect(onMessage).toHaveBeenLastCalledWith('Failed to fetch table names.'));
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(onMessage).toHaveBeenLastCalledWith('테이블 목록을 불러오지 못했습니다.');
+        expect(fetchTables).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); fetchTables.mockRestore(); }
+});
+
+it('keeps an identical table-list server error unchanged on language change', async () => {
+    const fetchTables = jest.spyOn(tableMetadataApi, 'fetchTableNames').mockRejectedValue(new Error('Failed to fetch table names.'));
+    fetchTables.mockClear();
+    const onMessage = jest.fn();
+    render(<PanelSeriesEditor seriesList={[]} rollupTableList={{}} onFooterMessageChange={onMessage} onSeriesListChange={jest.fn()} />);
+    await waitFor(() => expect(onMessage).toHaveBeenLastCalledWith('Failed to fetch table names.'));
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(onMessage).toHaveBeenLastCalledWith('Failed to fetch table names.');
+        expect(fetchTables).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); fetchTables.mockRestore(); }
 });

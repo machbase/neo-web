@@ -1,5 +1,7 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import type { RangeState, ResolvedRangeState } from './rangeControl/rangeControlModel';
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import PanelChart from '../chart/PanelChart';
 import { PanelOverlayMode, type PanelChartHandle } from '../chart/chartModel';
 import { useChartWidthObserver } from '../chart/useChartWidthObserver';
@@ -13,7 +15,6 @@ import {
 } from './internal/PanelRangeDialog';
 import { PanelSurfaceLayer } from './internal/PanelSurfaceLayer';
 import {
-    ANNOTATION_INVALID_TARGET_MESSAGE,
     PanelCursorHint,
 } from './internal/PanelCursorHint';
 import PanelEditor from './editor/PanelEditor';
@@ -25,7 +26,7 @@ import {
     usePanelRangeRuntime,
     type PanelBroadcastRequests,
 } from './rangeControl/rangeRuntime';
-import { MIXED_X_AXIS_KIND_WARNING } from '../seriesModel';
+import type { RangeIssue } from './rangeControl/rangeRuntime';
 import type { RollupTableMap } from '../api/rollupMetadata';
 import {
     type AxisKind,
@@ -33,8 +34,8 @@ import {
 } from '../rangeExpression/rangeModel';
 import {
     usePanelData,
-    type PanelDataIssue,
 } from './internal/panelData';
+import { localizePanelDataIssue } from './internal/localizePanelDataIssue';
 import { usePanelInteraction } from './internal/panelInteraction';
 import { createChartHighlight, createPanelChartPresentation } from './panelChartPresentation';
 import { createPanelRangeConfig } from './panelRangeConfig';
@@ -54,6 +55,7 @@ export default memo(function Panel({
     onDeletePanel,
     onToggleOverlap,
 }: PanelProps) {
+    const { t } = useTranslation();
     const isRaw = panelInfo.mode.isRaw;
     const chartPresentation = useMemo(
         () => createPanelChartPresentation(panelInfo),
@@ -240,7 +242,7 @@ export default memo(function Panel({
             [PanelActionKey.SET_GLOBAL_RANGE]: () => {
                 if (!setGlobalRangeRequest) {
                     throw new Error(
-                        'Cannot set the global range before the panel range is ready.',
+                        t('panel-ui.range-not-ready.error'),
                     );
                 }
                 onSetGlobalRange(
@@ -282,7 +284,7 @@ export default memo(function Panel({
         );
 
         if (!sSelection) {
-            Toast.error('There is no data in the selected area.', undefined);
+            showTranslatedToast(Toast.error, t => t('panel-ui.selection-empty.label'));
             return;
         }
 
@@ -315,7 +317,7 @@ export default memo(function Panel({
             return;
         }
 
-        Toast.error(ANNOTATION_INVALID_TARGET_MESSAGE, undefined);
+        showTranslatedToast(Toast.error, t => t('chart-hint.annotation-invalid.error'));
     }
 
     return (
@@ -324,7 +326,7 @@ export default memo(function Panel({
             data-testid={`panel-${encodeURIComponent(panelInfo.key)}`}
             className="panel-form"
             role="region"
-            aria-label={`${panelInfo.title} panel`}
+            aria-label={t('panel-ui.panel-aria.aria-label', { name: panelInfo.title })}
             style={{ border: `0.5px solid ${isOverlapSelected ? 'var(--neo-warning-main, #d67f00)' : 'var(--neo-border-color-default, rgba(255, 255, 255, 0.13))'}` }}
             onContextMenu={handlePanelContextMenu}
             onMouseLeave={() => {
@@ -342,16 +344,14 @@ export default memo(function Panel({
                 state={panelHeaderState}
                 onAction={handlePanelAction}
                 onToggleOverlap={() => onToggleOverlap(panelInfo.key)}
-                onRenamePanelTitle={(title) =>
-                    onApplyPanelInfo({ ...panelInfo, title })
-                }
+                onRenamePanelTitle={(title) => onApplyPanelInfo({ ...panelInfo, title })}
                 onOpenMainRangeModal={rangeDialog.openMain}
                 menuCloseKey={headerMenuCloseKey}
             />
             {hasMixedXAxisKinds && (
                 <div className="panel-x-axis-warning">
-                    <strong>Warning:</strong>{' '}
-                    {`${MIXED_X_AXIS_KIND_WARNING} Split this panel into separate charts. Overlap is disabled.`}
+                    <strong>{t('panel-ui.warning.warning')}</strong>{' '}
+                    {t('panel-ui.mixed-axis.error')}
                 </div>
             )}
             <div className="panel-chart-section">
@@ -369,7 +369,7 @@ export default memo(function Panel({
                     }}
                     rangeState={renderRange}
                     isLoading={main.status === 'loading'}
-                    displayNotice={getPanelDataIssueMessage(issue)}
+                    displayNotice={localizePanelDataIssue(issue, t)}
                     handlers={{
                         rangeActions: {
                             setMainRange: onMainRangeChange,
@@ -453,17 +453,9 @@ type PanelProps = {
         panelKey: string,
         rangeState: ResolvedRangeState,
     ) => void;
-    onBroadcastError: (broadcastKey: string, message: string) => void;
+    onBroadcastError: (broadcastKey: string, issue: RangeIssue) => void;
     onApplyPanelInfo: (panelInfo: PanelInfo) => void;
     onSetGlobalRange: (axisKind: AxisKind, globalRange: RangeState) => void;
     onDeletePanel: (panelKey: string) => void;
     onToggleOverlap: (panelKey: string) => void;
 };
-
-function getPanelDataIssueMessage(
-    issue: PanelDataIssue | undefined,
-): string | undefined {
-    if (!issue) return undefined;
-    if (issue.kind === 'error') return issue.message;
-    return issue.kind === 'noData' ? 'No Data' : 'Some series unavailable';
-}

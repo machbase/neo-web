@@ -1,7 +1,9 @@
+import { useChartUnits } from './useChartUnits';
+import { useTranslation } from 'react-i18next';
 import { Close, PlusCircle } from '@/assets/icons/Icon';
 import { HierarchicalCombobox, Dropdown, Input, Checkbox, Page, Button, BadgeSelect, type BadgeSelectItem, ColorPicker } from '@/design-system/components';
 import { E_CHART_TYPE } from '@/type/eChart';
-import { findUnitById, UNITS } from '@/utils/Chart/AxisConstants';
+import { findUnitById } from '@/utils/Chart/AxisConstants';
 import { E_BLOCK_TYPE } from '@/utils/Chart/TransformDataParser';
 import { getChartSeriesName } from '@/utils/dashboardUtil';
 import { chartTypeConverter } from '@/utils/eChartHelper';
@@ -14,6 +16,8 @@ interface XAxisOptionProps {
 const AllowedThresholdType = ['line', 'bar', 'scatter'];
 
 export const YAxisOptions = (props: XAxisOptionProps) => {
+    const { t } = useTranslation();
+    const units = useChartUnits();
     const { pPanelOption, pSetPanelOption } = props;
     const sPositionList = ['left', 'right'];
     const sUseThreshold = AllowedThresholdType.includes((pPanelOption?.type as string)?.toLowerCase());
@@ -95,7 +99,7 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
             sTmpBlockList.map(({ block, idx }: any) => {
                 return {
                     name: block.customFullTyping.use
-                        ? 'custom'
+                        ? t('panel-block.custom.label')
                         : getChartSeriesName({
                               alias: block?.useCustom ? block?.values[0]?.alias : block?.alias,
                               table: block?.table,
@@ -120,7 +124,7 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
         });
 
         return sBlockResult?.concat(sTrxBlockResult ?? []);
-    }, [pPanelOption.blockList, pPanelOption?.transformBlockList, pPanelOption.xAxisOptions]);
+    }, [pPanelOption.blockList, pPanelOption?.transformBlockList, pPanelOption.xAxisOptions, pPanelOption.type, t]);
 
     const HandleMinMax = (aTarget: string, aValue: number | string, aIndex: number) => {
         const sCurrentYAxis = JSON.parse(JSON.stringify(pPanelOption.yAxisOptions));
@@ -169,7 +173,7 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
     return (
         <>
             <Page.Divi />
-            <Page.Collapse title="yAxis" data-testid="yaxis-section">
+            <Page.Collapse title={t('dashboard-chart-options.y-axis.label')} data-testid="yaxis-section">
                 {pPanelOption.yAxisOptions.map((aItem: any, aIndex: number) => (
                     <Page.ContentBlock
                         pHoverNone
@@ -179,18 +183,18 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
                     >
                         {aIndex === 1 && <Button size="icon" variant="ghost" icon={<Close />} onClick={addRemoveYAixs} data-testid="remove-y-axis" />}
                         <Input
-                            label="Name"
+                            label={t('dashboard-chart-options.name.label')}
                             type="text"
                             fullWidth
-                            placeholder="none"
+                            placeholder={t('dashboard-chart-options.none.label')}
                             value={aItem?.label?.title ?? ''}
                             onChange={(aEvent) => handleYAxisOption('title', aEvent, aIndex)}
                             data-testid="name"
                         />
                         <Page.Space />
                         <Dropdown.Root
-                            label="Position"
-                            options={sPositionList.map((option) => ({ label: option, value: option }))}
+                            label={t('dashboard-chart-options.position.label')}
+                            options={sPositionList.map((option) => ({ label: t(`chart-choice.position.${option}.label`), value: option }))}
                             value={aItem.position}
                             onChange={(value: string) => handleYAxisPosition(value, aIndex)}
                             fullWidth
@@ -202,71 +206,71 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
                         </Dropdown.Root>
                         <Page.Space />
                         <Input
-                            label="Offset"
+                            label={t('dashboard-chart-options.offset.label')}
                             type="number"
                             fullWidth
-                            placeholder="auto"
+                            placeholder={t('dashboard-chart-options.auto.label')}
                             value={aItem?.offset ?? ''}
                             onChange={(aEvent) => handleYAxisOption('offset', aEvent, aIndex)}
                             data-testid="offset"
                         />
                         <Page.Divi />
                         {/* TICK  */}
-                        <Page.Collapse title="Tick options" size="sm" data-testid="tick-options-section">
+                        <Page.Collapse title={t('dashboard-chart-options.tick-options.label')} size="sm" data-testid="tick-options-section">
                             <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                                 <HierarchicalCombobox.Root
-                                    label="Unit"
+                                    label={t('dashboard-chart-options.unit.label')}
                                     value={aItem?.unit?.id ?? ''}
-                                    categories={UNITS}
+                                    categories={units}
                                     onChange={(value) => handleYAxisOption('unit', value, aIndex)}
                                 >
                                     <HierarchicalCombobox.Input />
                                     <HierarchicalCombobox.Menu>
-                                        <HierarchicalCombobox.List emptyMessage="No units available" />
+                                        <HierarchicalCombobox.List emptyMessage={t('dashboard-chart-options.no-units-available.label')} />
                                     </HierarchicalCombobox.Menu>
                                 </HierarchicalCombobox.Root>
                                 <Page.Space />
                                 <Input
-                                    label="Decimals"
+                                    label={t('dashboard-chart-options.decimals.label')}
                                     type="number"
                                     fullWidth
-                                    placeholder="auto"
+                                    placeholder={t('dashboard-chart-options.auto.label')}
                                     value={aItem?.label?.decimals ?? ''}
                                     onChange={(aEvent) => handleYAxisOption('decimals', aEvent, aIndex)}
                                     data-testid="decimals"
                                 />
                                 <Page.Space />
                                 <Input
-                                    label="Min"
+                                    label={t('dashboard-chart-options.min.label')}
                                     type="number"
                                     fullWidth
-                                    placeholder="auto"
+                                    placeholder={t('dashboard-chart-options.auto.label')}
                                     value={aItem?.min ?? ''}
                                     onChange={(aEvent: any) => HandleMinMax('min', aEvent.target.value, aIndex)}
                                     data-testid="min"
                                 />
                                 <Page.Space />
                                 <Input
-                                    label="Max"
+                                    label={t('dashboard-chart-options.max.label')}
                                     type="number"
                                     fullWidth
-                                    placeholder="auto"
+                                    placeholder={t('dashboard-chart-options.auto.label')}
                                     value={aItem?.max ?? ''}
                                     onChange={(aEvent: any) => HandleMinMax('max', aEvent.target.value, aIndex)}
                                     data-testid="max"
                                 />
                                 <Page.Space />
-                                <Checkbox size="sm" label="Start at zero" defaultChecked={!aItem?.scale} onChange={(aEvent: any) => handleYAxisOption('scale', aEvent, aIndex)} data-testid="start-at-zero" />
+                                <Checkbox size="sm" label={t('dashboard-chart-options.start-at-zero.label')} defaultChecked={!aItem?.scale} onChange={(aEvent: any) => handleYAxisOption('scale', aEvent, aIndex)} data-testid="start-at-zero" />
                             </Page.ContentBlock>
                         </Page.Collapse>
                         {/* Threshold  */}
                         {sUseThreshold ? (
                             <>
                                 <Page.Divi />
-                                <Page.Collapse title="Thresholds" size="sm" data-testid="thresholds-section">
+                                <Page.Collapse title={t('dashboard-chart-options.thresholds.label')} size="sm" data-testid="thresholds-section">
                                     <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                                         <Button fullWidth variant="secondary" icon={<PlusCircle size={16} />} onClick={() => addThreshold(aIndex)} data-testid="add-threshold">
-                                            Add threshold
+                                            {t('dashboard-chart-options.add-threshold.label')}
                                         </Button>
                                         {aItem.thresholds?.map((threshold: { color: string; value: number }, tIdx: number) => (
                                             // Thresholds carry no key of their own; rows are told apart by order.
@@ -290,7 +294,7 @@ export const YAxisOptions = (props: XAxisOptionProps) => {
                             <>
                                 <Page.Divi />
                                 <BadgeSelect
-                                    label="Series"
+                                    label={t('dashboard-chart-options.series.label')}
                                     selectedList={pPanelOption.yAxisOptions[1]?.useBlockList || [0]}
                                     list={getBlockList}
                                     onChange={handleUseSecondYAxis}

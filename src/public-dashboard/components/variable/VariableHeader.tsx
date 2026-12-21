@@ -1,6 +1,7 @@
 import { VARIABLE_ITEM_TYPE, VARIABLE_TYPE } from '.';
 import { Page, Dropdown, Button } from '../../../design-system/components';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export const VariableHeader = ({
     pBoardInfo,
@@ -11,6 +12,7 @@ export const VariableHeader = ({
     pSelectVariable: string;
     callback?: (item: VARIABLE_TYPE[]) => void;
 }) => {
+    const { t } = useTranslation();
     const [sUpdateVarList, setUpdateVarList] = useState<VARIABLE_TYPE[]>(pBoardInfo?.dashboard?.variables ?? []);
 
     const updateVariableCode = () => {
@@ -57,7 +59,7 @@ export const VariableHeader = ({
                 })}
             <Page.ContentBlock pHoverNone style={{ padding: '12px 0 0 0' }}>
                 <Button variant="primary" onClick={updateVariableCode} style={{ width: '100%' }}>
-                    Apply
+                    {t('common.apply.label')}
                 </Button>
             </Page.ContentBlock>
         </Page.Body>

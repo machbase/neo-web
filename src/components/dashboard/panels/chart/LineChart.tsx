@@ -1,3 +1,5 @@
+import { chartMessage, type ChartMessage } from './chartMessage';
+import { useTranslation } from 'react-i18next';
 import './LineChart.scss';
 import { fetchBlockTimeMinMax, getTqlChart, getTqlScripts } from '@/api/repository/machiot';
 import { useOverlapTimeout } from '@/hooks/useOverlapTimeout';
@@ -32,7 +34,7 @@ import { CommonTable } from '@/design-system/components';
 import { TqlCsvParser, tqlCsvColumnTypes } from '@/utils/tqlCsvParser';
 import { FakeTextBlock } from '@/utils/helpers/Dashboard/BlockHelper';
 import { replaceVariablesInTql } from '@/utils/TqlVariableReplacer';
-import { getChartRequestFailureReason } from '@/utils/fileRequestResult';
+import { getChartRequestFailureDetails } from '@/utils/fileRequestResult';
 // import TQL from '@/utils/TqlGenerator';
 // import { Toast } from '@/design-system/components';
 
@@ -60,12 +62,14 @@ const LineChart = ({
     pOnResolveTheme,
     pOnRefreshTick,
 }: any) => {
+    const { t } = useTranslation();
     const panelId = pChartVariableId + '-' + pPanelInfo.id;
     const renderId = pPanelInfo.type === 'Geomap' ? panelId + mapRenderSuffix : panelId;
     const modifyingThisPanel = pModifyState.state && pModifyState.id === PanelIdParser(panelId);
     const ChartRef = useRef<HTMLDivElement>(null);
     const [sChartData, setChartData] = useState<any>(undefined);
-    const [sIsMessage, setIsMessage] = useState<any>('Please set up a Query.');
+    const [sMessage, setMessage] = useState<ChartMessage>();
+    const sIsMessage = chartMessage(sMessage, t);
     const [sIsError, setIsError] = useState<boolean>(false);
     const [sIsLoading, setIsLoading] = useState<boolean>(false);
     const [sIsMounted, setIsMounted] = useState<boolean>(false);
@@ -274,7 +278,7 @@ const LineChart = ({
 
             if (!parsedStatus) {
                 setTqlData(undefined);
-                setIsMessage(parsedData);
+                setMessage({ reason: parsedData });
                 return;
             }
             if (parsedType === TqlResType.VISUAL) {
@@ -297,7 +301,11 @@ const LineChart = ({
             }
             // Skip query when blockList is empty (e.g., externally created panel with no data blocks)
             if (!pPanelInfo.blockList || pPanelInfo.blockList.length === 0) {
-                setIsMessage('Please set up a Query.');
+                setIsError(false);
+                setIsChartData(false);
+                setChartData(undefined);
+                setTqlData(undefined);
+                setMessage(undefined);
                 setIsLoading(false);
                 return;
             }
@@ -388,7 +396,7 @@ const LineChart = ({
                     pPanelInfo.yAxisOptions
                 );
             } catch (aError) {
-                setIsMessage(`Cannot apply the chart options: ${aError instanceof Error ? aError.message : String(aError)}`);
+                setMessage({ kind: 'options', reason: aError instanceof Error ? aError.message : String(aError) });
                 setIsError(true);
                 setIsChartData(false);
                 setIsLoading(false);
@@ -467,13 +475,13 @@ const LineChart = ({
                 sResult = await getTqlChart(sFinalTql, 'dsh');
             }
 
-            const sFailureReason = getChartRequestFailureReason(sResult);
-            if (!sFailureReason) {
+            const sFailure = getChartRequestFailureDetails(sResult);
+            if (!sFailure) {
                 setChartData(sResult.data);
                 setIsError(false);
                 setIsChartData(true);
             } else {
-                setIsMessage(sFailureReason);
+                setMessage(sFailure.fallbackUsed ? { kind: 'load-failed', reason: sFailure.reason } : { reason: sFailure.reason });
                 setIsError(true);
                 setIsChartData(false);
             }
@@ -689,9 +697,9 @@ const LineChart = ({
             className={`chart-form ${sIsError ? 'chart-message-error' : 'chart-message-success'} ${!pIsHeader ? 'chart-non-header' : ''}`}
             data-testid="chart"
         >
-            {sIsLoading && !sIsChartData ? <div className="loading" data-testid="chart-loading">Loading...</div> : null}
+            {sIsLoading && !sIsChartData ? <div className="loading" data-testid="chart-loading">{t('viewer-controls.loading.label')}</div> : null}
             {!sIsLoading && sIsError && sIsMessage ? <div data-testid="chart-error">{sIsMessage}</div> : null}
-            {!sIsLoading && !sIsError && !sIsChartData && !sTqlData ? <div data-testid="chart-message">{sIsMessage}</div> : null}
+            {!sIsLoading && !sIsError && !sIsChartData && !sTqlData ? <div data-testid="chart-message">{sIsMessage === undefined ? t('line-chart.query-required.error') : sIsMessage}</div> : null}
             {!sIsError && sChartData && sIsChartData && sTqlResultType === TqlResType.VISUAL ? (
                 <ShowVisualization
                     pLoopMode={pLoopMode}

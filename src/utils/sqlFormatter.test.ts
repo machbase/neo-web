@@ -1,4 +1,4 @@
-import { envDirectiveWarning, sqlBasicChartFormatter, sqlBasicFormatter, sqlCsvDownloadUrl, sqlSheetFormatter, SqlStatementEnv } from './sqlFormatter';
+import { envDirectiveReasons, sqlBasicChartFormatter, sqlBasicFormatter, sqlCsvDownloadUrl, sqlSheetFormatter, SqlStatementEnv } from './sqlFormatter';
 
 const BASIC_TAIL = "\nDROP(0)\nTAKE(200)\nJSON(timeformat('ns.str'), tz('UTC'))";
 const SHEET_TAIL = "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('ns'), tz('UTC'))";
@@ -131,37 +131,37 @@ describe('sqlBasicChartFormatter', () => {
     });
 });
 
-describe('envDirectiveWarning', () => {
+describe('envDirectiveReasons', () => {
     const stmt = (error?: string) => ({ beginLine: 1, endLine: 1, env: error ? { error } : {}, isComment: false, text: 'select 1' });
 
     test('no statements', () => {
-        expect(envDirectiveWarning([])).toBeNull();
-        expect(envDirectiveWarning(undefined)).toBeNull();
-        expect(envDirectiveWarning(null)).toBeNull();
+        expect(envDirectiveReasons([])).toBeNull();
+        expect(envDirectiveReasons(undefined)).toBeNull();
+        expect(envDirectiveReasons(null)).toBeNull();
     });
     test('statements without env.error', () => {
-        expect(envDirectiveWarning([stmt(), stmt()])).toBeNull();
+        expect(envDirectiveReasons([stmt(), stmt()])).toBeNull();
     });
     test('an empty env.error is not a warning', () => {
-        expect(envDirectiveWarning([stmt('')])).toBeNull();
+        expect(envDirectiveReasons([stmt('')])).toBeNull();
     });
     // The concrete case: an older server that does not know `use=` answers this for `-- env: use=x`.
     test('single error', () => {
-        expect(envDirectiveWarning([stmt('unknown env: use')])).toEqual('env directive ignored: unknown env: use');
+        expect(envDirectiveReasons([stmt('unknown env: use')])).toEqual('unknown env: use');
     });
     test('the same error twice is reported once', () => {
-        expect(envDirectiveWarning([stmt('unknown env: use'), stmt('unknown env: use')])).toEqual('env directive ignored: unknown env: use');
+        expect(envDirectiveReasons([stmt('unknown env: use'), stmt('unknown env: use')])).toEqual('unknown env: use');
     });
     test('distinct errors are joined', () => {
-        expect(envDirectiveWarning([stmt('unknown env: use'), stmt('invalid env syntax'), stmt('unknown env: use')])).toEqual(
-            'env directive ignored: unknown env: use, invalid env syntax'
+        expect(envDirectiveReasons([stmt('unknown env: use'), stmt('invalid env syntax'), stmt('unknown env: use')])).toEqual(
+            'unknown env: use, invalid env syntax'
         );
     });
     test('statements with and without errors', () => {
-        expect(envDirectiveWarning([stmt(), stmt('unknown env: use'), stmt()])).toEqual('env directive ignored: unknown env: use');
+        expect(envDirectiveReasons([stmt(), stmt('unknown env: use'), stmt()])).toEqual('unknown env: use');
     });
     test('a missing env object is tolerated', () => {
-        expect(envDirectiveWarning([{ env: undefined }, { env: null }, { env: { error: 'unknown env: use' } }])).toEqual('env directive ignored: unknown env: use');
+        expect(envDirectiveReasons([{ env: undefined }, { env: null }, { env: { error: 'unknown env: use' } }])).toEqual('unknown env: use');
     });
 });
 

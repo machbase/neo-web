@@ -1,10 +1,10 @@
-import { buildArrayElementSql, isArrayTypeColumn, type ArrayColumnMetadata } from '@/utils/arrayValue';
+import { isArrayTypeColumn, type ArrayColumnMetadata } from '@/utils/arrayValue';
+import { SeriesSchemaError, validateArrayElement, type IdentifierLabel } from './seriesSchemaCore';
 import { DATETIME_COLUMN_TYPE } from '@/utils/timeFieldColumns';
 import { isFiniteNumber, isPlainObject } from './objectGuards';
 import type { AxisKind } from './rangeExpression/rangeModel';
 
 // Shared series definitions and pure rules. Session metadata and UI options live with their consumers.
-export const X_AXIS_KIND_CHANGE_WARNING = 'The panel x-axis type cannot be changed.';
 
 /**
  * A catalogue name as stored (`db.user.table`, or a column), checked to have no empty part.
@@ -12,10 +12,14 @@ export const X_AXIS_KIND_CHANGE_WARNING = 'The panel x-axis type cannot be chang
  */
 export function assertSqlIdentifierPath(
     identifierPath: string,
-    label = 'SQL identifier',
+    label: IdentifierLabel = 'identifier',
 ): string {
     if (identifierPath.split('.').some((segment) => segment.trim() === '')) {
-        throw new Error(`${label} is missing a name: ${identifierPath}`);
+        const names: Record<IdentifierLabel, string> = {
+            identifier: 'SQL identifier', table: 'SQL table name', 'tag-column': 'SQL tag name column',
+            'time-column': 'SQL time column', 'value-column': 'SQL value column',
+        };
+        throw new SeriesSchemaError(`${names[label]} is missing a name: ${identifierPath}`, { key: 'invalid-identifier', label, identifier: identifierPath });
     }
 
     return identifierPath;
@@ -52,18 +56,18 @@ export function validatePanelSeriesSourceColumns(
     columns: PanelSeriesSourceColumns,
 ): ValidatedPanelSeriesSourceColumns {
     if (columns.arrayType !== undefined) {
-        if (typeof columns.arrayType !== 'number' || !isArrayTypeColumn(columns.arrayType)) throw new Error('Invalid ARRAY column type.');
-        if (columns.arrayIndex === undefined) throw new Error('Select an ARRAY element before querying.');
+        if (typeof columns.arrayType !== 'number' || !isArrayTypeColumn(columns.arrayType)) throw new SeriesSchemaError('Invalid ARRAY column type.', { key: 'invalid-type' });
+        if (columns.arrayIndex === undefined) throw new SeriesSchemaError('Select an ARRAY element before querying.', { key: 'missing-element' });
     }
     if (columns.arrayIndex !== undefined) {
-        if (columns.jsonKey) throw new Error('An ARRAY element cannot also select a JSON key.');
-        buildArrayElementSql(columns.value, columns.arrayIndex);
+        if (columns.jsonKey) throw new SeriesSchemaError('An ARRAY element cannot also select a JSON key.', { key: 'array-with-json' });
+        validateArrayElement(columns.value, columns.arrayIndex);
     }
     return {
         ...columns,
-        name: assertSqlIdentifierPath(columns.name, 'SQL tag name column'),
-        time: assertSqlIdentifierPath(columns.time, 'SQL time column'),
-        value: assertSqlIdentifierPath(columns.value, 'SQL value column'),
+        name: assertSqlIdentifierPath(columns.name, 'tag-column'),
+        time: assertSqlIdentifierPath(columns.time, 'time-column'),
+        value: assertSqlIdentifierPath(columns.value, 'value-column'),
     };
 }
 
@@ -102,7 +106,7 @@ export function assertValidPanelSeriesIdentifiers(
         sourceColumns: PanelSeriesSourceColumns;
     },
 ): void {
-    assertSqlIdentifierPath(series.table, 'SQL table name');
+    assertSqlIdentifierPath(series.table, 'table');
     validatePanelSeriesSourceColumns(series.sourceColumns);
 }
 
@@ -211,12 +215,16 @@ export function getSeriesListAxisKind(
  * added series to yet — but clashing x-axis kinds have no valid axis, and every
  * editor path already refuses them, so a document carrying them is malformed.
  */
+export class MixedAxisError extends Error {
+    constructor(readonly source: string) { super(`${source}: ${MIXED_X_AXIS_KIND_WARNING}`); }
+}
+
 export function assertCompatiblePanelSeriesList(
     seriesList: SeriesWithSourceColumns[],
     source: string,
 ): void {
     if (hasMixedXAxisValueKinds(seriesList)) {
-        throw new Error(`${source}: ${MIXED_X_AXIS_KIND_WARNING}`);
+        throw new MixedAxisError(source);
     }
 }
 
@@ -277,8 +285,8 @@ export function prepareSeriesDefinitions(
         validation: 'strict' | 'compatible';
         fillMissingColors?: boolean;
         source: string;
-        invalidSeriesMessage: string;
-        invalidCalculationModeMessage?: string;
+        invalidSeriesError: () => Error;
+        invalidCalculationModeError?: () => Error;
     },
 ): { tagSet: PanelSeriesDefinition[]; isNumericAxis: boolean } {
     const inputs = options.fillMissingColors
@@ -296,11 +304,11 @@ export function prepareSeriesDefinitions(
         ? normalizePanelSeriesDefinitions(inputs)
         : inputs.map((value) => {
             if (!isPlainObject(value)) {
-                throw new Error(options.invalidSeriesMessage);
+                throw options.invalidSeriesError();
             }
             const calculationMode = normalizePanelSeriesCalculationMode(value.calculationMode);
             if (!calculationMode) {
-                throw new Error(options.invalidCalculationModeMessage ?? options.invalidSeriesMessage);
+                throw (options.invalidCalculationModeError ?? options.invalidSeriesError)();
             }
 
             // Compatible inputs have already had their field names decoded by the caller.
@@ -320,7 +328,7 @@ export function prepareSeriesDefinitions(
             return series;
         });
 
-    if (!tagSet) throw new Error(options.invalidSeriesMessage);
+    if (!tagSet) throw options.invalidSeriesError();
     assertCompatiblePanelSeriesList(tagSet, options.source);
     return { tagSet, isNumericAxis: shouldUseNumericPanelRangeInput(tagSet) };
 }

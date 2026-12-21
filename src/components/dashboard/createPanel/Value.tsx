@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Close, PlusCircle } from '@/assets/icons/Icon';
 import { SEPARATE_DIFF } from '@/utils/dashboardUtil';
 import { DIFF_LIST } from '@/utils/aggregatorConstants';
@@ -5,7 +6,6 @@ import { Page, Button, InputSelect, Input as DSInput } from '@/design-system/com
 import { useEffect, useState } from 'react';
 import { displayJsonPathLabel, isJsonTypeColumn, normalizeJsonPath, parseJsonValueField } from '@/utils/dashboardJsonValue';
 import { FIELD_ALIGN_SPACER_STYLE, FIELD_ROW_STYLE, FIELD_STACK_STYLE, FIELD_STYLE, WIDE_FIELD_STYLE } from './layout';
-import { VALUE_FIELD_MISSING_MESSAGE } from './validation';
 import fieldStyles from './fields.module.scss';
 
 const Value = ({
@@ -28,6 +28,7 @@ const Value = ({
     pHasNoValueField = false,
     pHideValueFieldRow = false,
 }: any) => {
+    const { t } = useTranslation();
     const sJsonColumnList = pColumnList.filter((aItem: any) => isJsonTypeColumn(aItem[1]));
     const sParsedJsonValue = parseJsonValueField(pValue.value);
     const sValueField = sParsedJsonValue?.column ?? pValue.value;
@@ -53,7 +54,7 @@ const Value = ({
                     <InputSelect
                         label={
                             <>
-                                Value field
+                                {t('panel-block.value.label')}
                                 {pPanelOption.type === 'Geomap' ? (
                                     pIdx === pBlockInfo.values.length - 1 ? (
                                         <>
@@ -79,14 +80,14 @@ const Value = ({
                         selectValue={sValueField}
                         onSelectChange={(value: string) => pChangeValueOption('value', { target: { value } }, pValue.id, 'values')}
                         disabled={!pColumnList[0]}
-                        placeholder={pHasNoValueField ? VALUE_FIELD_MISSING_MESSAGE : undefined}
+                        placeholder={pHasNoValueField ? t('panel-block.no-value.label') : undefined}
                         variant={pHasNoValueField ? 'error' : 'default'}
                         size="md"
                         style={sJsonColumn ? FIELD_STYLE : WIDE_FIELD_STYLE}
                     />
                     {sJsonColumn ? (
                         <InputSelect
-                            label="JSON key"
+                            label={t('panel-block.json-key.label')}
                             labelPosition="left"
                             labelAlign="right"
                             type="text"
@@ -108,7 +109,7 @@ const Value = ({
             )}
             <Page.DpRow style={FIELD_ROW_STYLE}>
                 <InputSelect
-                    label="Aggregator"
+                    label={t('panel-block.aggregator.label')}
                     labelPosition="left"
                     labelAlign="right"
                     type="text"
@@ -124,7 +125,7 @@ const Value = ({
                 />
                 {SEPARATE_DIFF && (
                     <InputSelect
-                        label="Diff"
+                        label={t('panel-block.diff.label')}
                         labelPosition="left"
                         labelAlign="right"
                         type="text"
@@ -139,7 +140,7 @@ const Value = ({
                     />
                 )}
                 <DSInput
-                    label="Alias"
+                    label={t('panel-block.alias.label')}
                     labelPosition="left"
                     labelAlign="right"
                     type="text"

@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
+import { useTranslation } from 'react-i18next';
 import Panel from '../panels/Panel';
 import { useEffect, useRef, useState } from 'react';
 import GridLayout from 'react-grid-layout';
@@ -34,6 +37,7 @@ import { ErrorBoundary, ErrorCard, Toast } from '@/design-system/components';
 import { getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGridPosition';
 
 const DashboardView = () => {
+    const { t } = useTranslation();
     const sParams = useParams();
     const [sSearchParams] = useSearchParams();
     const sBodyRef = useRef<HTMLDivElement>(null);
@@ -353,14 +357,14 @@ const DashboardView = () => {
     // taking the page down (#1547).
     const closeFailedDialog = (aClose: (aOpen: boolean) => void) => (aError: Error) => {
         aClose(false);
-        Toast.error(`The dialog failed to open: ${aError?.message ?? aError}`);
+        showTranslatedToast(Toast.error, t => t('dashboard-errors.dialog-failed.error', { reason: aError?.message ?? String(aError) }));
     };
     return sNotfound || sUnreadable ? (
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', position: 'fixed', inset: '16px' }}>
             {sUnreadable ? (
-                <span data-testid="dashboard-unreadable">Cannot read this dashboard file. The file may be damaged.</span>
+                <span data-testid="dashboard-unreadable">{t('dashboard-view.damaged-file.error')}</span>
             ) : (
-                <span data-testid="dashboard-not-found">404 not found file name</span>
+                <span data-testid="dashboard-not-found">{t('dashboard-errors.not-found.error')}</span>
             )}
         </div>
     ) : (
@@ -377,15 +381,15 @@ const DashboardView = () => {
                             {sBoardInformation && sBoardInformation?.dashboard && sBoardInformation?.dashboard?.variables && sBoardInformation?.dashboard?.variables?.length > 0 && (
                                 <>
                                     <div ref={variableButtonRef}>
-                                        <Button size="sm" variant="ghost" isToolTip toolTipContent="Variables" icon={<IoMdOptions size={16} />} onClick={() => handleSplitPaneSize()} />
+                                        <Button size="sm" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.variables.label')} icon={<IoMdOptions size={16} />} onClick={() => handleSplitPaneSize()} />
                                     </div>
                                     {!sIsMobile && <VariablePreview pBoardInfo={sBoardInformation} callback={(selectVarId) => handleSplitPaneSize(selectVarId)} />}
                                 </>
                             )}
                         </Button.Group>
                         <div style={{ display: 'flex', alignItems: 'center' }}>
-                            <Button variant="ghost" size="icon" icon={<Share size={16} />} onClick={() => setIsShareModal(true)} isToolTip toolTipContent="Share" />
-                            <Button variant="ghost" size="icon" icon={<MdRefresh size={16} />} onClick={handleRefresh} isToolTip toolTipContent="Refresh" data-testid="refresh" />
+                            <Button variant="ghost" size="icon" icon={<Share size={16} />} onClick={() => setIsShareModal(true)} isToolTip toolTipContent={t('dashboard-controls.share.label')} />
+                            <Button variant="ghost" size="icon" icon={<MdRefresh size={16} />} onClick={handleRefresh} isToolTip toolTipContent={t('dashboard-controls.refresh.label')} data-testid="refresh" />
                             {/* Both axes, as in the dashboard: a distance board could be read here but its
                                 window could not be moved or edited, because the header only ever offered
                                 the time one. */}
@@ -435,8 +439,8 @@ const DashboardView = () => {
                                                 <ErrorCard
                                                     name={`dsh-panel:${aItem.id}`}
                                                     variant="unit"
-                                                    title="Can't load this panel."
-                                                    message={`Its saved settings can't be read, so it can't be shown here. (${sLoadError})`}
+                                                    title={t('taz-board.unreadable.title')}
+                                                    message={t('dashboard-errors.unreadable-message.error', { reason: localizePanelLoadError(sLoadError, t) })}
                                                 />
                                             ) : (
                                                 <ErrorBoundary name={`dsh-panel:${aItem.id}`} variant="unit" resetKeys={[aItem]}>
@@ -462,7 +466,7 @@ const DashboardView = () => {
 
                     <Drawer.Root isOpen={sVariableCollapse} onClose={() => setVariableCollapse(false)} position="left" width={300} overlay={false} usePortal={false}>
                         <Drawer.Header>
-                            <span style={{ fontSize: '14px', fontWeight: 600 }}>Variables</span>
+                            <span style={{ fontSize: '14px', fontWeight: 600 }}>{t('dashboard-display.variables.label')}</span>
                             <Drawer.Close onClick={() => setVariableCollapse(false)} />
                         </Drawer.Header>
                         <Drawer.Body>

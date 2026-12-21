@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // The New tab as it was before the widget board (issue-1510). MainContent shows it while the
 // experiment flag is off; the widget board in ../index.tsx shows with it on.
 import './index.scss';
@@ -19,6 +20,7 @@ interface NewBoardProps {
 }
 
 const NewBoard = (props: NewBoardProps) => {
+    const { t } = useTranslation();
     const { pExtentionList, pGetInfo } = props;
     const { openPicker, openLocal, changeTabOption } = useNewBoardOpen(props.ownerTabId);
     const [sFileUploadStyle, setFileUploadStyle] = useState(false);
@@ -103,7 +105,7 @@ const NewBoard = (props: NewBoardProps) => {
 
     return (
         <Page>
-            <Page.Header>New...</Page.Header>
+            <Page.Header>{t('new-board.header.title')}</Page.Header>
             <Page.Body>
                 <Page.ContentBlock pHoverNone>
                     <div className="btn_wrap">
@@ -120,7 +122,7 @@ const NewBoard = (props: NewBoardProps) => {
                             style={{ position: 'relative' }}
                         >
                             <input onClick={openPicker} onChange={(aEvent: any) => updateFile(aEvent, 'click')} accept={OPEN_FILE_ACCEPT} className="uploader" type="file" />
-                            {defaultMenuStyleDiv(<TbParachute />, sFileUploadStyle ? 'Drop here' : 'Drop & Open')}
+                            {defaultMenuStyleDiv(<TbParachute />, sFileUploadStyle ? t('new-board.legacy-drop-here.label') : t('new-board.legacy-drop-open.label'))}
                         </label>
                     </div>
                 </Page.ContentBlock>

@@ -6,6 +6,7 @@ import { getRangeWidth, shiftRange } from '../rangeExpression/rangeArithmetic';
 import { type AxisRange } from '../rangeExpression/rangeModel';
 import { formatAxisTick } from '../format/axisFormat';
 import type { SeriesRowsQuery } from '../api/seriesDataApi';
+import type { PanelSeriesRequestErrorKey } from '../panel/series/panelSeriesRequest';
 import type { ChartRow } from '../chart/chartData';
 import {
     buildInsideDataZoomOption,
@@ -24,7 +25,7 @@ export type OverlapPanelInput = {
     key: string;
     title: string;
     visibleRange: AxisRange;
-} & ({ query: SeriesRowsQuery } | { error: string });
+} & ({ query: SeriesRowsQuery } | { error: string; errorKey?: PanelSeriesRequestErrorKey });
 
 export type OverlapSeriesData = {
     name: string;

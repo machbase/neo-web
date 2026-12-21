@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { MutableRefObject } from 'react';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import { SavedToLocalModal } from '@/components/modal/SavedToLocal';
@@ -27,6 +28,7 @@ export function PanelSurfaceLayer({
     onDeletePanel,
     onDismiss,
 }: PanelSurfaceLayerProps) {
+    const { t } = useTranslation();
     if (!surface) return null;
     const dismissOnClose = (isOpen: boolean) => !isOpen && onDismiss(surface.id);
 
@@ -86,7 +88,7 @@ export function PanelSurfaceLayer({
                     pCallback={onDeletePanel}
                     pContents={
                         <div className="body-content">
-                            Do you want to delete this panel?
+                            {t('taz-board.delete-confirm.body')}
                         </div>
                     }
                 />

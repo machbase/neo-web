@@ -1,9 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import './result.scss';
 import { useMemo, useState } from 'react';
 import { Copy, Monitor, VscJson } from '@/assets/icons/Icon';
 import { Button, CommonTable, ContextMenu, Modal } from '@/design-system/components';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
-import { JSON_TOO_DEEP_TO_FORMAT, stringifyJsonSafely } from '@/utils/safeJson';
+import { stringifyJsonSafely } from '@/utils/safeJson';
 
 const parseStructuredJSON = (s: string): unknown | undefined => {
     try {
@@ -24,6 +25,7 @@ interface ResultProps {
 }
 
 const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberFromSelection = false, pMaxShowLen, pHelpTxt, onMoreResult }: ResultProps) => {
+    const { t } = useTranslation();
     const [sMenuX, setMenuX] = useState<number>(0);
     const [sMenuY, setMenuY] = useState<number>(0);
     const [sIsContextMenu, setIsContextMenu] = useState<boolean>(false);
@@ -89,11 +91,11 @@ const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberF
             <ContextMenu isOpen={sIsContextMenu} position={{ x: sMenuX, y: sMenuY }} onClose={closeContextMenu} data-testid="sql-cell-menu">
                 <ContextMenu.Item onClick={handleModal} data-testid="show-full-contents">
                     <Monitor />
-                    <span>Show full contents</span>
+                    <span>{t('sql-result.full-content.label')}</span>
                 </ContextMenu.Item>
                 <ContextMenu.Item onClick={handleCopy} data-testid="copy">
                     <Copy />
-                    <span>Copy</span>
+                    <span>{t('common.copy.label')}</span>
                 </ContextMenu.Item>
             </ContextMenu>
             <Modal.Root
@@ -104,19 +106,19 @@ const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberF
                 style={{ minWidth: '320px', width: '480px', maxWidth: '90vw', height: 'auto', maxHeight: '70vh' }}
             >
                 <Modal.Header>
-                    <Modal.Title>Show content</Modal.Title>
+                    <Modal.Title>{t('sql-result.content.title')}</Modal.Title>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         {sIsJsonCell ? (
                             <Button
                                 variant="ghost"
                                 size="icon"
                                 isToolTip
-                                toolTipContent={sCanFormatJson ? 'JSON format' : JSON_TOO_DEEP_TO_FORMAT}
+                                toolTipContent={t(sCanFormatJson ? 'sql-result.json-format.label' : 'sql-result.json-too-deep.label')}
                                 icon={<VscJson size={16} />}
                                 active={sIsJsonView}
                                 disabled={!sCanFormatJson}
                                 onClick={() => setIsJsonView((aPrev) => !aPrev)}
-                                aria-label="JSON format"
+                                aria-label={t('sql-result.json-format.label')}
                                 data-testid="json-format"
                             />
                         ) : null}
@@ -135,7 +137,7 @@ const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberF
                     </Modal.Content>
                 </Modal.Body>
                 <Modal.Footer>
-                    <Modal.Cancel onClick={closeModal}>Close</Modal.Cancel>
+                    <Modal.Cancel onClick={closeModal}>{t('common.close.label')}</Modal.Cancel>
                 </Modal.Footer>
             </Modal.Root>
         </div>

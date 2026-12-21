@@ -15,7 +15,7 @@ jest.mock('@/design-system/components', () => ({
     Toast: { error: jest.fn(), warning: jest.fn() },
     Page: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-jest.mock('../api/tableMetadataApi', () => ({ tableMetadataApi: { fetchRollupMetadata: jest.fn() } }));
+jest.mock('../api/tableMetadataApi', () => ({ ...jest.requireActual('../api/tableMetadataApi'), tableMetadataApi: { fetchRollupMetadata: jest.fn() } }));
 jest.mock('../board/Board', () => ({ __esModule: true, default: jest.fn(() => <div />) }));
 const fetchMetadata = jest.mocked(tableMetadataApi.fetchRollupMetadata);
 const ROLLUPS: RollupTableMap = {
@@ -109,7 +109,7 @@ it('falls back to a stable empty result after a current failure without retrying
     const workspace = renderWorkspace();
     workspace.setActive(true);
     await act(async () => request.reject(new Error('Metadata unavailable')));
-    expect(Toast.error).not.toHaveBeenCalled();
+    expect(Toast.error).toHaveBeenCalledWith('Metadata unavailable');
     const fallback = workspace.metadata;
 
     expect(workspace.isLoading).toBe(false);
@@ -117,6 +117,7 @@ it('falls back to a stable empty result after a current failure without retrying
     workspace.setActive(false);
     workspace.setActive(true);
     expect(workspace.metadata).toBe(fallback);
+    expect(Toast.error).toHaveBeenCalledTimes(1);
     expect(fetchMetadata).toHaveBeenCalledTimes(1);
 });
 

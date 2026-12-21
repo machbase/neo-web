@@ -1,10 +1,12 @@
+import i18n from '@/i18n';
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import JsonKeyPickerModal from './JsonKeyPickerModal';
 import JsonKeyDetailModal from './JsonKeyDetailModal';
 import RawRowDetailModal from './RawRowDetailModal';
 import { queryTagJsonKeyData } from './dataViewerApi';
+import { DataViewerLocalError } from './dataViewerError';
 import { __setEchartsRuntimeForTest } from '@/plugin/echartsRuntime';
 
 // TagEChart takes the runtime from the shared loader, not a bundled `import * as echarts`.
@@ -372,7 +374,7 @@ describe('JsonKeyDetailModal', () => {
         expect(screen.getByTitle('[a.b][c]')).toBeInTheDocument();
         expect(screen.getByTitle('[a][b.c]')).toBeInTheDocument();
         expect(screen.getByTitle('a.b.c')).toBeInTheDocument();
-        const chart = (require('echarts') as typeof import('echarts')).init as jest.Mock;
+        const chart = (jest.requireMock('echarts') as typeof import('echarts')).init as jest.Mock;
         const option = (chart.mock.results.at(-1)?.value.setOption as jest.Mock).mock.calls.at(-1)?.[0];
         // `[b.c]` never collided, so it keeps its short form (issue #1570 F-87)
         expect(option.series.slice(0, 3).map((item: { name: string }) => item.name)).toEqual(['[a.b][c]', '[b.c]', 'b.c']);
@@ -622,6 +624,21 @@ describe('JsonKeyDetailModal', () => {
         expect(screen.getByRole('table')).toBeInTheDocument();
     });
 
+    it('updates a local handoff error on language change without losing selected data', async () => {
+        const onOpenTagAnalyzer = jest.fn(() => ({ kind: 'json-key', issue: { code: 'required' } }) as never);
+        open({ onOpenTagAnalyzer });
+        await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: /Open in Tag Analyzer/ }));
+        expect(screen.getByText('A JSON key is required.')).toBeInTheDocument();
+        const calls = mockedQuery.mock.calls.length;
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByText('JSON 키가 필요합니다.')).toBeInTheDocument();
+            expect(screen.getByRole('table')).toBeInTheDocument();
+            expect(mockedQuery).toHaveBeenCalledTimes(calls);
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
+
     it('shows a handoff validation error without closing the detail', async () => {
         const onOpenTagAnalyzer = jest.fn(() => 'JSON key is too long for Tag Analyzer.');
         open({ onOpenTagAnalyzer });
@@ -804,3 +821,99 @@ describe('RawRowDetailModal', () => {
     expect(await screen.findByText('absent: No confirmed values in this range (missing or NULL).')).toBeInTheDocument();
     expect(screen.queryByText(/real: No confirmed/)).not.toBeInTheDocument();
  });
+
+it('keeps JSON paths and values when switching the key picker to Korean', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const confirm = jest.fn();
+    render(<JsonKeyPickerModal tagName="Plant A" document={{ sensor: { value: 42 } }} onClose={jest.fn()} onConfirm={confirm} />);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('키 선택')).toBeInTheDocument();
+        expect(screen.getByText('42')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('checkbox', { name: 'sensor.value' }));
+        fireEvent.click(screen.getByRole('button', { name: '자세히 보기' }));
+        expect(confirm).toHaveBeenCalledWith(['[sensor][value]']);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates JSON detail labels without changing the query or server values', async () => {
+    const i18n = (await import('@/i18n')).default;
+    mockedQuery.mockReset();
+    mockedQuery.mockResolvedValue({ rows: [{ base: '123', values: ['Plant status'] }] });
+    render(<JsonKeyDetailModal dbName="DB" userName="SYS" tableName="T" tagName="Plant A" paths={['[status]']} from="1" to="2" baseKind="distance" onClose={jest.fn()} />);
+    await screen.findByText('Plant status');
+    const calls = mockedQuery.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('키')).toBeInTheDocument();
+        expect(screen.getByText('Plant status')).toBeInTheDocument();
+        expect(mockedQuery).toHaveBeenCalledTimes(calls);
+        expect(mockedQuery).toHaveBeenCalledWith(expect.objectContaining({ tagName: 'Plant A', paths: ['[status]'], from: '1', to: '2' }));
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates row controls but copies the original value', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<RawRowDetailModal title="Plant A" fields={[{ key: 'data', label: 'VALUE', value: 'sensor/raw' }]} hasPrevious={false} hasNext={false} onPrevious={jest.fn()} onNext={jest.fn()} onClose={jest.fn()} />);
+    try {
+        const copyButton = screen.getByRole('button', { name: 'Copy VALUE' });
+        copyButton.focus();
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByRole('dialog', { name: '행 상세 — Plant A' })).toBeInTheDocument();
+        expect(copyButton).toHaveFocus();
+        fireEvent.click(screen.getByRole('button', { name: 'VALUE 복사' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('sensor/raw'));
+        expect(await screen.findByText('VALUE 복사됨')).toBeInTheDocument();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('updates a local JSON load error on language change without querying again', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.mocked(queryTagJsonKeyData).mockReset().mockRejectedValueOnce(null);
+        const paths = ['[SQL.key]'];
+        render(<JsonKeyDetailModal dbName="MACHBASEDB" userName="SYS" tableName="T" tagName="sensor.a" paths={paths} onClose={jest.fn()} />);
+        expect(await screen.findByText(i18n.t('json-detail.load-error.error'))).toBeInTheDocument();
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByText(i18n.t('json-detail.load-error.error'))).toBeInTheDocument();
+        expect(queryTagJsonKeyData).toHaveBeenCalledTimes(1);
+        expect(paths).toEqual(['[SQL.key]']);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([
+    [new DataViewerLocalError('Failed to load data', 'json-data-failed'), '데이터를 불러오지 못했습니다'],
+    [new Error('Failed to load data'), 'Failed to load data'],
+])('distinguishes a JSON fallback from an identical server error', async (error, expected) => {
+    mockedQuery.mockReset().mockRejectedValueOnce(error);
+    const paths = ['[SQL.key]'];
+    render(<JsonKeyDetailModal dbName="MACHBASEDB" userName="SYS" tableName="T" tagName="sensor.a" paths={paths} onClose={jest.fn()} />);
+    await screen.findByText('Failed to load data');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(expected)).toBeInTheDocument();
+        expect(mockedQuery).toHaveBeenCalledTimes(1);
+        expect(paths).toEqual(['[SQL.key]']);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('switches the unsupported JSON key message without editing the path', async () => {
+    render(<JsonKeyPickerModal tagName="Plant A" document={{}} onClose={jest.fn()} onConfirm={jest.fn()} />);
+    const input = screen.getByLabelText('Filter keys');
+    fireEvent.change(input, { target: { value: '[""]' } });
+    try {
+        for (const lang of ['en', 'ko', 'en']) {
+            await act(async () => { await i18n.changeLanguage(lang); });
+            expect(screen.getByText(lang === 'ko' ? '이 JSON 키는 조회할 수 없습니다: ""' : 'This JSON key cannot be queried: ""')).toBeInTheDocument();
+            expect(input).toHaveValue('[""]');
+        }
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});

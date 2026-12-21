@@ -1,3 +1,4 @@
+import type { Issue } from '@/utils/domainIssue';
 /**
  * The New tab is a tree: top-level section widgets, each a full row, holding widgets and further
  * sections. Everything here is pure so the editor, the store and the tests share one set of rules.
@@ -11,6 +12,10 @@ export interface SectionNode {
     id: string;
     kind: 'section';
     title: string;
+    /** Origin of a generated title. Older files without it keep their literal titles. */
+    defaultTitle?: BuiltinWidgetType;
+    /** Origin of a generated note. Custom notes keep their literal text even when defaultTitle is present. */
+    defaultNote?: BuiltinWidgetType;
     /** The grey line on the right of the title. Dropped when the user retitles the section. */
     note?: string;
     /** Columns taken in the parent row, and so the columns inside it. Top-level sections always take all four. */
@@ -56,6 +61,16 @@ export const BUILTIN_WIDGETS: Record<BuiltinWidgetType, { title: string; descrip
     clock: { title: 'Clock', description: 'Analog or digital, in any time zone', sizes: [1, 2], note: '', multiple: true },
     weather: { title: 'Weather', description: 'Current weather for a place (needs internet)', sizes: [1, 2], note: '', multiple: true },
     calendar: { title: 'Calendar', description: 'This month at a glance', sizes: [1, 2], note: '', multiple: true },
+};
+
+export const defaultSectionKind = (section: SectionNode): BuiltinWidgetType | undefined => {
+    const type = section.defaultTitle;
+    return type && section.title === BUILTIN_WIDGETS[type].title ? type : undefined;
+};
+
+export const defaultSectionNote = (section: SectionNode): BuiltinWidgetType | undefined => {
+    const type = section.defaultNote;
+    return type && section.note === BUILTIN_WIDGETS[type].note ? type : undefined;
 };
 export const GROUP_WIDGET_SIZES: WidgetSize[] = [1, 2, 3, 4];
 export const ITEM_WIDGET_SIZES: WidgetSize[] = [1, 2];
@@ -110,8 +125,11 @@ export const createWidget = (aType: WidgetNode['type'], aSize?: WidgetSize, aGro
     ...(aSettings ? { settings: aSettings } : {}),
 });
 
-const builtinSection = (aType: BuiltinWidgetType, aSize: WidgetSize = 4, aExtra: LayoutNode[] = []) =>
-    createSection(BUILTIN_WIDGETS[aType].title, [createWidget(aType, aSize), ...aExtra], aSize, BUILTIN_WIDGETS[aType].note);
+const builtinSection = (aType: BuiltinWidgetType, aSize: WidgetSize = 4, aExtra: LayoutNode[] = []) => ({
+    ...createSection(BUILTIN_WIDGETS[aType].title, [createWidget(aType, aSize), ...aExtra], aSize, BUILTIN_WIDGETS[aType].note),
+    defaultTitle: aType,
+    ...(BUILTIN_WIDGETS[aType].note ? { defaultNote: aType } : {}),
+});
 
 /** What a user who never pressed Customize sees. */
 export const createDefaultLayout = (): SectionNode[] => [
@@ -183,7 +201,12 @@ const fitColumns = (aNode: LayoutNode, aColumns: number): LayoutNode => {
     return { ...aNode, size: aColumns as WidgetSize, children: aNode.children.map((aChild) => fitColumns(aChild, aColumns)) };
 };
 
-export type LayoutResult = { ok: true; nodes: SectionNode[] } | { ok: false; reason: string };
+export type LayoutReason =
+    | Issue<'section-gone' | 'removed' | 'item-gone' | 'inside-itself' | 'first' | 'last'>
+    | Issue<'depth', { count: number }>
+    | Issue<'too-narrow', { need: number; have: number }>;
+
+export type LayoutResult = { ok: true; nodes: SectionNode[] } | { ok: false; reason: LayoutReason };
 
 /**
  * Put `aNode` into section `aParentId` (or at the top level when undefined) at `aIndex` (end when
@@ -200,16 +223,22 @@ export const insertNode = (aNodes: SectionNode[], aNode: LayoutNode, aParentId?:
                 ? createSection('', [aNode])
                 : BUILTIN_WIDGETS[aNode.type].multiple
                 ? createSection('', [aNode])
-                : createSection(BUILTIN_WIDGETS[aNode.type].title, [{ ...aNode, size: 4 }], 4, BUILTIN_WIDGETS[aNode.type].note);
-        if (sectionHeight(sSection) > MAX_SECTION_DEPTH) return { ok: false, reason: `Sections can be nested ${MAX_SECTION_DEPTH} deep at most.` };
+                : {
+                    ...createSection(BUILTIN_WIDGETS[aNode.type].title, [{ ...aNode, size: 4 }], 4, BUILTIN_WIDGETS[aNode.type].note),
+                    defaultTitle: aNode.type,
+                    ...(BUILTIN_WIDGETS[aNode.type].note ? { defaultNote: aNode.type } : {}),
+                };
+        if (sectionHeight(sSection) > MAX_SECTION_DEPTH) return { ok: false, reason: { code: 'depth', params: { count: MAX_SECTION_DEPTH } } };
         sNodes.splice(aIndex === undefined ? sNodes.length : Math.max(0, Math.min(aIndex, sNodes.length)), 0, sSection);
         return { ok: true, nodes: sNodes };
     }
     const sTarget = findNode(sNodes, aParentId);
-    if (!sTarget || sTarget.node.kind !== 'section') return { ok: false, reason: 'That section no longer exists.' };
-    if (sTarget.depth + 1 + sectionHeight(aNode) > MAX_SECTION_DEPTH) return { ok: false, reason: `Sections can be nested ${MAX_SECTION_DEPTH} deep at most.` };
+    if (!sTarget || sTarget.node.kind !== 'section') return { ok: false, reason: { code: 'section-gone' } };
+    if (sTarget.depth + 1 + sectionHeight(aNode) > MAX_SECTION_DEPTH) return { ok: false, reason: { code: 'depth', params: { count: MAX_SECTION_DEPTH } } };
     const sLeast = leastColumns(aNode);
-    if (sLeast > sTarget.node.size) return { ok: false, reason: `That section is too narrow: this needs ${sLeast} columns and it has ${sTarget.node.size}.` };
+    if (sLeast > sTarget.node.size) {
+        return { ok: false, reason: { code: 'too-narrow', params: { need: sLeast, have: sTarget.node.size } } };
+    }
     const sChildren = sTarget.node.children;
     sChildren.splice(aIndex === undefined ? sChildren.length : Math.max(0, Math.min(aIndex, sChildren.length)), 0, fitColumns(aNode, sTarget.node.size));
     return { ok: true, nodes: sNodes };
@@ -218,7 +247,7 @@ export const insertNode = (aNodes: SectionNode[], aNode: LayoutNode, aParentId?:
 export const removeNode = (aNodes: SectionNode[], aId: string): LayoutResult => {
     const sNodes = clone(aNodes);
     const sFound = findNode(sNodes, aId);
-    if (!sFound) return { ok: false, reason: 'Already removed.' };
+    if (!sFound) return { ok: false, reason: { code: 'removed' } };
     sFound.list.splice(sFound.index, 1);
     return { ok: true, nodes: sNodes };
 };
@@ -226,15 +255,15 @@ export const removeNode = (aNodes: SectionNode[], aId: string): LayoutResult => 
 /** Move an existing node to section `aParentId` (top level when undefined) at `aIndex` of the list as it is before the move. */
 export const moveNode = (aNodes: SectionNode[], aId: string, aParentId?: string, aIndex?: number): LayoutResult => {
     const sFound = findNode(aNodes, aId);
-    if (!sFound) return { ok: false, reason: 'That item no longer exists.' };
+    if (!sFound) return { ok: false, reason: { code: 'item-gone' } };
     if (aParentId && (aParentId === aId || (sFound.node.kind === 'section' && containsNode(sFound.node, aParentId)))) {
-        return { ok: false, reason: 'A section cannot go inside itself.' };
+        return { ok: false, reason: { code: 'inside-itself' } };
     }
     const sSameList = (sFound.parent?.id ?? undefined) === aParentId;
     // Taking the node out first shifts every later slot in the same list up by one.
     const sIndex = aIndex !== undefined && sSameList && sFound.index < aIndex ? aIndex - 1 : aIndex;
     const sRemoved = removeNode(aNodes, aId);
-    if (!sRemoved.ok) return sRemoved;
+    if (!sRemoved.ok) return { ok: false, reason: sRemoved.reason };
     return insertNode(sRemoved.nodes, sFound.node, aParentId, sIndex);
 };
 
@@ -242,9 +271,9 @@ export const moveNode = (aNodes: SectionNode[], aId: string, aParentId?: string,
 export const shiftNode = (aNodes: SectionNode[], aId: string, aStep: -1 | 1): LayoutResult => {
     const sNodes = clone(aNodes);
     const sFound = findNode(sNodes, aId);
-    if (!sFound) return { ok: false, reason: 'That item no longer exists.' };
+    if (!sFound) return { ok: false, reason: { code: 'item-gone' } };
     const sTo = sFound.index + aStep;
-    if (sTo < 0 || sTo >= sFound.list.length) return { ok: false, reason: aStep < 0 ? 'Already first.' : 'Already last.' };
+    if (sTo < 0 || sTo >= sFound.list.length) return { ok: false, reason: { code: aStep < 0 ? 'first' : 'last' } };
     [sFound.list[sFound.index], sFound.list[sTo]] = [sFound.list[sTo], sFound.list[sFound.index]];
     return { ok: true, nodes: sNodes };
 };
@@ -252,7 +281,17 @@ export const shiftNode = (aNodes: SectionNode[], aId: string, aStep: -1 | 1): La
 export const updateNode = (aNodes: SectionNode[], aId: string, aPatch: Partial<SectionNode> | Partial<WidgetNode>): SectionNode[] => {
     const sNodes = clone(aNodes);
     const sFound = findNode(sNodes, aId);
-    if (sFound) Object.assign(sFound.node, aPatch);
+    if (sFound) {
+        Object.assign(sFound.node, aPatch);
+        if (sFound.node.kind === 'section') {
+            if ('title' in aPatch) {
+                delete sFound.node.defaultTitle;
+                delete sFound.node.defaultNote;
+            } else if ('note' in aPatch) {
+                delete sFound.node.defaultNote;
+            }
+        }
+    }
     return sNodes;
 };
 
@@ -347,10 +386,25 @@ export const parseLayout = (aRaw: unknown): SectionNode[] | undefined => {
             const sChildren: LayoutNode[] = Array.isArray(aNode.children) ? aNode.children.map((aChild: any) => sParse(aChild, aDepth + 1)).filter(Boolean) : [];
             // Nothing may be wider than the columns holding it (a span past the grid adds columns to it).
             const sColumns = Math.max(sSize, ...sChildren.map(leastColumns)) as WidgetSize;
+            const origin: BuiltinWidgetType | undefined = typeof aNode.defaultTitle === 'string' &&
+                Object.prototype.hasOwnProperty.call(BUILTIN_WIDGETS, aNode.defaultTitle) ? aNode.defaultTitle : undefined;
+            const noteOrigin: BuiltinWidgetType | undefined = typeof aNode.defaultNote === 'string' &&
+                Object.prototype.hasOwnProperty.call(BUILTIN_WIDGETS, aNode.defaultNote)
+                ? aNode.defaultNote
+                : undefined;
+            const hasDefaultTitle = Boolean(origin && !BUILTIN_WIDGETS[origin].multiple && aNode.title === BUILTIN_WIDGETS[origin].title);
+            const hasDefaultNote = Boolean(
+                noteOrigin
+                && !BUILTIN_WIDGETS[noteOrigin].multiple
+                && BUILTIN_WIDGETS[noteOrigin].note
+                && aNode.note === BUILTIN_WIDGETS[noteOrigin].note,
+            );
             return {
                 id: sId,
                 kind: 'section',
                 title: typeof aNode.title === 'string' ? aNode.title : '',
+                ...(hasDefaultTitle ? { defaultTitle: origin } : {}),
+                ...(hasDefaultNote ? { defaultNote: noteOrigin } : {}),
                 ...(typeof aNode.note === 'string' && aNode.note ? { note: aNode.note } : {}),
                 size: sColumns,
                 ...(typeof aNode.height === 'number' && Number.isFinite(aNode.height) ? { height: clampSectionHeight(aNode.height) } : {}),

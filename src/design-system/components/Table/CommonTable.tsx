@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import styles from './Table.module.scss';
 import React, { useRef } from 'react';
 import { TableVirtuoso } from 'react-virtuoso';
@@ -9,6 +10,7 @@ import { PiFileSqlThin } from 'react-icons/pi';
 import { Play, Save } from '@/assets/icons/Icon';
 import { MuiTagAnalyzer } from '@/assets/icons/Mui';
 import { isObject } from '@/utils';
+import { isNumericValue } from '@/utils/isNumericValue';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { IconButton } from '@/components/buttons/IconButton';
 import { Button } from '../Button';
@@ -22,20 +24,7 @@ import { CommonTableProps } from './types';
 
 const EMPTY_DATA = { columns: [] as string[], rows: [] as any[][] };
 
-// Check if a value is a displayable number (not undefined, null, empty string, or NaN)
-// Also handles locale-formatted numbers with commas (e.g. "5,295")
-export const isNumericValue = (value: any): boolean => {
-    if (value === undefined || value === null || value === '') return false;
-    if (typeof value === 'number') return isFinite(value);
-    if (typeof value === 'string') {
-        const trimmed = value.trim();
-        if (trimmed === '') return false;
-        // Strip commas for locale-formatted numbers (e.g. "1,234,567.89")
-        const stripped = trimmed.replace(/,/g, '');
-        return stripped !== '' && isFinite(Number(stripped));
-    }
-    return false;
-};
+export { isNumericValue };
 
 // Right-align is reserved for true numeric columns. Match against the backend's
 // declared column type so functions that emit string output (e.g. TO_HEX(BIN))
@@ -121,6 +110,7 @@ const renderCellText = (cellData: any) =>
 const hasCopyableValue = (cellData: any) => !isNullish(cellData) && formatCellValue(cellData).trim() !== '';
 
 const CommonTable = (props: CommonTableProps) => {
+    const { t } = useTranslation();
     const {
         showRowNumber = false,
         showCopyButton = false,
@@ -545,7 +535,7 @@ const CommonTable = (props: CommonTableProps) => {
                                             pIsToopTip
                                             pToolTipMaxWidth={helpMaxWidth}
                                             pToolTipContent={helpText}
-                                            pToolTipFooter="Click to copy query"
+                                            pToolTipFooter={t('common-table.copy-query.hint')}
                                             pToolTipId="sql-result-tab"
                                             pIcon={
                                                 <div style={{ width: '16px', height: '16px', cursor: 'pointer' }}>
@@ -678,7 +668,7 @@ const CommonTable = (props: CommonTableProps) => {
                                             pIsToopTip
                                             pToolTipMaxWidth={helpMaxWidth}
                                             pToolTipContent={helpText}
-                                            pToolTipFooter="Click to copy query"
+                                            pToolTipFooter={t('common-table.copy-query.hint')}
                                             pToolTipId="sql-result-tab"
                                             pIcon={
                                                 <div style={{ width: '16px', height: '16px', cursor: 'pointer' }}>

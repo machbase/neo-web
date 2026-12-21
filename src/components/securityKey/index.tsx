@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
@@ -14,6 +16,7 @@ import { PiCertificateLight } from 'react-icons/pi';
 import { StatusBadge, ValidityBar, FactRow, UsageBlock, expiryState, asDate, humanizeSpan, detailStyles as styles } from './detailParts';
 
 export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: KeyItemType & { reissueName?: string } }) => {
+    const { t } = useTranslation();
     const [sCertList, setCertList] = useRecoilState<KeyItemType[] | undefined>(gKeyList);
     const { owner, write } = useManagementForm(ownerTabId);
     const read = useReadTabsTransaction();
@@ -29,12 +32,12 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
             if (current()) {
                 // toast, not inline: the old Alert sat at the bottom of this pane, below the fold on a
                 // long certificate page, while the confirm modal had already closed
-                Toast.error(resMessage(sRes, `Failed to delete certificate '${pCode.name}'`), { id: 'cert-delete' });
+                showTranslatedToast(Toast.error, t => resMessage(sRes, t('certificate-ui.delete-error.label', { name: pCode.name })), { id: 'cert-delete' });
                 setIsDeleteModal(false);
             }
             return;
         }
-        if (current()) Toast.success(`Certificate '${pCode.name}' deleted`, { id: 'cert-delete' });
+        if (current()) showTranslatedToast(Toast.success, t => t('certificate-ui.deleted.label', { name: pCode.name }), { id: 'cert-delete' });
         const sList = await getKeyList();
         if (read.getSessionRevision() !== startSession) return;
         const remaining = (sList.success ? sList.data : sCertList)?.filter(item => item.id !== pCode.id) ?? [];
@@ -68,11 +71,11 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                                 <span className={styles.title}>{pCode.name}</span>
                                                 <StatusBadge pState={sState} pNotAfter={pCode.notAfter} />
                                             </div>
-                                            <span className={styles.subline}>{`X.509 client certificate · id ${pCode.id} · CN ${pCode.name}`}</span>
+                                            <span className={styles.subline}>{t('certificate-ui.detail-subtitle.label', { id: pCode.id, name: pCode.name })}</span>
                                         </div>
                                         <div className={styles.actions}>
                                             {/* <Page.TextButton pText="Reissue" pWidth="80px" pType="CREATE" mr="0px" mb="0px" pCallback={handleReissue} /> */}
-                                            <Page.TextButton data-testid="certificate-delete" pText="Delete" pWidth="70px" pType="DELETE" mr="0px" mb="0px" pCallback={handleDelete} />
+                                            <Page.TextButton data-testid="certificate-delete" pText={t('save-dialog.delete.label')} pWidth="70px" pType="DELETE" mr="0px" mb="0px" pCallback={handleDelete} />
                                         </div>
                                     </div>
                                 </Page.ContentBlock>
@@ -83,8 +86,8 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                             variant={sState === 'expired' ? 'error' : 'warning'}
                                             message={
                                                 sState === 'expired'
-                                                    ? 'This certificate has expired. Clients presenting it can no longer authenticate — issue a replacement and deploy it.'
-                                                    : `Expires in ${humanizeSpan(pCode.notAfter - Date.now() / 1000)}. Issue a replacement, deploy it to the client, then delete this one.`
+                                                    ? t('certificate-ui.expired.label')
+                                                    : t('token-ui.expiring.label', { duration: humanizeSpan(pCode.notAfter - Date.now() / 1000, t) })
                                             }
                                         />
                                     </Page.ContentBlock>
@@ -96,9 +99,9 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
 
                                 <Page.ContentBlock>
                                     <div className={styles.facts}>
-                                        <FactRow pLabel="id" pValue={String(pCode.id)} />
-                                        <FactRow pLabel="notBefore" pValue={asDate(pCode.notBefore)} />
-                                        <FactRow pLabel="notAfter" pValue={asDate(pCode.notAfter)} pTone={sState} />
+                                        <FactRow pLabel={t('security-field.id.label')} pValue={String(pCode.id)} />
+                                        <FactRow pLabel={t('security-field.not-before.label')} pValue={asDate(pCode.notBefore)} />
+                                        <FactRow pLabel={t('security-field.not-after.label')} pValue={asDate(pCode.notAfter)} pTone={sState} />
                                         {/*
                                           * The certificate's SAN URI (`urn:machbase:neo:client:<name>`) is deliberately NOT shown here.
                                           * `key.list` does not return it — it would have to be reassembled client-side from the server's
@@ -115,13 +118,13 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                             <Page.Body>
                                 <Page.ContentBlock>
                                     <UsageBlock
-                                        pWhere="MQTT TLS client auth"
+                                        pWhere={t('certificate-ui.usage.label')}
                                         pCode={`mosquitto_pub --cafile server.pem \\\n  --cert ${pCode.name}_cert.pem --key ${pCode.name}_key.pem \\\n  -h 127.0.0.1 -p 5653 -t db/append/EXAMPLE`}
                                     />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     <Page.ContentDesc>
-                                        The certificate body and private key exist only in the issue response and cannot be retrieved here. If lost, reissue.
+                                        {t('certificate-ui.reissue-help.label')}
                                     </Page.ContentDesc>
                                 </Page.ContentBlock>
                             </Page.Body>
@@ -140,7 +143,7 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                             {/* names are not unique — show the id that actually identifies the row */}
                             <span>{pCode.name}</span>
                             <span>(id {pCode.id})</span>
-                            <span>{`Do you want to delete this certificate?`}</span>
+                            <span>{t('certificate-ui.delete-question.label')}</span>
                         </div>
                     }
                 />

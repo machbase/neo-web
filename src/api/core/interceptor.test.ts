@@ -3,9 +3,11 @@
 // last segment's extension lower-cased, like the rest of the app (issue-1544 r10).
 
 jest.mock('@/api/repository/login', () => ({ reLogin: jest.fn() }));
-jest.mock('@/design-system/components', () => ({ Toast: { error: jest.fn(), success: jest.fn() } }));
+jest.mock('@/design-system/components/Toast', () => ({ Toast: { error: jest.fn(), success: jest.fn() } }));
 
-import request from './index';
+import request, { setSessionExpiredHandler } from './index';
+import { getRequestSession } from './requestSession';
+import { registerSessionExpiredNotice } from '@/components/sessionExpiredNotice';
 
 const runRequestInterceptor = (aConfig: any) => {
     const sHandlers = (request.interceptors.request as any).handlers.filter(Boolean);
@@ -122,4 +124,23 @@ describe('request interceptor — .json save body', () => {
         const sSent = await capture({ url: '/api/files/d/x.JSON', method: 'POST', data: { a: 1 } });
         expect(sSent.data).toBe('{"a":1}');
     });
+});
+
+it('translates session expiry without changing the returned server error', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const { reLogin } = await import('@/api/repository/login');
+    const { Toast } = await import('@/design-system/components/Toast');
+    registerSessionExpiredNotice();
+    await i18n.changeLanguage('ko');
+    try {
+        jest.mocked(reLogin).mockResolvedValue({ success: false } as never);
+        const error = { response: { status: 401, config: { url: '/api/query' }, data: { reason: 'SERVER SQL ERROR' } }, config: { url: '/api/query', loginSession: getRequestSession() } };
+        const rejected = (request.interceptors.response as any).handlers.filter(Boolean)[0].rejected;
+        expect(await rejected(error)).toBe(error.response);
+        expect(Toast.error).toHaveBeenCalledWith('세션이 만료되었습니다. 다시 로그인해 주세요.', { content: expect.anything() });
+        expect(error.response.data.reason).toBe('SERVER SQL ERROR');
+    } finally {
+        setSessionExpiredHandler(undefined);
+        await i18n.changeLanguage('en');
+    }
 });

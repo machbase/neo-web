@@ -8,7 +8,6 @@ import { useNewTabLayout } from './useNewTabLayout';
 jest.mock('@/api/core', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('@/api/repository/api', () => ({ postFileList: jest.fn() }));
 jest.mock('@/utils', () => ({ getUserName: jest.fn() }));
-jest.mock('@/design-system/components', () => ({ Toast: { error: jest.fn() } }));
 
 const mockRequest = request as unknown as jest.Mock;
 const mockWrite = postFileList as unknown as jest.Mock;
@@ -59,12 +58,12 @@ describe('useNewTabLayout across accounts', () => {
         mockUser.mockReturnValue('sys');
         mockRequest.mockResolvedValueOnce({ status: 500, headers: {}, config: {}, data: { reason: 'temporarily unavailable' } });
         const { result } = renderHook(() => useNewTabLayout(), { wrapper: RecoilRoot });
-        await waitFor(() => expect(result.current.loadError).toBe('temporarily unavailable'));
-        let sSaved: boolean | undefined;
+        await waitFor(() => expect(result.current.loadError?.reason).toBe('temporarily unavailable'));
+        let sSaved: Awaited<ReturnType<typeof result.current.save>> | undefined;
         await act(async () => {
             sSaved = await result.current.save(result.current.nodes);
         });
-        expect(sSaved).toBe(false);
+        expect(sSaved).toEqual({ ok: false, unreadable: true });
         expect(mockWrite).not.toHaveBeenCalled();
 
         await act(async () => {
@@ -76,7 +75,33 @@ describe('useNewTabLayout across accounts', () => {
         await act(async () => {
             sSaved = await result.current.save([]);
         });
-        expect(sSaved).toBe(false);
+        expect(sSaved).toEqual({ ok: false, reason: 'disk full' });
         expect(result.current.nodes.map((aNode) => aNode.title)).toEqual(['SYS ONLY']);
     });
+});
+
+test.each([
+    ['{bad json', { invalidJsonFile: 'layout.SYS.json' }],
+    [{ status: 500, headers: {}, config: {} }, { localUnknown: true }],
+    [{ status: 500, headers: {}, config: {}, data: { reason: 'layout.SYS.json is not valid JSON.' } }, { reason: 'layout.SYS.json is not valid JSON.' }],
+])('returns a structured read failure and protects the original layout %#', async (response, expected) => {
+    mockUser.mockReturnValue('sys');
+    mockRequest.mockResolvedValueOnce(response);
+    const { result } = renderHook(() => useNewTabLayout(), { wrapper: RecoilRoot });
+    await waitFor(() => expect(result.current.loadError).toMatchObject(expected));
+    if (typeof response === 'object') expect(result.current.loadError?.invalidJsonFile).toBeUndefined();
+    await act(async () => { expect(await result.current.save([])).toEqual({ ok: false, unreadable: true }); });
+    expect(mockWrite).not.toHaveBeenCalled();
+});
+
+test('distinguishes missing save reasons from identical server text without replacing the saved nodes', async () => {
+    mockUser.mockReturnValue('sys');
+    const { result } = renderHook(() => useNewTabLayout(), { wrapper: RecoilRoot });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    mockWrite.mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: false, reason: 'Unknown error' });
+    await act(async () => {
+        expect(await result.current.save([])).toMatchObject({ ok: false, localUnknown: true });
+        expect(await result.current.save([])).toEqual({ ok: false, reason: 'Unknown error' });
+    });
+    expect(result.current.nodes.map(node => node.title)).toEqual(['SYS ONLY']);
 });

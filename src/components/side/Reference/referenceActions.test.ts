@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // Reference "Quick install" took the folder name with its own substring rule; Git clone used another one.
 // Both now go through nameFromUrl(kind 'repo') (issue-1544 r8/r9). r11: an invalid name is a verdict
 // (`ok:false` → toast, no POST) and the clone target goes through the shared existence check.
@@ -11,9 +12,9 @@ jest.mock('@/design-system/components/Toast', () => ({ Toast: { error: jest.fn()
 import { renderHook, act, render, screen, fireEvent, within } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { RecoilRoot } from 'recoil';
-import { quickInstallFolder, useQuickInstall } from './referenceActions';
+import { fetchReferences, isBuiltinEducationReference, quickInstallFolder, useQuickInstall } from './referenceActions';
 import { nameFromUrl } from '@/utils/fileName';
-import { postFileList } from '@/api/repository/api';
+import { getReferenceList, postFileList } from '@/api/repository/api';
 import { getFiles } from '@/api/repository/fileTree';
 import { Toast } from '@/design-system/components';
 
@@ -110,7 +111,7 @@ describe('useQuickInstall — install', () => {
         await act(async () => {
             await result.current.install(item('https://github.com/machbase/education'));
         });
-        expect(Toast.error).toHaveBeenCalledWith(expect.stringContaining("'education'"));
+        expect(Toast.error).toHaveBeenCalledWith(expect.stringContaining("'education'"), { content: expect.anything() });
         expect(postFileList).not.toHaveBeenCalled();
     });
 
@@ -120,7 +121,7 @@ describe('useQuickInstall — install', () => {
         await act(async () => {
             await result.current.install(item('https://github.com/machbase/education'));
         });
-        expect(Toast.error).toHaveBeenCalledWith(expect.stringContaining('boom'));
+        expect(Toast.error).toHaveBeenCalledWith(expect.stringContaining('boom'), { content: expect.anything() });
         expect(postFileList).not.toHaveBeenCalled();
     });
 
@@ -134,4 +135,27 @@ describe('useQuickInstall — install', () => {
         expect(postFileList).toHaveBeenCalledTimes(1);
         expect((postFileList as jest.Mock).mock.calls[0][1]).toBe('/education');
     });
+});
+
+it('uses Korean install messages without changing the repository path or server error', async () => {
+    jest.clearAllMocks();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(RecoilRoot, null, children);
+        const { result } = renderHook(() => useQuickInstall(), { wrapper });
+        (getFiles as jest.Mock).mockResolvedValue({ success: false, reason: 'server denied: /education' });
+        await act(async () => { await result.current.install(item('https://github.com/machbase/education')); });
+        expect(Toast.error).toHaveBeenCalledWith('빠른 설치 실패: server denied: /education', { content: expect.anything() });
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('marks only the app-injected Education item and never trusts server-supplied titleKey fields', async () => {
+    const serverItem = { title: 'SQL manual', titleKey: 'reference-widget.education.label', type: 'url', address: 'https://example.org/sql' };
+    (getReferenceList as jest.Mock).mockResolvedValue({ success: true, data: { refs: [{ label: 'REFERENCES', items: [serverItem] }] } });
+    const refs = await fetchReferences();
+    expect(refs[0].items).toHaveLength(2);
+    expect(isBuiltinEducationReference(refs[0].items[0])).toBe(false);
+    expect(isBuiltinEducationReference(refs[0].items[1])).toBe(true);
+    expect(refs[0].items[0].title).toBe('SQL manual');
 });

@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Alert, Button, Dropdown, Input, Modal, Page, Toast } from '@/design-system/components';
 import type { DropdownOption } from '@/design-system/components';
@@ -30,6 +32,7 @@ export const mapRecordModeToValue = (mode: string) => {
 };
 
 export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCount = 0, onSuccess, onDetectObjectsChange, baseUrl }: EventsModalProps) => {
+    const { t } = useTranslation();
     // Recognition Targets
     const [targets, setTargets] = useState<string[]>([]);
     const [allDetectObjects, setAllDetectObjects] = useState<string[]>([]);
@@ -37,7 +40,7 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
     // Rule Logic
     const textareaRef = useRef<HTMLInputElement>(null);
     const [ruleExpression, setRuleExpression] = useState('');
-    const [expressionError, setExpressionError] = useState<string>('');
+    const [expressionErrorLength, setExpressionErrorLength] = useState<number>();
 
     // Configuration Details
     const [ruleId, setRuleId] = useState('');
@@ -162,9 +165,9 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
     const handleExpressionChange = (value: string) => {
         setRuleExpression(value);
         if (value.length > MAX_EXPRESSION_LENGTH) {
-            setExpressionError(`Expression must be ${MAX_EXPRESSION_LENGTH} characters or less (current: ${value.length})`);
+            setExpressionErrorLength(value.length);
         } else {
-            setExpressionError('');
+            setExpressionErrorLength(undefined);
         }
     };
 
@@ -173,7 +176,7 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
         setTargets([]);
         setAllDetectObjects([]);
         setRuleExpression('');
-        setExpressionError('');
+        setExpressionErrorLength(undefined);
         setRuleId('');
         setRuleName('');
         setRecordMode('');
@@ -185,7 +188,7 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
 
         // Check expression length
         if (ruleExpression.length > MAX_EXPRESSION_LENGTH) {
-            setExpressionError(`Expression must be ${MAX_EXPRESSION_LENGTH} characters or less (current: ${ruleExpression.length})`);
+            setExpressionErrorLength(ruleExpression.length);
             return;
         }
 
@@ -201,10 +204,10 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
                 }, baseUrl);
 
                 if (!response.success) {
-                    Toast.error(response.reason || 'Failed to update event rule');
+                    showTranslatedToast(Toast.error, t => response.reason || t('camera-event-rule.update-failed.error'));
                     return;
                 }
-                Toast.success(`Event rule '${ruleName}' updated successfully.`);
+                showTranslatedToast(Toast.success, t => t('camera-event-rule.updated.success', { name: ruleName }));
             } else {
                 // Create mode: create new event rule
                 const response = await createEventRule({
@@ -219,17 +222,17 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
                 }, baseUrl);
 
                 if (!response.success) {
-                    Toast.error(response.reason || 'Failed to create event rule');
+                    showTranslatedToast(Toast.error, t => response.reason || t('camera-event-rule.create-failed.error'));
                     return;
                 }
-                Toast.success(`Event rule '${ruleName}' created successfully.`);
+                showTranslatedToast(Toast.success, t => t('camera-event-rule.created.success', { name: ruleName }));
             }
 
             // Call onSuccess callback to refresh rules list
             onSuccess?.();
             handleClose();
         } catch (error) {
-            Toast.error('Failed to register event rule');
+            showTranslatedToast(Toast.error, t => t('camera-event-rule.register-failed.error'));
         } finally {
             setIsLoading(false);
         }
@@ -240,7 +243,7 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
             <Modal.Header>
                 <Modal.Title>
                     <MdVideoLibrary size={18} />
-                    {isEditMode ? 'Edit Event Rule' : 'Create Event Rule'}
+                    {t(isEditMode ? 'camera-event-rule.edit.label' : 'camera-event-rule.create.label')}
                 </Modal.Title>
             </Modal.Header>
 
@@ -250,20 +253,20 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
                     <div className={styles.section}>
                         <span className={styles.section__label}>
                             <MdSettings size={14} />
-                            Configuration Details
+                            {t('camera-event-rule.configuration.label')}
                         </span>
                         <div className={styles.config}>
                             <div>
-                                <div className={styles.config__field_label}>Rule ID</div>
-                                <Input fullWidth size="md" value={ruleId} onChange={(e) => setRuleId(e.target.value)} placeholder="e.g. safety_check_01" disabled={isEditMode} />
+                                <div className={styles.config__field_label}>{t('camera-event-rule.rule-id.label')}</div>
+                                <Input fullWidth size="md" value={ruleId} onChange={(e) => setRuleId(e.target.value)} placeholder={t('camera-event-rule.example-id.label')} disabled={isEditMode} />
                             </div>
                             <div>
-                                <div className={styles.config__field_label}>Rule Name</div>
-                                <Input fullWidth size="md" value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder="e.g. PPE Safety Alert" />
+                                <div className={styles.config__field_label}>{t('camera-event-rule.rule-name.label')}</div>
+                                <Input fullWidth size="md" value={ruleName} onChange={(e) => setRuleName(e.target.value)} placeholder={t('camera-event-rule.example-name.label')} />
                             </div>
                             <div>
-                                <div className={styles.config__field_label}>Record Mode</div>
-                                <Dropdown.Root options={RECORD_MODE_OPTIONS} value={recordMode} onChange={setRecordMode} fullWidth>
+                                <div className={styles.config__field_label}>{t('camera-event-rule.record-mode.label')}</div>
+                                <Dropdown.Root options={RECORD_MODE_OPTIONS.map((option) => ({ ...option, label: t(option.value === 'EDGE_ONLY' ? 'camera-event-rule.edge.label' : 'camera-event-rule.all.label') }))} value={recordMode} onChange={setRecordMode} fullWidth>
                                     <Dropdown.Trigger />
                                     <Dropdown.Menu>
                                         <Dropdown.List />
@@ -281,9 +284,9 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
                         <div className={styles.section__header}>
                             <span className={styles.section__label}>
                                 <MdSettings size={14} />
-                                Idents
+                                {t('camera-event-rule.idents.label')}
                             </span>
-                            <span className={styles.section__hint}>Click a label to insert it, or 'x' to remove it.</span>
+                            <span className={styles.section__hint}>{t('camera-event-rule.help.hint')}</span>
                         </div>
                         <DetectObjectPicker items={targets} options={allDetectObjects} onAdd={handleAddTarget} onRemove={handleRemoveTarget} onItemClick={handleTargetClick} />
                     </div>
@@ -295,17 +298,17 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
                     <div className={styles.section}>
                         <span className={styles.section__label}>
                             <MdCode size={14} />
-                            Rule Logic
+                            {t('camera-event-rule.logic.label')}
                         </span>
                         <Input ref={textareaRef} fullWidth value={ruleExpression} onChange={(e) => handleExpressionChange(e.target.value)} spellCheck={false} />
-                        {expressionError && <Alert variant="error" message={expressionError} className={styles.expressionError} />}
+                        {expressionErrorLength !== undefined && <Alert variant="error" message={t('camera-event-rule.expression-length.error', { max: MAX_EXPRESSION_LENGTH, current: expressionErrorLength })} className={styles.expressionError} />}
                     </div>
                 </Modal.Content>
             </Modal.Body>
 
             <Modal.Footer>
                 <Button variant="primary" onClick={handleRegister} disabled={isLoading || !ruleExpression.trim() || !ruleId.trim() || !ruleName.trim()} loading={isLoading}>
-                    {isEditMode ? 'Update Event Rule' : 'Register Event Rule'}
+                    {t(isEditMode ? 'camera-event-rule.update.label' : 'camera-event-rule.register.label')}
                 </Button>
                 <Modal.Cancel />
             </Modal.Footer>

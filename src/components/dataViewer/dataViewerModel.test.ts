@@ -2302,3 +2302,12 @@ describe('chart palette', () => {
         expect(light.tooltip.textStyle.color).toBe('#123456');
     });
 });
+
+it('uses localized empty range labels while keeping numeric and anchored values', () => {
+    const labels = { timeNotSet: '시간 범위 미설정', distanceNotSet: '거리 범위 미설정', start: '시작', end: '끝' };
+    const format = formatDataViewerBaseRangeLabel as (...args: any[]) => string;
+    expect(format('', '', 'time', labels)).toBe('시간 범위 미설정');
+    expect(format('', '', 'distance', labels)).toBe('거리 범위 미설정');
+    expect(format(0, '', 'distance', labels)).toBe('0 ~ 끝');
+    expect(format('last-1h', 'last', 'time', labels)).toBe('last-1h ~ last');
+});

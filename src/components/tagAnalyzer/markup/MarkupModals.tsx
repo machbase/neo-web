@@ -1,4 +1,6 @@
 import { useId, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Button, Dropdown } from '@/design-system/components';
 import {
     DEFAULT_PANEL_HIGHLIGHT_LABEL,
@@ -36,6 +38,7 @@ export function EditAnnotationModal({
     onClose: () => void;
     isNumericXAxis: boolean;
 }) {
+    const { t } = useTranslation();
     const annotationIndex = session.kind === 'edit'
         ? session.annotationIndex
         : undefined;
@@ -61,7 +64,7 @@ export function EditAnnotationModal({
     }));
     const seriesOptions = [
         {
-            label: 'annotation not selected',
+            label: t('markup-editor.empty-series.label'),
             value: EMPTY_ANNOTATION_SERIES_VALUE,
             testId: 'annotation-series-empty',
         },
@@ -75,6 +78,7 @@ export function EditAnnotationModal({
         formState: state,
         existingAnnotation: annotation,
         isNumericXAxis,
+        t,
     });
     function applyForm(): void {
         const nextAnnotation = validation.annotation;
@@ -110,7 +114,7 @@ export function EditAnnotationModal({
     return (
         <PanelPopover
             data-testid="tag-analyzer-annotation-editor"
-            title="Edit annotation"
+            title={t('markup-editor.edit-annotation.label')}
             position={session.position}
             onClose={onClose}
             size="wide"
@@ -125,12 +129,12 @@ export function EditAnnotationModal({
                 />
             )}
         >
-            <Field gap={4} label={<MarkupFieldLabel label="Series" message={validation.seriesMessage} />}>
+            <Field gap={4} label={<MarkupFieldLabel label={t('markup-editor.series.label')} message={validation.seriesMessage} />}>
                 <Dropdown.Root
                     options={seriesOptions}
                     value={state.seriesValue}
                     onChange={(value) => setField('seriesValue', value)}
-                    placeholder="annotation not selected"
+                    placeholder={t('markup-editor.empty-series.label')}
                     fullWidth
                 >
                     <Dropdown.Trigger
@@ -144,16 +148,16 @@ export function EditAnnotationModal({
             </Field>
             <MarkupInputField
                 data-testid="anchor-input"
-                label={isNumericXAxis ? 'Axis value' : 'Time (Local)'}
+                label={t(isNumericXAxis ? 'markup-editor.axis-value.label' : 'markup-editor.time-local.label')}
                 validationMessage={validation.timeMessage}
-                placeholder={isNumericXAxis ? 'Numeric value' : DATE_TIME_INPUT_FORMAT}
+                placeholder={isNumericXAxis ? t('markup-editor.numeric.label') : DATE_TIME_INPUT_FORMAT}
                 value={state.timeText}
                 onChange={(event) => setField('timeText', event.target.value)}
                 onKeyDown={handleKeyDown}
             />
             <MarkupInputField
                 data-testid="text-input"
-                label="Text"
+                label={t('markup-editor.text.label')}
                 autoSelect
                 value={state.labelText}
                 onChange={(event) => setField('labelText', event.target.value)}
@@ -167,14 +171,14 @@ export function EditAnnotationModal({
             <Inline as="label">
                 <input
                     data-testid="clip-checkbox"
-                    aria-label="Clip annotation to panel range"
+                    aria-label={t('markup-editor.clip-aria.aria-label')}
                     type="checkbox"
                     // the accent for the native box
                     style={{ accentColor: 'var(--neo-accent-main, #005fb8)' }}
                     checked={state.clip}
                     onChange={(event) => setField('clip', event.target.checked)}
                 />
-                Clip to panel range
+                {t('markup-editor.clip.label')}
             </Inline>
             <Surface
                 variant="outlined"
@@ -207,6 +211,7 @@ export function EditHighlightModal({
     onClose: () => void;
     isNumericXAxis: boolean;
 }) {
+    const { t } = useTranslation();
     const highlightIndex = session.kind === 'edit'
         ? session.highlightIndex
         : undefined;
@@ -230,8 +235,8 @@ export function EditHighlightModal({
         fillColor: highlight.fillColor,
         textColor: highlight.textColor,
     }));
-    const validation = validateHighlightFormState(state, isNumericXAxis);
-    const timePlaceholder = isNumericXAxis ? 'Numeric value' : DATE_TIME_INPUT_FORMAT;
+    const validation = validateHighlightFormState(state, isNumericXAxis, t);
+    const timePlaceholder = isNumericXAxis ? t('markup-editor.numeric.label') : DATE_TIME_INPUT_FORMAT;
 
     function applyForm(): void {
         if (validation.highlight === undefined) return;
@@ -258,7 +263,7 @@ export function EditHighlightModal({
     return (
         <PanelPopover
             data-testid="tag-analyzer-highlight-editor"
-            title={session.kind === 'create' ? 'Create highlight' : 'Edit highlight'}
+            title={t(session.kind === 'create' ? 'markup-editor.create-highlight.label' : 'markup-editor.edit-highlight.label')}
             position={session.position}
             onClose={onClose}
             size="compact"
@@ -273,7 +278,7 @@ export function EditHighlightModal({
         >
             <MarkupInputField
                 data-testid="label-input"
-                label="Label"
+                label={t('markup-editor.field.label')}
                 autoSelect
                 value={state.labelText}
                 onChange={(event) => setField('labelText', event.target.value)}
@@ -282,7 +287,7 @@ export function EditHighlightModal({
             <div className={controls.twoColumns}>
                 <MarkupInputField
                     data-testid="start-input"
-                    label={isNumericXAxis ? 'Start value' : 'Start time (Local)'}
+                    label={t(isNumericXAxis ? 'markup-editor.start-value.label' : 'markup-editor.start-time.label')}
                     validationMessage={validation.startTimeMessage}
                     placeholder={timePlaceholder}
                     value={state.startTimeText}
@@ -291,7 +296,7 @@ export function EditHighlightModal({
                 />
                 <MarkupInputField
                     data-testid="end-input"
-                    label={isNumericXAxis ? 'End value' : 'End time (Local)'}
+                    label={t(isNumericXAxis ? 'markup-editor.end-value.label' : 'markup-editor.end-time.label')}
                     validationMessage={validation.endTimeMessage}
                     placeholder={timePlaceholder}
                     value={state.endTimeText}
@@ -388,6 +393,7 @@ function MarkupColorFields({ kind, state, onChange }: {
     state: MarkupAppearanceState;
     onChange: (field: MarkupColorField, value: string) => void;
 }) {
+    const { t } = useTranslation();
     return (
         <div className={controls.twoColumns}>
             {MARKUP_COLOR_FIELDS.map((field) => {
@@ -397,8 +403,8 @@ function MarkupColorFields({ kind, state, onChange }: {
                     <MarkupInputField
                         key={field}
                         data-testid={`${colorKind.toLowerCase()}-color-input`}
-                        label={`${colorKind} color`}
-                        aria-label={`${kind} ${colorKind.toLowerCase()} color`}
+                        label={t(field === 'fillColor' ? 'markup-editor.fill-color.label' : 'markup-editor.text-color.label')}
+                        aria-label={t(`markup-editor.${kind === 'Annotation' ? 'annotation' : 'highlight'}-${field === 'fillColor' ? 'fill' : 'text'}.label`)}
                         type="color"
                         value={state[field]}
                         onChange={(event) => onChange(field, event.target.value)}
@@ -420,6 +426,7 @@ function MarkupActions({
     onApply: () => void;
     applyDisabled: boolean;
 }) {
+    const { t } = useTranslation();
     return (
         <>
             {onDelete && (
@@ -429,7 +436,7 @@ function MarkupActions({
                     variant="ghost"
                     onClick={onDelete}
                 >
-                    Delete
+                    {t('markup-editor.delete.label')}
                 </Button>
             )}
             <Button
@@ -438,7 +445,7 @@ function MarkupActions({
                 variant="ghost"
                 onClick={onCancel}
             >
-                Cancel
+                {t('common.cancel.label')}
             </Button>
             <Button
                 data-testid="apply-button"
@@ -446,7 +453,7 @@ function MarkupActions({
                 disabled={applyDisabled}
                 onClick={onApply}
             >
-                Apply
+                {t('common.apply.label')}
             </Button>
         </>
     );
@@ -468,10 +475,12 @@ function validateAnnotationFormState({
     formState,
     existingAnnotation,
     isNumericXAxis,
+    t,
 }: {
     formState: AnnotationFormState;
     existingAnnotation: PanelAnnotation | undefined;
     isNumericXAxis: boolean;
+    t: TFunction;
 }) {
     const selectedSeriesKey = formState.seriesValue.trim();
     const annotationTimestamp = parseRangeInputValue(
@@ -479,10 +488,10 @@ function validateAnnotationFormState({
         isNumericXAxis ? 'numeric' : 'time',
     );
     const seriesMessage = selectedSeriesKey === ''
-        ? 'Select a series.'
+        ? t('markup-editor.select-series.label')
         : undefined;
     const timeMessage = annotationTimestamp === undefined
-        ? `Enter a valid ${isNumericXAxis ? 'axis value' : 'time'}.`
+        ? t(isNumericXAxis ? 'markup-editor.valid-axis.error' : 'markup-editor.valid-time.error')
         : undefined;
 
     if (selectedSeriesKey === '' || annotationTimestamp === undefined) {
@@ -523,16 +532,16 @@ type HighlightFormState = MarkupAppearanceState & {
 function validateHighlightFormState(
     formState: HighlightFormState,
     isNumericXAxis: boolean,
+    t: TFunction,
 ) {
     const sAxisKind = isNumericXAxis ? 'numeric' : 'time';
     const startTime = parseRangeInputValue(formState.startTimeText, sAxisKind);
     const endTime = parseRangeInputValue(formState.endTimeText, sAxisKind);
-    const axisKindLabel = isNumericXAxis ? 'value' : 'time';
     const startTimeMessage = startTime === undefined
-        ? `Enter a valid start ${axisKindLabel}.`
+        ? t(isNumericXAxis ? 'markup-editor.valid-start-value.error' : 'markup-editor.valid-start-time.error')
         : undefined;
     const endTimeMessage = endTime === undefined
-        ? `Enter a valid end ${axisKindLabel}.`
+        ? t(isNumericXAxis ? 'markup-editor.valid-end-value.error' : 'markup-editor.valid-end-time.error')
         : undefined;
 
     if (startTime === undefined || endTime === undefined) {
@@ -547,7 +556,7 @@ function validateHighlightFormState(
     if (!timeRange) {
         return {
             highlight: undefined,
-            endTimeMessage: `Start and end ${axisKindLabel} must differ.`,
+            endTimeMessage: t(isNumericXAxis ? 'markup-editor.different-value.error' : 'markup-editor.different-time.error'),
         };
     }
 

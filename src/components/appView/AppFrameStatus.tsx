@@ -1,8 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import './AppFrameStatus.scss';
 import { useEffect, useState } from 'react';
 import { VscWarning } from 'react-icons/vsc';
 import { Loader } from '@/components/loader';
-import type { AppFrameFailure, AppFrameHealth } from './useAppFrameHealth';
+import type { AppFrameHealth } from './useAppFrameHealth';
 
 const MAX_LISTED_RESOURCES = 5;
 
@@ -13,21 +14,6 @@ const MAX_LISTED_RESOURCES = 5;
  */
 const SPINNER_DELAY_MS = 2500;
 
-const FAILURE_COPY: Record<AppFrameFailure, { title: string; desc: string }> = {
-    timeout: {
-        title: 'This app did not finish loading',
-        desc: 'The page was requested but never finished loading. The package may be serving a document that hangs, or the server stopped responding.',
-    },
-    resource: {
-        title: 'This app failed to load its resources',
-        desc: 'The page was served, but scripts or stylesheets it depends on returned an error. The package build is likely incomplete or was published without its bundle.',
-    },
-    blank: {
-        title: 'This app rendered nothing',
-        desc: 'The page was served but contains no runnable content — only an empty shell. The package build is likely missing from the published release.',
-    },
-};
-
 interface AppFrameStatusProps {
     pAppName: string;
     pHealth: AppFrameHealth;
@@ -36,6 +22,7 @@ interface AppFrameStatusProps {
 }
 
 export const AppFrameStatus = ({ pAppName, pHealth, pCompact = false }: AppFrameStatusProps) => {
+    const { t } = useTranslation();
     const { status, failure, failedResources, reload } = pHealth;
     const [sShowSpinner, setShowSpinner] = useState<boolean>(false);
 
@@ -58,7 +45,7 @@ export const AppFrameStatus = ({ pAppName, pHealth, pCompact = false }: AppFrame
                 {sShowSpinner && (
                     <>
                         <Loader width="24px" height="24px" />
-                        <span className="app-frame-overlay__spinner-text">Loading {pAppName}…</span>
+                        <span className="app-frame-overlay__spinner-text">{t('app-frame.loading.label', { name: pAppName })}</span>
                     </>
                 )}
             </div>
@@ -73,8 +60,8 @@ export const AppFrameStatus = ({ pAppName, pHealth, pCompact = false }: AppFrame
     return (
         <div className={`app-frame-overlay${pCompact ? ' app-frame-overlay--compact' : ''}`}>
             <VscWarning className="app-frame-overlay__icon" size={pCompact ? 20 : 28} />
-            <span className="app-frame-overlay__title">{FAILURE_COPY[failure].title}</span>
-            <p className="app-frame-overlay__desc">{FAILURE_COPY[failure].desc}</p>
+            <span className="app-frame-overlay__title">{t(`app-frame.${failure}.title`)}</span>
+            <p className="app-frame-overlay__desc">{t(`app-frame.${failure}.description`)}</p>
             {sListed.length > 0 && (
                 <ul className="app-frame-overlay__resources">
                     {sListed.map((aUrl) => (
@@ -82,11 +69,11 @@ export const AppFrameStatus = ({ pAppName, pHealth, pCompact = false }: AppFrame
                             {aUrl}
                         </li>
                     ))}
-                    {sHidden > 0 && <li className="app-frame-overlay__resources-more">+{sHidden} more</li>}
+                    {sHidden > 0 && <li className="app-frame-overlay__resources-more">{t('app-frame.more.label', { count: sHidden })}</li>}
                 </ul>
             )}
             <button type="button" className="app-frame-overlay__btn app-frame-overlay__btn--primary" onClick={reload}>
-                Reload
+                {t('app-frame.reload.label')}
             </button>
         </div>
     );

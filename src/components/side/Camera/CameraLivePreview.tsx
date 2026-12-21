@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // Live video preview component using WebRTC WHEP protocol
 // Renders a Button; clicking it opens a Modal with the live stream
 
@@ -10,6 +11,7 @@ type CameraLivePreviewProps = {
 
 // Internal component: mounts inside Modal, handles WebRTC lifecycle
 const LiveVideoContent = ({ webrtcUrl }: { webrtcUrl?: string }) => {
+    const { t } = useTranslation();
     const videoRef = useRef<HTMLVideoElement>(null);
     const pcRef = useRef<RTCPeerConnection | null>(null);
     const [status, setStatus] = useState<'idle' | 'connecting' | 'live' | 'error'>('idle');
@@ -140,7 +142,7 @@ const LiveVideoContent = ({ webrtcUrl }: { webrtcUrl?: string }) => {
             {!webrtcUrl && (
                 <div style={overlayStyle}>
                     <TextHighlight variant="muted" style={{ fontSize: '11px' }}>
-                        No stream available
+                        {t('camera-preview.no-stream.label')}
                     </TextHighlight>
                 </div>
             )}
@@ -148,7 +150,7 @@ const LiveVideoContent = ({ webrtcUrl }: { webrtcUrl?: string }) => {
             {webrtcUrl && status === 'connecting' && (
                 <div style={overlayStyle}>
                     <TextHighlight variant="muted" style={{ fontSize: '11px' }}>
-                        Connecting...
+                        {t('camera-preview.connecting.label')}
                     </TextHighlight>
                 </div>
             )}
@@ -156,7 +158,7 @@ const LiveVideoContent = ({ webrtcUrl }: { webrtcUrl?: string }) => {
             {webrtcUrl && status === 'error' && (
                 <div style={overlayStyle}>
                     <TextHighlight variant="muted" style={{ fontSize: '11px' }}>
-                        Connection failed
+                        {t('camera-preview.failed.error')}
                     </TextHighlight>
                 </div>
             )}
@@ -165,19 +167,20 @@ const LiveVideoContent = ({ webrtcUrl }: { webrtcUrl?: string }) => {
 };
 
 export const CameraLivePreview = ({ webrtcUrl }: CameraLivePreviewProps) => {
+    const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
 
     return (
         <>
             <Button size="sm" variant="success" onClick={() => setIsOpen(true)} disabled={!webrtcUrl}>
-                Preview
+                {t('camera-preview.preview.label')}
             </Button>
 
             <Modal.Root isOpen={isOpen} onClose={() => setIsOpen(false)} size="sm">
                 <Modal.Header>
                     <Modal.Title>
-                        <Badge variant="error">Live</Badge>
-                        Preview
+                        <Badge variant="error">{t('camera-preview.live.label')}</Badge>
+                        {t('camera-preview.preview.label')}
                     </Modal.Title>
                     <Modal.Close />
                 </Modal.Header>

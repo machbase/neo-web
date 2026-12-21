@@ -1,13 +1,10 @@
+import type { Issue } from '@/utils/domainIssue';
 import {
     isValueRangeInvalid,
     type PanelInfo,
     type PanelYAxis,
 } from '../panelModel';
-import {
-    getSeriesListAxisKind,
-    MIXED_X_AXIS_KIND_WARNING,
-    X_AXIS_KIND_CHANGE_WARNING,
-} from '../../seriesModel';
+import { getSeriesListAxisKind } from '../../seriesModel';
 import { resolveRangeInput } from '../../rangeExpression/rangeInput';
 import {
     isRangeExpressionEmpty,
@@ -26,6 +23,10 @@ export const PANEL_EDITOR_TABS = [
 ] as const;
 export type PanelEditorTab = (typeof PANEL_EDITOR_TABS)[number];
 
+type EditorIssue = Issue<'title' | 'series' | 'mixed-axis' | 'axis-change' | 'data-settings' | 'axes' | 'display' | 'range'>;
+type NumberIssue = Issue<'number-required' | 'opacity-range' | 'non-negative'>;
+export const X_AXIS_KIND_CHANGE_WARNING = { code: 'axis-change' } as const satisfies EditorIssue;
+
 export function validatePanelEditorDraft(
     { title, query, axes, display, time }: PanelInfo,
     context: {
@@ -35,12 +36,12 @@ export function validatePanelEditorDraft(
         navigatorRange?: AxisRange;
         referenceTimeMs: number;
     },
-): Record<PanelEditorTab, string | undefined> {
+): Record<PanelEditorTab, EditorIssue | undefined> {
     const axisKind = getSeriesListAxisKind(query.tagSet);
-    const dataMessage = query.tagSet.length === 0
-        ? 'Add at least one series.'
+    const dataMessage: EditorIssue | undefined = query.tagSet.length === 0
+        ? { code: 'series' }
         : !axisKind
-          ? MIXED_X_AXIS_KIND_WARNING
+          ? { code: 'mixed-axis' }
           : context.lockedAxisKind && axisKind !== context.lockedAxisKind
             ? X_AXIS_KIND_CHANGE_WARNING
             : undefined;
@@ -57,16 +58,16 @@ export function validatePanelEditorDraft(
     const validNavigatorRange = isEditorRangeValid(time.navigatorRangeInput, axisKind, context.dataRange, context.navigatorRange ?? context.dataRange, context.referenceTimeMs);
 
     return {
-        General: title.trim() ? undefined : 'Enter a panel title.',
+        General: title.trim() ? undefined : { code: 'title' },
         Data: dataMessage,
         'Data Setting': validDensity && validSampling
             ? undefined
-            : 'Review the invalid data settings.',
+            : { code: 'data-settings' },
         Axes: isYAxisValid(axes.leftY) && (!axes.rightY.enabled || isYAxisValid(axes.rightY))
             ? undefined
-            : 'Review the invalid axis settings.',
-        Display: validDisplay ? undefined : 'Review the invalid display settings.',
-        Range: validMainRange && validNavigatorRange ? undefined : 'Enter valid main and navigator ranges.',
+            : { code: 'axes' },
+        Display: validDisplay ? undefined : { code: 'display' },
+        Range: validMainRange && validNavigatorRange ? undefined : { code: 'range' },
     };
 }
 
@@ -88,10 +89,10 @@ export type DisplayNumberField = 'pointRadius' | 'fill' | 'stroke';
 export function getDisplayNumberError(
     field: DisplayNumberField,
     value: number | undefined,
-): string | undefined {
-    if (value === undefined || !Number.isFinite(value)) return 'Enter a number.';
-    if (field === 'fill') return value >= 0 && value <= 1 ? undefined : 'Enter a value from 0 to 1.';
-    return value >= 0 ? undefined : 'Enter 0 or a larger value.';
+): NumberIssue | undefined {
+    if (value === undefined || !Number.isFinite(value)) return { code: 'number-required' };
+    if (field === 'fill') return value >= 0 && value <= 1 ? undefined : { code: 'opacity-range' };
+    return value >= 0 ? undefined : { code: 'non-negative' };
 }
 
 export function isValidPositiveNumber(value: number | undefined): value is number {

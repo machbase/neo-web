@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import './ExplorerSearchFilter.scss';
 import { getBackupDBList, getConnectableDatabases, getTableList } from '@/api/repository/api';
 import { getDatabases, isDatabaseWritable } from '@/utils/currentDatabaseState';
@@ -17,7 +19,7 @@ import { buildDatabaseNodeList, buildDropObjectQuery, buildQualifiedTableName, C
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import { fetchQuery } from '@/api/repository/database';
 import { Toast, ErrorBoundary } from '@/design-system/components';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
 import { useExperiment } from '@/hooks/useExperiment';
 import { Button, Side, Checkbox } from '@/design-system/components';
 import { ExplorerSearchBar } from './ExplorerSearchBar';
@@ -27,6 +29,7 @@ import { buildExplorerView, clearAllTypeFilters, readTypeFilters, setTypeFilter,
 const NARROW_PANEL_WIDTH = 220;
 
 export const DBExplorer = () => {
+    const { t } = useTranslation();
     const { getExperiment } = useExperiment();
     const [sDBList, setDBList] = useState<any>([]);
     const [sQuery, setQuery] = useState<string>('');
@@ -38,7 +41,7 @@ export const DBExplorer = () => {
     const [sCollapseTree, setCollapseTree] = useState(true);
     const [sRefresh, setRefresh] = useState<number>(0);
     // a failed table-list read and when the tree on screen was last read (issue #1570 F-180)
-    const [sLoadError, setLoadError] = useState<string | undefined>(undefined);
+    const [sLoadError, setLoadError] = useState<{ reason?: string }>();
     const [sLoadedAt, setLoadedAt] = useState<number | undefined>(undefined);
     const [sLoading, setLoading] = useState<boolean>(false);
     const [mountModalOpen, setMountModalOpen] = useState<boolean>(false);
@@ -105,9 +108,9 @@ export const DBExplorer = () => {
         // the request layer resolves a network failure or an HTTP error instead of rejecting; either
         // used to rebuild the tree from nothing, so it read as an empty database. Keep the tree the
         // user had and say under the header why it was not refreshed (Side.LoadError, issue #1570 F-180).
-        const sFailure = getFileRequestFailure(sData, 'Failed to load the table list.');
+        const sFailure = getFileRequestFailureDetails(sData);
         if (sFailure || !sData?.data) {
-            setLoadError(sFailure?.reason ?? 'Failed to load the table list.');
+            setLoadError({ reason: sFailure?.fallbackUsed ? undefined : sFailure?.reason });
             return;
         }
         setLoadError(undefined);
@@ -196,7 +199,7 @@ export const DBExplorer = () => {
         // Empty means the row did not name its database, and a shortened DROP would delete the
         // current database's copy instead — see buildDropObjectQuery.
         if (!sQuery) {
-            Toast.error('Cannot drop this object: its database is unknown. Refresh the tree and try again.');
+            showTranslatedToast(Toast.error, t => t('database-ui.unknown-drop.label'));
             setDropTableInfo({ label: '', table: [], cascade: false });
             setIsDrop(false);
             setIsDropModal(false);
@@ -205,12 +208,12 @@ export const DBExplorer = () => {
         const { svrState, svrReason } = await fetchQuery(sQuery);
         const sLabel = sDropTableInfo?.label;
         if (svrState) {
-            Toast.success(`'${sLabel}' dropped`, { id: 'db-explorer-drop', testId: 'db-explorer-drop-toast' });
+            showTranslatedToast(Toast.success, t => t('database-ui.dropped.success', { name: sLabel }), { id: 'db-explorer-drop', testId: 'db-explorer-drop-toast' });
             init();
         } else if (/ERR-2025\b|does not exist/i.test(String(svrReason))) {
             // already gone (dropped elsewhere since the tree was read): say so in plain words and
             // re-read the tree so the stale node goes away (issue #1570 F-123)
-            Toast.error(`'${sLabel}' no longer exists. The tree has been refreshed.`, { id: 'db-explorer-drop', testId: 'db-explorer-drop-toast' });
+            showTranslatedToast(Toast.error, t => t('database-ui.already-gone.error', { name: sLabel }), { id: 'db-explorer-drop', testId: 'db-explorer-drop-toast' });
             init();
         } else Toast.error(svrReason, { id: 'db-explorer-drop', testId: 'db-explorer-drop-toast' });
         /** Initial */
@@ -231,7 +234,7 @@ export const DBExplorer = () => {
             // than failing, so an unknown database would otherwise show a plausible two-part
             // name, take the user's confirmation, and only then report that it cannot proceed.
             if (String(sLabel).split('.').length < 3) {
-                Toast.error('Cannot drop this object: its database is unknown. Refresh the tree and try again.');
+                showTranslatedToast(Toast.error, t => t('database-ui.unknown-drop.label'));
                 return;
             }
             setDropTableInfo({ label: sLabel as string, table: aOpt.table, cascade: false });
@@ -316,7 +319,7 @@ export const DBExplorer = () => {
             <Side.Container data-testid="db-explorer-side" splitSizes={sSideSizes} onSplitChange={setSideSizes}>
                 <Side.Section>
                     <Side.Collapse pCallback={() => setCollapseTree(!sCollapseTree)} pCollapseState={sCollapseTree}>
-                        <span>DB EXPLORER</span>
+                        <span>{t('database-ui.db-explorer.label')}</span>
                         <Button.Group>
                             {isCurUserEqualAdmin() && (
                                 <>
@@ -325,20 +328,20 @@ export const DBExplorer = () => {
                                         variant="ghost"
                                         icon={<LuDatabaseBackup size={12} style={{ padding: 4 }} />}
                                         isToolTip
-                                        toolTipContent="Database backup"
+                                        toolTipContent={t('database-ui.backup.label')}
                                         toolTipPlace="bottom-end"
                                         onClick={handleBackupPage}
-                                        aria-label="Database backup"
+                                        aria-label={t('database-ui.backup.label')}
                                     />
                                     <Button
                                         size="side"
                                         variant="ghost"
                                         icon={<TbDatabasePlus size={14} style={{ padding: 4 }} />}
                                         isToolTip
-                                        toolTipContent="Database mount"
+                                        toolTipContent={t('database-ui.mount.label')}
                                         toolTipPlace="bottom-end"
                                         onClick={mountDBModal}
-                                        aria-label="Database mount"
+                                        aria-label={t('database-ui.mount.label')}
                                     />
                                 </>
                             )}
@@ -347,13 +350,13 @@ export const DBExplorer = () => {
                                 variant="ghost"
                                 icon={<MdRefresh size={16} />}
                                 isToolTip
-                                toolTipContent="Refresh"
+                                toolTipContent={t('database-ui.refresh.label')}
                                 onClick={(aEvent: any) => init(aEvent)}
-                                data-testid="db-explorer-refresh" aria-label="Refresh"
+                                data-testid="db-explorer-refresh" aria-label={t('database-ui.refresh.label')}
                             />
                         </Button.Group>
                     </Side.Collapse>
-                    {sLoadError && <Side.LoadError data-testid="db-explorer-load-error" pReason={sLoadError} pLastLoadedAt={sLoadedAt} pRetrying={sLoading} pOnRetry={init} />}
+                    {sLoadError && <Side.LoadError data-testid="db-explorer-load-error" pReason={sLoadError.reason ?? t('database-ui.table-list-failed.error')} pLastLoadedAt={sLoadedAt} pRetrying={sLoading} pOnRetry={init} />}
                     <Side.List>
                         {/* DB LIST — a search that matches nothing takes the database rows with
                             it. Leaving them as a row of `0/14` chevrons over an empty tree looks
@@ -386,9 +389,9 @@ export const DBExplorer = () => {
                             rows under it are gone, with the way back on the line below. */}
                         {sCollapseTree && sView.hasQuery && sView.matchedTotal === 0 && sView.dbList.length !== 0 && (
                             <div className="db-explorer-empty">
-                                <div className="db-explorer-empty-text">No matching items</div>
+                                <div className="db-explorer-empty-text">{t('database-ui.no-items.label')}</div>
                                 <button type="button" className="db-explorer-inline-link" onClick={() => setQuery('')}>
-                                    Clear search
+                                    {t('database-ui.clear-search.label')}
                                 </button>
                             </div>
                         )}
@@ -412,13 +415,13 @@ export const DBExplorer = () => {
                     pState={sIsDrop}
                     pContents={
                         <div className="body-content">
-                            <span>{`Do you want to drop this table (${sDropTableInfo?.label})`}</span>
+                            <span>{t('database-ui.drop-question.label', { name: sDropTableInfo?.label })}</span>
                             {CheckTableFlag(sDropTableInfo?.table?.[E_TABLE_INFO.TB_TYPE] as any) === E_TABLE_TYPE.TAG ? (
                                 <>
                                     <div style={{ height: '10px' }} />
                                     <Checkbox
                                         size="sm"
-                                        label="Cascade delete table"
+                                        label={t('database-ui.cascade.label')}
                                         checked={sDropTableInfo.cascade}
                                         onChange={(e) => {
                                             setDropTableInfo((prev) => {

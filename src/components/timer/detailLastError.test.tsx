@@ -3,6 +3,7 @@
 // Last Error block.
 
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import i18n from '@/i18n';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Timer } from './index';
 import { gTimerList } from '@/recoil/recoil';
@@ -141,4 +142,21 @@ describe('start/stop', () => {
         expect(screen.getByText('RUNNING')).toBeInTheDocument();
         expect(screen.getByTestId('timer-detail-schedule')).toHaveValue('@every 5m');
     });
+});
+
+test('translates timer labels without replacing the draft, the server error or its time', async () => {
+    const timestamp = '2026-11-19T17:13:21.002041+09:00';
+    renderTimer({ ...BASE, state: `STOP, ${FAILURE}`, lastError: FAILURE, lastErrorAt: timestamp });
+    const schedule = screen.getByTestId('timer-detail-schedule');
+    fireEvent.change(schedule, { target: { value: '@every 5m' } });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('오류가 나도 계속 실행')).toBeInTheDocument();
+        expect(screen.getByRole('checkbox', { name: /작업이 실패해도/ })).toBeChecked();
+        expect(screen.getByText('마지막 오류')).toBeInTheDocument();
+        expect(screen.getByText('중지')).toBeInTheDocument();
+        expect(screen.getAllByText(FAILURE)).toHaveLength(1);
+        expect(screen.getByTestId('timer-last-error-at')).toHaveTextContent(localText(timestamp));
+        expect(schedule).toHaveValue('@every 5m');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

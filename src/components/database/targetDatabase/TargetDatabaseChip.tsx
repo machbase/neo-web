@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Checkmark, Close, GoDatabase, LuDatabaseBackup, VscChevronDown, VscWarning } from '@/assets/icons/Icon';
@@ -42,6 +43,7 @@ const isSelectable = (aEntry: MenuEntry) =>
     aEntry.kind !== 'database' || (aEntry.db.canUse && aEntry.db.hasPrivilege && isDatabaseNameSafe(aEntry.db.name));
 
 export const TargetDatabaseChip = ({ sessionDatabase, databases, value, onChange, onOpen }: TargetDatabaseChipProps) => {
+    const { t } = useTranslation();
     const [sOpen, setOpen] = useState(false);
     const [sQuery, setQuery] = useState('');
     const [sFocused, setFocused] = useState(0);
@@ -176,10 +178,10 @@ export const TargetDatabaseChip = ({ sessionDatabase, databases, value, onChange
      * two sources of `use()` the statement's own `-- env: use=` beats this control.
      */
     const sChipTitle = sNotFound
-        ? `database not found: ${value}`
+        ? t('database-ui.not-found.label', { name: value })
         : value
-          ? `${value} — unless a statement names \`db.user.table\` or carries \`-- env: use=\``
-          : `session database ${sessionDatabase} — unless a statement says otherwise`;
+          ? t('database-ui.override.label', { name: value })
+          : t('database-ui.session-title.label', { name: sessionDatabase });
 
     /**
      * The second line only appears when there is something to say about a database — an ordinary
@@ -190,17 +192,17 @@ export const TargetDatabaseChip = ({ sessionDatabase, databases, value, onChange
         if (aEntry.kind === 'clear') return '';
         const sDb = aEntry.db;
         const sParts: string[] = [];
-        if (aEntry.kind === 'session') sParts.push('session database');
+        if (aEntry.kind === 'session') sParts.push(t('database-ui.session.label'));
         // The caption follows `canUse`, not `mounted`, because the server's refusal is temporary:
         // it blocks `use()` on a mounted database to keep DML out, and lifts once DML is handled
         // there. When `CAN_USE` flips to 1 this row starts reading "mounted · read only" and
         // becomes selectable, with nothing here to change.
-        else if (sDb?.mounted) sParts.push(sDb.canUse ? 'mounted · read only' : 'mounted · cannot be a target yet');
-        else if (sDb && !sDb.canUse) sParts.push('not an active database');
-        else if (sDb?.readOnly) sParts.push('read only');
-        if (sDb && !sDb.hasPrivilege) sParts.push('no connect privilege');
-        if (sDb && !isDatabaseNameSafe(sDb.name)) sParts.push('name cannot be used as a target');
-        if (sDb?.lastUsedAt && aEntry.kind !== 'session' && isSelectable(aEntry)) sParts.push(formatUsedAgo(sDb.lastUsedAt));
+        else if (sDb?.mounted) sParts.push(sDb.canUse ? t('database-ui.mounted-read.label') : t('database-ui.mounted-wait.label'));
+        else if (sDb && !sDb.canUse) sParts.push(t('database-ui.inactive.label'));
+        else if (sDb?.readOnly) sParts.push(t('database-ui.read-only.label'));
+        if (sDb && !sDb.hasPrivilege) sParts.push(t('database-ui.no-privilege.label'));
+        if (sDb && !isDatabaseNameSafe(sDb.name)) sParts.push(t('database-ui.unsafe.label'));
+        if (sDb?.lastUsedAt && aEntry.kind !== 'session' && isSelectable(aEntry)) sParts.push(formatUsedAgo(sDb.lastUsedAt, Date.now(), t));
         return sParts.join(' · ');
     };
 
@@ -264,7 +266,7 @@ export const TargetDatabaseChip = ({ sessionDatabase, databases, value, onChange
                     <button
                         type="button"
                         className="target-db__chip-clear"
-                        aria-label="Clear target database"
+                        aria-label={t('database-ui.clear-target.label')}
                         onClick={(aEvent) => {
                             aEvent.stopPropagation();
                             onChange(null);
@@ -291,7 +293,7 @@ export const TargetDatabaseChip = ({ sessionDatabase, databases, value, onChange
                               <input
                                   ref={sInputRef}
                                   value={sQuery}
-                                  placeholder="Filter databases"
+                                  placeholder={t('database-ui.filter.label')}
                                   spellCheck={false}
                                   onChange={(aEvent) => setQuery(aEvent.target.value)}
                                   onKeyDown={handleMenuKeyDown}
@@ -300,7 +302,7 @@ export const TargetDatabaseChip = ({ sessionDatabase, databases, value, onChange
 
                           <div className="target-db__scroll scrollbar-dark">
                               {sEntries.filter((aEntry) => aEntry.kind !== 'clear').length === 0 ? (
-                                  <div className="target-db__empty">no database matches</div>
+                                  <div className="target-db__empty">{t('database-ui.no-match.label')}</div>
                               ) : null}
                               {sEntries.map((aEntry, aIndex) => (aEntry.kind === 'clear' ? null : renderRow(aEntry, aIndex)))}
                           </div>
@@ -316,19 +318,19 @@ export const TargetDatabaseChip = ({ sessionDatabase, databases, value, onChange
                                   onClick={() => apply({ kind: 'clear' })}
                               >
                                   <Close size={12} />
-                                  <span>Clear · use session database</span>
+                                  <span>{t('database-ui.clear-session.label')}</span>
                               </button>
                           ) : null}
 
                           <div className="target-db__hint">
                               <span>
-                                  <kbd>↑↓</kbd> move
+                                  <kbd>↑↓</kbd> {t('database-ui.move.label')}
                               </span>
                               <span>
-                                  <kbd>enter</kbd> apply
+                                  <kbd>enter</kbd> {t('database-ui.apply.label')}
                               </span>
                               <span>
-                                  <kbd>esc</kbd> cancel
+                                  <kbd>esc</kbd> {t('database-ui.cancel.label')}
                               </span>
                           </div>
                       </div>,

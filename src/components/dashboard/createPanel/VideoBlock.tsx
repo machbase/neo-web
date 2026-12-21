@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Page } from '@/design-system/components';
 import { loadCameras, buildBaseUrl } from '@/components/dashboard/panels/video/utils/api';
@@ -30,6 +31,7 @@ interface VideoBlockProps {
 }
 
 export const VideoBlock = ({ pPanelOption, pSetPanelOption, pTableList = [] }: VideoBlockProps) => {
+    const { t } = useTranslation();
     const [sSelectTab, setSelectTab] = useState<string>('source');
     const [sCameraList, setCameraList] = useState<CameraOption[]>([]);
     const [isLoadingCameras, setIsLoadingCameras] = useState(false);
@@ -153,10 +155,10 @@ export const VideoBlock = ({ pPanelOption, pSetPanelOption, pTableList = [] }: V
             <Page.TabContainer>
                 <Page.TabList>
                     <Page.TabItem active={sSelectTab === 'source'} onClick={() => setSelectTab('source')}>
-                        Source
+                        {t('panel-editor-ui.source.label')}
                     </Page.TabItem>
                     <Page.TabItem active={sSelectTab === 'events'} onClick={() => setSelectTab('events')}>
-                        Events
+                        {t('panel-editor-ui.events.label')}
                     </Page.TabItem>
                 </Page.TabList>
             </Page.TabContainer>

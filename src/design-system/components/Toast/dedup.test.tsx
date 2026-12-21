@@ -3,7 +3,10 @@
 // visible toast instead. This asserts the option actually reaches react-hot-toast — the wrapper
 // building its own options object is exactly where it would get dropped.
 
+import { act, render, screen } from '@testing-library/react';
 import toast from 'react-hot-toast';
+import i18n from '@/i18n';
+import { LiveText } from '@/i18n/LiveText';
 import { Toast } from './index';
 
 jest.mock('react-hot-toast', () => ({ __esModule: true, default: jest.fn() }));
@@ -37,5 +40,23 @@ describe('Toast dedup id', () => {
     it('drops blank messages before they ever reach react-hot-toast', () => {
         Toast.success('   ', { id: 'noop' });
         expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('re-renders visible reactive toast text when UI language changes while keeping the same id', async () => {
+        Toast.error(i18n.t('file-explorer-errors.tree-failed.error'), {
+            id: 'file-explorer-refresh',
+            testId: 'live-toast',
+            content: <LiveText render={(t) => t('file-explorer-errors.tree-failed.error')} />,
+        });
+        expect(optionsOf().id).toBe('file-explorer-refresh');
+        const renderer = (toast as unknown as jest.Mock).mock.calls[0][0];
+        render(renderer({ id: 'file-explorer-refresh' }));
+        try {
+            expect(screen.getByTestId('live-toast')).toHaveTextContent('Failed to load the file tree.');
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByTestId('live-toast')).toHaveTextContent('파일 목록을 불러오지 못했습니다.');
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
     });
 });

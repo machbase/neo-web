@@ -1,9 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo, useState } from 'react';
 import './Table.scss';
 import { Button, CommonTable, ContextMenu, Modal } from '@/design-system/components';
 import { Copy, Monitor, VscJson } from '@/assets/icons/Icon';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
-import { JSON_TOO_DEEP_TO_FORMAT, stringifyJsonSafely } from '@/utils/safeJson';
+import { stringifyJsonSafely } from '@/utils/safeJson';
 import { tqlCsvColumnTypes } from '@/utils/tqlCsvParser';
 
 const parseStructuredJSON = (s: string): unknown | undefined => {
@@ -20,6 +21,7 @@ interface TableProps {
     pTabOption?: string;
 }
 export const Table = (props: TableProps) => {
+    const { t } = useTranslation();
     const { items, headers /*pType, pTimezone*/ } = props;
     const sColumnTypes = useMemo(() => tqlCsvColumnTypes(items), [items]);
     const [sCellValue, setCellValue] = useState<string>('');
@@ -77,11 +79,11 @@ export const Table = (props: TableProps) => {
             <ContextMenu isOpen={sIsContextMenu} position={{ x: sMenuX, y: sMenuY }} onClose={closeContextMenu} data-testid="tql-cell-menu">
                 <ContextMenu.Item onClick={showFullContent} data-testid="show-full-contents">
                     <Monitor />
-                    <span>Show full contents</span>
+                    <span>{t('sql-result.full-content.label')}</span>
                 </ContextMenu.Item>
                 <ContextMenu.Item onClick={() => handleCopy(sCellValue)} data-testid="copy">
                     <Copy />
-                    <span>Copy</span>
+                    <span>{t('common.copy.label')}</span>
                 </ContextMenu.Item>
             </ContextMenu>
             <Modal.Root
@@ -92,19 +94,19 @@ export const Table = (props: TableProps) => {
                 style={{ minWidth: '320px', width: '480px', maxWidth: '90vw', height: 'auto', maxHeight: '70vh' }}
             >
                 <Modal.Header>
-                    <Modal.Title>Show content</Modal.Title>
+                    <Modal.Title>{t('sql-result.content.title')}</Modal.Title>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         {sIsJsonCell ? (
                             <Button
                                 variant="ghost"
                                 size="icon"
                                 isToolTip
-                                toolTipContent={sCanFormatJson ? 'JSON format' : JSON_TOO_DEEP_TO_FORMAT}
+                                toolTipContent={t(sCanFormatJson ? 'sql-result.json-format.label' : 'sql-result.json-too-deep.label')}
                                 icon={<VscJson size={16} />}
                                 active={sIsJsonView}
                                 disabled={!sCanFormatJson}
                                 onClick={() => setIsJsonView((aPrev) => !aPrev)}
-                                aria-label="JSON format"
+                                aria-label={t('sql-result.json-format.label')}
                                 data-testid="json-format"
                             />
                         ) : null}
@@ -123,7 +125,7 @@ export const Table = (props: TableProps) => {
                     </Modal.Content>
                 </Modal.Body>
                 <Modal.Footer>
-                    <Modal.Cancel onClick={closeShowContent}>Close</Modal.Cancel>
+                    <Modal.Cancel onClick={closeShowContent}>{t('common.close.label')}</Modal.Cancel>
                 </Modal.Footer>
             </Modal.Root>
         </div>

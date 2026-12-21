@@ -1,6 +1,8 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useState, type ReactElement } from 'react';
 import MaterialIcon from '@/components/common/MaterialIcon';
-import DistanceRangeTab from '@/components/modal/DistanceRangeTab';
+import DistanceRangeTab, { distanceValidityMessage, type DistanceValidityIssue } from '@/components/modal/DistanceRangeTab';
 import { Button, Modal, Toast } from '@/design-system/components';
 import { resolveDistanceRange } from '@/utils/distanceRange';
 import type { AxisRange, RangeExpressionInput } from '../../rangeExpression/rangeModel';
@@ -14,12 +16,13 @@ export function TagAnalyzerDistanceRangeModal({
     onApply,
     onClose,
 }: Props): ReactElement {
+    const { t } = useTranslation();
     const bounds = fullRange.end === Number.MAX_SAFE_INTEGER
         ? null
         : { min: fullRange.start, max: fullRange.end };
     const [from, setFrom] = useState<number | string>(initialRangeInput.start);
     const [to, setTo] = useState<number | string>(initialRangeInput.end);
-    const [notice, setNotice] = useState('');
+    const [issue, setIssue] = useState<DistanceValidityIssue>('');
 
     const reset = () => {
         onApply({ ...EMPTY_RANGE_INPUT }, currentRange);
@@ -31,13 +34,13 @@ export function TagAnalyzerDistanceRangeModal({
             reset();
             return;
         }
-        if (notice) {
-            Toast.error(notice);
+        if (issue) {
+            showTranslatedToast(Toast.error, t => distanceValidityMessage(issue, t));
             return;
         }
         const resolved = resolveDistanceRange(from, to, bounds);
         if (resolved.from === null || resolved.to === null || resolved.from >= resolved.to) {
-            Toast.error(INVALID_RANGE_MESSAGE);
+            showTranslatedToast(Toast.error, t => t('tag-range.invalid-distance.label'));
             return;
         }
         onApply(
@@ -63,8 +66,8 @@ export function TagAnalyzerDistanceRangeModal({
             <Modal.Body>
                 {onSwitchToTime && (
                     <Button.Group>
-                        <Button data-testid="kind-time" size="sm" variant="ghost" onClick={onSwitchToTime}>Time</Button>
-                        <Button data-testid="kind-distance" size="sm" variant="secondary" aria-pressed="true">Distance</Button>
+                        <Button data-testid="kind-time" size="sm" variant="ghost" onClick={onSwitchToTime}>{t('range-editor.time.label')}</Button>
+                        <Button data-testid="kind-distance" size="sm" variant="secondary" aria-pressed="true">{t('range-editor.distance.label')}</Button>
                     </Button.Group>
                 )}
                 <DistanceRangeTab
@@ -77,13 +80,13 @@ export function TagAnalyzerDistanceRangeModal({
                         setTo(nextTo);
                     }}
                     pOnResetToFull={reset}
-                    pResetLabel="Reset"
-                    pOnValidityChange={setNotice}
+                    pResetLabel={t('tag-range.reset.label')}
+                    pOnValidityIssueChange={setIssue}
                 />
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Confirm data-testid="apply-button" onClick={apply}>Apply</Modal.Confirm>
-                <Modal.Cancel data-testid="cancel-button">Cancel</Modal.Cancel>
+                <Modal.Confirm data-testid="apply-button" onClick={apply}>{t('common.apply.label')}</Modal.Confirm>
+                <Modal.Cancel data-testid="cancel-button">{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );
@@ -102,4 +105,3 @@ type Props = {
 };
 
 const EMPTY_RANGE_INPUT: RangeExpressionInput = { start: '', end: '' };
-const INVALID_RANGE_MESSAGE = 'Invalid input - enter both From and To using numbers or first/last expressions, with From less than To.';

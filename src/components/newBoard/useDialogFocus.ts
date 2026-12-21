@@ -27,7 +27,7 @@ export const useDialogFocus = (aTestId: string) => {
         // Into the dialog unless one of its fields already took focus (autoFocus). The spot the shared
         // Modal parks focus on when it opens is not a field: go on to the first one from there.
         const sOpened = dialog();
-        if (sOpened && (!sOpened.contains(document.activeElement) || document.activeElement?.hasAttribute('data-modal-focus-start'))) (focusables(sOpened).find((aEl) => !aEl.matches('[aria-label="Close modal"]')) ?? sOpened).focus();
+        if (sOpened && (!sOpened.contains(document.activeElement) || document.activeElement?.hasAttribute('data-modal-focus-start'))) (focusables(sOpened).find((aEl) => !aEl.matches('[data-modal-close]')) ?? sOpened).focus();
 
         const onKeyDown = (aEvent: KeyboardEvent) => {
             if (aEvent.key !== 'Tab') return;

@@ -1,7 +1,13 @@
+import { useTranslation } from 'react-i18next';
+import { fileMutationMessage, getFileMutationFailure, type FileMutationFailure } from '@/utils/fileMutationFailure';
+import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
+import en from '@/i18n/locales/en.json';
+import { createErrorLog, createFileOperationLog } from '@/components/console/connectionMessages';
+import { localizeLoadedBoardError } from './loadBoardFromFile';
 import { useTabOrder, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { gCopyFileTree, gDeleteFileList, gDeleteFileTree, gFileTree, gRecentDirectory, gRenameFile, gReplaceTree } from '@/recoil/fileTree';
 import { isImage, extractionExtension } from '@/utils';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
 import { useState } from 'react';
 import { Delete, Download, Update, Rename, TbFolderPlus, TbCloudDown, MdRefresh, VscNewFile } from '@/assets/icons/Icon';
 import { useRecoilState, useSetRecoilState } from 'recoil';
@@ -33,6 +39,7 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
     const fileMutations = useFileMutationTabs();
     const readTree = useFileTreeRead();
     const treeRequests = useAbortController();
+    const { t, i18n } = useTranslation();
     const sParedData: FileTreeType = {
         depth: 0,
         dirs: [],
@@ -131,15 +138,25 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
             await readTree(async (_previous, isCurrent) => {
                 const response: any = await getFiles('/', {canRetryFileRequest: isCurrent});
                 if (!isCurrent()) return;
-                const failure = getFileRequestFailure(response, 'Failed to load the file tree.');
+                const failure = getFileRequestFailureDetails(response, i18n.t('file-explorer-errors.tree-failed.error'));
                 if (failure || !response?.data) {
-                    Toast.error(failure?.reason ?? 'Failed to load the file tree.', {testId:'file-explorer-error-toast', id:'file-explorer-refresh'});
+                    Toast.error(failure?.reason ?? i18n.t('file-explorer-errors.tree-failed.error'), {
+                        testId: 'file-explorer-error-toast',
+                        id: 'file-explorer-refresh',
+                        ...(!failure || failure.fallbackUsed ? { content: <LiveText render={(translate) => translate('file-explorer-errors.tree-failed.error')} /> } : {}),
+                    });
                     return;
                 }
                 return fileTreeParser(response.data, '/', 0, '0');
             }, {canApply});
         } catch {
-            if (canApply()) Toast.error('Failed to load the file tree.', {testId:'file-explorer-error-toast', id:'file-explorer-refresh'});
+            if (canApply()) {
+                Toast.error(i18n.t('file-explorer-errors.tree-failed.error'), {
+                    testId: 'file-explorer-error-toast',
+                    id: 'file-explorer-refresh',
+                    content: <LiveText render={(translate) => translate('file-explorer-errors.tree-failed.error')} />,
+                });
+            }
         } finally {
             if (canApply()) setLoadFileTree(false);
             treeRequests.releaseSignal(signal);
@@ -151,7 +168,12 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
         const result = await openFile(file);
         if (result.status === 'stale') return;
         if (result.status === 'failed') {
-            Toast.error(result.failure.error, { testId: 'file-explorer-error-toast', id: 'file-explorer-open' });
+            const { failure } = result;
+            Toast.error(localizeLoadedBoardError(failure, i18n.t), {
+                testId: 'file-explorer-error-toast',
+                id: 'file-explorer-open',
+                content: <LiveText render={(translate) => localizeLoadedBoardError(failure, translate)} />,
+            });
             return;
         }
         if (result.status === 'opened') pGetInfo();
@@ -168,9 +190,13 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                 if (aIsOpen) {
                     const response: any = await getFiles(`${aSelectedDir.path}${aSelectedDir.name}/`, {canRetryFileRequest: isCurrent});
                     if (!isCurrent()) return;
-                    const failure = getFileRequestFailure(response, 'Failed to open the folder.');
+                    const failure = getFileRequestFailureDetails(response, i18n.t('file-explorer-errors.folder-failed.error'));
                     if (failure || !response?.success) {
-                        Toast.error(failure?.reason ?? 'Failed to open the folder.', {testId:'file-explorer-error-toast', id:'file-explorer-fetch-dir'});
+                        Toast.error(failure?.reason ?? i18n.t('file-explorer-errors.folder-failed.error'), {
+                            testId: 'file-explorer-error-toast',
+                            id: 'file-explorer-fetch-dir',
+                            ...(!failure || failure.fallbackUsed ? { content: <LiveText render={(translate) => translate('file-explorer-errors.folder-failed.error')} /> } : {}),
+                        });
                         return;
                     }
                     parsed = fileTreeParser(response.data, `${aSelectedDir.path}${aSelectedDir.name}/`, aSelectedDir.depth, aSelectedDir.name);
@@ -180,7 +206,13 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                 return {...current, dirs:findDir(current as FileTreeType, parsed, aSelectedDir)};
             }, {canApply});
         } catch {
-            if (canApply()) Toast.error('Failed to open the folder.', {testId:'file-explorer-error-toast', id:'file-explorer-fetch-dir'});
+            if (canApply()) {
+                Toast.error(i18n.t('file-explorer-errors.folder-failed.error'), {
+                    testId: 'file-explorer-error-toast',
+                    id: 'file-explorer-fetch-dir',
+                    content: <LiveText render={(translate) => translate('file-explorer-errors.folder-failed.error')} />,
+                });
+            }
         } finally {
             treeRequests.releaseSignal(signal);
         }
@@ -217,8 +249,18 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
         closeContextMenu();
     };
 
+    const deleteFailure = (response: unknown) => {
+        const failure = getFileMutationFailure(response);
+        if (!failure) return null;
+        const entry = failure.kind === 'unconfirmed' || failure.kind === 'cancelled'
+            ? createFileOperationLog(`file-explorer-errors.${failure.kind}.error`, en['file-explorer-errors'][failure.kind].error)
+            : createErrorLog(failure.kind === 'raw' ? failure.message : undefined, 'file-explorer-errors.delete-failed.error');
+        setConsoleList((prev: any) => [...prev, entry]);
+        return failure;
+    };
+
     const multiDelete = async (aDelList: any, isCurrent: () => boolean) => {
-        const sFailReasons: string[] = [];
+        const sFailReasons: { name: string; failure: FileMutationFailure }[] = [];
         let preceding: Promise<void> = Promise.resolve();
         // Register every target now in the existing mutation queue. Only the
         // transmission waits for the previous item; later Saves see the intent.
@@ -233,20 +275,11 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                 },
             }}).then((aResult: any) => {
                 if (!isCurrent()) return;
-                const sFailure = getFileRequestFailure(aResult, 'Failed to delete.');
+                const sFailure = deleteFailure(aResult);
                 if (!sFailure) {
                     DeleteFileTree(aItem);
                 } else {
-                    sFailReasons.push(`${aItem.name}: ${sFailure.reason}`);
-                    setConsoleList((prev: any) => [
-                        ...prev,
-                        {
-                            timestamp: new Date().getTime(),
-                            level: 'ERROR',
-                            task: '',
-                            message: sFailure.reason,
-                        },
-                    ]);
+                    sFailReasons.push({ name: aItem.name, failure: sFailure });
                 }
             });
             preceding = deleting.then(() => undefined, () => undefined);
@@ -254,7 +287,13 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
         });
         await Promise.all(pending);
         if (!isCurrent()) return;
-        if (sFailReasons.length > 0) Toast.error(sFailReasons.join('\n'), { testId: 'file-explorer-error-toast', id: 'file-explorer-delete' });
+        if (sFailReasons.length > 0) {
+            showTranslatedToast(
+                Toast.error,
+                t => sFailReasons.map(({ name, failure }) => `${name}: ${fileMutationMessage(failure, t, t('file-explorer-errors.delete-failed.error'))}`).join('\n'),
+                { testId: 'file-explorer-error-toast', id: 'file-explorer-delete' },
+            );
+        }
         // getFileTree();
         setRecentDirectory('/');
     };
@@ -289,22 +328,15 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
             if (selectedContextFile && selectedContextFile.path && selectedContextFile.name) {
                 const sResult: any = await deleteContextFile(selectedContextFile.path, selectedContextFile.name, { recursive: isRecursive, handlers: fileMutations(selectedContextFile.path + selectedContextFile.name) });
                 if (!isCurrent()) return;
-                const sFailure = getFileRequestFailure(sResult, 'Failed to delete.');
+                const sFailure = deleteFailure(sResult);
                 if (!sFailure) {
                     // getFileTree();
                     DeleteFileTree(selectedContextFile);
                     setRecentDirectory('/');
                 } else {
-                    setConsoleList((prev: any) => [
-                        ...prev,
-                        {
-                            timestamp: new Date().getTime(),
-                            level: 'ERROR',
-                            task: '',
-                            message: sFailure.reason,
-                        },
-                    ]);
-                    Toast.error(sFailure.reason, { testId: 'file-explorer-error-toast', id: 'file-explorer-delete' });
+                    showTranslatedToast(Toast.error, t => fileMutationMessage(sFailure, t, t('file-explorer-errors.delete-failed.error')), {
+                        testId: 'file-explorer-error-toast', id: 'file-explorer-delete',
+                    });
                 }
             }
         }
@@ -338,8 +370,10 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                 );
                 ReplaceTree({ ...selectedContextFile, dirs: sParsedTree.dirs, files: sParsedTree.files, isOpen: true });
             } else {
-                const sFailure = getFileRequestFailure(sResult, 'Pull failed.');
-                Toast.error(sFailure?.reason ?? 'Pull failed.', { testId: 'file-explorer-error-toast', id: 'file-explorer-pull' });
+                const failure = getFileMutationFailure(sResult) ?? { kind: 'fallback' };
+                showTranslatedToast(Toast.error, t => fileMutationMessage(failure, t, t('file-explorer-errors.pull-failed.error')), {
+                    testId: 'file-explorer-error-toast', id: 'file-explorer-pull',
+                });
             }
             closeContextMenu();
         }
@@ -395,7 +429,7 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
             <Side.Container style={{ display: pDisplay ? '' : 'none' }} splitSizes={sSideSizes} onSplitChange={setSideSizes}>
                 <Side.Section>
                     <Side.Collapse pCallback={handleOpenFileArea} pCollapseState={sSideSizes[0] !== 22}>
-                        <span>OPEN EDITORS</span>
+                        <span>{t('explorer.open-editors.label')}</span>
                     </Side.Collapse>
                     {sSideSizes[0] !== 22 && (
                         <Side.List>
@@ -407,14 +441,14 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                 </Side.Section>
                 <Side.Section>
                     <Side.Collapse pCallback={() => setCollapseTree(!sCollapseTree)} pCollapseState={sCollapseTree}>
-                        <span>EXPLORER</span>
+                        <span>{t('explorer.title.label')}</span>
                         <Button.Group style={{ paddingTop: '3px' }}>
-                            <Button size="side" variant="ghost" isToolTip toolTipContent="New file" data-testid="file-explorer-new-file" icon={<VscNewFile size={13} />} onClick={(aEvent: any) => handleFile(aEvent)} />
+                            <Button size="side" variant="ghost" isToolTip toolTipContent={t('explorer.new-file-tip.label')} data-testid="file-explorer-new-file" icon={<VscNewFile size={13} />} onClick={(aEvent: any) => handleFile(aEvent)} />
                             <Button
                                 size="side"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="New folder"
+                                toolTipContent={t('explorer.new-folder-tip.label')}
                                 data-testid="file-explorer-new-folder"
                                 icon={<TbFolderPlus size={14} />}
                                 onClick={(aEvent: any) => handleFolder(true, aEvent, false)}
@@ -423,12 +457,12 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                                 size="side"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Git clone"
+                                toolTipContent={t('explorer.git-tip.label')}
                                 data-testid="file-explorer-git-clone"
                                 icon={<TbCloudDown size={14} />}
                                 onClick={(aEvent: any) => handleFolder(true, aEvent, true)}
                             />
-                            <Button size="side" variant="ghost" isToolTip toolTipContent="Refresh" data-testid="file-explorer-refresh" icon={<MdRefresh size={14} />} onClick={(e: any) => handleRefresh(e)} />
+                            <Button size="side" variant="ghost" isToolTip toolTipContent={t('explorer.refresh.label')} data-testid="file-explorer-refresh" icon={<MdRefresh size={14} />} onClick={(e: any) => handleRefresh(e)} />
                         </Button.Group>
                     </Side.Collapse>
                     {sCollapseTree &&
@@ -453,15 +487,15 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                                         <>
                                             <ContextMenu.Item onClick={(aEvent: any) => handleFile(aEvent)} data-testid="new-file">
                                                 <VscNewFile size={12} />
-                                                <span>New File...</span>
+                                                <span>{t('explorer.new-file.label')}</span>
                                             </ContextMenu.Item>
                                             <ContextMenu.Item onClick={(aEvent: any) => handleFolder(true, aEvent, false)} data-testid="new-folder">
                                                 <TbFolderPlus size={12} />
-                                                <span>New Folder...</span>
+                                                <span>{t('explorer.new-folder.label')}</span>
                                             </ContextMenu.Item>
                                             <ContextMenu.Item onClick={(aEvent: any) => handleFolder(true, aEvent, true)} data-testid="git-clone">
                                                 <TbCloudDown size={12} />
-                                                <span>Git Clone...</span>
+                                                <span>{t('explorer.git.label')}</span>
                                             </ContextMenu.Item>
                                         </>
                                     ) : null}
@@ -470,33 +504,33 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                                         EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id)) && (
                                             <ContextMenu.Item onClick={handleCopy} data-testid="duplicate">
                                                 <VscCopy />
-                                                <span>Duplicate</span>
+                                                <span>{t('explorer.duplicate.label')}</span>
                                             </ContextMenu.Item>
                                         )}
                                     {!(selectedContextFile as any)?.readOnly &&
                                         ((selectedContextFile as any)?.type === 1 || EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id))) && (
                                             <ContextMenu.Item onClick={handleRename} data-testid="rename">
                                                 <Rename />
-                                                <span>Rename</span>
+                                                <span>{t('explorer.rename.label')}</span>
                                             </ContextMenu.Item>
                                         )}
                                     {(selectedContextFile as any)?.gitClone ? (
                                         <ContextMenu.Item onClick={updateGitFolder} data-testid="update">
                                             <Update />
-                                            <span>Update</span>
+                                            <span>{t('explorer.update.label')}</span>
                                         </ContextMenu.Item>
                                     ) : null}
                                     {!(selectedContextFile as any)?.readOnly &&
                                         ((selectedContextFile as any)?.type === 1 || EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id))) && (
                                             <ContextMenu.Item onClick={deleteFile} data-testid="delete">
                                                 <Delete />
-                                                <span>Delete</span>
+                                                <span>{t('explorer.delete.label')}</span>
                                             </ContextMenu.Item>
                                         )}
                                     {(selectedContextFile as any)?.content ? (
                                         <ContextMenu.Item onClick={downloadFile}>
                                             <Download />
-                                            <span>Saved to local</span>
+                                            <span>{t('explorer.download.label')}</span>
                                         </ContextMenu.Item>
                                     ) : null}
                                 </ContextMenu>

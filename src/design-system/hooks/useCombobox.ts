@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useRef, useCallback, useMemo, KeyboardEvent, ChangeEvent } from 'react';
 
 export interface ComboboxOption {
@@ -101,15 +102,17 @@ export const useCombobox = ({
     defaultValue = '',
     onChange,
     onSearch,
-    placeholder = 'Select an option',
+    placeholder: suppliedPlaceholder,
     disabled = false,
     searchable = true,
 }: UseComboboxProps): UseComboboxReturn => {
+    const { t } = useTranslation();
+    const placeholder = suppliedPlaceholder ?? t('selection-controls.select-option.label');
     // State
     const [isOpen, setIsOpen] = useState(false);
     const [selectedValue, setSelectedValue] = useState(value ?? defaultValue);
     const [searchQuery, setSearchQuery] = useState('');
-    const [focusedIndex, setFocusedIndex] = useState(-1);
+    const [focusedValue, setFocusedValue] = useState<string>();
 
     // Refs
     const inputRef = useRef<HTMLInputElement>(null);
@@ -133,6 +136,9 @@ export const useCombobox = ({
         return options.filter((option) => `${option.label} ${option.description ?? ''}`.toLowerCase().includes(query));
     }, [options, searchQuery, searchable]);
 
+    // A translated label can move or leave the search results while the list is open.
+    const focusedIndex = focusedValue === undefined ? -1 : filteredOptions.findIndex((option) => option.value === focusedValue);
+
     // Get selected option
     const selectedOption = useMemo(() => {
         return options.find((option) => option.value === selectedValue);
@@ -151,7 +157,7 @@ export const useCombobox = ({
         (e: ChangeEvent<HTMLInputElement>) => {
             const query = e.target.value;
             setSearchQuery(query);
-            setFocusedIndex(-1);
+            setFocusedValue(undefined);
 
             if (!isOpen) {
                 setIsOpen(true);
@@ -168,7 +174,7 @@ export const useCombobox = ({
             setSelectedValue(optionValue);
             setSearchQuery('');
             setIsOpen(false);
-            setFocusedIndex(-1);
+            setFocusedValue(undefined);
             justClosed.current = true;
 
             onChange?.(optionValue);
@@ -185,7 +191,7 @@ export const useCombobox = ({
     const handleClear = useCallback(() => {
         setSelectedValue('');
         setSearchQuery('');
-        setFocusedIndex(-1);
+        setFocusedValue(undefined);
         onChange?.('');
         inputRef.current?.focus();
     }, [onChange]);
@@ -199,7 +205,7 @@ export const useCombobox = ({
             if (newState) {
                 // Opening
                 setSearchQuery('');
-                setFocusedIndex(-1);
+                setFocusedValue(undefined);
                 inputRef.current?.focus();
             }
             return newState;
@@ -213,44 +219,19 @@ export const useCombobox = ({
 
             switch (e.key) {
                 case 'ArrowDown':
+                case 'ArrowUp': {
                     e.preventDefault();
                     isKeyboardNavigation.current = true;
-                    if (!isOpen) {
-                        setIsOpen(true);
-                        setFocusedIndex(0);
-                        keyboardNavigationStarted.current = true;
-                    } else {
-                        setFocusedIndex((prev) => {
-                            // First keyboard navigation after mouse hover
-                            if (!keyboardNavigationStarted.current) {
-                                keyboardNavigationStarted.current = true;
-                                return 0;
-                            }
-                            const next = prev + 1;
-                            return next >= filteredOptions.length ? 0 : next;
-                        });
-                    }
+                    // Start at the edge when opening or switching from mouse to keyboard.
+                    const current = isOpen && keyboardNavigationStarted.current ? focusedIndex : -1;
+                    let next = current + (e.key === 'ArrowDown' ? 1 : -1);
+                    if (next < 0) next = filteredOptions.length - 1;
+                    else if (next >= filteredOptions.length) next = 0;
+                    keyboardNavigationStarted.current = true;
+                    setIsOpen(true);
+                    setFocusedValue(filteredOptions[next]?.value);
                     break;
-
-                case 'ArrowUp':
-                    e.preventDefault();
-                    isKeyboardNavigation.current = true;
-                    if (!isOpen) {
-                        setIsOpen(true);
-                        setFocusedIndex(filteredOptions.length - 1);
-                        keyboardNavigationStarted.current = true;
-                    } else {
-                        setFocusedIndex((prev) => {
-                            // First keyboard navigation after mouse hover
-                            if (!keyboardNavigationStarted.current) {
-                                keyboardNavigationStarted.current = true;
-                                return filteredOptions.length - 1;
-                            }
-                            const next = prev - 1;
-                            return next < 0 ? filteredOptions.length - 1 : next;
-                        });
-                    }
-                    break;
+                }
 
                 case 'Enter':
                     e.preventDefault();
@@ -271,20 +252,20 @@ export const useCombobox = ({
                     if (isOpen) e.stopPropagation();
                     setIsOpen(false);
                     setSearchQuery('');
-                    setFocusedIndex(-1);
+                    setFocusedValue(undefined);
                     break;
 
                 case 'Tab':
                     setIsOpen(false);
                     setSearchQuery('');
-                    setFocusedIndex(-1);
+                    setFocusedValue(undefined);
                     break;
 
                 case 'Home':
                     if (isOpen) {
                         e.preventDefault();
                         isKeyboardNavigation.current = true;
-                        setFocusedIndex(0);
+                        setFocusedValue(filteredOptions[0]?.value);
                     }
                     break;
 
@@ -292,7 +273,7 @@ export const useCombobox = ({
                     if (isOpen) {
                         e.preventDefault();
                         isKeyboardNavigation.current = true;
-                        setFocusedIndex(filteredOptions.length - 1);
+                        setFocusedValue(filteredOptions[filteredOptions.length - 1]?.value);
                     }
                     break;
 
@@ -358,10 +339,10 @@ export const useCombobox = ({
     const getTriggerProps = useCallback(() => {
         return {
             onClick: handleToggle,
-            'aria-label': isOpen ? 'Close dropdown' : 'Open dropdown',
+            'aria-label': t(isOpen ? 'selection-controls.close-dropdown.label' : 'selection-controls.open-dropdown.label'),
             disabled,
         };
-    }, [handleToggle, isOpen, disabled]);
+    }, [handleToggle, isOpen, disabled, t]);
 
     const getListProps = useCallback(() => {
         return {
@@ -386,7 +367,7 @@ export const useCombobox = ({
                 },
                 onMouseEnter: () => {
                     keyboardNavigationStarted.current = false;
-                    setFocusedIndex(index);
+                    setFocusedValue(option.value);
                 },
                 'data-focused': index === focusedIndex,
             };

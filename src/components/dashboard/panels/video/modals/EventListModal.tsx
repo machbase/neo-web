@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, KeyboardEvent } from 'react';
 import { Tooltip } from 'react-tooltip';
 import { VideoEvent } from '../hooks/useCameraEvents';
@@ -18,6 +19,7 @@ const EVENT_CONTENT_TOOLTIP_ID = 'video-event-content-tooltip';
 const EVENT_VALUE_TOOLTIP_ID = 'video-event-value-tooltip';
 
 export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose, onSeek }) => {
+    const { t } = useTranslation();
     const [currentPage, setCurrentPage] = useState(1);
     const [pageInput, setPageInput] = useState('1');
 
@@ -64,7 +66,7 @@ export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose,
         <Modal.Root isOpen onClose={onClose} size="fit" className="event-modal-root">
             <Modal.Header className="event-modal-header">
                 <div className="header-left">
-                    <Modal.Title>EVENT NOTIFICATIONS</Modal.Title>
+                    <Modal.Title>{t('video-dialogs.event.title')}</Modal.Title>
                 </div>
                 <Modal.Close />
             </Modal.Header>
@@ -89,23 +91,23 @@ export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose,
                                         <span className="event-spacer" />
                                         <span
                                             className={getVideoPanelDotClassByValueLabel(event.valueLabel)}
-                                            aria-label={`Event value ${event.value}`}
+                                            aria-label={t('video-dialogs.event-value.label', { value: event.value })}
                                             data-tooltip-id={EVENT_VALUE_TOOLTIP_ID}
-                                            data-tooltip-content={normalizedTypeLabel}
+                                            data-tooltip-content={t(`camera-events.${normalizedTypeLabel}.label`)}
                                         />
                                         <span className="event-spacer" />
                                         <span className="event-content" data-tooltip-id={EVENT_CONTENT_TOOLTIP_ID} data-tooltip-content={eventContent}>
                                             {eventContent}
                                         </span>
                                         <Button type="button" variant="primary" size="sm" className="event-move-btn" onClick={() => void handleMoveClick(event.timestamp)}>
-                                            Move
+                                            {t('video-dialogs.move.label')}
                                         </Button>
                                     </div>
                                 </div>
                             );
                         })
                     ) : (
-                        <div className="no-events">No events found in this range.</div>
+                        <div className="no-events">{t('video-dialogs.no-events.label')}</div>
                     )}
                 </div>
             </Modal.Body>
@@ -117,7 +119,7 @@ export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose,
                             icon={<MdSkipPrevious size={16} />}
                             onClick={() => handlePageChange(1)}
                             disabled={currentPage === 1}
-                            aria-label="First page"
+                            aria-label={t('selection-controls.first.label')}
                             variant="ghost"
                             size="xsm"
                             className="page-nav-btn"
@@ -126,7 +128,7 @@ export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose,
                             icon={<ArrowLeft size={16} />}
                             onClick={() => handlePageChange(currentPage - 1)}
                             disabled={currentPage === 1}
-                            aria-label="Previous page"
+                            aria-label={t('selection-controls.previous.label')}
                             variant="ghost"
                             size="xsm"
                             className="page-nav-btn"
@@ -138,7 +140,7 @@ export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose,
                             value={pageInput}
                             onChange={(e) => setPageInput(e.target.value.replace(/\D/g, ''))}
                             onKeyDown={handlePageInputEnter}
-                            aria-label="Page number"
+                            aria-label={t('video-dialogs.page-number.label')}
                             className="page-input"
                         />
                         <span className="page-total">/ {totalPages}</span>
@@ -146,7 +148,7 @@ export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose,
                             icon={<ArrowRight size={16} />}
                             onClick={() => handlePageChange(currentPage + 1)}
                             disabled={currentPage === totalPages}
-                            aria-label="Next page"
+                            aria-label={t('selection-controls.next.label')}
                             variant="ghost"
                             size="xsm"
                             className="page-nav-btn"
@@ -155,7 +157,7 @@ export const EventListModal: React.FC<EventListModalProps> = ({ events, onClose,
                             icon={<MdSkipNext size={16} />}
                             onClick={() => handlePageChange(totalPages)}
                             disabled={currentPage === totalPages}
-                            aria-label="Last page"
+                            aria-label={t('selection-controls.last.label')}
                             variant="ghost"
                             size="xsm"
                             className="page-nav-btn"

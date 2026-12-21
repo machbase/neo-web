@@ -1,10 +1,12 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs } from '@/design-system/components';
 import RESULT from './result';
+import { sqlDiagnosticText, type SqlDiagnostic } from './sqlDiagnostic';
 import CHART from '@/components/chart';
 import { useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue, type GBoardListType } from '@/features/tabs/runtime';
 import { getTqlChart } from '@/api/repository/machiot';
-import { envDirectiveWarning, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
+import { envDirectiveReasons, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { Button } from '@/design-system/components';
 import './index.scss';
 import { BarChart, AiOutlineFileDone, Save, LuFlipVertical, Play, SaveAs, Download, RowNumberOn, RowNumberOff } from '@/assets/icons/Icon';
@@ -14,9 +16,9 @@ import { isJsonString } from '@/utils/utils';
 import { MonacoEditor, type EditorHandle } from '../monaco/MonacoEditor';
 import { DOWNLOADER_EXTENSION, sqlOriginDataDownloader } from '@/utils/sqlOriginDataDownloader';
 import { postSplitter } from '@/api/repository/api';
-import { getChartRequestFailureReason } from '@/utils/fileRequestResult';
+import { getChartRequestFailureDetails } from '@/utils/fileRequestResult';
 import { Loader } from '../loader';
-import { nothingRunNotice, SqlSplitHelper, SplitItemType, type LocationType } from '@/utils/TQL/SqlSplitHelper';
+import { nothingRunNotice, type NothingRunNotice, SqlSplitHelper, SplitItemType, type LocationType } from '@/utils/TQL/SqlSplitHelper';
 import { RiTimeZoneLine } from 'react-icons/ri';
 import { TimeZoneModal } from '../modal/TimeZoneModal';
 import { isKnownDatabase, TargetDatabaseChip } from '@/components/database/targetDatabase';
@@ -33,9 +35,6 @@ const formatElapse = (aElapse: unknown): string => {
     if (!sMatch) return sText;
     return `${Number(sMatch[1]).toFixed(1)} ${sMatch[2]}`;
 };
-
-/** `10 rows`, `1 row`. */
-const formatRows = (aCount: number): string => `${aCount} ${aCount === 1 ? 'row' : 'rows'}`;
 
 interface SqlProps {
     pInfo: GBoardListType;
@@ -59,6 +58,7 @@ const SqlEditor = ({
     pSetDragStat,
     pIsActiveTab,
 }: SqlProps & { database: TabTargetDatabaseValue }) => {
+    const { t } = useTranslation();
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const owner = useTabOwner(pInfo.id);
     const editorRef = useRef<EditorHandle | null>(null);
@@ -70,13 +70,13 @@ const SqlEditor = ({
     // const [sLogList, setLogList] = useState<string[]>([]);
     const [sSqlResponseData, setSqlResponseData] = useState<any>();
     const [sResultLimit, setResultLimit] = useState<number>(1);
-    const [sErrLog, setErrLog] = useState<string | null>(null);
+    const [sErrLog, setErrLog] = useState<SqlDiagnostic | null>(null);
     // The error is "the chip points at a database that no longer exists", which gets its own banner colour.
-    const [sDbNotFound, setDbNotFound] = useState<boolean>(false);
+    const sDbNotFound = typeof sErrLog === 'object' && sErrLog?.kind === 'missing-database';
     // `-- env:` directives the splitter could not apply. Non-blocking: shown next to the result, never instead of it.
-    const [sEnvWarnLog, setEnvWarnLog] = useState<string | null>(null);
+    const [sEnvReasons, setEnvReasons] = useState<string | null>(null);
     // The last run found no statement to run. Shown above whatever the previous run left on screen (#1606).
-    const [sNotice, setNotice] = useState<string | null>(null);
+    const [sNotice, setNotice] = useState<NothingRunNotice | null>(null);
     // The toolbar's target database. Never written into the worksheet — only into `env.use` at TQL assembly time.
     const {
         targetDatabase: sTargetDb,
@@ -86,7 +86,7 @@ const SqlEditor = ({
         reload: reloadDatabases,
     } = database;
     const [sElapse, setElapse] = useState<string>('');
-    const [sTextField, setTextField] = useState<string>('');
+    const [sTextField, setTextField] = useState<'' | 'processing' | 'cancelled'>('');
     const [sMoreResult, setMoreResult] = useState<boolean>(false);
     const [sShowRowNumber, setShowRowNumber] = useState<boolean>(true);
     const [sChartAxisList, setChartAxisList] = useState<string[]>([]);
@@ -148,10 +148,7 @@ const SqlEditor = ({
     const handleChangeTargetDb = (aDatabase: string | null) => {
         setTargetDb(aDatabase);
         if (aDatabase) touchRecentDatabase(aDatabase);
-        if (sDbNotFound) {
-            setDbNotFound(false);
-            setErrLog(null);
-        }
+        if (sDbNotFound) setErrLog(null);
     };
 
     /** Drop everything the previous run left on the result side. */
@@ -159,8 +156,7 @@ const SqlEditor = ({
         sResultGeneration.current += 1;
         setSqlResponseData(undefined);
         setErrLog(null);
-        setDbNotFound(false);
-        setEnvWarnLog(null);
+        setEnvReasons(null);
         setNotice(null);
         setChartQueryList([]);
         setChartAxisList([]);
@@ -175,12 +171,8 @@ const SqlEditor = ({
         // The chip may still point at a database another session dropped. Answer that here rather
         // than sending a query we know the server will refuse.
         if (sTargetDb && !isKnownDatabase(sTargetDb)) {
-            // Word for word what the server answers for `use()` on a name it does not have —
-            // measured on v8.7 — so the banner reads the same whether we caught it or it did.
-            const sReason = `MACHCLI-ERR-2839, Database (${sTargetDb}) does not exist.`;
             clearResult();
-            setDbNotFound(true);
-            setErrLog(sReason);
+            setErrLog({ kind: 'missing-database', name: sTargetDb });
             setTextField('');
             setProcessing(false);
             return;
@@ -223,11 +215,11 @@ const SqlEditor = ({
             }
             clearResult();
             setProcessing(true);
-            setTextField('Processing...');
+            setTextField('processing');
             await fetchSql(sParsedQuery, sRawQuery, signal);
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
-                setTextField('Cancelled.');
+                setTextField('cancelled');
                 setProcessing(false);
                 return;
             }
@@ -244,7 +236,7 @@ const SqlEditor = ({
         if (!signal?.aborted) {
             clearResult();
             setTextField('');
-            setErrLog(splitRes?.reason || 'Request failed.');
+            setErrLog(splitRes?.reason && !splitRes.fallbackUsed ? splitRes.reason : { kind: 'request-failed' });
         } else setNotice(null);
         return undefined;
     };
@@ -252,7 +244,7 @@ const SqlEditor = ({
     const fetchSql = useCallback(
         async (aParsedQuery: STATEMENT_TYPE[], aRawQuery: STATEMENT_TYPE[], signal: AbortSignal) => {
             setEndRecord(() => false);
-            setEnvWarnLog(envDirectiveWarning(aParsedQuery));
+            setEnvReasons(envDirectiveReasons(aParsedQuery));
             const sQueryReslutList: any = [];
 
             try {
@@ -264,7 +256,8 @@ const SqlEditor = ({
             } catch (e: any) {
                 if (e?.code === 'ERR_CANCELED') throw e;
                 // An HTTP 4xx keeps its body as text (only 2xx is parsed), so `.data.reason` alone missed it (F-12).
-                setErrLog(getChartRequestFailureReason(sQueryReslutList?.at(-1)));
+                const sFailure = getChartRequestFailureDetails(sQueryReslutList?.at(-1));
+                setErrLog(sFailure ? (sFailure.fallbackUsed ? { kind: 'load-failed' } : sFailure.reason) : null);
                 setTextField('');
                 setProcessing(false);
                 return false;
@@ -385,11 +378,11 @@ const SqlEditor = ({
      */
     const sResultMeta = useMemo(() => {
         if (!sSqlResponseData) return '';
-        const sParts = [formatRows(sSqlResponseData?.rows?.length ?? 0)];
+        const sParts = [t('sql-ui.rows.label', { count: sSqlResponseData?.rows?.length ?? 0 })];
         const sElapsed = formatElapse(sElapse);
-        if (sElapsed) sParts.push(`elapsed ${sElapsed}`);
+        if (sElapsed) sParts.push(t('sql-ui.elapsed.label', { value: sElapsed }));
         return sParts.join(' · ');
-    }, [sSqlResponseData, sElapse]);
+    }, [sSqlResponseData, sElapse, t]);
 
     /**
      * The statement the CHART tab draws from, with the chip's value merged in.
@@ -424,7 +417,7 @@ const SqlEditor = ({
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent={sProcessing ? 'Stop code' : 'Run code'}
+                                toolTipContent={t(sProcessing ? 'sql-ui.stop.label' : 'sql-ui.run.label')}
                                 icon={sProcessing ? <FaStop size={14} /> : <Play size={16} />}
                                 onClick={() => (sProcessing ? abort() : checkCtrl())}
                                 data-testid="sql-run"
@@ -445,7 +438,7 @@ const SqlEditor = ({
                                         size="icon"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Time format / Time zone"
+                                        toolTipContent={t('sql-ui.time-zone.label')}
                                         icon={<RiTimeZoneLine size={16} />}
                                         onClick={() => setIsTimeZoneModal(!sIsTimeZoneModal)}
                                         data-testid="sql-time-format"
@@ -453,8 +446,8 @@ const SqlEditor = ({
                                 </Button.Group>
                                 <span className="editor-header-divider" />
                                 <Button.Group>
-                                    <Button size="icon" variant="ghost" isToolTip toolTipContent="Save" icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
-                                    <Button size="icon" variant="ghost" isToolTip toolTipContent="Save as" data-testid="sql-save-as" icon={<SaveAs size={16} />} onClick={() => setIsSaveModal(true)} />
+                                    <Button size="icon" variant="ghost" isToolTip toolTipContent={t('save-dialog.save.label')} icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
+                                    <Button size="icon" variant="ghost" isToolTip toolTipContent={t('sql-ui.save-as.label')} data-testid="sql-save-as" icon={<SaveAs size={16} />} onClick={() => setIsSaveModal(true)} />
                                 </Button.Group>
                             </div>
                         </Page.Header>
@@ -489,7 +482,7 @@ const SqlEditor = ({
                                                 return (
                                                     <Tabs.Item key={aTab} value={aTab} variant="sub">
                                                         {getSubTabIcon(aTab)}
-                                                        <span>{aTab}</span>
+                                                        <span>{t(aTab === 'RESULT' ? 'sql-ui.result.label' : 'sql-ui.chart.label')}</span>
                                                     </Tabs.Item>
                                                 );
                                             })}
@@ -501,18 +494,18 @@ const SqlEditor = ({
                                         size="icon"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent={`${sShowRowNumber ? 'Hide' : 'Show'} row number`}
+                                        toolTipContent={t(sShowRowNumber ? 'sql-ui.hide-rows.label' : 'sql-ui.show-rows.label')}
                                         icon={sShowRowNumber ? <RowNumberOn size={16} /> : <RowNumberOff size={16} />}
                                         active={sShowRowNumber}
                                         onClick={() => setShowRowNumber((prev) => !prev)}
-                                        aria-label={`${sShowRowNumber ? 'Hide' : 'Show'} row number`}
+                                        aria-label={t(sShowRowNumber ? 'sql-ui.hide-rows.label' : 'sql-ui.show-rows.label')}
                                     />
                                     <Button
                                         size="icon"
                                         variant="ghost"
                                         disabled={!sOldFetchTxt || !sSqlResponseData || (sSqlResponseData?.rows?.length === 1 && sSqlResponseData?.columns?.length === 1)}
                                         isToolTip
-                                        toolTipContent="Download CSV"
+                                        toolTipContent={t('sql-ui.csv.label')}
                                         icon={<Download size={16} />}
                                         onClick={handleDownloadCSV}
                                     />
@@ -520,7 +513,7 @@ const SqlEditor = ({
                                         size="icon"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Vertical"
+                                        toolTipContent={t('dashboard-variable.vertical.label')}
                                         icon={<LuFlipVertical style={{ transform: 'rotate(90deg)' }} size={16} />}
                                         active={isVertical}
                                         onClick={handleSplitVertical}
@@ -529,7 +522,7 @@ const SqlEditor = ({
                                         size="icon"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Horizontal"
+                                        toolTipContent={t('dashboard-variable.horizontal.label')}
                                         icon={<LuFlipVertical size={16} />}
                                         active={!isVertical}
                                         onClick={handleSplitHorizontal}
@@ -541,19 +534,19 @@ const SqlEditor = ({
                                     <div className="sql-result-body">
                                         {sNotice ? (
                                             <div className="sql-env-warn-body" data-testid="sql-notice">
-                                                {sNotice}
+                                                {t(`sql-ui.nothing-run.${sNotice}`)}
                                             </div>
                                         ) : null}
                                         {/* `-- env:` directives the splitter rejected: a banner above the body, so a successful result stays visible. */}
-                                        {sEnvWarnLog ? <div className="sql-env-warn-body">{sEnvWarnLog}</div> : null}
+                                        {sEnvReasons ? <div className="sql-env-warn-body">{t('sql-ui.env-ignored.label', { reason: sEnvReasons })}</div> : null}
                                         <div className="sql-result-body-content">
                                             {sErrLog ? (
                                                 <div className={sDbNotFound ? 'sql-error-body sql-error-body--db-not-found' : 'sql-error-body'} style={{ padding: '0 1rem' }} data-testid="sql-error">
-                                                    {sErrLog}
+                                                    {sqlDiagnosticText(sErrLog, t)}
                                                 </div>
                                             ) : sTextField ? (
                                                 <div className="sql-processing-body" style={{ padding: '0 1rem', display: 'flex', alignItems: 'center' }}>
-                                                    <span>{sTextField}</span>
+                                                    <span>{t(sTextField === 'processing' ? 'sql-ui.processing.label' : 'sql-ui.cancelled.label')}</span>
                                                     {sProcessing && (
                                                         <div style={{ marginLeft: '4px' }}>
                                                             <Loader width="12px" height="12px" borderRadius="90%" />
