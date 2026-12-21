@@ -57,6 +57,7 @@ const renderCommand = () => renderHook(() => ({ run: usePkgCommand(), warnings: 
 
 const catalogResult = (scanWarnings: { archive: string; error: string }[]) => ({
     pkgs: [],
+    all: [],
     mode: 'online' as const,
     hubError: undefined,
     lastSyncAt: 1,

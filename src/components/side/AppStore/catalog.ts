@@ -52,6 +52,7 @@ import { getFiles } from '@/api/repository/fileTree';
 import { comparePkgVersions, type PkgVersionInfo } from '@/utils/version/utils';
 import type { CatalogMode } from '@/recoil/appStore';
 import { readManifest, type PkgManifest } from './pkgLifecycle';
+import { installedMeta } from './pkgLifecycle/manifest';
 import { classifyInstalledDir, isStrayRemovable, isStrayVerdict } from './strayDirs';
 
 export interface BuildCatalogOptions {
@@ -68,12 +69,20 @@ export interface BuildCatalogOptions {
 /** The first landing of a build: everything this server can say without the hub. */
 export interface LocalCatalogResult {
     pkgs: APP_INFO[];
+    /** The same list before the search filter — see `CatalogResult.all`. */
+    all: APP_INFO[];
     scanWarnings: LocalArchiveScanError[];
 }
 
 export interface CatalogResult {
     /** Cards to render, search-filtered: installed, archived here, hub-only, strays last. */
     pkgs: APP_INFO[];
+    /**
+     * issue #1587 — every card, NOT search-filtered. The install plan needs the whole
+     * catalog: a dependency, or an installed package that uses the one being changed,
+     * must be found even while the search box hides its card.
+     */
+    all: APP_INFO[];
     /**
      * How this build got its hub data — see `CatalogMode`.
      *
@@ -254,6 +263,11 @@ export const mergeVersions = (hubVersions?: PkgVersionInfo[], localVersions?: Pk
         // constraint for the same version.
         if (!row.minServer && hubRow?.minServer) row.minServer = hubRow.minServer;
         if (!row.released_at && hubRow?.released_at) row.released_at = hubRow.released_at;
+        // issue #1587 — same rule for the ceiling and the dependencies: an archive
+        // scanned by an older server script carries neither, and its blank must not
+        // erase what the hub knows about the same version.
+        if (!row.maxServer && hubRow?.maxServer) row.maxServer = hubRow.maxServer;
+        if (!row.neoDependencies && hubRow?.neoDependencies) row.neoDependencies = hubRow.neoDependencies;
         byVersion.set(v.version, row);
     }
     return [...byVersion.values()].sort((a, b) => {
@@ -284,6 +298,9 @@ export const mergeCards = (hub?: APP_INFO, local?: APP_INFO): APP_INFO => {
         name: base.name,
         icon: hub?.icon ?? local?.icon,
         docs: hub?.docs ?? local?.docs,
+        // issue #1587 — the hub's, like the rest of the display metadata; a package the
+        // hub has no types for keeps what its archive says
+        neoTypes: hub?.neoTypes ?? local?.neoTypes,
         published_at: hub?.published_at || local?.published_at || '',
         github,
         versions,
@@ -316,6 +333,8 @@ const installedFields = (manifest: PkgManifest | null, name: string, installedIc
     installed_packageService: manifest?.packageService,
     installed_theme: declaresTheme(name, manifest),
     installed_icon: installedIconOf(name, installedIcons),
+    // issue #1587: the installed copy's server range and dependencies.
+    ...installedMeta(manifest),
 });
 
 /**
@@ -561,9 +580,10 @@ export const buildCatalog = async ({ search = '', onLocal }: BuildCatalogOptions
 
     // PASS 1 — what this server can say on its own.
     if (onLocal) {
-        const local = filterBySearch(await assembleCatalog({ ...legs, hubPkgs: [] }), search);
+        const localAll = await assembleCatalog({ ...legs, hubPkgs: [] });
+        const local = filterBySearch(localAll, search);
         try {
-            onLocal({ pkgs: local, scanWarnings });
+            onLocal({ pkgs: local, all: localAll, scanWarnings });
         } catch {
             /* a throwing callback must not cost the caller the finished catalog */
         }
@@ -573,11 +593,12 @@ export const buildCatalog = async ({ search = '', onLocal }: BuildCatalogOptions
     const hub = await hubPromise;
     const mode: CatalogMode = hub.pkgs ? 'online' : 'offline';
     if (hub.pkgs) lastHubSyncAt = Date.now();
-    const pkgs = filterBySearch(await assembleCatalog({ ...legs, hubPkgs: hub.pkgs ?? [] }), search);
+    const all = await assembleCatalog({ ...legs, hubPkgs: hub.pkgs ?? [] });
+    const pkgs = filterBySearch(all, search);
 
     // `scanWarnings` is the ARCHIVE SCAN'S list and nothing else — passed straight
     // through, in the scan's own order. No `/public/` directory contributes to it:
     // a stray one has a card instead, and a `foreign` one is ignored (see the
     // verdict branch in `assembleCatalog`).
-    return { pkgs, mode, hubError: hub.error, lastSyncAt: lastHubSyncAt, scanWarnings };
+    return { pkgs, all, mode, hubError: hub.error, lastSyncAt: lastHubSyncAt, scanWarnings };
 };

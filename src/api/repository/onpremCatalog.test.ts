@@ -1566,6 +1566,21 @@ describe('buildLocalCatalog — pure fold, no transport', () => {
     });
 });
 
+// issue #1587 — what a package is, end to end: package.json `neoTypes` → the server-side
+// scan → the card. The newest archive of a package speaks for it.
+describe('neoTypes → scan → card', () => {
+    test('the newest archive says what the package is; unknown values are dropped; none is undefined', () => {
+        const { scan } = runScanScript({
+            'pkg-a-1.zip': { entries: [pkgJsonEntry('pkg-a-1/package.json', { name: 'pkg-a', version: '1.0.0', neoTypes: ['app'] })] },
+            'pkg-a-2.zip': { entries: [pkgJsonEntry('pkg-a-2/package.json', { name: 'pkg-a', version: '2.0.0', neoTypes: ['library', 'plugin'] })] },
+            'pkg-b.zip': { entries: [pkgJsonEntry('pkg-b-1/package.json', { name: 'pkg-b', version: '1.0.0' })] },
+        });
+        const byName = new Map(buildLocalCatalog(scan).map((c) => [c.name, c]));
+        expect(byName.get('pkg-a')?.neoTypes).toEqual(['library']);
+        expect(byName.get('pkg-b')?.neoTypes).toBeUndefined();
+    });
+});
+
 // End to end for the ONE renamed field: package.json says `minServerVersion`,
 // every consumer says `minServer`. If the rename is dropped anywhere between the
 // scan script and the card, this passes silently as "no constraint" and an

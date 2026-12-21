@@ -19,7 +19,7 @@ import { Toast } from '@/design-system/components';
 import type { SEARCH_RES } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
 import { isCurUserEqualAdmin } from '@/utils';
-import { gCatalogScanWarnings, gCatalogStatus, gSearchPkgName, gSearchPkgs } from '@/recoil/appStore';
+import { gCatalogAll, gCatalogScanWarnings, gCatalogStatus, gSearchPkgName, gSearchPkgs } from '@/recoil/appStore';
 import { buildCatalog } from '../catalog';
 import { runStrayRemove } from './strayRemove';
 import type { StepResult } from './types';
@@ -82,9 +82,10 @@ export function useStrayRemove() {
                     try {
                         invalidateLocalArchiveCache();
                         const search = await snapshot.getPromise(gSearchPkgName);
-                        const { pkgs, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({ search });
+                        const { pkgs, all, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({ search });
                         set(gCatalogStatus, { mode, hubError, lastSyncAt });
                         set(gCatalogScanWarnings, scanWarnings);
+                        set(gCatalogAll, all);
                         set(gSearchPkgs, { installed: [], exact: [], possibles: pkgs, broken: [] } as SEARCH_RES);
                     } catch {
                         /* buildCatalog does not reject; keep the list as-is if it ever does */

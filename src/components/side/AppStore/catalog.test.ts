@@ -692,6 +692,20 @@ describe('buildCatalog — name-keyed union', () => {
         expect(pkgs[0].latest_version).toBe('2.0.0');
     });
 
+    test("issue #1587 — what a package is: the hub's, else its archive's; an installed copy reads its own package.json", async () => {
+        mockHub.mockResolvedValue([hubCard('pkg-a', { neoTypes: ['app'] }), hubCard('pkg-b')]);
+        mockLocal.mockResolvedValue([localCard('pkg-a', ['1.0.0'], { neoTypes: ['library'] }), localCard('pkg-b', ['1.0.0'], { neoTypes: ['library'] })]);
+        mockGetFiles.mockResolvedValue(publicListing(['pkg-b']));
+        mockManifest.mockImplementation(async (name: string) => (name === 'pkg-b' ? ({ name: 'pkg-b', version: '1.0.0', neoTypes: ['app', 'library'] } as any) : null));
+
+        const { pkgs } = await buildCatalog();
+        const by = Object.fromEntries(pkgs.map((p) => [p.name, p]));
+
+        expect(by['pkg-a'].neoTypes).toEqual(['app']);
+        expect(by['pkg-b'].neoTypes).toEqual(['library']);
+        expect(by['pkg-b'].installed_neoTypes).toEqual(['app', 'library']);
+    });
+
     test('hub metadata wins over the frozen local copy', async () => {
         mockHub.mockResolvedValue([hubCard('pkg-a', { icon: 'hub.png', docs: 'HUB.md' })]);
         mockLocal.mockResolvedValue([localCard('pkg-a', ['1.0.0'], { icon: 'zip.png', docs: 'ZIP.md' })]);
@@ -725,7 +739,8 @@ describe('buildCatalog — name-keyed union', () => {
         // it holds the scan's DIAGNOSTIC records, which name a file only to say it
         // could not be used. Nothing installs from them — hence the `.zip` assertion
         // below, which still has to hold with the list present (it is empty here).
-        expect(Object.keys(res).sort()).toEqual(['hubError', 'lastSyncAt', 'mode', 'pkgs', 'scanWarnings']);
+        // `all` is the same cards before the search filter (issue #1587) — no paths either.
+        expect(Object.keys(res).sort()).toEqual(['all', 'hubError', 'lastSyncAt', 'mode', 'pkgs', 'scanWarnings']);
         expect(JSON.stringify(res)).not.toContain('.zip');
         // The one thing the offline path DOES need survives: the source tag.
         expect(res.pkgs[0].versions?.[0].source).toBe('local');

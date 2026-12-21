@@ -14,6 +14,8 @@ import { comparePkgVersions, stripVPrefix, warnOncePkgVersion } from '@/utils/ve
 import { usePkgCommand } from './pkgLifecycle/usePkgCommand';
 import { ConfirmCommandModal, type ConfirmableCommand } from './ConfirmCommandModal';
 import { PkgIcon } from './PkgIcon';
+import { PkgDetailActions, PkgDetailChecks } from './PkgDetailChecks';
+import { typesLine } from './pkgTypes';
 import { readLocalReadme } from '@/api/repository/onpremCatalog';
 import { openExternalUrl } from '@/utils/externalUrl';
 
@@ -36,6 +38,11 @@ export const AppInfo = ({ pCode }: { pCode: any }) => {
     const [sReadme, setReadme] = useState<string | undefined>(undefined);
     const [sReadmeError, setReadmeError] = useState<string | undefined>(undefined);
     const [sCommandResLog, setCommandResLog] = useState<string | undefined>(undefined);
+    // issue #1587 — the detail's version picker: the header actions and the check box both read it.
+    const [sPickedVersion, setPickedVersion] = useState<string | undefined>(undefined);
+    // The detail tab is reused for the next package opened: what was picked for the
+    // last one must not stay picked for this one.
+    useEffect(() => setPickedVersion(undefined), [pCode?.app?.name]);
 
     const appName: string = pCode?.app?.name ?? '';
 
@@ -241,6 +248,12 @@ export const AppInfo = ({ pCode }: { pCode: any }) => {
                                             </Page.DpRow>
                                             {/* DESC */}
                                             <Page.ContentDesc>{pCode?.app?.github?.description ?? ''}</Page.ContentDesc>
+                                            {/* issue #1587 — what the package is (neoTypes) */}
+                                            {pCode?.app && (
+                                                <Page.ContentDesc>
+                                                    <span data-testid="package-types">{typesLine(pCode.app)}</span>
+                                                </Page.ContentDesc>
+                                            )}
                                             {/* ORGANIZ & PUBS TIME */}
                                             <div style={{ display: 'flex', alignItems: 'center', marginRight: '8px' }}>
                                                 <Page.ContentDesc>
@@ -270,6 +283,15 @@ export const AppInfo = ({ pCode }: { pCode: any }) => {
                                                 </div>
                                             )}
                                         </div>
+                                        {/* issue #1587 — the version picker and its action, at the header's right end */}
+                                        {pCode?.app && (
+                                            <PkgDetailActions
+                                                app={pCode.app}
+                                                picked={sPickedVersion}
+                                                onPick={setPickedVersion}
+                                                onFinished={(outcome) => setCommandResLog(outcome.log || undefined)}
+                                            />
+                                        )}
                                     </div>
                                 </Page.DpRow>
                                 <div style={{ display: 'flex', flexDirection: 'row', marginTop: '8px', width: '100%', overflow: 'hidden' }}>
@@ -347,6 +369,10 @@ export const AppInfo = ({ pCode }: { pCode: any }) => {
                                         <Page.ContentText pContent={pCode?.app?.github?.forks_count + ' forks'} />
                                     </div>
                                 </div>
+                                {/* issue #1587 — the checks for the version in the picker */}
+                                {pCode?.app && (
+                                    <PkgDetailChecks app={pCode.app} picked={sPickedVersion} onFinished={(outcome) => setCommandResLog(outcome.log || undefined)} />
+                                )}
                                 <Page.Space />
                                 <Page.Hr />
                             </Page.ContentBlock>

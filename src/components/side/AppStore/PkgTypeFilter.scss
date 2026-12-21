@@ -1,0 +1,245 @@
+@use '@/design-system/tokens' as t;
+
+// The package-type filter (PkgTypeFilter.tsx). Every size, colour and state here is the
+// DB explorer's table-type filter (DBExplorer/ExplorerSearchFilter.scss), so the two
+// filters in the side panel look and behave as one control.
+
+$link-fg: var(--neo-accent-text, #4199ff);
+$summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, transparent);
+
+// Inside the search band, at its right end (option A, 12/7): an input's own button. Off, the
+// band's icon colour, quieter than the search glyph; on, the icon and the count take the link
+// colour — no filled block, the band's border already frames it. The hover is the side
+// panel's own (side-hover-bg — styleRules: a side-panel hover is not the shared toolbar one).
+.pkg-type-filter-trigger {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 20px;
+    height: 20px;
+    margin-left: auto;
+    padding: 0 4px;
+    border: none;
+    border-radius: calc(3px * var(--neo-radius-scale, 1));
+    background: transparent;
+    color: t.$side-icon;
+    opacity: 0.6;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+
+    svg {
+        color: inherit;
+    }
+
+    &:hover,
+    &:focus-visible {
+        background-color: t.$side-hover-bg;
+        color: t.$text-primary;
+        opacity: 1;
+    }
+
+    &:focus-visible {
+        outline: 1px solid t.$border-color-focus;
+        outline-offset: -1px;
+    }
+
+    &.is-active {
+        color: $link-fg;
+        opacity: 1;
+
+        &:hover,
+        &:focus-visible {
+            color: $link-fg;
+        }
+    }
+
+    &-count {
+        font-family: 'D2Coding', monospace;
+        font-size: 11px;
+        line-height: 1;
+    }
+}
+
+.pkg-type-filter-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    margin: -2px 8px 6px;
+    padding: 0 8px;
+    border-radius: calc(3px * var(--neo-radius-scale, 1));
+    background-color: $summary-bg;
+    font-size: 11px;
+    color: t.$text-secondary;
+
+    &-icon {
+        flex-shrink: 0;
+        color: $link-fg;
+    }
+
+    &-text {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+// "All", "None", "Reset", "Clear"
+.pkg-type-menu-link {
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    border-radius: t.$border-radius-xs;
+    background: transparent;
+    color: $link-fg;
+    font-size: t.$font-size-xs;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover:not(:disabled) {
+        text-decoration: underline;
+    }
+
+    &:disabled {
+        color: t.$text-muted;
+        cursor: default;
+    }
+}
+
+.pkg-type-menu {
+    min-width: 184px;
+    // the shared Popover paints its own fill; bleed over its padding to repaint it as a menu
+    margin: -4px -8px;
+    padding: 4px 8px;
+    border-radius: t.$border-radius-base;
+    background-color: t.$menu-bg;
+    font-size: t.$font-size-sm;
+    color: var(--neo-text-primary, #f1f1f1);
+
+    &-head,
+    &-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: t.$spacing-6;
+        height: 24px;
+        margin: 0 -8px;
+        padding: 0 t.$spacing-8;
+    }
+
+    &-head {
+        border-bottom: 1px solid t.$menu-border;
+    }
+
+    &-foot {
+        border-top: 1px solid t.$menu-border;
+    }
+
+    &-title {
+        font-size: t.$font-size-xs;
+        letter-spacing: 0.04em;
+        color: t.$text-tertiary;
+    }
+
+    &-head-actions {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: t.$spacing-8;
+    }
+
+    &-list {
+        display: flex;
+        flex-direction: column;
+        gap: t.$spacing-2;
+        padding: t.$spacing-4 0;
+    }
+
+    &-hint {
+        font-size: t.$font-size-xs;
+        color: t.$text-muted;
+    }
+}
+
+.pkg-type-menu-row {
+    display: flex;
+    align-items: center;
+    gap: t.$spacing-8;
+    width: 100%;
+    padding: t.$spacing-6 t.$spacing-8;
+    border: none;
+    border-radius: t.$border-radius-sm;
+    background: transparent;
+    color: inherit;
+    font-size: t.$font-size-sm;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover:not(:disabled) {
+        background-color: t.$menu-item-hover-bg;
+    }
+
+    &:focus-visible {
+        outline: none;
+        background-color: t.$menu-item-hover-bg;
+        box-shadow: 0 0 0 1px t.$border-color-focus inset;
+    }
+
+    &.is-dim {
+        opacity: 0.4;
+    }
+
+    &:disabled {
+        cursor: default;
+    }
+}
+
+.pkg-type-menu-check {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border: 1px solid t.$border-color-strong;
+    border-radius: t.$border-radius-xs;
+    color: t.$text-primary;
+
+    &.is-checked {
+        border-color: t.$accent-main;
+        background-color: t.$accent-main;
+    }
+}
+
+.pkg-type-menu-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pkg-type-menu-count {
+    flex-shrink: 0;
+    font-size: t.$font-size-xs;
+    color: t.$text-tertiary;
+}
+
+// the list area's line when the filter leaves no package
+.pkg-type-filter-empty {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    font-size: 11px;
+    color: t.$side-text-muted;
+
+    &-text {
+        font-style: italic;
+    }
+}

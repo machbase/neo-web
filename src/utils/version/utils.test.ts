@@ -5,7 +5,11 @@ import {
     comparePkgVersions,
     computeEligibility,
     isEligible,
+    maxServerRange,
     normalizePkgVersion,
+    readVersionMeta,
+    satisfiesPkgRange,
+    serverFit,
     pickDefaultInstall,
     pickDefaultUpdate,
     resolveActionSource,
@@ -316,5 +320,69 @@ describe('resolveActionSource — 카드 기본 버튼이 설치할 버전의 �
     test('설치본이 v-prefix여도 카탈로그 행과 매칭된다', () => {
         const e = computeEligibility([{ version: '1.2.0', minServer: '8.0.10', source: 'local' }], '8.0.45', 'v1.2.0');
         expect(resolveActionSource(e, 'v1.2.0')).toBe('local');
+    });
+});
+
+// issue #1587 — the server ceiling and the dependency map.
+describe('serverFit / readVersionMeta (issue #1587)', () => {
+    test.each([
+        ['8.7.0', '8.9.x', '8.7.3-snapshot', 'ok'],
+        ['8.7.0', '8.9.x', '8.9.12', 'ok'], // x-range: every 8.9 patch
+        ['8.7.0', '8.9.x', '8.10.0', 'above'],
+        ['8.7.0', '8.9.3', '8.9.3', 'ok'], // inclusive
+        ['8.7.0', '8.9.3', '8.9.4', 'above'],
+        ['8.7.0', '8.9', '8.9.9', 'ok'], // a bare minor is an x-range too
+        ['8.7.0', '', '8.6.9', 'below'],
+        ['', '', '8.0.0', 'ok'],
+        ['8.7.0', '8.9.x', '', 'ok'], // an unknown server blocks nothing
+        ['8.7.0', '<9', '8.7.3', 'invalid'], // operators are not a ceiling
+        ['8.7.0', 'soon', '8.7.3', 'invalid'],
+    ])('min %s max %s on server %s → %s', (min, max, server, expected) => {
+        expect(serverFit(min, max, server)).toBe(expected);
+    });
+
+    test('maxServerRange', () => {
+        expect(maxServerRange(undefined)).toBe('');
+        expect(maxServerRange('v8.9.x')).toBe('<=8.9.x');
+        expect(maxServerRange('8.9.3-rc.1')).toBeNull();
+    });
+
+    test('readVersionMeta keeps what it can read and reports what it cannot', () => {
+        expect(readVersionMeta('8.9.x', { 'neo-pkg-media': '^3.3.0' })).toEqual({ maxServer: '8.9.x', neoDependencies: { 'neo-pkg-media': '^3.3.0' } });
+        expect(readVersionMeta(undefined, undefined)).toEqual({});
+        expect(readVersionMeta(undefined, {})).toEqual({});
+        expect(readVersionMeta('next', undefined).invalid).toMatch(/maxServerVersion/);
+        expect(readVersionMeta(undefined, { 'neo-pkg-media': 'latest!' }).invalid).toMatch(/neoDependencies "neo-pkg-media"/);
+        expect(readVersionMeta(undefined, ['neo-pkg-media']).invalid).toMatch(/not an object/);
+        expect(readVersionMeta(9, undefined).invalid).toMatch(/maxServerVersion/);
+    });
+
+    test('satisfiesPkgRange lets a prerelease in wherever its version falls inside the range', () => {
+        expect(satisfiesPkgRange('3.3.2', '^3.3.0')).toBe(true);
+        expect(satisfiesPkgRange('v3.3.2', '^3.3.0')).toBe(true);
+        // a dev build of the next patch is still a 3.3.x
+        expect(satisfiesPkgRange('3.3.3-dev', '^3.3.0')).toBe(true);
+        expect(satisfiesPkgRange('3.5.0-rc.1', '>=3.2.0 <3.4.0')).toBe(false);
+        expect(satisfiesPkgRange('', '*')).toBe(false);
+    });
+
+    test('computeEligibility leaves out versions past the ceiling and unreadable ones', () => {
+        const res = computeEligibility(
+            [
+                { version: '1.2.0', minServer: '8.7.0', maxServer: '8.7.2' },
+                { version: '1.1.0', minServer: '8.5.0', invalid: 'neoDependencies is not an object' },
+                { version: '1.0.0', minServer: '8.5.0', maxServer: '8.9.x' },
+            ],
+            '8.7.3',
+            '1.2.0'
+        );
+        expect(res.rows.map((r) => [r.version, r.eligible])).toEqual([
+            ['1.2.0', false],
+            ['1.1.0', false],
+            ['1.0.0', true],
+        ]);
+        // the installed version is past its own ceiling now
+        expect(res.isIncompatible).toBe(true);
+        expect(res.defaultInstall).toBe('1.0.0');
     });
 });

@@ -188,6 +188,13 @@
         align-items: center;
         flex-shrink: 0;
         justify-content: flex-end;
+        // issue #1587 — on a side panel too narrow for the row (Update ▾ + Uninstall is
+        // wider than a 1024px window's card), the buttons wrap onto a second line inside
+        // the card instead of running past its right edge. At ordinary widths they fit
+        // on one line and nothing changes.
+        flex-wrap: wrap;
+        row-gap: 4px;
+        max-width: 100%;
     }
 
     .app-store-item-version {
@@ -195,9 +202,21 @@
         gap: 4px;
         font-size: 10px;
         margin-left: auto;
-        flex-shrink: 0;
+        // issue #1587 — a long tag (v10.20.30-rc.20261130) used to take the whole row and
+        // leave the package name no room at all. The chips now take at most 60% of it and
+        // SCROLL sideways (trackpad / shift + wheel) to show the rest; the name keeps the
+        // other 40%. Ordinary tags fit, and nothing scrolls.
+        flex-shrink: 1;
+        min-width: 0;
+        max-width: 60%;
+        overflow-x: auto;
+        scrollbar-width: none;
+        &::-webkit-scrollbar {
+            display: none;
+        }
 
         span {
+            flex-shrink: 0;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -496,4 +515,89 @@
     font-size: 11px;
     color: var(--neo-text-tertiary, #a3a3a3);
     white-space: nowrap;
+}
+
+// issue #1587 — the package's status against the server range and the packages it
+// needs: a dot on the icon for the serious ones (the version menu's colours), and the
+// reason in the description's place.
+.app-store-item-thumb-wrap {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.app-store-item-status-dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 2px solid t.$side-bg;
+    box-sizing: border-box;
+
+    &--warn {
+        background-color: var(--neo-warning-main, #d67f00);
+    }
+    &--err {
+        background-color: var(--neo-error-main, rgb(255, 83, 83));
+    }
+}
+
+// issue #1587 — a card with something to say keeps the reason READABLE. The reason
+// takes the description's place but shares the row with the buttons (Repair /
+// Update / Uninstall), and on a narrow side panel it was cut to "Nee…" or a single
+// letter. Here the reason gets a floor of width and may take two lines; when the
+// row cannot hold it next to the buttons, the buttons move to a line of their own,
+// at the right, instead of squeezing it (or spilling out of the card).
+.app-store-item .app-store-item-foot--status {
+    flex-wrap: wrap;
+    row-gap: 4px;
+
+    .app-store-item-status {
+        flex: 1 1 110px;
+        min-width: 110px;
+        line-height: 1.35;
+
+        // the description's one-line ellipsis, relaxed to two lines for a reason
+        span {
+            white-space: normal;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+        }
+    }
+
+    .app-store-item-actions {
+        margin-left: auto;
+    }
+}
+
+.app-store-item .app-store-item-status {
+    cursor: help;
+
+    // a reason that opens its window (the update it refuses, the install, the repair):
+    // reads as a link — underlined on hover — so it is not mistaken for the card itself
+    &--open {
+        cursor: pointer;
+
+        &:hover span,
+        &:focus-visible span {
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+    }
+
+    &--info {
+        color: var(--neo-accent-text, #4199ff);
+    }
+    &--mute {
+        color: var(--neo-text-tertiary, #a3a3a3);
+    }
+    &--warn {
+        color: var(--neo-warning-text, #ff9800);
+    }
+    &--err {
+        color: var(--neo-error-text, #fa6464);
+    }
 }

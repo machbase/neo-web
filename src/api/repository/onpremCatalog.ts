@@ -82,8 +82,9 @@
 import { getFileList } from '@/api/repository/api';
 import { ARCHIVE_SCRIPT_PRELUDE } from '@/components/side/AppStore/pkgLifecycle/archiveScript';
 import { runScript } from '@/components/side/AppStore/pkgLifecycle/script';
-import { comparePkgVersions, type PkgVersionInfo } from '@/utils/version/utils';
+import { comparePkgVersions, readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
 import { mapHubEntry, type APP_INFO, type PkgHubEntry } from './appStore';
+import { readNeoTypes } from '@/components/side/AppStore/pkgTypes';
 
 /**
  * THE ARCHIVE DIRECTORY IS NOT NAMED ON THIS SIDE OF THE WIRE — deliberately.
@@ -125,6 +126,12 @@ export interface LocalArchiveEntry extends LocalPkgEntry {
      * package.json states no floor, which reads as "no constraint".
      */
     minServer?: string;
+    /** issue #1587 — the root package.json's `maxServerVersion`, renamed like `minServer`. */
+    maxServer?: string;
+    /** issue #1587 — the root package.json's `neoDependencies`, as written (checked downstream). */
+    neoDependencies?: unknown;
+    /** issue #1587 — the root package.json's `neoTypes`, as written (checked by `readNeoTypes`). */
+    neoTypes?: unknown;
 }
 
 /**
@@ -281,6 +288,9 @@ function scanReport() {
             name: r.name,
             version: r.version,
             minServer: r.minServer,
+            maxServer: r.maxServer,
+            neoDependencies: r.neoDependencies,
+            neoTypes: r.neoTypes,
             description: r.description
         });
     }
@@ -664,7 +674,7 @@ const unwrapPayload = (res: unknown): unknown => (res && typeof res === 'object'
  */
 export const buildLocalCatalog = (scan: LocalArchiveScan): APP_INFO[] => {
     // name → { base entry (first seen, supplies the card metadata), version rows }
-    const byName = new Map<string, { base: LocalArchiveEntry; versions: PkgVersionInfo[] }>();
+    const byName = new Map<string, { base: LocalArchiveEntry; versions: PkgVersionInfo[]; types: Map<string, unknown> }>();
 
     for (const entry of scan.archives) {
         if (!isSafePathSegment(entry.archive)) continue;
@@ -680,14 +690,18 @@ export const buildLocalCatalog = (scan: LocalArchiveScan): APP_INFO[] => {
             version,
             minServer: entry.minServer ?? '',
             source: 'local',
+            // issue #1587 — checked here like the hub rows (readVersionMeta).
+            ...readVersionMeta(entry.maxServer, entry.neoDependencies),
         };
 
-        if (bucket) bucket.versions.push(row);
-        else byName.set(entry.name, { base: entry, versions: [row] });
+        if (bucket) {
+            bucket.versions.push(row);
+            bucket.types.set(version, entry.neoTypes);
+        } else byName.set(entry.name, { base: entry, versions: [row], types: new Map([[version, entry.neoTypes]]) });
     }
 
     const entries: APP_INFO[] = [];
-    for (const { base, versions } of byName.values()) {
+    for (const { base, versions, types } of byName.values()) {
         // mapHubEntry, not a local copy of it: `description` lives at the top
         // level of the entry and at `github.description` on the card, and a
         // second mapper that misses the move makes the search box throw.
@@ -698,6 +712,8 @@ export const buildLocalCatalog = (scan: LocalArchiveScan): APP_INFO[] => {
         });
         card.versions = sorted;
         card.latest_version = sorted[0]?.version ?? card.latest_version;
+        // issue #1587 — what the package is, as its newest archive says
+        card.neoTypes = sorted[0] ? readNeoTypes(types.get(sorted[0].version)) : undefined;
         entries.push(card);
     }
 

@@ -23,6 +23,7 @@ jest.mock('@/hooks/useExperiment', () => ({
 }));
 jest.mock('./pkgLifecycle/usePkgCommand', () => ({
     usePkgCommand: () => jest.fn(),
+    usePkgPlanRunner: () => jest.fn(async () => ({ ok: true, completed: 1, log: '' })),
 }));
 jest.mock('./pkgLifecycle/useStrayRemove', () => ({
     useStrayRemove: () => jest.fn(() => Promise.resolve({ ok: true, log: '' })),
@@ -345,7 +346,7 @@ describe('Remove directory does not select the card', () => {
 // ---------------------------------------------------------------------------
 // THE CARD IS THE OPEN BUTTON - BUT ONLY FOR CLICKS THAT LAND ON THE CARD
 // ---------------------------------------------------------------------------
-// The version menu and the confirm prompt are PORTALS (rendered into document.body),
+// The version menu and the plan window are PORTALS (rendered into document.body),
 // yet React bubbles their click events up the COMPONENT tree - through AppItem to
 // the row's open handler. Picking "v1.1.0 update ->" therefore raised the update
 // prompt AND opened the package behind it.
@@ -363,9 +364,13 @@ describe("clicks inside the card's portals do not open the package", () => {
         act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 20));
         });
+    // issue #1587 — a row only picks the version; the menu's own button acts: it opens
+    // the plan window, which asks first like every path (nothing else changes here).
     const pickVersion = async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Select version' }));
         fireEvent.click(screen.getByRole('button', { name: /v1\.1\.0/ }));
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: 'Update to 1.1.0' }));
         await settle();
     };
     const nothingOpened = () => {
@@ -373,18 +378,34 @@ describe("clicks inside the card's portals do not open the package", () => {
         expect(screen.getByTestId('pills').textContent).toBe('#');
     };
 
-    test('picking a version raises the prompt and opens nothing', async () => {
+    test('picking a version opens the plan window, asking first, and opens nothing', async () => {
         renderList([updatableCard()]);
 
         await pickVersion();
 
-        expect(screen.getByText('Update package')).toBeInTheDocument();
+        expect(screen.getByTestId('pkg-plan-dialog')).toBeInTheDocument();
+        expect(screen.getByText('Update neo-pkg-demo to v1.1.0')).toBeInTheDocument();
+        expect(screen.getByText('Only this package changes.')).toBeInTheDocument();
+        expect(within(screen.getByTestId('modal-overlay')).getByRole('button', { name: 'Update' })).toBeEnabled();
         nothingOpened();
     });
 
-    test.each(['Cancel', 'Update'])("the prompt's %s button opens nothing either", async (label) => {
+    test("the plan window's Cancel button opens nothing either", async () => {
         renderList([updatableCard()]);
         await pickVersion();
+
+        fireEvent.click(within(screen.getByTestId('modal-overlay')).getByRole('button', { name: 'Cancel' }));
+        await settle();
+
+        nothingOpened();
+    });
+
+    // The card's own Update button asks first, in the same window.
+    test.each(['Cancel', 'Update'])("the confirmation's %s button opens nothing either", async (label) => {
+        renderList([updatableCard()]);
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+        await settle();
+        expect(screen.getByText('Update neo-pkg-demo to v1.1.0')).toBeInTheDocument();
 
         fireEvent.click(within(screen.getByTestId('modal-overlay')).getByRole('button', { name: label }));
         await settle();
