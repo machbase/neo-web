@@ -210,7 +210,6 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                         if (aItem.id === sSelectedTab && aItem.type === 'console') consoleRef.current = el;
                                     }}
                                     className={aItem.type === 'console' ? 'is-console' : 'display-none'}
-                                    style={{ paddingTop: '4px' }}
                                 >
                                     {!isEmpty(sConsoleList) &&
                                         sConsoleList.map((bItem: any, aIdx: number) => {
@@ -221,26 +220,18 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                                     onClick={() => setSelectLine((aPrev: any) => (aPrev === bItem ? null : bItem))}
                                                     className="task"
                                                     data-selected={sSelectLine === bItem ? 'true' : undefined}
-                                                    style={{
-                                                        color: sSelectLine === bItem ? 'var(--neo-console-text, var(--neo-text-primary, #f1f1f1))' : 'var(--neo-console-text-muted, var(--neo-text-secondary, #c4c4c4))',
-                                                        // the selected line: a selection (console-selected-bg, falling back to the selection colour), not the bar's colour
-                                                        background: sSelectLine === bItem ? 'var(--neo-console-selected-bg, var(--neo-selected-bg, rgb(0, 83, 160)))' : '',
-                                                    }}
                                                 >
-                                                    <span className="nowrap">
-                                                        {changeUtcToText(bItem.timestamp < 10000000000000 ? Math.floor(bItem.timestamp) : Math.floor(bItem.timestamp / 1000000))}
-                                                    </span>
-                                                    {bItem.level && <span style={{ color: sSelectLine === bItem ? undefined : setColor(bItem.level), whiteSpace: 'nowrap', minWidth: '35px' }}>{bItem.level}</span>}
-                                                    {bItem.task && <span className="nowrap">{bItem.task}</span>}
-                                                    {bItem.repeat && (
-                                                        <div
-                                                            className="repeat"
-                                                            style={logRepeatBadgeStyle(bItem.level)}
-                                                        >
-                                                            {bItem.repeat}
-                                                        </div>
-                                                    )}
-                                                    <span>{consoleMessage(bItem, t)}</span>
+                                                    <span>{changeUtcToText(bItem.timestamp < 10000000000000 ? Math.floor(bItem.timestamp) : Math.floor(bItem.timestamp / 1000000))}</span>
+                                                    <span style={{ color: setColor(bItem.level) }}>{bItem.level}</span>
+                                                    <span>{bItem.task}</span>
+                                                    <p>
+                                                        {bItem.repeat && (
+                                                            <span className="repeat" style={logRepeatBadgeStyle(bItem.level)}>
+                                                                {bItem.repeat}
+                                                            </span>
+                                                        )}
+                                                        {consoleMessage(bItem, t)}
+                                                    </p>
                                                 </div>
                                                 </ErrorBoundary>
                                             );

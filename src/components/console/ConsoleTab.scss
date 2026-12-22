@@ -1,14 +1,56 @@
-.console-tab-item {
-    display: flex;
-    align-items: center;
+@use '@/design-system/tokens' as t;
 
-    .active-tab {
-        display: flex;
-        border-bottom: 2px inset var(--neo-console-marker, var(--neo-border-color-active, #005fb8));
+.console-tab-item {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    max-width: 200px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: t.rounded(7px);
+    box-sizing: border-box;
+    color: t.$console-tab-text;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover {
+        background: t.$console-hover-bg;
+        color: t.$text-primary;
     }
-    .inactive-tab {
+
+    &[data-selected='true'] {
+        background: t.$console-selected-bg;
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    .tab-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .tab_close {
         display: flex;
-        border-bottom: 2px inset transparent;
-        opacity: 0.4;
+        flex: none;
+        margin: 0 -4px 0 6px;
+        font-size: 14px;
+        opacity: 0;
+    }
+
+    &:hover .tab_close,
+    &[data-selected='true'] .tab_close {
+        opacity: 1;
+    }
+
+    // shown for two seconds: over the tab's edge, so the tabs beside it do not move
+    .tab-new {
+        position: absolute;
+        right: 1px;
+        top: 50%;
+        display: flex;
+        font-size: 8px;
+        transform: translateY(-50%);
     }
 }

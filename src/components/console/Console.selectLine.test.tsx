@@ -63,3 +63,14 @@ test('a click anywhere but on a log line lets the selected line go', () => {
     fireEvent.click(document.querySelector('.is-console') as HTMLElement);
     expect(selected('b one')).toBe(false);
 });
+
+// Every line fills the same four cells, so the columns line up whether or not it has a level and a task; the
+// selected line's level keeps its colour.
+test('a line has its time, level, task and message each in a cell of its own', () => {
+    renderConsole();
+    expect(['a one', 'c one'].map((aMessage) => line(aMessage).children.length)).toEqual([4, 4]);
+    const level = line('b one').children[1] as HTMLElement;
+    const colour = level.style.color;
+    fireEvent.click(line('b one'));
+    expect([level.textContent, level.style.color]).toEqual(['WARN', colour]);
+});

@@ -25,10 +25,11 @@
         border-bottom: 1px solid t.$border-color-default;
         box-sizing: border-box;
         flex: none;
+        // CONSOLE_BAR_HEIGHT (consoleSize.ts)
+        height: 40px;
 
         // folded to this row: it fills the sheet, whose edge is the only line
         &--folded {
-            height: 100%;
             border-bottom: 0;
         }
 
@@ -74,41 +75,13 @@
         display: flex;
         flex: 1;
         align-items: center;
-        width: 100%;
-        padding: 8px 0;
-        .tabs {
-            display: flex;
-            align-items: center;
-            color: t.$console-tab-text;
-        }
-        // a tab name under the pointer reads as text — not as the selected task's lines (console-text)
-        .tabs:hover {
-            color: t.$text-primary;
-        }
-        .tab_close {
-            margin-left: 4px;
-            padding-left: 4px !important;
-            width: 15px;
-            height: 15px;
-            right: 16px;
-            padding: 0;
-            font-size: 16px;
-            display: flex;
-            align-items: center;
-        }
-
-        :hover {
-            span {
-                opacity: 0.8 !important;
-            }
-        }
-        div {
-            display: flex;
-            justify-content: center;
-            font-size: 13px;
-            cursor: pointer;
-            margin-right: 20px;
-        }
+        gap: 4px;
+        min-width: 0;
+        margin-right: 6px;
+        // a tab's name starts where the lines below do (24px)
+        margin-left: -10px;
+        overflow-x: auto;
+        scrollbar-width: none;
     }
     .console-body {
         flex: 1;
@@ -125,31 +98,61 @@
             display: none;
         }
 
+        // the lines share four columns: when, level, task, and the message, which wraps in its own
         .is-console {
+            display: grid;
+            grid-template-columns: auto auto auto minmax(0, 1fr);
+            column-gap: 16px;
+            align-content: start;
             height: 100%;
+            padding: 4px 0 6px;
             overflow: auto;
-            // padding: 1px 0;
+            box-sizing: border-box;
         }
 
         .task {
-            line-height: 117%;
-            padding-left: 24px;
-            font-size: 14px;
-            font-family: D2coding;
-            display: flex;
-            align-items: baseline;
-            gap: 16px;
+            display: grid;
+            grid-column: 1 / -1;
+            grid-template-columns: subgrid;
+            align-items: start;
+            padding: 0 16px 0 24px;
+            color: t.$console-text-muted;
+            font-size: 13px;
+            line-height: 20px;
 
-            .nowrap {
+            &,
+            * {
+                font-family: 'D2Coding', monospace;
+            }
+
+            > span {
                 white-space: nowrap;
             }
 
+            > p {
+                margin: 0;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+
+            // the selected line's level keeps its colour
+            &[data-selected='true'] {
+                background: t.$console-selected-bg;
+                color: t.$console-text;
+            }
+
             .repeat {
-                border-radius: 40%;
-                font-size: 12px;
-                padding: 0 5px 0 3px;
-                display: flex;
-                justify-content: center;
+                display: inline-block;
+                min-width: 20px;
+                height: 16px;
+                margin-right: 8px;
+                padding: 0 5px;
+                border-radius: t.rounded(8px);
+                box-sizing: border-box;
+                font-size: 11px;
+                line-height: 16px;
+                text-align: center;
+                vertical-align: 1px;
             }
         }
     }

@@ -251,8 +251,8 @@ $console-marker: themed(console-marker, $border-color-active);
 $console-icon: themed(console-icon, $text-icon);
 // a button in its bar under the pointer, as its icon buttons draw it (Hover)
 $console-hover-bg: themed(console-hover-bg, $hover-bg);
-// the selected task's lines: a selection, like a selected row
-$console-selected-bg: themed(console-selected-bg, $selected-bg);
+// the open tab and the selected line: a gray, as the side panel's selected row, so a line's level keeps its colour
+$console-selected-bg: themed(console-selected-bg, $hover-bg);
 
 // Tables (result grids, column lists)
 $table-header-bg: themed(table-header-bg, $bg-elevated);

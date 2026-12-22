@@ -527,7 +527,7 @@ only with notice in the release notes; the theme state itself is the builder's.
 ### Parts of the screen
 
 Some parts have colours of their own (`_colors.scss`, *Areas*): the GNB (`gnb-*`), the tab bar
-(`tabbar-*`), the side panel (`side-*`), the console (`console-*`; its selected task's lines, `console-selected-bg`, are a selection and fall back to `selected-bg`), tables (`table-*`, the row under
+(`tabbar-*`), the side panel (`side-*`), the console (`console-*`; its open tab and selected line are `console-selected-bg`), tables (`table-*`, the row under
 the pointer included: `table-row-hover-bg`), input fields (`field-*`) and dialogs (`dialog-*`); menus
 (`menu-*`) and tooltips (`tooltip-*`) had theirs already. A theme that sets a part's tokens changes that part alone — the theme builder colours the
 screen part by part this way, so its Frame no longer moves the side panel.
@@ -853,7 +853,7 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-console-marker` | `#005fb8` | `--neo-border-color-active` |
 | `--neo-console-icon` | `#818181` | `--neo-text-icon` |
 | `--neo-console-hover-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
-| `--neo-console-selected-bg` | `rgb(0, 83, 160)` | `--neo-selected-bg` |
+| `--neo-console-selected-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
 | `--neo-table-header-bg` | `#2c2c2c` | `--neo-bg-elevated` |
 | `--neo-table-header-text` | `#818181` | `--neo-text-muted` |
 | `--neo-table-row-number-text` | `#818181` | `--neo-table-header-text` |
