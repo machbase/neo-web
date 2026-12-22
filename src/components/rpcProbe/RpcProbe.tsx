@@ -1,6 +1,6 @@
 import { useTranslation, Trans } from 'react-i18next';
 import { useState, CSSProperties } from 'react';
-import { rpcCall, JsonRpcResponse } from '@/api/repository/rpc';
+import { rpcCall, JsonRpcResponse, RpcTransportError } from '@/api/repository/rpc';
 import { rpcServerInfoGet, rpcServerCertificateGet } from '@/api/repository/server';
 import { rpcSessionList, rpcSessionStat, rpcSessionLimitGet } from '@/api/repository/session';
 import { rpcProxyList } from '@/api/repository/proxy';
@@ -43,6 +43,7 @@ interface CallResult {
     response?: JsonRpcResponse<unknown>;
     errorMessage?: string;
     errorKey?: string;
+    method?: string;
 }
 
 const STATUS_COLOR: Record<CallStatus, string> = {
@@ -79,6 +80,9 @@ const runCall = async (call: () => Promise<unknown>): Promise<CallResult> => {
         return { status: 'rpc-error', elapsedMs, response: res as JsonRpcResponse<unknown>, errorKey: 'rpc-probe.invalid-response.label' };
     } catch (e) {
         const elapsedMs = Math.round(performance.now() - t0);
+        if (e instanceof RpcTransportError && e.issue?.kind === 'caller-unregistered') {
+            return { status: 'transport-error', elapsedMs, errorKey: 'rpc-probe.caller-unregistered.error', method: e.issue.method };
+        }
         return { status: 'transport-error', elapsedMs, errorMessage: e instanceof Error ? e.message : String(e) };
     }
 };
@@ -112,7 +116,11 @@ const ResultBlock = ({ result }: { result?: CallResult }) => {
             {result.elapsedMs != null && <span style={{ color: 'var(--neo-text-muted, #818181)', marginLeft: 8 }}>{result.elapsedMs}ms</span>}
             {result.status !== 'loading' && (
                 <>
-                    {(result.errorMessage || result.errorKey) && <div style={{ color: 'var(--neo-error-text, #f0883e)', fontSize: 12, margin: '4px 0' }}>{result.errorKey ? t(result.errorKey, { reason: result.errorMessage }) : result.errorMessage}</div>}
+                    {(result.errorMessage || result.errorKey) && (
+                        <div style={{ color: 'var(--neo-error-text, #f0883e)', fontSize: 12, margin: '4px 0' }}>
+                            {result.errorKey ? t(result.errorKey, { reason: result.errorMessage, method: result.method }) : result.errorMessage}
+                        </div>
+                    )}
                     {result.response !== undefined && (
                         <pre
                             style={{

@@ -1,5 +1,5 @@
 import request from '@/api/core';
-import { rpcCall, RpcMethod } from '@/api/repository/rpc';
+import { rpcCall, rpcFailure, RpcMethod } from '@/api/repository/rpc';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
 import { fetchQuery } from '@/api/repository/database';
@@ -215,8 +215,8 @@ const getTutorial = (aUrl: any) => {
 const shellRpcEnvelope = async (method: string, params: any[]) => {
     try {
         const res = await rpcCall<any>(method, params);
-        const msg = res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-        if (msg) return { success: false, elapse: '', statusText: msg, data: { reason: msg } };
+        const err = rpcFailure(res, reason => ({ success: false, elapse: '', statusText: reason, data: { reason } }));
+        if (err) return err;
         return { success: true, reason: 'success', elapse: '', data: res?.result };
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -236,8 +236,7 @@ const copyShell = (aId: string) => shellRpcEnvelope(RpcMethod.shell.copy, [aId])
 const removeShell = async (aId: string) => {
     try {
         const res = await rpcCall(RpcMethod.shell.delete, [aId]);
-        const msg = res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-        return msg ? { success: false, reason: msg, statusText: msg } : { success: true, reason: 'success' };
+        return rpcFailure(res, reason => ({ success: false, reason, statusText: reason })) ?? { success: true, reason: 'success' };
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         return { success: false, reason: msg, statusText: msg };

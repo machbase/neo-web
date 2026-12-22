@@ -9,7 +9,7 @@ import { LuFlipVertical } from 'react-icons/lu';
 import { EXEC_SSH_KEY, GEN_SSH_KEY } from './contents';
 import { SSHKEY_ITEM_TYPE, addSSHKey, delSSHKey, getSSHKeys } from '@/api/repository/sshKey';
 import { VscKey } from 'react-icons/vsc';
-import { resMessage, inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
+import { resMessage, inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 
 export const SSHKey = () => {
     const { t } = useTranslation();
@@ -33,7 +33,7 @@ export const SSHKey = () => {
                     ? sResSSHKeyList.data.sort((a, b) => a.comment.localeCompare(b.comment))
                     : [],
             );
-        else showTranslatedToast(Toast.error, t => resMessage(sResSSHKeyList, t('ssh-key.load-failed.error')), { id: 'sshkey-list' });
+        else showTranslatedToast(Toast.error, t => resMessage(sResSSHKeyList, t('ssh-key.load-failed.error'), t), { id: 'sshkey-list' });
     }, []);
     /** Gen ssh key */
     const genSSHKey = async () => {
@@ -64,7 +64,7 @@ export const SSHKey = () => {
             const sLabel = sDeleteSSHKey?.comment || sDeleteSSHKey?.fingerprint || '';
             showTranslatedToast(Toast.success, t => sLabel ? t('ssh-key.delete-success-name.label', { name: sLabel }) : t('ssh-key.delete-success.success'), { id: 'sshkey-delete' });
         } else {
-            showTranslatedToast(Toast.error, t => resMessage(sRes, t('ssh-key.delete-failed.error')), { id: 'sshkey-delete' });
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('ssh-key.delete-failed.error'), t), { id: 'sshkey-delete' });
         }
         setIsDeleteModal(false);
     };
@@ -200,7 +200,7 @@ export const SSHKey = () => {
                                         {/* AddState */}
                                         {sAddState && (
                                             <Page.ContentDesc>
-                                                <Page.TextResErr pText={sAddState.kind === 'local' ? t('ssh-key.add-failed.error') : sAddState.message} />
+                                                <Page.TextResErr pText={inlineErrorText(sAddState, t('ssh-key.add-failed.error'), t)} />
                                             </Page.ContentDesc>
                                         )}
                                     </Page.ContentBlock>

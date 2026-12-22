@@ -31,7 +31,7 @@ export const ApiToken = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode:
         if (!sRes.success) {
             if (current()) {
                 // toast, not inline — same below-the-fold problem the certificate page had
-                showTranslatedToast(Toast.error, t => resMessage(sRes, t('token-ui.delete-error.label', { name: pCode.name })), { id: 'token-delete', testId: 'token-delete-error-toast' });
+                showTranslatedToast(Toast.error, t => resMessage(sRes, t('token-ui.delete-error.label', { name: pCode.name }), t), { id: 'token-delete', testId: 'token-delete-error-toast' });
                 setIsDeleteModal(false);
             }
             return;
@@ -137,7 +137,7 @@ export const ApiToken = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode:
                         <div className="body-content">
                             {/* names are not unique — show the id that actually identifies the row */}
                             <span>{pCode.name}</span>
-                            <span>(id {pCode.id})</span>
+                            <span>({t('security-field.id.label')} {pCode.id})</span>
                             <span>{t('token-ui.delete-question.label')}</span>
                         </div>
                     }

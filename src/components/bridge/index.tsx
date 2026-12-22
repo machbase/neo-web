@@ -18,6 +18,8 @@ import { SUBSCRIBER_TYPE, bridgeTypeHelper } from './content';
 import { useSubscriberTabActions } from './subscriber/useSubscriberTabActions';
 import { resMessage } from '@/utils/resMessage';
 
+type CommandResult = { message?: string; data?: any; rpcErrorCode?: number };
+
 export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: BridgeItemType }) => {
     const { t } = useTranslation();
     const { owner, write, edited } = useManagementForm(ownerTabId);
@@ -26,13 +28,13 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
     const [sPayload, setPayload] = useState<any>(pCode);
     const sBodyRef: any = useRef(null);
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
-    const [sCommandRes, setCommandRes] = useState<{
-        command: { message: string; data: any };
-        test: { message: string; data: any };
-    }>({
-        command: { message: '', data: undefined },
-        test: { message: '', data: undefined },
-    });
+    const [results, setCommandRes] = useState<Record<'command' | 'test', CommandResult>>({ command: {}, test: {} });
+    const displayResult = ({ rpcErrorCode, message = '', data }: CommandResult) => {
+        if (rpcErrorCode === undefined) return { message, data };
+        const reason = t('common.rpc-error.error', { code: rpcErrorCode });
+        return { message: reason, data: { reason } };
+    };
+    const sCommandRes = { command: displayResult(results.command), test: displayResult(results.test) };
     const [sBridgeList, setBridgeList] = useRecoilState<BridgeItemType[] | undefined>(gBridgeList);
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
     const { openSubscriber } = useSubscriberTabActions();
@@ -51,7 +53,7 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
         } else if (current()) {
             // the confirm modal closes either way, so a failure has to speak for itself — the list
             // simply staying put reads as "nothing happened"
-            showTranslatedToast(Toast.error, t => resMessage(sRes, t('bridge-ui.delete-error.label', { name: pCode.name })), { id: 'bridge-delete', testId: 'bridge-delete-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('bridge-ui.delete-error.label', { name: pCode.name }), t), { id: 'bridge-delete', testId: 'bridge-delete-error-toast' });
         }
         if (current()) setIsDeleteModal(false);
     });
@@ -82,11 +84,10 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
 
         const sResCommand = await commandBridge(sState, pCode.name, sCommand);
         if (aState === 'test' ? !current() : !unchanged()) return;
+        const { data, statusText, rpcErrorCode } = sResCommand as CommandResult & { statusText?: string };
         const nextEntry = sResCommand.success
-            ? { message: '', data: sResCommand.data ? (sResCommand as any).data : (sResCommand as any) }
-            : sResCommand.data && (sResCommand as any).data?.reason
-                ? { data: (sResCommand as any).data, message: (sResCommand as any).data?.reason }
-                : { data: (sResCommand as any).statusText, message: (sResCommand as any).statusText };
+            ? { data: data || sResCommand }
+            : { rpcErrorCode, message: data?.reason || statusText, data: data?.reason ? data : statusText };
         setCommandRes(prev => ({ ...prev, [aState]: nextEntry }));
     }, aState);
     const Resizer = () => {
@@ -95,7 +96,7 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
 
     useEffect(() => {
         setPayload(pCode);
-        setCommandRes({ command: { message: '', data: undefined }, test: { message: '', data: undefined } });
+        setCommandRes({ command: {}, test: {} });
     }, [pCode]);
 
     return (

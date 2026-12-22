@@ -1,3 +1,4 @@
+import { addCommandLog } from '../runProgress';
 import { runShell } from '../shell';
 import type { LifecycleContext, StepResult } from '../types';
 
@@ -10,6 +11,11 @@ export async function stepRunScript(ctx: LifecycleContext, script: PkgScript): P
     ctx.logs.push(`== ${argv.join(' ')} ==`);
 
     const r = await runShell(...argv);
-    ctx.logs.push(r.log);
-    return r.ok ? r : { ...r, reason: `its ${script} script failed — ${r.reason}` };
+    addCommandLog(ctx, r);
+    if (r.ok) return r;
+    return {
+        ...r,
+        reason: `its ${script} script failed — ${r.reason}`,
+        issue: { kind: 'command-failed', script, detail: { reason: r.reason, issue: r.issue } },
+    };
 }

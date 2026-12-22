@@ -54,7 +54,8 @@
 
 import { runScript } from './script';
 import { waitForPkgRemoved } from './fsProbe';
-import { SCRIPT_ERROR_SENTINEL, type StepResult } from './types';
+import { SCRIPT_ERROR_SENTINEL, type StepResult, type StrayRemoveRefusal } from './types';
+export type { StrayRemoveRefusal } from './types';
 
 /**
  * TQL SCRIPT roots its paths at `/work`, so the `/public/` the browser sees is
@@ -69,9 +70,6 @@ export const STRAY_REMOVE_ROOT = '/work/public/';
 
 /** How the confirmation prompt spells the target — the browser's own path. */
 export const strayDisplayPath = (dir: string): string => `/public/${dir}/`;
-
-/** Why a removal was refused before anything ran. */
-export type StrayRemoveRefusal = 'unsafe_directory_name' | 'known_package_directory';
 
 /**
  * One path segment that cannot escape its parent directory. THAT IS THE WHOLE RULE.
@@ -218,7 +216,7 @@ $.yield("removed " + target);
  */
 export async function runStrayRemove(dir: string, knownNames: ReadonlySet<string>): Promise<StepResult> {
     const refusal = checkStrayRemoval(dir, knownNames);
-    if (refusal) return { ok: false, log: '', reason: strayRefusalMessage(dir, refusal) };
+    if (refusal) return { ok: false, log: '', reason: strayRefusalMessage(dir, refusal), issue: { kind: refusal, dir } };
 
     // THE NAME IS A PARAMETER, NOT PART OF THE BODY. That is the whole fix.
     const r = await runScript(STRAY_REMOVE_SCRIPT, { dir });
@@ -226,6 +224,9 @@ export async function runStrayRemove(dir: string, knownNames: ReadonlySet<string
 
     const removed = await waitForPkgRemoved(dir);
     const log = `${r.log}\n${removed ? '(ok) directory removed' : '(fail) directory still present'}`;
-    if (!removed) return { ok: false, log, reason: `remove reported success but ${strayDisplayPath(dir)} still exists` };
+    if (!removed) {
+        const path = strayDisplayPath(dir);
+        return { ok: false, log, reason: `remove reported success but ${path} still exists`, issue: { kind: 'directory-remains', path } };
+    }
     return { ok: true, log };
 }

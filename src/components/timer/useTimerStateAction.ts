@@ -16,11 +16,14 @@ export interface ToggleTimerStateResult {
     ignored?: boolean;
     updatedTimer?: TimerItemType;
     reason?: string;
+    rpcErrorCode?: number;
 }
 
-const getReason = (response: any) => {
-    return response?.data?.reason || response?.reason || response?.statusText;
-};
+const toggleFailure = (response: any): ToggleTimerStateResult => ({
+    success: false,
+    reason: response?.data?.reason || response?.reason || response?.statusText,
+    ...(typeof response?.rpcErrorCode === 'number' && { rpcErrorCode: response.rpcErrorCode }),
+});
 
 export const isTimerRunningState = (state?: string) => {
     const normalizedState = state?.toUpperCase() ?? '';
@@ -62,14 +65,14 @@ export const useTimerStateAction = () => {
             const commandResponse = await sendTimerCommand(nextCommand, timer.id);
 
             if (!commandResponse?.success) {
-                return { success: false, reason: getReason(commandResponse) };
+                return toggleFailure(commandResponse);
             }
 
             if (run(tx => tx.getSessionRevision()) !== sessionRevision) return { success: false };
             const saveVersion = timerSaveVersions.get(timer.id) ?? 0;
             const timerInfoResponse = await getTimerItem(timer.id);
             if (!timerInfoResponse?.success) {
-                return { success: false, reason: getReason(timerInfoResponse) };
+                return toggleFailure(timerInfoResponse);
             }
 
             const updatedTimer = timerInfoResponse.data;

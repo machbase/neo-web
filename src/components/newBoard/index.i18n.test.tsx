@@ -61,6 +61,21 @@ test('translates the new tab while keeping SQL and TQL examples intact', async (
 });
 
 
+test('the CPU example points to the visible SQL chart tab in every language', async () => {
+    renderBoard();
+    const example = screen.getByTestId('new-board-template-cpu-sql');
+    const sql = example.querySelector('pre')?.textContent;
+    try {
+        for (const language of ['en', 'ja', 'zh', 'ko']) {
+            await act(async () => { await i18n.changeLanguage(language); });
+            expect(example.querySelector('.new-board-template-summary')).toHaveTextContent(i18n.t('sql-ui.chart.label'));
+            expect(example.querySelector('pre')?.textContent).toBe(sql);
+        }
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
 test('updates reset notice on language change and still undoes the edit', async () => {
     renderBoard();
     try {

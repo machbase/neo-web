@@ -37,7 +37,6 @@ describe('PanelHeader', () => {
         { code: 'ja', pack: ja },
         { code: 'zh', pack: zh },
     ])('keeps the two menu buttons distinguishable in $code', async ({ code, pack }) => {
-        i18n.addResourceBundle(code, 'translation', pack);
         try {
             await i18n.changeLanguage(code);
             render(
@@ -56,7 +55,6 @@ describe('PanelHeader', () => {
             }
         } finally {
             await act(async () => { await i18n.changeLanguage('en'); });
-            i18n.removeResourceBundle(code, 'translation');
         }
     });
 

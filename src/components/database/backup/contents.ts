@@ -19,4 +19,4 @@ BACKUP DATABASE FROM TO_DATE('2015-07-14 00:00:00','YYYY-MM-DD HH24:MI:SS')
                 TO TO_DATE('2015-07-14 23:59:59','YYYY-MM-DD HH24:MI:SS')
                 INTO DISK = '/home/machbase/backup_20150714'`;
 
-export const explainRestoreCmd = 'Restore: machbase-neo restore --data <home> <backup_dir>';
+export const explainRestoreCmd = 'machbase-neo restore --data <home> <backup_dir>';

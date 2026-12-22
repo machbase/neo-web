@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // issue #1452 — the App Store's report on the individual files and directories
 // the local scan refused.
 //
@@ -20,15 +21,14 @@
 // NOT apply here: a counted list of named files with a remedy each cannot be said
 // in one glyph and a tooltip.
 //
-// THE MESSAGES ARE THE SCAN'S OWN, VERBATIM. Each one already ends in the action
-// to take ("Remove it and install through the App Store so the install script
-// runs"), so there is no second copy of the remedy here to drift out of sync with
-// the rule that produced it.
+// Keep server findings and remedies verbatim. Only browser-generated messages
+// carry an issue that can be translated when the language changes.
 
 import { useState } from 'react';
 import { VscWarning } from 'react-icons/vsc';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
-import { formatWarningTitle, formatWarningToggle, resolveArchiveWarnings } from './archiveWarningState';
+import { resolveArchiveWarnings } from './archiveWarningState';
+import { stepFailureText } from './pkgPlanText';
 
 export interface ArchiveScanWarningsProps {
     /** The scan's findings, straight off `gCatalogScanWarnings`. */
@@ -43,6 +43,7 @@ export interface ArchiveScanWarningsProps {
  * problems found" line. A clean server must look clean.
  */
 export const ArchiveScanWarnings = ({ pWarnings }: ArchiveScanWarningsProps) => {
+    const { t } = useTranslation();
     const [sExpanded, setExpanded] = useState<boolean>(false);
     const { visible, hiddenCount, total } = resolveArchiveWarnings(pWarnings, sExpanded);
     if (total === 0) return null;
@@ -57,23 +58,24 @@ export const ArchiveScanWarnings = ({ pWarnings }: ArchiveScanWarningsProps) => 
                 <span className="app-store-scan-warnings-icon">
                     <VscWarning />
                 </span>
-                <span className="app-store-scan-warnings-title">{formatWarningTitle(total)}</span>
+                <span className="app-store-scan-warnings-title">{t('archive-warnings.header.title', { count: total })}</span>
                 {showToggle && (
                     <button type="button" className="app-store-scan-warnings-toggle" onClick={() => setExpanded((prev) => !prev)}>
-                        {formatWarningToggle(hiddenCount)}
+                        {hiddenCount > 0 ? t('archive-warnings.more.label', { count: hiddenCount }) : t('archive-warnings.less.label')}
                     </button>
                 )}
             </div>
             <ul className="app-store-scan-warnings-list">
-                {visible.map((line) => (
-                    // `title` carries the untruncated text: the subject is a file
-                    // name that can be longer than this side panel is wide, and the
-                    // message names the directory a second time.
-                    <li key={line.key} className="app-store-scan-warnings-item" title={`${line.subject} — ${line.message}`}>
-                        <span className="app-store-scan-warnings-subject">{line.subject}</span>
-                        <span className="app-store-scan-warnings-message">{line.message}</span>
-                    </li>
-                ))}
+                {visible.map((line) => {
+                    const subject = line.subject ?? t('archive-warnings.scan.label');
+                    const message = stepFailureText({ issue: line.issue, reason: line.message }, t);
+                    return (
+                        <li key={line.key} className="app-store-scan-warnings-item" title={`${subject} — ${message}`}>
+                            <span className="app-store-scan-warnings-subject">{subject}</span>
+                            <span className="app-store-scan-warnings-message">{message}</span>
+                        </li>
+                    );
+                })}
             </ul>
         </div>
     );

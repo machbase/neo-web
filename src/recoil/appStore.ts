@@ -1,4 +1,4 @@
-import type { APP_INFO } from '@/api/repository/appStore';
+import type { APP_INFO, PkgHubIssue } from '@/api/repository/appStore';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
 import { searchPkgs } from '@/components/side/AppStore/catalogSearch';
 import { atom, selector } from 'recoil';
@@ -27,6 +27,7 @@ export interface CatalogStatus {
     mode: CatalogMode;
     /** Message from the failed hub fetch. Only ever set in `offline`. */
     hubError?: string;
+    hubIssue?: PkgHubIssue;
     /** Epoch ms of the last *successful* hub sync; survives later failures. */
     lastSyncAt?: number;
     /** Why what is installed here could not be read (issue #1587). The list on screen is then the one before. */

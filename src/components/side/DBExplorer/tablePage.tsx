@@ -885,11 +885,13 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                                     {formatTableBaseExtent(
                                                         sRecordInfo?.min,
                                                         mBaseColumn.isDistance,
+                                                        t('common.unavailable.label'),
                                                     )}
                                                     {' ~ '}
                                                     {formatTableBaseExtent(
                                                         sRecordInfo?.max,
                                                         mBaseColumn.isDistance,
+                                                        t('common.unavailable.label'),
                                                     )}
                                                 </Page.ContentDesc>
                                             </div>

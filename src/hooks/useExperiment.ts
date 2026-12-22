@@ -39,7 +39,15 @@ export const storeExperiment = <T>(value: T) => {
     try {
         localStorage.setItem(LOCAL_STORAGE_EXPERIMENT_KEY, JSON.stringify(value));
     } catch {
-        /* storage unavailable — nothing changed */
+        // At quota, "false" needs one more character than "true". A missing flag
+        // also means off, and removing it notifies the other tabs.
+        if (sBefore && value === false) {
+            try {
+                localStorage.removeItem(LOCAL_STORAGE_EXPERIMENT_KEY);
+            } catch {
+                /* Storage access can also be blocked. */
+            }
+        }
     }
     notifyIfChanged(sBefore);
 };

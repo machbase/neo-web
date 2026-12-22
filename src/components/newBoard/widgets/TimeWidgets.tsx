@@ -46,10 +46,7 @@ const partsIn = (aDate: Date, aZone?: string) => {
 };
 
 
-const zoneCaption = (aZone?: string) => {
-    if (!aZone) return 'Local time';
-    return aZone.split('/').pop()?.replace(/_/g, ' ') ?? aZone;
-};
+const zoneCaption = (aZone: string) => aZone.split('/').pop()?.replace(/_/g, ' ') ?? aZone;
 
 /** `GMT+9`, `GMT-3:30`; empty when the browser cannot name the offset. */
 const offsetLabel = (aDate: Date, aZone?: string) => {

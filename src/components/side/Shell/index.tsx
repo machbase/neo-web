@@ -27,7 +27,7 @@ export const ShellSide = () => {
         if (sResShellList.success) {
             const sTermTypeList = sResShellList.shells.filter((aShell: any) => aShell.type === 'term');
             setShellList(sTermTypeList);
-        } else showTranslatedToast(Toast.error, t => resMessage(sResShellList, t('service-side.load-shell.error')), { id: 'shell-list' });
+        } else showTranslatedToast(Toast.error, t => resMessage(sResShellList, t('service-side.load-shell.error'), t), { id: 'shell-list' });
     };
     const { open } = useManagementTabs();
     const openShell = (shell: any) => open('shell-manage', detailFields('SHELL', shell));

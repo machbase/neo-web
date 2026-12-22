@@ -1,22 +1,18 @@
 import { act, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import i18n from '@/i18n';
-import zh from '@/i18n/locales/zh.json';
-import ja from '@/i18n/locales/ja.json';
 import { CalendarWidget, ClockWidget } from './TimeWidgets';
 
 test.each([
-    { code: 'ja', pack: ja, headings: '月火水木金土日' },
-    { code: 'zh', pack: zh, headings: '一二三四五六日' },
-])('the $code calendar distinguishes all seven weekdays when Monday comes first', async ({ code, pack, headings }) => {
-    i18n.addResourceBundle(code, 'translation', pack);
+    { code: 'ja', headings: '月火水木金土日' },
+    { code: 'zh', headings: '一二三四五六日' },
+])('the $code calendar distinguishes all seven weekdays when Monday comes first', async ({ code, headings }) => {
     try {
         await i18n.changeLanguage(code);
         render(<CalendarWidget pSettings={{ weekStart: 'mon' }} pActive={false} />);
         expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(Array.from(headings));
     } finally {
         await act(async () => { await i18n.changeLanguage('en'); });
-        i18n.removeResourceBundle(code, 'translation');
     }
 });
 

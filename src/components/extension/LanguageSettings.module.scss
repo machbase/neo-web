@@ -25,7 +25,7 @@
     }
 }
 
-.description, .storage {
+.description {
     margin: 0;
     font-size: t.$font-size-base;
     line-height: t.$line-height-normal;
@@ -50,17 +50,24 @@
 }
 
 .row {
-    position: relative;
     display: flex;
     align-items: center;
+    gap: t.$spacing-12;
+    width: 100%;
+    box-sizing: border-box;
     padding: t.$spacing-12 t.$spacing-16;
-    gap: t.$spacing-8;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
     background: t.$bg-secondary;
     border-radius: t.$border-radius-md;
     border: 1px solid t.$border-color-default;
     color: t.$text-primary;
 
-    &[data-current='true'] {
+    &:hover { border-color: t.$border-color-active; }
+    &:focus-visible { outline: 2px solid t.$border-color-focus; }
+
+    &[aria-pressed='true'] {
         background: color-mix(in srgb, t.$accent-main 14%, t.$bg-secondary);
         border-color: color-mix(in srgb, t.$border-color-active 80%, transparent);
 
@@ -69,17 +76,6 @@
             color: t.$accent-text;
         }
     }
-}
-
-.identity, .choice {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    align-items: center;
-}
-
-.identity {
-    gap: t.$spacing-12;
 }
 
 .code {
@@ -100,7 +96,11 @@
 
 .names {
     display: grid;
+    align-content: center;
+    flex: 1;
     min-width: 0;
+    // Reserve both lines even when the native name needs no translation.
+    min-height: (t.$font-size-md + t.$font-size-base) * t.$line-height-normal + t.$spacing-2;
     gap: t.$spacing-2;
     overflow-wrap: anywhere;
     font-size: t.$font-size-md;
@@ -115,29 +115,6 @@
     color: t.$text-tertiary;
 }
 
-.choice {
-    gap: inherit;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    font: inherit;
-    text-align: start;
-    color: inherit;
-    cursor: pointer;
-
-    // Extend selection to the row padding. The independent pack action stays above it.
-    &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        border-radius: t.$border-radius-md;
-    }
-
-    &:hover::after { background: t.$hover-bg; }
-    &:focus-visible { outline: none; }
-    &:focus-visible::after { outline: 2px solid t.$border-color-focus; }
-}
-
 .current {
     flex: none;
     width: t.$spacing-32;
@@ -146,35 +123,10 @@
     stroke-width: 2.5;
 }
 
-.row .install, .row .uninstall {
-    position: relative;
-    flex: none;
-    width: t.$spacing-32;
-    height: t.$spacing-32;
-    svg { width: t.$spacing-16; height: t.$spacing-16; }
-}
-
-.row .uninstall {
-    --ghost-icon: #{t.$text-tertiary};
-    --ghost-icon-hover: #{t.$error-text};
-}
-
-.row .install[aria-disabled='true'] { opacity: .8; }
-
-@media (prefers-reduced-motion: no-preference) {
-    .spin { animation: spin 1s linear infinite; }
-}
-
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.error, .storage {
+.error {
     display: flex;
     align-items: flex-start;
     gap: t.$spacing-8;
-    svg { flex: none; font-size: t.$font-size-md; margin-top: t.$spacing-2; }
-}
-
-.error {
     margin: t.$spacing-12 t.$spacing-4 t.$spacing-4;
     word-break: keep-all;
     text-wrap: balance;
@@ -182,6 +134,8 @@
     font-size: t.$font-size-base;
     line-height: t.$line-height-normal;
     color: t.$error-text;
+
+    svg { flex: none; font-size: t.$font-size-md; margin-top: t.$spacing-2; }
 }
 
 .page {
@@ -205,14 +159,17 @@
     }
 
     .list {
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         column-gap: t.$spacing-16;
         margin: t.$spacing-24 0 t.$spacing-16;
     }
 
     .row { padding: t.$spacing-20; }
     .details { font-size: t.$font-size-base; }
-    .storage { color: t.$text-tertiary; }
+}
+
+@container (max-width: 720px) {
+    .content .list { grid-template-columns: 1fr; }
 }
 
 @container (max-width: 540px) {

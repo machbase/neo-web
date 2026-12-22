@@ -69,7 +69,7 @@ test('only experiment mode offers language settings and turning it off closes ju
     expect(screen.queryByTestId('language-modal')).toBeNull();
 });
 
-test('a failed status check keeps language settings open until the server switches experiment mode off', async () => {
+test.each([false, true])('only a successful check disabling experiment mode closes language settings (storage full: %s)', async full => {
     localStorage.clear();
     await i18n.changeLanguage('en');
     storeExperiment(true);
@@ -106,10 +106,20 @@ test('a failed status check keeps language settings open until the server switch
             expect(modal).toBeVisible();
             expect(state.mock.lastCall?.[0].boards).toMatchObject([{ code: 'SELECT 42' }, { type: 'language' }]);
         }
-        await poll();
+        const write = jest.spyOn(Storage.prototype, 'setItem');
+        try {
+            if (full) write.mockImplementationOnce(() => { throw new DOMException('Storage full', 'QuotaExceededError'); });
+            await poll();
+            expect(write).toHaveBeenCalledWith(LOCAL_STORAGE_EXPERIMENT_KEY, 'false');
+        } finally {
+            write.mockRestore();
+        }
         expect(check).toHaveBeenCalledTimes(5);
         expect(screen.queryByTestId('language-modal')).toBeNull();
         expect(state.mock.lastCall?.[0].boards).toMatchObject([{ id: draft.id, code: 'SELECT 42', savedCode: '' }]);
+        fireEvent.click(screen.getByTestId('gnb-item-SETTINGS'));
+        expect(screen.getByText('Change password')).toBeVisible();
+        expect(screen.queryByTestId('settings-language')).toBeNull();
     } finally {
         jest.useRealTimers();
         check.mockReset();

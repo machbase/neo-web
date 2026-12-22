@@ -1,4 +1,4 @@
-import { LiveText } from '@/i18n/LiveText';
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
@@ -11,10 +11,10 @@ import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
 import { LuFlipVertical } from 'react-icons/lu';
 import { BridgeItemType, CreatePayloadType, bridgeServerName, genBridge, getBridge } from '@/api/repository/bridge';
 import { SELECTE_TYPE } from './content';
-import { resMessage, inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
+import { resMessage, inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 
 export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
-    const { t, i18n } = useTranslation();
+    const { t } = useTranslation();
     const setBridgeList = useSetRecoilState<BridgeItemType[]>(gBridgeList);
     const sBodyRef: any = useRef(null);
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
@@ -40,18 +40,12 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
             if (refreshed.success) {
                 setBridgeList(list => setBridgeTree(refreshed.data, list.flatMap(bridge => bridge.childs ?? [])));
             } else {
-                Toast.error(resMessage(refreshed, i18n.t('service-side.load-bridge.error')), {
-                    id: 'bridge-list',
-                    content: <LiveText render={t => resMessage(refreshed, t('service-side.load-bridge.error'))} />,
-                });
+                showTranslatedToast(Toast.error, t => resMessage(refreshed, t('service-side.load-bridge.error'), t), { id: 'bridge-list' });
             }
             if (!current()) return;
             if (unchanged()) owner.update(board => ({ ...board, savedCode: true }));
             setResErrMessage(undefined);
-            Toast.success(i18n.t('bridge-ui.created.label', { name: sName }), {
-                id: 'bridge-create',
-                content: <LiveText render={t => t('bridge-ui.created.label', { name: sName })} />,
-            });
+            showTranslatedToast(Toast.success, t => t('bridge-ui.created.label', { name: sName }), { id: 'bridge-create' });
         } else if (current()) {
             // failure stays inline: the fix is in the form right next to it, and a 3s toast would be
             // gone before the user finished reading the reason
@@ -118,7 +112,7 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
 
                         {sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage.kind === 'local' ? t('bridge-ui.create-error.label') : sResErrMessage.message} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('bridge-ui.create-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>

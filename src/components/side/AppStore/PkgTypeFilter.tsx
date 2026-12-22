@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // issue #1587 — the App Store's package-type filter: a trigger inside the search band, at
 // its right end like an input's own button (option A, 12/7 — beside the band, an 18px icon
 // next to that 28px box read as stuck on), and its menu, shaped like the DB explorer's
@@ -11,7 +12,8 @@ import { useState } from 'react';
 import { VscFilter, VscFilterFilled } from 'react-icons/vsc';
 import { Tooltip } from 'react-tooltip';
 import { Popover } from '@/design-system/components';
-import { PKG_TYPE_LABEL, type PkgTypeKey, type PkgTypeOption } from './pkgTypes';
+import type { PkgTypeKey, PkgTypeOption } from './pkgTypes';
+import { pkgTypeNames } from './pkgPlanText';
 
 const MENU_WIDTH = 200;
 
@@ -29,6 +31,7 @@ export interface PkgTypeFilterProps {
 }
 
 export const PkgTypeFilter = ({ pOptions, pSelected, onChange, onToggle }: PkgTypeFilterProps) => {
+    const { t } = useTranslation();
     const [sMenu, setMenu] = useState<{ x: number; y: number } | null>(null);
     const active = pSelected.length > 0;
     const selectable = pOptions.filter((o) => !o.disabled);
@@ -40,7 +43,7 @@ export const PkgTypeFilter = ({ pOptions, pSelected, onChange, onToggle }: PkgTy
                 type="button"
                 className={`pkg-type-filter-trigger${active ? ' is-active' : ''}`}
                 data-testid="packages-type-filter"
-                aria-label={active ? `Package type filter (${pSelected.length} selected)` : 'Filter package types'}
+                aria-label={active ? t('pkg-type.selected.aria-label', { amount: pSelected.length }) : t('pkg-type.filter.aria-label')}
                 aria-haspopup="true"
                 aria-expanded={!!sMenu}
                 onClick={(e) => {
@@ -60,19 +63,19 @@ export const PkgTypeFilter = ({ pOptions, pSelected, onChange, onToggle }: PkgTy
             </button>
             {/* the title bar's buttons' tooltip (design-system Button `isToolTip`), same settings */}
             {!sMenu && (
-                <Tooltip className="tooltip-div" place="top-end" positionStrategy="absolute" anchorSelect=".pkg-type-filter-trigger" content="Filter by type" delayShow={700} />
+                <Tooltip className="tooltip-div" place="top-end" positionStrategy="absolute" anchorSelect=".pkg-type-filter-trigger" content={t('pkg-type.filter.tooltip')} delayShow={700} />
             )}
             {sMenu && (
                 <Popover isOpen position={sMenu} onClose={() => setMenu(null)} closeOnOutsideClick closeOnEscape closeOnScroll={false}>
                     <div className="pkg-type-menu" data-testid="packages-type-menu" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
                         <div className="pkg-type-menu-head">
-                            <span className="pkg-type-menu-title">PACKAGE TYPES</span>
+                            <span className="pkg-type-menu-title">{t('pkg-type.filter.title')}</span>
                             <span className="pkg-type-menu-head-actions">
                                 <button type="button" className="pkg-type-menu-link" onClick={() => onChange(selectable.map((o) => o.type))} disabled={allChecked || selectable.length === 0}>
-                                    All
+                                    {t('pkg-type.all.label')}
                                 </button>
                                 <button type="button" className="pkg-type-menu-link" onClick={() => onChange([])} disabled={!active}>
-                                    None
+                                    {t('pkg-type.none.label')}
                                 </button>
                             </span>
                         </div>
@@ -91,16 +94,16 @@ export const PkgTypeFilter = ({ pOptions, pSelected, onChange, onToggle }: PkgTy
                                     <span className={`pkg-type-menu-check${o.checked ? ' is-checked' : ''}`} aria-hidden="true">
                                         {o.checked && CHECK}
                                     </span>
-                                    <span className="pkg-type-menu-name">{PKG_TYPE_LABEL[o.type]}</span>
+                                    <span className="pkg-type-menu-name">{t(`pkg-type.${o.type}.label`)}</span>
                                     <span className="pkg-type-menu-count">{o.count}</span>
                                 </button>
                             ))}
                         </div>
                         <div className="pkg-type-menu-foot">
                             <button type="button" className="pkg-type-menu-link" onClick={() => onChange([])} disabled={!active}>
-                                Reset
+                                {t('pkg-type.reset.label')}
                             </button>
-                            <span className="pkg-type-menu-hint">esc to close</span>
+                            <span className="pkg-type-menu-hint">{t('pkg-type.escape.hint')}</span>
                         </div>
                     </div>
                 </Popover>
@@ -114,15 +117,16 @@ export const PkgTypeFilter = ({ pOptions, pSelected, onChange, onToggle }: PkgTy
  * shorter, and the way back. Like the DB explorer's filter summary.
  */
 export const PkgTypeFilterSummary = ({ pSelected, pShown, pTotal, onClear }: { pSelected: PkgTypeKey[]; pShown: number; pTotal: number; onClear: () => void }) => {
+    const { t } = useTranslation();
     if (pSelected.length === 0) return null;
     return (
         <div className="pkg-type-filter-summary" data-testid="packages-type-summary">
             <VscFilterFilled size={11} className="pkg-type-filter-summary-icon" aria-hidden="true" />
             <span className="pkg-type-filter-summary-text">
-                {pSelected.map((t) => PKG_TYPE_LABEL[t]).join(', ')} · {pShown} of {pTotal} shown
+                {pkgTypeNames(pSelected, t)} · {t('pkg-type.results.summary', { shown: pShown, total: pTotal })}
             </span>
             <button type="button" className="pkg-type-menu-link" onClick={onClear}>
-                Clear
+                {t('pkg-type.clear.label')}
             </button>
         </div>
     );

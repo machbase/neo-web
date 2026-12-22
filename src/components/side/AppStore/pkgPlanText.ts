@@ -3,125 +3,180 @@
 // so the card, the version menu, the detail page and the window phrase the same
 // fact the same way.
 
-import { pkgVersionId, satisfiesPkgRange, serverFit, stripVPrefix } from '@/utils/version/utils';
+import type { TFunction } from 'i18next';
+import { pkgVersionId, satisfiesPkgRange, serverFit, stripVPrefix, type VersionMetaError } from '@/utils/version/utils';
+import type { PackageLog, StepFailure } from './pkgLifecycle/types';
+import type { PkgTypeKey } from './pkgTypes';
 import type { BrokenDep, Plan, PlanBlock, PlanState, PkgStatus, Requirement } from './pkgPlan';
 
-/** `v1.0.0` — and a branch or any other tag as it is (`main`). */
 export const ver = (v?: string) => (v ? (/^\d/.test(stripVPrefix(v)) ? `v${stripVPrefix(v)}` : v) : '');
 
-/** The server's version in a sentence: without the `v` it reports, like the ranges beside it (`up to 8.6.x — this server is 8.7.3`). */
-export const serverName = (v?: string) => (v ? stripVPrefix(v) : 'unknown');
+/** The server's version as shown next to a version range. */
+export const serverName = (v: string | undefined, t: TFunction) => (v ? stripVPrefix(v) : t('pkg-version.unknown.label'));
 
-/** A package name as the card shows it in tight places: `neo-pkg-media` → `media`. */
 export const shortName = (name: string) => name.replace(/^neo-pkg-/, '');
 
-/** What a block is about: the package, or one version of it. */
-const nameAt = (block: { name: string; version?: string }) => (block.version ? `${block.name} ${ver(block.version)}` : block.name);
+export const pkgTypeNames = (types: PkgTypeKey[], t: TFunction) => types.map((type) => t(`pkg-type.${type}.label`)).join(', ');
 
-/** `8.7.0 – 8.9.x`, `8.7.0 or later`, `up to 8.9.x`, `any server`. */
-export function serverRangeText(minServer?: string, maxServer?: string): string {
-    if (minServer && maxServer) return `${minServer} – ${maxServer}`;
-    if (minServer) return `${minServer} or later`;
-    if (maxServer) return `up to ${maxServer}`;
-    return 'any server';
+export function stepFailureText(failure: Partial<StepFailure>, t: TFunction): string {
+    const reason = failureReason(failure, t);
+    return failure.gone && failure.issue ? t('pkg-command.files-removed.message', { reason }) : reason;
 }
 
-/** The server line of a check: "Server 8.7.0 – 8.9.x", or that no range is declared. */
-const serverLine = (minServer?: string, maxServer?: string) => (minServer || maxServer ? `Server ${serverRangeText(minServer, maxServer)}` : 'Any server version');
+function failureReason({ issue, reason }: Partial<StepFailure>, t: TFunction): string {
+    switch (issue?.kind) {
+        case 'shell-not-run': return t('pkg-command.not-run.error', { command: issue.command });
+        case 'exit-code': return t('pkg-command.exit-code.error', { exit: issue.exit });
+        case 'copy-failed': return t('pkg-command.download.error', { source: issue.source, reason: stepFailureText(issue.detail, t) });
+        case 'command-failed': return t('pkg-command.script.error', { script: issue.script, reason: stepFailureText(issue.detail, t) });
+        case 'manifest-read': return t('pkg-command.manifest-read.error', { reason: issue.detail });
+        case 'no-version': return t('pkg-command.no-version.error', { name: issue.name });
+        case 'unexpected': return t('pkg-command.unexpected.error');
+        case 'missing-script': return t('pkg-command.missing-script.error', { script: issue.script });
+        case 'archive-missing': return t('pkg-command.archive-missing.error', { path: issue.path });
+        case 'empty-copy': return t('pkg-command.empty-copy.error', { source: issue.source, path: issue.path });
+        case 'package-remains': return t('pkg-command.package-remains.error', { path: issue.path });
+        case 'directory-remains': return t('pkg-command.directory-remains.error', { path: issue.path });
+        case 'unsafe_directory_name': return t('stray-remove.invalid-name.error', { dir: issue.dir });
+        case 'known_package_directory': return t('stray-remove.installed.error', { dir: issue.dir });
+        case 'script-no-output': return t('pkg-command.script-no-output.error');
+        case 'script-aborted': return t('pkg-command.script-aborted.error');
+        case 'script-failed': return t('pkg-command.script-failed.error');
+        case 'script-error': return t('pkg-command.script-error.error');
+        case 'shell-failed': return t('pkg-command.shell-failed.error');
+        case 'shell-error': return t('pkg-command.shell-error.error');
+        case 'archive-scan-failed': return t('archive-warnings.scan.error');
+        case 'incomplete-manifest': return t('archive-warnings.incomplete-manifest.error');
+        default: return reason ?? '';
+    }
+}
 
-const list = (names: string[]) => names.map(ver).join(', ');
+export function pkgLogText({ log, entries }: PackageLog, t: TFunction): string {
+    if (!entries) return log;
+    return entries.map(entry => {
+        if (typeof entry === 'string') return entry;
+        if (entry.kind === 'error') return stepFailureText(entry, t);
+        if (entry.kind === 'failure') return t('pkg-log.failure.message', { reason: stepFailureText(entry, t) });
+        return t(`pkg-log.${entry.kind}.message`, entry);
+    }).join('\n');
+}
 
-/**
- * What happens to an installed package that uses something the plan changes. "Keeps
- * working" only when it worked before: one that was missing the package (or had it out
- * of range) is getting it now — saying it "keeps" working would be false.
- */
-export const dependentWhy = (d: Plan['dependents'][number], opened: PlanState): string => {
-    const dep = shortName(d.uses);
-    if (!d.ok) return `Won't run without ${dep} (needs ${d.range})`;
+function versionErrorText(error: VersionMetaError, t: TFunction): string {
+    if (typeof error === 'string') return error;
+    switch (error.field) {
+        case 'maxServerVersion':
+            return error.value === undefined
+                ? t('pkg-plan.invalid-server.error')
+                : t('pkg-plan.invalid-server-value.error', { value: error.value });
+        case 'neoDependencies':
+            return t('pkg-plan.invalid-dependencies.error');
+        case 'dependencyName':
+            return t('pkg-plan.invalid-name.error', { name: error.name });
+        case 'manifest':
+            return error.reason === undefined ? t('pkg-plan.no-manifest.error') : t('pkg-plan.manifest-response.error', { reason: error.reason });
+        case 'dependencyRange':
+            return t('pkg-plan.invalid-range.error', { name: error.name, range: error.range });
+    }
+}
+
+export function serverRangeText(t: TFunction, min?: string, max?: string): string {
+    if (min && max) return `${min} – ${max}`;
+    if (min) return t('pkg-plan.minimum.label', { version: min });
+    if (max) return t('pkg-plan.maximum.label', { version: max });
+    return t('pkg-plan.any-server.label');
+}
+
+const list = (versions: string[]) => versions.map(ver).join(', ');
+
+/** A package that was missing this dependency will start working, not "keep" working. */
+export const dependentWhy = (d: Plan['dependents'][number], opened: PlanState, t: TFunction): string => {
+    const options = { name: shortName(d.uses), range: d.range };
+    if (!d.ok) return t('pkg-plan.without.label', options);
     const before = opened.packages[d.uses]?.installed?.version;
-    return before && satisfiesPkgRange(before, d.range) ? `Keeps working (needs ${dep} ${d.range})` : `Also gets ${dep} (needs ${d.range})`;
+    return t(before && satisfiesPkgRange(before, d.range) ? 'pkg-plan.keeps.label' : 'pkg-plan.also-gets.label', options);
 };
 
-const neededText = (reqs: Requirement[]) => reqs.map((r) => `${r.by} (${r.range})`).join(', ');
-
-/** Where an archive goes, and that the list is not read again by itself. */
-const PUT_ARCHIVE = 'put its archive in /public and press Refresh';
-
-/** Nothing else to do about it first: two archives of one version hide it. */
-const duplicateHint = (files?: string[]) => (files?.length ? `${andList(files)} hold the same version of it, so none of them can be used. Remove all but one and press Refresh.` : undefined);
-
 /** The sentence for a refusal, and the way out when there is one. */
-export function blockText(block: PlanBlock, serverVersion: string): { text: string; hint?: string } {
-    const server = serverName(serverVersion);
+const neededText = (reqs: Requirement[]) => reqs.map((r) => `${r.by} (${r.range})`).join(', ');
+const requirementsText = (reqs: Requirement[], t: TFunction) => reqs.map((r) => t('pkg-plan.requires.label', { name: r.by, range: r.range })).join('; ');
+const duplicateHint = (files: string[] | undefined, t: TFunction) =>
+    files?.length ? t('pkg-plan.duplicates.hint', { files: andList(files, t) }) : undefined;
+
+export function blockText(block: PlanBlock, serverVersion: string, t: TFunction): { text: string; hint?: string } {
+    const server = serverName(serverVersion, t);
+    const { name } = block;
     switch (block.code) {
-        case 'waiting':
-            return { text: `Looking for ${nameAt(block)} on the hub…${block.neededBy?.length ? ` ${block.neededBy.map((r) => `${r.by} needs ${r.range}`).join('; ')}.` : ''}` };
-        case 'unknown':
+        case 'waiting': {
+            const looking = t('pkg-plan.looking.message', { name: block.version ? `${name} ${ver(block.version)}` : name });
+            return { text: block.neededBy?.length ? `${looking} ${requirementsText(block.neededBy, t)}.` : looking };
+        }
+        case 'unknown': {
+            const hint = duplicateHint(block.duplicates, t);
             if (block.also?.length && block.neededBy) {
-                const all = [{ name: block.name, neededBy: block.neededBy }, ...block.also].map((m) => `${m.name}, needed by ${neededText(m.neededBy)}`);
+                const packages = [{ name, neededBy: block.neededBy }, ...block.also]
+                    .map((m) => t('pkg-plan.needed-by.label', { name: m.name, users: neededText(m.neededBy) })).join('; ');
                 return block.hubDown
-                    ? { text: `These packages are not on this server, and the hub is unreachable: ${all.join('; ')}.`, hint: 'Try again online, or put their archives in /public and press Refresh.' }
-                    : { text: `No catalog lists these packages: ${all.join('; ')}.`, hint: duplicateHint(block.duplicates) };
+                    ? { text: t('pkg-plan.many-offline.message', { packages }), hint: t('pkg-plan.many-offline.hint') }
+                    : { text: t('pkg-plan.many-missing.message', { packages }), hint };
             }
-            if (block.hubDown) {
-                const who = block.neededBy?.length ? ` is needed by ${neededText(block.neededBy)}, but it` : '';
-                return { text: `${nameAt(block)}${who} is not on this server, and the hub is unreachable.`, hint: duplicateHint(block.duplicates) ?? `Try again online, or ${PUT_ARCHIVE}.` };
-            }
-            return block.neededBy?.length
-                ? { text: `${block.name} is needed by ${neededText(block.neededBy)}, but no catalog lists it.`, hint: duplicateHint(block.duplicates) }
-                : { text: `${nameAt(block)} is not in the catalog.`, hint: duplicateHint(block.duplicates) };
+            const pkg = block.version ? `${name} ${ver(block.version)}` : name;
+            const users = block.neededBy?.length ? neededText(block.neededBy) : '';
+            if (block.hubDown) return {
+                text: users ? t('pkg-plan.missing-offline.message', { name: pkg, users }) : t('pkg-plan.absent-offline.message', { name: pkg }),
+                hint: hint ?? t('pkg-plan.reconnect.hint'),
+            };
+            return { text: users ? t('pkg-plan.missing-catalog.message', { name, users }) : t('pkg-plan.absent-catalog.message', { name: pkg }), hint };
+        }
         case 'unread':
-            return { text: `The installed ${block.name} has no package.json that can be read, so its version is not known.`, hint: 'Press Refresh to read it again, or uninstall it and install it anew.' };
+            return { text: t('pkg-plan.unread.message', { name }), hint: t('pkg-plan.unread.hint') };
         case 'notInstalled':
-            return { text: `${block.name} is not installed.` };
+            return { text: t('pkg-plan.not-installed.message', { name }) };
         case 'alreadyInstalled':
-            return { text: `${block.name} ${ver(block.version)} is already installed.` };
+            return { text: t('pkg-plan.already-installed.message', { name, version: ver(block.version) }) };
         case 'invalid':
-            return { text: `${block.name} ${ver(block.version)} cannot be installed: ${block.detail}.` };
+            return { text: t('pkg-plan.invalid.message', { name, version: ver(block.version), detail: versionErrorText(block.detail, t) }) };
         case 'server':
             return {
-                text:
-                    block.fit === 'below'
-                        ? `${block.name} ${ver(block.version)} needs server ${block.minServer} or later — this server is ${server}.`
-                        : `${block.name} ${ver(block.version)} supports servers up to ${block.maxServer} — this server is ${server}.`,
-                hint: block.suggest ? `Newest for this server: ${ver(block.suggest)}` : undefined,
+                text: t(block.fit === 'below' ? 'pkg-plan.server-old.message' : 'pkg-plan.server-new.message', {
+                    name, version: ver(block.version), limit: block.fit === 'below' ? block.minServer : block.maxServer, server,
+                }),
+                hint: block.suggest ? t('pkg-plan.newest.hint', { version: ver(block.suggest) }) : undefined,
             };
         case 'noServerFit':
-            return { text: `No version of ${block.name} runs on server ${server}.` };
+            return { text: t('pkg-plan.unsupported.message', { name, server }) };
         case 'offline':
             return {
-                text: `${block.name} ${ver(block.version)} is only on the hub, which is unreachable.`,
-                hint: `Try again online, or ${PUT_ARCHIVE}.`,
+                text: t('pkg-plan.offline.message', { name, version: ver(block.version) }),
+                hint: t('pkg-plan.reconnect.hint'),
             };
         case 'notNewer':
-            if (pkgVersionId(block.version) === pkgVersionId(block.installed)) return { text: `${block.name} ${ver(block.version)} is already installed.` };
-            return { text: `${ver(block.version)} is not newer than the installed ${ver(block.installed)}.` };
+            if (pkgVersionId(block.version) === pkgVersionId(block.installed)) return { text: t('pkg-plan.already-installed.message', { name, version: ver(block.version) }) };
+            return { text: t('pkg-plan.not-newer.message', { version: ver(block.version), installed: ver(block.installed) }) };
         case 'conflict': {
-            const needs = block.requirements.map((r) => `${r.by} needs ${r.range}`).join('; ');
+            const needs = requirementsText(block.requirements, t);
             const hints: string[] = [];
-            if (block.serverExcluded.length > 0) hints.push(`${list(block.serverExcluded)} would fit, but not this server`);
-            if (block.invalidExcluded?.length) hints.push(`${list(block.invalidExcluded)} would fit, but ${block.invalidExcluded.length > 1 ? 'their' : 'its'} package.json cannot be read`);
-            if (block.offlineExcluded.length > 0) hints.push(`${list(block.offlineExcluded)} would fit, but only the hub has it`);
-            const dup = duplicateHint(block.duplicates);
-            if (dup) hints.push(dup.slice(0, -1));
-            // (offline, a version that fits may simply not be on this server)
-            else if (block.hubDown && !block.offlineExcluded.length) hints.push(`the hub is unreachable — try again online, or put an archive of a version that fits in /public and press Refresh`);
-            const hint = hints.join('; ');
+            if (block.serverExcluded.length) hints.push(t('pkg-plan.excluded-server.hint', { versions: list(block.serverExcluded) }));
+            if (block.invalidExcluded?.length) hints.push(t('pkg-plan.excluded-invalid.hint', { versions: list(block.invalidExcluded), count: block.invalidExcluded.length }));
+            if (block.offlineExcluded.length) hints.push(t('pkg-plan.excluded-offline.hint', { versions: list(block.offlineExcluded) }));
+            const duplicate = duplicateHint(block.duplicates, t);
+            if (duplicate) hints.push(duplicate.slice(0, -1));
+            else if (block.hubDown && !block.offlineExcluded.length) hints.push(t('pkg-plan.hub-unavailable.hint'));
             return {
-                text:
-                    block.requirements.length === 1
-                        ? `${needs} of ${block.name}, and no version ${block.hubDown ? 'on this server' : 'in the catalog'} fits.`
-                        : `No version of ${block.name} satisfies every package that needs it: ${needs}.`,
-                hint: hint ? `${hint[0].toUpperCase()}${hint.slice(1)}.` : undefined,
+                text: block.requirements.length === 1
+                    ? t(block.hubDown ? 'pkg-plan.none-local.message' : 'pkg-plan.none-listed.message', { name, needs })
+                    : t('pkg-plan.conflict.message', { name, needs }),
+                hint: hints.length ? `${hints.join('; ')}.` : undefined,
             };
         }
         case 'breaks': {
             const broken = block.dependents.filter((d) => !d.ok);
-            const first = broken[0];
+            const users = broken.map((d) => t('pkg-plan.user-version.label', { name: d.name, version: ver(d.version), range: d.range })).join(', ');
+            const first = broken[0]?.name ?? name;
             return {
-                text: `${ver(block.version)} would break ${broken.map((d) => `${d.name} ${ver(d.version)} (needs ${d.range})`).join(', ')}.`,
-                hint: block.suggest ? `Update ${first?.name ?? 'it'} first, or pick ${ver(block.suggest)}.` : `Update ${first?.name ?? 'it'} first.`,
+                text: t('pkg-plan.breaks.message', { version: ver(block.version), users }),
+                hint: block.suggest
+                    ? t('pkg-plan.update-or-pick.hint', { name: first, version: ver(block.suggest) })
+                    : t('pkg-plan.update-first.hint', { name: first }),
             };
         }
     }
@@ -135,11 +190,23 @@ export interface CheckLine {
     group?: 'server' | 'deps' | 'users';
 }
 
-/**
- * The checks of one version, for the version menu and the detail page: its server
- * range, each package it needs, and the installed packages that use it.
- */
-export function planChecks(plan: Plan, state: PlanState): CheckLine[] {
+/** Both the version picker and installed package details use the same compatibility check. */
+function serverChecks(pkg: { minServer?: string; maxServer?: string; invalid?: VersionMetaError }, version: string, t: TFunction, unread = false): CheckLine[] {
+    const { minServer, maxServer, invalid } = pkg;
+    const out: CheckLine[] = [];
+    if (invalid) out.push({ mark: 'bad', text: versionErrorText(invalid, t), group: 'server' });
+    const fit = serverFit(minServer, maxServer, version);
+    const range = serverRangeText(t, minServer, maxServer);
+    if (fit === 'ok' && !unread) {
+        const text = minServer || maxServer ? t('pkg-plan.server.label', { range }) : t('pkg-plan.any-version.label');
+        out.push({ mark: 'ok', text, group: 'server' });
+    } else if (fit === 'below' || fit === 'above') {
+        out.push({ mark: 'bad', text: t('pkg-plan.server-mismatch.label', { range, server: serverName(version, t) }), group: 'server' });
+    }
+    return out;
+}
+
+export function planChecks(plan: Plan, state: PlanState, t: TFunction): CheckLine[] {
     const name = plan.request.name;
     const pkg = state.packages[name];
     const version = plan.target?.version;
@@ -148,46 +215,40 @@ export function planChecks(plan: Plan, state: PlanState): CheckLine[] {
     const block = plan.blocked;
 
     if (plan.request.kind === 'uninstall') {
-        for (const d of plan.dependents) out.push({ mark: 'bad', text: `${d.name} ${ver(d.version)} needs it (${d.range})`, group: 'users' });
-        if (plan.dependents.length === 0) out.push({ mark: 'ok', text: 'No installed package needs it', group: 'users' });
+        for (const d of plan.dependents) out.push({ mark: 'bad', text: t('pkg-plan.needs-it.label', { name: d.name, version: ver(d.version), range: d.range }), group: 'users' });
+        if (plan.dependents.length === 0) out.push({ mark: 'ok', text: t('pkg-plan.independent.label'), group: 'users' });
         return out;
     }
 
-    if (cand) {
-        if (cand.invalid) out.push({ mark: 'bad', text: cand.invalid, group: 'server' });
-        const fit = serverFit(cand.minServer, cand.maxServer, state.serverVersion);
-        const range = serverRangeText(cand.minServer, cand.maxServer);
-        if (fit === 'ok') out.push({ mark: 'ok', text: serverLine(cand.minServer, cand.maxServer), group: 'server' });
-        else if (fit !== 'invalid') out.push({ mark: 'bad', text: `Server ${range} — this server is ${serverName(state.serverVersion)}`, group: 'server' });
-    } else if (version) {
-        out.push({ mark: 'off', text: 'Not in the catalog — server range and dependencies unknown', group: 'server' });
-    }
-    if (block?.code === 'offline') out.push({ mark: 'bad', text: 'Only on the hub, which is unreachable', group: 'server' });
+    if (cand) out.push(...serverChecks(cand, state.serverVersion, t));
+    else if (version) out.push({ mark: 'off', text: t('pkg-version.unknown-checks.message'), group: 'server' });
+    if (block?.code === 'offline') out.push({ mark: 'bad', text: t('pkg-plan.offline.label'), group: 'server' });
 
     const deps = Object.entries(cand?.neoDependencies ?? {});
     const early = block && (block.code === 'invalid' || block.code === 'server' || block.code === 'offline');
     if (block?.code === 'notNewer') {
         // the installed version itself (or an older one): its dependencies are not the question
     } else if (deps.length > 0 && early) {
-        out.push({ mark: 'off', text: 'Dependencies are checked once this version can be installed', group: 'deps' });
+        out.push({ mark: 'off', text: t('pkg-plan.check-later.label'), group: 'deps' });
     } else {
         for (const [dep, range] of deps) {
             const step = plan.steps.find((s) => s.name === dep);
             const keep = plan.keeps.find((k) => k.name === dep);
             if (block?.code === 'conflict' && block.name === dep)
-                out.push({ mark: 'bad', text: `${dep} ${range} — no version fits every package that needs it`, group: 'deps' });
+                out.push({ mark: 'bad', text: t('pkg-plan.no-fit.label', { name: dep, range }), group: 'deps' });
             else if (block?.code === 'unknown' && block.name === dep)
-                out.push({ mark: 'bad', text: `${dep} ${range} — ${block.hubDown ? 'not on this server (hub unreachable)' : 'not in the catalog'}`, group: 'deps' });
-            else if (block?.code === 'waiting' && block.name === dep) out.push({ mark: 'off', text: `${dep} ${range} — looking on the hub…`, group: 'deps' });
-            else if (step?.kind === 'install') out.push({ mark: 'add', text: `Installs ${dep} ${ver(step.to)} (needs ${range})`, group: 'deps' });
-            else if (step?.kind === 'update') out.push({ mark: 'up', text: `Updates ${dep} ${ver(step.from)} → ${ver(step.to)} (needs ${range})`, group: 'deps' });
-            else if (keep) out.push({ mark: 'ok', text: `${dep} ${ver(keep.version)} installed (needs ${range})`, group: 'deps' });
+                out.push({ mark: 'bad', text: t(block.hubDown ? 'pkg-plan.absent-offline.label' : 'pkg-plan.absent-catalog.label', { name: dep, range }), group: 'deps' });
+            else if (block?.code === 'waiting' && block.name === dep)
+                out.push({ mark: 'off', text: t('pkg-plan.looking.label', { name: dep, range }), group: 'deps' });
+            else if (step?.kind === 'install') out.push({ mark: 'add', text: t('pkg-plan.install-dep.label', { name: dep, version: ver(step.to), range }), group: 'deps' });
+            else if (step?.kind === 'update') out.push({ mark: 'up', text: t('pkg-plan.update-dep.label', { name: dep, from: ver(step.from), version: ver(step.to), range }), group: 'deps' });
+            else if (keep) out.push({ mark: 'ok', text: t('pkg-plan.installed-dep.label', { name: dep, version: ver(keep.version), range }), group: 'deps' });
             else out.push({ mark: 'off', text: `${dep} ${range}`, group: 'deps' });
         }
     }
 
     const dependents = block?.code === 'breaks' ? block.dependents : plan.dependents.filter((d) => d.uses === name);
-    for (const d of dependents) out.push({ mark: d.ok ? 'ok' : 'bad', text: `Used by ${d.name} ${ver(d.version)} (needs ${d.range})`, group: 'users' });
+    for (const d of dependents) out.push({ mark: d.ok ? 'ok' : 'bad', text: t('pkg-plan.used-by.label', { name: d.name, version: ver(d.version), range: d.range }), group: 'users' });
     return out;
 }
 
@@ -197,187 +258,171 @@ export function planChecks(plan: Plan, state: PlanState): CheckLine[] {
  * installed packages that use it (right). Read from the installed copies, like the
  * card's status, so a package installed from the command line reads the same.
  */
-export function installedChecks(state: PlanState, name: string): CheckLine[] {
+export function installedChecks(state: PlanState, name: string, t: TFunction): CheckLine[] {
     const installed = state.packages[name]?.installed;
     if (!installed) return [];
-    const out: CheckLine[] = [];
-    const server = serverName(state.serverVersion);
-    if (installed.invalid) out.push({ mark: 'bad', text: installed.invalid, group: 'server' });
-    const fit = serverFit(installed.minServer, installed.maxServer, state.serverVersion);
-    const range = serverRangeText(installed.minServer, installed.maxServer);
-    if (fit === 'ok' && (installed.version || !installed.invalid)) out.push({ mark: 'ok', text: serverLine(installed.minServer, installed.maxServer), group: 'server' });
-    else if (fit === 'below' || fit === 'above') out.push({ mark: 'bad', text: `Server ${range} — this server is ${server}`, group: 'server' });
+    const out = serverChecks(installed, state.serverVersion, t, !installed.version && !!installed.invalid);
 
     const deps = Object.entries(installed.neoDependencies ?? {});
-    if (deps.length === 0 && !installed.invalid) out.push({ mark: 'ok', text: 'No dependencies', group: 'deps' });
+    if (deps.length === 0 && !installed.invalid) out.push({ mark: 'ok', text: t('pkg-version.no-deps.label'), group: 'deps' });
     for (const [dep, need] of deps) {
         const have = state.packages[dep]?.installed?.version;
-        if (have === '') out.push({ mark: 'off', text: `${dep} ${need} — installed, but its version cannot be read`, group: 'deps' });
-        else if (!have) out.push({ mark: 'bad', text: `${dep} ${need} — not installed`, group: 'deps' });
-        else if (satisfiesPkgRange(have, need)) out.push({ mark: 'ok', text: `${dep} ${ver(have)} installed (needs ${need})`, group: 'deps' });
-        else out.push({ mark: 'bad', text: `${dep} ${ver(have)} installed — needs ${need}`, group: 'deps' });
+        if (have === '') out.push({ mark: 'off', text: t('pkg-plan.unread-dep.label', { name: dep, range: need }), group: 'deps' });
+        else if (!have) out.push({ mark: 'bad', text: t('pkg-plan.absent-dep.label', { name: dep, range: need }), group: 'deps' });
+        else if (satisfiesPkgRange(have, need)) out.push({ mark: 'ok', text: t('pkg-plan.installed-dep.label', { name: dep, version: ver(have), range: need }), group: 'deps' });
+        else out.push({ mark: 'bad', text: t('pkg-plan.wrong-dep.label', { name: dep, version: ver(have), range: need }), group: 'deps' });
     }
 
     const users = Object.values(state.packages).filter((p) => p.name !== name && p.installed?.neoDependencies?.[name] !== undefined);
-    if (users.length === 0) out.push({ mark: 'ok', text: 'No installed package uses it', group: 'users' });
+    if (users.length === 0) out.push({ mark: 'ok', text: t('pkg-plan.unused.label'), group: 'users' });
     for (const p of users) {
         const need = p.installed?.neoDependencies?.[name] ?? '';
-        out.push({ mark: satisfiesPkgRange(installed.version, need) ? 'ok' : 'bad', text: `${p.name} ${ver(p.installed?.version)} (needs ${need})`, group: 'users' });
+        out.push({ mark: satisfiesPkgRange(installed.version, need) ? 'ok' : 'bad', text: t('pkg-plan.user-version.label', { name: p.name, version: ver(p.installed?.version), range: need }), group: 'users' });
     }
     return out;
 }
 
 /** The one line under the menu's button. */
-export function planHint(plan: Plan, serverVersion: string): string {
+export function planHint(plan: Plan, serverVersion: string, t: TFunction): string {
     if (plan.blocked) {
-        const t = blockText(plan.blocked, serverVersion);
-        return t.hint ?? t.text;
+        const reason = blockText(plan.blocked, serverVersion, t);
+        return reason.hint ?? reason.text;
     }
-    const others = plan.steps.filter((s) => s.name !== plan.request.name).length;
-    if (others === 0) return plan.unlisted ? 'Not in the catalog: what it needs is not known.' : 'Only this package changes.';
-    return `${others} other package${others > 1 ? 's also change' : ' also changes'} — listed in the next step.`;
+    const count = plan.steps.filter((s) => s.name !== plan.request.name).length;
+    if (!count && plan.unlisted) return t('pkg-plan.unlisted.hint');
+    return count ? t('pkg-plan.other-changes.hint', { count }) : t('pkg-plan.single.message');
 }
 
-/** " +1" after the first broken dependency on a card, when more are broken. */
-const moreOf = (others?: BrokenDep[]) => (others?.length ? ` +${others.length}` : '');
-
-/** "a and b", "a, b and c". */
-export const andList = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
-
-/**
- * What pressing the button would do now that `seen` did not say — one clause each, none when
- * it is still the same thing. A plan that could not be run yet (`seen` has no steps) only
- * promised its version.
- */
-export function planChanges(seen: Plan, now: Plan): string[] {
-    const out: string[] = [];
+// Rechecking a plan only needs the number of changes. Defer formatting until
+// the dialog renders so the language never affects whether confirmation is required.
+export function planChanges(seen: Plan, now: Plan): ((t: TFunction) => string)[] {
+    const out: ((t: TFunction) => string)[] = [];
     const wasTarget = seen.target?.version;
     const target = now.target?.version;
-    if (wasTarget && target && wasTarget !== target) out.push(`${now.request.name} is now ${ver(target)}, not ${ver(wasTarget)}`);
+    const changedVersion = (name: string, before?: string, after?: string) =>
+        out.push(t => t('pkg-change.version.message', { name, before: ver(before), after: ver(after) }));
+    if (wasTarget && target && wasTarget !== target) changedVersion(now.request.name, wasTarget, target);
     if (seen.steps.length === 0) return out;
 
     for (const step of now.steps) {
-        if (step.name === now.target?.name && wasTarget !== target) continue;
-        const was = seen.steps.find((s) => s.name === step.name);
-        if (!was) out.push(`${step.name} also changes${step.to ? ` to ${ver(step.to)}` : ''}`);
-        else if (was.from !== step.from) out.push(step.from === undefined ? `${step.name} is not installed any more` : `${step.name} is installed${step.from ? ` at ${ver(step.from)}` : ''} now`);
-        else if (was.to !== step.to) out.push(`${step.name} is now ${ver(step.to)}, not ${ver(was.to)}`);
-        else if (was.origin?.from !== step.origin?.from) out.push(`${step.name} now comes from ${step.origin?.from === 'local' ? 'an archive on this server' : 'GitHub'}`);
+        const { name, from, to } = step;
+        if (name === now.target?.name && wasTarget !== target) continue;
+        const was = seen.steps.find((s) => s.name === name);
+        if (!was) out.push(t => to ? t('pkg-change.also-version.message', { name, version: ver(to) }) : t('pkg-change.also.message', { name }));
+        else if (was.from !== from) {
+            if (from === undefined) out.push(t => t('pkg-change.removed.message', { name }));
+            else out.push(t => from ? t('pkg-change.installed-version.message', { name, version: ver(from) }) : t('pkg-change.installed.message', { name }));
+        } else if (was.to !== to) changedVersion(name, was.to, to);
+        else if (was.origin?.from !== step.origin?.from) out.push(t => t(step.origin?.from === 'local' ? 'pkg-change.local.message' : 'pkg-change.github.message', { name }));
     }
-    for (const was of seen.steps) if (!now.steps.some((s) => s.name === was.name)) out.push(`${was.name} no longer changes`);
-    if (now.unlisted && !seen.unlisted) out.push(`${now.request.name} ${ver(target)} is not in the catalog any more`);
-    for (const d of now.dependents) if (!d.ok && !seen.dependents.some((x) => !x.ok && x.name === d.name)) out.push(`${d.name} needs ${shortName(d.uses)}`);
-    for (const name of now.unread ?? []) if (!seen.unread?.includes(name)) out.push(`the package.json of ${name} cannot be read`);
+    for (const was of seen.steps) if (!now.steps.some((s) => s.name === was.name)) out.push(t => t('pkg-change.unchanged.message', { name: was.name }));
+    if (now.unlisted && !seen.unlisted) out.push(t => t('pkg-change.unlisted.message', { name: now.request.name, version: ver(target) }));
+    for (const d of now.dependents) if (!d.ok && !seen.dependents.some((x) => !x.ok && x.name === d.name)) out.push(t => t('pkg-change.needs.message', { name: d.name, dep: shortName(d.uses) }));
+    for (const name of now.unread ?? []) if (!seen.unread?.includes(name)) out.push(t => t('pkg-change.unread.message', { name }));
     return out;
 }
 
-/**
- * Every broken dependency: the missing ones in one sentence ("Needs A ^1 and B ^2,
- * which are not installed."), then one per dependency out of range ("Also needs C ^1.3.0
- * — v1.1.0 is installed.").
- */
-export function brokenSentence(broken: BrokenDep[]): string {
+export const andList = (items: string[], t: TFunction) =>
+    items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} ${t('pkg-plan.and.label')} ${items[items.length - 1]}`;
+
+/** Keep missing packages together, followed by each incompatible installed version. */
+export function brokenSentence(broken: BrokenDep[], t: TFunction): string {
     const missing = broken.filter((b) => !b.installed);
     const parts: string[] = [];
-    if (missing.length) parts.push(`${andList(missing.map((m) => `${m.dep} ${m.range}`))}, which ${missing.length > 1 ? 'are' : 'is'} not installed`);
-    for (const o of broken) if (o.installed) parts.push(`${o.dep} ${o.range} — ${ver(o.installed)} is installed`);
-    return parts.map((p, i) => `${i === 0 ? 'Needs' : 'Also needs'} ${p}.`).join(' ');
+    if (missing.length) {
+        const names = andList(missing.map((m) => `${m.dep} ${m.range}`), t);
+        parts.push(t('pkg-plan.missing-deps.message', { names, count: missing.length }));
+    }
+    for (const { dep, range, installed } of broken) {
+        if (installed) parts.push(t(parts.length ? 'pkg-plan.also-needs.message' : 'pkg-plan.needs.message', { name: dep, range, version: ver(installed) }));
+    }
+    return parts.join(' ');
 }
 
-/** The sentence after a broken package's reason when no Repair is offered: why it cannot be repaired here. */
-const whyNoRepair = (blocked: PlanBlock | undefined, serverVersion: string): string => {
-    if (!blocked) return '';
-    if (blocked.code === 'waiting') return ` Looking for ${blocked.name} on the hub…`;
-    if (blocked.code === 'unknown' && blocked.hubDown)
-        return ` ${blocked.name} is not on this server and the hub is unreachable, so it can't be repaired here. Try again online, or ${PUT_ARCHIVE}.`;
-    if (blocked.code === 'unknown') return ` No catalog lists ${blocked.name}, so it can't be repaired here.`;
-    const t = blockText(blocked, serverVersion);
-    return ` It can't be repaired here: ${t.text}${t.hint ? ` ${t.hint}` : ''}`;
+const whyNoRepair = (blocked: PlanBlock, serverVersion: string, t: TFunction): string => {
+    if (blocked.code === 'waiting') return t('pkg-plan.looking.message', { name: blocked.name });
+    if (blocked.code === 'unknown') {
+        return t(blocked.hubDown ? 'pkg-plan.repair-offline.message' : 'pkg-plan.repair-unlisted.message', { name: blocked.name });
+    }
+    const reason = blockText(blocked, serverVersion, t);
+    return t('pkg-plan.repair-blocked.message', { reason: [reason.text, reason.hint].filter(Boolean).join(' ') });
 };
 
-/**
- * What the card says instead of its description, the full sentence for its tooltip, and
- * the label of its fix — "Repair", the title of the window it opens: the button repairs
- * THIS package (what it installs or updates is listed in that window).
- */
-export function statusText(status: PkgStatus, serverVersion: string): { text: string; title: string; fix?: string } {
-    const server = serverName(serverVersion);
+/** The card's short status, tooltip and repair button. */
+export function statusText(status: PkgStatus, serverVersion: string, t: TFunction): { text: string; title: string; fix?: string } {
+    const server = serverName(serverVersion, t);
     switch (status.level) {
         case 'ok':
             return { text: '', title: '' };
         case 'info': {
-            const verb = status.changes.every((c) => c.kind === 'install')
-                ? 'installs'
-                : status.changes.every((c) => c.kind === 'update')
-                  ? 'updates'
-                  : 'changes';
-            const names = status.changes.map((c) => c.name);
-            const installs = status.changes.filter((c) => c.kind === 'install').map((c) => c.name);
-            const updates = status.changes.filter((c) => c.kind === 'update').map((c) => c.name);
-            const what = [installs.length ? `installs ${andList(installs)}` : '', updates.length ? `updates ${andList(updates)}` : ''].filter(Boolean).join(', and ');
-            return {
-                text: `Also ${verb} ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ''}`,
-                title: `Installing this also ${what}.`,
-            };
+            const installs = andList(status.changes.filter((c) => c.kind === 'install').map((c) => c.name), t);
+            const updates = andList(status.changes.filter((c) => c.kind === 'update').map((c) => c.name), t);
+            const name = status.changes[0].name + (status.changes.length > 1 ? ` +${status.changes.length - 1}` : '');
+            if (installs && updates) return { text: t('pkg-plan.also-changes.label', { name }), title: t('pkg-plan.also-changes.title', { installs, updates }) };
+            if (installs) return { text: t('pkg-plan.also-installs.label', { name }), title: t('pkg-plan.also-installs.title', { installs }) };
+            return { text: t('pkg-plan.also-updates.label', { name }), title: t('pkg-plan.also-updates.title', { updates }) };
         }
-        case 'mute':
+        case 'mute': {
+            const version = ver(status.version);
             if (status.code === 'updateBlocked') {
-                const b = blockText(status.block, serverVersion);
+                const reason = blockText(status.block, serverVersion, t);
                 const broken = status.block.code === 'breaks' ? status.block.dependents.find((d) => !d.ok) : undefined;
                 return {
-                    text: broken ? `${ver(status.version)} would break ${shortName(broken.name)}` : `${ver(status.version)} can't be installed`,
-                    title: `${b.text}${b.hint ? ` ${b.hint}` : ''}`,
+                    text: broken ? t('pkg-plan.breaks-version.label', { version, name: shortName(broken.name) }) : t('pkg-plan.cannot-version.label', { version }),
+                    title: [reason.text, reason.hint].filter(Boolean).join(' '),
                 };
             }
+            const range = serverRangeText(t, status.minServer, status.maxServer);
             return {
-                text: `${ver(status.version)} needs server ${serverRangeText(status.minServer, status.maxServer)}`,
-                title: `A newer version, ${ver(status.version)}, runs on server ${serverRangeText(status.minServer, status.maxServer)} — this server is ${server}.`,
+                text: t('pkg-plan.newer-server.label', { version, range }),
+                title: t('pkg-plan.newer-server.title', { version, range, server }),
             };
+        }
         case 'warn':
             if (status.code === 'cannotInstall') {
                 const b = status.block;
-                const t = blockText(b, serverVersion);
-                const text =
-                    b.code === 'unknown'
-                          ? `Needs ${shortName(b.name)} — ${b.hubDown ? 'hub unreachable' : 'not in any catalog'}`
-                          : b.code === 'conflict'
-                            ? b.requirements.length === 1
-                                ? `Needs ${shortName(b.name)} ${b.requirements[0].range}`
-                                : `Conflict over ${shortName(b.name)}`
-                            : b.code === 'breaks'
-                              ? `Would break ${shortName(b.dependents.find((d) => !d.ok)?.name ?? b.name)}`
-                              : "Can't be installed";
-                return { text, title: `${t.text}${t.hint ? ` ${t.hint}` : ''}` };
+                const reason = blockText(b, serverVersion, t);
+                const name = shortName(b.name);
+                const text = b.code === 'unknown'
+                    ? t(b.hubDown ? 'pkg-plan.needs-offline.label' : 'pkg-plan.needs-unlisted.label', { name })
+                    : b.code === 'conflict'
+                      ? b.requirements.length === 1 ? t('pkg-plan.needs-short.label', { name: `${name} ${b.requirements[0].range}` }) : t('pkg-plan.conflict.label', { name })
+                      : b.code === 'breaks'
+                        ? t('pkg-plan.breaks.label', { name: shortName(b.dependents.find((d) => !d.ok)?.name ?? b.name) })
+                        : t('pkg-plan.cannot-install.label');
+                return { text, title: [reason.text, reason.hint].filter(Boolean).join(' ') };
             }
             if (status.code === 'noServerFit') {
                 return {
-                    text: `Needs server ${serverRangeText(status.minServer, status.maxServer)}`,
-                    title: `No version of this package runs on server ${server}.`,
+                    text: t('pkg-plan.needs-server.label', { range: serverRangeText(t, status.minServer, status.maxServer) }),
+                    title: t('pkg-plan.needs-server.title', { server }),
                 };
             }
-            if (status.code === 'invalid')
-                return { text: 'Unreadable package.json', title: `${status.installed ? 'The installed' : "This package's"} package.json cannot be read: ${status.detail}.` };
-            return status.fit === 'below'
-                ? {
-                      text: `Needs server ${status.minServer} or later`,
-                      title: `The installed version needs server ${status.minServer} or later — this server is ${server}.`,
-                  }
-                : {
-                      text: `Not supported on ${server}`,
-                      title: `The installed version supports servers up to ${status.maxServer} — this server is ${server}.${status.fix ? ` ${ver((status.fix as { version?: string }).version)} runs on this server.` : ''}`,
-                  };
-        case 'err':
-            if (status.code === 'depMissing') {
-                return {
-                    text: `Needs ${shortName(status.dep)}${moreOf(status.others)}`,
-                    title: `${brokenSentence([{ dep: status.dep, range: status.range }, ...(status.others ?? [])])}${whyNoRepair(status.blocked, serverVersion)}`,
-                    fix: status.fix ? 'Repair' : undefined,
-                };
-            }
-            return {
-                text: `Needs ${shortName(status.dep)} ${status.range}${moreOf(status.others)}`,
-                title: `${brokenSentence([{ dep: status.dep, range: status.range, installed: status.installed }, ...(status.others ?? [])])}${whyNoRepair(status.blocked, serverVersion)}`,
-                fix: status.fix ? 'Repair' : undefined,
+            if (status.code === 'invalid') return {
+                text: t('pkg-plan.invalid.label'),
+                title: t(status.installed ? 'pkg-plan.invalid-installed.title' : 'pkg-plan.invalid.title', { detail: versionErrorText(status.detail, t) }),
             };
+            if (status.fit === 'below') return {
+                text: t('pkg-plan.needs-server.label', { range: serverRangeText(t, status.minServer) }),
+                title: t('pkg-plan.server-old.title', { limit: status.minServer, server }),
+            };
+            return {
+                text: t('pkg-plan.server-new.label', { server }),
+                title: [
+                    t('pkg-plan.server-new.title', { limit: status.maxServer, server }),
+                    status.fix && 'version' in status.fix ? t('pkg-plan.server-fit.message', { version: ver(status.fix.version) }) : '',
+                ].filter(Boolean).join(' '),
+            };
+        case 'err': {
+            const { dep, range, others = [], blocked } = status;
+            const installed = status.code === 'depRange' ? status.installed : undefined;
+            const title = brokenSentence([{ dep, range, installed }, ...others], t);
+            const name = status.code === 'depRange' ? `${shortName(dep)} ${range}` : shortName(dep);
+            return {
+                text: t('pkg-plan.needs-short.label', { name }) + (others.length ? ` +${others.length}` : ''),
+                title: blocked ? `${title} ${whyNoRepair(blocked, serverVersion, t)}` : title,
+                fix: status.fix ? t('pkg-plan.repair.label') : undefined,
+            };
+        }
     }
 }

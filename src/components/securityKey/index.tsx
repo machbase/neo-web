@@ -32,7 +32,7 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
             if (current()) {
                 // toast, not inline: the old Alert sat at the bottom of this pane, below the fold on a
                 // long certificate page, while the confirm modal had already closed
-                showTranslatedToast(Toast.error, t => resMessage(sRes, t('certificate-ui.delete-error.label', { name: pCode.name })), { id: 'cert-delete' });
+                showTranslatedToast(Toast.error, t => resMessage(sRes, t('certificate-ui.delete-error.label', { name: pCode.name }), t), { id: 'cert-delete' });
                 setIsDeleteModal(false);
             }
             return;
@@ -87,7 +87,7 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                             message={
                                                 sState === 'expired'
                                                     ? t('certificate-ui.expired.label')
-                                                    : t('token-ui.expiring.label', { duration: humanizeSpan(pCode.notAfter - Date.now() / 1000, t) })
+                                                    : t('certificate-ui.expiring.label', { duration: humanizeSpan(pCode.notAfter - Date.now() / 1000, t) })
                                             }
                                         />
                                     </Page.ContentBlock>
@@ -142,7 +142,7 @@ export const SecurityKey = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                         <div className="body-content">
                             {/* names are not unique — show the id that actually identifies the row */}
                             <span>{pCode.name}</span>
-                            <span>(id {pCode.id})</span>
+                            <span>({t('security-field.id.label')} {pCode.id})</span>
                             <span>{t('certificate-ui.delete-question.label')}</span>
                         </div>
                     }

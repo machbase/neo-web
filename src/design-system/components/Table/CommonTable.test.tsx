@@ -354,7 +354,7 @@ describe('CommonTable NULL cells', () => {
 // Its "scroll one row" button windows the list from one row further down, re-rendering inside the
 // list only, as a real scroll does (F-59).
 jest.mock('react-virtuoso', () => ({
-    TableVirtuoso: ({ data, fixedHeaderContent, itemContent, components }: any) => {
+    TableVirtuoso: ({ data, fixedHeaderContent, itemContent, components, context }: any) => {
         const [sStart, setStart] = jest.requireActual('react').useState(0);
         const Table = components?.Table ?? 'table';
         const Head = components?.TableHead ?? 'thead';
@@ -362,11 +362,11 @@ jest.mock('react-virtuoso', () => ({
         const Row = components?.TableRow ?? 'tr';
         return (
             <>
-                <Table>
-                    <Head>{fixedHeaderContent?.()}</Head>
-                    <Body>
+                <Table context={context}>
+                    <Head context={context}>{fixedHeaderContent?.()}</Head>
+                    <Body context={context}>
                         {(data ?? []).slice(sStart).map((item: any, aOffset: number) => (
-                            <Row key={sStart + aOffset} item={item}>
+                            <Row key={sStart + aOffset} item={item} data-index={sStart + aOffset} context={context}>
                                 {itemContent(sStart + aOffset, item)}
                             </Row>
                         ))}

@@ -9,7 +9,7 @@
 //   - name: required, `TrimSpace !== ''` is the only server-side check. Any character, duplicates allowed.
 //   - notAfter: unix seconds; 0 = server default (now + 10y).
 // `token.delete(id)` takes the numeric management id, not the name (names are not unique).
-import { rpcCall, RpcMethod, JsonRpcResponse } from './rpc';
+import { rpcCall, rpcFailure, RpcMethod } from './rpc';
 
 export interface ApiTokenItemType {
     /** management id (auto-increment). This is what `token.delete` takes. */
@@ -47,9 +47,6 @@ interface GenTokenResType extends RES_COMMON {
 const okCommon = (): RES_COMMON => ({ success: true, reason: 'success', elapse: '' });
 const errCommon = (msg: string): RES_COMMON => ({ success: false, reason: msg, elapse: '' });
 
-const rpcErrMessage = (res: JsonRpcResponse<unknown>): string | null =>
-    res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-
 /** Normalize one `ApiTokenInfo` row. `lastUsedAt` stays undefined when the server omits it. */
 const toItem = (it: any): ApiTokenItemType => {
     const sLastUsedAt = it?.lastUsedAt;
@@ -71,8 +68,8 @@ const toItem = (it: any): ApiTokenItemType => {
 export const getApiTokens = async (): Promise<TokenListResType> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.token.list, []);
-        const err = rpcErrMessage(res);
-        if (err) return { ...errCommon(err), data: [] };
+        const err = rpcFailure(res, reason => ({ ...errCommon(reason), data: [] }));
+        if (err) return err;
         const rows = (res?.result ?? []) as any[];
         return { ...okCommon(), data: rows.map(toItem) };
     } catch (e) {
@@ -88,8 +85,8 @@ export const getApiTokens = async (): Promise<TokenListResType> => {
 export const genApiToken = async (aName: string, aNotAfter: number): Promise<GenTokenResType> => {
     try {
         const res = await rpcCall<any>(RpcMethod.token.generate, [aName, Number(aNotAfter) || 0]);
-        const err = rpcErrMessage(res);
-        if (err) return errCommon(err);
+        const err = rpcFailure(res, errCommon);
+        if (err) return err;
         const r = (res?.result ?? {}) as any;
         return { ...okCommon(), data: { ...toItem(r), token: String(r?.token ?? '') } };
     } catch (e) {
@@ -103,8 +100,8 @@ export const genApiToken = async (aName: string, aNotAfter: number): Promise<Gen
 export const delApiToken = async (aTokenId: number): Promise<RES_COMMON> => {
     try {
         const res = await rpcCall(RpcMethod.token.delete, [aTokenId]);
-        const err = rpcErrMessage(res);
-        return err ? errCommon(err) : okCommon();
+        const err = rpcFailure(res, errCommon);
+        return err ?? okCommon();
     } catch (e) {
         return errCommon(e instanceof Error ? e.message : String(e));
     }

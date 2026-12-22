@@ -348,11 +348,11 @@ describe('serverFit / readVersionMeta (issue #1587)', () => {
         expect(readVersionMeta('8.9.x', { 'neo-pkg-media': '^3.3.0' })).toEqual({ maxServer: '8.9.x', neoDependencies: { 'neo-pkg-media': '^3.3.0' } });
         expect(readVersionMeta(undefined, undefined)).toEqual({});
         expect(readVersionMeta(undefined, {})).toEqual({});
-        expect(readVersionMeta('next', undefined).invalid).toMatch(/maxServerVersion/);
-        expect(readVersionMeta(undefined, { constructor: '^1.0.0' }).invalid).toMatch(/"constructor" is not a package name/);
-        expect(readVersionMeta(undefined, { 'neo-pkg-media': 'latest!' }).invalid).toMatch(/neoDependencies "neo-pkg-media"/);
-        expect(readVersionMeta(undefined, ['neo-pkg-media']).invalid).toMatch(/not an object/);
-        expect(readVersionMeta(9, undefined).invalid).toMatch(/maxServerVersion/);
+        expect(readVersionMeta('next', undefined).invalid).toEqual({ field: 'maxServerVersion', value: 'next' });
+        expect(readVersionMeta(undefined, { 'neo-pkg-media': 'latest!' }).invalid).toEqual({ field: 'dependencyRange', name: 'neo-pkg-media', range: 'latest!' });
+        expect(readVersionMeta(undefined, ['neo-pkg-media']).invalid).toEqual({ field: 'neoDependencies' });
+        expect(readVersionMeta(9, undefined).invalid).toEqual({ field: 'maxServerVersion' });
+        expect(readVersionMeta(undefined, { constructor: '^1.0.0' }).invalid).toEqual({ field: 'dependencyName', name: 'constructor' });
     });
 
     test('satisfiesPkgRange lets a prerelease in wherever its version falls inside the range', () => {

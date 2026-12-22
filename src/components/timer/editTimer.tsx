@@ -15,7 +15,7 @@ import { LuFlipVertical } from 'react-icons/lu';
 import { SelectFileBtn } from '../buttons/SelectFileBtn';
 import { OpenFileBtn } from '../buttons/OpenFileBtn';
 import { localizeLoadedBoardError, type LoadBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
-import { inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
+import { inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 
 export const EditTimer = ({ ownerTabId }: ManagementProps) => {
     const { t } = useTranslation();
@@ -165,7 +165,7 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
 
                         {sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage.kind === 'local' ? t('timer-ui.create-error.label') : sResErrMessage.message} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('timer-ui.create-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>

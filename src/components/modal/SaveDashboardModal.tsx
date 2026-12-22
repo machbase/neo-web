@@ -508,9 +508,9 @@ export const SaveDashboardModal = (props: SaveDashboardModalProps) => {
                                 label={t('dashboard-save-ui.output.label')}
                                 labelPosition="top"
                                 options={[
-                                    { label: 'DATA(JSON)', value: 'DATA(JSON)' },
-                                    { label: 'DATA(CSV)', value: 'DATA(CSV)' },
-                                    { label: 'CHART', value: 'CHART' },
+                                    { label: t('dashboard-save-ui.data-output.label', { format: 'JSON' }), value: 'DATA(JSON)' },
+                                    { label: t('dashboard-save-ui.data-output.label', { format: 'CSV' }), value: 'DATA(CSV)' },
+                                    { label: t('dashboard-save-ui.chart-output.label'), value: 'CHART' },
                                 ]}
                                 value={sOutput}
                                 fullWidth

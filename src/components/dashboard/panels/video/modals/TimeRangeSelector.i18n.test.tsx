@@ -37,6 +37,33 @@ it('changes just the outer date ticks without loading the camera again', async (
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
 
+it.each([false, true])('limits unknown recordings to one day until the camera answers (recovers: %s)', async (recovers) => {
+    const end = new Date('2026-12-22T03:00:00Z');
+    const start = new Date('2025-12-22T03:00:00Z');
+    const yesterday = new Date('2026-12-21T03:00:00Z');
+    const recordingStart = new Date('2026-12-19T03:00:00Z');
+    const apply = jest.fn();
+    jest.useFakeTimers();
+    jest.setSystemTime(end);
+    jest.mocked(getTimeRange).mockReset().mockResolvedValue(recovers ? { start: recordingStart.toISOString(), end: end.toISOString() } : null);
+    jest.mocked(getCameraDataGaps).mockReset().mockImplementation(async (camera_id, start_time, end_time, interval) => ({
+        camera_id, start_time, end_time, interval, total_gaps: 0, missing_times: [],
+    }));
+    try {
+        render(<TimeRangeSelector isOpen onClose={jest.fn()} onApply={apply} cameraId="cam" baseUrl="/camera" initialStartTime={start} initialEndTime={end} minTime={null} maxTime={null} />);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByRole('button', { name: '범위 적용' }));
+        expect(getTimeRange).toHaveBeenCalledTimes(1);
+        expect(getCameraDataGaps).toHaveBeenCalledTimes(recovers ? 2 : 1);
+        expect(getCameraDataGaps).toHaveBeenNthCalledWith(1, 'cam', yesterday.toISOString(), end.toISOString(), 120, '/camera');
+        if (recovers) expect(getCameraDataGaps).toHaveBeenLastCalledWith('cam', recordingStart.toISOString(), end.toISOString(), 300, '/camera');
+        expect(apply).toHaveBeenCalledWith(recovers ? recordingStart : yesterday, end);
+    } finally {
+        jest.useRealTimers();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
 it('recovers from an invalid initial minTime without throwing and reloads the valid range', async () => {
     const start = new Date(2025, 0, 1, 22);
     const end = new Date(2025, 0, 2, 2);

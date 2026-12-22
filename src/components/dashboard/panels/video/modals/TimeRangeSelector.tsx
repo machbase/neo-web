@@ -77,17 +77,14 @@ export const TimeRangeSelector: React.FC<TimeRangeSelectorProps> = ({
     const availableMax = useMemo(() => {
         if (isValidDate(modalMaxTime)) return modalMaxTime;
         if (isValidDate(maxTime)) return maxTime;
-        const now = new Date();
-        return isValidDate(initialEndTime) && initialEndTime.getTime() > now.getTime() ? initialEndTime : now;
-    }, [modalMaxTime, maxTime, initialEndTime]);
+        return new Date();
+    }, [modalMaxTime, maxTime]);
     const availableMin = useMemo(() => {
         const candidate = isValidDate(modalMinTime) ? modalMinTime : isValidDate(minTime) ? minTime : undefined;
         if (candidate && candidate.getTime() <= availableMax.getTime()) return candidate;
-        const anchorMs = isValidDate(initialStartTime)
-            ? Math.min(initialStartTime.getTime(), availableMax.getTime() - 24 * 60 * 60 * 1000)
-            : availableMax.getTime() - 24 * 60 * 60 * 1000;
-        return new Date(anchorMs);
-    }, [modalMinTime, minTime, availableMax, initialStartTime]);
+        // Until the camera provides a range, limit the timeline and gap query to one day.
+        return new Date(availableMax.getTime() - 24 * 60 * 60 * 1000);
+    }, [modalMinTime, minTime, availableMax]);
     const missingSegments = useCameraRollupGaps(cameraId, availableMin, availableMax, true, baseUrl);
 
     useEffect(() => {

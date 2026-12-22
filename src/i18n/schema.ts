@@ -1,4 +1,4 @@
-export type Bundle = Record<string, unknown>;
+type Bundle = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Bundle => !!value && typeof value === 'object' && !Array.isArray(value);
 const has = (object: Bundle, key: string) => Object.prototype.hasOwnProperty.call(object, key);
@@ -106,7 +106,7 @@ function components(text: string): string | undefined {
 
 function matchesMessage(actual: unknown, expected: string): boolean {
     if (typeof actual !== 'string' || (expected !== '' && !actual.trim())) return false;
-    // Disallow i18next $t(...) nesting in packs unless the reference message itself uses it,
+    // Disallow i18next $t(...) nesting in translations unless the reference message itself uses it,
     // so untrusted/interpolated runtime values (like script errors) can never be reinterpreted as keys.
     if (/\$t\s*\(/.test(actual) && !/\$t\s*\(/.test(expected)) return false;
     const tokens = variables(actual);
@@ -116,29 +116,27 @@ function matchesMessage(actual: unknown, expected: string): boolean {
     return required !== undefined && required === components(actual);
 }
 
-// One validator for packaging, downloads and cache reads. A previous release may
-// have obsolete keys or different placeholders. Only its compatible leaves survive.
-export function validateBundle(data: unknown, reference: Bundle, locale: string, stale = false): Bundle {
+// Validate the complete translation against English before it ships.
+export function validateBundle(data: unknown, reference: Bundle, locale: string): Bundle {
     const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
 
-    function invalid(path: string): undefined {
-        if (!stale) throw new Error('Invalid language pack at ' + path);
-        return undefined;
+    function invalid(path: string): never {
+        throw new Error('Invalid translation at ' + path);
     }
 
-    function visit(actual: unknown, expected: unknown, path: string, atomic = false): unknown {
+    function visit(actual: unknown, expected: unknown, path: string): void {
         if (typeof expected === 'string') {
-            if (path === `${locale}.calendar-locale.monthAndYear` && !isValidMonthAndYearFormat(actual)) return invalid(path);
-            return matchesMessage(actual, expected) ? actual : invalid(path);
+            if (path === locale + '.calendar-locale.monthAndYear' && !isValidMonthAndYearFormat(actual)) invalid(path);
+            if (!matchesMessage(actual, expected)) invalid(path);
+            return;
         }
         if (Array.isArray(expected)) {
-            if (!Array.isArray(actual) || actual.length !== expected.length) return invalid(path);
-            const entries = expected.map((entry, index) => visit(actual[index], entry, path + '.' + index, true));
-            return entries.includes(undefined) ? invalid(path) : entries;
+            if (!Array.isArray(actual) || actual.length !== expected.length) invalid(path);
+            expected.forEach((entry, index) => visit(actual[index], entry, path + '.' + index));
+            return;
         }
-        if (!isObject(actual) || !isObject(expected)) return invalid(path);
-        const isTable = has(expected, 'columns') && has(expected, 'rows')
-            && Array.isArray(expected.columns) && Array.isArray(expected.rows);
+        if (!isObject(actual) || !isObject(expected)) invalid(path);
+        if (Object.keys(expected).length === 0) invalid(path);
 
         const schema = { ...expected };
         if (expected === reference['calendar-locale'] && has(actual, 'weekdaysMin')) schema.weekdaysMin = expected.weekdaysShort;
@@ -153,31 +151,15 @@ export function validateBundle(data: unknown, reference: Bundle, locale: string,
             if (has(actual, prefix + 'zero')) schema[prefix + 'zero'] ??= expected[key];
             if (!categories.includes('one') && !has(actual, prefix + 'one')) delete schema[prefix + 'one'];
         }
-        const result: Bundle = {};
-        if (!stale) {
-            for (const key of Object.keys(actual)) {
-                if (!has(schema, key)) invalid(path + '.' + key);
-            }
+        for (const key of Object.keys(actual)) {
+            if (!has(schema, key)) invalid(path + '.' + key);
         }
         for (const [key, value] of Object.entries(schema)) {
-            if (key === '__proto__' || key === 'constructor' || key === 'prototype') return invalid(path);
-            if (stale && !has(actual, key)) {
-                if (atomic) return invalid(path + '.' + key);
-                continue;
-            }
-            const entry = visit(actual[key], value, path + '.' + key, atomic);
-            if (entry === undefined) {
-                if (atomic) return invalid(path + '.' + key);
-                continue;
-            }
-            result[key] = entry;
+            if (key === '__proto__' || key === 'constructor' || key === 'prototype' || !has(actual, key)) invalid(path + '.' + key);
+            visit(actual[key], value, path + '.' + key);
         }
-        // A table without both columns and rows renders an empty body because i18next does not
-        // deep-merge partial returnObjects results with the fallback language.
-        if (isTable && (!has(result, 'columns') || !has(result, 'rows'))) return invalid(path);
-        return Object.keys(result).length ? result : invalid(path);
     }
-    const result = visit(data, reference, locale);
-    if (!isObject(result)) throw new Error('Empty language pack');
-    return stale ? result : data as Bundle;
+    if (!isObject(data)) invalid(locale);
+    visit(data, reference, locale);
+    return data;
 }

@@ -41,7 +41,6 @@ import {
 import {
     getPanelSeriesRollupColumn,
     getPanelSeriesRollupInfo,
-    getPanelSeriesValueSummaryLabel,
     type RollupTableMap,
 } from '../../api/rollupMetadata';
 import {
@@ -683,7 +682,12 @@ function ValueRollupStatus({
                 data-tooltip-id={sTooltipId}
                 data-tooltip-content={sTooltip}
             >
-                {sRollupInfo ? t('series-editor.has-rollup.label', { range: formatLocalizedRollupRangeLabel(sRollupInfo, t) }) : t('series-editor.no-rollup.label')}
+                {sRollupInfo
+                    ? t('series-editor.rollup-range.label', {
+                          status: t('series-editor.has-rollup.label'),
+                          range: formatLocalizedRollupRangeLabel(sRollupInfo, t),
+                      })
+                    : t('series-editor.no-rollup.label')}
             </Text>
             <Tooltip
                 id={sTooltipId}
@@ -728,29 +732,19 @@ function JsonKeyField({
     const sJsonPathOptions =
         sJsonPathOptionsByColumn[sJsonPathOptionsKey] ??
         EMPTY_JSON_PATH_OPTIONS;
-    const sSelectedJsonKeySummaryLabel = selectedJsonKey
-        ? getPanelSeriesValueSummaryLabel(
-              rollupTableList,
-              selectedTable,
-              valueColumn,
-              selectedJsonKey,
-          )
-        : undefined;
+    const getJsonKeyStatus = useCallback((path: string) => {
+        if (!path || !selectedTable || !valueColumn || !rollupTableList) return undefined;
+        const column = getPanelSeriesRollupColumn(rollupTableList, selectedTable, valueColumn, path);
+        return t(column !== undefined ? 'series-editor.has-rollup.label' : 'series-editor.no-rollup.label');
+    }, [rollupTableList, selectedTable, valueColumn, t]);
+    const sSelectedJsonKeySummaryLabel = getJsonKeyStatus(selectedJsonKey);
     const sJsonKeyOptions = useMemo<ComboboxOption[]>(
         () =>
             sJsonPathOptions.map((path) => ({
-                label: formatRollupOptionLabel(
-                    displayJsonPathLabel(path),
-                    getPanelSeriesValueSummaryLabel(
-                        rollupTableList,
-                        selectedTable,
-                        valueColumn,
-                        path,
-                    ),
-                ),
+                label: formatRollupOptionLabel(displayJsonPathLabel(path), getJsonKeyStatus(path)),
                 value: path,
             })),
-        [rollupTableList, sJsonPathOptions, selectedTable, valueColumn],
+        [getJsonKeyStatus, sJsonPathOptions],
     );
     useEffect(() => {
         setJsonKeyInputDraft(undefined);

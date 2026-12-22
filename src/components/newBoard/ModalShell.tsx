@@ -61,7 +61,7 @@ const ModalShell = ({ pGetInfo, pSetIsModal, pInfo }: any) => {
             pGetInfo();
             pSetIsModal(false);
         } else {
-            showTranslatedToast(Toast.error, t => resMessage(sResult, t('shell-edit.failed.error')), { id: 'shell-save' });
+            showTranslatedToast(Toast.error, t => resMessage(sResult, t('shell-edit.failed.error'), t), { id: 'shell-save' });
         }
     };
 

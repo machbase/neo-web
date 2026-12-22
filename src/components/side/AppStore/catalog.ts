@@ -38,7 +38,7 @@
 // every install/uninstall.
 
 import { declaresTheme } from '@/design-system/theme';
-import { fetchPkgHubList, mapHubEntry, type APP_GITHUB, type APP_INFO, type PkgHubEntry } from '@/api/repository/appStore';
+import { fetchPkgHubList, mapHubEntry, PkgHubError, type APP_GITHUB, type APP_INFO, type PkgHubEntry } from '@/api/repository/appStore';
 import {
     emptyGithub,
     fetchLocalCatalog,
@@ -46,7 +46,7 @@ import {
     type LocalArchiveScanError,
 } from '@/api/repository/onpremCatalog';
 import { comparePkgVersions, type PkgVersionInfo } from '@/utils/version/utils';
-import type { CatalogMode } from '@/recoil/appStore';
+import type { CatalogMode, CatalogStatus } from '@/recoil/appStore';
 import { readManifest, type PkgManifest } from './pkgLifecycle';
 import { listPublicDirs } from './pkgLifecycle/fsProbe';
 import { installedMeta, installedVersionOf } from './pkgLifecycle/manifest';
@@ -101,6 +101,7 @@ export interface CatalogResult {
     mode: CatalogMode;
     /** Failure message from the hub leg. Only ever set in `offline`. */
     hubError?: string;
+    hubIssue?: CatalogStatus['hubIssue'];
     /**
      * Set when what is installed could not be read (issue #1587). `all` then calls every
      * package "not installed", which nobody knows: it must not be put on screen.
@@ -177,6 +178,12 @@ const errorMessage = (reason: unknown): string => {
     if (reason instanceof Error && reason.message) return reason.message;
     const text = String(reason ?? '');
     return text || 'pkg hub unreachable';
+};
+
+const hubFailure = (reason: unknown): Pick<CatalogStatus, 'hubError' | 'hubIssue'> => {
+    if (reason instanceof PkgHubError) return { hubError: reason.message, hubIssue: reason.issue };
+    const message = reason instanceof Error && reason.message ? reason.message : String(reason ?? '');
+    return message ? { hubError: message } : { hubError: 'pkg hub unreachable', hubIssue: { kind: 'unreachable' } };
 };
 
 /**
@@ -308,13 +315,13 @@ export const mergeCards = (hub?: APP_INFO, local?: APP_INFO): APP_INFO => {
 /** An installed package's package.json, or why it cannot be used. */
 interface InstalledRead {
     manifest: PkgManifest | null;
-    problem?: string;
+    problem?: PkgVersionInfo['invalid'];
 }
 
 const readInstalled = (name: string): Promise<InstalledRead> =>
     readManifest(name).then(
-        (manifest) => (manifest ? { manifest } : { manifest, problem: 'there is none, or it is not JSON' }),
-        (e) => ({ manifest: null, problem: `the server did not return it (${errorMessage(e)})` })
+        (manifest) => (manifest ? { manifest } : { manifest, problem: { field: 'manifest' as const } }),
+        (e) => ({ manifest: null, problem: { field: 'manifest' as const, reason: errorMessage(e) } })
     );
 
 /**
@@ -542,8 +549,8 @@ export const buildCatalog = async ({ lastHub, onLocal }: BuildCatalogOptions = {
         sourceKnown();
     })
         .then(
-            (pkgs): { pkgs?: APP_INFO[]; error?: string } => ({ pkgs }),
-            (reason): { pkgs?: APP_INFO[]; error?: string } => ({ error: errorMessage(reason) })
+            (pkgs) => ({ pkgs, hubError: undefined, hubIssue: undefined }),
+            (reason) => ({ pkgs: undefined, ...hubFailure(reason) })
         )
         .finally(() => sourceKnown());
 
@@ -607,5 +614,5 @@ export const buildCatalog = async ({ lastHub, onLocal }: BuildCatalogOptions = {
     // through, in the scan's own order. No `/public/` directory contributes to it:
     // a stray one has a card instead, and a `foreign` one is ignored (see the
     // verdict branch in `assembleCatalog`).
-    return { all, hub: hub.pkgs && { url: hubUrl, pkgs: hub.pkgs }, mode, hubError: hub.error, lastSyncAt: lastHubSyncAt, scanWarnings, serverError };
+    return { all, hub: hub.pkgs && { url: hubUrl, pkgs: hub.pkgs }, mode, hubError: hub.hubError, ...(hub.hubIssue && { hubIssue: hub.hubIssue }), lastSyncAt: lastHubSyncAt, scanWarnings, serverError };
 };

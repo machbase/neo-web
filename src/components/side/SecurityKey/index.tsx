@@ -47,7 +47,7 @@ export const SecurityKeySide = () => {
         // keep the current list on failure — clearing it renders "No certificates issued", which
         // claims something about the server that a failed call cannot know
         if (sRes.success) setCertList(sRes.data);
-        else showTranslatedToast(Toast.error, t => resMessage(sRes, t('security-side.load-certificates.error')), { id: 'cert-list' });
+        else showTranslatedToast(Toast.error, t => resMessage(sRes, t('security-side.load-certificates.error'), t), { id: 'cert-list' });
     };
     /** Set token list — `token.list` only */
     const tokenList = async (aEvent?: MouseEvent) => {
@@ -55,7 +55,7 @@ export const SecurityKeySide = () => {
         const sRes = await getApiTokens();
         // same as certList: a failed call must not render as "No tokens issued"
         if (sRes.success) setTokenList(sRes.data);
-        else showTranslatedToast(Toast.error, t => resMessage(sRes, t('security-side.load-tokens.error')), { id: 'token-list' });
+        else showTranslatedToast(Toast.error, t => resMessage(sRes, t('security-side.load-tokens.error'), t), { id: 'token-list' });
     };
 
     const { open } = useManagementTabs();
@@ -142,7 +142,7 @@ export const SecurityKeySide = () => {
                             sCertList.map((aCert) => {
                                 const sState = expiryState(aCert.notAfter);
                                 return (
-                                    <Side.Item key={aCert.id} active={sActiveKey === aCert.id} onClick={() => openCert(aCert)} tooltip={`id ${aCert.id}`}>
+                                    <Side.Item key={aCert.id} active={sActiveKey === aCert.id} onClick={() => openCert(aCert)} tooltip={`${t('security-field.id.label')} ${aCert.id}`}>
                                         <Side.ItemContent>
                                             <Side.ItemIcon>
                                                 <PiCertificateLight size={14} />

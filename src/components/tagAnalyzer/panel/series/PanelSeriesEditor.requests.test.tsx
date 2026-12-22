@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import { extractJsonPathsFromSamples, JSON_COLUMN_TYPE } from '@/utils/dashboardJsonValue';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TableMetadataLocalError, tableMetadataApi } from '../../api/tableMetadataApi';
 import { PanelSeriesEditor } from './PanelSeriesEditor';
@@ -79,6 +80,65 @@ describe('PanelSeriesEditor requests', () => {
                 sourceColumns: expect.objectContaining({ value: 'VALUE' }),
             }),
         ]);
+    });
+
+    it('translates open JSON options and the selected rollup status without changing paths or series settings', async () => {
+        jest.mocked(tableMetadataApi.fetchTableColumns).mockResolvedValue([
+            COLUMNS[0], COLUMNS[1], { name: 'PAYLOAD', type: JSON_COLUMN_TYPE, flag: 0 },
+        ]);
+        jest.mocked(tableMetadataApi.fetchTags).mockResolvedValue({ tags: ['sensor'], total: 1 });
+        const paths = extractJsonPathsFromSamples(['{"temperature":10,"speed":5}']);
+        const fetchPaths = jest.spyOn(tableMetadataApi, 'fetchJsonColumnPaths').mockResolvedValue(paths);
+        const onChange = jest.fn();
+        render(
+            <PanelSeriesEditor
+                seriesList={[]}
+                rollupTableList={{ SYS: { 'MACHBASEDB.TAG_A': {
+                    'PAYLOAD->$temperature': [{ intervalMs: 1_000, supportsFirstLast: false }],
+                } } }}
+                onFooterMessageChange={jest.fn()}
+                onSeriesListChange={onChange}
+            />,
+        );
+        const input = await screen.findByTestId('source-json-key');
+        const tag = await screen.findByTestId('tag-analyzer-series-option-sensor');
+        const option = (path: string) => screen.findByTestId(`option-${encodeURIComponent(path)}`);
+        const switchTo = (code: string) => act(async () => { await i18n.changeLanguage(code); });
+        try {
+            fireEvent.keyDown(input, { key: 'ArrowDown' });
+            for (const [code, yes, no] of [
+                ['en', 'Has Rollup', 'No Rollup'],
+                ['ko', '롤업 있음', '롤업 없음'],
+                ['ja', 'ロールアップあり', 'ロールアップなし'],
+                ['zh', '有汇总', '无汇总'],
+            ]) {
+                await switchTo(code);
+                expect(await option(paths[0])).toHaveTextContent(`temperature (${yes})`);
+                expect(await option(paths[1])).toHaveTextContent(`speed (${no})`);
+            }
+            fireEvent.click(await option(paths[0]));
+            await switchTo('ko');
+            expect(input).toHaveValue('temperature');
+            expect(screen.getByText('->$').parentElement).toHaveTextContent('롤업 있음');
+            expect(screen.getByText('롤업 있음 (1초)')).toBeVisible();
+            fireEvent.click(tag);
+            expect(onChange.mock.lastCall[0][0]).toMatchObject({
+                sourceColumns: { value: 'PAYLOAD', jsonKey: '[temperature]' }, useRollupTable: true,
+            });
+
+            fireEvent.keyDown(input, { key: 'ArrowDown' });
+            fireEvent.click(await option(paths[1]));
+            await switchTo('ja');
+            expect(input).toHaveValue('speed');
+            expect(screen.getByText('->$').parentElement).toHaveTextContent('ロールアップなし');
+            fireEvent.click(tag);
+            expect(onChange.mock.lastCall[0][0]).toMatchObject({
+                sourceColumns: { value: 'PAYLOAD', jsonKey: '[speed]' }, useRollupTable: false,
+            });
+            expect(fetchPaths).toHaveBeenCalledTimes(1);
+        } finally {
+            await switchTo('en');
+        }
     });
 
     it('ignores source columns that complete after another table is selected', async () => {

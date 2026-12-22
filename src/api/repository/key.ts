@@ -12,7 +12,7 @@
 // {name}_cert.pem and {name}_key.pem — there is no token file. When store=false the server returns id 0
 // with no serverKey and no zip, so genKey falls back to `server.certificate.get` to keep the mTLS
 // serverKey display.
-import { rpcCall, RpcMethod, JsonRpcResponse } from './rpc';
+import { rpcCall, rpcFailure, RpcMethod } from './rpc';
 import { rpcServerCertificateGet } from './server';
 
 export interface KeyItemType {
@@ -62,9 +62,6 @@ interface DelKeyResType {
     success: boolean;
 }
 
-const rpcErrMessage = (res: JsonRpcResponse<unknown>): string | null =>
-    res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-
 /**
  * Get security key list — `key.list`.
  * The RPC result is `KeyInfo[]` ({idx, id, name, notBefore, notAfter}). `id` is the numeric
@@ -74,8 +71,8 @@ const rpcErrMessage = (res: JsonRpcResponse<unknown>): string | null =>
 export const getKeyList = async (): Promise<KeyListResType> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.key.list, []);
-        const err = rpcErrMessage(res);
-        if (err) return { success: false, reason: err, elapse: '', data: [] };
+        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
+        if (err) return err;
         const rows = (res?.result ?? []) as any[];
         const data: KeyItemType[] = rows.map((it, i) => ({
             id: Number(it?.id ?? 0),
@@ -117,8 +114,8 @@ export const genKey = async (aData: CreatePayloadType): Promise<GenKeyResType> =
             RpcMethod.key.generate,
             [aData.name, String(aData.type).toLowerCase(), Number(aData.notBefore) || 0, Number(aData.notAfter) || 0, Boolean(aData.store)]
         );
-        const err = rpcErrMessage(res);
-        if (err) return fail(err);
+        const err = rpcFailure(res, fail);
+        if (err) return err;
         const r = (res?.result ?? {}) as { id?: number; name?: string; certificate?: string; key?: string; serverKey?: string; zip?: string };
         // store=true → serverKey & zip are in the result. store=false → fetch the server certificate
         // separately for mTLS trust (no zip without store).
@@ -154,8 +151,8 @@ export const genKey = async (aData: CreatePayloadType): Promise<GenKeyResType> =
 export const delKey = async (aKeyId: number): Promise<DelKeyResType> => {
     try {
         const res = await rpcCall(RpcMethod.key.delete, [aKeyId]);
-        const err = rpcErrMessage(res);
-        return err ? { success: false, reason: err, elapse: '' } : { success: true, reason: 'success', elapse: '' };
+        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '' }));
+        return err ?? { success: true, reason: 'success', elapse: '' };
     } catch (e) {
         return { success: false, reason: e instanceof Error ? e.message : String(e), elapse: '' };
     }

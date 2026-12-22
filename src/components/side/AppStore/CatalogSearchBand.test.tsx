@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
+import i18n from '@/i18n';
 import { CatalogSearchBand } from './CatalogSearchBand';
 
 // The band is controlled, and half of its behaviour is about what happens once a
@@ -140,4 +141,11 @@ describe('CatalogSearchBand', () => {
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
         expect(screen.getByText('Search')).toBeInTheDocument();
     });
+});
+
+test('language change keeps the package search query intact', async () => {
+    render(<Harness initial="neo-pkg-DBus" />);
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    expect(screen.getByRole('textbox', { name: '패키지 검색' })).toHaveValue('neo-pkg-DBus');
+    await act(async () => { await i18n.changeLanguage('en'); });
 });

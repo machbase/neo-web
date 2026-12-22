@@ -38,7 +38,7 @@
 import type { APP_INFO } from '@/api/repository/appStore';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
 import type { CatalogMode } from '@/recoil/appStore';
-import { comparePkgVersions, pkgVersionId, satisfiesPkgRange, serverFit, type PkgOrigin, type PkgVersionInfo } from '@/utils/version/utils';
+import { comparePkgVersions, pkgVersionId, satisfiesPkgRange, serverFit, type PkgOrigin, type PkgVersionInfo, type VersionMetaError } from '@/utils/version/utils';
 
 /** What the installed copy's own package.json says. */
 export interface InstalledPkg {
@@ -46,7 +46,7 @@ export interface InstalledPkg {
     minServer?: string;
     maxServer?: string;
     neoDependencies?: Record<string, string>;
-    invalid?: string;
+    invalid?: VersionMetaError;
     /** What it needs could not be read. Not the same as needing nothing. */
     needsUnread?: boolean;
 }
@@ -156,7 +156,7 @@ export type PlanBlock =
     | { code: 'unread'; name: string }
     | { code: 'notInstalled'; name: string }
     | { code: 'alreadyInstalled'; name: string; version: string }
-    | { code: 'invalid'; name: string; version: string; detail: string }
+    | { code: 'invalid'; name: string; version: string; detail: VersionMetaError }
     | { code: 'server'; name: string; version: string; fit: 'below' | 'above'; minServer?: string; maxServer?: string; suggest?: string }
     | { code: 'noServerFit'; name: string }
     | { code: 'offline'; name: string; version: string }
@@ -595,7 +595,7 @@ function noTargetReason(state: PlanState, kind: 'install' | 'update', name: stri
     if (kind === 'update' && candidates.length === 0 && above) return { code: 'notNewer', name, version: above, installed: above };
     // every version's package.json unreadable: that is the reason, not the server
     const unreadable = candidates.find((v) => v.invalid);
-    if (unreadable && candidates.every((v) => v.invalid)) return { code: 'invalid', name, version: unreadable.version, detail: unreadable.invalid as string };
+    if (unreadable?.invalid && candidates.every((v) => v.invalid)) return { code: 'invalid', name, version: unreadable.version, detail: unreadable.invalid };
     return { code: 'noServerFit', name };
 }
 
@@ -620,7 +620,7 @@ export type PkgStatus =
     /** Installed; the installed version does not run on this server. */
     | { level: 'warn'; code: 'serverRange'; fit: 'below' | 'above'; minServer?: string; maxServer?: string; fix?: PlanRequest }
     /** Its package.json declares a range or dependency that cannot be read — the installed copy's, or (not installed) every version's. */
-    | { level: 'warn'; code: 'invalid'; detail: string; installed?: boolean }
+    | { level: 'warn'; code: 'invalid'; detail: VersionMetaError; installed?: boolean }
     /** Installed; a package it needs is not installed. `blocked`: why there is no fix. `others`: the rest that are wrong. */
     | { level: 'err'; code: 'depMissing'; dep: string; range: string; fix?: PlanRequest; blocked?: PlanBlock; others?: BrokenDep[] }
     /** Installed; a package it needs is installed at a version outside the range. `blocked`: why there is no fix. `others`: the rest that are wrong. */

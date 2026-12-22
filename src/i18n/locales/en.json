@@ -131,27 +131,12 @@
             "display": {
                 "title": "Display language"
             },
-            "description": "Choose the language for menus and messages.",
+            "description": "Select a language to change menus and messages immediately.",
             "open-tab": {
                 "label": "Open in tab"
             },
-            "built-in": {
-                "label": "Built in"
-            },
-            "installed": {
-                "label": "Installed"
-            },
-            "retry-install": {
-                "label": "Retry installing {{language}}"
-            },
-            "size": {
-                "label": "{{size}} unpacked"
-            },
-            "storage": {
-                "description": "This browser stores language packs. Removing the active pack switches the app to English."
-            },
             "scope": {
-                "description": "Changes apply to all tabs in this browser. Files and queries stay as written."
+                "description": "Your choice applies to all Neo tabs in this browser. Files and queries stay as written."
             },
             "en": {
                 "label": "English"
@@ -165,34 +150,14 @@
             "zh": {
                 "label": "Simplified Chinese"
             },
-            "install": {
-                "label": "Install {{language}}",
-                "error": "Could not install {{language}}. Try again."
-            },
-            "installing": {
-                "label": "Installing {{language}}..."
-            },
-            "uninstall": {
-                "label": "Uninstall {{language}}",
-                "error": "Could not uninstall {{language}}. Try again."
-            },
             "select": {
                 "error": "Could not switch to {{language}}."
-            },
-            "pack-mismatch": {
-                "error": "The {{language}} pack does not match this page. Save your work, reload the page, then install the pack again."
             },
             "preference-full": {
                 "error": "Browser storage is full. This change applies to this tab only. Free up space, then select the language again."
             },
             "preference-failed": {
                 "error": "This change applies to this tab only. Allow this site to store data in your browser, then select the language again."
-            },
-            "unsupported": {
-                "error": "This browser cannot unpack {{language}}. Try a browser with gzip support."
-            },
-            "storage-full": {
-                "error": "Not enough browser storage for {{language}}. Free up space and try again."
             }
         }
     },
@@ -271,6 +236,12 @@
         }
     },
     "common": {
+        "rpc-error": {
+            "error": "JSON-RPC error {{code}}"
+        },
+        "unavailable": {
+            "label": "N/A"
+        },
         "cancel": {
             "label": "Cancel"
         },
@@ -1079,6 +1050,20 @@
         }
     },
     "pkg-version": {
+        "development": {
+            "label": "DEV"
+        },
+        "fit": {
+            "ok": {
+                "aria-label": "Requirements met"
+            },
+            "warn": {
+                "aria-label": "Requirements not met"
+            },
+            "bad": {
+                "aria-label": "Dependency issue"
+            }
+        },
         "server": {
             "label": "server"
         },
@@ -1194,6 +1179,21 @@
         },
         "this-server": {
             "label": "on this server · {{server}}"
+        },
+        "unknown-server": {
+            "label": "installed · version unknown · server {{server}}"
+        },
+        "unknown-version": {
+            "label": "version unknown"
+        },
+        "no-local": {
+            "message": "The hub is unreachable, and no version on this server can be installed here. Press Refresh to try the hub again."
+        },
+        "no-results": {
+            "message": "No package matches “{{query}}”."
+        },
+        "clear-search": {
+            "label": "Clear search"
         }
     },
     "pkg-confirm": {
@@ -1341,9 +1341,15 @@
     },
     "sql-ui": {
         "nothing-run": {
-            "selection": "Nothing was run: no SQL in the selection.",
-            "comment": "Nothing was run: the cursor is on a comment.",
-            "cursor": "Nothing was run: no SQL at the cursor."
+            "selection": {
+                "message": "Nothing was run: no SQL in the selection."
+            },
+            "comment": {
+                "message": "Nothing was run: the cursor is on a comment."
+            },
+            "cursor": {
+                "message": "Nothing was run: no SQL at the cursor."
+            }
         },
         "target-database": {
             "error": "MACHCLI-ERR-2839, Database ({{name}}) does not exist."
@@ -1837,6 +1843,12 @@
         }
     },
     "certificate-ui": {
+        "expiring": {
+            "label": "Expires in {{duration}}. Issue a replacement, deploy it to the client, then delete this one."
+        },
+        "zip-contents": {
+            "label": "zip: server.pem · {{name}}_cert.pem · {{name}}_key.pem"
+        },
         "new": {
             "label": "New certificate"
         },
@@ -2640,7 +2652,7 @@
             },
             "cpu-sql": {
                 "title": "Query your server's CPU in SQL",
-                "summary": "Runs right away. Open the CHART tab to plot it"
+                "summary": "Runs right away. Open the {{chartTab}} tab to plot it"
             },
             "wave-tql": {
                 "title": "Draw a chart with no table (TQL)",
@@ -4553,7 +4565,10 @@
             "label": "No rollup intervals found for {{column}}."
         },
         "has-rollup": {
-            "label": "Has Rollup ({{range}})"
+            "label": "Has Rollup"
+        },
+        "rollup-range": {
+            "label": "{{status}} ({{range}})"
         },
         "no-rollup": {
             "label": "No Rollup"
@@ -6676,6 +6691,12 @@
         }
     },
     "dashboard-save-ui": {
+        "data-output": {
+            "label": "DATA({{format}})"
+        },
+        "chart-output": {
+            "label": "CHART"
+        },
         "file-name": {
             "label": "File Name"
         },
@@ -7060,7 +7081,11 @@
             "label": "Show less"
         },
         "scan": {
-            "label": "Local archive scan"
+            "label": "Local archive scan",
+            "error": "archive scan failed"
+        },
+        "incomplete-manifest": {
+            "error": "incomplete package.json (name/version missing)"
         },
         "packages": {
             "label": "PACKAGES"
@@ -7540,6 +7565,9 @@
         "requires-arguments": {
             "label": "may require arguments"
         },
+        "caller-unregistered": {
+            "error": "[rpc:{{method}}] WebSocket JSON-RPC caller is not registered"
+        },
         "empty-response": {
             "label": "empty response (undefined) — endpoint missing or the interceptor swallowed the response"
         },
@@ -7752,9 +7780,6 @@
         "readme-failed": {
             "error": "Failed to load README."
         },
-        "command-failed": {
-            "error": "Failed to run \"{{command}}\"."
-        },
         "version-not-comparable": {
             "label": "Version format not comparable (non-SemVer)"
         },
@@ -7923,6 +7948,12 @@
         }
     },
     "stray-remove": {
+        "invalid-name": {
+            "error": "\"{{dir}}\" is not a removable directory name."
+        },
+        "installed": {
+            "error": "\"{{dir}}\" is an installed package. Use Uninstall so its uninstall script runs."
+        },
         "not-offered": {
             "label": "\"{{dir}}\" is not offered for removal."
         },
@@ -8011,6 +8042,9 @@
         }
     },
     "shell-status": {
+        "closed": {
+            "label": "closed."
+        },
         "connected": {
             "label": "Connected"
         },
@@ -8081,6 +8115,18 @@
         }
     },
     "catalog-status": {
+        "http": {
+            "message": "Failed to fetch pkg hub: {{status}}"
+        },
+        "malformed": {
+            "message": "Malformed pkg hub payload at {{url}}"
+        },
+        "backoff": {
+            "message": "pkg hub unreachable (backoff)"
+        },
+        "unreachable": {
+            "message": "pkg hub unreachable"
+        },
         "offline": {
             "message": "Offline — hub unreachable"
         },
@@ -8100,7 +8146,102 @@
             "message": "{{label}} — showing local archives and installed packages. Last synced {{sync}}.{{reason}} Press Refresh to try the hub again."
         }
     },
+    "pkg-log": {
+        "install": {
+            "message": "== install {{name}} =="
+        },
+        "update": {
+            "message": "== update {{name}} =="
+        },
+        "uninstall": {
+            "message": "== uninstall {{name}} =="
+        },
+        "read": {
+            "message": "== read {{path}} =="
+        },
+        "verify": {
+            "message": "== verify {{path}} =="
+        },
+        "verify-removed": {
+            "message": "== verify {{path}} removed =="
+        },
+        "extract-archive": {
+            "message": "== extract archive -> {{path}} =="
+        },
+        "extract": {
+            "message": "== extract {{name}} {{version}} -> {{path}} =="
+        },
+        "merge": {
+            "message": "== extract {{name}} {{version}} -> {{path}} (merge) =="
+        },
+        "files-found": {
+            "message": "(ok) package files found"
+        },
+        "files-missing": {
+            "message": "(fail) no package files"
+        },
+        "directory-found": {
+            "message": "(ok) directory found"
+        },
+        "directory-missing": {
+            "message": "(fail) directory not found"
+        },
+        "removed": {
+            "message": "(ok) directory removed"
+        },
+        "still-present": {
+            "message": "(fail) directory still present"
+        },
+        "unreadable": {
+            "message": "(no package.json, or it is not JSON)"
+        },
+        "failure": {
+            "message": "(fail) {{reason}}"
+        },
+        "nothing-running": {
+            "message": "(nothing is running — going on)"
+        }
+    },
     "pkg-command": {
+        "no-version": {
+            "error": "no version selected for {{name}}"
+        },
+        "unexpected": {
+            "error": "unexpected error"
+        },
+        "missing-script": {
+            "error": "no {{script}} script in package.json"
+        },
+        "archive-missing": {
+            "error": "archive extract reported success but {{path}} is not there, or could not be checked"
+        },
+        "package-remains": {
+            "error": "{{path}} is still there, or could not be checked"
+        },
+        "directory-remains": {
+            "error": "remove reported success but {{path}} still exists"
+        },
+        "script-no-output": {
+            "error": "script produced no output (it likely threw before yielding)"
+        },
+        "script-aborted": {
+            "error": "script aborted"
+        },
+        "script-failed": {
+            "error": "script failed"
+        },
+        "script-error": {
+            "error": "script error"
+        },
+        "shell-failed": {
+            "error": "shell command failed"
+        },
+        "shell-error": {
+            "error": "shell error"
+        },
+        "empty-copy": {
+            "error": "pkg copy could not download {{source}} — {{path}} has no files"
+        },
         "hub-blocked": {
             "label": "{{name}}: the package hub is unreachable. Only locally archived versions can be installed right now."
         },
@@ -8140,6 +8281,24 @@
             "stop": {
                 "error": "{{name}} stop failed: {{reason}}"
             }
+        },
+        "not-run": {
+            "error": "the server did not run \"{{command}}\""
+        },
+        "exit-code": {
+            "error": "exit code {{exit}}"
+        },
+        "download": {
+            "error": "could not download {{source}} — {{reason}}"
+        },
+        "script": {
+            "error": "its {{script}} script failed — {{reason}}"
+        },
+        "manifest-read": {
+            "error": "its package.json could not be read — {{reason}}"
+        },
+        "files-removed": {
+            "message": "{{reason}} (its files were removed)"
         }
     },
     "taz-format": {
@@ -8905,6 +9064,9 @@
         }
     },
     "pkg-type": {
+        "detail": {
+            "label": "Type: {{types}}"
+        },
         "filter": {
             "aria-label": "Filter package types",
             "tooltip": "Filter by type",
@@ -8982,9 +9144,6 @@
         "progress": {
             "label": "{{index}} of {{total}}"
         },
-        "resume": {
-            "hint": "Packages that finished before it stay installed. Retry picks up from this step."
-        },
         "install": {
             "title": "Install {{name}}"
         },
@@ -9004,7 +9163,8 @@
             "message": "This can't be done right now."
         },
         "independent": {
-            "message": "No installed package needs it."
+            "message": "No installed package needs it.",
+            "label": "No installed package needs it"
         },
         "dependents": {
             "message_one": "{{count}} installed package needs it. It stays installed but won't run without it.",
@@ -9021,13 +9181,14 @@
             "warning": "{{name}} still has services running. Stop them first, then try again."
         },
         "unreachable": {
-            "warning": "{{name}} comes from the hub, which is unreachable. Try again online, or put its archive in /public."
+            "warning": "{{name}} comes from the hub, which is unreachable. Try again online, or put its archive in /public and press Refresh."
         },
         "ready": {
             "message": "{{name}} has everything it needs."
         },
         "needs": {
-            "label": "needs"
+            "label": "needs",
+            "message": "Needs {{name}} {{range}} — {{version}} is installed."
         },
         "and": {
             "label": "and"
@@ -9050,6 +9211,443 @@
         "upgrade": {
             "message_one": "Updating it makes {{name}} work again.",
             "message_other": "Updating them makes {{name}} work again."
+        },
+        "restored": {
+            "label": "Works again"
+        },
+        "still-needs": {
+            "label": "Still needs {{names}}"
+        },
+        "will-install": {
+            "label": "Will be installed"
+        },
+        "will-update": {
+            "label": "Will be updated"
+        },
+        "will-uninstall": {
+            "label": "Will be removed"
+        },
+        "unchanged": {
+            "label": "No change"
+        },
+        "cannot-update": {
+            "label": "Can't be updated"
+        },
+        "cannot-install": {
+            "label": "Can't be installed"
+        },
+        "install-many": {
+            "label_one": "Install {{count}} package",
+            "label_other": "Install {{count}} packages"
+        },
+        "update-many": {
+            "label_one": "Update {{count}} package",
+            "label_other": "Update {{count}} packages"
+        },
+        "requires": {
+            "label": "{{name}} needs {{range}}"
+        },
+        "remove": {
+            "label": "Remove"
+        },
+        "fits": {
+            "label": "Installed version already fits"
+        },
+        "uses": {
+            "label": "Uses it"
+        },
+        "stops": {
+            "label": "Stops working"
+        },
+        "not-installed": {
+            "label": "Not installed",
+            "message": "{{name}} is not installed."
+        },
+        "done": {
+            "label": "Done"
+        },
+        "progress-failed": {
+            "label": "{{name}} failed — {{phase}}"
+        },
+        "progress-install": {
+            "label": "Installing {{name}} — {{phase}}"
+        },
+        "progress-update": {
+            "label": "Updating {{name}} — {{phase}}"
+        },
+        "progress-uninstall": {
+            "label": "Removing {{name}} — {{phase}}"
+        },
+        "starting": {
+            "label": "Starting"
+        },
+        "phase-download": {
+            "label": "Download"
+        },
+        "phase-verify": {
+            "label": "Verify"
+        },
+        "phase-read-manifest": {
+            "label": "Read package.json"
+        },
+        "phase-install-script": {
+            "label": "Install script"
+        },
+        "phase-uninstall-script": {
+            "label": "Uninstall script"
+        },
+        "phase-remove-files": {
+            "label": "Remove files"
+        },
+        "phase-unpack": {
+            "label": "Unpack"
+        },
+        "completed-install": {
+            "label": "Installed"
+        },
+        "completed-update": {
+            "label": "Updated"
+        },
+        "completed-uninstall": {
+            "label": "Removed"
+        },
+        "failed": {
+            "label": "Failed — {{reason}}"
+        },
+        "waiting": {
+            "label": "Waiting"
+        },
+        "waits-for": {
+            "label": "Waits for {{names}}"
+        },
+        "still-broken": {
+            "label": "Still not working"
+        },
+        "not-changed": {
+            "label": "Not changed"
+        },
+        "without": {
+            "label": "Won't run without {{name}} (needs {{range}})"
+        },
+        "keeps": {
+            "label": "Keeps working (needs {{name}} {{range}})"
+        },
+        "also-gets": {
+            "label": "Also gets {{name}} (needs {{range}})"
+        },
+        "minimum": {
+            "label": "{{version}} or later"
+        },
+        "maximum": {
+            "label": "up to {{version}}"
+        },
+        "any-server": {
+            "label": "any server"
+        },
+        "missing-offline": {
+            "message": "{{name}} is needed by {{users}}, but it is not on this server, and the hub is unreachable."
+        },
+        "absent-offline": {
+            "message": "{{name}} is not on this server, and the hub is unreachable.",
+            "label": "{{name}} {{range}} — not on this server (hub unreachable)"
+        },
+        "reconnect": {
+            "hint": "Try again online, or put its archive in /public and press Refresh."
+        },
+        "missing-catalog": {
+            "message": "{{name}} is needed by {{users}}, but no catalog lists it."
+        },
+        "absent-catalog": {
+            "message": "{{name}} is not in the catalog.",
+            "label": "{{name}} {{range}} — not in the catalog"
+        },
+        "already-installed": {
+            "message": "{{name}} {{version}} is already installed."
+        },
+        "invalid": {
+            "message": "{{name}} {{version}} cannot be installed: {{detail}}.",
+            "label": "Unreadable package.json",
+            "title": "This package's package.json cannot be read: {{detail}}."
+        },
+        "server-old": {
+            "message": "{{name}} {{version}} needs server {{limit}} or later — this server is {{server}}.",
+            "title": "The installed version needs server {{limit}} or later — this server is {{server}}."
+        },
+        "server-new": {
+            "message": "{{name}} {{version}} supports servers up to {{limit}} — this server is {{server}}.",
+            "title": "The installed version supports servers up to {{limit}} — this server is {{server}}.",
+            "label": "Not supported on {{server}}"
+        },
+        "newest": {
+            "hint": "Newest for this server: {{version}}"
+        },
+        "unsupported": {
+            "message": "No version of {{name}} runs on server {{server}}."
+        },
+        "offline": {
+            "message": "{{name}} {{version}} is only on the hub, which is unreachable.",
+            "label": "Only on the hub, which is unreachable"
+        },
+        "not-newer": {
+            "message": "{{version}} is not newer than the installed {{installed}}."
+        },
+        "excluded-server": {
+            "hint": "{{versions}} would fit, but not this server"
+        },
+        "excluded-invalid": {
+            "hint_one": "{{versions}} would fit, but its package.json cannot be read",
+            "hint_other": "{{versions}} would fit, but their package.json cannot be read"
+        },
+        "excluded-offline": {
+            "hint": "{{versions}} would fit, but only the hub has it"
+        },
+        "conflict": {
+            "message": "No version of {{name}} satisfies every package that needs it: {{needs}}.",
+            "label": "Conflict over {{name}}"
+        },
+        "user-version": {
+            "label": "{{name}} {{version}} (needs {{range}})"
+        },
+        "breaks": {
+            "message": "{{version}} would break {{users}}.",
+            "label": "Would break {{name}}"
+        },
+        "update-or-pick": {
+            "hint": "Update {{name}} first, or pick {{version}}."
+        },
+        "update-first": {
+            "hint": "Update {{name}} first."
+        },
+        "server": {
+            "label": "Server {{range}}"
+        },
+        "any-version": {
+            "label": "Any server version"
+        },
+        "server-mismatch": {
+            "label": "Server {{range}} — this server is {{server}}"
+        },
+        "needs-it": {
+            "label": "{{name}} {{version}} needs it ({{range}})"
+        },
+        "check-later": {
+            "label": "Dependencies are checked once this version can be installed"
+        },
+        "no-fit": {
+            "label": "{{name}} {{range}} — no version fits every package that needs it"
+        },
+        "install-dep": {
+            "label": "Installs {{name}} {{version}} (needs {{range}})"
+        },
+        "update-dep": {
+            "label": "Updates {{name}} {{from}} → {{version}} (needs {{range}})"
+        },
+        "installed-dep": {
+            "label": "{{name}} {{version}} installed (needs {{range}})"
+        },
+        "used-by": {
+            "label": "Used by {{name}} {{version}} (needs {{range}})"
+        },
+        "absent-dep": {
+            "label": "{{name}} {{range}} — not installed"
+        },
+        "wrong-dep": {
+            "label": "{{name}} {{version}} installed — needs {{range}}"
+        },
+        "unused": {
+            "label": "No installed package uses it"
+        },
+        "other-changes": {
+            "hint_one": "{{count}} other package also changes — listed in the next step.",
+            "hint_other": "{{count}} other packages also change — listed in the next step."
+        },
+        "missing-deps": {
+            "message_one": "Needs {{names}}, which is not installed.",
+            "message_other": "Needs {{names}}, which are not installed."
+        },
+        "also-needs": {
+            "message": "Also needs {{name}} {{range}} — {{version}} is installed."
+        },
+        "repair-offline": {
+            "message": "{{name}} is not on this server and the hub is unreachable, so it can't be repaired here. Try again online, or put its archive in /public and press Refresh."
+        },
+        "repair-unlisted": {
+            "message": "No catalog lists {{name}}, so it can't be repaired here."
+        },
+        "repair-blocked": {
+            "message": "It can't be repaired here: {{reason}}"
+        },
+        "also-changes": {
+            "label": "Also changes {{name}}",
+            "title": "Installing this also installs {{installs}}, and updates {{updates}}."
+        },
+        "also-installs": {
+            "label": "Also installs {{name}}",
+            "title": "Installing this also installs {{installs}}."
+        },
+        "also-updates": {
+            "label": "Also updates {{name}}",
+            "title": "Installing this also updates {{updates}}."
+        },
+        "breaks-version": {
+            "label": "{{version}} would break {{name}}"
+        },
+        "cannot-version": {
+            "label": "{{version}} can't be installed"
+        },
+        "newer-server": {
+            "label": "{{version}} needs server {{range}}",
+            "title": "A newer version, {{version}}, runs on server {{range}} — this server is {{server}}."
+        },
+        "needs-offline": {
+            "label": "Needs {{name}} — hub unreachable"
+        },
+        "needs-unlisted": {
+            "label": "Needs {{name}} — not in any catalog"
+        },
+        "needs-server": {
+            "label": "Needs server {{range}}",
+            "title": "No version of this package runs on server {{server}}."
+        },
+        "invalid-server": {
+            "error": "maxServerVersion is not a version"
+        },
+        "invalid-server-value": {
+            "error": "maxServerVersion \"{{value}}\" is not a version"
+        },
+        "invalid-dependencies": {
+            "error": "neoDependencies is not an object"
+        },
+        "invalid-range": {
+            "error": "neoDependencies \"{{name}}\": \"{{range}}\" is not a version range"
+        },
+        "invalid-installed": {
+            "title": "The installed package.json cannot be read: {{detail}}."
+        },
+        "server-fit": {
+            "message": "{{version}} runs on this server."
+        },
+        "needs-short": {
+            "label": "Needs {{name}}"
+        },
+        "invalid-name": {
+            "error": "neoDependencies \"{{name}}\" is not a package name"
+        },
+        "no-manifest": {
+            "error": "there is none, or it is not JSON"
+        },
+        "manifest-response": {
+            "error": "the server did not return it ({{reason}})"
+        },
+        "server-unread": {
+            "error": "what is installed on this server could not be read",
+            "warning": "What is installed on this server could not be read, so nothing was changed. Try again."
+        },
+        "duplicates": {
+            "hint": "{{files}} hold the same version of it, so none of them can be used. Remove all but one and press Refresh."
+        },
+        "looking": {
+            "message": "Looking for {{name}} on the hub…",
+            "label": "{{name}} {{range}} — looking on the hub…",
+            "hint": "Looking on the hub…"
+        },
+        "needed-by": {
+            "label": "{{name}}, needed by {{users}}"
+        },
+        "many-offline": {
+            "message": "These packages are not on this server, and the hub is unreachable: {{packages}}.",
+            "hint": "Try again online, or put their archives in /public and press Refresh."
+        },
+        "many-missing": {
+            "message": "No catalog lists these packages: {{packages}}."
+        },
+        "unread": {
+            "message": "The installed {{name}} has no package.json that can be read, so its version is not known.",
+            "hint": "Press Refresh to read it again, or uninstall it and install it anew."
+        },
+        "unread-dep": {
+            "label": "{{name}} {{range}} — installed, but its version cannot be read"
+        },
+        "unlisted": {
+            "hint": "Not in the catalog: what it needs is not known.",
+            "message": "This version is not in the catalog: which server it runs on and what it needs is not known."
+        },
+        "none-local": {
+            "message": "{{needs}} of {{name}}, and no version on this server fits."
+        },
+        "none-listed": {
+            "message": "{{needs}} of {{name}}, and no version in the catalog fits."
+        },
+        "hub-unavailable": {
+            "hint": "The hub is unreachable — try again online, or put an archive of a version that fits in /public and press Refresh"
+        },
+        "unread-users": {
+            "message_one": "The package.json of {{names}} cannot be read, so whether it needs {{name}} is not known.",
+            "message_other": "The package.json of {{names}} cannot be read, so whether they need {{name}} is not known."
+        },
+        "unread-updates": {
+            "message_one": "The package.json of {{names}} cannot be read, so whether it works with {{versions}} is not known.",
+            "message_other": "The package.json of {{names}} cannot be read, so whether they work with {{versions}} is not known."
+        },
+        "busy": {
+            "message": "Another command is still working on {{names}}. This can go on once it has finished."
+        },
+        "gone": {
+            "message": "{{name}} was removed, but not cleanly",
+            "hint": "Nothing is left to try again."
+        },
+        "completed": {
+            "hint": "Packages that finished before it stay installed."
+        }
+    },
+    "pkg-change": {
+        "version": {
+            "message": "{{name}} is now {{after}}, not {{before}}"
+        },
+        "also-version": {
+            "message": "{{name}} also changes to {{version}}"
+        },
+        "also": {
+            "message": "{{name}} also changes"
+        },
+        "removed": {
+            "message": "{{name}} is not installed any more"
+        },
+        "installed-version": {
+            "message": "{{name}} is installed at {{version}} now"
+        },
+        "installed": {
+            "message": "{{name}} is installed now"
+        },
+        "local": {
+            "message": "{{name}} now comes from an archive on this server"
+        },
+        "github": {
+            "message": "{{name}} now comes from GitHub"
+        },
+        "unchanged": {
+            "message": "{{name}} no longer changes"
+        },
+        "unlisted": {
+            "message": "{{name}} {{version}} is not in the catalog any more"
+        },
+        "needs": {
+            "message": "{{name}} needs {{dep}}"
+        },
+        "unread": {
+            "message": "the package.json of {{name}} cannot be read"
+        },
+        "more": {
+            "message": "and {{amount}} more changes, all listed below"
+        },
+        "summary": {
+            "message": "This changed while the window was open: {{changes}}."
+        },
+        "outdated": {
+            "message": "Something changed on this server since this window was opened. This is how it is now:"
+        },
+        "accept": {
+            "label": "Accept change"
         }
     }
 }

@@ -56,17 +56,22 @@ test('schedule reference keeps every cron and interval example unchanged', () =>
     expect(korean.hints[2].content).toContain('여섯 번째 필드(요일)의 “MON,WED,FRI”');
 });
 
-test.each([true, false])('updates only a local timer error while retaining the schedule (local=%s)', async (local) => {
-    jest.mocked(genTimer).mockClear().mockResolvedValue(local ? { success: false } as never : { success: false, reason: 'Failed to create timer' } as never);
+test.each([
+    [{}, 'Failed to create timer', '타이머를 만들지 못했습니다'],
+    [{ reason: 'Failed to create timer' }, 'Failed to create timer', 'Failed to create timer'],
+    [{ reason: 'JSON-RPC error -32603', rpcErrorCode: -32603 }, 'JSON-RPC error -32603', 'JSON-RPC 오류 -32603'],
+    [{ reason: 'JSON-RPC error -32603' }, 'JSON-RPC error -32603', 'JSON-RPC error -32603'],
+] as const)('updates only a local timer error while retaining the schedule (%j)', async (failure, en, ko) => {
+    jest.mocked(genTimer).mockClear().mockResolvedValue({ success: false, ...failure } as never);
     jest.mocked(getTimer).mockResolvedValue({ success: false } as never);
     render(<DraftRoot />);
     fireEvent.change(screen.getByTestId('timer-name'), { target: { value: 'my_timer' } });
     fireEvent.change(screen.getByTestId('timer-schedule'), { target: { value: '@every 1h30m' } });
     await act(async () => { fireEvent.click(screen.getByTestId('timer-create-submit')); });
-    expect(screen.getByText('Failed to create timer')).toBeInTheDocument();
+    expect(screen.getByText(en)).toBeInTheDocument();
     try {
         await act(async () => { await i18n.changeLanguage('ko'); });
-        expect(screen.getByText(local ? '타이머를 만들지 못했습니다' : 'Failed to create timer')).toBeInTheDocument();
+        expect(screen.getByText(ko)).toBeInTheDocument();
         expect(screen.getByTestId('timer-schedule')).toHaveValue('@every 1h30m');
         expect(genTimer).toHaveBeenCalledTimes(1);
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }

@@ -24,8 +24,6 @@ export type PkgTypeKey = PkgType | typeof UNSPECIFIED;
 /** Menu order. */
 export const PKG_TYPE_KEYS: PkgTypeKey[] = [...PKG_TYPES, UNSPECIFIED];
 
-export const PKG_TYPE_LABEL: Record<PkgTypeKey, string> = { app: 'App', library: 'Library', unspecified: 'Unspecified' };
-
 /** `neoTypes` as written → the known types in it, once each and in menu order; none → undefined. */
 export function readNeoTypes(value: unknown): PkgType[] | undefined {
     if (!Array.isArray(value)) return undefined;
@@ -41,23 +39,19 @@ export function typesOf(card: APP_INFO): PkgType[] {
     return (card.installed_frontend ? card.installed_neoTypes : undefined) ?? card.neoTypes ?? [];
 }
 
-const keysOf = (card: APP_INFO): PkgTypeKey[] => {
+export const typeKeysOf = (card: APP_INFO): PkgTypeKey[] => {
     const types = typesOf(card);
     return types.length > 0 ? types : [UNSPECIFIED];
 };
 
-/** The detail page's line: `Type: App, Library`, or `Type: Unspecified`. */
-export const typesLine = (card: APP_INFO): string => `Type: ${keysOf(card).map((k) => PKG_TYPE_LABEL[k]).join(', ')}`;
-
 /** Whether the filter shows `card`. Nothing selected shows everything. */
 export function matchesTypes(card: APP_INFO, selected: PkgTypeKey[]): boolean {
     if (selected.length === 0) return true;
-    return keysOf(card).some((k) => selected.includes(k));
+    return typeKeysOf(card).some((k) => selected.includes(k));
 }
 
 export interface PkgTypeOption {
     type: PkgTypeKey;
-    label: string;
     /** Packages of this type in `cards` (the list after the search) — what checking it would show. */
     count: number;
     checked: boolean;
@@ -68,10 +62,10 @@ export interface PkgTypeOption {
 /** The menu's rows: every known type, and "Unspecified" when a package is one or it is checked. */
 export function typeOptions(cards: APP_INFO[], selected: PkgTypeKey[]): PkgTypeOption[] {
     const counts = new Map<PkgTypeKey, number>();
-    for (const card of cards) for (const k of keysOf(card)) counts.set(k, (counts.get(k) ?? 0) + 1);
+    for (const card of cards) for (const k of typeKeysOf(card)) counts.set(k, (counts.get(k) ?? 0) + 1);
     return PKG_TYPE_KEYS.filter((k) => k !== UNSPECIFIED || counts.has(k) || selected.includes(k)).map((k) => {
         const count = counts.get(k) ?? 0;
-        return { type: k, label: PKG_TYPE_LABEL[k], count, checked: selected.includes(k), disabled: count === 0 };
+        return { type: k, count, checked: selected.includes(k), disabled: count === 0 };
     });
 }
 

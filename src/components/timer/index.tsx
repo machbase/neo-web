@@ -1,6 +1,6 @@
 import { continueOnErrorText, timerStateLabel } from './content';
 import { useTranslation } from 'react-i18next';
-import { LiveText } from '@/i18n/LiveText';
+import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
@@ -17,7 +17,7 @@ import { OpenFileBtn } from '../buttons/OpenFileBtn';
 import { localizeLoadedBoardError, type LoadBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { ConfirmModal } from '../modal/ConfirmModal';
 import { isTimerRunningState, markTimerSaved, splitTimerState, useTimerStateAction, withServerStatus } from './useTimerStateAction';
-import { resMessage, inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
+import { resMessage, inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 import { TimerLastError } from './lastError';
 
 export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: TimerItemType }) => {
@@ -55,11 +55,9 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
         } else if (current()) {
             // the confirm modal closes either way — without this the failure is indistinguishable
             // from a no-op
-            const serverMessage = resMessage(sRes, '');
-            Toast.error(serverMessage || i18n.t('timer-ui.delete-error.label', { name: pCode.name }), {
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('timer-ui.delete-error.label', { name: pCode.name }), t), {
                 id: 'timer-delete',
                 testId: 'timer-delete-error-toast',
-                ...(!serverMessage ? { content: <LiveText render={(translate) => translate('timer-ui.delete-error.label', { name: pCode.name })} /> } : {}),
             });
         }
 
@@ -126,11 +124,7 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
             }
         } else if (!sResCommand.ignored) {
             // same toast the side panel's toggle raises, so the two entry points behave alike
-            const serverMessage = resMessage(sResCommand, '');
-            Toast.error(serverMessage || i18n.t('timer-ui.connection-error.label'), {
-                id: 'timer-command',
-                ...(!serverMessage ? { content: <LiveText render={(translate) => translate('timer-ui.connection-error.label')} /> } : {}),
-            });
+            showTranslatedToast(Toast.error, t => resMessage(sResCommand, t('timer-ui.connection-error.label'), t), { id: 'timer-command' });
         }
 
         setIsCommandLoading(false);
@@ -243,7 +237,7 @@ export const Timer = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: Ti
                                         <Page.TextButton data-testid="timer-delete" pText={t('timer-ui.delete.label')} pType="DELETE" pCallback={handleDelete} />
                                         <Page.TextButton pText={t('timer-ui.save.label')} pType="CREATE" pCallback={editItem} />
                                     </Page.DpRow>
-                                    {sResMessage && <Alert variant="error" message={sResMessage.kind === 'local' ? t('timer-ui.save-error.label') : sResMessage.message} />}
+                                    {sResMessage && <Alert variant="error" message={inlineErrorText(sResMessage, t('timer-ui.save-error.label'), t)} />}
                                 </Page.ContentBlock>
                             </Page.Body>
                         </Pane>

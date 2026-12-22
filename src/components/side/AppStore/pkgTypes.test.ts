@@ -1,7 +1,7 @@
 // issue #1587 — package types (neoTypes) and the App Store's filter on them.
 
 import type { APP_INFO } from '@/api/repository/appStore';
-import { matchesTypes, readNeoTypes, readTypeFilter, toggleType, typeOptions, typesLine, typesOf, writeTypeFilter } from './pkgTypes';
+import { matchesTypes, readNeoTypes, readTypeFilter, toggleType, typeKeysOf, typeOptions, typesOf, writeTypeFilter } from './pkgTypes';
 
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: jest.fn(() => 'sys') }));
 
@@ -38,9 +38,9 @@ test('any checked type shows a package; nothing checked shows everything; "unspe
 
 test('the menu counts what each type would show; a type with none is dimmed; "Unspecified" only when it applies', () => {
     expect(typeOptions([APP, BOTH, NONE], [])).toEqual([
-        { type: 'app', label: 'App', count: 2, checked: false, disabled: false },
-        { type: 'library', label: 'Library', count: 1, checked: false, disabled: false },
-        { type: 'unspecified', label: 'Unspecified', count: 1, checked: false, disabled: false },
+        { type: 'app', count: 2, checked: false, disabled: false },
+        { type: 'library', count: 1, checked: false, disabled: false },
+        { type: 'unspecified', count: 1, checked: false, disabled: false },
     ]);
     expect(typeOptions([APP], []).map((o) => [o.type, o.count, o.disabled])).toEqual([
         ['app', 1, false],
@@ -59,9 +59,9 @@ test('toggling keeps menu order', () => {
     expect(toggleType(['app', 'library'], 'app')).toEqual(['library']);
 });
 
-test('the detail line', () => {
-    expect(typesLine(BOTH)).toBe('Type: App, Library');
-    expect(typesLine(NONE)).toBe('Type: Unspecified');
+test('the detail and filter use the same ordered keys, including the unspecified bucket', () => {
+    expect(typeKeysOf(BOTH)).toEqual(['app', 'library']);
+    expect(typeKeysOf(NONE)).toEqual(['unspecified']);
 });
 
 test('the choice is kept per user in this browser; a type this build does not know is dropped', () => {

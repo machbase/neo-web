@@ -5,7 +5,7 @@ import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useRef, useState } from 'react';
 import { CreatePayloadType, GenKeyResType, KeyItemType, genKey, getKeyList } from '@/api/repository/key';
-import { inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
+import { inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 import { gKeyList } from '@/recoil/recoil';
 import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Toast } from '@/design-system/components';
@@ -238,7 +238,7 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
 
                         {!sGenKeyInfo && sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage.kind === 'local' ? t('certificate-ui.issue-error.label') : sResErrMessage.message} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('certificate-ui.issue-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>
@@ -266,7 +266,7 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
                             {sGenKeyInfo.zip ? (
                                 <Page.ContentBlock>
                                     <Page.TextButton pText={t('certificate-ui.download.label')} pWidth="120px" pType="CREATE" pCallback={handleDownloadFile} />
-                                    <Page.ContentDesc>{`zip: server.pem · ${sGenKeyInfo.name}_cert.pem · ${sGenKeyInfo.name}_key.pem`}</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('certificate-ui.zip-contents.label', { name: sGenKeyInfo.name })}</Page.ContentDesc>
                                 </Page.ContentBlock>
                             ) : (
                                 <Page.ContentBlock>

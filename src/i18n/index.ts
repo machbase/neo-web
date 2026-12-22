@@ -1,122 +1,99 @@
-import i18n, { type Resource } from 'i18next';
+import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { DEFAULT_LANGUAGE, getLanguage, LANGUAGE_KEY } from './languages';
 import en from './locales/en.json';
-import { DEFAULT_LANGUAGE, getLanguage, LANGUAGE_KEY, packs } from './languages';
-import {
-    clearPreferenceError, getPreferenceError, getRemovedMarkerKey, initLanguagePackSync, isLanguageInstalled, isLanguagePackRemovedMarkerKey,
-    isLanguagePackStorageKey, isPreferenceWriteSuppressed, markPackLoaded, readCache, refreshLanguagePack,
-    selectLanguage, syncLanguagePack, writeLanguagePreference,
-} from './languagePack';
+import ko from './locales/ko.json';
+import ja from './locales/ja.json';
+import zh from './locales/zh.json';
 
 export { DEFAULT_LANGUAGE, getAvailableLanguages } from './languages';
-export {
-    UnsupportedCompression, downloadLanguagePack, getLanguagePackStorageKey, hasLanguagePreferenceMismatch,
-    installLanguagePack, isLanguageInstalled, isLanguagePackStale, getPackActivity, getPreferenceError, persistLanguagePreference,
-    selectLanguage, subscribePackActivity, uninstallLanguagePack,
-} from './languagePack';
 
-let initialPreference: string | null | undefined;
-try { initialPreference = localStorage.getItem(LANGUAGE_KEY); } catch { /* Storage is optional. */ }
-const preference = getLanguage(initialPreference)?.code;
-
-const initialRemovedMarkers = new Map<string, string | null>();
-const resources: Resource = { [DEFAULT_LANGUAGE]: { translation: en } };
-const stalePacks = [];
-for (const { code } of packs) {
-    try { initialRemovedMarkers.set(code, localStorage.getItem(getRemovedMarkerKey(code))); } catch { /* Storage is optional. */ }
-    const installed = readCache(code);
-    if (!installed) continue;
-    resources[code] = { translation: installed.data };
-    markPackLoaded(code, installed.version);
-    if (installed.stale) stalePacks.push({ code, installed });
+function readLanguage() {
+    try {
+        return getLanguage(localStorage.getItem(LANGUAGE_KEY))?.code ?? DEFAULT_LANGUAGE;
+    } catch {
+        return undefined;
+    }
 }
 
 void i18n.use(initReactI18next).init({
-    resources,
-    lng: preference && resources[preference] ? preference : DEFAULT_LANGUAGE,
+    resources: {
+        en: { translation: en },
+        ko: { translation: ko },
+        ja: { translation: ja },
+        zh: { translation: zh },
+    },
+    lng: readLanguage() ?? DEFAULT_LANGUAGE,
     fallbackLng: DEFAULT_LANGUAGE,
     interpolation: { escapeValue: false },
-    react: { bindI18n: 'languageChanged packUpdated' },
     load: 'currentOnly',
     initAsync: false,
 });
 
-let syncingDepth = 0;
-function updateLanguage(language: string) {
-    document.documentElement.lang = getLanguage(language)?.htmlLang ?? language;
-    if (syncingDepth > 0 || isPreferenceWriteSuppressed()) return clearPreferenceError();
-    writeLanguagePreference(language);
-}
-function syncRemoteLanguage(code: string) {
-    // A second tab can save the choice already displayed locally.
-    if (i18n.language === code) return clearPreferenceError();
-    syncingDepth += 1;
-    void selectLanguage(code, { persist: false })
-        .catch(() => { /* Wait for a valid pack. */ })
-        .finally(() => { syncingDepth -= 1; });
-}
-// The tab that changed storage gets no storage event. Check again when language settings
-// open or regain focus, without undoing a local selection if preference writes failed.
-export function refreshInstalledLanguages() {
-    for (const { code } of packs) {
-        const wasInstalled = isLanguageInstalled(code);
-        syncLanguagePack(code);
-        if (!wasInstalled && isLanguageInstalled(code) && !getPreferenceError(i18n.language)) {
-            try {
-                if (localStorage.getItem(LANGUAGE_KEY) === code) syncRemoteLanguage(code);
-            } catch { /* Keep the current language when preferences are unreadable. */ }
-        }
-    }
+type PreferenceError = { code: string; reason: 'preference-full' | 'preference-failed' };
+let preferenceError: PreferenceError | undefined;
+const listeners = new Set<() => void>();
+
+export function subscribePreferenceError(listener: () => void) {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
 }
 
-i18n.on('languageChanged', updateLanguage);
-// Never write the fallback default back to shared storage on startup; only sync the document attribute.
-document.documentElement.lang = getLanguage(i18n.language)?.htmlLang ?? i18n.language;
+export const getPreferenceError = () => preferenceError;
 
-initLanguagePackSync();
-window.addEventListener('storage', ({ storageArea, key, oldValue, newValue }) => {
-    // A later install or preference can already have superseded this event.
-    // Never write a remote choice back over the latest one.
+function setPreferenceError(error?: PreferenceError) {
+    if (preferenceError?.code === error?.code && preferenceError?.reason === error?.reason) return;
+    preferenceError = error;
+    for (const notify of listeners) notify();
+}
+
+function saveLanguage(code: string) {
     try {
-        if (storageArea !== localStorage) return;
-        syncingDepth += 1;
-        let packChanged = false;
-        for (const { code } of packs) {
-            if (key === null || isLanguagePackStorageKey(code, key) || isLanguagePackRemovedMarkerKey(code, key)) {
-                syncLanguagePack(code, key, undefined, { oldValue, newValue });
-                packChanged = true;
-            }
-        }
-        // Pack notifications alone must not replace a choice that could only be applied in this tab.
-        if (key === LANGUAGE_KEY || key === null || (packChanged && !getPreferenceError(i18n.language))) {
-            const code = getLanguage(localStorage.getItem(LANGUAGE_KEY))?.code ?? DEFAULT_LANGUAGE;
-            syncRemoteLanguage(code);
-        }
-    } catch { /* Storage may have been disabled. */ }
-    finally { syncingDepth -= 1; }
+        if (localStorage.getItem(LANGUAGE_KEY) !== code) localStorage.setItem(LANGUAGE_KEY, code);
+    } catch (error) {
+        const full = error instanceof DOMException && error.name === 'QuotaExceededError';
+        setPreferenceError({ code, reason: full ? 'preference-full' : 'preference-failed' });
+        return;
+    }
+    setPreferenceError();
+}
+
+export async function selectLanguage(code: string) {
+    if (!getLanguage(code)) throw new Error('Unknown language: ' + code);
+    // Selecting the active row retries a failed save without rerendering the app.
+    if (i18n.language === code) saveLanguage(code);
+    else await i18n.changeLanguage(code);
+}
+
+function updateDocument(code: string) {
+    document.documentElement.lang = getLanguage(code)?.htmlLang ?? code;
+}
+
+let applyingStoredChoice = false;
+updateDocument(i18n.language);
+i18n.on('languageChanged', code => {
+    updateDocument(code);
+    if (!applyingStoredChoice) saveLanguage(code);
 });
 
-// Catch up if another tab installed, removed, or selected a language while this tab was initializing
-// (before the storage listener was attached), without re-reading already-cached packs or writing back.
-try {
-    const latestPreference = localStorage.getItem(LANGUAGE_KEY);
-    const latestCode = getLanguage(latestPreference)?.code ?? DEFAULT_LANGUAGE;
-    const preferenceChanged = latestPreference !== initialPreference;
-    syncingDepth += 1;
-    for (const { code } of packs) {
-        const markerChanged = localStorage.getItem(getRemovedMarkerKey(code)) !== initialRemovedMarkers.get(code);
-        if (preferenceChanged || markerChanged || !resources[code]) {
-            syncLanguagePack(code);
-        }
-    }
-    syncRemoteLanguage(latestCode);
-} catch { /* Storage is optional. */ }
-finally { syncingDepth -= 1; }
-
-// Only refresh the active stale pack during startup so inactive caches never crowd out user storage.
-for (const { code, installed } of stalePacks) {
-    if (code === i18n.language) void refreshLanguagePack(code, installed);
+// Read the latest choice instead of replaying an older event. All translations are
+// bundled, so the languageChanged event fires synchronously without a network load.
+function syncLanguage() {
+    const code = readLanguage();
+    if (!code) return;
+    setPreferenceError();
+    if (code === i18n.language) return;
+    applyingStoredChoice = true;
+    try { void i18n.changeLanguage(code); }
+    finally { applyingStoredChoice = false; }
 }
-stalePacks.length = 0;
+
+window.addEventListener('storage', ({ storageArea, key }) => {
+    if (key !== LANGUAGE_KEY && key !== null) return;
+    try {
+        if (storageArea === localStorage) syncLanguage();
+    } catch { /* Storage may have been disabled. */ }
+});
+syncLanguage();
 
 export default i18n;

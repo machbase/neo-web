@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // -----------------------------------------------------------------------------
 // THE PILL SWITCHER — what the App Store panel is currently showing
 // -----------------------------------------------------------------------------
@@ -25,6 +26,7 @@ export interface PkgPillBarProps {
 }
 
 export const PkgPillBar = ({ pOpen, pActive, onSelect, onClose }: PkgPillBarProps) => {
+    const { t } = useTranslation();
     const activeRef = useRef<HTMLButtonElement | null>(null);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     // Which sides have pills hidden past the edge. Drives the fade masks — the
@@ -65,7 +67,7 @@ export const PkgPillBar = ({ pOpen, pActive, onSelect, onClose }: PkgPillBarProp
         <div
             className={`pkg-pill-bar${sEdges.left ? ' pkg-pill-bar--fade-left' : ''}${sEdges.right ? ' pkg-pill-bar--fade-right' : ''}`}
             role="tablist"
-            aria-label="Open packages"
+            aria-label={t('pkg-version.open-packages.label')}
         >
             {/* PINNED, AND OUTSIDE THE SCROLLER BELOW. The way back to the catalog
                 must not be something the user has to scroll the bar to find — with
@@ -77,7 +79,7 @@ export const PkgPillBar = ({ pOpen, pActive, onSelect, onClose }: PkgPillBarProp
                 ref={pActive === null ? activeRef : undefined}
                 aria-selected={pActive === null}
                 className={`pkg-pill-bar-catalog${pActive === null ? ' pkg-pill-bar-catalog--active' : ''}`}
-                title="Catalog"
+                title={t('pkg-version.catalog.label')}
                 onClick={() => onSelect(null)}
             >
                 <VscExtensions size={14} />
@@ -128,8 +130,8 @@ export const PkgPillBar = ({ pOpen, pActive, onSelect, onClose }: PkgPillBarProp
                             <button
                                 type="button"
                                 className="pkg-pill-close"
-                                aria-label={`Close ${name}`}
-                                title={`Close ${name}`}
+                                aria-label={t('pkg-version.close-package.label', { name })}
+                                title={t('pkg-version.close-package.label', { name })}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     onClose(name);

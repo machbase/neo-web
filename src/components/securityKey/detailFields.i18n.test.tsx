@@ -62,10 +62,19 @@ test.each(['token', 'certificate'])('translates %s expiry durations without chan
     renderDetail(kind === 'token' ? 'token' : 'key', value);
     try {
         expect(screen.getAllByText(/under a day/).length).toBeGreaterThan(0);
-        await act(async () => { await i18n.changeLanguage('ko'); });
-        expect(screen.getAllByText(/1일 미만/).length).toBeGreaterThan(0);
-        expect(screen.getByText('SQL-key')).toBeInTheDocument();
-        expect(value.notAfter).toBe(now + 21600);
+        for (const [language, certificate, token] of [
+            ['ko', '새 인증서', '새 토큰'],
+            ['ja', '新しい証明書', '新しいトークン'],
+            ['zh', '新证书', '新令牌'],
+        ]) {
+            await act(async () => { await i18n.changeLanguage(language); });
+            const expected = kind === 'token' ? token : certificate;
+            const other = kind === 'token' ? certificate : token;
+            expect(screen.getByText(new RegExp(expected))).not.toHaveTextContent(other);
+            if (language === 'ko') expect(screen.getAllByText(/1일 미만/).length).toBeGreaterThan(0);
+            expect(screen.getByText('SQL-key')).toBeInTheDocument();
+            expect(value.notAfter).toBe(now + 21600);
+        }
         await act(async () => { await i18n.changeLanguage('en'); });
         expect(screen.getAllByText(/under a day/).length).toBeGreaterThan(0);
     } finally { clock.mockRestore(); await act(async () => { await i18n.changeLanguage('en'); }); }

@@ -5,7 +5,7 @@ import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useState } from 'react';
 import { ApiTokenItemType, GenApiTokenResType, genApiToken, getApiTokens } from '@/api/repository/token';
-import { inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
+import { inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 import { gTokenList } from '@/recoil/recoil';
 import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Toast } from '@/design-system/components';
@@ -168,7 +168,7 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
 
                         {!sGenInfo && sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage.kind === 'local' ? t('token-ui.issue-error.label') : sResErrMessage.message} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('token-ui.issue-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>

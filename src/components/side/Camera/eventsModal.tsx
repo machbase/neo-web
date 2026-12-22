@@ -2,16 +2,15 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Alert, Button, Dropdown, Input, Modal, Page, Toast } from '@/design-system/components';
-import type { DropdownOption } from '@/design-system/components';
 import { MdSettings, MdVideoLibrary, MdCode } from 'react-icons/md';
 import type { EventRule } from './eventsConfig';
 import { DetectObjectPicker } from './DetectObjectPicker';
 import { getDetects, getCameraDetectObjects, createEventRule, updateEventRule, updateCameraDetectObjects } from '@/api/repository/mediaSvr';
 import styles from './eventsModal.module.scss';
 
-export const RECORD_MODE_OPTIONS: DropdownOption[] = [
-    { value: 'EDGE_ONLY', label: 'Trigger on change (EDGE)' },
-    { value: 'ALL_MATCHES', label: 'Record all matches (ALL)' },
+const RECORD_MODE_OPTIONS = [
+    { value: 'EDGE_ONLY', labelKey: 'camera-event-rule.edge.label' },
+    { value: 'ALL_MATCHES', labelKey: 'camera-event-rule.all.label' },
 ];
 
 export type EventsModalProps = {
@@ -266,7 +265,7 @@ export const EventsModal = ({ isOpen, onClose, selectedCamera, editRule, ruleCou
                             </div>
                             <div>
                                 <div className={styles.config__field_label}>{t('camera-event-rule.record-mode.label')}</div>
-                                <Dropdown.Root options={RECORD_MODE_OPTIONS.map((option) => ({ ...option, label: t(option.value === 'EDGE_ONLY' ? 'camera-event-rule.edge.label' : 'camera-event-rule.all.label') }))} value={recordMode} onChange={setRecordMode} fullWidth>
+                                <Dropdown.Root options={RECORD_MODE_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))} value={recordMode} onChange={setRecordMode} fullWidth>
                                     <Dropdown.Trigger />
                                     <Dropdown.Menu>
                                         <Dropdown.List />

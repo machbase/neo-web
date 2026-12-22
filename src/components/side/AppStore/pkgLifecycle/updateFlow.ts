@@ -1,3 +1,4 @@
+import { addLocalLog } from './runProgress';
 import { hasScript } from './manifest';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
@@ -40,7 +41,7 @@ export async function runUpdate(ctx: LifecycleContext): Promise<StepResult> {
         const stopRes = await stepRunScript(ctx, 'stop');
         if (!stopRes.ok) {
             if (await isRunning()) return { ...stopRes, log: ctx.logs.join('\n') };
-            ctx.logs.push('(nothing is running — going on)');
+            addLocalLog(ctx, '(nothing is running — going on)', { kind: 'nothing-running' });
         }
     }
 

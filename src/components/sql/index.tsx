@@ -534,7 +534,7 @@ const SqlEditor = ({
                                     <div className="sql-result-body">
                                         {sNotice ? (
                                             <div className="sql-env-warn-body" data-testid="sql-notice">
-                                                {t(`sql-ui.nothing-run.${sNotice}`)}
+                                                {t(`sql-ui.nothing-run.${sNotice}.message`)}
                                             </div>
                                         ) : null}
                                         {/* `-- env:` directives the splitter rejected: a banner above the body, so a successful result stays visible. */}

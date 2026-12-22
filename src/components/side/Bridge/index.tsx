@@ -31,7 +31,7 @@ export const BridgeSide = () => {
         } else {
             // keep whatever the tree already shows: blanking it on a transport failure looks
             // exactly like "every bridge was deleted"
-            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error')), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
         }
     };
     const { open } = useManagementTabs();

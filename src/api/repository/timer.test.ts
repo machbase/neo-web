@@ -1,5 +1,7 @@
 import { getTimer, getTimerItem, genTimer, modTimer, sendTimerCommand, delTimer } from './timer';
 import { rpcCall, RpcMethod } from './rpc';
+import { inlineResponseError, resMessage } from '@/utils/resMessage';
+import i18n from '@/i18n';
 
 // timer.ts는 저수준 `rpcCall`만 호출하므로 그것만 모킹하고, RpcMethod 등 나머지는
 // 실제 구현을 그대로 사용한다(메서드 이름 회귀까지 검증하기 위함).
@@ -15,6 +17,18 @@ const mockedRpcCall = rpcCall as jest.MockedFunction<typeof rpcCall>;
 
 const ok = <T>(result: T) => ({ jsonrpc: '2.0' as const, id: 1, result });
 const fail = (code: number, message: string) => ({ jsonrpc: '2.0' as const, id: 1, error: { code, message } });
+
+it('localizes a code-only RPC failure but preserves a matching server message', async () => {
+    const raw = 'JSON-RPC error -32603';
+    for (const message of ['', raw]) {
+        mockedRpcCall.mockResolvedValue(fail(-32603, message));
+        for (const result of [await getTimer(), await getTimerItem(7), await delTimer(7)]) {
+            expect(result).toMatchObject({ success: false, reason: raw });
+            expect(resMessage(result, '', i18n.getFixedT('ko'))).toBe(message || 'JSON-RPC 오류 -32603');
+            expect(inlineResponseError(result)).toEqual(message ? { kind: 'server', message } : { kind: 'rpc', code: -32603 });
+        }
+    }
+});
 
 describe('timer.ts — UI-API(JSON-RPC) `timer.*` wrappers + REST 봉투 adapter', () => {
     beforeEach(() => {

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
-import { languagePacks } from './scripts/languagePacks';
+import { DEFAULT_LANGUAGE, getAvailableLanguages } from './src/i18n/languages';
+import { validateBundle } from './src/i18n/schema';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import svgr from 'vite-plugin-svgr';
@@ -39,7 +40,16 @@ const themeTokens = (): Plugin => {
 export default defineConfig({
     plugins: [
         react(),
-        languagePacks(),
+        {
+            name: 'validate-translations',
+            buildStart() {
+                const read = (code: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, 'src/i18n/locales', code + '.json'), 'utf8'));
+                const reference = read(DEFAULT_LANGUAGE);
+                for (const { code, locale } of getAvailableLanguages()) {
+                    if (code !== DEFAULT_LANGUAGE) validateBundle(read(code), reference, locale);
+                }
+            },
+        },
         themeTokens(),
         svgr({
             svgrOptions: {

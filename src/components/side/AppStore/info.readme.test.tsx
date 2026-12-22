@@ -1,3 +1,5 @@
+import moment from 'moment';
+import i18n from '@/i18n';
 // issue #1452 — an INSTALLED package's README comes from disk and nowhere else
 // (the same rule as its icon), and must not be blocked by the github-metadata
 // guard. Only a package that is not installed goes to GitHub.
@@ -51,6 +53,27 @@ const renderInfo = (app: any, isActiveTab?: boolean) =>
 
 beforeEach(() => {
     jest.clearAllMocks();
+});
+
+test.each([
+    { types: ['app', 'library'], labels: ['Type: App, Library', '유형: 앱, 라이브러리', '種類：アプリ, ライブラリ', '类型：应用, 库'] },
+    { types: undefined, labels: ['Type: Unspecified', '유형: 미지정', '種類：未指定', '类型：未指定'] },
+])('the detail page uses the filter labels without changing package metadata ($types)', async ({ types, labels }) => {
+    mockReadLocalReadme.mockResolvedValue('# Example');
+    const app = { name: 'neo-pkg-demo', installed_frontend: true, installed_neoTypes: types, github: GITHUB };
+    const before = JSON.stringify(app);
+    renderInfo(app);
+    await screen.findByTestId('readme');
+    try {
+        for (const [index, language] of ['en', 'ko', 'ja', 'zh'].entries()) {
+            await act(async () => { await i18n.changeLanguage(language); });
+            expect(screen.getByTestId('package-types').textContent).toBe(labels[index]);
+        }
+        expect(mockReadLocalReadme).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(app)).toBe(before);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });
 
 test('background AppInfo forwards isActiveTab=false to Markdown until activated', async () => {
@@ -242,4 +265,46 @@ test('the header names the version that can be installed, and offers no update t
     second.unmount();
     show({ ...app, installed_frontend: true, installed_version: '1.0.0' });
     expect(await screen.findByText('Update available')).toBeInTheDocument();
+});
+
+test('translates local README status and metadata without changing package values or links', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+        mockReadLocalReadme.mockResolvedValue(null);
+        const app = { name: 'neo-pkg-demo', installed_frontend: true, installed_version: 'v1.2.3', docs: 'https://raw.githubusercontent.com/machbase/demo/main/doc.md', github: { ...GITHUB, organization: 'machbase', description: 'SQL user description', forks_count: 7 } };
+        renderInfo(app);
+        expect(await screen.findByText('이 서버에 설치된 패키지에 README.md가 없습니다.')).toBeInTheDocument();
+        expect(screen.getByText('SQL user description')).toBeInTheDocument();
+        expect(screen.getByText('v1.2.3')).toBeInTheDocument();
+        expect(screen.getByText('machbase 제공')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('문서'));
+        expect(open).toHaveBeenCalledWith('https://github.com/machbase/demo/blob/main/doc.md', '_blank', 'noopener,noreferrer');
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByText('This package has no README.md installed on this server.')).toBeInTheDocument();
+        expect(mockReadLocalReadme).toHaveBeenCalledTimes(1);
+    } finally {
+        open.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+test('localizes relative publication time while leaving the global date locale unchanged', async () => {
+    const now = jest.spyOn(moment, 'now').mockReturnValue(Date.parse('2026-11-03T12:00:00Z'));
+    const globalLocale = moment.locale();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        mockReadLocalReadme.mockResolvedValue('# content');
+        const app = { name: 'neo-pkg-demo', installed_frontend: true, published_at: '2026-11-01T12:00:00Z' };
+        renderInfo(app);
+        expect(screen.getByText('게시 2일 전')).toBeInTheDocument();
+        expect(moment.locale()).toBe(globalLocale);
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByText('Published 2 days ago')).toBeInTheDocument();
+        expect(app.published_at).toBe('2026-11-01T12:00:00Z');
+        expect(moment.locale()).toBe(globalLocale);
+    } finally {
+        now.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

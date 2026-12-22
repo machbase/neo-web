@@ -15,6 +15,20 @@ function renderBackup() {
     render(<TabsTestRoot initialBoards={[board]} initialSelectedTab={board.id}><BackupDatabase pCode={board} /></TabsTestRoot>);
 }
 
+test('shows the restore command without an English prefix under the translated heading', async () => {
+    renderBackup();
+    const command = 'machbase-neo restore --data <home> <backup_dir>';
+    try {
+        for (const [lang, heading] of Object.entries({ en: 'Restore', ko: '복원', ja: '復元', zh: '还原' })) {
+            await act(async () => { await i18n.changeLanguage(lang); });
+            expect(screen.getByText(heading)).toBeVisible();
+            expect(screen.getByText(command)).toBeVisible();
+        }
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
 test('translates backup labels while keeping path and request values', async () => {
     renderBackup();
     expect(screen.getByText('time duration')).toBeInTheDocument();

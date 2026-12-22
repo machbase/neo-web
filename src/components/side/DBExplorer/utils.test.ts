@@ -541,6 +541,14 @@ describe('buildDatabaseNodeList ordering', () => {
  * timestamps, and 999990 ns is a millisecond past the epoch.
  */
 describe('formatTableBaseExtent', () => {
+    test('uses the active empty label only for missing values, including an invalid timestamp', () => {
+        for (const value of [null, undefined, '', 'nope', 0, -1]) {
+            expect(formatTableBaseExtent(value, false, '정보 없음')).toBe('정보 없음');
+        }
+        expect(formatTableBaseExtent(null, true, '정보 없음')).toBe('정보 없음');
+        expect(formatTableBaseExtent(0, true, '정보 없음')).toBe('0');
+    });
+
     test('renders a base distance as the number it is', () => {
         expect(formatTableBaseExtent(999990, true)).toBe('999,990');
         // 0 is the first metre of the odometer, not "no data" — the bug this replaced showed N/A.

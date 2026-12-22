@@ -1,11 +1,18 @@
+import i18n from '@/i18n';
 // issue #1452 — the scan files findings; these pin that they actually reach the
 // screen, and that they do so on their OWN terms rather than the banner's.
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ArchiveScanWarnings } from './ArchiveScanWarnings';
 import { CatalogStatusIcon } from './CatalogStatusIcon';
-import { formatWarningTitle, formatWarningToggle, MAX_VISIBLE_WARNINGS, resolveArchiveWarnings, SCAN_SUBJECT_FALLBACK } from './archiveWarningState';
-import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
+import { MAX_VISIBLE_WARNINGS, resolveArchiveWarnings } from './archiveWarningState';
+import { getTqlChart } from '@/api/repository/machiot';
+import { parseArchiveScan, scanLocalArchives, type LocalArchiveScanError } from '@/api/repository/onpremCatalog';
+import { SCRIPT_ERROR_SENTINEL, SCRIPT_NO_OUTPUT_REASON } from './pkgLifecycle/types';
+
+jest.mock('@/api/repository/machiot', () => ({ getTqlChart: jest.fn() }));
+const mockTql = jest.mocked(getTqlChart);
+const tqlResponse = (data: unknown) => ({ data }) as Awaited<ReturnType<typeof getTqlChart>>;
 
 /** A finding shaped exactly as the scan files it. */
 const warn = (archive: string, error: string): LocalArchiveScanError => ({ archive, error });
@@ -46,7 +53,7 @@ describe('resolveArchiveWarnings', () => {
     // An empty `archive` is the scan saying the scan itself failed, not one file.
     test('a finding with no archive is named after the scan rather than left blank', () => {
         const view = resolveArchiveWarnings([warn('', 'archive scan failed')]);
-        expect(view.visible[0].subject).toBe(SCAN_SUBJECT_FALLBACK);
+        expect(view.visible[0].subject).toBeUndefined();
     });
 
     // Identical records are legal — the scan filed two findings, so two are shown
@@ -64,19 +71,75 @@ describe('resolveArchiveWarnings', () => {
     });
 });
 
-describe('formatWarningTitle / formatWarningToggle', () => {
-    test('the count reads correctly at one and at many', () => {
-        expect(formatWarningTitle(1)).toBe('1 archive problem');
-        expect(formatWarningTitle(3)).toBe('3 archive problems');
-    });
-
-    test('the toggle states how much is hidden, and offers the way back once nothing is', () => {
-        expect(formatWarningToggle(2)).toBe('+2 more');
-        expect(formatWarningToggle(0)).toBe('Show less');
-    });
-});
-
 describe('ArchiveScanWarnings', () => {
+    test('a silent script updates the warning and tooltip live, even alongside identical server text', async () => {
+        mockTql.mockResolvedValueOnce(tqlResponse({ success: true, data: { rows: [] } }))
+            .mockResolvedValueOnce(tqlResponse({ success: false, reason: SCRIPT_NO_OUTPUT_REASON }))
+            .mockResolvedValueOnce(tqlResponse({ success: true, data: { rows: [SCRIPT_ERROR_SENTINEL + SCRIPT_NO_OUTPUT_REASON] } }));
+        const scans = await Promise.all([scanLocalArchives(), scanLocalArchives(), scanLocalArchives()]);
+        const warnings = scans.flatMap(scan => scan.errors);
+        const before = JSON.stringify(warnings);
+        const messages = {
+            ko: '스크립트가 결과를 출력하기 전에 오류로 중단된 것 같습니다.',
+            ja: 'スクリプトは結果を出力する前にエラーで停止した可能性があります。',
+            zh: '脚本可能在输出结果前因错误而中止。',
+            en: SCRIPT_NO_OUTPUT_REASON,
+        };
+        render(<ArchiveScanWarnings pWarnings={warnings} />);
+        try {
+            for (const [language, text] of Object.entries(messages)) {
+                await act(async () => { await i18n.changeLanguage(language); });
+                const items = screen.getAllByRole('listitem');
+                expect(items).toHaveLength(3);
+                [text, SCRIPT_NO_OUTPUT_REASON, SCRIPT_NO_OUTPUT_REASON].forEach((expected, index) => {
+                    expect(within(items[index]).getByText(expected)).toBeInTheDocument();
+                    expect(items[index].title).toBe(`${i18n.t('archive-warnings.scan.label')} — ${expected}`);
+                });
+            }
+            expect(mockTql).toHaveBeenCalledTimes(3);
+            expect(JSON.stringify(warnings)).toBe(before);
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
+    });
+
+    test('script fallbacks are localized only when no reason was supplied', async () => {
+        mockTql.mockResolvedValueOnce(tqlResponse({ success: true, data: { rows: [SCRIPT_ERROR_SENTINEL] } }))
+            .mockResolvedValueOnce(tqlResponse({ success: false }))
+            .mockRejectedValueOnce(null)
+            .mockResolvedValueOnce(tqlResponse({ success: false, reason: 'script failed' }));
+        const scans = await Promise.all([scanLocalArchives(), scanLocalArchives(), scanLocalArchives(), scanLocalArchives()]);
+        render(<ArchiveScanWarnings pWarnings={scans.flatMap(scan => scan.errors)} />);
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByText('스크립트 실행이 중단되었습니다.')).toBeVisible();
+            expect(screen.getByText('스크립트를 실행하지 못했습니다.')).toBeVisible();
+            expect(screen.getByText('스크립트 오류가 발생했습니다.')).toBeVisible();
+            expect(screen.getByText('script failed')).toBeVisible();
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
+    });
+
+    test('a missing manifest field is explained locally while the same scan text and file names stay verbatim', async () => {
+        const raw = 'incomplete package.json (name/version missing)';
+        const scan = parseArchiveScan(JSON.stringify({ archives: [
+            { archive: 'half.ZIP', name: 'pkg-x' },
+            { archive: 'half.zip', error: raw },
+            { archive: 'ok.zip', name: 'pkg-y', version: '1.0.0' },
+        ] }));
+        render(<ArchiveScanWarnings pWarnings={scan.errors} />);
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            const [local, server] = screen.getAllByRole('listitem');
+            expect(local.title).toBe('half.ZIP — package.json에 이름 또는 버전이 없습니다.');
+            expect(server.title).toBe(`half.zip — ${raw}`);
+            expect(scan.archives.map(entry => entry.name)).toEqual(['pkg-y']);
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
+    });
+
     test('no warnings ⇒ renders nothing at all; a clean server looks clean', () => {
         const { container } = render(<ArchiveScanWarnings pWarnings={[]} />);
         expect(container).toBeEmptyDOMElement();
@@ -117,7 +180,7 @@ describe('ArchiveScanWarnings', () => {
 
     test('over the cap: the header states the true total and the rest folds behind "+N more"', () => {
         render(<ArchiveScanWarnings pWarnings={manyWarnings(MAX_VISIBLE_WARNINGS + 2)} />);
-        expect(screen.getByText(formatWarningTitle(MAX_VISIBLE_WARNINGS + 2))).toBeInTheDocument();
+        expect(screen.getByText(`${MAX_VISIBLE_WARNINGS + 2} archive problems`)).toBeInTheDocument();
         expect(screen.getAllByRole('listitem')).toHaveLength(MAX_VISIBLE_WARNINGS);
         expect(screen.getByRole('button', { name: '+2 more' })).toBeInTheDocument();
         // The folded ones are genuinely absent, not merely hidden with CSS.
@@ -175,4 +238,19 @@ describe('scan warnings are independent of the catalog status indicator', () => 
         );
         expect(container).toBeEmptyDOMElement();
     });
+});
+
+test('translates the summary but keeps archive names and scan messages unchanged', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(<ArchiveScanWarnings pWarnings={[warn('', 'server: unable to scan'), warn('Local archive scan', 'verbatim error'), ...manyWarnings(4)]} />);
+        expect(screen.getByText('압축 파일 문제 6건')).toBeInTheDocument();
+        expect(screen.getByText('로컬 압축 파일 검사')).toBeInTheDocument();
+        expect(screen.getByText('Local archive scan')).toBeInTheDocument();
+        expect(screen.getByText('server: unable to scan')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '2개 더 보기' }));
+        expect(screen.getAllByRole('listitem')).toHaveLength(6);
+        fireEvent.click(screen.getByRole('button', { name: '접기' }));
+        expect(screen.getAllByRole('listitem')).toHaveLength(4);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

@@ -14,15 +14,15 @@
 // rebuilt (`rebuildCatalog`, as after any other change), or the card stays
 // on screen describing a directory that is gone.
 
+import { useRef } from 'react';
 import { useRecoilCallback } from 'recoil';
-import { Toast } from '@/design-system/components';
 import type { APP_INFO } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
 import { isCurUserEqualAdmin } from '@/utils';
 import { gPossiblePkgs } from '@/recoil/appStore';
 import { rebuildCatalog } from '../rebuildCatalog';
 import { runStrayRemove } from './strayRemove';
-import type { StepResult } from './types';
+import type { StepFailure, StepResult } from './types';
 
 /**
  * The names the catalog currently presents as REAL packages — every card that is
@@ -52,6 +52,11 @@ const removableStrayDirs = (pkgs: APP_INFO[]): Set<string> => {
     return out;
 };
 
+export type StrayRemoveNotice =
+    | { kind: 'not-offered'; dir: string }
+    | { kind: 'removed'; dir: string }
+    | ({ kind: 'failed'; dir: string } & StepFailure);
+
 /**
  * `remove(dir)` — delete `/public/{dir}/` and refresh the catalog.
  *
@@ -59,7 +64,9 @@ const removableStrayDirs = (pkgs: APP_INFO[]): Set<string> => {
  * never started (not an admin, or the directory is not one this catalog offers to
  * remove). Never throws.
  */
-export function useStrayRemove() {
+export function useStrayRemove(onNotice?: (notice: StrayRemoveNotice) => void) {
+    const onNoticeRef = useRef(onNotice);
+    onNoticeRef.current = onNotice;
     return useRecoilCallback(
         ({ snapshot, set }) =>
             async (dir: string): Promise<StepResult | null> => {
@@ -67,7 +74,7 @@ export function useStrayRemove() {
 
                 const catalog = await snapshot.getPromise(gPossiblePkgs);
                 if (!removableStrayDirs(catalog).has(dir)) {
-                    Toast.warning(`"${dir}" is not offered for removal.`);
+                    onNoticeRef.current?.({ kind: 'not-offered', dir });
                     return null;
                 }
 
@@ -81,9 +88,9 @@ export function useStrayRemove() {
                     // moments /public/ actually changes.
                     invalidateLocalArchiveCache();
                     await rebuildCatalog(set).local;
-                    Toast.success(`${dir} removed`);
+                    onNoticeRef.current?.({ kind: 'removed', dir });
                 } else {
-                    Toast.error(`Failed to remove ${dir}: ${result.reason}`);
+                    onNoticeRef.current?.({ kind: 'failed', dir, reason: result.reason, issue: result.issue });
                 }
                 return result;
             },

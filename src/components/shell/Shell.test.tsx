@@ -3,6 +3,7 @@
  * @jest-environment-options {"userAgent":"Version/17.0 Safari/605.1.15"}
  */
 import { StrictMode } from 'react';
+import i18n from '@/i18n';
 import { Shell } from './Shell';
 import { appTerminalTheme } from './appTerminalTheme';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -70,6 +71,38 @@ beforeEach(() => {
 afterEach(() => { request.defaults.adapter = originalAdapter; cancelAllPendingFileWrites(); localStorage.clear(); jest.clearAllTimers(); jest.useRealTimers(); global.WebSocket = originalSocket; global.ResizeObserver = originalObserver; });
 const flush = () => act(async () => { await Promise.resolve(); });
 const settle = async () => { await flush(); act(() => jest.advanceTimersByTime(500)); };
+
+it('a local bottom-shell disconnect follows the language without rewriting the transcript or reconnecting', async () => {
+    render(<Shell {...props} pType="bottom" />);
+    await settle();
+    act(() => { sockets[0].dispatchEvent(new Event('open')); });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        act(() => { sockets[0].dispatchEvent(new CloseEvent('close', { code: 1006 })); });
+        expect(screen.getByRole('status')).toHaveTextContent('연결 끊김');
+        for (const [lang, message] of [['ja', '切断済み'], ['zh', '已断开'], ['en', 'closed.']]) {
+            await act(async () => { await i18n.changeLanguage(lang); });
+            expect(screen.getByRole('status')).toHaveTextContent(message);
+        }
+        expect(mockTerminals[0].writeln).not.toHaveBeenCalled();
+        expect(mockTerminals).toHaveLength(1);
+        expect(sockets).toHaveLength(1);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('does not add a second notice to the close message sent by the server', async () => {
+    render(<Shell {...props} pType="bottom" />);
+    await settle();
+    act(() => {
+        sockets[0].dispatchEvent(new Event('open'));
+        sockets[0].dispatchEvent(new MessageEvent('message', { data: 'closed.\r\n' }));
+        sockets[0].dispatchEvent(new CloseEvent('close', { code: 1000 }));
+    });
+    expect(mockTerminals[0].writeln).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
 
 it('preserves the app theme and terminal background when opening a default shell', async () => {
     const view = render(<Shell {...props} pInfo={{ shell: { id: 'SHELL', theme: 'default' } }} />);

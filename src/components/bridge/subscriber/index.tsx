@@ -45,7 +45,7 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
         if (sRes.success) {
             showTranslatedToast(Toast.success, t => t('subscriber-ui.deleted.label', { name: pCode.subr.name }), { id: 'subr-delete' });
         } else {
-            showTranslatedToast(Toast.error, t => resMessage(sRes, t('subscriber-ui.delete-error.label', { name: pCode.subr.name })), { id: 'subr-delete' });
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('subscriber-ui.delete-error.label', { name: pCode.subr.name }), t), { id: 'subr-delete' });
         }
         setIsDeleteModal(false);
     };
@@ -60,7 +60,7 @@ export const Subscriber = ({ pCode, ownerTabId, mode }: ManagementProps & { pCod
         if (!sResCommand || !owner.read()) return;
         // success needs no toast — the switch and its state badge already say it
         if (!sResCommand.success) {
-            showTranslatedToast(Toast.error, t => resMessage(sResCommand, t(command === 'stop' ? 'subscriber-ui.stop-error.label' : 'subscriber-ui.start-error.label')), { id: 'subr-command' });
+            showTranslatedToast(Toast.error, t => resMessage(sResCommand, t(command === 'stop' ? 'subscriber-ui.stop-error.label' : 'subscriber-ui.start-error.label'), t), { id: 'subr-command' });
         }
     };
     const Resizer = () => {

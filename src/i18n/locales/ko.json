@@ -131,27 +131,12 @@
             "display": {
                 "title": "화면 언어"
             },
-            "description": "메뉴와 안내에 사용할 언어를 선택하세요.",
+            "description": "언어를 선택하면 메뉴와 안내 문구가 바로 바뀝니다.",
             "open-tab": {
                 "label": "탭에서 열기"
             },
-            "built-in": {
-                "label": "기본 제공"
-            },
-            "installed": {
-                "label": "설치됨"
-            },
-            "retry-install": {
-                "label": "{{language}} 설치 다시 시도"
-            },
-            "size": {
-                "label": "압축 해제 후 {{size}}"
-            },
-            "storage": {
-                "description": "언어 팩은 이 브라우저에 저장됩니다. 사용 중인 팩을 삭제하면 영어로 돌아갑니다."
-            },
             "scope": {
-                "description": "이 브라우저의 모든 탭에 적용됩니다. 파일과 쿼리는 그대로 유지됩니다."
+                "description": "선택한 언어는 이 브라우저의 모든 Neo 탭에 적용됩니다. 파일과 쿼리 내용은 그대로 유지됩니다."
             },
             "en": {
                 "label": "영어"
@@ -165,34 +150,14 @@
             "zh": {
                 "label": "중국어(간체)"
             },
-            "install": {
-                "label": "{{language}} 설치",
-                "error": "{{language}} 설치에 실패했습니다. 다시 시도하세요."
-            },
-            "installing": {
-                "label": "{{language}} 설치 중..."
-            },
-            "uninstall": {
-                "label": "{{language}} 삭제",
-                "error": "{{language}} 삭제에 실패했습니다. 다시 시도하세요."
-            },
             "select": {
                 "error": "{{language}}로 변경할 수 없습니다."
-            },
-            "pack-mismatch": {
-                "error": "{{language}} 팩이 현재 페이지와 맞지 않습니다. 작업을 저장하고 새로고침한 뒤 다시 설치하세요."
             },
             "preference-full": {
                 "error": "브라우저 저장 공간이 부족해 이 탭에만 적용됐습니다. 공간을 확보한 뒤 언어를 다시 선택하세요."
             },
             "preference-failed": {
                 "error": "언어 설정을 저장하지 못해 이 탭에만 적용됐습니다. 사이트 데이터 저장 권한을 확인한 뒤 언어를 다시 선택하세요."
-            },
-            "unsupported": {
-                "error": "이 브라우저에서는 {{language}} 팩의 압축을 풀 수 없습니다. gzip을 지원하는 브라우저를 사용하세요."
-            },
-            "storage-full": {
-                "error": "{{language}} 팩을 저장할 브라우저 공간이 부족합니다. 공간을 확보하고 다시 시도하세요."
             }
         }
     },
@@ -271,6 +236,12 @@
         }
     },
     "common": {
+        "rpc-error": {
+            "error": "JSON-RPC 오류 {{code}}"
+        },
+        "unavailable": {
+            "label": "정보 없음"
+        },
         "cancel": {
             "label": "취소"
         },
@@ -1078,6 +1049,20 @@
         }
     },
     "pkg-version": {
+        "development": {
+            "label": "개발"
+        },
+        "fit": {
+            "ok": {
+                "aria-label": "설치 조건 충족"
+            },
+            "warn": {
+                "aria-label": "설치 조건 미충족"
+            },
+            "bad": {
+                "aria-label": "의존성 문제"
+            }
+        },
         "server": {
             "label": "서버"
         },
@@ -1193,6 +1178,21 @@
         },
         "this-server": {
             "label": "현재 서버 · {{server}}"
+        },
+        "unknown-server": {
+            "label": "설치됨 · 버전 알 수 없음 · 서버 {{server}}"
+        },
+        "unknown-version": {
+            "label": "버전 알 수 없음"
+        },
+        "no-local": {
+            "message": "허브에 연결할 수 없고 이 서버에 설치할 수 있는 버전도 없습니다. 새로 고침을 눌러 허브에 다시 연결하세요."
+        },
+        "no-results": {
+            "message": "“{{query}}”에 맞는 패키지가 없습니다."
+        },
+        "clear-search": {
+            "label": "검색어 지우기"
         }
     },
     "pkg-confirm": {
@@ -1340,9 +1340,15 @@
     },
     "sql-ui": {
         "nothing-run": {
-            "selection": "선택한 영역에 SQL이 없어 실행하지 않았습니다.",
-            "comment": "커서가 주석에 있어 실행하지 않았습니다.",
-            "cursor": "커서 위치에 SQL이 없어 실행하지 않았습니다."
+            "selection": {
+                "message": "선택한 영역에 SQL이 없어 실행하지 않았습니다."
+            },
+            "comment": {
+                "message": "커서가 주석에 있어 실행하지 않았습니다."
+            },
+            "cursor": {
+                "message": "커서 위치에 SQL이 없어 실행하지 않았습니다."
+            }
         },
         "target-database": {
             "error": "MACHCLI-ERR-2839, 데이터베이스({{name}})가 존재하지 않습니다."
@@ -2203,6 +2209,12 @@
         }
     },
     "certificate-ui": {
+        "expiring": {
+            "label": "{{duration}} 후 만료됩니다. 새 인증서를 발급해 클라이언트에 적용한 뒤 이 인증서를 삭제하세요."
+        },
+        "zip-contents": {
+            "label": "ZIP 파일 구성: server.pem · {{name}}_cert.pem · {{name}}_key.pem"
+        },
         "new": {
             "label": "새 인증서"
         },
@@ -3005,7 +3017,7 @@
             },
             "cpu-sql": {
                 "title": "SQL로 서버 CPU 사용률 조회",
-                "summary": "바로 실행됩니다. CHART 탭에서 그래프를 확인하세요"
+                "summary": "바로 실행됩니다. {{chartTab}} 탭에서 그래프를 확인하세요"
             },
             "wave-tql": {
                 "title": "가상 데이터로 차트 그리기 (TQL)",
@@ -4989,7 +5001,10 @@
             "label": "{{column}}에 대한 롤업 간격이 없습니다."
         },
         "has-rollup": {
-            "label": "롤업 있음 ({{range}})"
+            "label": "롤업 있음"
+        },
+        "rollup-range": {
+            "label": "{{status}} ({{range}})"
         },
         "no-rollup": {
             "label": "롤업 없음"
@@ -7112,6 +7127,12 @@
         }
     },
     "dashboard-save-ui": {
+        "data-output": {
+            "label": "데이터({{format}})"
+        },
+        "chart-output": {
+            "label": "차트"
+        },
         "file-name": {
             "label": "파일 이름"
         },
@@ -7495,7 +7516,11 @@
             "label": "접기"
         },
         "scan": {
-            "label": "로컬 압축 파일 검사"
+            "label": "로컬 압축 파일 검사",
+            "error": "압축 파일을 검사하지 못했습니다."
+        },
+        "incomplete-manifest": {
+            "error": "package.json에 이름 또는 버전이 없습니다."
         },
         "packages": {
             "label": "패키지"
@@ -7535,6 +7560,9 @@
         },
         "requires-arguments": {
             "label": "인자가 필요할 수 있음"
+        },
+        "caller-unregistered": {
+            "error": "[rpc:{{method}}] WebSocket JSON-RPC 호출 함수가 등록되지 않았습니다."
         },
         "empty-response": {
             "label": "빈 응답(undefined) — 엔드포인트가 없거나 응답이 가로채졌을 수 있습니다"
@@ -7748,9 +7776,6 @@
         "readme-failed": {
             "error": "README를 불러오지 못했습니다."
         },
-        "command-failed": {
-            "error": "\"{{command}}\" 실행에 실패했습니다."
-        },
         "version-not-comparable": {
             "label": "버전 형식을 비교할 수 없습니다 (SemVer 형식이 아님)"
         },
@@ -7919,6 +7944,12 @@
         }
     },
     "stray-remove": {
+        "invalid-name": {
+            "error": "“{{dir}}”은 삭제할 수 없는 폴더 이름입니다."
+        },
+        "installed": {
+            "error": "“{{dir}}”은 설치된 패키지입니다. 제거 스크립트가 실행되도록 패키지의 ‘제거’ 버튼을 사용하세요."
+        },
         "not-offered": {
             "label": "\"{{dir}}\"은 제거할 수 있는 폴더가 아닙니다."
         },
@@ -8007,6 +8038,9 @@
         }
     },
     "shell-status": {
+        "closed": {
+            "label": "연결 끊김"
+        },
         "connected": {
             "label": "연결됨"
         },
@@ -8077,6 +8111,18 @@
         }
     },
     "catalog-status": {
+        "http": {
+            "message": "패키지 허브 요청 실패 (HTTP {{status}})"
+        },
+        "malformed": {
+            "message": "{{url}}에서 받은 패키지 목록의 형식이 올바르지 않습니다."
+        },
+        "backoff": {
+            "message": "패키지 허브 연결 실패로 재시도 대기 중"
+        },
+        "unreachable": {
+            "message": "패키지 허브에 연결할 수 없습니다."
+        },
         "offline": {
             "message": "오프라인 — 허브에 연결할 수 없음"
         },
@@ -8096,7 +8142,102 @@
             "message": "{{label}} — 로컬 보관 파일과 설치된 패키지를 표시합니다. 마지막 동기화: {{sync}}.{{reason}} 새로 고침을 눌러 허브 연결을 다시 시도하세요."
         }
     },
+    "pkg-log": {
+        "install": {
+            "message": "== {{name}} 설치 =="
+        },
+        "update": {
+            "message": "== {{name}} 업데이트 =="
+        },
+        "uninstall": {
+            "message": "== {{name}} 제거 =="
+        },
+        "read": {
+            "message": "== {{path}} 읽기 =="
+        },
+        "verify": {
+            "message": "== {{path}} 확인 =="
+        },
+        "verify-removed": {
+            "message": "== {{path}} 삭제 여부 확인 =="
+        },
+        "extract-archive": {
+            "message": "== {{path}}에 압축 풀기 =="
+        },
+        "extract": {
+            "message": "== {{name}} {{version}} 압축을 {{path}}에 풀기 =="
+        },
+        "merge": {
+            "message": "== {{name}} {{version}} 압축을 {{path}}에 풀고 병합하기 =="
+        },
+        "files-found": {
+            "message": "(성공) 패키지 파일을 확인했습니다."
+        },
+        "files-missing": {
+            "message": "(실패) 패키지 파일이 없습니다."
+        },
+        "directory-found": {
+            "message": "(성공) 폴더를 확인했습니다."
+        },
+        "directory-missing": {
+            "message": "(실패) 폴더를 찾을 수 없습니다."
+        },
+        "removed": {
+            "message": "(성공) 폴더를 삭제했습니다."
+        },
+        "still-present": {
+            "message": "(실패) 폴더가 남아 있습니다."
+        },
+        "unreadable": {
+            "message": "(package.json이 없거나 JSON 형식이 아닙니다)"
+        },
+        "failure": {
+            "message": "(실패) {{reason}}"
+        },
+        "nothing-running": {
+            "message": "(실행 중인 서비스가 없어 계속 진행합니다)"
+        }
+    },
     "pkg-command": {
+        "no-version": {
+            "error": "{{name}}의 버전을 선택하지 않았습니다."
+        },
+        "unexpected": {
+            "error": "예상치 못한 오류가 발생했습니다."
+        },
+        "missing-script": {
+            "error": "package.json에 {{script}} 스크립트가 없습니다."
+        },
+        "archive-missing": {
+            "error": "압축 해제는 성공했지만 {{path}} 경로가 없거나 확인할 수 없습니다"
+        },
+        "package-remains": {
+            "error": "{{path}} 경로가 남아 있거나 삭제 여부를 확인할 수 없습니다"
+        },
+        "directory-remains": {
+            "error": "삭제 후에도 {{path}} 폴더가 남아 있습니다."
+        },
+        "script-no-output": {
+            "error": "스크립트가 결과를 출력하기 전에 오류로 중단된 것 같습니다."
+        },
+        "script-aborted": {
+            "error": "스크립트 실행이 중단되었습니다."
+        },
+        "script-failed": {
+            "error": "스크립트를 실행하지 못했습니다."
+        },
+        "script-error": {
+            "error": "스크립트 오류가 발생했습니다."
+        },
+        "shell-failed": {
+            "error": "셸 명령을 실행하지 못했습니다."
+        },
+        "shell-error": {
+            "error": "셸 오류가 발생했습니다."
+        },
+        "empty-copy": {
+            "error": "{{source}}에서 패키지를 다운로드하지 못했습니다. {{path}} 폴더에 파일이 없습니다"
+        },
         "hub-blocked": {
             "label": "{{name}}: 패키지 허브에 연결할 수 없습니다. 지금은 로컬에 보관된 버전만 설치할 수 있습니다."
         },
@@ -8136,6 +8277,24 @@
             "stop": {
                 "error": "{{name}} 중지 실패: {{reason}}"
             }
+        },
+        "not-run": {
+            "error": "서버에서 \"{{command}}\" 명령을 실행하지 않았습니다"
+        },
+        "exit-code": {
+            "error": "종료 코드 {{exit}}"
+        },
+        "download": {
+            "error": "{{source}} 다운로드 실패 — {{reason}}"
+        },
+        "script": {
+            "error": "{{script}} 스크립트 실행 실패 — {{reason}}"
+        },
+        "manifest-read": {
+            "error": "package.json을 읽을 수 없습니다 — {{reason}}"
+        },
+        "files-removed": {
+            "message": "{{reason}} (파일은 삭제되었습니다)"
         }
     },
     "taz-format": {
@@ -8898,6 +9057,9 @@
         }
     },
     "pkg-type": {
+        "detail": {
+            "label": "유형: {{types}}"
+        },
         "filter": {
             "aria-label": "패키지 유형 필터",
             "tooltip": "유형별 필터",
@@ -8974,9 +9136,6 @@
         "progress": {
             "label": "{{total}}개 중 {{index}}번째"
         },
-        "resume": {
-            "hint": "이미 설치한 패키지는 유지됩니다. 다시 시도하면 이 단계부터 시작합니다."
-        },
         "install": {
             "title": "{{name}} 설치"
         },
@@ -8996,7 +9155,8 @@
             "message": "지금은 실행할 수 없습니다."
         },
         "independent": {
-            "message": "이 패키지가 필요한 설치 항목이 없습니다."
+            "message": "이 패키지가 필요한 설치 항목이 없습니다.",
+            "label": "이 패키지가 필요한 설치 항목 없음"
         },
         "dependents": {
             "message_other": "설치된 패키지 {{count}}개에 필요합니다. 해당 패키지는 유지되지만 실행할 수 없게 됩니다."
@@ -9011,13 +9171,14 @@
             "warning": "{{name}}의 서비스가 실행 중입니다. 먼저 중지한 뒤 다시 시도하세요."
         },
         "unreachable": {
-            "warning": "{{name}}을(를) 가져올 허브에 연결할 수 없습니다. 연결 후 다시 시도하거나 압축 파일을 /public에 넣으세요."
+            "warning": "{{name}}을(를) 가져올 허브에 연결할 수 없습니다. 온라인에서 다시 시도하거나 압축 파일을 /public에 넣고 새로 고침을 누르세요."
         },
         "ready": {
             "message": "{{name}}에 필요한 패키지가 모두 있습니다."
         },
         "needs": {
-            "label": "필요 항목"
+            "label": "필요 항목",
+            "message": "{{name}} {{range}}이(가) 필요합니다. 현재 설치된 버전은 {{version}}입니다."
         },
         "and": {
             "label": "및"
@@ -9036,6 +9197,436 @@
         },
         "upgrade": {
             "message_other": "업데이트하면 {{name}}을(를) 다시 사용할 수 있습니다."
+        },
+        "restored": {
+            "label": "다시 작동"
+        },
+        "still-needs": {
+            "label": "여전히 {{names}} 필요"
+        },
+        "will-install": {
+            "label": "설치 예정"
+        },
+        "will-update": {
+            "label": "업데이트 예정"
+        },
+        "will-uninstall": {
+            "label": "제거 예정"
+        },
+        "unchanged": {
+            "label": "변경 없음"
+        },
+        "cannot-update": {
+            "label": "업데이트할 수 없음"
+        },
+        "cannot-install": {
+            "label": "설치할 수 없음"
+        },
+        "install-many": {
+            "label_other": "패키지 {{count}}개 설치"
+        },
+        "update-many": {
+            "label_other": "패키지 {{count}}개 업데이트"
+        },
+        "requires": {
+            "label": "{{name}}에 {{range}} 필요"
+        },
+        "remove": {
+            "label": "제거"
+        },
+        "fits": {
+            "label": "설치된 버전이 조건을 충족합니다"
+        },
+        "uses": {
+            "label": "사용 중"
+        },
+        "stops": {
+            "label": "작동 중단"
+        },
+        "not-installed": {
+            "label": "설치되지 않음",
+            "message": "{{name}}이(가) 설치되어 있지 않습니다."
+        },
+        "done": {
+            "label": "완료"
+        },
+        "progress-failed": {
+            "label": "{{name}} 실패 — {{phase}}"
+        },
+        "progress-install": {
+            "label": "{{name}} 설치 중 — {{phase}}"
+        },
+        "progress-update": {
+            "label": "{{name}} 업데이트 중 — {{phase}}"
+        },
+        "progress-uninstall": {
+            "label": "{{name}} 제거 중 — {{phase}}"
+        },
+        "starting": {
+            "label": "시작 중"
+        },
+        "phase-download": {
+            "label": "다운로드"
+        },
+        "phase-verify": {
+            "label": "검증"
+        },
+        "phase-read-manifest": {
+            "label": "package.json 읽기"
+        },
+        "phase-install-script": {
+            "label": "설치 스크립트 실행"
+        },
+        "phase-uninstall-script": {
+            "label": "제거 스크립트 실행"
+        },
+        "phase-remove-files": {
+            "label": "파일 삭제"
+        },
+        "phase-unpack": {
+            "label": "압축 해제"
+        },
+        "completed-install": {
+            "label": "설치 완료"
+        },
+        "completed-update": {
+            "label": "업데이트 완료"
+        },
+        "completed-uninstall": {
+            "label": "제거 완료"
+        },
+        "failed": {
+            "label": "실패 — {{reason}}"
+        },
+        "waiting": {
+            "label": "대기 중"
+        },
+        "waits-for": {
+            "label": "{{names}} 대기 중"
+        },
+        "still-broken": {
+            "label": "아직 작동하지 않음"
+        },
+        "not-changed": {
+            "label": "변경되지 않음"
+        },
+        "without": {
+            "label": "{{name}} 없이는 실행할 수 없습니다 (필요한 버전: {{range}})"
+        },
+        "keeps": {
+            "label": "계속 작동합니다 ({{name}} {{range}} 필요)"
+        },
+        "also-gets": {
+            "label": "{{name}}도 함께 적용됩니다 (필요한 버전: {{range}})"
+        },
+        "minimum": {
+            "label": "{{version}} 이상"
+        },
+        "maximum": {
+            "label": "{{version}} 이하"
+        },
+        "any-server": {
+            "label": "모든 서버"
+        },
+        "missing-offline": {
+            "message": "{{users}}에 필요한 {{name}}이(가) 서버에 없고 허브에 연결할 수 없습니다."
+        },
+        "absent-offline": {
+            "message": "{{name}}이(가) 서버에 없고 허브에 연결할 수 없습니다.",
+            "label": "{{name}} {{range}} — 이 서버에 없음 (허브 연결 불가)"
+        },
+        "reconnect": {
+            "hint": "온라인에서 다시 시도하거나 압축 파일을 /public에 넣고 새로 고침을 누르세요."
+        },
+        "missing-catalog": {
+            "message": "{{users}}에 필요한 {{name}}을(를) 카탈로그에서 찾을 수 없습니다."
+        },
+        "absent-catalog": {
+            "message": "카탈로그에 {{name}}이(가) 없습니다.",
+            "label": "{{name}} {{range}} — 카탈로그에 없음"
+        },
+        "already-installed": {
+            "message": "{{name}} {{version}}이(가) 이미 설치되어 있습니다."
+        },
+        "invalid": {
+            "message": "{{name}} {{version}}을(를) 설치할 수 없습니다. {{detail}}",
+            "label": "package.json을 읽을 수 없음",
+            "title": "이 패키지의 package.json을 읽을 수 없습니다. {{detail}}"
+        },
+        "server-old": {
+            "message": "{{name}} {{version}}에는 서버 {{limit}} 이상이 필요합니다. 현재 버전은 {{server}}입니다.",
+            "title": "설치된 버전에는 서버 {{limit}} 이상이 필요합니다. 현재 버전은 {{server}}입니다."
+        },
+        "server-new": {
+            "message": "{{name}} {{version}}은(는) 서버 {{limit}}까지 지원합니다. 현재 버전은 {{server}}입니다.",
+            "title": "설치된 버전은 서버 {{limit}}까지 지원합니다. 현재 버전은 {{server}}입니다.",
+            "label": "{{server}}에서 지원되지 않음"
+        },
+        "newest": {
+            "hint": "이 서버에서 사용할 수 있는 최신 버전은 {{version}}입니다."
+        },
+        "unsupported": {
+            "message": "서버 {{server}}에서 실행할 수 있는 {{name}} 버전이 없습니다."
+        },
+        "offline": {
+            "message": "{{name}} {{version}}은(는) 허브에만 있지만 지금은 연결할 수 없습니다.",
+            "label": "허브에서만 받을 수 있으나 연결할 수 없음"
+        },
+        "not-newer": {
+            "message": "{{version}}은(는) 설치된 {{installed}}과(와) 같거나 더 이전 버전입니다."
+        },
+        "excluded-server": {
+            "hint": "{{versions}}은(는) 조건에 맞지만 이 서버에서 사용할 수 없습니다"
+        },
+        "excluded-invalid": {
+            "hint_other": "{{versions}}은(는) 조건에 맞지만 package.json을 읽을 수 없습니다"
+        },
+        "excluded-offline": {
+            "hint": "{{versions}}은(는) 조건에 맞지만 허브에서만 받을 수 있습니다"
+        },
+        "conflict": {
+            "message": "모든 패키지의 조건을 충족하는 {{name}} 버전이 없습니다. {{needs}}",
+            "label": "{{name}} 버전 충돌"
+        },
+        "user-version": {
+            "label": "{{name}} {{version}} ({{range}} 필요)"
+        },
+        "breaks": {
+            "message": "{{version}}을(를) 설치하면 {{users}}이(가) 작동하지 않습니다.",
+            "label": "{{name}} 작동 중단 예정"
+        },
+        "update-or-pick": {
+            "hint": "먼저 {{name}}을(를) 업데이트하거나 {{version}}을(를) 선택하세요."
+        },
+        "update-first": {
+            "hint": "먼저 {{name}}을(를) 업데이트하세요."
+        },
+        "server": {
+            "label": "서버 {{range}}"
+        },
+        "any-version": {
+            "label": "모든 서버 버전"
+        },
+        "server-mismatch": {
+            "label": "필요한 서버 버전 {{range}} — 현재 {{server}}"
+        },
+        "needs-it": {
+            "label": "{{name}} {{version}}에 필요합니다 ({{range}})"
+        },
+        "check-later": {
+            "label": "이 버전을 설치할 수 있게 되면 필요한 패키지를 확인합니다"
+        },
+        "no-fit": {
+            "label": "{{name}} {{range}} — 모든 패키지의 조건을 충족하는 버전 없음"
+        },
+        "install-dep": {
+            "label": "{{name}} {{version}} 설치 ({{range}} 필요)"
+        },
+        "update-dep": {
+            "label": "{{name}} {{from}} → {{version}} 업데이트 ({{range}} 필요)"
+        },
+        "installed-dep": {
+            "label": "{{name}} {{version}} 설치됨 ({{range}} 필요)"
+        },
+        "used-by": {
+            "label": "{{name}} {{version}}에서 사용 ({{range}} 필요)"
+        },
+        "absent-dep": {
+            "label": "{{name}} {{range}} — 설치되지 않음"
+        },
+        "wrong-dep": {
+            "label": "{{name}} {{version}} 설치됨 — {{range}} 필요"
+        },
+        "unused": {
+            "label": "이 패키지를 사용하는 설치 항목 없음"
+        },
+        "other-changes": {
+            "hint_other": "다른 패키지 {{count}}개도 변경됩니다. 다음 단계에서 목록을 확인하세요."
+        },
+        "missing-deps": {
+            "message_other": "필요한 패키지 {{names}}이(가) 설치되어 있지 않습니다."
+        },
+        "also-needs": {
+            "message": "{{name}} {{range}}도 필요합니다. 현재 설치된 버전은 {{version}}입니다."
+        },
+        "repair-offline": {
+            "message": "{{name}}이(가) 이 서버에 없고 허브에 연결할 수 없어 복구할 수 없습니다. 온라인에서 다시 시도하거나 압축 파일을 /public에 넣고 새로 고침을 누르세요."
+        },
+        "repair-unlisted": {
+            "message": "카탈로그에 {{name}}이(가) 없어 여기서 복구할 수 없습니다."
+        },
+        "repair-blocked": {
+            "message": "여기서 복구할 수 없습니다. {{reason}}"
+        },
+        "also-changes": {
+            "label": "{{name}}도 변경",
+            "title": "이 패키지를 설치하면 {{installs}}도 설치하고 {{updates}}을(를) 업데이트합니다."
+        },
+        "also-installs": {
+            "label": "{{name}}도 설치",
+            "title": "이 패키지를 설치하면 {{installs}}도 설치됩니다."
+        },
+        "also-updates": {
+            "label": "{{name}}도 업데이트",
+            "title": "이 패키지를 설치하면 {{updates}}도 업데이트됩니다."
+        },
+        "breaks-version": {
+            "label": "{{version}} 설치 시 {{name}} 작동 중단"
+        },
+        "cannot-version": {
+            "label": "{{version}} 설치 불가"
+        },
+        "newer-server": {
+            "label": "{{version}}에 서버 {{range}} 필요",
+            "title": "새 버전 {{version}}은(는) 서버 {{range}}에서 실행됩니다. 현재 버전은 {{server}}입니다."
+        },
+        "needs-offline": {
+            "label": "{{name}} 필요 — 허브 연결 불가"
+        },
+        "needs-unlisted": {
+            "label": "{{name}} 필요 — 카탈로그에 없음"
+        },
+        "needs-server": {
+            "label": "서버 {{range}} 필요",
+            "title": "이 패키지에는 서버 {{server}}에서 실행할 수 있는 버전이 없습니다."
+        },
+        "invalid-server": {
+            "error": "maxServerVersion 값은 올바른 버전 번호가 아닙니다"
+        },
+        "invalid-server-value": {
+            "error": "maxServerVersion에 지정된 \"{{value}}\" 값은 올바른 버전 번호가 아닙니다"
+        },
+        "invalid-dependencies": {
+            "error": "neoDependencies 값은 객체여야 합니다"
+        },
+        "invalid-range": {
+            "error": "neoDependencies의 \"{{name}}\"에 지정된 \"{{range}}\" 값은 올바른 버전 범위가 아닙니다"
+        },
+        "invalid-installed": {
+            "title": "설치된 패키지의 package.json을 읽을 수 없습니다. {{detail}}"
+        },
+        "server-fit": {
+            "message": "{{version}}은(는) 이 서버에서 실행할 수 있습니다."
+        },
+        "needs-short": {
+            "label": "{{name}} 필요"
+        },
+        "invalid-name": {
+            "error": "neoDependencies의 \"{{name}}\"은(는) 패키지 이름이 아닙니다"
+        },
+        "no-manifest": {
+            "error": "파일이 없거나 JSON 형식이 아닙니다"
+        },
+        "manifest-response": {
+            "error": "서버에서 파일을 보내지 않았습니다 ({{reason}})"
+        },
+        "server-unread": {
+            "error": "이 서버에 설치된 패키지를 확인할 수 없습니다",
+            "warning": "이 서버에 설치된 패키지를 확인할 수 없어 아무것도 변경하지 않았습니다. 다시 시도하세요."
+        },
+        "duplicates": {
+            "hint": "{{files}}에 같은 버전이 있어 사용할 수 없습니다. 하나만 남기고 삭제한 뒤 새로 고침을 누르세요."
+        },
+        "looking": {
+            "message": "허브에서 {{name}} 검색 중…",
+            "label": "{{name}} {{range}} — 허브에서 검색 중…",
+            "hint": "허브에서 검색 중…"
+        },
+        "needed-by": {
+            "label": "{{name}} (필요한 패키지 {{users}})"
+        },
+        "many-offline": {
+            "message": "다음 패키지가 이 서버에 없고 허브에도 연결할 수 없습니다. {{packages}}.",
+            "hint": "온라인에서 다시 시도하거나 압축 파일을 /public에 넣고 새로 고침을 누르세요."
+        },
+        "many-missing": {
+            "message": "어떤 목록에도 다음 패키지가 없습니다. {{packages}}."
+        },
+        "unread": {
+            "message": "설치된 {{name}}의 package.json을 읽을 수 없어 버전을 알 수 없습니다.",
+            "hint": "새로 고침을 눌러 다시 읽거나 삭제한 뒤 다시 설치하세요."
+        },
+        "unread-dep": {
+            "label": "{{name}} {{range}} — 설치됐지만 버전을 읽을 수 없습니다"
+        },
+        "unlisted": {
+            "hint": "목록에 없어 필요한 패키지를 알 수 없습니다.",
+            "message": "목록에 없는 버전입니다. 지원하는 서버 버전과 필요한 패키지를 알 수 없습니다."
+        },
+        "none-local": {
+            "message": "{{needs}}. 이 서버에 조건을 충족하는 {{name}} 버전이 없습니다."
+        },
+        "none-listed": {
+            "message": "{{needs}}. 목록에 조건을 충족하는 {{name}} 버전이 없습니다."
+        },
+        "hub-unavailable": {
+            "hint": "허브에 연결할 수 없습니다. 온라인에서 다시 시도하거나 맞는 버전의 압축 파일을 /public에 넣고 새로 고침을 누르세요"
+        },
+        "unread-users": {
+            "message_other": "{{names}}의 package.json을 읽을 수 없어 {{name}}이(가) 필요한지 알 수 없습니다."
+        },
+        "unread-updates": {
+            "message_other": "{{names}}의 package.json을 읽을 수 없어 {{versions}}에서 작동할지 알 수 없습니다."
+        },
+        "busy": {
+            "message": "{{names}}에 다른 명령이 실행 중입니다. 끝나면 계속할 수 있습니다."
+        },
+        "gone": {
+            "message": "{{name}}이(가) 삭제됐지만 일부 작업에 실패했습니다",
+            "hint": "다시 시도할 작업이 없습니다."
+        },
+        "completed": {
+            "hint": "이미 설치가 끝난 패키지는 유지됩니다."
+        }
+    },
+    "pkg-change": {
+        "version": {
+            "message": "{{name}} 버전이 {{before}}에서 {{after}}로 바뀌었습니다"
+        },
+        "also-version": {
+            "message": "{{name}}도 {{version}} 버전으로 바뀝니다"
+        },
+        "also": {
+            "message": "{{name}}도 바뀝니다"
+        },
+        "removed": {
+            "message": "{{name}}이(가) 삭제됐습니다"
+        },
+        "installed-version": {
+            "message": "현재 {{name}} {{version}} 버전이 설치돼 있습니다"
+        },
+        "installed": {
+            "message": "현재 {{name}}이(가) 설치돼 있습니다"
+        },
+        "local": {
+            "message": "이제 이 서버의 압축 파일로 {{name}}을(를) 설치합니다"
+        },
+        "github": {
+            "message": "이제 GitHub에서 {{name}}을(를) 가져옵니다"
+        },
+        "unchanged": {
+            "message": "{{name}}은(는) 변경되지 않습니다"
+        },
+        "unlisted": {
+            "message": "목록에서 {{name}} {{version}}이(가) 사라졌습니다"
+        },
+        "needs": {
+            "message": "{{name}}에 {{dep}}이(가) 필요합니다"
+        },
+        "unread": {
+            "message": "{{name}}의 package.json을 읽을 수 없습니다"
+        },
+        "more": {
+            "message": "외 {{amount}}건의 변경 사항이 아래에 표시됩니다"
+        },
+        "summary": {
+            "message": "이 창을 열어 둔 사이 변경된 내용이 있습니다. {{changes}}."
+        },
+        "outdated": {
+            "message": "창을 연 뒤 서버의 상태가 바뀌었습니다. 현재 상태를 확인하세요."
+        },
+        "accept": {
+            "label": "변경 수락"
         }
     }
 }

@@ -14,7 +14,7 @@ import { addShell, copyShell, postShell, removeShell } from '@/api/repository/ap
 import icons from '@/utils/icons';
 import { ConfirmModal } from '../modal/ConfirmModal';
 import { SHELL_ICON_LIST } from './constants';
-import { inlineResponseError, resMessage, type InlineResponseError } from '@/utils/resMessage';
+import { inlineErrorText, inlineResponseError, resMessage, type InlineResponseError } from '@/utils/resMessage';
 
 type ShellError = InlineResponseError | { kind: 'validation'; key: 'name-required' | 'command-required' };
 
@@ -46,9 +46,8 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
     const sIsCreateMode = mode === 'create' || sPayload?.id == null;
 
     const errorText = (error: ShellError) => {
-        if (error.kind === 'server') return error.message;
         if (error.kind === 'validation') return t(`shell-ui.${error.key}.label`);
-        return t(sIsCreateMode ? 'shell-ui.create-error.label' : 'shell-ui.save-error.label');
+        return inlineErrorText(error, t(sIsCreateMode ? 'shell-ui.create-error.label' : 'shell-ui.save-error.label'), t);
     };
 
     const deleteShell = () => write(async ({ current, unchanged }) => {
@@ -69,7 +68,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
         } else if (current()) {
             // toast, not inline: the delete happens from a confirm modal, and on success this board
             // is torn down entirely — there is no reliable place left to render an inline error
-            showTranslatedToast(Toast.error, t => resMessage(sRes, t('shell-ui.delete-error.label', { name: sPayload.label })), { id: 'shell-delete', testId: 'shell-delete-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('shell-ui.delete-error.label', { name: sPayload.label }), t), { id: 'shell-delete', testId: 'shell-delete-error-toast' });
         }
         if (current()) setIsDeleteModal(false);
     });
@@ -106,7 +105,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
             return sTermTypeList;
         } else {
             // keep the current list rather than blanking the side tree on a transport failure
-            showTranslatedToast(Toast.error, t => resMessage(sResShellList, t('shell-ui.list-error.label')), { id: 'shell-list' });
+            showTranslatedToast(Toast.error, t => resMessage(sResShellList, t('shell-ui.list-error.label'), t), { id: 'shell-list' });
             return undefined;
         }
     };
@@ -167,7 +166,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                 // keep going — the shell itself was created; the edit page opens with icon/theme
                 // unset and the user can re-apply them with Save. Warning rather than error, and it
                 // has to be said: silently dropping the icon looked like the form ignored the input.
-                showTranslatedToast(Toast.warning, t => t('shell-ui.style-warning.label', { name: sPayload.label, reason: resMessage(sUpdateRes, t('shell-ui.style-error.label')) }), { id: 'shell-create' });
+                showTranslatedToast(Toast.warning, t => t('shell-ui.style-warning.label', { name: sPayload.label, reason: resMessage(sUpdateRes, t('shell-ui.style-error.label'), t) }), { id: 'shell-create' });
                 sStyleFailed = true;
             }
         }
@@ -210,7 +209,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
             return;
         } else if (current()) {
             // was entirely silent: the copy button simply did nothing on failure
-            showTranslatedToast(Toast.error, t => resMessage(sCopyRes, t('shell-ui.copy-error.label', { name: sTempTarget.label })), { id: 'shell-copy' });
+            showTranslatedToast(Toast.error, t => resMessage(sCopyRes, t('shell-ui.copy-error.label', { name: sTempTarget.label }), t), { id: 'shell-copy' });
         }
     });
     const Resizer = () => {

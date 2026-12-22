@@ -518,7 +518,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
             <>
                 {sSqlNotice ? (
                     <div className="result-worksheet-total" style={{ color: 'var(--neo-warning-text, #ff9800)' }} data-testid="sql-notice">
-                        <span>{t(`sql-ui.nothing-run.${sSqlNotice}`)}</span>
+                        <span>{t(`sql-ui.nothing-run.${sSqlNotice}.message`)}</span>
                     </div>
                 ) : null}
                 {/* `-- env:` directives the splitter rejected: rendered above the result so a successful query still shows its data. */}

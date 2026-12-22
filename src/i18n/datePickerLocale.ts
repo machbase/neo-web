@@ -148,8 +148,6 @@ function pickerLocale(language: string | undefined, adapter: Adapter) {
     };
 }
 
-// Month, weekday, header format and MUI picker controls all live in the installed language pack,
-// so calendars render fully localized offline with no non-English strings in JS chunks.
 export function useDatePickerLocale(language: string | undefined, adapter: Adapter = 'dayjs') {
     return pickerLocale(language, adapter);
 }

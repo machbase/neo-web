@@ -59,26 +59,6 @@ export type PanelSeriesRollupInfo = {
     maximumInterval: number;
 };
 
-export function getPanelSeriesValueSummaryLabel(
-    rollupMetadata: RollupTableMap | undefined,
-    tableName: string,
-    columnName: string,
-    jsonKey?: string,
-): 'Has Rollup' | 'No Rollup' | undefined {
-    if (rollupMetadata === undefined || !tableName || !columnName) {
-        return undefined;
-    }
-
-    return getPanelSeriesRollupInfo(
-        rollupMetadata,
-        tableName,
-        columnName,
-        jsonKey,
-    )
-        ? 'Has Rollup'
-        : 'No Rollup';
-}
-
 export function getPanelSeriesRollupColumn(
     rollupMetadata: RollupTableMap | undefined,
     tableName: string,
@@ -137,19 +117,6 @@ export function decomposeRollupInterval(intervalMs: number): { value: number; un
     };
 }
 
-export function formatRollupIntervalList(intervals: number[]): string {
-    return intervals.map((interval) => formatRollupInterval(interval)).join(', ');
-}
-
-export function formatRollupRangeLabel(rollupInfo: PanelSeriesRollupInfo): string {
-    const sMinimumLabel = formatRollupInterval(rollupInfo.minimumInterval);
-    const sMaximumLabel = formatRollupInterval(rollupInfo.maximumInterval);
-
-    return sMinimumLabel === sMaximumLabel
-        ? sMinimumLabel
-        : `${sMinimumLabel} - ${sMaximumLabel}`;
-}
-
 // -------------------- Local --------------------
 
 const ROLLUP_INTERVAL_UNITS = [
@@ -159,8 +126,3 @@ const ROLLUP_INTERVAL_UNITS = [
     [60_000, 'min'],
     [1_000, 's'],
 ] as const;
-
-function formatRollupInterval(intervalMs: number): string {
-    const { value, unit } = decomposeRollupInterval(intervalMs);
-    return `${value}${unit}`;
-}

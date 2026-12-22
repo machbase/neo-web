@@ -460,7 +460,7 @@ const NewBoard = (props: NewBoardProps) => {
                     <span className="new-board-template-go" aria-hidden="true">
                         {t('new-board.open.label')} →
                     </span>
-                    <span className="new-board-template-summary">{t(`new-board.template.${aTemplate.id}.summary`)}</span>
+                    <span className="new-board-template-summary">{t(`new-board.template.${aTemplate.id}.summary`, { chartTab: t('sql-ui.chart.label') })}</span>
                     <pre>{aTemplate.snippetKey ? t(aTemplate.snippetKey) : aTemplate.snippet}</pre>
                 </button>
             ))}

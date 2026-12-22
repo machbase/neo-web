@@ -90,7 +90,7 @@ function normalizeSpec(spec: string) {
 
 function isI18nModule(spec: string) {
     const path = normalizeSpec(spec);
-    return /(^|\/)i18n(?:\/|\.tsx?$|$)/.test(path) || /^(?:react-)?i18next(?:\/|$)/.test(path) || path === 'virtual:language-packs';
+    return /(^|\/)i18n(?:\/|\.tsx?$|$)/.test(path) || /^(?:react-)?i18next(?:\/|$)/.test(path);
 }
 
 function isMainEntryI18nInit(node: ts.Statement): boolean {
@@ -536,7 +536,7 @@ function scan(file: string, text: string): Violation[] {
             if (nonUI && runtime && isI18nModule(path)) {
                 report(node, 'non-UI i18n dependency: ' + spec, 'nonUI');
             }
-            if (/(^|\/)(?:locales|i18n)\//i.test(path) && /\.(?:json(?:\.gz)?)$|\*/i.test(path) && !path.endsWith('/' + DEFAULT_LANGUAGE + '.json')) {
+            if (file !== 'i18n/index.ts' && /(^|\/)(?:locales|i18n)\//i.test(path) && /\.json$|\*/i.test(path) && !path.endsWith('/' + DEFAULT_LANGUAGE + '.json')) {
                 report(node, 'locale import: ' + spec);
             }
         });
@@ -806,7 +806,7 @@ describe('source tree', () => {
     function check(rule: Violation['rule']) {
         expect(errors.filter(error => error.rule === rule).map(error => error.message)).toEqual([]);
     }
-    test('production translations have registered keys, stable identities and no bundled optional packs', () => check('translations'));
+    test('production translations have registered keys, stable identities and centralized locale imports', () => check('translations'));
     test('non-UI modules do not load i18n at runtime (directly or transitively)', () => {
         check('nonUI');
         expect(transitiveLeaks).toEqual([]);
@@ -933,7 +933,7 @@ test('the guard reports each forbidden pattern and permits lazy lookups and stab
         require('./locales/fr.json');
         import.meta.glob('./locales/*.json');
         import.meta.glob('./i18n/*/*.json', { eager: true, import: 'login' });
-        import pack from './i18n/ko.json.gz?url&inline';
+        import japanese from './i18n/ja.json?url&inline';
         new URL('./locales/ko.json', import.meta.url);
         new URL('@/i18n/locales/zh-Hans.json?inline', import.meta.url);
         const initial = (() => i18n.t('settings.language.label'))();

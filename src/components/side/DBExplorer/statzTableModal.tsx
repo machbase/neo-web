@@ -86,7 +86,7 @@ export const StatzTableModal = ({ pModalInfo, pSetModalInfo }: VirtualTableProps
                         <CommonTable data={sStatzList} stickyHeader getRowTestId={(aRow) => `row-${encodeURIComponent(String(aRow?.[0] ?? ''))}`} />
                     ) : (
                         <Page.ContentBlock>
-                            <Page.ContentText pContent="N/A" />
+                            <Page.ContentText pContent={t('common.unavailable.label')} />
                         </Page.ContentBlock>
                     )}
                 </Page>

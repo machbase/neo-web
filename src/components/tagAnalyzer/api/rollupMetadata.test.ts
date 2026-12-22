@@ -1,11 +1,9 @@
+import i18n from '@/i18n';
 import { resetCurrentDatabase, setCurrentDatabase } from '@/utils/currentDatabaseState';
 import {
     findRollupTableEntry,
-    formatRollupIntervalList,
-    formatRollupRangeLabel,
     getPanelSeriesRollupColumn,
     getPanelSeriesRollupInfo,
-    getPanelSeriesValueSummaryLabel,
     type RollupTableMap,
 } from './rollupMetadata';
 import {
@@ -59,8 +57,6 @@ describe('rollup metadata lookup', () => {
         });
         expect(definitions.map(({ intervalMs }) => intervalMs)).toEqual([60_000, 1_000, 5_000]);
         expect(getPanelSeriesRollupColumn(metadata, 'TAG', 'PAYLOAD', '$.temperature')).toBe('PAYLOAD->$temperature');
-        expect(getPanelSeriesValueSummaryLabel(metadata, 'TAG', 'PAYLOAD', '$.temperature')).toBe('Has Rollup');
-        expect(formatRollupRangeLabel(info!)).toBe('1s - 1min');
     });
 
     it('falls back from an empty JSON-path rollup to the base column', () => {
@@ -71,33 +67,25 @@ describe('rollup metadata lookup', () => {
 
         expect(getPanelSeriesRollupColumn(metadata, 'TAG', 'PAYLOAD', '$.temperature')).toBe('PAYLOAD');
         expect(getPanelSeriesRollupInfo(metadata, 'TAG', 'MISSING')).toBeUndefined();
-        expect(getPanelSeriesValueSummaryLabel(metadata, 'TAG', 'MISSING')).toBe('No Rollup');
-        expect(getPanelSeriesValueSummaryLabel(undefined, 'TAG', 'PAYLOAD')).toBeUndefined();
-        expect(getPanelSeriesValueSummaryLabel(metadata, '', 'PAYLOAD')).toBeUndefined();
-        expect(getPanelSeriesValueSummaryLabel(metadata, 'TAG', '')).toBeUndefined();
-    });
-
-    it('formats supported intervals and collapses a single interval range', () => {
-        expect(formatRollupIntervalList([500, 1_000, 60_000, 3_600_000, 86_400_000, 31_536_000_000]))
-            .toBe('500ms, 1s, 1min, 1h, 1d, 1y');
-        expect(formatRollupIntervalList([])).toBe('');
-        expect(formatRollupRangeLabel({
-            columnName: 'VALUE', intervals: [5_000], minimumInterval: 5_000, maximumInterval: 5_000,
-        })).toBe('5s');
+        expect(getPanelSeriesRollupColumn(undefined, 'TAG', 'PAYLOAD')).toBeUndefined();
+        expect(getPanelSeriesRollupColumn(metadata, '', 'PAYLOAD')).toBeUndefined();
+        expect(getPanelSeriesRollupColumn(metadata, 'TAG', '')).toBeUndefined();
     });
 });
 
-it('translates rollup durations while retaining interval values and range rules', async () => {
-    const i18n = (await import('@/i18n')).default;
+it('translates rollup durations while retaining interval values and range rules', () => {
+    const en = i18n.getFixedT('en');
+    const ko = i18n.getFixedT('ko');
     const values = [500, 1_000, 60_000, 3_600_000, 86_400_000, 31_536_000_000];
     const range = { columnName: 'SQL_VALUE', intervals: values, minimumInterval: 1_000, maximumInterval: 60_000 };
-    try {
-        await i18n.changeLanguage('en');
-        expect(formatLocalizedRollupIntervalList(values, i18n.t)).toBe('500ms, 1s, 1min, 1h, 1d, 1y');
-        await i18n.changeLanguage('ko');
-        expect(formatLocalizedRollupIntervalList(values, i18n.t)).toBe('500밀리초, 1초, 1분, 1시간, 1일, 1년');
-        expect(formatLocalizedRollupRangeLabel(range, i18n.t)).toBe('1초 - 1분');
-        expect(values).toEqual([500, 1_000, 60_000, 3_600_000, 86_400_000, 31_536_000_000]);
-        expect(range.columnName).toBe('SQL_VALUE');
-    } finally { await i18n.changeLanguage('en'); }
+    expect(formatLocalizedRollupIntervalList([], en)).toBe('');
+    expect(formatLocalizedRollupIntervalList(values, en)).toBe('500ms, 1s, 1min, 1h, 1d, 1y');
+    expect(formatLocalizedRollupIntervalList(values, ko)).toBe('500밀리초, 1초, 1분, 1시간, 1일, 1년');
+    expect(formatLocalizedRollupRangeLabel(range, en)).toBe('1s - 1min');
+    expect(formatLocalizedRollupRangeLabel(range, ko)).toBe('1초 - 1분');
+    expect(formatLocalizedRollupRangeLabel({
+        columnName: 'VALUE', intervals: [5_000], minimumInterval: 5_000, maximumInterval: 5_000,
+    }, en)).toBe('5s');
+    expect(values).toEqual([500, 1_000, 60_000, 3_600_000, 86_400_000, 31_536_000_000]);
+    expect(range.columnName).toBe('SQL_VALUE');
 });

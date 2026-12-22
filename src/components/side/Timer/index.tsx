@@ -25,7 +25,7 @@ export const TimerSide = () => {
         const sResTimer = await getTimer();
         // keep the current list on failure — blanking it reads as "every timer was deleted"
         if (sResTimer.success) setTimerList(sResTimer.data);
-        else showTranslatedToast(Toast.error, t => resMessage(sResTimer, t('service-side.load-timer.error')), { id: 'timer-list' });
+        else showTranslatedToast(Toast.error, t => resMessage(sResTimer, t('service-side.load-timer.error'), t), { id: 'timer-list' });
     };
     const { open } = useManagementTabs();
     const openInfo = (item: TimerItemType) => open('timer', detailFields('TIMER', item));
@@ -52,7 +52,7 @@ export const TimerSide = () => {
             const result = await toggleTimerState(aTimerInfo);
 
             if (!result.success && !result.ignored) {
-                showTranslatedToast(Toast.error, t => resMessage(result, t('service-side.connection-failed.error')), { id: 'timer-command' });
+                showTranslatedToast(Toast.error, t => resMessage(result, t('service-side.connection-failed.error'), t), { id: 'timer-command' });
             }
         } finally {
             setPendingTimerMap((currentState) => ({ ...currentState, [aTimerInfo.id]: false }));

@@ -1,23 +1,24 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { manifest } from 'virtual:language-packs';
-import { DEFAULT_LANGUAGE, getAvailableLanguages, packs } from './languages';
+import i18n from './index';
+import { DEFAULT_LANGUAGE, getAvailableLanguages, validateLanguageRegistry } from './languages';
 import { validateBundle } from './schema';
 import en from './locales/en.json';
 
 const directory = join(__dirname, 'locales');
 
-test('the registry matches the available files and only downloadable packs have versions', () => {
+test('the registry, source files and built-in translations match', () => {
     const codes = getAvailableLanguages().map(({ code }) => code);
     const files = readdirSync(directory, { withFileTypes: true }).filter((file) => file.isFile() && file.name.endsWith('.json'));
     expect(new Set(codes).size).toBe(codes.length);
     expect(codes[0]).toBe(DEFAULT_LANGUAGE);
     expect(codes.sort()).toEqual(files.map(({ name }) => name.slice(0, -5)).sort());
-    expect(Object.keys(manifest).sort()).toEqual(packs.map(({ code }) => code).sort());
+    expect(Object.keys(i18n.store.data).sort()).toEqual(codes);
 });
 
-test.each(packs)('$code matches the messages, plural forms, interpolation variables and Moment placeholders', ({ code, locale }) => {
+test.each(getAvailableLanguages())('$code matches the messages, plural forms, interpolation variables and Moment placeholders', ({ code, locale }) => {
     const messages = JSON.parse(readFileSync(join(directory, code + '.json'), 'utf8'));
+    expect(i18n.getResourceBundle(code, 'translation')).toEqual(messages);
     expect(validateBundle(messages, en, locale)).toEqual(messages);
 });
 
@@ -66,4 +67,27 @@ test('calendar narrow weekday labels are optional and must contain seven nonempt
     expect(() => validate(Array.from('日一二三四五六'))).not.toThrow();
     expect(() => validate(['日'])).toThrow('weekdaysMin');
     expect(() => validate(Array(7).fill(' '))).toThrow('weekdaysMin');
+});
+
+test.each(['pt-br', 'zz-PSEUDO', 'iw', 'en-UK', 'en_US', '../ko'])('rejects a non-canonical or invalid language code %s', code => {
+    expect(() => validateLanguageRegistry([{ code, name: 'Example', locale: 'en-US' }])).toThrow('invalid language');
+});
+
+test('rejects duplicate language codes', () => {
+    const english = getAvailableLanguages()[0];
+    expect(() => validateLanguageRegistry([english, english])).toThrow('Duplicate');
+});
+
+test.each(['{{\nname}}', '{{\u00a0name}}', '$t({{name}})'])('rejects unsupported placeholders in %s', example => {
+    expect(() => validateBundle({ example }, { example: '{{name}}' }, 'ko')).toThrow('example');
+});
+
+test('rejects nested components even if all names match', () => {
+    const reference = { example: '<name>package</name> <version>v1</version>' };
+    expect(() => validateBundle({ example: '<name>package <version>v1</version></name>' }, reference, 'ko')).toThrow('example');
+});
+
+test.each(['YYYY년 mm월', 'YYY년 M월', '2025년 1월'])('rejects invalid calendar format %s', monthAndYear => {
+    const reference = { 'calendar-locale': { monthAndYear: 'MMMM YYYY' } };
+    expect(() => validateBundle({ 'calendar-locale': { monthAndYear } }, reference, 'ko')).toThrow('monthAndYear');
 });

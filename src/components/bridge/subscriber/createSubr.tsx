@@ -16,7 +16,7 @@ import { SelectFileBtn } from '@/components/buttons/SelectFileBtn';
 import { OpenFileBtn } from '@/components/buttons/OpenFileBtn';
 import { localizeLoadedBoardError, type LoadBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { genSubr, getBridge, getSubr } from '@/api/repository/bridge';
-import { resMessage, inlineResponseError, type InlineResponseError } from '@/utils/resMessage';
+import { resMessage, inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 
 export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any }) => {
     const { t } = useTranslation();
@@ -125,7 +125,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
         } else if (current()) {
             // keep the tree it already shows — blanking it reads as "every bridge was deleted" — and
             // say why it is not refreshed (same as the side panel's Refresh)
-            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error')), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
         }
     });
     /** handle info */
@@ -479,7 +479,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                         </Page.ContentBlock>
                         {sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage.kind === 'local' ? t('subscriber-ui.create-error.label') : sResErrMessage.message} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('subscriber-ui.create-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                         {/* Create btn */}

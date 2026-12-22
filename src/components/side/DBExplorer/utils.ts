@@ -327,12 +327,12 @@ export const resolveTableBaseColumn = (aColumnInfo?: FetchCommonType) => {
  * read `N/A ~ 1970-01-01 09:00:00`. Note which value each axis refuses: 0 is not a timestamp any
  * table holds, but it is the first metre of every odometer.
  */
-export const formatTableBaseExtent = (aValue: unknown, aIsDistance: boolean) => {
-    if (aValue === null || aValue === undefined || aValue === '') return 'N/A';
+export const formatTableBaseExtent = (aValue: unknown, aIsDistance: boolean, aUnavailable = 'N/A') => {
+    if (aValue === null || aValue === undefined || aValue === '') return aUnavailable;
     const sNumeric = Number(aValue);
-    if (!Number.isFinite(sNumeric)) return 'N/A';
+    if (!Number.isFinite(sNumeric)) return aUnavailable;
     if (aIsDistance) return formatDistanceReadout(sNumeric);
-    return sNumeric > 0 ? moment(sNumeric / 1000000).format('YYYY-MM-DD HH:mm:ss') : 'N/A';
+    return sNumeric > 0 ? moment(sNumeric / 1000000).format('YYYY-MM-DD HH:mm:ss') : aUnavailable;
 };
 
 export const buildDataViewerColumnConfigFromColumnRows = (columnRows?: STR_NUM_ARR_TYPE[]) => {

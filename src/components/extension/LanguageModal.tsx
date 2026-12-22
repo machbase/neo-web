@@ -28,7 +28,7 @@ export function LanguageModal({ onClose, onOpenPage }: LanguageModalProps) {
     };
 
     return (
-        <Modal.Root isOpen captureEscape onClose={dismiss} className={styles.dialog} aria-label={title} data-testid="language-modal">
+        <Modal.Root isOpen blockBackgroundShortcuts onClose={dismiss} className={styles.dialog} aria-label={title} data-testid="language-modal">
             <Modal.Header className={styles.header}>
                 <Modal.Title><FiGlobe aria-hidden="true" />{title}</Modal.Title>
                 <Modal.Close />

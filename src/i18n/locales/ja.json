@@ -131,27 +131,12 @@
             "display": {
                 "title": "表示言語"
             },
-            "description": "メニューとメッセージの言語を選択してください。",
+            "description": "言語を選ぶと、メニューとメッセージの表示がすぐに切り替わります。",
             "open-tab": {
                 "label": "タブで開く"
             },
-            "built-in": {
-                "label": "標準搭載"
-            },
-            "installed": {
-                "label": "インストール済み"
-            },
-            "retry-install": {
-                "label": "{{language}}のインストールを再試行"
-            },
-            "size": {
-                "label": "展開後 {{size}}"
-            },
-            "storage": {
-                "description": "言語パックはこのブラウザーに保存されます。使用中のパックを削除すると英語に切り替わります。"
-            },
             "scope": {
-                "description": "このブラウザーのすべてのタブに適用されます。ファイルやクエリの内容は変わりません。"
+                "description": "選択した言語は、このブラウザーで開いているすべての Neo タブに適用されます。ファイルやクエリの内容は変わりません。"
             },
             "en": {
                 "label": "英語"
@@ -165,34 +150,14 @@
             "zh": {
                 "label": "中国語（簡体字）"
             },
-            "install": {
-                "label": "{{language}}をインストール",
-                "error": "{{language}}をインストールできませんでした。もう一度お試しください。"
-            },
-            "installing": {
-                "label": "{{language}}をインストール中…"
-            },
-            "uninstall": {
-                "label": "{{language}}を削除",
-                "error": "{{language}}を削除できませんでした。もう一度お試しください。"
-            },
             "select": {
                 "error": "{{language}}に切り替えられませんでした。"
-            },
-            "pack-mismatch": {
-                "error": "{{language}}の言語パックがこのページと一致しません。作業を保存してページを再読み込みし、もう一度インストールしてください。"
             },
             "preference-full": {
                 "error": "ブラウザーの保存領域がいっぱいです。変更はこのタブにのみ適用されます。空き容量を増やし、言語を選び直してください。"
             },
             "preference-failed": {
                 "error": "変更はこのタブにのみ適用されます。このサイトにブラウザーへのデータ保存を許可し、言語を選び直してください。"
-            },
-            "unsupported": {
-                "error": "このブラウザーでは{{language}}の言語パックを展開できません。gzip に対応したブラウザーをお使いください。"
-            },
-            "storage-full": {
-                "error": "{{language}}を保存する空き容量がありません。ブラウザーの空き容量を増やしてから、もう一度お試しください。"
             }
         }
     },
@@ -271,6 +236,12 @@
         }
     },
     "common": {
+        "rpc-error": {
+            "error": "JSON-RPC エラー {{code}}"
+        },
+        "unavailable": {
+            "label": "情報なし"
+        },
         "cancel": {
             "label": "キャンセル"
         },
@@ -1078,6 +1049,20 @@
         }
     },
     "pkg-version": {
+        "development": {
+            "label": "開発"
+        },
+        "fit": {
+            "ok": {
+                "aria-label": "インストール要件を満たしています"
+            },
+            "warn": {
+                "aria-label": "インストール要件を満たしていません"
+            },
+            "bad": {
+                "aria-label": "依存関係に問題があります"
+            }
+        },
         "server": {
             "label": "サーバー"
         },
@@ -1193,6 +1178,21 @@
         },
         "this-server": {
             "label": "このサーバー · {{server}}"
+        },
+        "unknown-server": {
+            "label": "インストール済み · バージョン不明 · サーバー {{server}}"
+        },
+        "unknown-version": {
+            "label": "バージョン不明"
+        },
+        "no-local": {
+            "message": "ハブに接続できず、このサーバーにはインストールできるバージョンがありません。更新を押してハブに再接続してください。"
+        },
+        "no-results": {
+            "message": "「{{query}}」に一致するパッケージがありません。"
+        },
+        "clear-search": {
+            "label": "検索をクリア"
         }
     },
     "pkg-confirm": {
@@ -1340,9 +1340,15 @@
     },
     "sql-ui": {
         "nothing-run": {
-            "selection": "選択範囲に SQL がないため、実行しませんでした。",
-            "comment": "カーソルがコメント内にあるため、実行しませんでした。",
-            "cursor": "カーソル位置に SQL がないため、実行しませんでした。"
+            "selection": {
+                "message": "選択範囲に SQL がないため、実行しませんでした。"
+            },
+            "comment": {
+                "message": "カーソルがコメント内にあるため、実行しませんでした。"
+            },
+            "cursor": {
+                "message": "カーソル位置に SQL がないため、実行しませんでした。"
+            }
         },
         "target-database": {
             "error": "MACHCLI-ERR-2839、データベース（{{name}}）が存在しません。"
@@ -1835,6 +1841,12 @@
         }
     },
     "certificate-ui": {
+        "expiring": {
+            "label": "あと{{duration}}で期限切れになります。新しい証明書を発行してクライアントに適用してから、この証明書を削除してください。"
+        },
+        "zip-contents": {
+            "label": "ZIP の内容: server.pem · {{name}}_cert.pem · {{name}}_key.pem"
+        },
         "new": {
             "label": "新規証明書"
         },
@@ -2637,7 +2649,7 @@
             },
             "cpu-sql": {
                 "title": "SQL でサーバーの CPU 使用率を調べる",
-                "summary": "すぐに実行されます。「グラフ」タブでグラフを表示できます"
+                "summary": "すぐに実行されます。「{{chartTab}}」タブでグラフを表示できます"
             },
             "wave-tql": {
                 "title": "テーブルなしでグラフを描く（TQL）",
@@ -4549,7 +4561,10 @@
             "label": "{{column}}のロールアップ間隔が見つかりません。"
         },
         "has-rollup": {
-            "label": "ロールアップあり（{{range}}）"
+            "label": "ロールアップあり"
+        },
+        "rollup-range": {
+            "label": "{{status}}（{{range}}）"
         },
         "no-rollup": {
             "label": "ロールアップなし"
@@ -6672,6 +6687,12 @@
         }
     },
     "dashboard-save-ui": {
+        "data-output": {
+            "label": "データ（{{format}}）"
+        },
+        "chart-output": {
+            "label": "グラフ"
+        },
         "file-name": {
             "label": "ファイル名"
         },
@@ -7055,7 +7076,11 @@
             "label": "折りたたむ"
         },
         "scan": {
-            "label": "ローカルアーカイブのスキャン"
+            "label": "ローカルアーカイブのスキャン",
+            "error": "アーカイブをスキャンできませんでした。"
+        },
+        "incomplete-manifest": {
+            "error": "package.json に名前またはバージョンがありません。"
         },
         "packages": {
             "label": "パッケージ"
@@ -7535,6 +7560,9 @@
         "requires-arguments": {
             "label": "引数が必要な場合があります"
         },
+        "caller-unregistered": {
+            "error": "[rpc:{{method}}] WebSocket JSON-RPC の呼び出し関数が登録されていません。"
+        },
         "empty-response": {
             "label": "空の応答（undefined）。エンドポイントがないか、インターセプターが応答を破棄しました"
         },
@@ -7747,9 +7775,6 @@
         "readme-failed": {
             "error": "README を読み込めませんでした。"
         },
-        "command-failed": {
-            "error": "「{{command}}」を実行できませんでした。"
-        },
         "version-not-comparable": {
             "label": "比較できないバージョン形式（SemVer 以外）"
         },
@@ -7918,6 +7943,12 @@
         }
     },
     "stray-remove": {
+        "invalid-name": {
+            "error": "「{{dir}}」というフォルダー名は削除対象にできません。"
+        },
+        "installed": {
+            "error": "「{{dir}}」はインストール済みのパッケージです。削除用スクリプトを実行するには「アンインストール」を選択してください。"
+        },
         "not-offered": {
             "label": "「{{dir}}」は削除対象ではありません。"
         },
@@ -8006,6 +8037,9 @@
         }
     },
     "shell-status": {
+        "closed": {
+            "label": "切断済み"
+        },
         "connected": {
             "label": "接続済み"
         },
@@ -8076,6 +8110,18 @@
         }
     },
     "catalog-status": {
+        "http": {
+            "message": "パッケージハブへのリクエストに失敗しました（HTTP {{status}}）"
+        },
+        "malformed": {
+            "message": "{{url}} から取得したパッケージ一覧の形式が正しくありません。"
+        },
+        "backoff": {
+            "message": "パッケージハブに接続できないため、再試行を待っています。"
+        },
+        "unreachable": {
+            "message": "パッケージハブに接続できません。"
+        },
         "offline": {
             "message": "オフライン（ハブに接続できません）"
         },
@@ -8095,7 +8141,102 @@
             "message": "{{label}} — ローカルアーカイブとインストール済みパッケージを表示中です。最終同期：{{sync}}。{{reason}}「更新」でハブへの接続を再試行してください。"
         }
     },
+    "pkg-log": {
+        "install": {
+            "message": "== {{name}} をインストール =="
+        },
+        "update": {
+            "message": "== {{name}} を更新 =="
+        },
+        "uninstall": {
+            "message": "== {{name}} をアンインストール =="
+        },
+        "read": {
+            "message": "== {{path}} を読み込み =="
+        },
+        "verify": {
+            "message": "== {{path}} を確認 =="
+        },
+        "verify-removed": {
+            "message": "== {{path}} の削除を確認 =="
+        },
+        "extract-archive": {
+            "message": "== {{path}} にアーカイブを展開 =="
+        },
+        "extract": {
+            "message": "== {{name}} {{version}} を {{path}} に展開 =="
+        },
+        "merge": {
+            "message": "== {{name}} {{version}} を {{path}} に展開して統合 =="
+        },
+        "files-found": {
+            "message": "(成功) パッケージファイルを確認しました。"
+        },
+        "files-missing": {
+            "message": "(失敗) パッケージファイルがありません。"
+        },
+        "directory-found": {
+            "message": "(成功) フォルダーを確認しました。"
+        },
+        "directory-missing": {
+            "message": "(失敗) フォルダーが見つかりません。"
+        },
+        "removed": {
+            "message": "(成功) フォルダーを削除しました。"
+        },
+        "still-present": {
+            "message": "(失敗) フォルダーが残っています。"
+        },
+        "unreadable": {
+            "message": "(package.json がないか、JSON 形式ではありません)"
+        },
+        "failure": {
+            "message": "(失敗) {{reason}}"
+        },
+        "nothing-running": {
+            "message": "(実行中のサービスがないため続行します)"
+        }
+    },
     "pkg-command": {
+        "no-version": {
+            "error": "{{name}} のバージョンが選択されていません。"
+        },
+        "unexpected": {
+            "error": "予期しないエラーが発生しました。"
+        },
+        "missing-script": {
+            "error": "package.json に {{script}} スクリプトがありません。"
+        },
+        "archive-missing": {
+            "error": "展開は成功しましたが、{{path}} が存在しないか確認できません"
+        },
+        "package-remains": {
+            "error": "{{path}} が残っているか、削除を確認できません"
+        },
+        "directory-remains": {
+            "error": "削除後も {{path}} フォルダーが残っています。"
+        },
+        "script-no-output": {
+            "error": "スクリプトは結果を出力する前にエラーで停止した可能性があります。"
+        },
+        "script-aborted": {
+            "error": "スクリプトの実行が中断されました。"
+        },
+        "script-failed": {
+            "error": "スクリプトの実行に失敗しました。"
+        },
+        "script-error": {
+            "error": "スクリプトでエラーが発生しました。"
+        },
+        "shell-failed": {
+            "error": "シェルコマンドの実行に失敗しました。"
+        },
+        "shell-error": {
+            "error": "シェルでエラーが発生しました。"
+        },
+        "empty-copy": {
+            "error": "{{source}} からパッケージをダウンロードできませんでした。{{path}} にファイルがありません"
+        },
         "hub-blocked": {
             "label": "{{name}}：パッケージハブに接続できません。現在はローカルに保存したバージョンのみインストールできます。"
         },
@@ -8135,6 +8276,24 @@
             "stop": {
                 "error": "{{name}}の停止に失敗しました：{{reason}}"
             }
+        },
+        "not-run": {
+            "error": "サーバーが「{{command}}」を実行しませんでした"
+        },
+        "exit-code": {
+            "error": "終了コード {{exit}}"
+        },
+        "download": {
+            "error": "{{source}} をダウンロードできませんでした — {{reason}}"
+        },
+        "script": {
+            "error": "{{script}} スクリプトの実行に失敗しました — {{reason}}"
+        },
+        "manifest-read": {
+            "error": "package.json を読み取れません — {{reason}}"
+        },
+        "files-removed": {
+            "message": "{{reason}}（ファイルは削除されました）"
         }
     },
     "taz-format": {
@@ -8897,6 +9056,9 @@
         }
     },
     "pkg-type": {
+        "detail": {
+            "label": "種類：{{types}}"
+        },
         "filter": {
             "aria-label": "パッケージの種類を絞り込む",
             "tooltip": "種類で絞り込む",
@@ -8973,9 +9135,6 @@
         "progress": {
             "label": "{{total}} 件中 {{index}} 件目"
         },
-        "resume": {
-            "hint": "インストール済みのパッケージを保持したまま、この手順から再開します。"
-        },
         "install": {
             "title": "{{name}} をインストール"
         },
@@ -8995,7 +9154,8 @@
             "message": "現在は実行できません。"
         },
         "independent": {
-            "message": "このパッケージを必要とするインストール済みのパッケージはありません。"
+            "message": "このパッケージを必要とするインストール済みのパッケージはありません。",
+            "label": "このパッケージを必要とするインストール済みパッケージはありません"
         },
         "dependents": {
             "message_other": "インストール済みの {{count}} 件が依存しています。それらは残りますが実行できなくなります。"
@@ -9010,13 +9170,14 @@
             "warning": "{{name}} のサービスは実行中です。停止してから再試行してください。"
         },
         "unreachable": {
-            "warning": "{{name}} の取得元のハブに接続できません。接続後に再試行するか、アーカイブを /public に置いてください。"
+            "warning": "{{name}} の取得元のハブに接続できません。オンラインで再試行するか、アーカイブを /public に置いて更新を押してください。"
         },
         "ready": {
             "message": "{{name}} に必要なパッケージはすべてそろっています。"
         },
         "needs": {
-            "label": "に必要なパッケージ"
+            "label": "に必要なパッケージ",
+            "message": "{{name}} {{range}} が必要です。インストール済みのバージョンは {{version}} です。"
         },
         "and": {
             "label": "および"
@@ -9035,6 +9196,436 @@
         },
         "upgrade": {
             "message_other": "更新すると {{name}} が再び動作します。"
+        },
+        "restored": {
+            "label": "再び動作します"
+        },
+        "still-needs": {
+            "label": "引き続き {{names}} が必要です"
+        },
+        "will-install": {
+            "label": "インストール予定"
+        },
+        "will-update": {
+            "label": "更新予定"
+        },
+        "will-uninstall": {
+            "label": "削除予定"
+        },
+        "unchanged": {
+            "label": "変更なし"
+        },
+        "cannot-update": {
+            "label": "更新できません"
+        },
+        "cannot-install": {
+            "label": "インストールできません"
+        },
+        "install-many": {
+            "label_other": "{{count}} 個のパッケージをインストール"
+        },
+        "update-many": {
+            "label_other": "{{count}} 個のパッケージを更新"
+        },
+        "requires": {
+            "label": "{{name}} には {{range}} が必要です"
+        },
+        "remove": {
+            "label": "削除"
+        },
+        "fits": {
+            "label": "インストール済みのバージョンが条件を満たしています"
+        },
+        "uses": {
+            "label": "使用中"
+        },
+        "stops": {
+            "label": "動作停止"
+        },
+        "not-installed": {
+            "label": "未インストール",
+            "message": "{{name}} はインストールされていません。"
+        },
+        "done": {
+            "label": "完了"
+        },
+        "progress-failed": {
+            "label": "{{name}} で失敗 — {{phase}}"
+        },
+        "progress-install": {
+            "label": "{{name}} をインストール中 — {{phase}}"
+        },
+        "progress-update": {
+            "label": "{{name}} を更新中 — {{phase}}"
+        },
+        "progress-uninstall": {
+            "label": "{{name}} を削除中 — {{phase}}"
+        },
+        "starting": {
+            "label": "開始中"
+        },
+        "phase-download": {
+            "label": "ダウンロード"
+        },
+        "phase-verify": {
+            "label": "検証"
+        },
+        "phase-read-manifest": {
+            "label": "package.json の読み込み"
+        },
+        "phase-install-script": {
+            "label": "インストールスクリプトの実行"
+        },
+        "phase-uninstall-script": {
+            "label": "アンインストールスクリプトの実行"
+        },
+        "phase-remove-files": {
+            "label": "ファイルの削除"
+        },
+        "phase-unpack": {
+            "label": "展開"
+        },
+        "completed-install": {
+            "label": "インストール済み"
+        },
+        "completed-update": {
+            "label": "更新済み"
+        },
+        "completed-uninstall": {
+            "label": "削除済み"
+        },
+        "failed": {
+            "label": "失敗 — {{reason}}"
+        },
+        "waiting": {
+            "label": "待機中"
+        },
+        "waits-for": {
+            "label": "{{names}} を待機中"
+        },
+        "still-broken": {
+            "label": "まだ動作しません"
+        },
+        "not-changed": {
+            "label": "変更されていません"
+        },
+        "without": {
+            "label": "{{name}} がないと実行できません (必要なバージョン: {{range}})"
+        },
+        "keeps": {
+            "label": "引き続き動作します ({{name}} {{range}} が必要)"
+        },
+        "also-gets": {
+            "label": "{{name}} も利用可能になります (必要なバージョン: {{range}})"
+        },
+        "minimum": {
+            "label": "{{version}} 以降"
+        },
+        "maximum": {
+            "label": "{{version}} まで"
+        },
+        "any-server": {
+            "label": "すべてのサーバー"
+        },
+        "missing-offline": {
+            "message": "{{users}} に必要な {{name}} がこのサーバーになく、ハブにも接続できません。"
+        },
+        "absent-offline": {
+            "message": "{{name}} がこのサーバーになく、ハブにも接続できません。",
+            "label": "{{name}} {{range}} — このサーバーにありません (ハブに接続できません)"
+        },
+        "reconnect": {
+            "hint": "オンラインで再試行するか、アーカイブを /public に置いて更新を押してください。"
+        },
+        "missing-catalog": {
+            "message": "{{users}} に必要な {{name}} がどのカタログにもありません。"
+        },
+        "absent-catalog": {
+            "message": "カタログに {{name}} がありません。",
+            "label": "{{name}} {{range}} — カタログにありません"
+        },
+        "already-installed": {
+            "message": "{{name}} {{version}} はインストール済みです。"
+        },
+        "invalid": {
+            "message": "{{name}} {{version}} をインストールできません。{{detail}}",
+            "label": "package.json を読み込めません",
+            "title": "このパッケージの package.json を読み込めません。{{detail}}"
+        },
+        "server-old": {
+            "message": "{{name}} {{version}} にはサーバー {{limit}} 以降が必要です。現在は {{server}} です。",
+            "title": "インストール済みのバージョンにはサーバー {{limit}} 以降が必要です。現在は {{server}} です。"
+        },
+        "server-new": {
+            "message": "{{name}} {{version}} が対応するサーバーは {{limit}} までです。現在は {{server}} です。",
+            "title": "インストール済みのバージョンが対応するサーバーは {{limit}} までです。現在は {{server}} です。",
+            "label": "{{server}} には対応していません"
+        },
+        "newest": {
+            "hint": "このサーバーで使える最新バージョンは {{version}} です。"
+        },
+        "unsupported": {
+            "message": "サーバー {{server}} で動作する {{name}} のバージョンはありません。"
+        },
+        "offline": {
+            "message": "{{name}} {{version}} はハブにしかなく、現在ハブに接続できません。",
+            "label": "ハブでのみ入手できますが、現在接続できません"
+        },
+        "not-newer": {
+            "message": "{{version}} はインストール済みの {{installed}} と同じか、それより古いバージョンです。"
+        },
+        "excluded-server": {
+            "hint": "{{versions}} は条件を満たしますが、このサーバーでは使えません"
+        },
+        "excluded-invalid": {
+            "hint_other": "{{versions}} は条件を満たしますが、package.json を読み込めません"
+        },
+        "excluded-offline": {
+            "hint": "{{versions}} は条件を満たしますが、ハブにしかありません"
+        },
+        "conflict": {
+            "message": "すべてのパッケージの条件を満たす {{name}} のバージョンがありません。{{needs}}",
+            "label": "{{name}} のバージョンが競合しています"
+        },
+        "user-version": {
+            "label": "{{name}} {{version}} ({{range}} が必要)"
+        },
+        "breaks": {
+            "message": "{{version}} をインストールすると {{users}} が動作しなくなります。",
+            "label": "{{name}} が動作しなくなります"
+        },
+        "update-or-pick": {
+            "hint": "先に {{name}} を更新するか、{{version}} を選択してください。"
+        },
+        "update-first": {
+            "hint": "先に {{name}} を更新してください。"
+        },
+        "server": {
+            "label": "サーバー {{range}}"
+        },
+        "any-version": {
+            "label": "すべてのサーバーバージョン"
+        },
+        "server-mismatch": {
+            "label": "必要なサーバー {{range}} — 現在は {{server}}"
+        },
+        "needs-it": {
+            "label": "{{name}} {{version}} に必要です ({{range}})"
+        },
+        "check-later": {
+            "label": "このバージョンをインストールできるようになると依存関係を確認します"
+        },
+        "no-fit": {
+            "label": "{{name}} {{range}} — すべてのパッケージの条件を満たすバージョンがありません"
+        },
+        "install-dep": {
+            "label": "{{name}} {{version}} をインストール ({{range}} が必要)"
+        },
+        "update-dep": {
+            "label": "{{name}} を {{from}} → {{version}} に更新 ({{range}} が必要)"
+        },
+        "installed-dep": {
+            "label": "{{name}} {{version}} はインストール済み ({{range}} が必要)"
+        },
+        "used-by": {
+            "label": "{{name}} {{version}} で使用中 ({{range}} が必要)"
+        },
+        "absent-dep": {
+            "label": "{{name}} {{range}} — 未インストール"
+        },
+        "wrong-dep": {
+            "label": "{{name}} {{version}} はインストール済み — {{range}} が必要"
+        },
+        "unused": {
+            "label": "このパッケージを使うインストール済みパッケージはありません"
+        },
+        "other-changes": {
+            "hint_other": "ほかに {{count}} 個のパッケージも変更されます。次の手順で一覧を確認できます。"
+        },
+        "missing-deps": {
+            "message_other": "必要な {{names}} がインストールされていません。"
+        },
+        "also-needs": {
+            "message": "{{name}} {{range}} も必要です。インストール済みのバージョンは {{version}} です。"
+        },
+        "repair-offline": {
+            "message": "このサーバーに {{name}} がなく、ハブにも接続できないため修復できません。オンラインで再試行するか、アーカイブを /public に置いて更新を押してください。"
+        },
+        "repair-unlisted": {
+            "message": "どのカタログにも {{name}} がないため、ここでは修復できません。"
+        },
+        "repair-blocked": {
+            "message": "ここでは修復できません。{{reason}}"
+        },
+        "also-changes": {
+            "label": "{{name}} も変更",
+            "title": "このパッケージをインストールすると、{{installs}} もインストールされ、{{updates}} が更新されます。"
+        },
+        "also-installs": {
+            "label": "{{name}} もインストール",
+            "title": "このパッケージをインストールすると、{{installs}} もインストールされます。"
+        },
+        "also-updates": {
+            "label": "{{name}} も更新",
+            "title": "このパッケージをインストールすると、{{updates}} も更新されます。"
+        },
+        "breaks-version": {
+            "label": "{{version}} では {{name}} が動作しなくなります"
+        },
+        "cannot-version": {
+            "label": "{{version}} はインストールできません"
+        },
+        "newer-server": {
+            "label": "{{version}} にはサーバー {{range}} が必要",
+            "title": "新しいバージョン {{version}} はサーバー {{range}} で動作します。現在は {{server}} です。"
+        },
+        "needs-offline": {
+            "label": "{{name}} が必要 — ハブに接続できません"
+        },
+        "needs-unlisted": {
+            "label": "{{name}} が必要 — どのカタログにもありません"
+        },
+        "needs-server": {
+            "label": "サーバー {{range}} が必要",
+            "title": "このパッケージにはサーバー {{server}} で動作するバージョンがありません。"
+        },
+        "invalid-server": {
+            "error": "maxServerVersion の値が有効なバージョンではありません"
+        },
+        "invalid-server-value": {
+            "error": "maxServerVersion の値 \"{{value}}\" は有効なバージョンではありません"
+        },
+        "invalid-dependencies": {
+            "error": "neoDependencies にはオブジェクトを指定してください"
+        },
+        "invalid-range": {
+            "error": "neoDependencies の \"{{name}}\" に指定された \"{{range}}\" は有効なバージョン範囲ではありません"
+        },
+        "invalid-installed": {
+            "title": "インストール済みの package.json を読み込めません。{{detail}}"
+        },
+        "server-fit": {
+            "message": "{{version}} はこのサーバーで動作します。"
+        },
+        "needs-short": {
+            "label": "{{name}} が必要"
+        },
+        "invalid-name": {
+            "error": "neoDependencies の「{{name}}」はパッケージ名ではありません"
+        },
+        "no-manifest": {
+            "error": "ファイルがないか、JSON 形式ではありません"
+        },
+        "manifest-response": {
+            "error": "サーバーからファイルが返されませんでした（{{reason}}）"
+        },
+        "server-unread": {
+            "error": "このサーバーにインストールされたパッケージを確認できません",
+            "warning": "このサーバーのインストール状況を確認できなかったため、何も変更していません。もう一度お試しください。"
+        },
+        "duplicates": {
+            "hint": "{{files}} に同じバージョンがあるため使用できません。1 つだけ残して削除し、更新を押してください。"
+        },
+        "looking": {
+            "message": "ハブで {{name}} を検索中…",
+            "label": "{{name}} {{range}} — ハブで検索中…",
+            "hint": "ハブで検索中…"
+        },
+        "needed-by": {
+            "label": "{{name}}（{{users}} が必要とします）"
+        },
+        "many-offline": {
+            "message": "次のパッケージがこのサーバーになく、ハブにも接続できません。{{packages}}。",
+            "hint": "オンラインで再試行するか、アーカイブを /public に置いて更新を押してください。"
+        },
+        "many-missing": {
+            "message": "どのカタログにも次のパッケージがありません。{{packages}}。"
+        },
+        "unread": {
+            "message": "インストール済みの {{name}} の package.json を読み取れないため、バージョンが不明です。",
+            "hint": "更新を押して再読み込みするか、アンインストールしてから再インストールしてください。"
+        },
+        "unread-dep": {
+            "label": "{{name}} {{range}} — インストール済みですがバージョンを読み取れません"
+        },
+        "unlisted": {
+            "hint": "カタログにないため必要なパッケージは不明です。",
+            "message": "カタログにないバージョンです。対応するサーバーと必要なパッケージは不明です。"
+        },
+        "none-local": {
+            "message": "{{needs}}。このサーバーに条件を満たす {{name}} のバージョンがありません。"
+        },
+        "none-listed": {
+            "message": "{{needs}}。カタログに条件を満たす {{name}} のバージョンがありません。"
+        },
+        "hub-unavailable": {
+            "hint": "ハブに接続できません。オンラインで再試行するか、適合するバージョンのアーカイブを /public に置いて更新を押してください"
+        },
+        "unread-users": {
+            "message_other": "{{names}} の package.json を読み取れないため、{{name}} が必要かどうか不明です。"
+        },
+        "unread-updates": {
+            "message_other": "{{names}} の package.json を読み取れないため、{{versions}} で動作するかどうか不明です。"
+        },
+        "busy": {
+            "message": "{{names}} で別のコマンドを実行中です。完了後に続行できます。"
+        },
+        "gone": {
+            "message": "{{name}} は削除されましたが、一部の処理に失敗しました",
+            "hint": "再試行する操作はありません。"
+        },
+        "completed": {
+            "hint": "インストールが完了したパッケージはそのまま残ります。"
+        }
+    },
+    "pkg-change": {
+        "version": {
+            "message": "{{name}} が {{before}} から {{after}} に変わりました"
+        },
+        "also-version": {
+            "message": "{{name}} も {{version}} に変わります"
+        },
+        "also": {
+            "message": "{{name}} も変わります"
+        },
+        "removed": {
+            "message": "{{name}} はアンインストールされました"
+        },
+        "installed-version": {
+            "message": "現在 {{name}} {{version}} がインストールされています"
+        },
+        "installed": {
+            "message": "現在 {{name}} がインストールされています"
+        },
+        "local": {
+            "message": "{{name}} はこのサーバーのアーカイブからインストールされます"
+        },
+        "github": {
+            "message": "{{name}} の取得元が GitHub に変わりました"
+        },
+        "unchanged": {
+            "message": "{{name}} は変更されません"
+        },
+        "unlisted": {
+            "message": "{{name}} {{version}} がカタログから削除されました"
+        },
+        "needs": {
+            "message": "{{name}} には {{dep}} が必要です"
+        },
+        "unread": {
+            "message": "{{name}} の package.json を読み取れません"
+        },
+        "more": {
+            "message": "ほか {{amount}} 件の変更があります。下の一覧をご確認ください"
+        },
+        "summary": {
+            "message": "この画面を開いている間に変更がありました。{{changes}}。"
+        },
+        "outdated": {
+            "message": "画面を開いた後にサーバーの状態が変わりました。現在の状態をご確認ください。"
+        },
+        "accept": {
+            "label": "変更を承認"
         }
     }
 }
