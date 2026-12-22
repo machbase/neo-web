@@ -8294,6 +8294,12 @@
         "script": {
             "error": "its {{script}} script failed — {{reason}}"
         },
+        "no-answer": {
+            "error": "no answer"
+        },
+        "timeout": {
+            "error": "no answer in {{seconds}} seconds"
+        },
         "manifest-read": {
             "error": "its package.json could not be read — {{reason}}"
         },

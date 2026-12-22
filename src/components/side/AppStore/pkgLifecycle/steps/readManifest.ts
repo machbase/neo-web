@@ -1,4 +1,4 @@
-import { readManifest } from '../manifest';
+import { manifestReadReason, readManifest } from '../manifest';
 import { addLocalLog } from '../runProgress';
 import type { LifecycleContext, PkgManifest, StepResult } from '../types';
 
@@ -13,7 +13,7 @@ export async function stepReadManifest(ctx: LifecycleContext): Promise<StepResul
     } catch (e: any) {
         // its scripts are unknown: going on would skip them without a word (issue #1587)
         const reason = `its package.json could not be read — ${e?.message ?? e}`;
-        const issue = { kind: 'manifest-read', detail: String(e?.message ?? e) } as const;
+        const issue = { kind: 'manifest-read', detail: manifestReadReason(e) } as const;
         addLocalLog(ctx, `(fail) ${reason}`, { kind: 'failure', issue });
         return { ok: false, log: reason, reason, issue };
     }

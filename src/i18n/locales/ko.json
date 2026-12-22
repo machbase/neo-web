@@ -8290,6 +8290,12 @@
         "script": {
             "error": "{{script}} 스크립트 실행 실패 — {{reason}}"
         },
+        "no-answer": {
+            "error": "응답이 없습니다"
+        },
+        "timeout": {
+            "error": "{{seconds}}초 동안 응답이 없습니다"
+        },
         "manifest-read": {
             "error": "package.json을 읽을 수 없습니다 — {{reason}}"
         },

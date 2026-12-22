@@ -1,6 +1,6 @@
 import request from '@/api/core';
 import { getLogin } from '@/api/repository/login';
-import { isExperimentOn, storeExperiment } from '@/hooks/useExperiment';
+import { beginExperimentCheck, isExperimentOn } from '@/hooks/useExperiment';
 import { isPkgName, pkgVersionId, readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
 import { readNeoTypes, type PkgType } from '@/components/side/AppStore/pkgTypes';
 
@@ -224,19 +224,19 @@ const fetchHubEntries = async (url: string): Promise<unknown[]> => {
 /**
  * Whether the server runs in experiment mode, asked now (issue #1584).
  *
- * The answer is stored through `storeExperiment`, the same write sign-in and the
- * 30s login check make, so the theme and the rest of the app follow it at once.
+ * The answer shares the ordering of the home and periodic login checks.
  * When the server does not answer — or not in time: the list waits for this — the last
  * stored value decides.
  */
 const readExperimentMode = async (): Promise<boolean> => {
+    const applyExperiment = beginExperimentCheck();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tooLate = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), HUB_FETCH_TIMEOUT_MS)));
     const res: any = await Promise.race([getLogin().catch(() => undefined), tooLate]);
     clearTimeout(timer);
     // `request` resolves a failed call with the error response (or the network
     // error) instead of rejecting, so only a body that says success is an answer.
-    if (res?.success === true) storeExperiment(res.experimentMode === true);
+    if (res?.success === true) applyExperiment(res.experimentMode === true);
     return isExperimentOn();
 };
 

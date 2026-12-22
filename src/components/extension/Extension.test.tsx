@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { getLogin } from '@/api/repository/login';
+import { fetchPkgHubList, PKG_HUB_ALL_URL, PKG_HUB_URL } from '@/api/repository/appStore';
 import { GlobalChecker } from '@/components/GlobalChecker';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { LOCAL_STORAGE_EXPERIMENT_KEY, storeExperiment } from '@/hooks/useExperiment';
@@ -67,6 +68,53 @@ test('only experiment mode offers language settings and turning it off closes ju
     act(() => storeExperiment(true));
     expect(screen.getByTestId('settings-language')).toBeVisible();
     expect(screen.queryByTestId('language-modal')).toBeNull();
+});
+
+test.each([false, true])('a delayed poll cannot undo the App Store check that set experiment mode to %s', async enabled => {
+    localStorage.clear();
+    await i18n.changeLanguage('en');
+    storeExperiment(!enabled);
+    const draft = { ...createNewBoardTab('draft'), type: 'sql', name: 'test.sql', code: 'SELECT 42', savedCode: '' };
+    const state = jest.fn();
+    const check = getLogin as jest.Mock;
+    const answer = (experimentMode: boolean) => ({ success: true, reason: 'success', licenseStatus: 'VALID', experimentMode });
+    let release!: () => void;
+    check.mockReturnValueOnce(new Promise(resolve => { release = () => resolve(answer(!enabled)); }))
+        .mockResolvedValueOnce(answer(enabled));
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    jest.useFakeTimers();
+    try {
+        render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <TabsTestRoot initialBoards={[draft]}>
+                <GlobalChecker />
+                <GNBPanel pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked />
+                <TabsStateObserver onChange={state} />
+            </TabsTestRoot>
+        </MemoryRouter>);
+        await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+        expect(check).toHaveBeenCalledTimes(1);
+        await act(async () => { await fetchPkgHubList(); });
+        expect(global.fetch).toHaveBeenCalledWith(enabled ? PKG_HUB_ALL_URL : PKG_HUB_URL, expect.anything());
+        fireEvent.click(screen.getByTestId('gnb-item-SETTINGS'));
+        if (enabled) {
+            fireEvent.click(screen.getByTestId('settings-language'));
+            fireEvent.click(screen.getByText('Open in tab'));
+        } else {
+            expect(screen.queryByTestId('settings-language')).toBeNull();
+        }
+        await act(async () => { release(); });
+        if (!enabled) expect(screen.queryByTestId('settings-language')).toBeNull();
+        expect(state.mock.lastCall?.[0].boards).toMatchObject([
+            { id: draft.id, code: draft.code, savedCode: '' },
+            ...(enabled ? [{ type: 'language' }] : []),
+        ]);
+        expect(localStorage.getItem(LOCAL_STORAGE_EXPERIMENT_KEY)).toBe(String(enabled));
+    } finally {
+        jest.useRealTimers();
+        global.fetch = originalFetch;
+        check.mockReset();
+    }
 });
 
 test.each([false, true])('only a successful check disabling experiment mode closes language settings (storage full: %s)', async full => {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { getRequestSession } from '@/api/core/requestSession';
 import { useLocalStorage } from './useLocalStorage';
 
 export const LOCAL_STORAGE_EXPERIMENT_KEY = 'experimentMode';
@@ -32,6 +33,21 @@ function subscribeExperiment(notify: () => void) {
 }
 
 export const useExperimentEnabled = () => useSyncExternalStore(subscribeExperiment, isExperimentOn);
+
+// Home, polling and the App Store can ask /api/check at the same time.
+// Only a successful answer supersedes an earlier check, even if the flag stayed the same.
+let nextCheck = 0;
+let lastAppliedCheck = 0;
+
+export const beginExperimentCheck = () => {
+    const check = ++nextCheck;
+    const session = getRequestSession();
+    return (enabled: boolean) => {
+        if (check <= lastAppliedCheck || session !== getRequestSession()) return;
+        lastAppliedCheck = check;
+        storeExperiment(enabled);
+    };
+};
 
 /** Store the experiment flag (JSON, as useLocalStorage writes it) and say so when it turns on or off. Outside React too: the App Store's hub fetch stores what the server answers. */
 export const storeExperiment = <T>(value: T) => {

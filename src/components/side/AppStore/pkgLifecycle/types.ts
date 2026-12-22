@@ -2,7 +2,7 @@
 // constants that are part of the `StepResult` contract rather than of any one
 // module (see below).
 
-import type { PkgSource } from '@/utils/version/utils';
+import type { ManifestReadReason, PkgSource } from '@/utils/version/utils';
 
 /** Why a directory removal was refused before any server call. */
 export type StrayRemoveRefusal = 'unsafe_directory_name' | 'known_package_directory';
@@ -15,7 +15,7 @@ export type PkgIssue =
     | { kind: 'exit-code'; exit: string }
     | { kind: 'copy-failed'; source: string; detail: StepFailure }
     | { kind: 'command-failed'; script: string; detail: StepFailure }
-    | { kind: 'manifest-read'; detail: string }
+    | { kind: 'manifest-read'; detail: ManifestReadReason }
     | { kind: 'missing-script'; script: 'start' | 'stop' }
     | { kind: 'empty-copy'; source: string; path: string }
     | { kind: 'package-remains' | 'directory-remains' | 'archive-missing'; path: string }

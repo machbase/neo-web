@@ -8289,6 +8289,12 @@
         "script": {
             "error": "{{script}} 脚本执行失败 — {{reason}}"
         },
+        "no-answer": {
+            "error": "未收到响应"
+        },
+        "timeout": {
+            "error": "{{seconds}} 秒内未收到响应"
+        },
         "manifest-read": {
             "error": "无法读取 package.json — {{reason}}"
         },

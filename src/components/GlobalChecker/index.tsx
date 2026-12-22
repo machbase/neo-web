@@ -2,7 +2,7 @@ import { useSchedule } from '@/hooks/useSchedule';
 import { getLogin } from '@/api/repository/login';
 import { gLicense } from '@/recoil/recoil';
 import { useSetRecoilState } from 'recoil';
-import { useExperiment } from '@/hooks/useExperiment';
+import { beginExperimentCheck } from '@/hooks/useExperiment';
 import { isTokenExpiringSoon } from '@/utils/jwt';
 import { executeReLogin } from '@/api/core';
 
@@ -11,7 +11,6 @@ const PROACTIVE_REFRESH_THRESHOLD = 60;
 
 export const GlobalChecker = () => {
     const setGLicense = useSetRecoilState(gLicense);
-    const { setExperiment } = useExperiment();
 
     const getCheck = async () => {
         // 1. Proactive token refresh: renew accessToken before it expires
@@ -20,16 +19,16 @@ export const GlobalChecker = () => {
             const expiring = isTokenExpiringSoon(accessToken, PROACTIVE_REFRESH_THRESHOLD);
             if (expiring === true) {
                 try {
-                    const refreshResult = await executeReLogin();
-                    if (!refreshResult?.success) {
-                    }
-                } catch (err) {
+                    await executeReLogin();
+                } catch {
+                    // The login check below still determines the current server state.
                 }
             }
         }
 
         // 2. Server & license status check
         // The request interceptor also resolves HTTP and network errors.
+        const applyExperiment = beginExperimentCheck();
         const res: any = await getLogin().catch(() => undefined);
         if (res?.success === true) {
             const nextLicenseStatus = res?.licenseStatus?.toUpperCase();
@@ -43,7 +42,7 @@ export const GlobalChecker = () => {
                 }
                 return { ...prev, licenseStatus: nextLicenseStatus, eulaRequired: nextEulaRequired };
             });
-            if (typeof res.experimentMode === 'boolean') setExperiment(res.experimentMode);
+            if (typeof res.experimentMode === 'boolean') applyExperiment(res.experimentMode);
         }
     };
 

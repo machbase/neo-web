@@ -8289,6 +8289,12 @@
         "script": {
             "error": "{{script}} スクリプトの実行に失敗しました — {{reason}}"
         },
+        "no-answer": {
+            "error": "応答がありません"
+        },
+        "timeout": {
+            "error": "{{seconds}}秒以内に応答がありませんでした"
+        },
         "manifest-read": {
             "error": "package.json を読み取れません — {{reason}}"
         },

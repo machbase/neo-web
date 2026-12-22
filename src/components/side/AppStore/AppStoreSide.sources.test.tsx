@@ -20,8 +20,14 @@ import { RecoilRoot, useSetRecoilState } from 'recoil';
 import { AppStoreSide } from './index';
 import { gActivePkgView, gOpenPkgViews, gServerVersion } from '@/recoil/appStore';
 import { resetPkgHubBackoff } from '@/api/repository/appStore';
+import { getFileList } from '@/api/repository/api';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
-import { resetCatalogSyncTime } from './catalog';
+import i18n from '@/i18n';
+import { buildCatalog, resetCatalogSyncTime } from './catalog';
+import { READ_TIMEOUT_MS } from './pkgLifecycle/answerWithin';
+import { stepReadManifest } from './pkgLifecycle/steps/readManifest';
+import { packageStatus, planStateFromCatalog } from './pkgPlan';
+import { installedChecks, statusText, stepFailureText } from './pkgPlanText';
 import { resetCatalogRebuild } from './rebuildCatalog';
 
 type Manifest = { name: string; version: string; neoDependencies?: Record<string, string>; minServerVersion?: string };
@@ -202,6 +208,40 @@ const planRows = () =>
             .join(' ')
             .trim(),
     );
+
+test.each(['timeout', 'empty response', 'server reason'])('package.json %s in the install step and installed card', async source => {
+    const name = 'neo-pkg-demo';
+    mockServer.installed.set(name, { name, version: '1.0.0' });
+    const raw = source === 'empty response' ? 'no answer' : 'no answer in 10 seconds';
+    const response = source === 'timeout' ? new Promise(() => undefined) :
+        Promise.resolve(source === 'empty response' ? undefined : { ...REFUSED, data: { success: false, reason: raw } });
+    const read = getFileList as jest.Mock;
+    read.mockReturnValueOnce(response).mockReturnValueOnce(response);
+    jest.useFakeTimers();
+    try {
+        const step = stepReadManifest({ appName: name, fullName: '', logs: [] });
+        const catalog = buildCatalog();
+        await jest.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+        const failure = await step;
+        if (failure.ok) throw new Error('Expected a failed manifest read');
+        expect(failure.reason).toBe(`its package.json could not be read — ${raw}`);
+        const { all, mode } = await catalog;
+        const state = planStateFromCatalog(all, '8.7.3', mode);
+        const translations = source === 'timeout'
+            ? { ko: '10초 동안 응답이 없습니다', ja: '10秒以内に応答がありませんでした', zh: '10 秒内未收到响应' }
+            : { ko: '응답이 없습니다', ja: '応答がありません', zh: '未收到响应' };
+        for (const [lang, text] of Object.entries({ en: raw, ...translations })) {
+            const t = i18n.getFixedT(lang);
+            const expected = source === 'server reason' ? raw : text;
+            expect(stepFailureText(failure, t)).toContain(expected);
+            expect(installedChecks(state, name, t)[0].text).toContain(expected);
+            expect(statusText(packageStatus(state, name), state.serverVersion, t).title).toContain(expected);
+        }
+        expect(mockServer.requests).toEqual([]);
+    } finally {
+        jest.useRealTimers();
+    }
+});
 
 describe('one version, one row, one place it comes from', () => {
     // [the hub's release tag, the archive's package.json version]

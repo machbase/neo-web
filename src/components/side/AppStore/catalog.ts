@@ -49,7 +49,7 @@ import { comparePkgVersions, type PkgVersionInfo } from '@/utils/version/utils';
 import type { CatalogMode, CatalogStatus } from '@/recoil/appStore';
 import { readManifest, type PkgManifest } from './pkgLifecycle';
 import { listPublicDirs } from './pkgLifecycle/fsProbe';
-import { installedMeta, installedVersionOf } from './pkgLifecycle/manifest';
+import { installedMeta, installedVersionOf, manifestReadReason } from './pkgLifecycle/manifest';
 import { classifyInstalledDir, isStrayRemovable, isStrayVerdict } from './strayDirs';
 
 /** What the hub said, and which of its two lists said it (`fetchPkgHubList`). */
@@ -172,12 +172,6 @@ let lastHubSyncAt: number | undefined;
 /** Test seam: forget the remembered sync time. */
 export const resetCatalogSyncTime = () => {
     lastHubSyncAt = undefined;
-};
-
-const errorMessage = (reason: unknown): string => {
-    if (reason instanceof Error && reason.message) return reason.message;
-    const text = String(reason ?? '');
-    return text || 'pkg hub unreachable';
 };
 
 const hubFailure = (reason: unknown): Pick<CatalogStatus, 'hubError' | 'hubIssue'> => {
@@ -321,7 +315,7 @@ interface InstalledRead {
 const readInstalled = (name: string): Promise<InstalledRead> =>
     readManifest(name).then(
         (manifest) => (manifest ? { manifest } : { manifest, problem: { field: 'manifest' as const } }),
-        (e) => ({ manifest: null, problem: { field: 'manifest' as const, reason: errorMessage(e) } })
+        (e) => ({ manifest: null, problem: { field: 'manifest' as const, reason: manifestReadReason(e) } })
     );
 
 /**

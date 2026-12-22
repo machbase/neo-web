@@ -4,7 +4,7 @@
 // fact the same way.
 
 import type { TFunction } from 'i18next';
-import { pkgVersionId, satisfiesPkgRange, serverFit, stripVPrefix, type VersionMetaError } from '@/utils/version/utils';
+import { pkgVersionId, satisfiesPkgRange, serverFit, stripVPrefix, type ManifestReadReason, type VersionMetaError } from '@/utils/version/utils';
 import type { PackageLog, StepFailure } from './pkgLifecycle/types';
 import type { PkgTypeKey } from './pkgTypes';
 import type { BrokenDep, Plan, PlanBlock, PlanState, PkgStatus, Requirement } from './pkgPlan';
@@ -23,13 +23,20 @@ export function stepFailureText(failure: Partial<StepFailure>, t: TFunction): st
     return failure.gone && failure.issue ? t('pkg-command.files-removed.message', { reason }) : reason;
 }
 
+function manifestReasonText(reason: ManifestReadReason, t: TFunction): string {
+    if (typeof reason === 'string') return reason;
+    return reason.seconds === undefined
+        ? t('pkg-command.no-answer.error')
+        : t('pkg-command.timeout.error', { seconds: reason.seconds });
+}
+
 function failureReason({ issue, reason }: Partial<StepFailure>, t: TFunction): string {
     switch (issue?.kind) {
         case 'shell-not-run': return t('pkg-command.not-run.error', { command: issue.command });
         case 'exit-code': return t('pkg-command.exit-code.error', { exit: issue.exit });
         case 'copy-failed': return t('pkg-command.download.error', { source: issue.source, reason: stepFailureText(issue.detail, t) });
         case 'command-failed': return t('pkg-command.script.error', { script: issue.script, reason: stepFailureText(issue.detail, t) });
-        case 'manifest-read': return t('pkg-command.manifest-read.error', { reason: issue.detail });
+        case 'manifest-read': return t('pkg-command.manifest-read.error', { reason: manifestReasonText(issue.detail, t) });
         case 'no-version': return t('pkg-command.no-version.error', { name: issue.name });
         case 'unexpected': return t('pkg-command.unexpected.error');
         case 'missing-script': return t('pkg-command.missing-script.error', { script: issue.script });
@@ -73,7 +80,9 @@ function versionErrorText(error: VersionMetaError, t: TFunction): string {
         case 'dependencyName':
             return t('pkg-plan.invalid-name.error', { name: error.name });
         case 'manifest':
-            return error.reason === undefined ? t('pkg-plan.no-manifest.error') : t('pkg-plan.manifest-response.error', { reason: error.reason });
+            return error.reason === undefined
+                ? t('pkg-plan.no-manifest.error')
+                : t('pkg-plan.manifest-response.error', { reason: manifestReasonText(error.reason, t) });
         case 'dependencyRange':
             return t('pkg-plan.invalid-range.error', { name: error.name, range: error.range });
     }

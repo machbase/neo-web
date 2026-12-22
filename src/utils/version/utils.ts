@@ -287,11 +287,13 @@ export interface PkgOrigin {
     ref: string;
 }
 
+export type ManifestReadReason = string | { kind: 'no-answer'; seconds?: number };
+
 /** Keep local validation data separate from plain diagnostics supplied by a catalog. */
 export type VersionMetaIssue =
     | { field: 'maxServerVersion'; value?: string }
     | { field: 'neoDependencies' }
-    | { field: 'manifest'; reason?: string }
+    | { field: 'manifest'; reason?: ManifestReadReason }
     | { field: 'dependencyName'; name: string }
     | { field: 'dependencyRange'; name: string; range: string };
 

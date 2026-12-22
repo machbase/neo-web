@@ -18,7 +18,7 @@ import { fetchQuery } from '@/api/repository/database';
 import { WebSocketProvider, useWebSocket } from '@/context/WebSocketContext';
 import { gWsLog } from '@/recoil/websocket';
 import { useNavigate } from 'react-router-dom';
-import { useExperiment } from '@/hooks/useExperiment';
+import { beginExperimentCheck } from '@/hooks/useExperiment';
 import GNBPanel from '@/components/extension/Extension';
 import { SidePanel } from '@/components/side';
 import { useHomeSidePaneSizes } from './useHomeSidePaneSizes';
@@ -45,7 +45,6 @@ const HomeContent = () => {
     const [openEula, setOpenEula] = useState<boolean>(false);
     const { connectWebSocket, disconnectWebSocket } = useWebSocket();
     const navigate = useNavigate();
-    const { setExperiment } = useExperiment();
     const sNeoUpdateStatus = useNeoUpdateStatus((sServer as any)?.version);
 
     const handleOpenSideBar = () => {
@@ -63,10 +62,11 @@ const HomeContent = () => {
             handleCloseSideBar();
         }
         const revision = getTabSessionRevision();
+        const applyExperiment = beginExperimentCheck();
         const sResult: any = await getLogin();
         if (revision !== getTabSessionRevision()) return;
         if (sResult?.reason === 'success') {
-            setExperiment(sResult?.experimentMode ?? false);
+            applyExperiment(sResult.experimentMode === true);
             setLoginChecked(true);
             const sTermTypeList = sResult?.shells.filter((aShell: any) => aShell.type === 'term');
             setShellList(sTermTypeList);
@@ -96,9 +96,10 @@ const HomeContent = () => {
     };
 
     const getInfo = async () => {
+        const applyExperiment = beginExperimentCheck();
         const sResult: any = await getLogin().catch(() => undefined);
         if (sResult?.success === true) {
-            if (typeof sResult.experimentMode === 'boolean') setExperiment(sResult.experimentMode);
+            if (typeof sResult.experimentMode === 'boolean') applyExperiment(sResult.experimentMode);
             setLicense({ eulaRequired: sResult.eulaRequired, licenseStatus: sResult.licenseStatus?.toUpperCase() });
             setServer(sResult.server);
             if (sResult.server?.version) setServerVersion(sResult.server.version);
