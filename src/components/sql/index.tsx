@@ -16,7 +16,7 @@ import { DOWNLOADER_EXTENSION, sqlOriginDataDownloader } from '@/utils/sqlOrigin
 import { postSplitter } from '@/api/repository/api';
 import { getChartRequestFailureReason } from '@/utils/fileRequestResult';
 import { Loader } from '../loader';
-import { SqlSplitHelper, SplitItemType, type LocationType } from '@/utils/TQL/SqlSplitHelper';
+import { nothingRunNotice, SqlSplitHelper, SplitItemType, type LocationType } from '@/utils/TQL/SqlSplitHelper';
 import { RiTimeZoneLine } from 'react-icons/ri';
 import { TimeZoneModal } from '../modal/TimeZoneModal';
 import { isKnownDatabase, TargetDatabaseChip } from '@/components/database/targetDatabase';
@@ -75,6 +75,8 @@ const SqlEditor = ({
     const [sDbNotFound, setDbNotFound] = useState<boolean>(false);
     // `-- env:` directives the splitter could not apply. Non-blocking: shown next to the result, never instead of it.
     const [sEnvWarnLog, setEnvWarnLog] = useState<string | null>(null);
+    // The last run found no statement to run. Shown above whatever the previous run left on screen (#1606).
+    const [sNotice, setNotice] = useState<string | null>(null);
     // The toolbar's target database. Never written into the worksheet — only into `env.use` at TQL assembly time.
     const {
         targetDatabase: sTargetDb,
@@ -95,6 +97,8 @@ const SqlEditor = ({
     const { createSignal, abort } = useAbortController();
     const [sOldFetchTxt, setOldFetchTxt] = useState<STATEMENT_TYPE | undefined>(undefined);
     const [sEndRecord, setEndRecord] = useState<boolean>(false);
+    // Changes each time the result is dropped, so rows still on their way for it are not put on the next one.
+    const sResultGeneration = useRef<number>(0);
     const sSqlLocation = useRef<LocationType>();
     useEffect(() => {
         // A replace can shorten the document without another mouse click.
@@ -150,6 +154,18 @@ const SqlEditor = ({
         }
     };
 
+    /** Drop everything the previous run left on the result side. */
+    const clearResult = () => {
+        sResultGeneration.current += 1;
+        setSqlResponseData(undefined);
+        setErrLog(null);
+        setDbNotFound(false);
+        setEnvWarnLog(null);
+        setNotice(null);
+        setChartQueryList([]);
+        setChartAxisList([]);
+    };
+
     const sqlMultiLineParser = async (_text?: string, aLocation?: LocationType) => {
         const editor = editorRef.current;
         const text = editor?.getValue() ?? owner.read()?.code ?? pInfo.code;
@@ -162,10 +178,7 @@ const SqlEditor = ({
             // Word for word what the server answers for `use()` on a name it does not have —
             // measured on v8.7 — so the banner reads the same whether we caught it or it did.
             const sReason = `MACHCLI-ERR-2839, Database (${sTargetDb}) does not exist.`;
-            setSqlResponseData(undefined);
-            setChartQueryList([]);
-            setChartAxisList([]);
-            setEnvWarnLog(null);
+            clearResult();
             setDbNotFound(true);
             setErrLog(sReason);
             setTextField('');
@@ -173,19 +186,19 @@ const SqlEditor = ({
             return;
         }
 
+        // The previous result stays until there is a statement to replace it with: a run that turns out to have
+        // nothing to run must leave it as it was (#1606).
         setProcessing(true);
-        setTextField('Processing...');
-        setSqlResponseData(undefined);
-        setErrLog(null);
-        setDbNotFound(false);
-        setEnvWarnLog(null);
-        setChartQueryList([]);
-        setChartAxisList([]);
         const signal = createSignal();
 
         try {
             const splitList: SplitItemType[] | undefined = await fetchSplitter(text, signal);
-            const first = splitList?.find(statement => !statement.isComment);
+            // The split failed (`fetchSplitter` has shown why) or was stopped.
+            if (!splitList) {
+                setProcessing(false);
+                return;
+            }
+            const first = splitList.find(statement => !statement.isComment);
             const line = first?.beginLine ?? 1;
             const valid = location && location.selection.startLineNumber > 0 &&
                 location.selection.endLineNumber <= text.split('\n').length;
@@ -199,14 +212,18 @@ const SqlEditor = ({
             // Filter first, then merge, so the raw and merged arrays stay index-aligned. The CHART
             // tab needs the raw one: it issues its own query and has to re-apply the *current*
             // chip, which it cannot do to a statement that already carries an injected `env.use`.
-            const sRawQuery = SqlSplitHelper(cursor, splitList ?? []);
+            const sRawQuery = SqlSplitHelper(cursor, splitList);
             const sParsedQuery = applyTargetDatabase<SplitItemType>(sRawQuery, sTargetDb);
 
             if (!sParsedQuery || sParsedQuery?.length === 0 || (sParsedQuery?.length === 1 && sParsedQuery[0]?.length === 0)) {
+                setNotice(nothingRunNotice(cursor, splitList));
+                setSelectedSubTab('RESULT');
                 setProcessing(false);
-                setTextField('');
                 return;
             }
+            clearResult();
+            setProcessing(true);
+            setTextField('Processing...');
             await fetchSql(sParsedQuery, sRawQuery, signal);
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
@@ -219,11 +236,16 @@ const SqlEditor = ({
         }
     };
 
-    const fetchSplitter = async (text: string, signal?: AbortSignal) => {
+    /** The statements in the editor, or `undefined` when the split failed or was stopped. */
+    const fetchSplitter = async (text: string, signal?: AbortSignal): Promise<SplitItemType[] | undefined> => {
         const splitRes: any = await postSplitter(text, signal);
         if (splitRes?.success) return splitRes.data.statements;
         // A split that did not reach the server (offline) ran nothing — say so instead of an empty result (F-102).
-        if (!signal?.aborted) setErrLog(splitRes?.reason || 'Request failed.');
+        if (!signal?.aborted) {
+            clearResult();
+            setTextField('');
+            setErrLog(splitRes?.reason || 'Request failed.');
+        } else setNotice(null);
         return undefined;
     };
 
@@ -300,7 +322,9 @@ const SqlEditor = ({
         const paredQuery = sOldFetchTxt;
         if (!paredQuery?.text) return;
         if (sEndRecord) return;
+        const sGeneration = sResultGeneration.current;
         const sSqlResult = await getTqlChart(sqlBasicFormatter(paredQuery?.text, sResultLimit, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, paredQuery?.env));
+        if (sGeneration !== sResultGeneration.current) return;
         const sParsedSqlResult = JSON.parse(isJsonString(sSqlResult.request.response) ? sSqlResult.request.response : '{}');
         if (sSqlResult.data.data && sParsedSqlResult) {
             setResultLimit(sResultLimit + 1);
@@ -515,6 +539,11 @@ const SqlEditor = ({
                             <Page.Body>
                                 {sSelectedSubTab === 'RESULT' ? (
                                     <div className="sql-result-body">
+                                        {sNotice ? (
+                                            <div className="sql-env-warn-body" data-testid="sql-notice">
+                                                {sNotice}
+                                            </div>
+                                        ) : null}
                                         {/* `-- env:` directives the splitter rejected: a banner above the body, so a successful result stays visible. */}
                                         {sEnvWarnLog ? <div className="sql-env-warn-body">{sEnvWarnLog}</div> : null}
                                         <div className="sql-result-body-content">

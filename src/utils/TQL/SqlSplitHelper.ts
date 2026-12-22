@@ -48,3 +48,14 @@ export const SqlSplitHelper = (aLocation: LocationType, aSplitList: SplitItemTyp
     }
     return parsedQuery;
 };
+
+/**
+ * Why a run at the cursor or on a selection had nothing to run (#1606). Call it only with the
+ * statements a split returned — a split that failed or was stopped says nothing about the text.
+ */
+export const nothingRunNotice = (aLocation: LocationType, aSplitList: SplitItemType[]): string => {
+    const { startColumn, startLineNumber, endColumn, endLineNumber } = aLocation.selection;
+    if (startColumn !== endColumn || startLineNumber !== endLineNumber) return 'Nothing was run: no SQL in the selection.';
+    const sIsOnComment = aSplitList.some((aItem) => aItem.isComment && aItem.beginLine <= startLineNumber && startLineNumber <= aItem.endLine);
+    return sIsOnComment ? 'Nothing was run: the cursor is on a comment.' : 'Nothing was run: no SQL at the cursor.';
+};
