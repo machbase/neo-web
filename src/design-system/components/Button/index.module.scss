@@ -67,7 +67,7 @@
 
         &:focus,
         &:focus-visible {
-            box-shadow: 0 0 0 3px color-mix(in srgb, var(--neo-border-color-focus, rgb(0, 108, 210)) 50%, transparent) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--neo-border-color-focus, #4199ff) 50%, transparent) !important;
             outline: none;
         }
     }
@@ -91,7 +91,7 @@
             background-color: t.$hover-bg !important;
             color: t.$text-primary !important;
             border-color: t.$border-color-focus !important;
-            box-shadow: 0 0 0 3px color-mix(in srgb, var(--neo-border-color-focus, rgb(0, 108, 210)) 40%, transparent) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--neo-border-color-focus, #4199ff) 40%, transparent) !important;
             outline: none;
         }
     }

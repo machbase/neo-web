@@ -24,8 +24,8 @@ export type TokenKind =
 
 export const TOKEN_KINDS: Record<TokenKind, readonly string[]> = {
     surface: [
-        'bg-primary', 'bg-secondary', 'bg-header', 'bg-elevated', 'bg-panel', 'sub-tab-active-bg', 'bg-canvas',
-        'gnb-bg', 'tabbar-bg', 'tabbar-active-bg', 'side-bg', 'side-header-bg', 'console-bg', 'console-body-bg', 'table-header-bg',
+        'bg-primary', 'bg-secondary', 'bg-header', 'bg-elevated', 'bg-panel', 'bg-frame', 'bg-dock', 'sub-tab-active-bg', 'bg-canvas',
+        'gnb-bg', 'tabbar-bg', 'tabbar-active-bg', 'tabbar-tab-bg', 'side-bg', 'side-header-bg', 'console-bg', 'console-body-bg', 'table-header-bg',
         'table-stripe-bg', 'dialog-bg', 'menu-bg', 'tooltip-bg', 'scrollbar-track-bg',
     ],
     field: ['field-bg', 'field-disabled-bg'],
@@ -33,12 +33,12 @@ export const TOKEN_KINDS: Record<TokenKind, readonly string[]> = {
         'hover-bg', 'list-hover-bg', 'toolbar-hover-bg', 'gnb-hover-bg', 'tabbar-hover-bg', 'side-hover-bg',
         'console-hover-bg', 'table-row-hover-bg', 'menu-item-hover-bg', 'switch-hover-bg', 'scrollbar-hover-thumb',
     ],
-    selection: ['selected-bg', 'selected-hover-bg', 'active-bg', 'side-selected-bg', 'console-selected-bg', 'table-row-selected-bg'],
+    selection: ['selected-bg', 'selected-hover-bg', 'active-bg', 'gnb-active-bg', 'side-selected-bg', 'console-selected-bg', 'table-row-selected-bg'],
     glyph: [
         'text-primary', 'text-secondary', 'text-tertiary', 'text-disabled', 'text-muted', 'text-icon', 'selected-text', 'active-text',
         'text-on-accent', 'side-text', 'side-text-muted', 'side-icon', 'console-text', 'console-text-muted', 'console-tab-text', 'console-icon', 'tabbar-active-text',
         'tabbar-inactive-text', 'table-header-text', 'table-row-number-text', 'field-icon', 'dialog-title-text',
-        'menu-item-icon', 'tooltip-text', 'gnb-icon', 'gnb-active-icon', ],
+        'menu-item-icon', 'tooltip-text', 'gnb-text', 'gnb-icon', 'gnb-active-icon', 'gnb-active-text', ],
     line: [
         'border-color-default', 'border-color-strong', 'scrollbar-border', 'menu-border', 'dialog-border', 'tooltip-border', 'field-border', 'field-error-border', 'switch-border', ],
     focus: ['border-color-focus', 'border-color-active'],
@@ -105,7 +105,7 @@ export const TEXT_ONLY: readonly string[] = ['accent-text', 'success-text', 'war
 
 /** Parts of the screen with their own state tokens: a hover or a selection there takes the part's. */
 export const PART_STATE_TOKENS: Readonly<Record<string, { prefix: string; hover?: string; selected?: string }>> = {
-    GNB: { prefix: 'gnb', hover: 'gnb-hover-bg' },
+    GNB: { prefix: 'gnb', hover: 'gnb-hover-bg', selected: 'gnb-active-bg' },
     'Tab bar': { prefix: 'tabbar', hover: 'tabbar-hover-bg' },
     'Side panel': { prefix: 'side', hover: 'side-hover-bg', selected: 'side-selected-bg' },
     Console: { prefix: 'console', hover: 'console-hover-bg', selected: 'console-selected-bg' },
@@ -114,7 +114,7 @@ export const PART_STATE_TOKENS: Readonly<Record<string, { prefix: string; hover?
 
 /** Where a source file draws, for the parts above (a path rule; dialogs and popovers are their own). */
 export const PART_OF_FILE: readonly [RegExp, string][] = [
-    [/design-system\/components\/GNB\//, 'GNB'],
+    [/design-system\/components\/GNB\/|components\/workspaceNav\//, 'GNB'],
     [/design-system\/components\/Tabs\/Tab\.module/, 'Tab bar'],
     [/components\/side\/|components\/fileTree\/|design-system\/components\/Side\//, 'Side panel'],
     [/components\/console\//, 'Console'],

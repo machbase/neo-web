@@ -536,8 +536,9 @@ A dashboard has no colours of its own: it is a Page, in Content. A panel is not 
 drawn in the chart theme it is set to (`ChartThemeBackgroundColor`; a dark one is a dark island), and
 so are its series (`ChartSeriesColorList`, a tag's own colour).
 
-- Each falls back to a shared token (`$side-bg: themed(side-bg, $bg-panel)`): a theme that leaves the
-  part unset shows that token. theme-tokens.json says which (`fallback`).
+- Each falls back to a shared token (`$side-bg: themed(side-bg, $bg-dock)`): a theme that leaves the
+  part unset shows that token. theme-tokens.json says which (`fallback`). The tab bar's three chip colours
+  (`tabbar-active-bg`, `-hover-bg`, `-tab-bg`) are the exception: steps of white over the bar, no shared token's.
 - A call site writes the part's token as it is defined — `t.$table-header-bg`, or that written out,
   `var(--neo-table-header-bg, var(--neo-bg-elevated, #2c2c2c))` — never a fallback of its own (see
   *Colour architecture*).
@@ -582,7 +583,7 @@ Every colour in the app's styles follows one set of rules, and `styleRules.test.
 
 | kind | what it paints | tokens (examples) |
 |---|---|---|
-| surface | a background area | `bg-primary` (frame), `bg-secondary` (content), `bg-panel`, `bg-elevated` (raised: cards, chips, neutral buttons), `bg-canvas`, a part's `*-bg`, `dialog-bg`, `menu-bg` |
+| surface | a background area | `bg-frame` (the floor: the menu, the tab bar, the gaps between sheets), `bg-dock` (the side panel's and the console's sheets), `bg-primary`, `bg-secondary` (content: the page's sheet, where the dark screen shows `bg-dock` — `Home.scss`), `bg-panel`, `bg-elevated` (raised: cards, chips, neutral buttons), `bg-canvas`, a part's `*-bg`, `dialog-bg`, `menu-bg` |
 | field | a field's fill | `field-bg`, `field-disabled-bg` |
 | hover | what the pointer is over | `hover-bg`, `list-hover-bg`, `toolbar-hover-bg`, a part's `*-hover-bg`, `menu-item-hover-bg` |
 | selection | a selected item | `selected-bg`, `selected-hover-bg` (selected, under the pointer), `side-selected-bg`, `console-selected-bg` |
@@ -646,7 +647,7 @@ carries next to its dark rules, a developer page — are listed in `styleRules.a
 an entry that no longer covers anything fails the test.
 
 **Every token is written one way** — as the token sources define it: `t.$side-hover-bg`, or that written
-out, `var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)))`. A site does not
+out, `var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)))`. A site does not
 carry a dark colour of its own after the token, so with no theme a token is one colour everywhere, as it
 is in a theme. A token that falls back to another (a part's own, `bg-header`, `menu-border`…) names that
 token in between, because a theme that leaves the part unset shows what the part falls back to;
@@ -737,6 +738,8 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-bg-header` | `#1e1e1e` | `--neo-bg-primary` |
 | `--neo-bg-elevated` | `#2c2c2c` |  |
 | `--neo-bg-panel` | `#252525` |  |
+| `--neo-bg-frame` | `#141414` |  |
+| `--neo-bg-dock` | `#1c1c1c` |  |
 | `--neo-sub-tab-active-bg` | `#2e2e2e` |  |
 | `--neo-hover-bg` | `rgba(255, 255, 255, 0.08)` |  |
 | `--neo-list-hover-bg` | `rgba(255, 255, 255, 0.13)` |  |
@@ -755,7 +758,7 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-text-on-accent` | `#ffffff` |  |
 | `--neo-border-color-default` | `rgba(255, 255, 255, 0.13)` |  |
 | `--neo-border-color-strong` | `#767676` |  |
-| `--neo-border-color-focus` | `rgb(0, 108, 210)` |  |
+| `--neo-border-color-focus` | `#4199ff` |  |
 | `--neo-border-color-active` | `#005fb8` |  |
 | `--neo-accent-main` | `#005fb8` |  |
 | `--neo-accent-hover` | `#0075e2` |  |
@@ -820,26 +823,30 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-icon-css` | `#399af6` |  |
 | `--neo-icon-js` | `#fdda19` |  |
 | `--neo-icon-dsh` | `#fc7676` |  |
-| `--neo-gnb-bg` | `#1e1e1e` | `--neo-bg-primary` |
+| `--neo-gnb-bg` | `#141414` | `--neo-bg-frame` |
+| `--neo-gnb-text` | `#c4c4c4` | `--neo-text-secondary` |
 | `--neo-gnb-icon` | `#818181` | `--neo-text-icon` |
-| `--neo-gnb-active-icon` | `#f1f1f1` | `--neo-text-primary` |
+| `--neo-gnb-active-icon` | `#4199ff` | `--neo-accent-text` |
+| `--neo-gnb-active-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
+| `--neo-gnb-active-text` | `#c4c4c4` | `--neo-text-secondary` |
 | `--neo-gnb-marker` | `#005fb8` | `--neo-accent-main` |
 | `--neo-gnb-hover-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
-| `--neo-tabbar-bg` | `#1e1e1e` | `--neo-bg-primary` |
+| `--neo-tabbar-bg` | `#141414` | `--neo-bg-frame` |
 | `--neo-tabbar-active-text` | `#f1f1f1` | `--neo-text-primary` |
 | `--neo-tabbar-inactive-text` | `#a3a3a3` | `--neo-text-tertiary` |
 | `--neo-tabbar-marker` | `#005fb8` | `--neo-accent-main` |
-| `--neo-tabbar-active-bg` | `#252525` | `--neo-bg-secondary` |
-| `--neo-tabbar-hover-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
-| `--neo-side-bg` | `#252525` | `--neo-bg-panel` |
-| `--neo-side-header-bg` | `#1e1e1e` | `--neo-bg-header` |
-| `--neo-side-text` | `#f1f1f1` | `--neo-text-primary` |
-| `--neo-side-text-muted` | `#818181` | `--neo-text-muted` |
+| `--neo-tabbar-active-bg` | `rgba(255, 255, 255, 0.16)` |  |
+| `--neo-tabbar-hover-bg` | `rgba(255, 255, 255, 0.1)` |  |
+| `--neo-tabbar-tab-bg` | `rgba(255, 255, 255, 0.055)` |  |
+| `--neo-side-bg` | `#1c1c1c` | `--neo-bg-dock` |
+| `--neo-side-header-bg` | `#1c1c1c` | `--neo-bg-dock` |
+| `--neo-side-text` | `#c4c4c4` | `--neo-text-secondary` |
+| `--neo-side-text-muted` | `#a3a3a3` | `--neo-text-tertiary` |
 | `--neo-side-icon` | `#818181` | `--neo-text-icon` |
-| `--neo-side-hover-bg` | `rgba(255, 255, 255, 0.13)` | `--neo-list-hover-bg` |
-| `--neo-side-selected-bg` | `rgb(0, 83, 160)` | `--neo-selected-bg` |
-| `--neo-console-bg` | `#1e1e1e` | `--neo-bg-primary` |
-| `--neo-console-body-bg` | `#252525` | `--neo-bg-secondary` |
+| `--neo-side-hover-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
+| `--neo-side-selected-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
+| `--neo-console-bg` | `#1c1c1c` | `--neo-bg-dock` |
+| `--neo-console-body-bg` | `#1c1c1c` | `--neo-bg-dock` |
 | `--neo-console-text` | `#f1f1f1` | `--neo-text-primary` |
 | `--neo-console-text-muted` | `#c4c4c4` | `--neo-text-secondary` |
 | `--neo-console-tab-text` | `#c4c4c4` | `--neo-console-text-muted` |

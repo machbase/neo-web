@@ -14,6 +14,11 @@ $bg-secondary: themed(bg-secondary, #252525);
 $bg-header: themed(bg-header, $bg-primary);
 $bg-elevated: themed(bg-elevated, #2c2c2c);
 $bg-panel: themed(bg-panel, #252525);
+// The workspace (#1610): the floor its sheets sit on (the menu, the tab bar and the gaps are the floor itself), and
+// the sheets beside the page (the side panel, the console). The page's own sheet is bg-secondary, which
+// the dark screen draws in bg-dock there (Home.scss, .sheet--page).
+$bg-frame: themed(bg-frame, #141414);
+$bg-dock: themed(bg-dock, #1c1c1c);
 $sub-tab-active-bg: themed(sub-tab-active-bg, #2e2e2e);
 // Under the pointer, named for where it is, as VS Code's are: hover-bg anywhere, a list's or a tree's row list-hover-bg,
 // a button or an icon in a toolbar toolbar-hover-bg (a part of the screen has its own, below)
@@ -51,7 +56,9 @@ $text-on-accent: themed(text-on-accent, #ffffff);
 // ============================================
 $border-color-default: themed(border-color-default, rgba(255, 255, 255, 0.13));
 $border-color-strong: themed(border-color-strong, #767676);
-$border-color-focus: themed(border-color-focus, rgb(0, 108, 210));
+// the focus ring: the accent made to read (accent-text's value) — rgb(0, 108, 210) did not show on the raised
+// dark surfaces (#2c2c2c, 2.2:1)
+$border-color-focus: themed(border-color-focus, #4199ff);
 $border-color-active: themed(border-color-active, #005fb8);
 
 // ============================================
@@ -196,38 +203,45 @@ $icon-dsh: themed(icon-dsh, #fc7676); // .dsh
 //
 
 // The GNB — the icon column on the left
-$gnb-bg: themed(gnb-bg, $bg-primary);
+$gnb-bg: themed(gnb-bg, $bg-frame);
+// a menu item's name and its group headers' (workspaceNav)
+$gnb-text: themed(gnb-text, $text-secondary);
 $gnb-icon: themed(gnb-icon, $text-icon);
-$gnb-active-icon: themed(gnb-active-icon, $text-primary);
+// the current item's icon (the menu item of the open tab) and an open panel's corner mark: the accent made to read
+$gnb-active-icon: themed(gnb-active-icon, $accent-text);
+// the current item: its background (a background only, no bar) and its name
+$gnb-active-bg: themed(gnb-active-bg, $hover-bg);
+$gnb-active-text: themed(gnb-active-text, $text-secondary);
 $gnb-marker: themed(gnb-marker, $accent-main);
 // an icon under the pointer
 $gnb-hover-bg: themed(gnb-hover-bg, $hover-bg);
 
 // The tab bar above the editors
-$tabbar-bg: themed(tabbar-bg, $bg-primary);
+$tabbar-bg: themed(tabbar-bg, $bg-frame);
 $tabbar-active-text: themed(tabbar-active-text, $text-primary);
 $tabbar-inactive-text: themed(tabbar-inactive-text, $text-tertiary);
 $tabbar-marker: themed(tabbar-marker, $accent-main);
-// the open tab and the header row of its page (Page.Header): the content's colour by default, so the
-// tab, its header and the page under it read as one
-$tabbar-active-bg: themed(tabbar-active-bg, $bg-secondary);
-// a tab under the pointer
-$tabbar-hover-bg: themed(tabbar-hover-bg, $hover-bg);
+// Its tabs: separate chips on the floor, each a step of white over whatever the bar is — the open one, one under
+// the pointer, the rest. No shared token is one of these steps, so they keep values of their own.
+$tabbar-active-bg: themed(tabbar-active-bg, rgba(255, 255, 255, 0.16));
+$tabbar-hover-bg: themed(tabbar-hover-bg, rgba(255, 255, 255, 0.1));
+$tabbar-tab-bg: themed(tabbar-tab-bg, rgba(255, 255, 255, 0.055));
 
 // The side panel (explorer, DB explorer, packages, …) and its section headers
-$side-bg: themed(side-bg, $bg-panel);
-$side-header-bg: themed(side-header-bg, $bg-header);
-$side-text: themed(side-text, $text-primary);
-// muted text — counts, the server version, meta lines
-$side-text-muted: themed(side-text-muted, $text-muted);
+$side-bg: themed(side-bg, $bg-dock);
+$side-header-bg: themed(side-header-bg, $bg-dock);
+// a row's name, as the menu's; the panel's title and a row under the pointer or picked are text-primary
+$side-text: themed(side-text, $text-secondary);
+// muted text — counts, group names, meta lines (a step over the menu's: this sheet is lighter than the floor)
+$side-text-muted: themed(side-text-muted, $text-tertiary);
 $side-icon: themed(side-icon, $text-icon);
 // a row under the pointer (hover) and the selected row (a selection): each its own kind's colour, with no theme too
-$side-hover-bg: themed(side-hover-bg, $list-hover-bg);
-$side-selected-bg: themed(side-selected-bg, $selected-bg);
+$side-hover-bg: themed(side-hover-bg, $hover-bg);
+$side-selected-bg: themed(side-selected-bg, $hover-bg);
 
 // The console at the bottom
-$console-bg: themed(console-bg, $bg-primary);
-$console-body-bg: themed(console-body-bg, $bg-secondary);
+$console-bg: themed(console-bg, $bg-dock);
+$console-body-bg: themed(console-body-bg, $bg-dock);
 $console-text: themed(console-text, $text-primary);
 $console-text-muted: themed(console-text-muted, $text-secondary);
 // the names of the console's tabs, in its header bar: their own, so the log lines' colour leaves the header be

@@ -43,7 +43,7 @@ $chip-accent: var(--neo-accent-text, #4199ff);
 
         &:focus-visible {
             border-color: t.$border-color-focus;
-            box-shadow: 0 0 0 2px color-mix(in srgb, var(--neo-border-color-focus, rgb(0, 108, 210)) 20%, transparent);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--neo-border-color-focus, #4199ff) 20%, transparent);
         }
 
         &--open {

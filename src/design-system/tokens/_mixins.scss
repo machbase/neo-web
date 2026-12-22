@@ -158,8 +158,8 @@
  * Blue border with outline for focused/active state
  */
 @mixin interactive-field-active {
-    border-color: var(--neo-border-color-focus, rgb(0, 108, 210));
-    outline: 2px solid color-mix(in srgb, var(--neo-border-color-focus, rgb(0, 108, 210)) 10%, transparent);
+    border-color: var(--neo-border-color-focus, #4199ff);
+    outline: 2px solid color-mix(in srgb, var(--neo-border-color-focus, #4199ff) 10%, transparent);
     outline-offset: 0;
 }
 
@@ -180,6 +180,50 @@
     &:focus-within {
         @include interactive-field-active;
     }
+}
+
+/**
+ * A row of the left menu and of a side panel (#1610): one shape in both, so a panel's list reads as the menu's
+ * next level. The part gives it its colours.
+ */
+@mixin nav-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 27px;
+    padding: 0 9px;
+    border-radius: br.rounded(6px);
+    font-size: 13px;
+}
+
+/**
+ * A group's name over such rows
+ */
+@mixin nav-group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: br.rounded(6px);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+/**
+ * The menu's Quick find and the side panels' search fields
+ */
+@mixin nav-search {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid c.$field-border;
+    border-radius: br.rounded(6px);
+    background: c.$field-bg;
+    font-size: 13px;
+    color: c.$text-tertiary;
 }
 
 /**

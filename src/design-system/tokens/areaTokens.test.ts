@@ -12,17 +12,20 @@ const sColors = read('_colors.scss').replace(/\/\/[^\n]*/g, '');
 const sAreas = sColors.slice(sColors.indexOf('$gnb-bg'));
 const sAreaTokens = [...sAreas.matchAll(/^\$([a-z0-9-]+):\s*themed\(\s*([a-z0-9-]+)\s*,\s*(.+?)\);/gm)];
 
+// The tabs' three steps of white over the bar: no shared token is one of them (_colors.scss, the tab bar).
+const OWN_VALUE = ['tabbar-active-bg', 'tabbar-hover-bg', 'tabbar-tab-bg'];
+
 test('every area token falls back to a system token, and is named after itself', () => {
     expect(sAreaTokens.length).toBeGreaterThan(15);
     for (const [, sVar, sName, sFallback] of sAreaTokens) {
         expect(sName).toBe(sVar);
-        expect(sFallback).toMatch(/^\$[a-z0-9-]+$/);
+        if (!OWN_VALUE.includes(sName)) expect(sFallback).toMatch(/^\$[a-z0-9-]+$/);
     }
 });
 
-test('the page text and the parts\' text are text-primary, one dark value (no second default for inherited text)', () => {
+test('the page text is text-primary, a side row\'s the menu\'s text-secondary (no second default for inherited text)', () => {
     expect(sColors).not.toMatch(/\$text-inherited/);
-    expect(sColors).toMatch(/\$side-text: themed\(side-text, \$text-primary\);/);
+    expect(sColors).toMatch(/\$side-text: themed\(side-text, \$text-secondary\);/);
     expect(read('../../index.css')).toMatch(/color: var\(--neo-text-primary, #f1f1f1\);/);
 });
 

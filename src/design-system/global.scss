@@ -77,6 +77,10 @@ body .react-tooltip {
 // same treatment — their hues, as deep as a light panel and its selected row need (luminance 0.16).
 // The dark screen has none of these.
 :where(:root[data-neo-scheme='light']) {
+    // The workspace's floor and side sheets are designed for the dark screen only (#1610): a light theme keeps
+    // the colours those parts had.
+    --neo-bg-frame: var(--neo-bg-primary);
+    --neo-bg-dock: var(--neo-bg-panel);
     --neo-icon-folder: #915800;
     --neo-icon-folder-git: #c42400;
     --neo-icon-folder-git-mark: #ffccbc;
