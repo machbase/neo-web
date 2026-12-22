@@ -9727,6 +9727,44 @@
             },
             "missing": {
                 "error": "{{file}} を開けないため、最近のファイルから削除しました。{{reason}}"
+            },
+            "favorites": {
+                "label": "お気に入り",
+                "message": "最近のファイルで星印を付けると、ここに表示されます。"
+            },
+            "favorite-add": {
+                "tooltip": "お気に入りに追加"
+            },
+            "favorite-remove": {
+                "tooltip": "お気に入りから削除"
+            },
+            "favorite": {
+                "aria-label": "お気に入り: {{name}}"
+            },
+            "recent-remove": {
+                "tooltip": "最近のファイルから削除",
+                "aria-label": "最近のファイルから {{name}} を削除",
+                "success": "最近のファイルから削除しました。ファイル自体は残っています。"
+            },
+            "open": {
+                "error": "{{file}} を開けませんでした。{{reason}}"
+            },
+            "unreadable": {
+                "error": "ファイルを読み取れませんでした。"
+            },
+            "drop": {
+                "title": "ドロップして開く",
+                "body": "データファイルは「データをインポート」で、その他のファイルは対応するエディターで開きます。"
+            },
+            "drop-refused": {
+                "error_other": "{{count}}件のファイルはここでは開けません。使用できる形式: {{types}}"
+            },
+            "settings": {
+                "title": "ホームの設定",
+                "hint": "このブラウザーにのみ保存されます。"
+            },
+            "settings-list": {
+                "label": "最初に表示する一覧"
             }
         },
         "activity": {
@@ -9787,8 +9825,7 @@
                 "error": "文書を読み込めませんでした"
             },
             "empty": {
-                "title": "保存された文書はありません",
-                "body": "開いているタブを保存すると、文書とそのバージョン履歴がここに表示されます。"
+                "title": "保存された文書はありません"
             },
             "missing": {
                 "title": "文書が見つかりません",
@@ -9796,13 +9833,6 @@
             },
             "choose": {
                 "label": "別の文書を選択"
-            },
-            "save-tab": {
-                "title": "開いているタブを保存",
-                "body": "保存できるタブがありません。エディターで内容を入力してから保存してください。"
-            },
-            "tab": {
-                "label": "タブ"
             },
             "name": {
                 "error": "名前を入力してください。"
@@ -9877,9 +9907,6 @@
             "mode": {
                 "aria-label": "バージョンの表示方法"
             },
-            "compare": {
-                "label": "v{{version}} と比較"
-            },
             "versions": {
                 "title": "バージョン履歴"
             },
@@ -9891,13 +9918,6 @@
             },
             "created": {
                 "label": "初回保存"
-            },
-            "saved": {
-                "label": "保存済み"
-            },
-            "changes": {
-                "body": "v{{version}} で追加された行は緑色、削除された行は赤色です。",
-                "aria-label": "{{added}}行追加、{{removed}}行削除"
             },
             "unchanged": {
                 "body": "v{{version}} と同じです。"
@@ -9922,6 +9942,427 @@
             },
             "version-expired": {
                 "error": "このバージョンはもう保存されていません。"
+            },
+            "add": {
+                "title": "マイワークスペースに追加",
+                "sources": {
+                    "aria-label": "追加する項目"
+                },
+                "tabs": {
+                    "label": "開いているタブ"
+                },
+                "stages": {
+                    "label": "ステージファイル"
+                },
+                "search-tabs": {
+                    "placeholder": "名前・内容を検索"
+                },
+                "search-stages": {
+                    "placeholder": "ファイル・ステージを検索"
+                },
+                "edited": {
+                    "hint": "v{{version}} から編集"
+                },
+                "unsaved": {
+                    "hint": "未保存"
+                },
+                "loading": {
+                    "message": "ファイルを読み込み中…"
+                },
+                "stages-unusable": {
+                    "error": "このサーバーではステージファイルを利用できません。"
+                },
+                "no-match": {
+                    "message": "一致する項目はありません。"
+                },
+                "no-files": {
+                    "message": "読み込めるステージファイルはありません。"
+                },
+                "no-tabs": {
+                    "message": "保存する内容のあるタブはありません。"
+                },
+                "more": {
+                    "message": "ほかに {{countText}} 件あります。検索して見つけてください。"
+                },
+                "cut": {
+                    "message": "{{stages}} にはここに表示されていないファイルがあります。"
+                },
+                "unlisted": {
+                    "error": "{{stage}} のファイル一覧を取得できませんでした。"
+                },
+                "folder": {
+                    "hint": "サーバーの別のフォルダーを使うには<stage>ステージを登録</stage>"
+                },
+                "peek": {
+                    "label": "保存される内容を表示"
+                },
+                "file": {
+                    "hint": "ファイルはステージに残り、ファイルを読み込むクエリが保存されます。"
+                },
+                "version": {
+                    "hint": "保存するたびにバージョンが残ります。"
+                },
+                "closed": {
+                    "error": "タブは閉じられています。"
+                },
+                "done": {
+                    "success": "{{name}} をマイワークスペースに追加しました。"
+                },
+                "empty": {
+                    "body": "開いているタブやステージファイルを追加すると、文書とそのバージョン履歴がここに表示されます。"
+                }
+            },
+            "tab-panels": {
+                "summary_other": "パネル {{countText}} 個"
+            },
+            "tab-charts": {
+                "summary_other": "グラフ {{countText}} 個"
+            },
+            "tab-empty": {
+                "summary": "空"
+            },
+            "rename": {
+                "success": "名前を変更し、v{{version}} を作成しました。",
+                "error": "名前は変更されませんでした。",
+                "aria-label": "文書名",
+                "hint": "Enter で保存、Esc でキャンセル"
+            },
+            "rename-unread": {
+                "error": "名前を {{name}} に変更しましたが、読み込めませんでした。{{reason}}"
+            },
+            "rename-failed": {
+                "error": "{{name}} の名前を変更できませんでした。{{reason}}"
+            },
+            "rename-refused": {
+                "error": "名前は変更されませんでした。{{reason}}"
+            },
+            "name-taken": {
+                "error": "同じ名前の文書があります。"
+            },
+            "name-long": {
+                "error": "名前が長すぎます。"
+            },
+            "conflict-rename": {
+                "error": "新しいバージョンが保存されたため、文書の名前を変更できませんでした。"
+            },
+            "looks": {
+                "changes": {
+                    "label": "変更内容"
+                },
+                "latest": {
+                    "label": "最新と比較"
+                }
+            },
+            "copy": {
+                "tooltip": "内容をコピー",
+                "success": "内容をコピーしました。"
+            },
+            "since": {
+                "summary": "v{{version}}：{{changes}}"
+            },
+            "renamed": {
+                "summary": "名前を変更：{{from}} → {{to}}",
+                "label": "名前を変更"
+            },
+            "saved-by": {
+                "label": "{{name}} が保存"
+            },
+            "working-out": {
+                "label": "変更内容を確認中"
+            },
+            "worked-out-from": {
+                "body": "変更内容の確認にはこのバージョンが必要です。{{reason}}"
+            },
+            "no-sources": {
+                "message": "この分析にはデータソースがありません。"
+            },
+            "video": {
+                "message": "{{name}}：ビデオはダッシュボードでのみ表示されます。"
+            },
+            "panel-damaged": {
+                "title": "このパネルを読み込めません。",
+                "error": "保存された設定を読み取れないため、ここに表示できません。({{reason}})"
+            },
+            "change": {
+                "none": {
+                    "label": "変更なし"
+                },
+                "unknown": {
+                    "label": "不明"
+                },
+                "nothing": {
+                    "label": "変更はありません"
+                },
+                "not-known": {
+                    "label": "変更内容は不明です"
+                },
+                "cut": {
+                    "label": "前のバージョンはもう保存されていないため、比較できません"
+                }
+            },
+            "how": {
+                "added": {
+                    "label": "追加"
+                },
+                "changed": {
+                    "label": "変更"
+                },
+                "removed": {
+                    "label": "削除"
+                },
+                "added-mark": {
+                    "label": "追加"
+                },
+                "changed-mark": {
+                    "label": "変更"
+                },
+                "removed-mark": {
+                    "label": "削除"
+                }
+            },
+            "part": {
+                "added": {
+                    "label": "{{name}} を追加"
+                },
+                "changed": {
+                    "label": "{{name}} を変更"
+                },
+                "removed": {
+                    "label": "{{name}} を削除"
+                },
+                "content": {
+                    "label": "内容"
+                },
+                "settings": {
+                    "label": "設定"
+                },
+                "time-range": {
+                    "label": "時間範囲"
+                },
+                "distance-range": {
+                    "label": "距離範囲"
+                },
+                "variables": {
+                    "label": "変数"
+                },
+                "title": {
+                    "label": "タイトル"
+                },
+                "period": {
+                    "label": "期間"
+                },
+                "interval": {
+                    "label": "間隔"
+                },
+                "missing": {
+                    "label": "片方にのみある時刻"
+                },
+                "shell": {
+                    "label": "Shell"
+                },
+                "text": {
+                    "label": "テキスト"
+                }
+            },
+            "note": {
+                "place": {
+                    "label": "位置またはサイズ"
+                },
+                "settings": {
+                    "label": "設定"
+                },
+                "tags-added": {
+                    "label_other": "タグ {{tags}} を追加"
+                },
+                "tags-removed": {
+                    "label_other": "タグ {{tags}} を削除"
+                }
+            },
+            "diff": {
+                "line": {
+                    "added": {
+                        "summary_other": "{{countText}}行を追加"
+                    },
+                    "changed": {
+                        "summary_other": "{{countText}}行を変更"
+                    },
+                    "removed": {
+                        "summary_other": "{{countText}}行を削除"
+                    }
+                },
+                "panel": {
+                    "added": {
+                        "summary_other": "パネル{{countText}}個を追加"
+                    },
+                    "changed": {
+                        "summary_other": "パネル{{countText}}個を変更"
+                    },
+                    "removed": {
+                        "summary_other": "パネル{{countText}}個を削除"
+                    },
+                    "kept": {
+                        "summary_other": "パネル{{countText}}個は変更なし"
+                    }
+                },
+                "chart": {
+                    "added": {
+                        "summary_other": "グラフ{{countText}}個を追加"
+                    },
+                    "changed": {
+                        "summary_other": "グラフ{{countText}}個を変更"
+                    },
+                    "removed": {
+                        "summary_other": "グラフ{{countText}}個を削除"
+                    },
+                    "kept": {
+                        "summary_other": "グラフ{{countText}}個は変更なし"
+                    }
+                },
+                "cell": {
+                    "added": {
+                        "summary_other": "セル{{countText}}個を追加"
+                    },
+                    "changed": {
+                        "summary_other": "セル{{countText}}個を変更"
+                    },
+                    "removed": {
+                        "summary_other": "セル{{countText}}個を削除"
+                    },
+                    "kept": {
+                        "summary_other": "セル{{countText}}個は変更なし"
+                    }
+                },
+                "source": {
+                    "added": {
+                        "summary_other": "データソース{{countText}}個を追加"
+                    },
+                    "changed": {
+                        "summary_other": "データソース{{countText}}個を変更"
+                    },
+                    "removed": {
+                        "summary_other": "データソース{{countText}}個を削除"
+                    },
+                    "kept": {
+                        "summary_other": "データソース{{countText}}個は変更なし"
+                    }
+                },
+                "more": {
+                    "added": {
+                        "summary": "{{countText}}件追加"
+                    },
+                    "changed": {
+                        "summary": "{{countText}}件変更"
+                    },
+                    "removed": {
+                        "summary": "{{countText}}件削除"
+                    }
+                }
+            },
+            "tab": {
+                "version": {
+                    "tooltip": "マイワークスペースでバージョン履歴を表示",
+                    "aria-label": "バージョン {{version}}。マイワークスペースでバージョン履歴を表示"
+                },
+                "saved": {
+                    "success": "v{{version}} を保存しました。"
+                },
+                "see-versions": {
+                    "label": "バージョン履歴を表示"
+                },
+                "unchanged": {
+                    "message": "v{{version}} から変更はありません。"
+                },
+                "save-failed": {
+                    "error": "{{name}} を保存できませんでした。{{reason}}"
+                },
+                "newer": {
+                    "title": "v{{version}} が保存されました。"
+                },
+                "newer-clean": {
+                    "body": "このタブは v{{version}} です。"
+                },
+                "newer-edited": {
+                    "body": "このタブの内容は v{{version}} から編集したものです。"
+                },
+                "save-copy": {
+                    "label": "コピーを保存"
+                },
+                "open-version": {
+                    "label": "v{{version}} を開く"
+                },
+                "keep": {
+                    "label": "自分の内容を残す"
+                },
+                "deleted": {
+                    "title": "この文書は削除されました。",
+                    "body": "このタブの内容は新しい文書として保存できます。"
+                },
+                "save-new": {
+                    "label": "新規文書として保存"
+                }
+            },
+            "newer": {
+                "body": "v{{version}} を編集している間に v{{latest}} が保存されました。自分の内容を v{{next}} として保存すると、v{{latest}} の内容はバージョン履歴にのみ残ります。"
+            },
+            "newer-unread": {
+                "body": "v{{version}} を編集している間に新しいバージョンが保存されましたが、読み込めませんでした。変更は保存されていません。"
+            },
+            "open-version": {
+                "error": "v{{version}} を開けませんでした。{{reason}}"
+            },
+            "setup": {
+                "saving": {
+                    "title": "保存中"
+                },
+                "failed": {
+                    "title": "保存できませんでした"
+                },
+                "running": {
+                    "body": "文書を保管するテーブルを作成して確認しています。"
+                },
+                "shape": {
+                    "error": "同じ名前のテーブルがすでにあり、構造が異なります。このテーブルは変更も削除もされません。"
+                },
+                "unanswered": {
+                    "error": "テーブルが作成されたかどうか不明です。"
+                },
+                "table": {
+                    "error": "最初の保存に必要なテーブルを作成できませんでした。"
+                },
+                "indexes": {
+                    "error": "最初の保存に必要なテーブルのインデックスを作成できませんでした。"
+                },
+                "check": {
+                    "error": "最初の保存に必要なテーブルを確認できませんでした。"
+                },
+                "kept": {
+                    "body": "編集中の内容はそのまま残っています。"
+                },
+                "use": {
+                    "label": "文書を保存",
+                    "hint": "保存した内容を読み直して確認"
+                },
+                "file": {
+                    "label": "ファイルとして保存"
+                }
+            },
+            "filter": {
+                "label": "種類で絞り込み",
+                "summary": "{{kinds}} のみ · {{countText}}件表示"
+            },
+            "filter-picked": {
+                "aria-label": "種類で絞り込み：{{countText}}件選択"
+            },
+            "kinds": {
+                "title": "文書の種類",
+                "esc": {
+                    "hint": "Esc で閉じる"
+                }
+            },
+            "kind": {
+                "analysis": {
+                    "label": "分析"
+                }
             }
         },
         "loads": {
@@ -10088,6 +10529,19 @@
             },
             "account-missing": {
                 "error": "アカウント {{account}} が見つかりません。"
+            },
+            "stopped": {
+                "message": "SQL は記録されていません。"
+            },
+            "stopped-since": {
+                "message": "{{time}} から SQL が記録されていません。"
+            },
+            "recording": {
+                "label": "記録中"
+            },
+            "none": {
+                "title": "記録された SQL はまだありません",
+                "body": "SQLエディターで実行した SQL が {{days}} 日間ここに保管されます。"
             }
         },
         "no-response": {
@@ -10223,6 +10677,2995 @@
             },
             "privileges": {
                 "label": "権限：{{privileges}}"
+            }
+        },
+        "format": {
+            "range": {
+                "label": "{{from}}～{{to}}"
+            },
+            "wide": {
+                "label": "幅{{value}}"
+            },
+            "milliseconds": {
+                "label": "{{value}}ミリ秒"
+            },
+            "seconds": {
+                "label": "{{value}}秒"
+            },
+            "minutes": {
+                "label": "{{value}}分"
+            },
+            "hours": {
+                "label": "{{value}}時間"
+            },
+            "days": {
+                "label": "{{value}}日"
+            },
+            "step-milliseconds": {
+                "label": "{{value}}ミリ秒間隔"
+            },
+            "step-seconds": {
+                "label": "{{value}}秒間隔"
+            },
+            "step-minutes": {
+                "label": "{{value}}分間隔"
+            },
+            "step-hours": {
+                "label": "{{value}}時間間隔"
+            },
+            "step-days": {
+                "label": "{{value}}日間隔"
+            },
+            "step-wide": {
+                "label": "{{value}}間隔"
+            },
+            "now": {
+                "label": "たった今"
+            },
+            "seconds-ago": {
+                "label": "{{value}}秒前"
+            },
+            "minutes-ago": {
+                "label": "{{value}}分前"
+            },
+            "today-at": {
+                "label": "今日 {{time}}"
+            },
+            "bytes": {
+                "label": "バイト"
+            }
+        },
+        "catalog": {
+            "tabs": {
+                "aria-label": "テーブル"
+            },
+            "data-tab": {
+                "label": "データ"
+            },
+            "tags-tab": {
+                "label": "タグ"
+            },
+            "statistics-tab": {
+                "label": "統計"
+            },
+            "overview-tab": {
+                "label": "概要"
+            },
+            "columns-tab": {
+                "label": "列"
+            },
+            "indexes-tab": {
+                "label": "インデックス"
+            },
+            "load": {
+                "error": "テーブルを読み込めませんでした"
+            },
+            "missing": {
+                "title": "テーブルが見つかりません",
+                "body": "削除されたか、このアカウントでは表示できません。"
+            },
+            "choose": {
+                "label": "別のテーブルを選択"
+            },
+            "empty": {
+                "title": "テーブルはまだありません",
+                "body": "ファイルをインポートしてテーブルを作成すると、ここでデータを確認できます。"
+            },
+            "kind": {
+                "label": "{{kind}}テーブル"
+            },
+            "view": {
+                "label": "ビュー",
+                "error": "ビューを読み取れませんでした。{{reason}}"
+            },
+            "last-value": {
+                "hint": "最終値 {{time}}",
+                "label": "最後の値"
+            },
+            "up-to": {
+                "hint": "{{value}}まで"
+            },
+            "open-sql": {
+                "label": "SQLで開く"
+            },
+            "open-in": {
+                "label": "別のツールで開く"
+            },
+            "open-edit": {
+                "label": "タグと期間を変更してから開く"
+            },
+            "import": {
+                "tooltip": "ファイルからデータをインポート"
+            },
+            "export-data": {
+                "aria-label": "データをエクスポート",
+                "tooltip": "このデータをファイルにエクスポート"
+            },
+            "denied": {
+                "title": "このテーブルを読み取る権限がありません",
+                "body": "テーブルの所有者（{{user}}）に SELECT 権限を依頼してください。列とインデックスは表示できます。",
+                "label": "列を表示"
+            },
+            "read": {
+                "error": "このテーブルを読み取れませんでした"
+            },
+            "aggregate-compare": {
+                "label": "集計と比較"
+            },
+            "value": {
+                "label": "値"
+            },
+            "aggregate": {
+                "label": "集計"
+            },
+            "interval": {
+                "label": "間隔"
+            },
+            "auto": {
+                "label": "自動"
+            },
+            "seconds": {
+                "label_other": "{{count}}秒"
+            },
+            "minutes": {
+                "label_other": "{{count}}分"
+            },
+            "hours": {
+                "label_other": "{{count}}時間"
+            },
+            "compare": {
+                "label": "比較対象"
+            },
+            "compare-none": {
+                "label": "なし"
+            },
+            "compare-day": {
+                "label": "前日の同じ時刻"
+            },
+            "compare-week": {
+                "label": "1週間前の同じ時刻"
+            },
+            "dashed-day": {
+                "hint": "破線：前日"
+            },
+            "dashed-week": {
+                "hint": "破線：1週間前"
+            },
+            "empty-day": {
+                "hint": "前日の値なし"
+            },
+            "empty-week": {
+                "hint": "1週間前の値なし"
+            },
+            "before": {
+                "label": "{{name}}、以前"
+            },
+            "band": {
+                "label": "平均と最小–最大"
+            },
+            "average": {
+                "label": "平均"
+            },
+            "minimum": {
+                "label": "最小値"
+            },
+            "maximum": {
+                "label": "最大値"
+            },
+            "deviation": {
+                "label": "標準偏差"
+            },
+            "samples": {
+                "label": "サンプル数"
+            },
+            "step-band": {
+                "hint": "{{step}}の平均と最小–最大"
+            },
+            "step-average": {
+                "hint": "{{step}}の平均"
+            },
+            "step-minimum": {
+                "hint": "{{step}}の最小値"
+            },
+            "step-maximum": {
+                "hint": "{{step}}の最大値"
+            },
+            "from-rollup": {
+                "hint": "ロールアップの{{words}}"
+            },
+            "raw-values": {
+                "hint": "元の値"
+            },
+            "filter": {
+                "label": "行をフィルター"
+            },
+            "hide-chart": {
+                "label": "グラフを非表示"
+            },
+            "show-chart": {
+                "label": "グラフを表示"
+            },
+            "chart": {
+                "aria-label": "グラフ",
+                "hint": "ドラッグして範囲を選択",
+                "error": "グラフを描画できませんでした。{{reason}}"
+            },
+            "draw-chart": {
+                "label": "グラフを描画"
+            },
+            "values-loading": {
+                "message": "値を読み取り中…"
+            },
+            "no-values": {
+                "message": "この期間に値はありません。"
+            },
+            "no-value": {
+                "label": "値なし"
+            },
+            "rows": {
+                "label": "行数",
+                "error": "行を読み取れませんでした。{{reason}}"
+            },
+            "grid": {
+                "aria-label": "行"
+            },
+            "rows-unit": {
+                "label_other": "行"
+            },
+            "rows-loading": {
+                "message": "行を読み取り中…"
+            },
+            "no-match": {
+                "message": "フィルターに一致する行はありません。"
+            },
+            "no-rows-period": {
+                "message": "この期間に行はありません。"
+            },
+            "no-rows-table": {
+                "message": "このテーブルに行はありません。"
+            },
+            "no-rows-file": {
+                "message": "このファイルに行はありません。"
+            },
+            "latest-rows": {
+                "label_other": "最新の{{countText}}行"
+            },
+            "first-rows": {
+                "label_other": "先頭の{{countText}}行"
+            },
+            "rows-of": {
+                "label": "{{range}}、{{rows}}"
+            },
+            "rows-from": {
+                "label": "{{start}}から、{{rows}}"
+            },
+            "limit": {
+                "label": "表示"
+            },
+            "read-first": {
+                "hint": "約{{rows}}行を読み取るため、時間がかかることがあります。期間を短くすると読み取る行が減ります。"
+            },
+            "calculate": {
+                "label": "計算"
+            },
+            "column": {
+                "label": "列"
+            },
+            "columns": {
+                "label": "列"
+            },
+            "type": {
+                "label": "型"
+            },
+            "role": {
+                "label": "役割"
+            },
+            "index": {
+                "label": "インデックス"
+            },
+            "index-kind": {
+                "label": "種類"
+            },
+            "role-tag-name": {
+                "label": "タグ名"
+            },
+            "role-base-time": {
+                "label": "基準時刻"
+            },
+            "role-base-distance": {
+                "label": "基準距離"
+            },
+            "role-summarized": {
+                "label": "集計対象"
+            },
+            "role-metadata": {
+                "label": "メタデータ"
+            },
+            "role-primary-key": {
+                "label": "主キー"
+            },
+            "no-indexes": {
+                "message": "このテーブルにインデックスはありません。"
+            },
+            "ddl": {
+                "hint": "列とインデックスから作成しています。パーティション数などのテーブルプロパティは含まれません。"
+            },
+            "ddl-copy": {
+                "label": "DDLをコピー",
+                "success": "DDLをコピーしました。"
+            },
+            "export": {
+                "title": "CSVでエクスポート",
+                "body": "{{name}}のすべての行です。",
+                "label": "エクスポート"
+            },
+            "export-range": {
+                "body": "{{name}}のすべての行です（{{range}}）。"
+            },
+            "export-columns": {
+                "error": "列を1つ以上選択してください。"
+            },
+            "time-zone": {
+                "label": "タイムゾーン"
+            },
+            "file-tabs": {
+                "aria-label": "ファイル"
+            },
+            "time-column": {
+                "label": "時刻列"
+            },
+            "value-column": {
+                "label": "値の列"
+            },
+            "show-stages": {
+                "label": "ステージで表示"
+            },
+            "whole-file": {
+                "label": "ファイル全体"
+            },
+            "read-file": {
+                "hint": "ファイル全体を読み取るため、時間がかかることがあります。"
+            },
+            "read-file-size": {
+                "hint": "ファイル全体（{{size}}）を読み取るため、時間がかかることがあります。"
+            },
+            "file-unchanged": {
+                "hint": "ファイルは変更されません"
+            },
+            "first-value": {
+                "label": "最初の値"
+            },
+            "latest-value": {
+                "label": "最新の値"
+            },
+            "range": {
+                "label": "範囲"
+            },
+            "rate": {
+                "label": "平均レート",
+                "hint_other": "タグ{{countText}}件、各{{rate}}行/秒"
+            },
+            "rate-unit": {
+                "label": "行/秒"
+            },
+            "storage": {
+                "label": "ストレージサイズ",
+                "hint": "ディスク使用量"
+            },
+            "storage-tag": {
+                "hint": "ディスク使用量、ロールアップを除く"
+            },
+            "loading": {
+                "message": "読み込み中…"
+            },
+            "rollup": {
+                "title": "ロールアップ",
+                "hint": "事前に集計しておくため、長い期間も速く読み取れます"
+            },
+            "no-rollup": {
+                "message": "このテーブルにロールアップはありません。"
+            },
+            "source": {
+                "label": "ソース"
+            },
+            "status": {
+                "label": "状態"
+            },
+            "running": {
+                "label": "実行中"
+            },
+            "stopped": {
+                "label": "停止中"
+            },
+            "waiting": {
+                "label": "待機中の行"
+            },
+            "retention": {
+                "title": "保持ポリシー",
+                "body": "<policy>{{policy}}</policy>：{{keeps}}分の行を保持し、{{checks}}ごとに確認します。"
+            },
+            "retention-deleted": {
+                "hint": "最終削除：{{time}}。"
+            },
+            "no-retention": {
+                "message": "保持ポリシーはありません。行は削除するまで保持されます。"
+            },
+            "permissions": {
+                "title": "権限"
+            },
+            "privileges": {
+                "label": "可能な操作"
+            },
+            "owner": {
+                "label": "所有者"
+            },
+            "period": {
+                "aria-label": "期間"
+            },
+            "whole-range": {
+                "label": "全範囲"
+            },
+            "set-period": {
+                "label": "期間を設定"
+            },
+            "set-range": {
+                "label": "範囲を設定"
+            },
+            "reset": {
+                "label": "リセット"
+            },
+            "start": {
+                "label": "開始"
+            },
+            "end": {
+                "label": "終了"
+            },
+            "period-missing": {
+                "error": "開始と終了の両方を設定してください。"
+            },
+            "period-order": {
+                "error": "終了は開始より後にしてください。"
+            },
+            "period-future": {
+                "error": "まだ来ていない時刻です。"
+            },
+            "selected-range": {
+                "title": "選択した範囲"
+            },
+            "change": {
+                "label": "直前の範囲との差"
+            },
+            "tag": {
+                "label": "タグ"
+            },
+            "save-analysis": {
+                "label": "分析を保存",
+                "body": "この範囲の統計、グラフ、行をワークシートとしてマイワークスペースに保存します。",
+                "error": "分析を保存できませんでした。",
+                "success": "{{name}}をマイワークスペースに保存しました。"
+            },
+            "save-taken": {
+                "error": "{{name}}はすでにマイワークスペースにあります。"
+            },
+            "notes": {
+                "label": "メモ",
+                "placeholder": "わかったことと、次に確認すること"
+            },
+            "save": {
+                "label": "保存"
+            },
+            "statistics": {
+                "error": "統計を計算できませんでした。{{reason}}",
+                "title": "タグ別の統計"
+            },
+            "calculating": {
+                "message": "計算中…"
+            },
+            "pick-tag": {
+                "message": "タグを1つ以上選択してください。"
+            },
+            "no-numbers": {
+                "message": "このテーブルに数値の列はありません。"
+            },
+            "usual-interval": {
+                "label": "通常の間隔"
+            },
+            "longest-interval": {
+                "label": "最長の間隔"
+            },
+            "gaps": {
+                "label": "欠落",
+                "hint": "通常の間隔の{{times}}倍を超えて値がない区間"
+            },
+            "distribution": {
+                "title": "値の分布"
+            },
+            "length": {
+                "label": "長さ"
+            },
+            "show-on-chart": {
+                "label": "グラフで表示"
+            },
+            "gaps-cut": {
+                "hint": "欠落{{total}}件のうち最新の{{shown}}件です。"
+            },
+            "no-gaps": {
+                "message": "この期間に欠落はありません。"
+            },
+            "coarse": {
+                "hint": "{{step}}で読み取りました。それより短い欠落は表示されないことがあります。"
+            },
+            "one-value": {
+                "message": "すべての値が{{value}}です。"
+            },
+            "pick-tags": {
+                "label": "タグを選択",
+                "hint": "タグを{{most}}件まで選択してください。"
+            },
+            "picked-tags": {
+                "label": "{{picked}}/{{total}}"
+            },
+            "search-tags": {
+                "label": "タグを検索"
+            },
+            "only-tag": {
+                "aria-label": "{{name}}のみ表示"
+            },
+            "only": {
+                "label": "これのみ"
+            },
+            "searching": {
+                "message": "検索中…"
+            },
+            "no-tags-match": {
+                "message": "一致するタグはありません"
+            },
+            "most-tags": {
+                "hint": "一度に選択できるタグは{{most}}件までです。"
+            },
+            "least-tags": {
+                "hint": "タグは少なくとも1件選択されている必要があります。"
+            },
+            "tags-found": {
+                "label": "タグ{{total}}件中{{found}}件"
+            },
+            "tags-first": {
+                "label": "タグ{{total}}件のうち先頭の{{shown}}件"
+            },
+            "tags-count": {
+                "label_other": "タグ{{countText}}件"
+            },
+            "first": {
+                "label": "最初"
+            },
+            "last": {
+                "label": "最後"
+            },
+            "from": {
+                "label": "開始"
+            },
+            "to": {
+                "label": "終了"
+            },
+            "show-tag": {
+                "aria-label": "{{name}}のデータを表示"
+            },
+            "clear-search": {
+                "label": "検索をクリア"
+            },
+            "try-search": {
+                "hint": "別のキーワードで検索してください。"
+            },
+            "no-tags": {
+                "title": "タグはまだありません",
+                "body": "テーブルに行が追加されると、ここにタグが表示されます。"
+            },
+            "list-search": {
+                "placeholder": "テーブル、列を検索"
+            },
+            "list-search-files": {
+                "placeholder": "テーブルとファイルを検索",
+                "aria-label": "テーブル、ファイル、列を検索"
+            },
+            "tables": {
+                "label": "テーブル"
+            },
+            "type-filter": {
+                "label": "テーブルの種類でフィルター"
+            },
+            "no-tables": {
+                "message": "テーブルはありません"
+            },
+            "group": {
+                "label": "テーブル · {{group}}",
+                "aria-label": "{{group}}のテーブル"
+            },
+            "stage-files": {
+                "label": "ステージのファイル",
+                "error": "{{stage}}のファイル一覧を取得できませんでした。"
+            },
+            "stage-files-cut": {
+                "hint": "{{stage}}には、ここに表示されている以外にもファイルがあります。"
+            },
+            "no-tables-match": {
+                "message": "一致するテーブルはありません"
+            },
+            "no-list-match": {
+                "message": "一致するテーブルやファイルはありません"
+            },
+            "not-readable": {
+                "hint": "読み取り権限なし"
+            },
+            "view-runs": {
+                "hint": "開くとクエリを実行します"
+            },
+            "count": {
+                "error": "行数を取得できませんでした"
+            }
+        },
+        "worksheet": {
+            "table": {
+                "label": "テーブル：{{name}}"
+            },
+            "value": {
+                "label": "値：{{name}}"
+            },
+            "period": {
+                "label": "期間：{{range}}"
+            },
+            "range": {
+                "label": "範囲：{{range}}"
+            }
+        },
+        "check-again": {
+            "label": "再確認"
+        },
+        "history-start": {
+            "before": {
+                "title": "クエリの記録を開始",
+                "body": "SQLエディターで実行した SQL を保管し、後で探して再利用できます。"
+            },
+            "start": {
+                "label": "記録を開始"
+            },
+            "denied": {
+                "message": "記録を開始できるのは SYS アカウントのみです。"
+            },
+            "running": {
+                "title": "記録の準備中",
+                "body": "テーブルを作成し、動作を確認しています。",
+                "label": "確認中…"
+            },
+            "done": {
+                "title": "記録を開始しました",
+                "body": "今後、SQLエディターで実行した SQL がここに保管されます。確認の所要時間: {{duration}}"
+            },
+            "done-again": {
+                "title": "記録を再開しました"
+            },
+            "view": {
+                "label": "クエリ履歴を表示"
+            },
+            "table-created": {
+                "message": "テーブルは作成されました。"
+            },
+            "table-there": {
+                "message": "テーブルは存在しています。"
+            },
+            "table-unknown": {
+                "message": "テーブルが作成されたかどうかは不明です。"
+            },
+            "unanswered": {
+                "title": "確認を完了できませんでした",
+                "body": "接続を確認してから、もう一度確認してください。"
+            },
+            "shape": {
+                "title": "同じ名前のテーブルが既に存在します",
+                "body": "構造が異なるため、記録は開始されていません。このテーブルは変更も削除もされません。"
+            },
+            "table-info": {
+                "label": "テーブル情報を開く"
+            },
+            "table-failed": {
+                "title": "テーブルを作成できませんでした",
+                "body": "何も作成されていません。下記の原因を解決してから、もう一度お試しください。"
+            },
+            "indexes-failed": {
+                "title": "インデックスを作成できませんでした",
+                "body": "続行するとインデックスから開始します。"
+            },
+            "continue": {
+                "label": "続行"
+            },
+            "failed": {
+                "title": "記録を開始できませんでした"
+            },
+            "use-created": {
+                "body": "テーブルは作成されましたが、テスト記録の書き込み、読み取り、削除を完了できませんでした。"
+            },
+            "use-there": {
+                "body": "テーブルは存在していますが、テスト記録の書き込み、読み取り、削除を完了できませんでした。"
+            },
+            "check-failed": {
+                "body": "テーブルを確認できませんでした。下記の原因を解決してから、もう一度お試しください。"
+            },
+            "kept": {
+                "label": "保管する内容",
+                "body": "SQL、所要時間、行数、エラー",
+                "hint": "（SQL 内の文字列と数値は ? として保存されます）"
+            },
+            "days": {
+                "label": "保管期間",
+                "body": "14日間、アカウントごとに最新 1,000 回の実行"
+            },
+            "place": {
+                "label": "保管場所"
+            },
+            "sql-show": {
+                "label": "作成されるテーブルを表示"
+            },
+            "sql-hide": {
+                "label": "作成されるテーブルを非表示"
+            },
+            "sql": {
+                "title": "作成されるテーブルとインデックス",
+                "aria-label": "実行される SQL"
+            },
+            "use": {
+                "label": "記録の書き込みと読み取り",
+                "hint": "テスト記録 1 件、確認後に削除"
+            },
+            "still-different": {
+                "error": "構造はまだ異なっています。"
+            }
+        },
+        "setup": {
+            "wait": {
+                "aria-label": "待機中"
+            },
+            "run": {
+                "aria-label": "進行中"
+            },
+            "ok": {
+                "aria-label": "完了"
+            },
+            "pass": {
+                "aria-label": "スキップ"
+            },
+            "fail": {
+                "aria-label": "失敗"
+            },
+            "unknown": {
+                "aria-label": "不明"
+            },
+            "lost": {
+                "error": "サーバーが応答する前に接続が切れました。"
+            },
+            "check": {
+                "label": "作成できるか確認",
+                "hint": "アカウントと同名のテーブル"
+            },
+            "table": {
+                "label": "テーブルを作成"
+            },
+            "index": {
+                "label": "インデックスを作成"
+            },
+            "indexes": {
+                "label": "インデックスを作成（{{total}}）"
+            },
+            "shape": {
+                "label": "構造を確認",
+                "hint": "必要な列とインデックス"
+            },
+            "name-taken": {
+                "hint": "SYS アカウント、同名のテーブルあり"
+            },
+            "name-free": {
+                "hint": "SYS アカウント、同名のテーブルなし"
+            },
+            "present": {
+                "hint": "既に存在するためスキップ"
+            },
+            "works": {
+                "hint": "正常に動作"
+            },
+            "columns": {
+                "label_other": "列 {{count}} 件"
+            },
+            "indexes-count": {
+                "label_other": "インデックス {{count}} 件"
+            },
+            "both": {
+                "label": "{{columns}}、{{indexes}}"
+            },
+            "match": {
+                "hint": "{{parts}} が一致"
+            },
+            "mismatch": {
+                "error_other": "必要な構造と異なります: {{parts}}"
+            },
+            "table-missing": {
+                "error": "テーブルはもう存在しません。"
+            },
+            "not-read": {
+                "error": "テスト記録は書き込まれましたが、読み取れませんでした。"
+            },
+            "not-removed": {
+                "error": "テスト記録を削除できませんでした。"
+            },
+            "needed": {
+                "label": "必要な値"
+            },
+            "found": {
+                "label": "現在の値"
+            },
+            "open-table": {
+                "error": "テーブル {{name}} を開けませんでした。"
+            }
+        },
+        "monitor": {
+            "last-hour": {
+                "label": "過去1時間"
+            },
+            "last-hours": {
+                "label": "過去{{hours}}時間"
+            },
+            "recorded": {
+                "hint": "{{time}} に記録 · 1分ごと"
+            },
+            "recorded-average": {
+                "hint": "{{time}} に記録 · {{minutes}}分間の平均、最低、最高"
+            },
+            "read-at": {
+                "hint": "{{time}} に読み取り"
+            },
+            "auto-on": {
+                "label": "1分ごとに更新"
+            },
+            "auto-off": {
+                "label": "自動更新しない"
+            },
+            "custom": {
+                "title": "期間を指定",
+                "hint": "{{duration}}、このコンピューターのタイムゾーン"
+            },
+            "dashboard": {
+                "label": "ダッシュボードで開く"
+            },
+            "loading": {
+                "message": "サーバーの指標を読み取り中…"
+            },
+            "load": {
+                "error": "サーバーの指標を読み取れませんでした"
+            },
+            "denied": {
+                "title": "このアカウントではサーバーの指標を表示できません",
+                "body": "SYS アカウントの管理者に {{table}} の読み取り権限を依頼してください。"
+            },
+            "missing": {
+                "title": "このサーバーは指標を記録していません",
+                "body": "machbase-neo が指標を書き込む {{table}} テーブルがありません。"
+            },
+            "empty": {
+                "title": "記録された指標はまだありません",
+                "body": "サーバーは1分ごとに指標を記録します。しばらくしてから更新してください。"
+            },
+            "refresh": {
+                "error": "指標を更新できませんでした。{{reason}}"
+            },
+            "stale": {
+                "message": "サーバーは {{time}} 以降、指標を記録していません。"
+            },
+            "no-data": {
+                "title": "この期間の指標はありません",
+                "body": "この期間には何も記録されていないか、既に保管されていません。"
+            },
+            "back": {
+                "label": "前の期間に戻る"
+            },
+            "format": {
+                "error": "両方の時刻を YYYY-MM-DD HH:mm:ss の形式で入力してください。"
+            },
+            "short": {
+                "error": "終了時刻は開始時刻の1分以上後にしてください。"
+            },
+            "future": {
+                "error": "開始時刻が未来になっています。"
+            },
+            "chart": {
+                "aria-label": "{{title}}、{{unit}}。最新値: {{values}}"
+            },
+            "no-value": {
+                "label": "値なし"
+            },
+            "axis-day": {
+                "label": "M月d日"
+            },
+            "yesterday": {
+                "label": "昨日 {{time}}"
+            },
+            "range": {
+                "label": "{{from}} ～ {{to}}"
+            },
+            "days": {
+                "label_other": "{{countText}}日"
+            },
+            "hours": {
+                "label": "{{value}}時間"
+            },
+            "minutes": {
+                "label": "{{value}}分"
+            },
+            "seconds": {
+                "label": "{{value}}秒"
+            },
+            "per-minute": {
+                "label": "1分あたり"
+            },
+            "per-minutes": {
+                "label": "{{minutes}}分あたり"
+            },
+            "per-hours": {
+                "label": "{{hours}}時間あたり"
+            },
+            "a-minute": {
+                "label": "/分"
+            },
+            "average": {
+                "hint": "平均 {{value}}/分",
+                "label": "平均"
+            },
+            "highest": {
+                "hint": "最高 {{value}}"
+            },
+            "average-highest": {
+                "hint": "平均 · 最高 {{value}}"
+            },
+            "none": {
+                "hint": "この期間にはなし"
+            },
+            "last-at": {
+                "hint": "最終 {{time}}"
+            },
+            "last-around": {
+                "hint": "最終 {{time}} 頃"
+            }
+        },
+        "system": {
+            "metrics": {
+                "label": "指標"
+            },
+            "sessions": {
+                "label": "セッション"
+            },
+            "errors": {
+                "label": "SQL エラー"
+            },
+            "storage": {
+                "hint": "{{total}} 中 {{free}} の空き",
+                "error": "読み取り不可"
+            },
+            "http-requests": {
+                "label": "HTTP リクエスト"
+            },
+            "http-total": {
+                "hint": "この期間に {{total}} 件"
+            },
+            "error-responses": {
+                "label": "サーバーエラー応答"
+            },
+            "server": {
+                "title": "サーバー"
+            },
+            "http": {
+                "title": "HTTP"
+            },
+            "sql": {
+                "title": "SQL と接続"
+            },
+            "traffic": {
+                "title": "HTTP トラフィック",
+                "label": "MB/分"
+            },
+            "received": {
+                "label": "受信"
+            },
+            "sent": {
+                "label": "送信"
+            },
+            "requests": {
+                "title": "リクエスト"
+            },
+            "latency": {
+                "title": "応答時間"
+            },
+            "server-errors": {
+                "title": "サーバーエラー"
+            },
+            "status-5xx": {
+                "label": "5xx"
+            },
+            "status-4xx": {
+                "label": "4xx"
+            },
+            "runs": {
+                "title": "SQL の実行",
+                "label": "実行"
+            },
+            "longest": {
+                "title": "最も時間のかかった SQL",
+                "label": "最長"
+            },
+            "session-average": {
+                "label": "セッション平均"
+            },
+            "connections": {
+                "title": "DB 接続",
+                "label": "接続中"
+            },
+            "pool": {
+                "label": "接続プール"
+            },
+            "sessions-loading": {
+                "message": "セッションを読み取り中…"
+            },
+            "sessions-load": {
+                "error": "セッションを読み取れませんでした"
+            },
+            "sessions-refresh": {
+                "error": "セッションを更新できませんでした。{{reason}}"
+            },
+            "session-id": {
+                "label": "ID"
+            },
+            "client": {
+                "label": "クライアント"
+            },
+            "login": {
+                "label": "ログイン日時"
+            },
+            "sessions-count": {
+                "label_other": "接続中のセッション {{countText}} 件"
+            },
+            "engine": {
+                "label": "エンジン {{version}}"
+            },
+            "errors-history": {
+                "label": "クエリ履歴ですべて表示"
+            },
+            "errors-empty": {
+                "title": "失敗した SQL はありません",
+                "body": "SQLエディターで失敗した SQL が、ログアウトするかページを再読み込みするまでここに表示されます。"
+            },
+            "errors-hidden": {
+                "message": "パスワードが含まれる可能性があるため、この SQL とエラーは保管されません。"
+            },
+            "errors-total": {
+                "label": "ログインまたは再読み込み以降に失敗した SQL {{total}} 件"
+            }
+        },
+        "collect": {
+            "flow": {
+                "label": "全体の流れ"
+            },
+            "tags": {
+                "label": "タグ別"
+            },
+            "rows": {
+                "title": "追加された行",
+                "label": "行"
+            },
+            "average-period": {
+                "hint": "この期間の平均"
+            },
+            "total": {
+                "label": "この期間の合計",
+                "hint": "SQL INSERT は含みません"
+            },
+            "rollup": {
+                "title": "ロールアップ待ち",
+                "label": "待機中の行"
+            },
+            "errors": {
+                "label": "エラー"
+            },
+            "connections-opened": {
+                "label": "開かれた Append 接続"
+            },
+            "connections-closed": {
+                "hint": "{{total}} 件切断"
+            },
+            "connections": {
+                "title": "Append 接続"
+            },
+            "opened": {
+                "label": "接続"
+            },
+            "closed": {
+                "label": "切断"
+            },
+            "events": {
+                "title": "この期間の出来事"
+            },
+            "events-more": {
+                "message": "これより前の {{total}} 件は表示されません。"
+            },
+            "events-none": {
+                "message": "追加エラーも指標の途切れもありません。"
+            },
+            "event-errors": {
+                "title_other": "追加エラー {{countText}} 件",
+                "body": "{{duration}}の間に発生。該当する行は保存されていません。"
+            },
+            "event-pause": {
+                "title": "指標の記録なし",
+                "body": "{{duration}}間。サーバーが停止していた可能性があります。"
+            },
+            "ok": {
+                "label": "正常"
+            },
+            "late": {
+                "label": "遅延"
+            },
+            "stopped": {
+                "label": "停止"
+            },
+            "ahead": {
+                "message": "サーバーの時計より先"
+            },
+            "just-now": {
+                "message": "たった今"
+            },
+            "ago": {
+                "message": "{{duration}}前"
+            },
+            "last-reading": {
+                "label": "最終測定"
+            },
+            "total-rows": {
+                "label": "総行数"
+            },
+            "last-hour": {
+                "aria-label": "{{tag}} の過去1時間"
+            },
+            "tables-loading": {
+                "message": "タグテーブルを読み取り中…"
+            },
+            "tables-load": {
+                "error": "タグテーブルを読み取れませんでした"
+            },
+            "no-tables": {
+                "title": "タグテーブルがありません",
+                "body": "現在のデータベースに、このアカウントで読み取れるタグテーブルがありません。"
+            },
+            "interval": {
+                "label": "想定間隔",
+                "error": "0 より大きい数値を入力してください。"
+            },
+            "seconds": {
+                "label": "秒"
+            },
+            "minutes": {
+                "label": "分"
+            },
+            "hours": {
+                "label": "時間"
+            },
+            "tags-refresh": {
+                "error": "タグを更新できませんでした。{{reason}}"
+            },
+            "tags-loading": {
+                "message": "タグを読み取り中…"
+            },
+            "tags-load": {
+                "error": "タグを読み取れませんでした"
+            },
+            "no-tags": {
+                "title": "タグはまだありません",
+                "body": "{{table}} に行がありません。"
+            },
+            "no-match": {
+                "title": "条件に一致するタグがありません",
+                "body": "別の状態を選択するか、検索をクリアしてください。"
+            },
+            "rule": {
+                "hint": "想定間隔の {{late}} 倍で遅延、{{stopped}} 倍で停止とみなします。"
+            },
+            "every": {
+                "hint": "30秒ごとに読み取り"
+            },
+            "stopped-at": {
+                "label": "{{time}} に停止"
+            },
+            "hour-loading": {
+                "message": "過去1時間を読み取り中…"
+            },
+            "hour-load": {
+                "error": "過去1時間を読み取れませんでした。{{reason}}"
+            },
+            "hour-empty": {
+                "message": "過去1時間の行はありません。"
+            },
+            "hour-chart": {
+                "label": "{{column}}、{{seconds}}秒間の平均、最低、最高"
+            },
+            "no-numbers": {
+                "message": "このテーブルにはグラフに描画できる数値列がありません。"
+            },
+            "hour-rows": {
+                "label": "過去1時間の行数"
+            },
+            "latest": {
+                "label": "最新値"
+            },
+            "usual": {
+                "label": "通常の間隔"
+            },
+            "longest": {
+                "label": "最長の間隔"
+            },
+            "gaps": {
+                "label": "途切れ"
+            },
+            "written": {
+                "label": "最後に書き込まれた行の時刻"
+            },
+            "explore": {
+                "label": "データエクスプローラーで表示"
+            }
+        },
+        "find": {
+            "input": {
+                "placeholder": "タブ、ドキュメント、テーブル、タグ、列、ファイル、メニューを検索",
+                "aria-label": "タブ、ドキュメント、テーブル、タグ、列、ファイル、メニュー項目を検索"
+            },
+            "results": {
+                "aria-label": "結果"
+            },
+            "tabs": {
+                "title": "開いているタブ"
+            },
+            "documents": {
+                "title": "ドキュメント"
+            },
+            "columns": {
+                "title": "列"
+            },
+            "files": {
+                "title": "ステージのファイル"
+            },
+            "menu": {
+                "title": "メニュー"
+            },
+            "tabs-more": {
+                "label": "開いているタブをさらに {{total}} 件表示"
+            },
+            "documents-more": {
+                "label": "ドキュメントをさらに {{total}} 件表示"
+            },
+            "tables-more": {
+                "label": "テーブルをさらに {{total}} 件表示"
+            },
+            "tags-more": {
+                "label": "タグをさらに {{total}} 件表示"
+            },
+            "columns-more": {
+                "label": "列をさらに {{total}} 件表示"
+            },
+            "files-more": {
+                "label": "ステージのファイルをさらに {{total}} 件表示"
+            },
+            "menu-more": {
+                "label": "メニュー項目をさらに {{total}} 件表示"
+            },
+            "tags-cut": {
+                "hint": "{{limit}} 件を超えるタグが一致しています。さらに入力して絞り込んでください。"
+            },
+            "columns-cut": {
+                "hint": "{{limit}} 件を超える列が一致しています。さらに入力して絞り込んでください。"
+            },
+            "tables-limit": {
+                "hint": "TAG テーブル {{total}} 件のうち、先頭の {{searched}} 件でタグを検索しました。"
+            },
+            "partial": {
+                "error": "一部の結果が表示されていません。{{reason}}"
+            },
+            "no-match": {
+                "message": "一致する項目がありません。"
+            },
+            "select": {
+                "hint": "↑↓ 選択"
+            },
+            "open": {
+                "hint": "Enter 開く"
+            },
+            "versions": {
+                "hint": "Ctrl Enter バージョンを表示"
+            },
+            "searching": {
+                "message": "検索中…"
+            }
+        },
+        "import": {
+            "steps": {
+                "aria-label": "手順"
+            },
+            "step": {
+                "files": {
+                    "label": "ファイル"
+                },
+                "columns": {
+                    "label": "列"
+                },
+                "check": {
+                    "label": "確認"
+                },
+                "load": {
+                    "label": "読み込み"
+                }
+            },
+            "files": {
+                "label_other": "ファイル {{count}} 件",
+                "failed": {
+                    "message": "続行するには、使用できないファイルを外してください。"
+                },
+                "reading": {
+                    "message": "すべての行を読み取っています。まだテーブルには書き込まれません。"
+                },
+                "together": {
+                    "message_other": "{{count}} 件のファイルは列が同じため、まとめて読み込みます。"
+                },
+                "ready": {
+                    "message": "まだテーブルには書き込まれていません。"
+                }
+            },
+            "busy": {
+                "error": "読み込みを実行中です。完了後にファイルを追加してください。"
+            },
+            "mixed": {
+                "error": "このコンピューターのファイルとステージのファイルは一緒に読み込めません。先にステージのファイルを外してください。"
+            },
+            "unreadable": {
+                "error": "ここでは読み取れません：{{files}}。使用できる形式：{{types}}"
+            },
+            "stage-read": {
+                "error": "ステージ {{stage}} を読み取れませんでした。{{reason}}"
+            },
+            "gone": {
+                "error": "ここでは読み取れないか、ステージに存在しないファイル：{{files}}"
+            },
+            "drop-over": {
+                "label": "ドロップしてファイルを追加"
+            },
+            "drop": {
+                "title": "ここにファイルをドロップ",
+                "parquet": {
+                    "hint": "Parquetファイルはステージからのみインポートできます。"
+                }
+            },
+            "drop-again": {
+                "title": "もう一度ドロップしてください：{{files}}",
+                "body": "前回使用したテーブル {{table}} と列の対応付けをそのまま使用します。"
+            },
+            "choose": {
+                "label": "ファイルを選択"
+            },
+            "choose-stage": {
+                "label": "ステージから選択"
+            },
+            "parquet": {
+                "title": "{{file}} はこのコンピューターからインポートできません。",
+                "body": "Parquetファイルはステージのフォルダーに置き、ステージから選択してください。"
+            },
+            "parquet-more": {
+                "title_other": "{{file}} ほか {{count}} 件はこのコンピューターからインポートできません。"
+            },
+            "reading": {
+                "title": "読み取り方法"
+            },
+            "separator": {
+                "label": "区切り文字",
+                "comma": {
+                    "label": "カンマ"
+                },
+                "tab": {
+                    "label": "タブ"
+                },
+                "semicolon": {
+                    "label": "セミコロン"
+                },
+                "bar": {
+                    "label": "縦棒"
+                }
+            },
+            "detected": {
+                "label": "{{name}}（自動検出）"
+            },
+            "first-row": {
+                "label": "先頭行",
+                "names": {
+                    "label": "列名"
+                },
+                "data": {
+                    "label": "データ"
+                }
+            },
+            "encoding": {
+                "label": "文字コード"
+            },
+            "time-format": {
+                "label": "時刻形式",
+                "s": {
+                    "label": "Unix秒"
+                },
+                "ms": {
+                    "label": "Unixミリ秒"
+                },
+                "us": {
+                    "label": "Unixマイクロ秒"
+                },
+                "ns": {
+                    "label": "Unixナノ秒"
+                }
+            },
+            "time-zone": {
+                "label": "タイムゾーン"
+            },
+            "file-info": {
+                "title": "ファイル情報",
+                "column": {
+                    "label": "列"
+                },
+                "type": {
+                    "label": "読み取る型"
+                },
+                "utc": {
+                    "label": "UTCで保存"
+                },
+                "local": {
+                    "label": "タイムゾーンなしで保存"
+                },
+                "zone": {
+                    "hint": "タイムゾーンのない時刻は、このタイムゾーンとして読み取ります。"
+                },
+                "nothing": {
+                    "hint": "列名と型はファイルに含まれているため、設定する項目はありません。"
+                }
+            },
+            "preview": {
+                "title": "プレビュー"
+            },
+            "file": {
+                "reading": {
+                    "label": "読み取り中 {{percent}}%"
+                },
+                "ready": {
+                    "label": "準備完了"
+                },
+                "name": {
+                    "label": "名前"
+                },
+                "size": {
+                    "label": "サイズ"
+                },
+                "rows": {
+                    "label": "行数"
+                },
+                "status": {
+                    "label": "ステータス"
+                },
+                "remove": {
+                    "label": "{{file}} を外す"
+                },
+                "empty": {
+                    "error": "このファイルには行がありません。"
+                },
+                "differs": {
+                    "error": "列の構成が {{file}} と異なります。個別にインポートしてください。"
+                },
+                "unreadable": {
+                    "error": "ファイルを読み取れませんでした。選択後に移動または変更された可能性があります。"
+                },
+                "quote": {
+                    "error": "{{line}} 行目で始まる引用符が閉じられていません。"
+                },
+                "not-json": {
+                    "error": "{{line}} 行目はJSONオブジェクトではありません。"
+                },
+                "open-json": {
+                    "error": "{{line}} 行目で始まるJSONオブジェクトが閉じられていません。"
+                },
+                "bad-json": {
+                    "error": "{{line}} 行目のJSONオブジェクトを読み取れません。"
+                },
+                "no-column": {
+                    "error": "ファイルに列 {{column}} がありません。"
+                },
+                "cut-short": {
+                    "error": "ファイルの終わりに達する前にサーバーが停止しました。"
+                },
+                "bad-gzip": {
+                    "error": "gzipファイルではないか、破損しています。"
+                },
+                "changed": {
+                    "error": "選択後にファイルが変更されました。もう一度選択してください。"
+                },
+                "stage-gone": {
+                    "error": "{{file}} はステージに存在しません。"
+                },
+                "stage-changed": {
+                    "error": "選択後に {{file}} が変更されました。もう一度選択してください。"
+                }
+            },
+            "from-stage": {
+                "label": "ステージ {{stage}}"
+            },
+            "from-computer": {
+                "label": "このコンピューター"
+            },
+            "change-files": {
+                "label": "ファイルを変更"
+            },
+            "add-files": {
+                "label": "ファイルを追加"
+            },
+            "view": {
+                "label": "テーブルを使わずに表示"
+            },
+            "next": {
+                "label": "次へ"
+            },
+            "back": {
+                "label": "戻る"
+            },
+            "viewer": {
+                "meta": {
+                    "label": "{{rows}} · テーブルを使わずに表示中"
+                },
+                "load": {
+                    "label": "テーブルに読み込む"
+                },
+                "mode": {
+                    "aria-label": "表示"
+                },
+                "table": {
+                    "label": "表"
+                },
+                "chart": {
+                    "label": "チャート"
+                },
+                "statistics": {
+                    "label": "統計"
+                },
+                "time": {
+                    "label": "時刻"
+                },
+                "no-time": {
+                    "label": "なし"
+                },
+                "filter": {
+                    "label": "フィルター"
+                },
+                "columns": {
+                    "aria-label": "列"
+                },
+                "reading": {
+                    "message": "ファイルを読み取り中…"
+                },
+                "failed": {
+                    "title": "ファイルを読み取れませんでした",
+                    "body": "選択後に移動または変更された可能性があります。"
+                },
+                "first-rows": {
+                    "label_other": "先頭 {{countText}} 行"
+                },
+                "zone": {
+                    "label": "時刻は {{zone}}"
+                },
+                "not-saved": {
+                    "label": "サーバーには保存されていません"
+                }
+            },
+            "table": {
+                "title": "テーブル",
+                "existing": {
+                    "label": "既存のテーブル"
+                },
+                "new": {
+                    "label": "新規テーブル"
+                },
+                "name": {
+                    "label": "テーブル名"
+                },
+                "load": {
+                    "error": "テーブルを読み取れませんでした。{{reason}}"
+                },
+                "pick": {
+                    "placeholder": "テーブルを選択"
+                },
+                "reading": {
+                    "placeholder": "テーブルを読み取り中…"
+                },
+                "empty": {
+                    "message": "読み込み先にできるテーブルがまだありません。"
+                }
+            },
+            "kind": {
+                "tag": {
+                    "hint": "タグ名と時間軸を持つセンサー値"
+                },
+                "log": {
+                    "hint": "到着順に保存するレコード"
+                },
+                "lookup": {
+                    "hint": "コード表のようにキーで検索する値"
+                },
+                "volatile": {
+                    "hint": "メモリにのみ保持する値。サーバーを再起動すると行は消えます"
+                },
+                "transaction": {
+                    "hint": "まとめてコミットまたはロールバックされる行"
+                }
+            },
+            "reset": {
+                "label": "リセット"
+            },
+            "columns": {
+                "title": "列",
+                "mapping": {
+                    "hint": "ファイルの各値の保存先"
+                },
+                "new": {
+                    "hint": "ファイルの各値の保存形式"
+                },
+                "skip": {
+                    "label": "保存しない"
+                },
+                "file-column": {
+                    "label": "ファイルの列"
+                },
+                "file-value": {
+                    "label": "ファイルの値"
+                },
+                "table-column": {
+                    "label": "テーブルの列"
+                },
+                "saved-value": {
+                    "label": "保存される値（{{zone}}）"
+                },
+                "moved": {
+                    "message": "列 {{column}} は保存されなくなりました。{{target}} に対応付けられるファイルの列は1つだけです。"
+                },
+                "order": {
+                    "label": "順序"
+                },
+                "name": {
+                    "label": "列名",
+                    "aria-label": "{{column}} の列名"
+                },
+                "role": {
+                    "label": "役割"
+                },
+                "type": {
+                    "label": "型"
+                },
+                "size": {
+                    "aria-label": "{{column}} のサイズ"
+                },
+                "digits": {
+                    "aria-label": "{{column}} の桁数"
+                },
+                "scale": {
+                    "aria-label": "{{column}} の小数点以下の桁数"
+                },
+                "fixed-tag": {
+                    "label": "タグ名を入力",
+                    "placeholder": "すべての行のタグ名"
+                },
+                "auto-id": {
+                    "label": "自動ID",
+                    "hint": "サーバーが採番します"
+                },
+                "sql": {
+                    "title": "作成するテーブル",
+                    "hint": "読み込み開始時に実行されます"
+                },
+                "load": {
+                    "error": "{{table}} の列を読み取れませんでした"
+                },
+                "rename": {
+                    "message": "続行するにはテーブル名を変更してください。"
+                },
+                "pick": {
+                    "message": "読み込み先のテーブルを選択してください。"
+                },
+                "next": {
+                    "message": "次の手順で {{rows}} を確認します。まだテーブルには書き込まれません。"
+                }
+            },
+            "check": {
+                "label": "確認"
+            },
+            "role": {
+                "tag": {
+                    "label": "タグ名"
+                },
+                "time": {
+                    "label": "時間軸"
+                },
+                "distance": {
+                    "label": "距離軸"
+                },
+                "value": {
+                    "label": "集計値"
+                },
+                "key": {
+                    "label": "主キー"
+                },
+                "data": {
+                    "label": "データ"
+                }
+            },
+            "needed": {
+                "tag": {
+                    "label": "タグ名"
+                },
+                "time": {
+                    "label": "時間軸"
+                },
+                "distance": {
+                    "label": "距離軸"
+                },
+                "axis": {
+                    "label": "基準軸"
+                },
+                "value": {
+                    "label": "集計値"
+                },
+                "key": {
+                    "label": "主キー"
+                }
+            },
+            "table-name": {
+                "empty": {
+                    "error": "新規テーブルの名前を入力してください。"
+                },
+                "letters": {
+                    "error": "テーブル名には文字、数字、_ を使用してください。数字で始めることはできません。"
+                },
+                "long": {
+                    "error": "テーブル名が長すぎます。"
+                },
+                "reserved": {
+                    "error": "_NEO_ で始まる名前はサーバー用に予約されています。"
+                },
+                "taken": {
+                    "error": "{{name}} という名前のテーブルは既にあります。"
+                }
+            },
+            "missing": {
+                "any": {
+                    "error": "保存する列を1つ以上選択してください。"
+                },
+                "mapping": {
+                    "error": "次の列に対応するファイルの列を選択してください：{{columns}}。値がない行は保存できません。"
+                },
+                "tag": {
+                    "error": "タグ名を含む列を選択するか、すべての行に使うタグ名を入力してください。"
+                },
+                "tag-name": {
+                    "error": "すべての行に保存するタグ名を入力してください。"
+                },
+                "axis": {
+                    "error": "時間軸または距離軸の列を選択してください。"
+                },
+                "tag-column": {
+                    "error": "TAGテーブルには、タグ名と軸のほかに列がもう1つ必要です。"
+                },
+                "key": {
+                    "error": "主キーを選択するか、自動IDをオンにしてください。"
+                }
+            },
+            "column-name": {
+                "empty": {
+                    "error": "すべての列に名前が必要です。"
+                },
+                "letters": {
+                    "error": "列名 {{name}} には文字、数字、_ を使用してください。数字で始めることはできません。"
+                },
+                "long": {
+                    "error": "列名 {{name}} が長すぎます。"
+                },
+                "reserved": {
+                    "error": "{{name}} はサーバーが使用する名前です。別の名前を使用してください。"
+                },
+                "twice": {
+                    "error": "{{name}} という名前の列が2つあります。"
+                }
+            },
+            "column-size": {
+                "varchar": {
+                    "error": "{{name}} のサイズは 1～{{max}} バイトにしてください。"
+                },
+                "decimal": {
+                    "error": "{{name}} は全体で65桁、小数点以下は30桁までです。"
+                }
+            },
+            "problem": {
+                "empty": {
+                    "error": "空です（必須の値：{{role}}）"
+                },
+                "time": {
+                    "error": "時刻形式ではありません"
+                },
+                "whole": {
+                    "error": "整数ではありません"
+                },
+                "number": {
+                    "error": "数値ではありません"
+                },
+                "range": {
+                    "error": "{{type}} の範囲外です"
+                },
+                "json": {
+                    "error": "JSONではありません"
+                },
+                "long": {
+                    "error_other": "{{countText}} バイトを超えています"
+                },
+                "width": {
+                    "error_other": "値が {{width}} 個ではなく {{countText}} 個です"
+                },
+                "unknown": {
+                    "error": "保存されたか不明です"
+                }
+            },
+            "problems": {
+                "file": {
+                    "label": "ファイル"
+                },
+                "line": {
+                    "label": "行"
+                },
+                "column": {
+                    "label": "列"
+                },
+                "value": {
+                    "label": "値"
+                },
+                "reason": {
+                    "label": "理由"
+                },
+                "empty": {
+                    "label": "空"
+                },
+                "title": "除外：{{rows}}",
+                "first": {
+                    "hint_other": "先頭の {{countText}} 件を表示しています"
+                },
+                "preparing": {
+                    "label": "準備中…"
+                },
+                "download": {
+                    "label": "CSVでダウンロード"
+                }
+            },
+            "checking": {
+                "title": "すべての行を確認中",
+                "aria-label": "確認済み",
+                "done": {
+                    "label": "{{rows}} を確認しました"
+                },
+                "unwritten": {
+                    "message": "まだテーブルには書き込まれません。"
+                },
+                "failed": {
+                    "title": "確認が中断されました",
+                    "message": "テーブルには何も書き込まれていません。"
+                }
+            },
+            "result": {
+                "save": {
+                    "label": "保存する行"
+                },
+                "rows-unit": {
+                    "label_other": "行"
+                },
+                "columns-unit": {
+                    "label_other": "列"
+                },
+                "new-table": {
+                    "hint": "読み込み開始時に作成する {{table}} に保存"
+                },
+                "table": {
+                    "hint": "{{table}} に追加"
+                },
+                "left": {
+                    "label": "除外する行",
+                    "hint": "下の理由を確認してください"
+                },
+                "all": {
+                    "hint": "すべての行を保存できます"
+                },
+                "fill": {
+                    "label": "値を入れる列"
+                },
+                "utc-both": {
+                    "body": "UTCで保存された時刻は<zone>{{zone}} の時刻</zone>で表示します。"
+                },
+                "utc": {
+                    "body": "ファイルの時刻はUTCで保存されており、<zone>{{zone}} の時刻</zone>で表示します。"
+                },
+                "local-both": {
+                    "body": "タイムゾーンのない時刻は<zone>{{zone}} の時刻</zone>として読み取ります。"
+                },
+                "local": {
+                    "body": "時刻は<zone>{{zone}} の時刻</zone>として読み取ります。"
+                },
+                "unix-both": {
+                    "body": "タイムゾーンのない時刻は<format>{{format}}</format>として読み取ります。"
+                },
+                "unix": {
+                    "body": "時刻は<format>{{format}}</format>として読み取ります。"
+                },
+                "change": {
+                    "label": "変更"
+                },
+                "volatile": {
+                    "message": "{{table}} はVOLATILEテーブルです。サーバーを再起動すると行は消えます。"
+                },
+                "before": {
+                    "message": "{{file}} は以前 {{table}} に読み込まれています（{{time}}、{{rows}}）。",
+                    "hint": "もう一度読み込むと、行が重複して保存されることがあります。"
+                },
+                "again": {
+                    "label": "もう一度読み込む"
+                },
+                "undo": {
+                    "message": "読み込みは元に戻せません。保存した行はテーブルから削除するしかありません。"
+                },
+                "none": {
+                    "message": "保存できる行がありません。"
+                },
+                "load": {
+                    "label": "{{table}} に {{rows}} を読み込む"
+                }
+            },
+            "load": {
+                "creating": {
+                    "label": "テーブルを作成中"
+                },
+                "running": {
+                    "label": "読み込み中",
+                    "message": "ほかのタブを使用できます。このブラウザーウィンドウを閉じるか再読み込みすると、読み込みは終了します。"
+                },
+                "stopping": {
+                    "label": "停止中",
+                    "message": "送信済みの行の結果を待っています。"
+                },
+                "stopped": {
+                    "label": "停止"
+                },
+                "failed": {
+                    "label": "エラーで停止"
+                },
+                "done": {
+                    "label": "完了",
+                    "message": "{{table}} に {{rows}} を保存しました。"
+                },
+                "partly": {
+                    "label": "一部の行を除外"
+                },
+                "wait": {
+                    "label": "未開始"
+                },
+                "part-way": {
+                    "label": "途中で停止"
+                },
+                "aria-label": "読み込み済み",
+                "speed": {
+                    "label": "速度",
+                    "message": "{{rows}} 行/s"
+                },
+                "time-left": {
+                    "label": "残り時間"
+                },
+                "time-taken": {
+                    "label": "所要時間"
+                },
+                "minutes": {
+                    "label": "{{minutes}} 分"
+                },
+                "seconds": {
+                    "label": "{{seconds}} 秒"
+                },
+                "left": {
+                    "label": "除外"
+                },
+                "saved": {
+                    "label": "保存"
+                },
+                "not-created": {
+                    "message": "戻ってテーブルを変更するか、もう一度作成してください。"
+                },
+                "unknown-table": {
+                    "message": "続行すると、まずテーブルの有無を確認し、ない場合にのみ作成します。"
+                },
+                "continue": {
+                    "message": "続行すると、最後に送信した行の次から再開します。保存済みの行は再送信しません。",
+                    "label": "続行"
+                },
+                "unrecorded": {
+                    "message": "この読み込みは読み込み履歴に残りません。記録なしで続行します。"
+                },
+                "files": {
+                    "title": "ファイル"
+                },
+                "back": {
+                    "label": "列の設定に戻る"
+                },
+                "history": {
+                    "label": "読み込み履歴で表示"
+                },
+                "another": {
+                    "label": "別のファイルをインポート"
+                },
+                "open-table": {
+                    "label": "テーブルを開く"
+                }
+            },
+            "stop": {
+                "label": "停止",
+                "title": "読み込みを停止",
+                "body": "{{table}} への読み込みを停止しますか？これまでに保存した行はテーブルに残ります。別のファイルをインポートするかこのページを再読み込みするまでは、続きから再開できます。",
+                "keep": {
+                    "label": "読み込みを続ける"
+                }
+            },
+            "outcome": {
+                "unknown-table": {
+                    "body": "サーバーから応答がないため、{{table}} が作成されたか不明です。保存された行はありません。"
+                },
+                "not-created": {
+                    "body": "テーブル {{table}} を作成できませんでした。保存された行はありません。"
+                },
+                "refused": {
+                    "body": "最後に送信したすべての行をサーバーが拒否しました。"
+                },
+                "unasked": {
+                    "body": "サーバーは最後の要求を、行を処理する前に拒否しました。"
+                },
+                "unanswered": {
+                    "body": "行の保存中に接続が切れました。"
+                },
+                "created": {
+                    "body": "テーブル {{table}} を作成しました。"
+                },
+                "saved": {
+                    "body_other": "{{table}} に {{rows}} が保存されました。"
+                },
+                "none": {
+                    "body": "{{table}} に保存された行はありません。"
+                },
+                "lines": {
+                    "body": "{{file}} の {{from}}～{{to}} 行目が保存されたか不明です。テーブルで確認してください。続行すると、その次の行から再開します。"
+                }
+            },
+            "picker": {
+                "search": {
+                    "placeholder": "ファイル、ステージを検索"
+                },
+                "list": {
+                    "aria-label": "ステージのファイル"
+                },
+                "loading": {
+                    "message": "ファイルを読み込み中…"
+                },
+                "unavailable": {
+                    "error": "このサーバーではステージのファイルを使用できません。"
+                },
+                "no-match": {
+                    "message": "一致する項目がありません。"
+                },
+                "empty": {
+                    "message": "読み取れるファイルがあるステージはありません。"
+                },
+                "loaded": {
+                    "label": "{{time}} に読み込み済み"
+                },
+                "loaded-today": {
+                    "label": "今日 {{time}} に読み込み済み"
+                },
+                "zstd": {
+                    "label": "Zstandardはここでは読み取れません"
+                },
+                "other-stage": {
+                    "label": "別のステージ"
+                },
+                "other-format": {
+                    "label": "別の形式"
+                },
+                "more": {
+                    "message_other": "ほかに {{countText}} 件あります。検索してください。"
+                },
+                "cut": {
+                    "message": "{{stages}} には、ここに表示されていないファイルがあります。"
+                },
+                "unread": {
+                    "error": "{{stage}} の一覧を取得できませんでした。{{reason}}"
+                },
+                "replaces": {
+                    "message": "このコンピューターのファイルは、選択したファイルに置き換わります。"
+                },
+                "rule": {
+                    "hint": "一度に読み込めるのは、1つのステージの1つの形式のファイルだけです。サーバーの別のフォルダーを使うには、<register>ステージを登録</register>してください。"
+                },
+                "confirm": {
+                    "label_other": "{{count}} 件のファイルを選択"
+                }
+            }
+        },
+        "shared": {
+            "open-in": {
+                "title": "別のツールで開く",
+                "tool": {
+                    "aria-label": "ツール"
+                },
+                "period": {
+                    "label": "期間"
+                },
+                "whole-range": {
+                    "label": "全範囲"
+                },
+                "last-1h": {
+                    "label": "直近1時間"
+                },
+                "last-6h": {
+                    "label": "直近6時間"
+                },
+                "last-24h": {
+                    "label": "直近24時間"
+                },
+                "last-7d": {
+                    "label": "直近7日"
+                },
+                "remove": {
+                    "aria-label": "{{name}} を削除"
+                },
+                "no-period": {
+                    "hint": "このSQLから期間を判断できないため、直近1時間に設定しました。"
+                },
+                "not-readable": {
+                    "error": "{{table}} は、このアカウントで読み取れるタグテーブルではありません。別のテーブルを選択してください。"
+                },
+                "failed": {
+                    "error": "これらのタグを{{tool}}で開けませんでした。"
+                }
+            },
+            "tags": {
+                "searching": {
+                    "message": "検索中…"
+                },
+                "no-match": {
+                    "message": "一致するタグはありません"
+                }
+            },
+            "picked": {
+                "label": "追加済み"
+            },
+            "stats": {
+                "empty": {
+                    "label": "空"
+                },
+                "distinct": {
+                    "label": "一意の値"
+                },
+                "minimum": {
+                    "label": "最小値"
+                },
+                "average": {
+                    "label": "平均"
+                },
+                "maximum": {
+                    "label": "最大値"
+                },
+                "distribution": {
+                    "label": "分布"
+                },
+                "empty-rows": {
+                    "aria-label_other": "{{column}} が空の{{countText}}行を表示"
+                },
+                "all-differ": {
+                    "label": "すべての値が異なります"
+                },
+                "bar": {
+                    "tooltip_other": "{{label}} · {{countText}}行",
+                    "aria-label_other": "{{label}} · {{countText}}行のみ表示"
+                },
+                "more": {
+                    "label": "ほか {{countText}} 件"
+                },
+                "received": {
+                    "hint_other": "受信した{{countText}}行に基づきます。"
+                },
+                "press": {
+                    "hint": "棒を押すと、その行だけが表に残ります。"
+                },
+                "range": {
+                    "label": "{{from}} ～ {{to}}"
+                }
+            },
+            "filter": {
+                "has": {
+                    "label": "含む"
+                },
+                "eq": {
+                    "label": "等しい"
+                },
+                "ne": {
+                    "label": "等しくない"
+                },
+                "ge": {
+                    "label": "以上"
+                },
+                "le": {
+                    "label": "以下"
+                },
+                "nul": {
+                    "label": "空である"
+                },
+                "has-condition": {
+                    "label": "{{column}} に {{value}} を含む"
+                },
+                "eq-condition": {
+                    "label": "{{column}} = {{value}}"
+                },
+                "ne-condition": {
+                    "label": "{{column}} ≠ {{value}}"
+                },
+                "ge-condition": {
+                    "label": "{{column}} ≥ {{value}}"
+                },
+                "le-condition": {
+                    "label": "{{column}} ≤ {{value}}"
+                },
+                "nul-condition": {
+                    "label": "{{column}} が空"
+                },
+                "add": {
+                    "tooltip": "条件を追加"
+                },
+                "found": {
+                    "summary": "受信した{{total}}行中{{found}}行"
+                },
+                "scope": {
+                    "hint": "受信した{{total}}行を絞り込みます"
+                }
+            },
+            "stage": {
+                "title": "ステージを登録",
+                "body": "サーバーのフォルダーをステージとして登録します。中のファイルは変更されません。",
+                "folder": {
+                    "label": "サーバーフォルダー"
+                },
+                "access": {
+                    "label": "アクセス権"
+                },
+                "read": {
+                    "label": "読み取り専用"
+                },
+                "write": {
+                    "label": "読み取りと書き込み"
+                },
+                "register": {
+                    "label": "登録"
+                },
+                "success": "{{name}} を登録しました。",
+                "error": "ステージは登録されませんでした。",
+                "name-format": {
+                    "error": "英字で始め、英字・数字・アンダースコアを使用してください。"
+                },
+                "name-taken": {
+                    "error": "同じ名前のステージがあります。"
+                },
+                "folder-empty": {
+                    "error": "サーバーのフォルダーを入力してください。"
+                },
+                "folder-path": {
+                    "error": "フォルダーの完全なパスを入力してください。"
+                }
+            }
+        },
+        "sql": {
+            "run-statement": {
+                "label": "現在の文を実行"
+            },
+            "run-all": {
+                "label": "すべて実行"
+            },
+            "row-limit": {
+                "label": "行数の上限"
+            },
+            "database": {
+                "label": "DB"
+            },
+            "zone-no-match": {
+                "message": "一致するタイムゾーンがありません"
+            },
+            "save-unchanged": {
+                "tooltip": "新しく保存する内容はありません"
+            },
+            "cursor": {
+                "label": "{{line}}行、{{column}}列"
+            },
+            "tab-both": {
+                "label": "テーブルとグラフ"
+            },
+            "tab-log": {
+                "label": "ログ"
+            },
+            "tabs": {
+                "aria-label": "結果の表示方法"
+            },
+            "results": {
+                "aria-label": "結果"
+            },
+            "running-statement": {
+                "message": "{{statements}} 件中 {{statement}} 件目の文を実行中"
+            },
+            "stopped": {
+                "title": "実行を停止しました",
+                "body": "結果は受信していません。"
+            },
+            "failed": {
+                "title": "文を実行できませんでした"
+            },
+            "not-run": {
+                "title": "実行しませんでした"
+            },
+            "no-sql": {
+                "message": "エディターに SQL がないため、実行しませんでした。"
+            },
+            "error-line": {
+                "label": "{{line}}行目:"
+            },
+            "pick-line": {
+                "label": "{{line}}行目"
+            },
+            "see-log": {
+                "label": "ログを見る"
+            },
+            "no-result": {
+                "body": "表示する結果はありません。"
+            },
+            "no-match": {
+                "title": "一致する行がありません",
+                "body": "受信した行に条件に一致するものがありません。条件を変更するか、消去してください。"
+            },
+            "clear-filter": {
+                "label": "フィルターを消去"
+            },
+            "no-stats": {
+                "title": "統計の対象となる行がありません"
+            },
+            "no-rows": {
+                "body": "結果に行がありません。"
+            },
+            "empty": {
+                "title": "まだ文を実行していません",
+                "body": "Ctrl+Enter でカーソル位置の文を実行すると、結果がここに表示されます。"
+            },
+            "picked": {
+                "aria-label": "選択した結果"
+            },
+            "beside": {
+                "aria-label": "比較する結果"
+            },
+            "result-name": {
+                "label": "結果 {{number}}"
+            },
+            "pinned-name": {
+                "label": "固定 {{number}}"
+            },
+            "live": {
+                "label": "{{seconds}}秒ごとに読み取り · {{time}}"
+            },
+            "filter": {
+                "label": "受信した行を絞り込む"
+            },
+            "read-again": {
+                "label": "再読み取り"
+            },
+            "unpin": {
+                "label": "固定を解除"
+            },
+            "pin": {
+                "label": "この結果を固定"
+            },
+            "download-received": {
+                "label": "受信した {{rows}} (CSV)"
+            },
+            "download-all": {
+                "label": "再実行してすべての行を保存 (CSV)"
+            },
+            "open-in": {
+                "label": "別のツールで開く…"
+            },
+            "live-every": {
+                "label": "{{seconds}}秒ごとに再読み取り",
+                "body": "同じ文を{{seconds}}秒ごとに再実行し、そのたびにサーバーがデータを読み取ります。停止するか、別の文を実行するか、このタブを閉じるまで続きます。これらの実行はクエリ履歴に残りません。"
+            },
+            "row-numbers": {
+                "label": "行番号"
+            },
+            "side-by-side": {
+                "label": "エディターと結果を並べて表示"
+            },
+            "other-times": {
+                "label": "その他の形式とタイムゾーン…"
+            },
+            "pick": {
+                "aria-label": "結果を選択"
+            },
+            "compare": {
+                "label": "並べて比較"
+            },
+            "first-rows": {
+                "message": "最初の{{rows}}行です。表の最後までスクロールすると続きが表示されます。"
+            },
+            "next-limit": {
+                "label": "{{rows}}行で再実行"
+            },
+            "show-result": {
+                "label": "結果を表示"
+            },
+            "no-plan": {
+                "title": "表示する実行計画がありません",
+                "body": "実行計画があるのは SELECT 文だけです。"
+            },
+            "plan-empty": {
+                "error": "サーバーから実行計画が返されませんでした。"
+            },
+            "plan": {
+                "error": "実行計画を読み取れませんでした。{{reason}}",
+                "message": "実行計画を読み取り中…"
+            },
+            "engine-time": {
+                "title": "エンジン時間",
+                "hint": "再実行して測定しました。各処理の時間は重なることがあります。",
+                "message": "すべての処理がエンジンで測定できる時間より短く終わりました。",
+                "error": "測定できませんでした。{{reason}}",
+                "body": "各処理にかかる時間は、文をもう一度実行しないとわかりません。"
+            },
+            "measure": {
+                "label": "再実行して測定",
+                "body": "同じ文を EXPLAIN FULL でもう一度実行します。行数の上限に関係なく最後まで実行するため、最初より時間がかかることがあります。"
+            },
+            "run-again": {
+                "label": "再実行"
+            },
+            "chart-dot": {
+                "label": "点グラフ"
+            },
+            "chart-by": {
+                "label": "{{column}} 別"
+            },
+            "chart-first-rows": {
+                "label": "{{all}}行中、最初の{{shown}}行"
+            },
+            "chart-first-names": {
+                "label": "{{all}} 件の名前のうち最初の {{shown}} 件"
+            },
+            "chart-no-number": {
+                "title": "グラフにできる数値列がありません",
+                "body": "グラフを表示するには、数値列も SELECT に含めてください。"
+            },
+            "chart-empty": {
+                "title": "グラフにするデータがありません"
+            },
+            "chart-y-axis": {
+                "label": "Y 軸"
+            },
+            "chart-time-only": {
+                "tooltip": "X 軸が時刻の場合に使用できます"
+            },
+            "similar": {
+                "label": "似た名前:",
+                "tooltip": "{{missing}} を {{name}} に置き換える"
+            },
+            "no-table": {
+                "message": "{{name}} という名前のテーブルはありません。"
+            },
+            "look-catalog": {
+                "label": "データエクスプローラーで探す"
+            }
+        },
+        "stages": {
+            "search": {
+                "placeholder": "ファイルを検索"
+            },
+            "register": {
+                "label": "ステージを登録"
+            },
+            "empty-list": {
+                "message": "ステージはありません"
+            },
+            "folder": {
+                "aria-label": "{{stage}} のファイル",
+                "denied": {
+                    "message": "読み取り権限がありません"
+                },
+                "loading": {
+                    "message": "ファイルを読み込み中…"
+                },
+                "more": {
+                    "message": "ここに表示されていないファイルがあります。"
+                },
+                "count": {
+                    "label_other": "{{countText}} ファイル"
+                }
+            },
+            "no-match": {
+                "message": "一致するファイルがありません"
+            },
+            "list": {
+                "error": "ステージの一覧を取得できませんでした",
+                "unsupported": {
+                    "hint": "ステージに対応していないサーバーもこのように応答します。"
+                }
+            },
+            "files": {
+                "error": "{{stage}} のファイル一覧を取得できませんでした"
+            },
+            "denied": {
+                "title": "{{stage}} を読み取る権限がありません",
+                "body": "ステージの所有者に読み取り権限を依頼してください。"
+            },
+            "denied-all": {
+                "title": "これらのステージを読み取る権限がありません",
+                "body": "ステージの所有者に読み取り権限を依頼してください。"
+            },
+            "missing": {
+                "title": "ファイルが見つかりません",
+                "body": "ファイルが移動または削除されたか、ステージが削除されました。"
+            },
+            "choose": {
+                "label": "別のファイルを選択"
+            },
+            "stage": {
+                "name": {
+                    "label": "{{stage}} ステージ"
+                }
+            },
+            "empty": {
+                "title": "ステージはまだありません",
+                "body": "サーバーのフォルダーをステージとして登録すると、ここでファイルを表示し、テーブルに読み込めます。"
+            },
+            "no-files": {
+                "title": "ステージにファイルがありません",
+                "body": "ステージのフォルダーにCSV、JSON、Parquetファイルを置いてから更新してください。"
+            },
+            "open-sql": {
+                "label": "SQLで開く"
+            },
+            "add-studio": {
+                "label": "分析スタジオに追加"
+            },
+            "load": {
+                "label": "テーブルに読み込む"
+            },
+            "columns": {
+                "name": {
+                    "label": "列"
+                },
+                "type": {
+                    "label": "読み取る型"
+                },
+                "use": {
+                    "label": "用途"
+                },
+                "local": {
+                    "label": "タイムゾーンなしで保存"
+                }
+            },
+            "file": {
+                "read": {
+                    "error": "ファイルを読み取れませんでした"
+                },
+                "reading": {
+                    "message": "ファイルを読み取り中…"
+                },
+                "unsupported": {
+                    "title": "この形式は読み取れません"
+                },
+                "readable": {
+                    "hint": "CSV、TSV、JSON、JSON Lines、Parquetファイルを読み取れます。"
+                },
+                "empty": {
+                    "message": "このファイルには行がありません。"
+                },
+                "first-rows": {
+                    "label_other": "先頭 {{count}} 行"
+                },
+                "unchanged": {
+                    "label": "{{ms}} ms · ファイルは変更されません"
+                },
+                "rows": {
+                    "aria-label": "行"
+                },
+                "tabs": {
+                    "aria-label": "ファイル"
+                },
+                "data-tab": {
+                    "label": "データ"
+                },
+                "columns-tab": {
+                    "label": "列"
+                }
+            },
+            "fact": {
+                "format": {
+                    "label": "形式"
+                },
+                "unknown-format": {
+                    "label": "不明"
+                },
+                "size": {
+                    "label": "サイズ"
+                },
+                "changed": {
+                    "label": "変更日時"
+                },
+                "path": {
+                    "label": "読み取り名"
+                },
+                "load": {
+                    "label": "最新の読み込み"
+                }
+            },
+            "last-load": {
+                "running": {
+                    "label": "読み込み中"
+                },
+                "stopping": {
+                    "label": "停止中"
+                },
+                "completed": {
+                    "label": "完了"
+                },
+                "partial": {
+                    "label": "一部読み込み済み"
+                },
+                "review": {
+                    "label": "要確認"
+                },
+                "failed": {
+                    "label": "失敗"
+                },
+                "cancelled": {
+                    "label": "停止"
+                },
+                "none": {
+                    "label": "まだ読み込まれていません"
+                },
+                "error": "読み取れませんでした",
+                "show": {
+                    "label": "{{table}} の読み込み履歴を表示。最新：{{status}}、{{time}}"
+                }
+            }
+        },
+        "studio": {
+            "source-table-missing": {
+                "error": "このテーブルはもうありません。"
+            },
+            "source-denied": {
+                "error": "このテーブルの SELECT 権限がありません。"
+            },
+            "source-not-by-time": {
+                "error": "時刻を基準とするテーブルではありません。"
+            },
+            "source-no-number": {
+                "error": "数値列がありません。"
+            },
+            "source-number-missing": {
+                "error": "数値列 {{column}} がありません。"
+            },
+            "source-tag-missing": {
+                "error": "このタグはもうありません。"
+            },
+            "source-no-time": {
+                "error": "比較の基準にする時刻列がファイルにありません。"
+            },
+            "source-time-missing": {
+                "error": "ファイルに時刻列 {{column}} がありません。"
+            },
+            "added": {
+                "success": "{{names}} を追加しました。"
+            },
+            "present": {
+                "message": "追加済み: {{names}}。"
+            },
+            "left-out": {
+                "message": "ソースは最大 {{most}} 件のため、追加しなかった項目: {{names}}。"
+            },
+            "edited": {
+                "label": "編集済み"
+            },
+            "header": {
+                "description": "同じ時刻のソースの値を比較します"
+            },
+            "new-changed": {
+                "tooltip": "先に変更を保存してください"
+            },
+            "open-sql": {
+                "label": "SQLエディターで開く"
+            },
+            "empty": {
+                "title": "比較するソースを選択してください",
+                "body": "テーブルのタグまたはステージのファイルを選択すると、値を表示します。2 つ選択すると、同じ時刻の差を計算します。"
+            },
+            "add-source": {
+                "label": "ソースを追加"
+            },
+            "place-table": {
+                "label": "{{name}} テーブル",
+                "tooltip": "データエクスプローラーで {{name}} を表示"
+            },
+            "place-stage": {
+                "label": "{{name}} ステージ",
+                "tooltip": "ステージで {{name}} を表示"
+            },
+            "sources": {
+                "title": "ソース"
+            },
+            "has-values": {
+                "label": "値がある期間"
+            },
+            "base": {
+                "label": "基準"
+            },
+            "no-values": {
+                "label": "値なし"
+            },
+            "reading": {
+                "label": "読み取り中…"
+            },
+            "remove": {
+                "label": "{{name}} を削除"
+            },
+            "no-zone": {
+                "message_other": "{{names}} にはタイムゾーンがないため、時刻を {{zone}} として読み取ります。"
+            },
+            "average": {
+                "label": "{{step}}の平均"
+            },
+            "interval-day": {
+                "label_other": "{{count}}日"
+            },
+            "interval-hour": {
+                "label_other": "{{count}}時間"
+            },
+            "interval-minute": {
+                "label_other": "{{count}}分"
+            },
+            "interval-second": {
+                "label_other": "{{count}}秒"
+            },
+            "interval-millisecond": {
+                "label_other": "{{count}}ミリ秒"
+            },
+            "interval-auto": {
+                "label": "自動 ({{average}})"
+            },
+            "largest": {
+                "label": "{{time}} 最大の差 {{value}}"
+            },
+            "values": {
+                "title": "値",
+                "error": "値を読み取れませんでした。{{reason}}"
+            },
+            "values-unit": {
+                "aria-label": "値 ({{unit}})"
+            },
+            "average-band": {
+                "label": "{{average}}と最小–最大"
+            },
+            "difference": {
+                "title": "差"
+            },
+            "different-units": {
+                "hint": "最初の 2 つのソースは単位が異なるため、差を計算しません。"
+            },
+            "one-source": {
+                "hint": "差を表示するには、ソースをもう 1 つ追加してください。"
+            },
+            "draw": {
+                "label": "グラフを描画"
+            },
+            "apart-period": {
+                "message": "この期間には、ソース間で共通する時刻がありません。",
+                "title": "この期間には共通する時刻がありません"
+            },
+            "apart": {
+                "message": "ソース間で共通する時刻がありません。",
+                "title": "共通する時刻がありません"
+            },
+            "reading-sources": {
+                "message": "ソースを読み取り中…"
+            },
+            "missing-drop": {
+                "label": "除外する"
+            },
+            "missing-keep": {
+                "label": "基準の時刻を残す"
+            },
+            "latest-rows": {
+                "label": "{{all}}行中、最新の{{shown}}行"
+            },
+            "nothing": {
+                "title": "表示する内容がありません"
+            },
+            "nothing-read": {
+                "body": "読み取れたソースがありません。理由は各ソースの横に表示されます。"
+            },
+            "nothing-in": {
+                "body": "ソースに値がありません。"
+            },
+            "apart-change": {
+                "body": "値がある時刻がソースごとに異なるため、比較できません。上で各ソースの値がある期間を確認し、ソースを変更してください。"
+            },
+            "apart-remove": {
+                "body": "値がある時刻がソースごとに異なるため、比較できません。上で各ソースの値がある期間を確認し、合わないソースを削除してください。"
+            },
+            "no-values-period": {
+                "title": "この期間には値がありません"
+            },
+            "show-common": {
+                "label": "共通する期間を表示"
+            },
+            "values-from": {
+                "body": "{{name}} の値は {{from}} から {{to}} まであります。"
+            },
+            "all-values-from": {
+                "body": "すべてのソースに {{from}} から {{to}} まで値があります。"
+            },
+            "cut-common": {
+                "hint": "共通する {{duration}} のみ表示"
+            },
+            "cut-all": {
+                "hint": "値がある期間は全部で {{duration}}"
+            },
+            "ends-by": {
+                "hint": "{{name}} の最後の時刻 {{time}} まで"
+            },
+            "read-compare": {
+                "label": "読み取って比較"
+            },
+            "compare": {
+                "error": "ソースを比較できませんでした"
+            },
+            "fine-sql": {
+                "title": "最大の差（{{average}}から計算）"
+            },
+            "no-shared": {
+                "title": "同じ時刻の値がありません",
+                "body": "この期間には、すべてのソースに値がある{{interval}}間隔がありません。"
+            },
+            "auto-interval": {
+                "label": "間隔を自動で選択"
+            },
+            "most": {
+                "label": "最大 {{most}} 件"
+            },
+            "not-common": {
+                "label": "共通する時刻なし"
+            },
+            "last-value": {
+                "label": "最後の値 {{time}}"
+            },
+            "reading-times": {
+                "label": "時刻を読み取り中…"
+            },
+            "not-comparable": {
+                "label": "比較できません"
+            },
+            "picked": {
+                "title": "選択済み"
+            },
+            "tags": {
+                "error": "タグを読み取れませんでした。"
+            },
+            "tags-reading": {
+                "message": "タグを読み取り中…"
+            },
+            "no-tag-table": {
+                "message": "読み取れるタグテーブルがありません。"
+            },
+            "files-reading": {
+                "message": "ファイルを読み取り中…"
+            },
+            "tables-unread": {
+                "error": "一部のテーブルを読み取れませんでした。{{reason}}"
+            },
+            "searching": {
+                "message": "検索中…"
+            },
+            "more-tags": {
+                "hint": "ほかにもタグがあります。検索してください。"
+            },
+            "more-files": {
+                "hint_other": "ほかに {{countText}} 件のファイルがあります。検索してください。"
+            },
+            "files-cut": {
+                "hint": "{{names}} には、ここに表示されているより多くのファイルがあります。"
+            },
+            "stage-unread": {
+                "error": "{{name}} のファイル一覧を読み取れませんでした。{{reason}}"
+            },
+            "search-tags": {
+                "placeholder": "タグ、テーブルを検索"
+            },
+            "source-count": {
+                "message": "ソースは最大 {{most}} 件です。現在 {{now}} 件です。"
+            },
+            "add-count": {
+                "label": "{{number}} 件を追加"
+            },
+            "no-sources": {
+                "error": "ソースがありません。"
+            },
+            "bad-source": {
+                "error": "タグでもファイルでもないソースがあります。"
+            },
+            "name-taken": {
+                "error": "{{name}} はすでにマイワークスペースにあります。"
+            },
+            "saved-new": {
+                "success": "{{name}} をマイワークスペースに保存しました。"
+            },
+            "show": {
+                "label": "表示"
+            },
+            "save-new": {
+                "title": "マイワークスペースに保存",
+                "hint": "ソース、期間、間隔を保存します。値は保存しません。グラフで拡大した部分も保存しません。",
+                "error": "分析を保存できませんでした。"
+            },
+            "unsaved": {
+                "title": "保存していない変更があります"
+            },
+            "unsaved-doc": {
+                "body": "{{name}} の変更は保存されていません。{{next}} を開くと、現在の内容と置き換わります。"
+            },
+            "unsaved-new": {
+                "body": "この画面の分析は保存されていません。{{next}} を開くと、現在の内容と置き換わります。"
+            },
+            "open-unsaved": {
+                "label": "保存せずに開く"
+            },
+            "save-first": {
+                "label": "先に保存"
             }
         }
     }

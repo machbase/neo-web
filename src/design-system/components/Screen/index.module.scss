@@ -57,6 +57,11 @@
     }
 }
 
+// a field there: its focus ring is not cut off
+.titleEdited {
+    overflow: visible;
+}
+
 .meta {
     flex: 1 1 0;
     min-width: 0;

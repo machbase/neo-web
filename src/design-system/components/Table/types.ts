@@ -36,6 +36,8 @@ interface CommonTableBaseProps {
     // Display options
     showRowNumber?: boolean;
     showCopyButton?: boolean;
+    /** Each column's type under its name (data mode). */
+    showColumnTypes?: boolean;
     // Opt-in: show hover copy button only on cells of the named header columns
     // (collapses to showCopyButton when omitted)
     copyableColumns?: string[];

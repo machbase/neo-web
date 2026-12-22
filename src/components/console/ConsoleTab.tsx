@@ -28,7 +28,7 @@ const ConsoleTab = ({ pSelectedTab, pNewLog, pDeleteConsoleTab, pHandleSelectedT
             )}
             {pNewLog && pTab.type === 'console' && (
                 <span className="tab-new">
-                    <VscRecord color={logLevelColor(pConsoleList[pConsoleList.length - 1]?.level)} />
+                    <VscRecord size={8} style={{ minWidth: 8, minHeight: 8 }} color={logLevelColor(pConsoleList[pConsoleList.length - 1]?.level)} />
                 </span>
             )}
         </div>

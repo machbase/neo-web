@@ -1,0 +1,174 @@
+@use '@/design-system/tokens' as t;
+
+// Making a table, a step to a row (#1610), as the mockup (neo-web-1610-시안소스/v3, hist0.css .hgo): the state,
+// what it does, when it ran and how long it took.
+.steps {
+    margin: 0;
+    padding: 8px 0 0;
+    border-top: 1px solid t.$border-color-default;
+    list-style: none;
+
+    li {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 230px) minmax(60px, 1fr) 52px;
+        gap: 0 12px;
+        align-items: center;
+        padding: 6px 0;
+
+        > div {
+            min-width: 0;
+        }
+
+        > p {
+            grid-column: 2 / -1;
+            margin: 0;
+            color: t.$error-text;
+            font-size: 13px;
+            line-height: 20px;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    b {
+        display: block;
+        color: t.$text-primary;
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 18px;
+    }
+
+    small {
+        display: block;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+    }
+
+    u {
+        display: flex;
+        height: 8px;
+        overflow: hidden;
+        text-decoration: none;
+        background: t.alpha(t.$neutral-main, 0.3);
+        border-radius: 2px;
+    }
+
+    u i {
+        flex: none;
+        min-width: 3px;
+        background: t.$accent-light;
+        border-radius: 2px;
+    }
+
+    em {
+        color: t.$text-primary;
+        font-size: 12px;
+        font-style: normal;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    table {
+        grid-column: 2 / -1;
+        margin-top: 4px;
+        border-collapse: collapse;
+    }
+
+    th,
+    td {
+        height: 26px;
+        padding: 0 12px 0 0;
+        color: t.$text-primary;
+        font-size: 12px;
+        font-weight: 400;
+        text-align: left;
+        border-bottom: 1px solid t.$border-color-default;
+        overflow-wrap: anywhere;
+    }
+
+    th {
+        color: t.$text-tertiary;
+    }
+
+    td {
+        font-family: 'D2Coding', monospace;
+    }
+
+    .found {
+        color: t.$error-text;
+    }
+}
+
+.narrow li {
+    grid-template-columns: 16px minmax(0, 250px) minmax(40px, 1fr) 44px;
+}
+
+.icon {
+    display: grid;
+    align-self: start;
+    place-items: center;
+    height: 18px;
+    color: t.$text-tertiary;
+
+    svg {
+        width: 16px;
+        height: 16px;
+    }
+}
+
+.ok .icon {
+    color: t.$success-text;
+}
+
+.fail .icon {
+    color: t.$error-text;
+}
+
+.unknown {
+    .icon {
+        color: t.$warning-text;
+    }
+}
+
+.steps .unknown > p {
+    color: t.$text-secondary;
+}
+
+.run {
+    .icon {
+        color: t.$accent-text;
+    }
+
+    .icon svg {
+        animation: setup-turn 1s linear infinite;
+    }
+
+    u i {
+        opacity: 0.35;
+    }
+}
+
+.wait b {
+    color: t.$text-tertiary;
+}
+
+// where it stopped
+.fail u i {
+    min-width: 5px;
+    border-right: 2px solid t.$error-main;
+    border-radius: 2px 0 0 2px;
+}
+
+@keyframes setup-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .run .icon svg {
+        animation: none;
+    }
+}

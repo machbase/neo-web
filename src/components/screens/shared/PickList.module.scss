@@ -1,0 +1,231 @@
+@use '@/design-system/tokens' as t;
+
+// A dialog that picks from a list (#1610), as the mockup's (neo-web-1610-시안소스/v3, lib1.css .adh .adl, src1.css .mul):
+// one of it (My workspace: Add), or several (Import data: from a stage, Analysis studio: sources).
+
+.dialog {
+    width: 560px;
+    max-width: calc(100vw - 32px);
+
+    p {
+        margin: 0;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+    }
+}
+
+.head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.segment {
+    display: inline-flex;
+    flex: none;
+    box-sizing: border-box;
+    height: 30px;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+
+    button {
+        padding: 0 9px;
+        color: t.$text-secondary;
+        font: inherit;
+        font-size: 13px;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        span {
+            margin-left: 3px;
+            color: t.$text-tertiary;
+        }
+
+        &[aria-pressed='true'] {
+            color: t.$text-primary;
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+}
+
+.search {
+    @include t.search-box(t.$field-icon);
+    @include t.nav-search;
+    flex: 1;
+    box-sizing: border-box;
+    min-width: 0;
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        color: t.$text-primary;
+        font: inherit;
+        background: none;
+        border: 0;
+        outline: none;
+
+        &::placeholder {
+            color: t.$text-tertiary;
+        }
+    }
+}
+
+.list {
+    box-sizing: border-box;
+    height: var(--list-height, 228px);
+    margin-top: -4px;
+    padding: 4px;
+    overflow: auto;
+    background: t.$bg-secondary;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    scrollbar-width: thin;
+
+    > button {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        width: 100%;
+        height: 44px;
+        padding: 0 10px;
+        color: t.$text-primary;
+        font: inherit;
+        font-size: 13px;
+        text-align: left;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(5px);
+        cursor: pointer;
+
+        &:hover {
+            background: t.$hover-bg;
+        }
+
+        &[aria-checked='true'] {
+            background: t.alpha(t.$accent-main, 0.16);
+        }
+
+        &:disabled {
+            background: none;
+            cursor: default;
+            opacity: 0.55;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+
+        > i {
+            display: grid;
+            flex: none;
+            place-items: center;
+            width: 16px;
+            color: t.$text-tertiary;
+        }
+
+        > span {
+            flex: 1;
+            min-width: 0;
+            line-height: 17px;
+        }
+
+        b,
+        em {
+            display: block;
+            overflow: hidden;
+            font-weight: 400;
+            font-style: normal;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    em,
+    small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    small {
+        flex: none;
+    }
+
+    .warn {
+        color: t.$warning-text;
+    }
+
+    h4 {
+        margin: 0;
+        padding: 8px 10px 4px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+
+    // the box that says a row is picked; the row itself is the button
+    .box {
+        display: grid;
+        flex: none;
+        place-items: center;
+        box-sizing: border-box;
+        width: 16px;
+        height: 16px;
+        color: t.$text-on-accent;
+        border: 1px solid t.$field-border;
+        border-radius: t.rounded(3px);
+    }
+
+    [aria-checked='true'] > .box {
+        background: t.$accent-main;
+        border-color: t.$accent-main;
+    }
+
+    p {
+        padding: 10px;
+        color: t.$text-tertiary;
+        font-size: 13px;
+
+        span {
+            display: block;
+            margin-top: 2px;
+            color: t.$text-secondary;
+        }
+    }
+}
+
+.narrow {
+    width: 460px;
+}
+
+.note {
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.link {
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+    }
+}

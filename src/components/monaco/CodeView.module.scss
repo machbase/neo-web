@@ -35,6 +35,28 @@
         word-break: normal;
         overflow-wrap: anywhere;
     }
+
+    // the lines that stayed, behind it
+    button {
+        padding: 0;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 20px;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-primary;
+            text-decoration: underline;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: 1px;
+        }
+    }
 }
 
 .added {

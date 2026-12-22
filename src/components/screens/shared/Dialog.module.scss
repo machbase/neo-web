@@ -1,0 +1,6 @@
+@use '@/design-system/tokens' as t;
+
+// The dialogs of the new screens (#1610): a secondary button that reads as one to press, not as a disabled one.
+.plain.plain:not(:disabled) {
+    color: t.$text-primary;
+}

@@ -29,10 +29,12 @@ export interface MonacoEditorProps {
     onSelectLine: (aLocation: { position: PositionType; selection: SelectionType }) => void;
     onBlur?: () => void;
     setLineHeight?: Dispatch<SetStateAction<number>>;
+    /** Lines underlined as wrong, until the text changes. Another object underlines them again. */
+    errorLines?: Readonly<{ begin: number; end: number }>;
 }
 
 export const MonacoEditor = (props: MonacoEditorProps) => {
-    const { editorRef, pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight } = props;
+    const { editorRef, pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight, errorLines } = props;
     const { t } = useTranslation();
     const sMonaco = useMonaco();
     const [sEditor, setEditor] = useState<editor.IStandaloneCodeEditor | null>(null);
@@ -129,6 +131,24 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
         });
         return () => action.dispose();
     }, [sEditor, sMonaco, pIsActiveTab, pIsReadOnly, t]);
+
+    useEffect(() => {
+        if (!sEditor || !errorLines) return;
+        const model = sEditor.getModel();
+        if (!model || errorLines.end > model.getLineCount()) return;
+        const { begin, end } = errorLines;
+        const lines = sEditor.createDecorationsCollection([
+            {
+                range: { startLineNumber: begin, startColumn: model.getLineFirstNonWhitespaceColumn(begin) || 1, endLineNumber: end, endColumn: model.getLineMaxColumn(end) },
+                options: { className: 'squiggly-error' },
+            },
+        ]);
+        const change = sEditor.onDidChangeModelContent(() => lines.clear());
+        return () => {
+            change.dispose();
+            lines.clear();
+        };
+    }, [sEditor, errorLines]);
 
     useEffect(() => {
         if (sEditor) {

@@ -9749,6 +9749,45 @@
             },
             "missing": {
                 "error": "Could not open {{file}}: {{reason}}. It was removed from Recent."
+            },
+            "favorites": {
+                "label": "Favorites",
+                "message": "Star a file in Recent files to keep it here."
+            },
+            "favorite-add": {
+                "tooltip": "Add to favorites"
+            },
+            "favorite-remove": {
+                "tooltip": "Remove from favorites"
+            },
+            "favorite": {
+                "aria-label": "Favorite: {{name}}"
+            },
+            "recent-remove": {
+                "tooltip": "Remove from recent files",
+                "aria-label": "Remove {{name}} from recent files",
+                "success": "Removed from recent files. The file itself is kept."
+            },
+            "open": {
+                "error": "Could not open {{file}}: {{reason}}."
+            },
+            "unreadable": {
+                "error": "it could not be read."
+            },
+            "drop": {
+                "title": "Drop to open",
+                "body": "Data files open in Import data. Other files open in their editor."
+            },
+            "drop-refused": {
+                "error_one": "One file cannot be opened here. Use {{types}}.",
+                "error_other": "{{count}} files cannot be opened here. Use {{types}}."
+            },
+            "settings": {
+                "title": "Home settings",
+                "hint": "Saved in this browser only."
+            },
+            "settings-list": {
+                "label": "List shown first"
             }
         },
         "activity": {
@@ -9809,8 +9848,7 @@
                 "error": "Could not load your documents"
             },
             "empty": {
-                "title": "No saved documents",
-                "body": "Save an open tab to keep it here with its versions."
+                "title": "No saved documents"
             },
             "missing": {
                 "title": "This document is not here",
@@ -9818,13 +9856,6 @@
             },
             "choose": {
                 "label": "Choose another"
-            },
-            "save-tab": {
-                "title": "Save an open tab",
-                "body": "No open tab can be saved here. Write something in an editor, then save it."
-            },
-            "tab": {
-                "label": "Tab"
             },
             "name": {
                 "error": "Enter a name."
@@ -9900,9 +9931,6 @@
             "mode": {
                 "aria-label": "How to look at this version"
             },
-            "compare": {
-                "label": "Compare with v{{version}}"
-            },
             "versions": {
                 "title": "Versions"
             },
@@ -9914,13 +9942,6 @@
             },
             "created": {
                 "label": "First saved"
-            },
-            "saved": {
-                "label": "Saved"
-            },
-            "changes": {
-                "body": "Green lines were added in v{{version}}, red lines were taken out.",
-                "aria-label": "Line changes, {{added}} added, {{removed}} removed"
             },
             "unchanged": {
                 "body": "The same as v{{version}}."
@@ -9945,6 +9966,450 @@
             },
             "version-expired": {
                 "error": "This version is no longer kept."
+            },
+            "add": {
+                "title": "Add to My workspace",
+                "sources": {
+                    "aria-label": "What to add"
+                },
+                "tabs": {
+                    "label": "Open tabs"
+                },
+                "stages": {
+                    "label": "Stage files"
+                },
+                "search-tabs": {
+                    "placeholder": "Search names, contents"
+                },
+                "search-stages": {
+                    "placeholder": "Search files, stages"
+                },
+                "edited": {
+                    "hint": "Edited from v{{version}}"
+                },
+                "unsaved": {
+                    "hint": "Not saved here"
+                },
+                "loading": {
+                    "message": "Loading the files…"
+                },
+                "stages-unusable": {
+                    "error": "Stage files cannot be used on this server."
+                },
+                "no-match": {
+                    "message": "Nothing matches."
+                },
+                "no-files": {
+                    "message": "No stage file can be read."
+                },
+                "no-tabs": {
+                    "message": "No open tab has anything to save."
+                },
+                "more": {
+                    "message": "{{countText}} more. Search to find them."
+                },
+                "cut": {
+                    "message": "{{stages}} has more files than are listed here."
+                },
+                "unlisted": {
+                    "error": "Could not list {{stage}}."
+                },
+                "folder": {
+                    "hint": "To use another folder of the server, <stage>register a stage</stage>"
+                },
+                "peek": {
+                    "label": "See what is saved"
+                },
+                "file": {
+                    "hint": "The file stays in its stage. The query that reads it is saved."
+                },
+                "version": {
+                    "hint": "A version is kept each time you save."
+                },
+                "closed": {
+                    "error": "The tab has been closed."
+                },
+                "done": {
+                    "success": "Added {{name}} to My workspace."
+                },
+                "empty": {
+                    "body": "Add an open tab or a stage file to keep it here with its versions."
+                }
+            },
+            "tab-panels": {
+                "summary_one": "{{countText}} panel",
+                "summary_other": "{{countText}} panels"
+            },
+            "tab-charts": {
+                "summary_one": "{{countText}} chart",
+                "summary_other": "{{countText}} charts"
+            },
+            "tab-empty": {
+                "summary": "Empty"
+            },
+            "rename": {
+                "success": "Renamed, and made v{{version}}.",
+                "error": "The name was not changed.",
+                "aria-label": "Document name",
+                "hint": "Enter to save, Esc to cancel"
+            },
+            "rename-unread": {
+                "error": "Renamed to {{name}}, but could not load it. {{reason}}"
+            },
+            "rename-failed": {
+                "error": "Could not rename {{name}}. {{reason}}"
+            },
+            "rename-refused": {
+                "error": "The name was not changed. {{reason}}"
+            },
+            "name-taken": {
+                "error": "There is a document with this name."
+            },
+            "name-long": {
+                "error": "This name is too long."
+            },
+            "conflict-rename": {
+                "error": "Could not rename a document. A newer version was saved."
+            },
+            "looks": {
+                "changes": {
+                    "label": "Changes"
+                },
+                "latest": {
+                    "label": "Compare with latest"
+                }
+            },
+            "copy": {
+                "tooltip": "Copy content",
+                "success": "Content copied."
+            },
+            "since": {
+                "summary": "In v{{version}}: {{changes}}"
+            },
+            "renamed": {
+                "summary": "Renamed: {{from}} → {{to}}",
+                "label": "Renamed"
+            },
+            "saved-by": {
+                "label": "Saved by {{name}}"
+            },
+            "working-out": {
+                "label": "Working out what changed"
+            },
+            "worked-out-from": {
+                "body": "What changed is worked out from it. {{reason}}"
+            },
+            "no-sources": {
+                "message": "This analysis has no sources."
+            },
+            "video": {
+                "message": "{{name}}: a video is shown only in the dashboard."
+            },
+            "panel-damaged": {
+                "title": "Can't load this panel.",
+                "error": "Its saved settings can't be read, so it can't be shown here. ({{reason}})"
+            },
+            "change": {
+                "none": {
+                    "label": "No change"
+                },
+                "unknown": {
+                    "label": "Unknown"
+                },
+                "nothing": {
+                    "label": "Nothing changed"
+                },
+                "not-known": {
+                    "label": "What changed is not known"
+                },
+                "cut": {
+                    "label": "The version before it is no longer kept, so there is nothing to compare it with"
+                }
+            },
+            "how": {
+                "added": {
+                    "label": "Added"
+                },
+                "changed": {
+                    "label": "Changed"
+                },
+                "removed": {
+                    "label": "Removed"
+                },
+                "added-mark": {
+                    "label": "added"
+                },
+                "changed-mark": {
+                    "label": "changed"
+                },
+                "removed-mark": {
+                    "label": "removed"
+                }
+            },
+            "part": {
+                "added": {
+                    "label": "{{name}} added"
+                },
+                "changed": {
+                    "label": "{{name}} changed"
+                },
+                "removed": {
+                    "label": "{{name}} removed"
+                },
+                "content": {
+                    "label": "Content"
+                },
+                "settings": {
+                    "label": "Settings"
+                },
+                "time-range": {
+                    "label": "Time range"
+                },
+                "distance-range": {
+                    "label": "Distance range"
+                },
+                "variables": {
+                    "label": "Variables"
+                },
+                "title": {
+                    "label": "Title"
+                },
+                "period": {
+                    "label": "Period"
+                },
+                "interval": {
+                    "label": "Interval"
+                },
+                "missing": {
+                    "label": "Times only one has"
+                },
+                "shell": {
+                    "label": "Shell"
+                },
+                "text": {
+                    "label": "Text"
+                }
+            },
+            "note": {
+                "place": {
+                    "label": "Position or size"
+                },
+                "settings": {
+                    "label": "Settings"
+                },
+                "tags-added": {
+                    "label_one": "Tag {{tags}} added",
+                    "label_other": "Tags {{tags}} added"
+                },
+                "tags-removed": {
+                    "label_one": "Tag {{tags}} removed",
+                    "label_other": "Tags {{tags}} removed"
+                }
+            },
+            "diff": {
+                "line": {
+                    "added": {
+                        "summary_one": "{{countText}} line added",
+                        "summary_other": "{{countText}} lines added"
+                    },
+                    "changed": {
+                        "summary_one": "{{countText}} line changed",
+                        "summary_other": "{{countText}} lines changed"
+                    },
+                    "removed": {
+                        "summary_one": "{{countText}} line removed",
+                        "summary_other": "{{countText}} lines removed"
+                    }
+                },
+                "panel": {
+                    "added": {
+                        "summary_one": "{{countText}} panel added",
+                        "summary_other": "{{countText}} panels added"
+                    },
+                    "changed": {
+                        "summary_one": "{{countText}} panel changed",
+                        "summary_other": "{{countText}} panels changed"
+                    },
+                    "removed": {
+                        "summary_one": "{{countText}} panel removed",
+                        "summary_other": "{{countText}} panels removed"
+                    },
+                    "kept": {
+                        "summary_one": "{{countText}} panel unchanged",
+                        "summary_other": "{{countText}} panels unchanged"
+                    }
+                },
+                "chart": {
+                    "added": {
+                        "summary_one": "{{countText}} chart added",
+                        "summary_other": "{{countText}} charts added"
+                    },
+                    "changed": {
+                        "summary_one": "{{countText}} chart changed",
+                        "summary_other": "{{countText}} charts changed"
+                    },
+                    "removed": {
+                        "summary_one": "{{countText}} chart removed",
+                        "summary_other": "{{countText}} charts removed"
+                    },
+                    "kept": {
+                        "summary_one": "{{countText}} chart unchanged",
+                        "summary_other": "{{countText}} charts unchanged"
+                    }
+                },
+                "cell": {
+                    "added": {
+                        "summary_one": "{{countText}} cell added",
+                        "summary_other": "{{countText}} cells added"
+                    },
+                    "changed": {
+                        "summary_one": "{{countText}} cell changed",
+                        "summary_other": "{{countText}} cells changed"
+                    },
+                    "removed": {
+                        "summary_one": "{{countText}} cell removed",
+                        "summary_other": "{{countText}} cells removed"
+                    },
+                    "kept": {
+                        "summary_one": "{{countText}} cell unchanged",
+                        "summary_other": "{{countText}} cells unchanged"
+                    }
+                },
+                "source": {
+                    "added": {
+                        "summary_one": "{{countText}} source added",
+                        "summary_other": "{{countText}} sources added"
+                    },
+                    "changed": {
+                        "summary_one": "{{countText}} source changed",
+                        "summary_other": "{{countText}} sources changed"
+                    },
+                    "removed": {
+                        "summary_one": "{{countText}} source removed",
+                        "summary_other": "{{countText}} sources removed"
+                    },
+                    "kept": {
+                        "summary_one": "{{countText}} source unchanged",
+                        "summary_other": "{{countText}} sources unchanged"
+                    }
+                },
+                "more": {
+                    "added": {
+                        "summary": "{{countText}} added"
+                    },
+                    "changed": {
+                        "summary": "{{countText}} changed"
+                    },
+                    "removed": {
+                        "summary": "{{countText}} removed"
+                    }
+                }
+            },
+            "tab": {
+                "version": {
+                    "tooltip": "See versions in My workspace",
+                    "aria-label": "Version {{version}}. See versions in My workspace"
+                },
+                "saved": {
+                    "success": "Saved v{{version}}."
+                },
+                "see-versions": {
+                    "label": "See versions"
+                },
+                "unchanged": {
+                    "message": "Nothing has changed since v{{version}}."
+                },
+                "save-failed": {
+                    "error": "Could not save {{name}}. {{reason}}"
+                },
+                "newer": {
+                    "title": "v{{version}} was saved."
+                },
+                "newer-clean": {
+                    "body": "This tab shows v{{version}}."
+                },
+                "newer-edited": {
+                    "body": "What you have here was edited from v{{version}}."
+                },
+                "save-copy": {
+                    "label": "Save a copy"
+                },
+                "open-version": {
+                    "label": "Open v{{version}}"
+                },
+                "keep": {
+                    "label": "Keep mine"
+                },
+                "deleted": {
+                    "title": "This document was deleted.",
+                    "body": "What you have here can be saved as a new one."
+                },
+                "save-new": {
+                    "label": "Save as new"
+                }
+            },
+            "newer": {
+                "body": "v{{latest}} was saved while you were editing v{{version}}. If you save yours as v{{next}}, what v{{latest}} holds stays only in the version history."
+            },
+            "newer-unread": {
+                "body": "A newer version was saved while you were editing v{{version}}, and it could not be loaded. Your changes were not saved."
+            },
+            "open-version": {
+                "error": "Could not open v{{version}}. {{reason}}"
+            },
+            "setup": {
+                "saving": {
+                    "title": "Saving"
+                },
+                "failed": {
+                    "title": "Could not save"
+                },
+                "running": {
+                    "body": "Creating and checking the table that documents are kept in."
+                },
+                "shape": {
+                    "error": "A table with this name already exists and its structure is different. This table is not changed or deleted."
+                },
+                "unanswered": {
+                    "error": "It is not known whether the table was created."
+                },
+                "table": {
+                    "error": "The table needed for the first save could not be created."
+                },
+                "indexes": {
+                    "error": "The index of the table needed for the first save could not be created."
+                },
+                "check": {
+                    "error": "The table needed for the first save could not be checked."
+                },
+                "kept": {
+                    "body": "What you were editing is still here."
+                },
+                "use": {
+                    "label": "Save the document",
+                    "hint": "What was saved is read back"
+                },
+                "file": {
+                    "label": "Save as file"
+                }
+            },
+            "filter": {
+                "label": "Filter by kind",
+                "summary": "{{kinds}} only · {{countText}} shown"
+            },
+            "filter-picked": {
+                "aria-label": "Filter by kind: {{countText}} picked"
+            },
+            "kinds": {
+                "title": "Document kinds",
+                "esc": {
+                    "hint": "Esc to close"
+                }
+            },
+            "kind": {
+                "analysis": {
+                    "label": "Analysis"
+                }
             }
         },
         "loads": {
@@ -10114,6 +10579,19 @@
             },
             "account-missing": {
                 "error": "The account {{account}} was not found."
+            },
+            "stopped": {
+                "message": "SQL is not being recorded."
+            },
+            "stopped-since": {
+                "message": "SQL has not been recorded since {{time}}."
+            },
+            "recording": {
+                "label": "Recording"
+            },
+            "none": {
+                "title": "No SQL recorded yet",
+                "body": "SQL run in the SQL editor is kept here for {{days}} days."
             }
         },
         "no-response": {
@@ -10251,6 +10729,3034 @@
             },
             "privileges": {
                 "label": "Privileges: {{privileges}}"
+            }
+        },
+        "format": {
+            "range": {
+                "label": "{{from}} to {{to}}"
+            },
+            "wide": {
+                "label": "{{value}} wide"
+            },
+            "milliseconds": {
+                "label": "{{value}} ms"
+            },
+            "seconds": {
+                "label": "{{value}} s"
+            },
+            "minutes": {
+                "label": "{{value}} min"
+            },
+            "hours": {
+                "label": "{{value}} h"
+            },
+            "days": {
+                "label": "{{value}} d"
+            },
+            "step-milliseconds": {
+                "label": "{{value}}-millisecond"
+            },
+            "step-seconds": {
+                "label": "{{value}}-second"
+            },
+            "step-minutes": {
+                "label": "{{value}}-minute"
+            },
+            "step-hours": {
+                "label": "{{value}}-hour"
+            },
+            "step-days": {
+                "label": "{{value}}-day"
+            },
+            "step-wide": {
+                "label": "{{value}}-wide"
+            },
+            "now": {
+                "label": "now"
+            },
+            "seconds-ago": {
+                "label": "{{value}} s ago"
+            },
+            "minutes-ago": {
+                "label": "{{value}} min ago"
+            },
+            "today-at": {
+                "label": "today {{time}}"
+            },
+            "bytes": {
+                "label": "bytes"
+            }
+        },
+        "catalog": {
+            "tabs": {
+                "aria-label": "Table"
+            },
+            "data-tab": {
+                "label": "Data"
+            },
+            "tags-tab": {
+                "label": "Tags"
+            },
+            "statistics-tab": {
+                "label": "Statistics"
+            },
+            "overview-tab": {
+                "label": "Overview"
+            },
+            "columns-tab": {
+                "label": "Columns"
+            },
+            "indexes-tab": {
+                "label": "Indexes"
+            },
+            "load": {
+                "error": "Could not load the tables"
+            },
+            "missing": {
+                "title": "This table is not here",
+                "body": "It has been dropped, or this account cannot see it."
+            },
+            "choose": {
+                "label": "Choose another"
+            },
+            "empty": {
+                "title": "No tables yet",
+                "body": "Import a file to make a table, and look at its data here."
+            },
+            "kind": {
+                "label": "{{kind}} table"
+            },
+            "view": {
+                "label": "View",
+                "error": "Could not read the view. {{reason}}"
+            },
+            "last-value": {
+                "hint": "last value {{time}}",
+                "label": "Last value"
+            },
+            "up-to": {
+                "hint": "up to {{value}}"
+            },
+            "open-sql": {
+                "label": "Open in SQL"
+            },
+            "open-in": {
+                "label": "Open in another tool"
+            },
+            "open-edit": {
+                "label": "Change tags and period first"
+            },
+            "import": {
+                "tooltip": "Import data from a file"
+            },
+            "export-data": {
+                "aria-label": "Export data",
+                "tooltip": "Export this data to a file"
+            },
+            "denied": {
+                "title": "You do not have permission to read this table",
+                "body": "Ask the table's owner, {{user}}, for the SELECT permission. You can still see its columns and indexes.",
+                "label": "View columns"
+            },
+            "read": {
+                "error": "Could not read this table"
+            },
+            "aggregate-compare": {
+                "label": "Aggregate and compare"
+            },
+            "value": {
+                "label": "Value"
+            },
+            "aggregate": {
+                "label": "Aggregate"
+            },
+            "interval": {
+                "label": "Interval"
+            },
+            "auto": {
+                "label": "Auto"
+            },
+            "seconds": {
+                "label_one": "{{count}} second",
+                "label_other": "{{count}} seconds"
+            },
+            "minutes": {
+                "label_one": "{{count}} minute",
+                "label_other": "{{count}} minutes"
+            },
+            "hours": {
+                "label_one": "{{count}} hour",
+                "label_other": "{{count}} hours"
+            },
+            "compare": {
+                "label": "Compare with"
+            },
+            "compare-none": {
+                "label": "None"
+            },
+            "compare-day": {
+                "label": "Same time the day before"
+            },
+            "compare-week": {
+                "label": "Same time a week before"
+            },
+            "dashed-day": {
+                "hint": "dashed: the day before"
+            },
+            "dashed-week": {
+                "hint": "dashed: a week before"
+            },
+            "empty-day": {
+                "hint": "no values the day before"
+            },
+            "empty-week": {
+                "hint": "no values a week before"
+            },
+            "before": {
+                "label": "{{name}}, before"
+            },
+            "band": {
+                "label": "Average and min–max"
+            },
+            "average": {
+                "label": "Average"
+            },
+            "minimum": {
+                "label": "Minimum"
+            },
+            "maximum": {
+                "label": "Maximum"
+            },
+            "deviation": {
+                "label": "Std dev"
+            },
+            "samples": {
+                "label": "Samples"
+            },
+            "step-band": {
+                "hint": "{{step}} average and min–max"
+            },
+            "step-average": {
+                "hint": "{{step}} average"
+            },
+            "step-minimum": {
+                "hint": "{{step}} minimum"
+            },
+            "step-maximum": {
+                "hint": "{{step}} maximum"
+            },
+            "from-rollup": {
+                "hint": "{{words}} from the rollup"
+            },
+            "raw-values": {
+                "hint": "raw values"
+            },
+            "filter": {
+                "label": "Filter rows"
+            },
+            "hide-chart": {
+                "label": "Hide chart"
+            },
+            "show-chart": {
+                "label": "Show chart"
+            },
+            "chart": {
+                "aria-label": "Chart",
+                "hint": "drag to select a range",
+                "error": "Could not draw the chart. {{reason}}"
+            },
+            "draw-chart": {
+                "label": "Draw chart"
+            },
+            "values-loading": {
+                "message": "Reading values…"
+            },
+            "no-values": {
+                "message": "No values in this period."
+            },
+            "no-value": {
+                "label": "no value"
+            },
+            "rows": {
+                "label": "Rows",
+                "error": "Could not read the rows. {{reason}}"
+            },
+            "grid": {
+                "aria-label": "Rows"
+            },
+            "rows-unit": {
+                "label_one": "row",
+                "label_other": "rows"
+            },
+            "rows-loading": {
+                "message": "Reading rows…"
+            },
+            "no-match": {
+                "message": "No rows match the filter."
+            },
+            "no-rows-period": {
+                "message": "No rows in this period."
+            },
+            "no-rows-table": {
+                "message": "This table has no rows."
+            },
+            "no-rows-file": {
+                "message": "This file has no rows."
+            },
+            "latest-rows": {
+                "label_one": "Latest {{countText}} row",
+                "label_other": "Latest {{countText}} rows"
+            },
+            "first-rows": {
+                "label_one": "First {{countText}} row",
+                "label_other": "First {{countText}} rows"
+            },
+            "rows-of": {
+                "label": "{{rows}} of {{range}}"
+            },
+            "rows-from": {
+                "label": "{{rows}} from {{start}}"
+            },
+            "limit": {
+                "label": "Show"
+            },
+            "read-first": {
+                "hint": "This reads about {{rows}} rows and can take a while. A shorter period reads fewer."
+            },
+            "calculate": {
+                "label": "Calculate"
+            },
+            "column": {
+                "label": "Column"
+            },
+            "columns": {
+                "label": "Columns"
+            },
+            "type": {
+                "label": "Type"
+            },
+            "role": {
+                "label": "Role"
+            },
+            "index": {
+                "label": "Index"
+            },
+            "index-kind": {
+                "label": "Kind"
+            },
+            "role-tag-name": {
+                "label": "Tag name"
+            },
+            "role-base-time": {
+                "label": "Base time"
+            },
+            "role-base-distance": {
+                "label": "Base distance"
+            },
+            "role-summarized": {
+                "label": "Summarized"
+            },
+            "role-metadata": {
+                "label": "Metadata"
+            },
+            "role-primary-key": {
+                "label": "Primary key"
+            },
+            "no-indexes": {
+                "message": "This table has no indexes."
+            },
+            "ddl": {
+                "hint": "Built from the columns and indexes. Table properties such as partition counts are not in it."
+            },
+            "ddl-copy": {
+                "label": "Copy DDL",
+                "success": "Copied the DDL."
+            },
+            "export": {
+                "title": "Export as CSV",
+                "body": "Every row of {{name}}.",
+                "label": "Export"
+            },
+            "export-range": {
+                "body": "Every row of {{name}}, {{range}}."
+            },
+            "export-columns": {
+                "error": "Pick at least one column."
+            },
+            "time-zone": {
+                "label": "Time zone"
+            },
+            "file-tabs": {
+                "aria-label": "File"
+            },
+            "time-column": {
+                "label": "Time column"
+            },
+            "value-column": {
+                "label": "Value column"
+            },
+            "show-stages": {
+                "label": "Show in Stages"
+            },
+            "whole-file": {
+                "label": "Whole file"
+            },
+            "read-file": {
+                "hint": "This reads the whole file and can take a while."
+            },
+            "read-file-size": {
+                "hint": "This reads the whole file ({{size}}) and can take a while."
+            },
+            "file-unchanged": {
+                "hint": "The file is not changed"
+            },
+            "first-value": {
+                "label": "First value"
+            },
+            "latest-value": {
+                "label": "Latest value"
+            },
+            "range": {
+                "label": "Range"
+            },
+            "rate": {
+                "label": "Average rate",
+                "hint_one": "{{countText}} tag, {{rate}} rows/s each",
+                "hint_other": "{{countText}} tags, {{rate}} rows/s each"
+            },
+            "rate-unit": {
+                "label": "rows/s"
+            },
+            "storage": {
+                "label": "Storage size",
+                "hint": "On disk"
+            },
+            "storage-tag": {
+                "hint": "On disk, without rollups"
+            },
+            "loading": {
+                "message": "Loading…"
+            },
+            "rollup": {
+                "title": "Rollup",
+                "hint": "Aggregated ahead of time, so long periods read fast"
+            },
+            "no-rollup": {
+                "message": "This table has no rollup."
+            },
+            "source": {
+                "label": "Source"
+            },
+            "status": {
+                "label": "Status"
+            },
+            "running": {
+                "label": "Running"
+            },
+            "stopped": {
+                "label": "Stopped"
+            },
+            "waiting": {
+                "label": "Rows waiting"
+            },
+            "retention": {
+                "title": "Retention",
+                "body": "<policy>{{policy}}</policy> keeps {{keeps}} of rows and checks every {{checks}}."
+            },
+            "retention-deleted": {
+                "hint": "Last deleted {{time}}."
+            },
+            "no-retention": {
+                "message": "No retention policy. Every row is kept until it is deleted."
+            },
+            "permissions": {
+                "title": "Permissions"
+            },
+            "privileges": {
+                "label": "Can do"
+            },
+            "owner": {
+                "label": "Owner"
+            },
+            "period": {
+                "aria-label": "Period"
+            },
+            "whole-range": {
+                "label": "Whole range"
+            },
+            "set-period": {
+                "label": "Set the period"
+            },
+            "set-range": {
+                "label": "Set the range"
+            },
+            "reset": {
+                "label": "Reset"
+            },
+            "start": {
+                "label": "Start"
+            },
+            "end": {
+                "label": "End"
+            },
+            "period-missing": {
+                "error": "Set both a start and an end."
+            },
+            "period-order": {
+                "error": "The end must be after the start."
+            },
+            "period-future": {
+                "error": "That time has not come yet."
+            },
+            "selected-range": {
+                "title": "Selected range"
+            },
+            "change": {
+                "label": "vs previous range"
+            },
+            "tag": {
+                "label": "Tag"
+            },
+            "save-analysis": {
+                "label": "Save analysis",
+                "body": "Saves the statistics, the chart and the rows of this range as a worksheet in My workspace.",
+                "error": "Could not save the analysis.",
+                "success": "Saved {{name}} to My workspace."
+            },
+            "save-taken": {
+                "error": "{{name}} is already in My workspace."
+            },
+            "notes": {
+                "label": "Notes",
+                "placeholder": "What you found, and what to check next"
+            },
+            "save": {
+                "label": "Save"
+            },
+            "statistics": {
+                "error": "Could not calculate the statistics. {{reason}}",
+                "title": "Statistics by tag"
+            },
+            "calculating": {
+                "message": "Calculating…"
+            },
+            "pick-tag": {
+                "message": "Pick at least one tag."
+            },
+            "no-numbers": {
+                "message": "This table has no column of numbers."
+            },
+            "usual-interval": {
+                "label": "Usual interval"
+            },
+            "longest-interval": {
+                "label": "Longest interval"
+            },
+            "gaps": {
+                "label": "Gaps",
+                "hint": "No value for more than {{times}} times the usual interval"
+            },
+            "distribution": {
+                "title": "Value distribution"
+            },
+            "length": {
+                "label": "Length"
+            },
+            "show-on-chart": {
+                "label": "Show on chart"
+            },
+            "gaps-cut": {
+                "hint": "The latest {{shown}} of {{total}} gaps."
+            },
+            "no-gaps": {
+                "message": "No gaps in this period."
+            },
+            "coarse": {
+                "hint": "Read in {{step}} intervals: a shorter gap inside one is not listed."
+            },
+            "one-value": {
+                "message": "Every value is {{value}}."
+            },
+            "pick-tags": {
+                "label": "Pick tags",
+                "hint": "Pick up to {{most}} tags."
+            },
+            "picked-tags": {
+                "label": "{{picked}} of {{total}}"
+            },
+            "search-tags": {
+                "label": "Search tags"
+            },
+            "only-tag": {
+                "aria-label": "Show only {{name}}"
+            },
+            "only": {
+                "label": "Only"
+            },
+            "searching": {
+                "message": "Searching…"
+            },
+            "no-tags-match": {
+                "message": "No matching tags"
+            },
+            "most-tags": {
+                "hint": "Up to {{most}} tags at a time."
+            },
+            "least-tags": {
+                "hint": "At least one tag stays picked."
+            },
+            "tags-found": {
+                "label": "{{found}} of {{total}} tags"
+            },
+            "tags-first": {
+                "label": "The first {{shown}} of {{total}} tags"
+            },
+            "tags-count": {
+                "label_one": "{{countText}} tag",
+                "label_other": "{{countText}} tags"
+            },
+            "first": {
+                "label": "First"
+            },
+            "last": {
+                "label": "Last"
+            },
+            "from": {
+                "label": "From"
+            },
+            "to": {
+                "label": "To"
+            },
+            "show-tag": {
+                "aria-label": "Show the data of {{name}}"
+            },
+            "clear-search": {
+                "label": "Clear search"
+            },
+            "try-search": {
+                "hint": "Try another search."
+            },
+            "no-tags": {
+                "title": "No tags yet",
+                "body": "Tags appear here once the table has rows."
+            },
+            "list-search": {
+                "placeholder": "Search tables, columns"
+            },
+            "list-search-files": {
+                "placeholder": "Search tables and files",
+                "aria-label": "Search tables, files, columns"
+            },
+            "tables": {
+                "label": "Tables"
+            },
+            "type-filter": {
+                "label": "Filter by table type"
+            },
+            "no-tables": {
+                "message": "No tables"
+            },
+            "group": {
+                "label": "Tables · {{group}}",
+                "aria-label": "Tables of {{group}}"
+            },
+            "stage-files": {
+                "label": "Stage files",
+                "error": "Could not list the files of {{stage}}."
+            },
+            "stage-files-cut": {
+                "hint": "{{stage}} has more files than are listed here."
+            },
+            "no-tables-match": {
+                "message": "No matching tables"
+            },
+            "no-list-match": {
+                "message": "No matching tables or files"
+            },
+            "not-readable": {
+                "hint": "No permission to read"
+            },
+            "view-runs": {
+                "hint": "Runs its query when opened"
+            },
+            "count": {
+                "error": "Could not count the rows"
+            }
+        },
+        "worksheet": {
+            "table": {
+                "label": "Table: {{name}}"
+            },
+            "value": {
+                "label": "Value: {{name}}"
+            },
+            "period": {
+                "label": "Period: {{range}}"
+            },
+            "range": {
+                "label": "Range: {{range}}"
+            }
+        },
+        "check-again": {
+            "label": "Check again"
+        },
+        "history-start": {
+            "before": {
+                "title": "Start recording queries",
+                "body": "Keeps the SQL run in the SQL editor, so you can find it and use it again."
+            },
+            "start": {
+                "label": "Start recording"
+            },
+            "denied": {
+                "message": "Only the SYS account can start recording."
+            },
+            "running": {
+                "title": "Getting ready to record",
+                "body": "Creating the table and checking that it works.",
+                "label": "Checking…"
+            },
+            "done": {
+                "title": "Recording has started",
+                "body": "SQL run in the SQL editor is kept here from now on. The check took {{duration}}."
+            },
+            "done-again": {
+                "title": "Recording again"
+            },
+            "view": {
+                "label": "View query history"
+            },
+            "table-created": {
+                "message": "The table was created."
+            },
+            "table-there": {
+                "message": "The table is there."
+            },
+            "table-unknown": {
+                "message": "It is not known whether the table was created."
+            },
+            "unanswered": {
+                "title": "Could not finish the check",
+                "body": "Check the connection, then check again."
+            },
+            "shape": {
+                "title": "A table with this name already exists",
+                "body": "Its structure is different, so recording has not started. This table is not changed or deleted."
+            },
+            "table-info": {
+                "label": "Open table info"
+            },
+            "table-failed": {
+                "title": "Could not create the table",
+                "body": "Nothing was created. Fix the cause below, then try again."
+            },
+            "indexes-failed": {
+                "title": "Could not create the indexes",
+                "body": "Continuing starts from the indexes."
+            },
+            "continue": {
+                "label": "Continue"
+            },
+            "failed": {
+                "title": "Could not start recording"
+            },
+            "use-created": {
+                "body": "The table was created, but the test record could not be written, read and taken away."
+            },
+            "use-there": {
+                "body": "The table is there, but the test record could not be written, read and taken away."
+            },
+            "check-failed": {
+                "body": "The table could not be checked. Fix the cause below, then try again."
+            },
+            "kept": {
+                "label": "What is kept",
+                "body": "SQL, time taken, number of rows, errors",
+                "hint": "(text and numbers in it are saved as ?)"
+            },
+            "days": {
+                "label": "How long",
+                "body": "14 days, the latest 1,000 runs of each account"
+            },
+            "place": {
+                "label": "Where"
+            },
+            "sql-show": {
+                "label": "Show the table to be created"
+            },
+            "sql-hide": {
+                "label": "Hide the table to be created"
+            },
+            "sql": {
+                "title": "Table and indexes to be created",
+                "aria-label": "SQL to be run"
+            },
+            "use": {
+                "label": "Write and read a record",
+                "hint": "One test record, removed after"
+            },
+            "still-different": {
+                "error": "The structure is still different."
+            }
+        },
+        "setup": {
+            "wait": {
+                "aria-label": "Waiting"
+            },
+            "run": {
+                "aria-label": "In progress"
+            },
+            "ok": {
+                "aria-label": "Done"
+            },
+            "pass": {
+                "aria-label": "Skipped"
+            },
+            "fail": {
+                "aria-label": "Failed"
+            },
+            "unknown": {
+                "aria-label": "Not known"
+            },
+            "lost": {
+                "error": "The connection was lost before the server answered."
+            },
+            "check": {
+                "label": "Check that it can be created",
+                "hint": "The account, and a table with the same name"
+            },
+            "table": {
+                "label": "Create the table"
+            },
+            "index": {
+                "label": "Create the index"
+            },
+            "indexes": {
+                "label": "Create the indexes ({{total}})"
+            },
+            "shape": {
+                "label": "Check the structure",
+                "hint": "The columns and indexes it needs"
+            },
+            "name-taken": {
+                "hint": "SYS account, a table with this name is there"
+            },
+            "name-free": {
+                "hint": "SYS account, no table with this name"
+            },
+            "present": {
+                "hint": "Already there, skipped"
+            },
+            "works": {
+                "hint": "Works"
+            },
+            "columns": {
+                "label_one": "{{count}} column",
+                "label_other": "{{count}} columns"
+            },
+            "indexes-count": {
+                "label_one": "{{count}} index",
+                "label_other": "{{count}} indexes"
+            },
+            "both": {
+                "label": "{{columns}} and {{indexes}}"
+            },
+            "match": {
+                "hint": "{{parts}} match"
+            },
+            "mismatch": {
+                "error_one": "{{parts}} is not as needed.",
+                "error_other": "{{parts}} are not as needed."
+            },
+            "table-missing": {
+                "error": "The table is not there any more."
+            },
+            "not-read": {
+                "error": "The test record was written but could not be read back."
+            },
+            "not-removed": {
+                "error": "The test record could not be taken away."
+            },
+            "needed": {
+                "label": "Needed"
+            },
+            "found": {
+                "label": "Found"
+            },
+            "open-table": {
+                "error": "Could not open the table {{name}}."
+            }
+        },
+        "monitor": {
+            "last-hour": {
+                "label": "Last hour"
+            },
+            "last-hours": {
+                "label": "Last {{hours}} hours"
+            },
+            "recorded": {
+                "hint": "Recorded {{time}} · every minute"
+            },
+            "recorded-average": {
+                "hint": "Recorded {{time}} · {{minutes}}-minute average, lowest and highest"
+            },
+            "read-at": {
+                "hint": "Read at {{time}}"
+            },
+            "auto-on": {
+                "label": "Refresh every minute"
+            },
+            "auto-off": {
+                "label": "No auto refresh"
+            },
+            "custom": {
+                "title": "Custom period",
+                "hint": "{{duration}}, in this computer's time zone"
+            },
+            "dashboard": {
+                "label": "Open as dashboard"
+            },
+            "loading": {
+                "message": "Reading the server metrics…"
+            },
+            "load": {
+                "error": "Could not read the server metrics"
+            },
+            "denied": {
+                "title": "This account cannot see the server metrics",
+                "body": "Ask the SYS account for read access to {{table}}."
+            },
+            "missing": {
+                "title": "This server does not record its metrics",
+                "body": "It has no {{table}} table, which machbase-neo writes its metrics to."
+            },
+            "empty": {
+                "title": "No metrics recorded yet",
+                "body": "The server records its metrics every minute. Refresh in a moment."
+            },
+            "refresh": {
+                "error": "Could not refresh the metrics. {{reason}}"
+            },
+            "stale": {
+                "message": "The server has not recorded its metrics since {{time}}."
+            },
+            "no-data": {
+                "title": "No metrics in this period",
+                "body": "The server recorded nothing in this period, or no longer keeps it."
+            },
+            "back": {
+                "label": "Back to the last period"
+            },
+            "format": {
+                "error": "Enter both times as YYYY-MM-DD HH:mm:ss."
+            },
+            "short": {
+                "error": "The end must be at least a minute after the start."
+            },
+            "future": {
+                "error": "The start is in the future."
+            },
+            "chart": {
+                "aria-label": "{{title}}, {{unit}}. Latest: {{values}}"
+            },
+            "no-value": {
+                "label": "No value"
+            },
+            "axis-day": {
+                "label": "MMM d"
+            },
+            "yesterday": {
+                "label": "Yesterday {{time}}"
+            },
+            "range": {
+                "label": "{{from}} to {{to}}"
+            },
+            "days": {
+                "label_one": "{{countText}} day",
+                "label_other": "{{countText}} days"
+            },
+            "hours": {
+                "label": "{{value}} h"
+            },
+            "minutes": {
+                "label": "{{value}} min"
+            },
+            "seconds": {
+                "label": "{{value}} s"
+            },
+            "per-minute": {
+                "label": "per minute"
+            },
+            "per-minutes": {
+                "label": "per {{minutes}} minutes"
+            },
+            "per-hours": {
+                "label": "per {{hours}} hours"
+            },
+            "a-minute": {
+                "label": "/min"
+            },
+            "average": {
+                "hint": "Average {{value}}/min",
+                "label": "Average"
+            },
+            "highest": {
+                "hint": "Highest {{value}}"
+            },
+            "average-highest": {
+                "hint": "Average · Highest {{value}}"
+            },
+            "none": {
+                "hint": "None in the period"
+            },
+            "last-at": {
+                "hint": "Last at {{time}}"
+            },
+            "last-around": {
+                "hint": "Last around {{time}}"
+            }
+        },
+        "system": {
+            "metrics": {
+                "label": "Metrics"
+            },
+            "sessions": {
+                "label": "Sessions"
+            },
+            "errors": {
+                "label": "SQL errors"
+            },
+            "storage": {
+                "hint": "{{free}} free of {{total}}",
+                "error": "Could not be read"
+            },
+            "http-requests": {
+                "label": "HTTP requests"
+            },
+            "http-total": {
+                "hint": "{{total}} in the period"
+            },
+            "error-responses": {
+                "label": "Server error responses"
+            },
+            "server": {
+                "title": "Server"
+            },
+            "http": {
+                "title": "HTTP"
+            },
+            "sql": {
+                "title": "SQL and connections"
+            },
+            "traffic": {
+                "title": "HTTP traffic",
+                "label": "MB/min"
+            },
+            "received": {
+                "label": "Received"
+            },
+            "sent": {
+                "label": "Sent"
+            },
+            "requests": {
+                "title": "Requests"
+            },
+            "latency": {
+                "title": "Response time"
+            },
+            "server-errors": {
+                "title": "Server errors"
+            },
+            "status-5xx": {
+                "label": "5xx"
+            },
+            "status-4xx": {
+                "label": "4xx"
+            },
+            "runs": {
+                "title": "SQL runs",
+                "label": "Runs"
+            },
+            "longest": {
+                "title": "Longest SQL",
+                "label": "Longest"
+            },
+            "session-average": {
+                "label": "Session average"
+            },
+            "connections": {
+                "title": "DB connections",
+                "label": "open"
+            },
+            "pool": {
+                "label": "Connection pool"
+            },
+            "sessions-loading": {
+                "message": "Reading the sessions…"
+            },
+            "sessions-load": {
+                "error": "Could not read the sessions"
+            },
+            "sessions-refresh": {
+                "error": "Could not refresh the sessions. {{reason}}"
+            },
+            "session-id": {
+                "label": "ID"
+            },
+            "client": {
+                "label": "Client"
+            },
+            "login": {
+                "label": "Logged in"
+            },
+            "sessions-count": {
+                "label_one": "{{countText}} open session",
+                "label_other": "{{countText}} open sessions"
+            },
+            "engine": {
+                "label": "Engine {{version}}"
+            },
+            "errors-history": {
+                "label": "See all in Query history"
+            },
+            "errors-empty": {
+                "title": "No failed SQL",
+                "body": "SQL that fails in the SQL editor is listed here until you sign out or reload the page."
+            },
+            "errors-hidden": {
+                "message": "This SQL and its error are not kept, since they may hold a password."
+            },
+            "errors-total": {
+                "label": "{{total}} failed SQL since you signed in or reloaded"
+            }
+        },
+        "collect": {
+            "flow": {
+                "label": "Overall flow"
+            },
+            "tags": {
+                "label": "By tag"
+            },
+            "rows": {
+                "title": "Rows appended",
+                "label": "rows"
+            },
+            "average-period": {
+                "hint": "Average of the period"
+            },
+            "total": {
+                "label": "Total in the period",
+                "hint": "SQL INSERT is not counted"
+            },
+            "rollup": {
+                "title": "Waiting for rollup",
+                "label": "Rows waiting"
+            },
+            "errors": {
+                "label": "Errors"
+            },
+            "connections-opened": {
+                "label": "Append connections opened"
+            },
+            "connections-closed": {
+                "hint": "{{total}} closed"
+            },
+            "connections": {
+                "title": "Append connections"
+            },
+            "opened": {
+                "label": "Opened"
+            },
+            "closed": {
+                "label": "Closed"
+            },
+            "events": {
+                "title": "In this period"
+            },
+            "events-more": {
+                "message": "{{total}} earlier ones are not listed."
+            },
+            "events-none": {
+                "message": "No append errors, and no break in the metrics."
+            },
+            "event-errors": {
+                "title_one": "{{countText}} append error",
+                "title_other": "{{countText}} append errors",
+                "body": "Within {{duration}}. The rows were not stored."
+            },
+            "event-pause": {
+                "title": "No metrics recorded",
+                "body": "For {{duration}}. The server may have been off."
+            },
+            "ok": {
+                "label": "On time"
+            },
+            "late": {
+                "label": "Late"
+            },
+            "stopped": {
+                "label": "Stopped"
+            },
+            "ahead": {
+                "message": "ahead of the server clock"
+            },
+            "just-now": {
+                "message": "just now"
+            },
+            "ago": {
+                "message": "{{duration}} ago"
+            },
+            "last-reading": {
+                "label": "Last reading"
+            },
+            "total-rows": {
+                "label": "Total rows"
+            },
+            "last-hour": {
+                "aria-label": "Last hour of {{tag}}"
+            },
+            "tables-loading": {
+                "message": "Reading the tag tables…"
+            },
+            "tables-load": {
+                "error": "Could not read the tag tables"
+            },
+            "no-tables": {
+                "title": "No tag tables",
+                "body": "This account has no tag table to read in the current database."
+            },
+            "interval": {
+                "label": "Expected interval",
+                "error": "Enter a number above 0."
+            },
+            "seconds": {
+                "label": "seconds"
+            },
+            "minutes": {
+                "label": "minutes"
+            },
+            "hours": {
+                "label": "hours"
+            },
+            "tags-refresh": {
+                "error": "Could not refresh the tags. {{reason}}"
+            },
+            "tags-loading": {
+                "message": "Reading the tags…"
+            },
+            "tags-load": {
+                "error": "Could not read the tags"
+            },
+            "no-tags": {
+                "title": "No tags yet",
+                "body": "{{table}} has no rows."
+            },
+            "no-match": {
+                "title": "No tags match",
+                "body": "Pick another status, or clear the search."
+            },
+            "rule": {
+                "hint": "Late after {{late}} times the expected interval, stopped after {{stopped}} times."
+            },
+            "every": {
+                "hint": "Read every 30 seconds"
+            },
+            "stopped-at": {
+                "label": "Stopped at {{time}}"
+            },
+            "hour-loading": {
+                "message": "Reading the last hour…"
+            },
+            "hour-load": {
+                "error": "Could not read the last hour. {{reason}}"
+            },
+            "hour-empty": {
+                "message": "No rows in the last hour."
+            },
+            "hour-chart": {
+                "label": "{{column}}, {{seconds}}-second average, lowest and highest"
+            },
+            "no-numbers": {
+                "message": "This table has no column of numbers to draw."
+            },
+            "hour-rows": {
+                "label": "Rows, last hour"
+            },
+            "latest": {
+                "label": "Latest value"
+            },
+            "usual": {
+                "label": "Usual interval"
+            },
+            "longest": {
+                "label": "Longest interval"
+            },
+            "gaps": {
+                "label": "Gaps"
+            },
+            "written": {
+                "label": "Last row written is for"
+            },
+            "explore": {
+                "label": "View in data explorer"
+            }
+        },
+        "find": {
+            "input": {
+                "placeholder": "Find tabs, documents, tables, tags, columns, files, menu",
+                "aria-label": "Find tabs, documents, tables, tags, columns, files and menu items"
+            },
+            "results": {
+                "aria-label": "Results"
+            },
+            "tabs": {
+                "title": "Open tabs"
+            },
+            "documents": {
+                "title": "Documents"
+            },
+            "columns": {
+                "title": "Columns"
+            },
+            "files": {
+                "title": "Stage files"
+            },
+            "menu": {
+                "title": "Menu"
+            },
+            "tabs-more": {
+                "label": "Show {{total}} more open tabs"
+            },
+            "documents-more": {
+                "label": "Show {{total}} more documents"
+            },
+            "tables-more": {
+                "label": "Show {{total}} more tables"
+            },
+            "tags-more": {
+                "label": "Show {{total}} more tags"
+            },
+            "columns-more": {
+                "label": "Show {{total}} more columns"
+            },
+            "files-more": {
+                "label": "Show {{total}} more stage files"
+            },
+            "menu-more": {
+                "label": "Show {{total}} more menu items"
+            },
+            "tags-cut": {
+                "hint": "More than {{limit}} tags match. Type more to narrow them down."
+            },
+            "columns-cut": {
+                "hint": "More than {{limit}} columns match. Type more to narrow them down."
+            },
+            "tables-limit": {
+                "hint": "Tags were searched in the first {{searched}} of {{total}} TAG tables."
+            },
+            "partial": {
+                "error": "Some results are missing. {{reason}}"
+            },
+            "no-match": {
+                "message": "Nothing matches."
+            },
+            "select": {
+                "hint": "↑↓ Select"
+            },
+            "open": {
+                "hint": "Enter Open"
+            },
+            "versions": {
+                "hint": "Ctrl Enter Show versions"
+            },
+            "searching": {
+                "message": "Searching…"
+            }
+        },
+        "import": {
+            "steps": {
+                "aria-label": "Steps"
+            },
+            "step": {
+                "files": {
+                    "label": "Files"
+                },
+                "columns": {
+                    "label": "Columns"
+                },
+                "check": {
+                    "label": "Check"
+                },
+                "load": {
+                    "label": "Load"
+                }
+            },
+            "files": {
+                "label_one": "{{count}} file",
+                "label_other": "{{count}} files",
+                "failed": {
+                    "message": "Remove the files that cannot be used to go on."
+                },
+                "reading": {
+                    "message": "Reading every row. Nothing is written to a table yet."
+                },
+                "together": {
+                    "message_one": "The {{count}} file has the same columns and is loaded together.",
+                    "message_other": "The {{count}} files have the same columns and are loaded together."
+                },
+                "ready": {
+                    "message": "Nothing is written to a table yet."
+                }
+            },
+            "busy": {
+                "error": "A load is running. Add files after it ends."
+            },
+            "mixed": {
+                "error": "Files of this computer and of a stage are not loaded together. Remove the stage files first."
+            },
+            "unreadable": {
+                "error": "{{files}} cannot be read here. Use {{types}}."
+            },
+            "stage-read": {
+                "error": "Could not read the stage {{stage}}. {{reason}}"
+            },
+            "gone": {
+                "error": "{{files}} cannot be read here, or is not in the stage any more."
+            },
+            "drop-over": {
+                "label": "Drop to add the files"
+            },
+            "drop": {
+                "title": "Drop files here",
+                "parquet": {
+                    "hint": "Parquet files can only be imported from a stage."
+                }
+            },
+            "drop-again": {
+                "title": "Drop {{files}} again",
+                "body": "The table {{table}} and the column mapping are used as they were last time."
+            },
+            "choose": {
+                "label": "Choose files"
+            },
+            "choose-stage": {
+                "label": "Choose from a stage"
+            },
+            "parquet": {
+                "title": "{{file}} cannot be imported from this computer.",
+                "body": "Put Parquet files in a stage's folder and choose them from the stage."
+            },
+            "parquet-more": {
+                "title_one": "{{file}} and {{count}} more cannot be imported from this computer.",
+                "title_other": "{{file}} and {{count}} more cannot be imported from this computer."
+            },
+            "reading": {
+                "title": "How to read"
+            },
+            "separator": {
+                "label": "Separator",
+                "comma": {
+                    "label": "Comma"
+                },
+                "tab": {
+                    "label": "Tab"
+                },
+                "semicolon": {
+                    "label": "Semicolon"
+                },
+                "bar": {
+                    "label": "Vertical bar"
+                }
+            },
+            "detected": {
+                "label": "{{name}} (detected)"
+            },
+            "first-row": {
+                "label": "First row",
+                "names": {
+                    "label": "Column names"
+                },
+                "data": {
+                    "label": "Data"
+                }
+            },
+            "encoding": {
+                "label": "Encoding"
+            },
+            "time-format": {
+                "label": "Time format",
+                "s": {
+                    "label": "Unix seconds"
+                },
+                "ms": {
+                    "label": "Unix milliseconds"
+                },
+                "us": {
+                    "label": "Unix microseconds"
+                },
+                "ns": {
+                    "label": "Unix nanoseconds"
+                }
+            },
+            "time-zone": {
+                "label": "Time zone"
+            },
+            "file-info": {
+                "title": "File info",
+                "column": {
+                    "label": "Column"
+                },
+                "type": {
+                    "label": "Read as"
+                },
+                "utc": {
+                    "label": "Stored in UTC"
+                },
+                "local": {
+                    "label": "Stored without a time zone"
+                },
+                "zone": {
+                    "hint": "Times without a time zone are read in this zone."
+                },
+                "nothing": {
+                    "hint": "The file holds its column names and types, so there is nothing to set."
+                }
+            },
+            "preview": {
+                "title": "Preview"
+            },
+            "file": {
+                "reading": {
+                    "label": "Reading {{percent}}%"
+                },
+                "ready": {
+                    "label": "Ready"
+                },
+                "name": {
+                    "label": "Name"
+                },
+                "size": {
+                    "label": "Size"
+                },
+                "rows": {
+                    "label": "Rows"
+                },
+                "status": {
+                    "label": "Status"
+                },
+                "remove": {
+                    "label": "Remove {{file}}"
+                },
+                "empty": {
+                    "error": "There are no rows in this file."
+                },
+                "differs": {
+                    "error": "Its columns differ from those of {{file}}. Import it on its own."
+                },
+                "unreadable": {
+                    "error": "The file could not be read. It may have been moved or changed since it was chosen."
+                },
+                "quote": {
+                    "error": "The quote opened on line {{line}} is not closed."
+                },
+                "not-json": {
+                    "error": "Line {{line}} is not a JSON object."
+                },
+                "open-json": {
+                    "error": "The JSON object that begins on line {{line}} is not closed."
+                },
+                "bad-json": {
+                    "error": "The JSON object on line {{line}} cannot be read."
+                },
+                "no-column": {
+                    "error": "The file has no column {{column}}."
+                },
+                "cut-short": {
+                    "error": "The server stopped before the end of the file."
+                },
+                "bad-gzip": {
+                    "error": "The file is not a gzip file, or it is damaged."
+                },
+                "changed": {
+                    "error": "The file has changed since it was chosen. Choose it again."
+                },
+                "stage-gone": {
+                    "error": "{{file}} is not in the stage any more."
+                },
+                "stage-changed": {
+                    "error": "{{file}} has changed since it was chosen. Choose it again."
+                }
+            },
+            "from-stage": {
+                "label": "From stage {{stage}}"
+            },
+            "from-computer": {
+                "label": "From this computer"
+            },
+            "change-files": {
+                "label": "Change files"
+            },
+            "add-files": {
+                "label": "Add files"
+            },
+            "view": {
+                "label": "View without a table"
+            },
+            "next": {
+                "label": "Next"
+            },
+            "back": {
+                "label": "Back"
+            },
+            "viewer": {
+                "meta": {
+                    "label": "{{rows}} · Viewed without a table"
+                },
+                "load": {
+                    "label": "Load into a table"
+                },
+                "mode": {
+                    "aria-label": "View"
+                },
+                "table": {
+                    "label": "Table"
+                },
+                "chart": {
+                    "label": "Chart"
+                },
+                "statistics": {
+                    "label": "Statistics"
+                },
+                "time": {
+                    "label": "Time"
+                },
+                "no-time": {
+                    "label": "None"
+                },
+                "filter": {
+                    "label": "Filter"
+                },
+                "columns": {
+                    "aria-label": "Columns"
+                },
+                "reading": {
+                    "message": "Reading the file…"
+                },
+                "failed": {
+                    "title": "The file could not be read",
+                    "body": "It may have been moved or changed since it was chosen."
+                },
+                "first-rows": {
+                    "label_one": "First {{countText}} row",
+                    "label_other": "First {{countText}} rows"
+                },
+                "zone": {
+                    "label": "Times in {{zone}}"
+                },
+                "not-saved": {
+                    "label": "Not saved on the server"
+                }
+            },
+            "table": {
+                "title": "Table",
+                "existing": {
+                    "label": "Existing table"
+                },
+                "new": {
+                    "label": "New table"
+                },
+                "name": {
+                    "label": "Table name"
+                },
+                "load": {
+                    "error": "Could not read the tables. {{reason}}"
+                },
+                "pick": {
+                    "placeholder": "Choose a table"
+                },
+                "reading": {
+                    "placeholder": "Reading the tables…"
+                },
+                "empty": {
+                    "message": "There is no table to load into yet."
+                }
+            },
+            "kind": {
+                "tag": {
+                    "hint": "Sensor values with a tag name and a time axis"
+                },
+                "log": {
+                    "hint": "Records kept in the order they arrive"
+                },
+                "lookup": {
+                    "hint": "Values found by a key, like a code list"
+                },
+                "volatile": {
+                    "hint": "Values kept in memory only. Its rows are gone after the server restarts"
+                },
+                "transaction": {
+                    "hint": "Rows that are committed or rolled back together"
+                }
+            },
+            "reset": {
+                "label": "Reset"
+            },
+            "columns": {
+                "title": "Columns",
+                "mapping": {
+                    "hint": "Where each value of the file goes"
+                },
+                "new": {
+                    "hint": "What each value of the file is saved as"
+                },
+                "skip": {
+                    "label": "Do not save"
+                },
+                "file-column": {
+                    "label": "File column"
+                },
+                "file-value": {
+                    "label": "File value"
+                },
+                "table-column": {
+                    "label": "Table column"
+                },
+                "saved-value": {
+                    "label": "Saved value ({{zone}})"
+                },
+                "moved": {
+                    "message": "{{column}} is not saved now. {{target}} takes one column of the file."
+                },
+                "order": {
+                    "label": "Order"
+                },
+                "name": {
+                    "label": "Column name",
+                    "aria-label": "Column name for {{column}}"
+                },
+                "role": {
+                    "label": "Role"
+                },
+                "type": {
+                    "label": "Type"
+                },
+                "size": {
+                    "aria-label": "Size of {{column}}"
+                },
+                "digits": {
+                    "aria-label": "Digits of {{column}}"
+                },
+                "scale": {
+                    "aria-label": "Digits after the point of {{column}}"
+                },
+                "fixed-tag": {
+                    "label": "Enter the tag name",
+                    "placeholder": "Tag name for every row"
+                },
+                "auto-id": {
+                    "label": "Automatic ID",
+                    "hint": "Numbered by the server"
+                },
+                "sql": {
+                    "title": "Table to create",
+                    "hint": "Runs when loading starts"
+                },
+                "load": {
+                    "error": "Could not read the columns of {{table}}"
+                },
+                "rename": {
+                    "message": "Change the table name to go on."
+                },
+                "pick": {
+                    "message": "Choose the table to load into."
+                },
+                "next": {
+                    "message": "The next step checks {{rows}}. Nothing is written to the table yet."
+                }
+            },
+            "check": {
+                "label": "Check"
+            },
+            "role": {
+                "tag": {
+                    "label": "Tag name"
+                },
+                "time": {
+                    "label": "Time axis"
+                },
+                "distance": {
+                    "label": "Distance axis"
+                },
+                "value": {
+                    "label": "Summarized value"
+                },
+                "key": {
+                    "label": "Primary key"
+                },
+                "data": {
+                    "label": "Data"
+                }
+            },
+            "needed": {
+                "tag": {
+                    "label": "the tag name"
+                },
+                "time": {
+                    "label": "the time axis"
+                },
+                "distance": {
+                    "label": "the distance axis"
+                },
+                "axis": {
+                    "label": "the axis"
+                },
+                "value": {
+                    "label": "the summarized value"
+                },
+                "key": {
+                    "label": "the primary key"
+                }
+            },
+            "table-name": {
+                "empty": {
+                    "error": "Enter a name for the new table."
+                },
+                "letters": {
+                    "error": "Use letters, numbers and _ in the table name. It cannot begin with a number."
+                },
+                "long": {
+                    "error": "The table name is too long."
+                },
+                "reserved": {
+                    "error": "Names that begin with _NEO_ are kept for the server."
+                },
+                "taken": {
+                    "error": "There is already a table named {{name}}."
+                }
+            },
+            "missing": {
+                "any": {
+                    "error": "Choose at least one column to save."
+                },
+                "mapping": {
+                    "error": "Choose the file column for {{columns}}. A row cannot be saved without it."
+                },
+                "tag": {
+                    "error": "Choose the column that holds the tag name, or enter one tag name for every row."
+                },
+                "tag-name": {
+                    "error": "Enter the tag name to save with every row."
+                },
+                "axis": {
+                    "error": "Choose the column for the time axis or the distance axis."
+                },
+                "tag-column": {
+                    "error": "A TAG table needs one more column besides the tag name and the axis."
+                },
+                "key": {
+                    "error": "Choose the primary key, or turn on Automatic ID."
+                }
+            },
+            "column-name": {
+                "empty": {
+                    "error": "Every column needs a name."
+                },
+                "letters": {
+                    "error": "Use letters, numbers and _ in the column name {{name}}. It cannot begin with a number."
+                },
+                "long": {
+                    "error": "The column name {{name}} is too long."
+                },
+                "reserved": {
+                    "error": "The server uses the name {{name}} itself. Use another one."
+                },
+                "twice": {
+                    "error": "Two columns are named {{name}}."
+                }
+            },
+            "column-size": {
+                "varchar": {
+                    "error": "The size of {{name}} must be from 1 to {{max}} bytes."
+                },
+                "decimal": {
+                    "error": "{{name}} takes up to 65 digits, and up to 30 of them after the point."
+                }
+            },
+            "problem": {
+                "empty": {
+                    "error": "Empty, but it is {{role}}"
+                },
+                "time": {
+                    "error": "Not in the time format"
+                },
+                "whole": {
+                    "error": "Not a whole number"
+                },
+                "number": {
+                    "error": "Not a number"
+                },
+                "range": {
+                    "error": "Out of range for {{type}}"
+                },
+                "json": {
+                    "error": "Not JSON"
+                },
+                "long": {
+                    "error_one": "Longer than {{countText}} byte",
+                    "error_other": "Longer than {{countText}} bytes"
+                },
+                "width": {
+                    "error_one": "{{countText}} value instead of {{width}}",
+                    "error_other": "{{countText}} values instead of {{width}}"
+                },
+                "unknown": {
+                    "error": "Not known whether it was saved"
+                }
+            },
+            "problems": {
+                "file": {
+                    "label": "File"
+                },
+                "line": {
+                    "label": "Line"
+                },
+                "column": {
+                    "label": "Column"
+                },
+                "value": {
+                    "label": "Value"
+                },
+                "reason": {
+                    "label": "Reason"
+                },
+                "empty": {
+                    "label": "Empty"
+                },
+                "title": "Left out: {{rows}}",
+                "first": {
+                    "hint_one": "The first {{countText}} is shown",
+                    "hint_other": "The first {{countText}} are shown"
+                },
+                "preparing": {
+                    "label": "Preparing…"
+                },
+                "download": {
+                    "label": "Download as CSV"
+                }
+            },
+            "checking": {
+                "title": "Checking every row",
+                "aria-label": "Checked",
+                "done": {
+                    "label": "{{rows}} checked"
+                },
+                "unwritten": {
+                    "message": "Nothing is written to the table yet."
+                },
+                "failed": {
+                    "title": "The check stopped",
+                    "message": "Nothing is written to the table."
+                }
+            },
+            "result": {
+                "save": {
+                    "label": "Rows to save"
+                },
+                "rows-unit": {
+                    "label_one": "row",
+                    "label_other": "rows"
+                },
+                "columns-unit": {
+                    "label_one": "column",
+                    "label_other": "columns"
+                },
+                "new-table": {
+                    "hint": "Into {{table}}, created when loading starts"
+                },
+                "table": {
+                    "hint": "Added to {{table}}"
+                },
+                "left": {
+                    "label": "Rows left out",
+                    "hint": "See the reasons below"
+                },
+                "all": {
+                    "hint": "Every row can be saved"
+                },
+                "fill": {
+                    "label": "Columns to fill"
+                },
+                "utc-both": {
+                    "body": "Times stored in UTC are shown in <zone>{{zone}} time</zone>."
+                },
+                "utc": {
+                    "body": "The file's times are stored in UTC and are shown in <zone>{{zone}} time</zone>."
+                },
+                "local-both": {
+                    "body": "Times without a time zone are read as <zone>{{zone}} time</zone>."
+                },
+                "local": {
+                    "body": "Times are read as <zone>{{zone}} time</zone>."
+                },
+                "unix-both": {
+                    "body": "Times without a time zone are read as <format>{{format}}</format>."
+                },
+                "unix": {
+                    "body": "Times are read as <format>{{format}}</format>."
+                },
+                "change": {
+                    "label": "Change"
+                },
+                "volatile": {
+                    "message": "{{table}} is a volatile table. Its rows are gone after the server restarts."
+                },
+                "before": {
+                    "message": "{{file}} was loaded into {{table}} before ({{time}}, {{rows}}).",
+                    "hint": "Loading it again may save its rows twice."
+                },
+                "again": {
+                    "label": "Load it again"
+                },
+                "undo": {
+                    "message": "Loading cannot be undone. Rows that are saved can only be deleted from the table."
+                },
+                "none": {
+                    "message": "No row can be saved."
+                },
+                "load": {
+                    "label": "Load {{rows}} into {{table}}"
+                }
+            },
+            "load": {
+                "creating": {
+                    "label": "Creating the table"
+                },
+                "running": {
+                    "label": "Loading",
+                    "message": "You can use other tabs. Loading ends if this browser window is closed or reloaded."
+                },
+                "stopping": {
+                    "label": "Stopping",
+                    "message": "Waiting for the rows that are already sent."
+                },
+                "stopped": {
+                    "label": "Stopped"
+                },
+                "failed": {
+                    "label": "Stopped by an error"
+                },
+                "done": {
+                    "label": "Done",
+                    "message": "Saved {{rows}} to {{table}}."
+                },
+                "partly": {
+                    "label": "Some rows left out"
+                },
+                "wait": {
+                    "label": "Not started"
+                },
+                "part-way": {
+                    "label": "Stopped part way"
+                },
+                "aria-label": "Loaded",
+                "speed": {
+                    "label": "Speed",
+                    "message": "{{rows}} rows/s"
+                },
+                "time-left": {
+                    "label": "Time left"
+                },
+                "time-taken": {
+                    "label": "Time taken"
+                },
+                "minutes": {
+                    "label": "{{minutes}} min"
+                },
+                "seconds": {
+                    "label": "{{seconds}} s"
+                },
+                "left": {
+                    "label": "Left out"
+                },
+                "saved": {
+                    "label": "Saved"
+                },
+                "not-created": {
+                    "message": "Go back to change the table, or try to create it again."
+                },
+                "unknown-table": {
+                    "message": "Continue looks for the table first, and creates it only if it is not there."
+                },
+                "continue": {
+                    "message": "Continue goes on after the last rows that were sent. No saved row is sent again.",
+                    "label": "Continue"
+                },
+                "unrecorded": {
+                    "message": "This load is not in Load history. It goes on without its record."
+                },
+                "files": {
+                    "title": "Files"
+                },
+                "back": {
+                    "label": "Back to the columns"
+                },
+                "history": {
+                    "label": "See in Load history"
+                },
+                "another": {
+                    "label": "Import other files"
+                },
+                "open-table": {
+                    "label": "Open the table"
+                }
+            },
+            "stop": {
+                "label": "Stop",
+                "title": "Stop loading",
+                "body": "Stop loading into {{table}}? The rows saved so far stay in the table. You can continue from there until you import other files or reload this page.",
+                "keep": {
+                    "label": "Keep loading"
+                }
+            },
+            "outcome": {
+                "unknown-table": {
+                    "body": "The server did not answer, so it is not known whether {{table}} was created. No row is saved."
+                },
+                "not-created": {
+                    "body": "The table {{table}} could not be created. No row is saved."
+                },
+                "refused": {
+                    "body": "The server refused every row it was last sent."
+                },
+                "unasked": {
+                    "body": "The server refused the last request before it tried any of its rows."
+                },
+                "unanswered": {
+                    "body": "The connection was lost while rows were being saved."
+                },
+                "created": {
+                    "body": "The table {{table}} was created."
+                },
+                "saved": {
+                    "body_one": "{{rows}} is saved in {{table}}.",
+                    "body_other": "{{rows}} are saved in {{table}}."
+                },
+                "none": {
+                    "body": "No row is saved in {{table}}."
+                },
+                "lines": {
+                    "body": "It is not known whether lines {{from}} to {{to}} of {{file}} are saved. Look for them in the table. Continue goes on after them."
+                }
+            },
+            "picker": {
+                "search": {
+                    "placeholder": "Search files, stages"
+                },
+                "list": {
+                    "aria-label": "Stage files"
+                },
+                "loading": {
+                    "message": "Loading the files…"
+                },
+                "unavailable": {
+                    "error": "Stage files cannot be used on this server."
+                },
+                "no-match": {
+                    "message": "Nothing matches."
+                },
+                "empty": {
+                    "message": "No stage has a file that can be read."
+                },
+                "loaded": {
+                    "label": "Loaded {{time}}"
+                },
+                "loaded-today": {
+                    "label": "Loaded today {{time}}"
+                },
+                "zstd": {
+                    "label": "Zstandard, not read here"
+                },
+                "other-stage": {
+                    "label": "Another stage"
+                },
+                "other-format": {
+                    "label": "Another format"
+                },
+                "more": {
+                    "message_one": "{{countText}} more. Search to find it.",
+                    "message_other": "{{countText}} more. Search to find them."
+                },
+                "cut": {
+                    "message": "{{stages}} has more files than are listed here."
+                },
+                "unread": {
+                    "error": "Could not list {{stage}}. {{reason}}"
+                },
+                "replaces": {
+                    "message": "These take the place of the files from this computer."
+                },
+                "rule": {
+                    "hint": "Files are loaded from one stage and in one format at a time. To use another folder of the server, <register>register a stage</register>"
+                },
+                "confirm": {
+                    "label_one": "Choose {{count}} file",
+                    "label_other": "Choose {{count}} files"
+                }
+            }
+        },
+        "shared": {
+            "open-in": {
+                "title": "Open in another tool",
+                "tool": {
+                    "aria-label": "Tool"
+                },
+                "period": {
+                    "label": "Period"
+                },
+                "whole-range": {
+                    "label": "Whole range"
+                },
+                "last-1h": {
+                    "label": "Last hour"
+                },
+                "last-6h": {
+                    "label": "Last 6 hours"
+                },
+                "last-24h": {
+                    "label": "Last 24 hours"
+                },
+                "last-7d": {
+                    "label": "Last 7 days"
+                },
+                "remove": {
+                    "aria-label": "Remove {{name}}"
+                },
+                "no-period": {
+                    "hint": "The period could not be told from this SQL, so the last hour is set."
+                },
+                "not-readable": {
+                    "error": "{{table}} is not a tag table this account can read. Pick another table."
+                },
+                "failed": {
+                    "error": "Could not open these tags in the {{tool}}."
+                }
+            },
+            "tags": {
+                "searching": {
+                    "message": "Searching…"
+                },
+                "no-match": {
+                    "message": "No matching tags"
+                }
+            },
+            "picked": {
+                "label": "Added"
+            },
+            "stats": {
+                "empty": {
+                    "label": "Empty"
+                },
+                "distinct": {
+                    "label": "Distinct"
+                },
+                "minimum": {
+                    "label": "Minimum"
+                },
+                "average": {
+                    "label": "Average"
+                },
+                "maximum": {
+                    "label": "Maximum"
+                },
+                "distribution": {
+                    "label": "Distribution"
+                },
+                "empty-rows": {
+                    "aria-label_one": "Show the {{countText}} row with no {{column}}",
+                    "aria-label_other": "Show the {{countText}} rows with no {{column}}"
+                },
+                "all-differ": {
+                    "label": "All values differ"
+                },
+                "bar": {
+                    "tooltip_one": "{{label}} · {{countText}} row",
+                    "tooltip_other": "{{label}} · {{countText}} rows",
+                    "aria-label_one": "Show only {{label}} · {{countText}} row",
+                    "aria-label_other": "Show only {{label}} · {{countText}} rows"
+                },
+                "more": {
+                    "label": "+{{countText}} more"
+                },
+                "received": {
+                    "hint_one": "From the one row received.",
+                    "hint_other": "From the {{countText}} rows received."
+                },
+                "press": {
+                    "hint": "Press a bar to keep only its rows in the grid."
+                },
+                "range": {
+                    "label": "{{from}} to {{to}}"
+                }
+            },
+            "filter": {
+                "has": {
+                    "label": "Contains"
+                },
+                "eq": {
+                    "label": "Equals"
+                },
+                "ne": {
+                    "label": "Does not equal"
+                },
+                "ge": {
+                    "label": "At least"
+                },
+                "le": {
+                    "label": "At most"
+                },
+                "nul": {
+                    "label": "Is empty"
+                },
+                "has-condition": {
+                    "label": "{{column}} contains {{value}}"
+                },
+                "eq-condition": {
+                    "label": "{{column}} equals {{value}}"
+                },
+                "ne-condition": {
+                    "label": "{{column}} does not equal {{value}}"
+                },
+                "ge-condition": {
+                    "label": "{{column}} at least {{value}}"
+                },
+                "le-condition": {
+                    "label": "{{column}} at most {{value}}"
+                },
+                "nul-condition": {
+                    "label": "{{column}} is empty"
+                },
+                "add": {
+                    "tooltip": "Add a condition"
+                },
+                "found": {
+                    "summary": "{{found}} of {{total}} rows received"
+                },
+                "scope": {
+                    "hint": "Filters the {{total}} rows received"
+                }
+            },
+            "stage": {
+                "title": "Register stage",
+                "body": "Registers a folder of the server as a stage. The files in it are not changed.",
+                "folder": {
+                    "label": "Server folder"
+                },
+                "access": {
+                    "label": "Access"
+                },
+                "read": {
+                    "label": "Read only"
+                },
+                "write": {
+                    "label": "Read and write"
+                },
+                "register": {
+                    "label": "Register"
+                },
+                "success": "Registered {{name}}.",
+                "error": "The stage was not registered.",
+                "name-format": {
+                    "error": "Use letters, digits and underscores, starting with a letter."
+                },
+                "name-taken": {
+                    "error": "There is a stage with this name."
+                },
+                "folder-empty": {
+                    "error": "Enter a folder of the server."
+                },
+                "folder-path": {
+                    "error": "Enter the full path of the folder."
+                }
+            }
+        },
+        "sql": {
+            "run-statement": {
+                "label": "Run statement"
+            },
+            "run-all": {
+                "label": "Run all"
+            },
+            "row-limit": {
+                "label": "Row limit"
+            },
+            "database": {
+                "label": "DB"
+            },
+            "zone-no-match": {
+                "message": "No time zone matches"
+            },
+            "save-unchanged": {
+                "tooltip": "There is nothing new to save"
+            },
+            "cursor": {
+                "label": "Ln {{line}}, Col {{column}}"
+            },
+            "tab-both": {
+                "label": "Table and chart"
+            },
+            "tab-log": {
+                "label": "Log"
+            },
+            "tabs": {
+                "aria-label": "Result view"
+            },
+            "results": {
+                "aria-label": "Results"
+            },
+            "running-statement": {
+                "message": "Running statement {{statement}} of {{statements}}"
+            },
+            "stopped": {
+                "title": "The run was stopped",
+                "body": "No result was received."
+            },
+            "failed": {
+                "title": "The statement did not run"
+            },
+            "not-run": {
+                "title": "Nothing was run"
+            },
+            "no-sql": {
+                "message": "Nothing was run: there is no SQL in the editor."
+            },
+            "error-line": {
+                "label": "Line {{line}}:"
+            },
+            "pick-line": {
+                "label": "line {{line}}"
+            },
+            "see-log": {
+                "label": "See the log"
+            },
+            "no-result": {
+                "body": "The statement returned nothing to show."
+            },
+            "no-match": {
+                "title": "No rows match",
+                "body": "None of the rows received match. Change the conditions or clear them."
+            },
+            "clear-filter": {
+                "label": "Clear the filter"
+            },
+            "no-stats": {
+                "title": "No rows to describe"
+            },
+            "no-rows": {
+                "body": "The statement returned no rows."
+            },
+            "empty": {
+                "title": "No statement run yet",
+                "body": "Run the statement at the cursor with Ctrl+Enter and its result comes here."
+            },
+            "picked": {
+                "aria-label": "Picked result"
+            },
+            "beside": {
+                "aria-label": "Result beside it"
+            },
+            "result-name": {
+                "label": "Result {{number}}"
+            },
+            "pinned-name": {
+                "label": "Pinned {{number}}"
+            },
+            "live": {
+                "label": "Read every {{seconds}} s · {{time}}"
+            },
+            "filter": {
+                "label": "Filter the rows received"
+            },
+            "read-again": {
+                "label": "Read again"
+            },
+            "unpin": {
+                "label": "Unpin"
+            },
+            "pin": {
+                "label": "Pin this result"
+            },
+            "download-received": {
+                "label": "The {{rows}} received (CSV)"
+            },
+            "download-all": {
+                "label": "Run again and save every row (CSV)"
+            },
+            "open-in": {
+                "label": "Open in another tool…"
+            },
+            "live-every": {
+                "label": "Read again every {{seconds}} seconds",
+                "body": "The same statement is run again every {{seconds}} seconds, and the server reads it each time. It goes on until you stop it, run something else or close this tab. These runs are not kept in the query history."
+            },
+            "row-numbers": {
+                "label": "Row numbers"
+            },
+            "side-by-side": {
+                "label": "Editor and results side by side"
+            },
+            "other-times": {
+                "label": "Other formats and time zones…"
+            },
+            "pick": {
+                "aria-label": "Pick a result"
+            },
+            "compare": {
+                "label": "Compare side by side"
+            },
+            "first-rows": {
+                "message": "The first {{rows}} rows. Scroll to the end of the table for more."
+            },
+            "next-limit": {
+                "label": "Run again with {{rows}} rows"
+            },
+            "show-result": {
+                "label": "Show the result"
+            },
+            "no-plan": {
+                "title": "No plan to show",
+                "body": "Only a SELECT statement has one."
+            },
+            "plan-empty": {
+                "error": "The server sent no plan."
+            },
+            "plan": {
+                "error": "Could not read the plan. {{reason}}",
+                "message": "Reading the plan…"
+            },
+            "engine-time": {
+                "title": "Engine time",
+                "hint": "Measured by running it again. Parts can overlap.",
+                "message": "Every part took less than the engine can measure.",
+                "error": "Could not measure it. {{reason}}",
+                "body": "The time each part takes is known only by running the statement once more."
+            },
+            "measure": {
+                "label": "Run again and measure",
+                "body": "The same statement is run once more with EXPLAIN FULL. It runs whole, whatever the row limit, so it can take longer than the first time."
+            },
+            "run-again": {
+                "label": "Run again"
+            },
+            "chart-dot": {
+                "label": "Dot"
+            },
+            "chart-by": {
+                "label": "by {{column}}"
+            },
+            "chart-first-rows": {
+                "label": "first {{shown}} of {{all}} rows"
+            },
+            "chart-first-names": {
+                "label": "first {{shown}} of {{all}} names"
+            },
+            "chart-no-number": {
+                "title": "No number column to draw",
+                "body": "Select a number column as well to see a chart."
+            },
+            "chart-empty": {
+                "title": "Nothing to draw"
+            },
+            "chart-y-axis": {
+                "label": "Y axis"
+            },
+            "chart-time-only": {
+                "tooltip": "For a time on the X axis"
+            },
+            "similar": {
+                "label": "Similar names:",
+                "tooltip": "Write {{name}} in place of {{missing}}"
+            },
+            "no-table": {
+                "message": "There is no table named {{name}}."
+            },
+            "look-catalog": {
+                "label": "Look in the data explorer"
+            }
+        },
+        "stages": {
+            "search": {
+                "placeholder": "Search files"
+            },
+            "register": {
+                "label": "Register stage"
+            },
+            "empty-list": {
+                "message": "No stages"
+            },
+            "folder": {
+                "aria-label": "Files of {{stage}}",
+                "denied": {
+                    "message": "No permission to read"
+                },
+                "loading": {
+                    "message": "Loading the files…"
+                },
+                "more": {
+                    "message": "There are more files than are listed here."
+                },
+                "count": {
+                    "label_one": "{{countText}} file",
+                    "label_other": "{{countText}} files"
+                }
+            },
+            "no-match": {
+                "message": "No matching files"
+            },
+            "list": {
+                "error": "Could not list the stages",
+                "unsupported": {
+                    "hint": "A server without stages answers this too."
+                }
+            },
+            "files": {
+                "error": "Could not list the files of {{stage}}"
+            },
+            "denied": {
+                "title": "You do not have permission to read {{stage}}",
+                "body": "Ask the stage's owner for the read permission."
+            },
+            "denied-all": {
+                "title": "You do not have permission to read these stages",
+                "body": "Ask a stage's owner for the read permission."
+            },
+            "missing": {
+                "title": "This file is not here",
+                "body": "It has been moved or deleted, or its stage has been dropped."
+            },
+            "choose": {
+                "label": "Choose another"
+            },
+            "stage": {
+                "name": {
+                    "label": "{{stage}} stage"
+                }
+            },
+            "empty": {
+                "title": "No stages yet",
+                "body": "Register a folder of the server as a stage to look at its files here and load them into tables."
+            },
+            "no-files": {
+                "title": "No files in the stages",
+                "body": "Put CSV, JSON or Parquet files in a stage's folder, then refresh."
+            },
+            "open-sql": {
+                "label": "Open in SQL"
+            },
+            "add-studio": {
+                "label": "Add to Analysis studio"
+            },
+            "load": {
+                "label": "Load into a table"
+            },
+            "columns": {
+                "name": {
+                    "label": "Column"
+                },
+                "type": {
+                    "label": "Read as"
+                },
+                "use": {
+                    "label": "Used as"
+                },
+                "local": {
+                    "label": "Stored without a time zone"
+                }
+            },
+            "file": {
+                "read": {
+                    "error": "Could not read the file"
+                },
+                "reading": {
+                    "message": "Reading the file…"
+                },
+                "unsupported": {
+                    "title": "This format cannot be read"
+                },
+                "readable": {
+                    "hint": "CSV, TSV, JSON, JSON Lines and Parquet files can be read."
+                },
+                "empty": {
+                    "message": "This file has no rows."
+                },
+                "first-rows": {
+                    "label_one": "First {{count}} row",
+                    "label_other": "First {{count}} rows"
+                },
+                "unchanged": {
+                    "label": "{{ms}} ms · The file is not changed"
+                },
+                "rows": {
+                    "aria-label": "Rows"
+                },
+                "tabs": {
+                    "aria-label": "File"
+                },
+                "data-tab": {
+                    "label": "Data"
+                },
+                "columns-tab": {
+                    "label": "Columns"
+                }
+            },
+            "fact": {
+                "format": {
+                    "label": "Format"
+                },
+                "unknown-format": {
+                    "label": "Unknown"
+                },
+                "size": {
+                    "label": "Size"
+                },
+                "changed": {
+                    "label": "Changed"
+                },
+                "path": {
+                    "label": "Read as"
+                },
+                "load": {
+                    "label": "Latest load"
+                }
+            },
+            "last-load": {
+                "running": {
+                    "label": "Loading"
+                },
+                "stopping": {
+                    "label": "Stopping"
+                },
+                "completed": {
+                    "label": "Completed"
+                },
+                "partial": {
+                    "label": "Partly loaded"
+                },
+                "review": {
+                    "label": "Needs review"
+                },
+                "failed": {
+                    "label": "Failed"
+                },
+                "cancelled": {
+                    "label": "Stopped"
+                },
+                "none": {
+                    "label": "Not loaded yet"
+                },
+                "error": "Could not read",
+                "show": {
+                    "label": "Show the load history of {{table}}. Latest: {{status}}, {{time}}"
+                }
+            }
+        },
+        "studio": {
+            "source-table-missing": {
+                "error": "This table is no longer there."
+            },
+            "source-denied": {
+                "error": "You do not have SELECT permission on this table."
+            },
+            "source-not-by-time": {
+                "error": "This table is not ordered by time."
+            },
+            "source-no-number": {
+                "error": "This source has no number column."
+            },
+            "source-number-missing": {
+                "error": "This source has no number column {{column}}."
+            },
+            "source-tag-missing": {
+                "error": "This tag is no longer there."
+            },
+            "source-no-time": {
+                "error": "This file has no time column to compare by."
+            },
+            "source-time-missing": {
+                "error": "This file has no time column {{column}}."
+            },
+            "added": {
+                "success": "Added {{names}}."
+            },
+            "present": {
+                "message": "Already here: {{names}}."
+            },
+            "left-out": {
+                "message": "Up to {{most}} sources, so not added: {{names}}."
+            },
+            "edited": {
+                "label": "Edited"
+            },
+            "header": {
+                "description": "Compares sources at the same times"
+            },
+            "new-changed": {
+                "tooltip": "Save the changes first"
+            },
+            "open-sql": {
+                "label": "Open in SQL editor"
+            },
+            "empty": {
+                "title": "Choose sources to compare",
+                "body": "Pick a tag of a table or a stage file to see its values. Pick two to work out their difference at the same times."
+            },
+            "add-source": {
+                "label": "Add source"
+            },
+            "place-table": {
+                "label": "{{name}} table",
+                "tooltip": "Show {{name}} in Data explorer"
+            },
+            "place-stage": {
+                "label": "{{name}} stage",
+                "tooltip": "Show {{name}} in Stages"
+            },
+            "sources": {
+                "title": "Sources"
+            },
+            "has-values": {
+                "label": "Has values"
+            },
+            "base": {
+                "label": "Base"
+            },
+            "no-values": {
+                "label": "No values"
+            },
+            "reading": {
+                "label": "Reading…"
+            },
+            "remove": {
+                "label": "Remove {{name}}"
+            },
+            "no-zone": {
+                "message_one": "{{names}} names no time zone. Its times are read as {{zone}}.",
+                "message_other": "{{names}} name no time zone. Their times are read as {{zone}}."
+            },
+            "average": {
+                "label": "{{step}} average"
+            },
+            "interval-day": {
+                "label_one": "{{count}} day",
+                "label_other": "{{count}} days"
+            },
+            "interval-hour": {
+                "label_one": "{{count}} hour",
+                "label_other": "{{count}} hours"
+            },
+            "interval-minute": {
+                "label_one": "{{count}} minute",
+                "label_other": "{{count}} minutes"
+            },
+            "interval-second": {
+                "label_one": "{{count}} second",
+                "label_other": "{{count}} seconds"
+            },
+            "interval-millisecond": {
+                "label_one": "{{count}} millisecond",
+                "label_other": "{{count}} milliseconds"
+            },
+            "interval-auto": {
+                "label": "Auto ({{average}})"
+            },
+            "largest": {
+                "label": "{{time}} largest difference {{value}}"
+            },
+            "values": {
+                "title": "Values",
+                "error": "Could not read the values. {{reason}}"
+            },
+            "values-unit": {
+                "aria-label": "Values in {{unit}}"
+            },
+            "average-band": {
+                "label": "{{average}} and min–max"
+            },
+            "difference": {
+                "title": "Difference"
+            },
+            "different-units": {
+                "hint": "The first two sources have different units, so no difference is worked out."
+            },
+            "one-source": {
+                "hint": "Add another source to see the difference."
+            },
+            "draw": {
+                "label": "Draw charts"
+            },
+            "apart-period": {
+                "message": "The sources have no times in common in this period.",
+                "title": "No times in common in this period"
+            },
+            "apart": {
+                "message": "The sources have no times in common.",
+                "title": "No times in common"
+            },
+            "reading-sources": {
+                "message": "Reading the sources…"
+            },
+            "missing-drop": {
+                "label": "Leave out"
+            },
+            "missing-keep": {
+                "label": "Keep the base's"
+            },
+            "latest-rows": {
+                "label": "Latest {{shown}} of {{all}} rows"
+            },
+            "nothing": {
+                "title": "There is nothing to show"
+            },
+            "nothing-read": {
+                "body": "No source could be read. The reason is next to each one."
+            },
+            "nothing-in": {
+                "body": "The sources have no values."
+            },
+            "apart-change": {
+                "body": "The sources have values at different times, so they cannot be compared. Check when each one has values above, and change the sources."
+            },
+            "apart-remove": {
+                "body": "The sources have values at different times, so they cannot be compared. Check when each one has values above, and remove the ones that do not match."
+            },
+            "no-values-period": {
+                "title": "No values in this period"
+            },
+            "show-common": {
+                "label": "Show the common period"
+            },
+            "values-from": {
+                "body": "{{name}} has values from {{from}} to {{to}}."
+            },
+            "all-values-from": {
+                "body": "Every source has values from {{from}} to {{to}}."
+            },
+            "cut-common": {
+                "hint": "Only the {{duration}} in common shown"
+            },
+            "cut-all": {
+                "hint": "{{duration}} of values in all"
+            },
+            "ends-by": {
+                "hint": "To {{time}}, the last time in {{name}}"
+            },
+            "read-compare": {
+                "label": "Read and compare"
+            },
+            "compare": {
+                "error": "Could not compare the sources"
+            },
+            "fine-sql": {
+                "title": "The largest difference, from a {{average}}"
+            },
+            "no-shared": {
+                "title": "No values at the same times",
+                "body": "In this period no {{interval}} has a value of every source."
+            },
+            "auto-interval": {
+                "label": "Pick the interval automatically"
+            },
+            "most": {
+                "label": "Up to {{most}}"
+            },
+            "not-common": {
+                "label": "No times in common"
+            },
+            "last-value": {
+                "label": "Last value {{time}}"
+            },
+            "reading-times": {
+                "label": "Reading its times…"
+            },
+            "not-comparable": {
+                "label": "Cannot be compared"
+            },
+            "picked": {
+                "title": "Picked"
+            },
+            "tags": {
+                "error": "Could not read the tags."
+            },
+            "tags-reading": {
+                "message": "Reading the tags…"
+            },
+            "no-tag-table": {
+                "message": "No tag table can be read."
+            },
+            "files-reading": {
+                "message": "Reading the files…"
+            },
+            "tables-unread": {
+                "error": "Could not read every table. {{reason}}"
+            },
+            "searching": {
+                "message": "Searching…"
+            },
+            "more-tags": {
+                "hint": "There are more tags. Search to find them."
+            },
+            "more-files": {
+                "hint_one": "{{countText}} more files. Search to find them.",
+                "hint_other": "{{countText}} more files. Search to find them."
+            },
+            "files-cut": {
+                "hint": "{{names}} has more files than are listed here."
+            },
+            "stage-unread": {
+                "error": "Could not list {{name}}. {{reason}}"
+            },
+            "search-tags": {
+                "placeholder": "Search tags, tables"
+            },
+            "source-count": {
+                "message": "Up to {{most}} sources. {{now}} now."
+            },
+            "add-count": {
+                "label": "Add {{number}}"
+            },
+            "no-sources": {
+                "error": "it holds no sources"
+            },
+            "bad-source": {
+                "error": "one of its sources is neither a tag nor a file"
+            },
+            "name-taken": {
+                "error": "{{name}} is already in My workspace."
+            },
+            "saved-new": {
+                "success": "Saved {{name}} to My workspace."
+            },
+            "show": {
+                "label": "Show"
+            },
+            "save-new": {
+                "title": "Save to My workspace",
+                "hint": "The sources, the period and the interval are saved, not the values. A part looked at on the chart is not.",
+                "error": "Could not save the analysis."
+            },
+            "unsaved": {
+                "title": "There are unsaved changes"
+            },
+            "unsaved-doc": {
+                "body": "Your changes to {{name}} are not saved. Opening {{next}} takes its place."
+            },
+            "unsaved-new": {
+                "body": "The analysis on this screen is not saved. Opening {{next}} takes its place."
+            },
+            "open-unsaved": {
+                "label": "Open without saving"
+            },
+            "save-first": {
+                "label": "Save first"
             }
         }
     }

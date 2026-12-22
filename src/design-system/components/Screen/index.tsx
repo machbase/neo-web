@@ -31,6 +31,8 @@ const Root = ({ children, 'data-testid': testId }: ScreenRootProps) => (
 
 export interface ScreenHeaderProps {
     title: string;
+    /** Stands in the title's place while the title is being edited. */
+    titleField?: ReactNode;
     /** One line under the title's height: counts, an as-of time. Cut short when it does not fit. */
     meta?: ReactNode;
     /** The buttons on the right. */
@@ -39,11 +41,11 @@ export interface ScreenHeaderProps {
     children?: ReactNode;
 }
 
-const Header = ({ title, meta, actions, children }: ScreenHeaderProps) => (
+const Header = ({ title, titleField, meta, actions, children }: ScreenHeaderProps) => (
     <header className={`${styles.header} ${children ? styles.headerFilled : ''}`}>
         {/* the screen's focus target: opening the screen from the menu or a tab moves focus here */}
-        <h2 className={styles.title} tabIndex={-1} title={title} data-screen-title>
-            {title}
+        <h2 className={`${styles.title} ${titleField ? styles.titleEdited : ''}`} tabIndex={-1} title={titleField ? undefined : title} data-screen-title>
+            {titleField ?? title}
         </h2>
         {children ?? <p className={styles.meta}>{meta}</p>}
         {actions ? <div className={styles.actions}>{actions}</div> : null}
@@ -196,17 +198,19 @@ export interface ScreenStateProps {
     children?: ReactNode;
     /** Buttons: retry, open something else. */
     actions?: ReactNode;
+    /** In place of the variant's own icon: what the screen is about. 22px. */
+    icon?: ReactNode;
 }
 
 const STATE_ICONS = { empty: LuInbox, error: LuCircleAlert, denied: LuLock } as const;
 
 /** A screen (or a card) with nothing to show: empty, could not be read, or not this account's to see. */
-const State = ({ variant, title, children, actions }: ScreenStateProps) => {
+const State = ({ variant, title, children, actions, icon }: ScreenStateProps) => {
     const Icon = STATE_ICONS[variant];
     return (
         <div className={`${styles.state} ${variant === 'error' ? styles.stateError : ''}`} role={variant === 'error' ? 'alert' : 'status'} data-state={variant}>
             <i className={styles.stateIcon} aria-hidden>
-                <Icon size={22} />
+                {icon ?? <Icon size={22} />}
             </i>
             <h3>{title}</h3>
             {children ? <p>{children}</p> : null}
