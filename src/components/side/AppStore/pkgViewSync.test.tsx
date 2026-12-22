@@ -57,6 +57,7 @@ jest.mock('@/components/newBoard', () => () => null);
 jest.mock('@/components/newBoard/legacy', () => () => null);
 jest.mock('@/components/shell/Shell', () => () => null);
 jest.mock('@/components/worksheet/WorkSheet', () => ({}));
+jest.mock('@/components/worksheet/Markdown', () => ({}));
 jest.mock('@/components/tagAnalyzer/application/TagAnalyzer', () => () => null);
 jest.mock('@/components/side/AppStore/info', () => ({}));
 jest.mock('@/components/side/DBExplorer/tablePage', () => ({}));

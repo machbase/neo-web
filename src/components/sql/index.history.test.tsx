@@ -6,7 +6,6 @@ import Sql from './index';
 
 let mockStatements: { text: string; stmtType?: string; env?: object }[] = [];
 jest.mock('@/components/monaco/MonacoEditor', () => ({ MonacoEditor: () => null }));
-jest.mock('@/components/chart', () => () => null);
 jest.mock('@/components/database/targetDatabase/useTabTargetDatabase', () => ({
     useTabTargetDatabase: () => ({ databases: [], targetDatabase: null, sessionDatabase: 'MACHBASEDB' }),
 }));

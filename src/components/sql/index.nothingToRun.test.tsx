@@ -6,7 +6,6 @@ import { postSplitter } from '@/api/repository/api';
 import Sql from './index';
 
 let mockEditor: any;
-let mockChart: any;
 let mockTargetDb: string | null = null;
 jest.mock('@/components/monaco/MonacoEditor', () => ({
     MonacoEditor: (props: any) => {
@@ -14,10 +13,7 @@ jest.mock('@/components/monaco/MonacoEditor', () => ({
         return null;
     },
 }));
-jest.mock('@/components/chart', () => (props: any) => {
-    mockChart = props;
-    return null;
-});
+jest.mock('@/components/chart/EChart', () => ({ EChart: () => null }));
 jest.mock('@/components/database/targetDatabase/useTabTargetDatabase', () => ({
     useTabTargetDatabase: () => ({ databases: [], targetDatabase: mockTargetDb }),
 }));
@@ -136,7 +132,7 @@ describe('SQL editor: a run with nothing to run (#1606)', () => {
     test('the first run shows only the reason', async () => {
         await runAt(1);
         expect(notice()).toBe(COMMENT);
-        expect(screen.queryByText('Processing...')).toBeNull();
+        expect(screen.queryByTestId('sql-running')).toBeNull();
         expect(fetchTql).not.toHaveBeenCalled();
     });
 
@@ -177,8 +173,7 @@ describe('SQL editor: a run with nothing to run (#1606)', () => {
         expect(screen.getByTestId('sql-error').textContent).toBe('Network Error');
         expect(notice()).toBeNull();
         expect(screen.queryByText(WARNING)).toBeNull();
-        expect(mockChart.pQueryList).toEqual([]);
-        expect(screen.queryByText('Processing...')).toBeNull();
+        expect(screen.queryByTestId('sql-running')).toBeNull();
     });
 
     test('Stop during the split leaves everything as it was', async () => {
@@ -242,29 +237,28 @@ describe('SQL editor: a run with nothing to run (#1606)', () => {
         expect(rows()[0][0]).toBe('b0');
     });
 
-    test('Stop during the query still says Cancelled.', async () => {
+    test('Stop during the query says it was stopped', async () => {
         await runAt(2);
         fetchTql.mockImplementationOnce(
             (_script: string, _x: unknown, signal: AbortSignal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject({ code: 'ERR_CANCELED' })))
         );
         await runAt(4);
-        expect(screen.getByText('Processing...')).toBeTruthy();
+        expect(screen.getByTestId('sql-running')).toBeTruthy();
         await act(async () => {
             fireEvent.click(screen.getByTestId('sql-run'));
         });
-        await waitFor(() => expect(screen.getByText('Cancelled.')).toBeTruthy());
+        await waitFor(() => expect(screen.getByText('The run was stopped')).toBeTruthy());
     });
 
-    test('from the CHART tab it moves to RESULT and keeps what the chart draws from', async () => {
+    test('on the chart tab the reason is shown over the chart, which stays', async () => {
         await runAt(2);
-        const before = mockChart.pQueryList;
-        fireEvent.click(screen.getByText('CHART'));
+        fireEvent.click(screen.getByTestId('sql-tab-chart'));
         expect(screen.queryByTestId('sql-result')).toBeNull();
         await runAt(1);
         expect(notice()).toBe(COMMENT);
+        expect(screen.getByTestId('sql-chart-y').textContent).toBe('I');
+        fireEvent.click(screen.getByTestId('sql-tab-table'));
         expect(rows()[0][0]).toBe('a0');
-        expect(mockChart.pQueryList).toBe(before);
-        expect(mockChart.pChartAixsList).toEqual(['N', 'I']);
     });
 
     test('a database that is gone replaces the notice with its error', async () => {

@@ -5,7 +5,6 @@ import { getTqlChart } from '@/api/repository/machiot';
 import { useExternalOverwrite } from '@/features/tabs/runtime/useExternalOverwrite';
 import Sql from './index';
 
-jest.mock('@/components/chart', () => () => null);
 jest.mock('./result', () => () => null);
 jest.mock('@/components/database/targetDatabase', () => ({
     useTabTargetDatabase: () => ({ databases: [], targetDatabase: null }),

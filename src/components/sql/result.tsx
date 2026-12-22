@@ -21,10 +21,11 @@ interface ResultProps {
     pExcludeRowNumberFromSelection?: boolean;
     pMaxShowLen?: boolean;
     pHelpTxt?: string;
+    pShowTypes?: boolean;
     onMoreResult: () => void;
 }
 
-const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberFromSelection = false, pMaxShowLen, pHelpTxt, onMoreResult }: ResultProps) => {
+const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberFromSelection = false, pMaxShowLen, pHelpTxt, pShowTypes = false, onMoreResult }: ResultProps) => {
     const { t } = useTranslation();
     const [sMenuX, setMenuX] = useState<number>(0);
     const [sMenuY, setMenuY] = useState<number>(0);
@@ -82,6 +83,7 @@ const RESULT = ({ pDisplay, pSqlResponseData, pShowRowNumber, pExcludeRowNumberF
                 helpText={pHelpTxt}
                 showRowNumber={pShowRowNumber}
                 showCopyButton
+                showColumnTypes={pShowTypes}
                 cellWidthFix
                 excludeRowNumberFromSelection={pExcludeRowNumberFromSelection}
                 onEndReached={onMoreResult}

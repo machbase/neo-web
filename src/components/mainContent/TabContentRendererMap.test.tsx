@@ -23,7 +23,6 @@ jest.mock('../shell/Shell', () => () => null);
 jest.mock('../monaco/MonacoEditor', () => ({ MonacoEditor: () => null }));
 jest.mock('../worksheet/WorkSheetEditor', () => ({ WorkSheetEditor: () => null }));
 jest.mock('../worksheet/Markdown', () => ({ Markdown: () => null }));
-jest.mock('../chart', () => () => null);
 jest.mock('../dataViewer/DataViewerPage', () => () => null);
 jest.mock('../appView/AppView', () => ({ AppView: () => null }));
 const mockAppInfo = jest.fn((_props: any) => null);
