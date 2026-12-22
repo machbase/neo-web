@@ -255,7 +255,8 @@ describe('localized workspace navigation', () => {
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
             const field = screen.getByRole('combobox');
             fireEvent.change(field, { target: { value: query } });
-            expect(screen.getByRole('option')).toHaveTextContent(query);
+            // an open tab is found too, before its menu item
+            expect(screen.getAllByRole('option')[0]).toHaveTextContent(query);
             fireEvent.keyDown(field, { key: 'Enter' });
             expect(activeBoard()?.type).toBe(type);
             if (type === 'history') expect(sLatest.selectedTabId).toBe(historyId);
@@ -264,11 +265,12 @@ describe('localized workspace navigation', () => {
         expect(activeBoard()?.name).toBe('SQL editor');
     });
 
-    it('updates the six pending screen headings in place', async () => {
-        render(<><CatalogScreen /><StagesScreen /><ImportScreen /><StudioScreen /><SystemScreen /><CollectScreen /></>);
+    it('updates the six screen headings in place', async () => {
+        render(<MemoryRouter><TabsTestRoot><CatalogScreen /><StagesScreen /><ImportScreen /><StudioScreen /><SystemScreen /><CollectScreen /></TabsTestRoot></MemoryRouter>);
         await changeLanguage('ko');
+        // the studio with no source yet also has a heading in its body
         expect(screen.getAllByRole('heading').map(heading => heading.textContent)).toEqual([
-            '데이터 탐색기', '스테이지', '데이터 가져오기', '분석 스튜디오', '시스템 상태', '수집 상태',
+            '데이터 탐색기', '스테이지', '데이터 가져오기', '분석 스튜디오', '비교할 소스를 선택하세요', '시스템 상태', '수집 상태',
         ]);
     });
 });

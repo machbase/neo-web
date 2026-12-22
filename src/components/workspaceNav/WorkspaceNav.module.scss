@@ -388,7 +388,7 @@
     }
 }
 
-// Quick find's dialog: over everything, the menu's items filtered by name.
+// Quick find's dialog: over everything, what it finds in groups.
 .findDialogBackdrop {
     position: fixed;
     inset: 0;
@@ -445,18 +445,76 @@
     padding: 0 10px;
     border-radius: t.rounded(6px);
 
-    svg {
+    i {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 16px;
+        height: 16px;
         color: t.$text-tertiary;
     }
 
-    &[aria-selected='true'] {
-        background: t.$selected-bg;
-        color: t.$selected-text;
-
-        svg {
-            color: inherit;
-        }
+    svg {
+        width: 16px;
+        height: 16px;
     }
+
+    span,
+    small {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    span {
+        flex: 1;
+        min-width: 0;
+    }
+
+    small {
+        flex: none;
+        max-width: 50%;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    &[aria-selected='true'] {
+        background: t.alpha(t.$accent-main, 0.16);
+    }
+}
+
+.findDialogGroup {
+    padding: 10px 10px 4px;
+    color: t.$text-tertiary;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.findDialogNotes {
+    padding: 8px 18px;
+    border-top: 1px solid t.$border-color-default;
+    color: t.$text-secondary;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+
+    p {
+        margin: 0;
+    }
+}
+
+.findDialogFoot {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 32px;
+    padding: 0 16px;
+    border-top: 1px solid t.$border-color-default;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+.findDialogBusy {
+    margin-left: auto;
 }
 
 .findDialogEmpty {
