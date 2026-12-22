@@ -126,6 +126,16 @@ describe('a document', () => {
         await expect(saveWorkspaceDoc(DOC, sBig)).resolves.toMatchObject({ ok: false, cause: 'failed' });
         expect(mockRequest).not.toHaveBeenCalled();
     });
+
+    it('with a name the table would cut is not sent', async () => {
+        server();
+        const sLong = `${'가'.repeat(84)}.sql`;
+        await expect(createWorkspaceDoc(sLong, 'sql', 'x')).resolves.toMatchObject({ ok: false, cause: 'failed', reason: 'This name is too long.' });
+        await expect(renameWorkspaceDoc(DOC, sLong)).resolves.toMatchObject({ ok: false, cause: 'failed', reason: 'This name is too long.' });
+        expect(mockRequest).not.toHaveBeenCalled();
+        server({ latest: [3, 4] });
+        await expect(renameWorkspaceDoc(DOC, `${'가'.repeat(83)}.sql`)).resolves.toMatchObject({ ok: true });
+    });
 });
 
 describe('the next version', () => {

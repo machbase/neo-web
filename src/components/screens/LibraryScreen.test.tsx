@@ -3,7 +3,7 @@ import { useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/r
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import i18n from '@/i18n';
 import { LibrarySide } from '@/components/side/Library';
-import { deleteWorkspaceDoc, getWorkspaceDoc, getWorkspaceDocContent, listWorkspaceDocs, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc, createWorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { deleteWorkspaceDoc, getWorkspaceDoc, getWorkspaceDocContent, isNameTooLong, listWorkspaceDocs, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc, createWorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { createStage, hasStage, listStageFiles } from '@/api/repository/stages';
 import { DocumentBand, DocumentVersion } from './library/DocumentTab';
 import { DocumentTabDialogs } from './library/DocumentTabDialogs';
@@ -175,6 +175,15 @@ it('keeps the delete dialog open with the reason when it fails, and drops the do
     await click('library-delete-confirm');
     await waitFor(() => expect(screen.queryByTestId('library-delete-modal')).toBeNull());
     expect(screen.queryByTestId('library-item-d1')).toBeNull();
+});
+
+it('says a document deleted elsewhere is gone, once the list is read again', async () => {
+    await show();
+    await click('library-item-d1');
+    mock(listWorkspaceDocs).mockResolvedValue(good([{ ...doc(1), id: 'd2', name: 'b.sql' }]));
+    await click('library-refresh');
+    expect(screen.getByText('This document is not here')).toBeInTheDocument();
+    expect(screen.queryByTestId('library-open')).toBeNull();
 });
 
 it('locks the restore of a version it could not read, and reads it again', async () => {
@@ -398,6 +407,20 @@ describe('a new name', () => {
         expect(screen.getByText('There is a document with this name.')).toBeInTheDocument();
         await act(async () => field().blur());
         expect(screen.queryByTestId('library-rename-field')).toBeNull();
+        expect(renameWorkspaceDoc).not.toHaveBeenCalled();
+    });
+
+    it('leaves out the ending of an analysis too, and is refused when the table would cut it', async () => {
+        const sName = { name: 'motors.studio', kind: 'analysis' };
+        mock(listWorkspaceDocs).mockResolvedValue(good([{ ...doc(2), ...sName }]));
+        mock(getWorkspaceDoc).mockResolvedValue(good({ ...view(2, '{}'), ...sName }));
+        mock(isNameTooLong).mockImplementation((aName) => aName.length > 40);
+        await show();
+        await click('library-rename');
+        expect(field()).toHaveValue('motors');
+        type('x'.repeat(40));
+        await key('Enter');
+        expect(screen.getByText('This name is too long.')).toBeInTheDocument();
         expect(renameWorkspaceDoc).not.toHaveBeenCalled();
     });
 

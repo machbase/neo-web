@@ -60,6 +60,29 @@ export const sqlString = (aValue: unknown): string => {
     return `(${sParts.join(' || ')})`;
 };
 
+const joined = (aParts: readonly string[]): string => {
+    if (aParts.length < 2) return aParts[0] ?? "''";
+    const sHalf = aParts.length >> 1;
+    return `(${joined(aParts.slice(0, sHalf))} || ${joined(aParts.slice(sHalf))})`;
+};
+
+/**
+ * `sqlString` for a whole document. There each run of backslashes is a part of its own, joined to
+ * all before it, and past some 10,000 runs the server is out of memory: a worksheet of 130 KB, whose
+ * JSON has a backslash at every line end. Here only a run that a quote or the end follows is a part;
+ * any other is written doubled inside the literal, and the parts are joined two by two.
+ *
+ * Measured on 8.7.5: every string of up to five characters from `a n \ ' " space` reads back exactly
+ * in a select list, and 1500 random ones and JSON of 512 KB do through INSERT. Not for a function's
+ * argument, which the engine reads twice.
+ */
+export const sqlLongString = (aValue: string): string =>
+    joined(
+        [...aValue.matchAll(/(\\+)(?='|$)|(?:[^\\]|\\+(?!\\|'|$))+/g)].map(([aPart, aRun]) =>
+            aRun ? `RTRIM('${'\\\\'.repeat(aRun.length)} ')` : sqlStringLiteral(aPart.replace(/\\/g, '\\\\'))
+        )
+    );
+
 /** `LIKE` operand matching names that contain the text as typed — `%` and `_` included. */
 export const sqlContains = (aValue: unknown): string => sqlString(`%${String(aValue ?? '').replace(/[\\%_]/g, '\\$&')}%`);
 

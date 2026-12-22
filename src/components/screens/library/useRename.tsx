@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRecoilState } from 'recoil';
-import { renameWorkspaceDoc, type WorkspaceDocView } from '@/api/repository/workspaceDocs';
+import { isNameTooLong, renameWorkspaceDoc, type WorkspaceDocView } from '@/api/repository/workspaceDocs';
 import { Toast } from '@/design-system/components';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { gLibraryAsk } from '@/recoil/library';
@@ -37,7 +37,7 @@ export const useRename = ({ view, onRenamed, onConflict, onClosed }: UseRenamePa
 
     const begin = () => {
         if (!view) return;
-        const sEnd = `.${view.kind}`;
+        const sEnd = `.${endingOf(view.kind)}`;
         sIsOpen.current = true;
         setEdit({ doc: view, value: view.name.toLowerCase().endsWith(sEnd) ? view.name.slice(0, -sEnd.length) : view.name });
     };
@@ -93,7 +93,9 @@ export const useRename = ({ view, onRenamed, onConflict, onClosed }: UseRenamePa
             ? 'workspace.library.name.error'
             : docs.some((aDoc) => aDoc.id !== doc.id && aDoc.name === sName)
               ? 'workspace.library.name-taken.error'
-              : '';
+              : isNameTooLong(sName)
+                ? 'workspace.library.name-long.error'
+                : '';
         // the field stays for another try only while the focus is in it
         if (sReason && aByKey) return setEdit({ ...sEdit, error: sReason });
         close();

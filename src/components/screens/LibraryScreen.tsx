@@ -174,9 +174,10 @@ export const LibraryScreen = () => {
         );
     }
 
-    if (!view && doc.failure?.cause === 'missing')
+    // also one deleted elsewhere: the list was read again without it
+    if (view ? !sSummary && loadedAt !== undefined && !loading : doc.failure?.cause === 'missing')
         return page(
-            header(sSummary?.name ?? t('workspace.library.title')),
+            header(sSummary?.name ?? view?.name ?? t('workspace.library.title')),
             <Screen.State
                 variant="empty"
                 title={t('workspace.library.missing.title')}

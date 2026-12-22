@@ -4,7 +4,7 @@ import { CodeView } from '@/components/monaco/CodeView';
 import { Markdown } from '@/components/worksheet/Markdown';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import { PreviewPanel, usePreviewBoard } from './DashboardCharts';
-import { languageOf } from './documentKinds';
+import { endingOf, languageOf } from './documentKinds';
 import { isParted, partName, partsErrorText, partsOf, type DocumentParts, type PartedKind } from './documentParts';
 import { StudioPreview } from '../studio/StudioPreview';
 import { TazChart, useRollups } from './TazCharts';
@@ -88,7 +88,7 @@ export const DocumentPreview = ({ kind, content }: { kind: string; content: stri
         // damaged, or not of its kind: what it holds, as it is
         return (
             <>
-                <p className={styles.note}>{t('workspace.library.preview.error', { kind, reason: partsErrorText(sRead.error, t) })}</p>
+                <p className={styles.note}>{t('workspace.library.preview.error', { kind: `.${endingOf(kind)}`, reason: partsErrorText(sRead.error, t) })}</p>
                 <CodeView language="json" text={content} />
             </>
         );

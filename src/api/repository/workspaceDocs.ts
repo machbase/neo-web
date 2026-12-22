@@ -1,7 +1,7 @@
 import { hasSysTable, readRows as read, runStatement as write, StatementError } from './sysTable';
 import { SETUP, setUpSysTable, type SetupFailure, type SetupReport, type SetupStep, type SysTableSpec } from './sysTableSetup';
 import { generateUUID, getUserName } from '@/utils';
-import { sqlString } from '@/utils/queryText';
+import { sqlLongString, sqlString } from '@/utils/queryText';
 
 // The documents of My workspace (#1610), kept in a SYS table and read and written with SQL (/web/api/query): one row
 // a saved version, IS_LATEST = 1 on the newest. The columns are the design's (ch. 2.2); a unique index stands in for
@@ -17,6 +17,8 @@ const TABLE = `MACHBASEDB.SYS.${TABLE_NAME}`;
 /** Versions kept of each document. */
 const KEPT_VERSIONS = 24;
 const MAX_CONTENT_BYTES = 512 * 1024;
+/** What NAME holds: a longer one would be cut without a word, its ending first. */
+const MAX_NAME_BYTES = 255;
 
 const COLUMNS = 'DOC_ID, REVISION, NAME, KIND, ACTION, SOURCE_REV, AUTHOR, CREATED_AT, CONTENT, IS_LATEST';
 export const DOCUMENT_TABLE: SysTableSpec = {
@@ -70,7 +72,7 @@ export interface WorkspaceFailure {
     /** conflict: a newer version is there; missing: the document (or that version) is not; unread: it was saved, and reading it back failed; failed: see `reason`. */
     cause: 'conflict' | 'missing' | 'unread' | 'failed';
     reason: string;
-    code?: 'version-expired' | 'too-large' | 'no-response';
+    code?: 'version-expired' | 'too-large' | 'name-too-long' | 'no-response';
     /** It stopped before the save: the table it needs could not be made or checked. */
     setup?: { steps: SetupStep[]; failure: SetupFailure };
 }
@@ -141,8 +143,12 @@ export const getWorkspaceDocContent = (aId: string, aRevision: number) =>
         return sContent === undefined ? VERSION_EXPIRED : { ok: true, data: sContent };
     });
 
-const isTooLarge = (aContent: string) => new Blob([aContent]).size > MAX_CONTENT_BYTES;
+const bytesOf = (aText: string) => new Blob([aText]).size;
+const isTooLarge = (aContent: string) => bytesOf(aContent) > MAX_CONTENT_BYTES;
 const TOO_LARGE: WorkspaceFailure = { ok: false, cause: 'failed', code: 'too-large', reason: 'The document is larger than 512 KiB.' };
+/** Counted in bytes, as the table does: a Korean letter is three. */
+export const isNameTooLong = (aName: string) => bytesOf(aName) > MAX_NAME_BYTES;
+const LONG_NAME: WorkspaceFailure = { ok: false, cause: 'failed', code: 'name-too-long', reason: 'This name is too long.' };
 
 /** The table was made or checked in this page. */
 let sIsReady = false;
@@ -151,9 +157,10 @@ let sIsReady = false;
 export const createWorkspaceDoc = (aName: string, aKind: string, aContent: string, aReport?: SetupReport) =>
     answer<WorkspaceDocView>(async () => {
         if (isTooLarge(aContent)) return TOO_LARGE;
+        if (isNameTooLong(aName)) return LONG_NAME;
         const sId = generateUUID();
         const insert = () =>
-            write(`INSERT INTO ${TABLE} (${COLUMNS}) VALUES (${sqlString(sId)}, 1, ${sqlString(aName)}, ${sqlString(aKind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlString(aContent)}, 1)`);
+            write(`INSERT INTO ${TABLE} (${COLUMNS}) VALUES (${sqlString(sId)}, 1, ${sqlString(aName)}, ${sqlString(aKind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlLongString(aContent)}, 1)`);
         if (sIsReady && !aReport) {
             try {
                 await insert();
@@ -199,7 +206,7 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
 export const saveWorkspaceDoc = (aDoc: WorkspaceDoc, aContent: string) =>
     answer<WorkspaceDocView>(async () => {
         if (isTooLarge(aContent)) return TOO_LARGE;
-        return addVersion(aDoc, (aNext) => `(${COLUMNS}) VALUES (${sqlString(aDoc.id)}, ${aNext}, ${sqlString(aDoc.name)}, ${sqlString(aDoc.kind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlString(aContent)}, 1)`);
+        return addVersion(aDoc, (aNext) => `(${COLUMNS}) VALUES (${sqlString(aDoc.id)}, ${aNext}, ${sqlString(aDoc.name)}, ${sqlString(aDoc.kind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlLongString(aContent)}, 1)`);
     });
 
 /** Makes a next version holding what `aRevision` held. */
@@ -215,6 +222,7 @@ export const restoreWorkspaceDoc = (aDoc: WorkspaceDoc, aRevision: number) =>
 /** Makes a next version with the same content and another name. */
 export const renameWorkspaceDoc = (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aName: string) =>
     answer(async () => {
+        if (isNameTooLong(aName)) return LONG_NAME;
         return addVersion(
             aDoc,
             // a SELECT that fills a row cannot name NULL, so SOURCE_REV is left out
