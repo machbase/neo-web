@@ -1,0 +1,792 @@
+@use '@/design-system/tokens' as t;
+
+// System status and collection health (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css and more.css:
+// .tb, .mxs, .mx, .g3, .gh, .cx, .col2, .evs, .flat, .cgd). Weights stay at 500 or less. The screen root is the size container.
+
+// the edge of the page's text, and how far a row's background reaches past it
+$edge: 16px;
+$reach: 12px;
+
+.button.button {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.buttonQuiet.buttonQuiet {
+    color: t.$text-primary;
+}
+
+.iconButton.iconButton {
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+}
+
+.isReading svg {
+    animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .isReading svg {
+        animation: none;
+    }
+}
+
+.reading {
+    margin: 0;
+    padding: 12px $edge;
+    color: t.$text-tertiary;
+}
+
+.notice {
+    display: flex;
+    flex: none;
+    gap: 9px;
+    align-items: center;
+    margin: 12px $edge 0;
+    padding: 9px 12px;
+    background: t.alpha(t.$warning-main, 0.14);
+    border-radius: 6px;
+
+    > svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        color: t.$warning-text;
+    }
+
+    > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+// ---------- the title row ----------
+
+.meta {
+    flex: 1 1 120px;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.auto {
+    width: 176px;
+}
+
+.zoomed {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    white-space: nowrap;
+    background: t.alpha(t.$accent-main, 0.14);
+    border-radius: 6px;
+
+    button {
+        padding: 0;
+        color: t.$accent-text;
+        font: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+    }
+
+    button:hover {
+        text-decoration: underline;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+}
+
+.segments {
+    display: inline-flex;
+    flex: none;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: 7px;
+
+    button {
+        height: 24px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-primary;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    button[aria-pressed='true'] {
+        color: t.$text-primary;
+        font-weight: 500;
+        background: t.alpha(t.$neutral-main, 0.3);
+    }
+
+    small {
+        margin-left: 5px;
+        color: t.$text-secondary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+.tabs {
+    display: flex;
+    flex: none;
+    gap: 24px;
+    padding: 0 $edge;
+    border-bottom: 1px solid t.$border-color-default;
+
+    button {
+        height: 36px;
+        padding: 0;
+        border-radius: 0;
+        color: t.$text-secondary;
+        font: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-primary;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    button[aria-selected='true'] {
+        color: t.$text-primary;
+        font-weight: 500;
+        box-shadow: inset 0 -2px t.$accent-text;
+    }
+}
+
+.periodFields {
+    display: grid;
+    width: min(500px, 80vw);
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.periodNote,
+.periodProblem {
+    margin: 12px 0 0;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.periodProblem {
+    color: t.$error-text;
+}
+
+// ---------- the metrics ----------
+
+.page {
+    flex: 1;
+    min-height: 0;
+    padding: 16px $edge;
+    overflow: auto;
+    scrollbar-width: thin;
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.tilesFour {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tile {
+    min-width: 0;
+    padding: 14px 16px 12px;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: 8px;
+
+    > span {
+        color: t.$text-secondary;
+        font-size: 12.5px;
+    }
+
+    b {
+        display: block;
+        margin-top: 2px;
+        font-size: 22px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        line-height: 1.3;
+    }
+
+    b small {
+        margin-left: 3px;
+        color: t.$text-tertiary;
+        font-size: 13px;
+        font-weight: 400;
+        letter-spacing: 0;
+    }
+
+    em {
+        display: block;
+        min-height: 18px;
+        margin-top: 2px;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-style: normal;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.alertDot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    vertical-align: 1px;
+    background: t.$error-main;
+    border-radius: 50%;
+}
+
+.spark {
+    display: block;
+    width: 100%;
+    height: 28px;
+    margin-top: 6px;
+    overflow: visible;
+
+    path {
+        fill: none;
+        stroke: t.$accent-text;
+        stroke-width: 1.5;
+    }
+}
+
+.sparkAlert path {
+    stroke: t.$error-main;
+}
+
+.group {
+    margin: 32px 0 10px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+}
+
+.charts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+
+    > section {
+        background: t.$bg-elevated;
+        border: 1px solid t.$border-color-default;
+        border-radius: 8px;
+    }
+}
+
+.chart {
+    min-width: 0;
+    padding: 12px 16px 10px;
+
+    header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 10px;
+        min-height: 20px;
+    }
+
+    h4 {
+        flex: 1 1 auto;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        font-size: 13px;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    h4 small {
+        margin-left: 6px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+.legend {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    color: t.$text-secondary;
+    font-size: 12px;
+
+    i {
+        width: 10px;
+        height: 2px;
+        border-radius: 1px;
+    }
+
+    i.legendBar {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+    }
+
+    b {
+        color: t.$text-primary;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.legendQuiet {
+    color: t.$text-tertiary;
+
+    b {
+        color: t.$text-secondary;
+        font-weight: 400;
+    }
+}
+
+.plot {
+    position: relative;
+    margin-top: 6px;
+}
+
+.plotZoom {
+    cursor: crosshair;
+    touch-action: pan-y;
+
+    canvas {
+        cursor: crosshair;
+    }
+}
+
+.brush {
+    position: absolute;
+    top: 10px;
+    bottom: 22px;
+    background: t.alpha(t.$accent-main, 0.18);
+    pointer-events: none;
+}
+
+.flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 14px;
+    align-items: start;
+    margin-top: 14px;
+}
+
+.stack,
+.events {
+    min-width: 0;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: 8px;
+}
+
+.stack > section + section {
+    border-top: 1px solid t.$border-color-default;
+}
+
+.events {
+    h4 {
+        margin: 0;
+        padding: 11px 16px;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    h4 small {
+        margin-left: 6px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+
+    ol {
+        margin: 0;
+        padding: 0 16px 12px;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid t.$border-color-default;
+    }
+
+    li > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    li:only-child.quiet {
+        color: t.$text-tertiary;
+    }
+
+    time {
+        flex: none;
+        width: 54px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        line-height: 20px;
+    }
+
+    p {
+        margin: 0;
+        color: t.$text-secondary;
+    }
+}
+
+// ---------- a state: its mark and its word ----------
+
+.status {
+    display: inline-flex;
+    vertical-align: middle;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+
+    svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.ok {
+    color: t.$success-text;
+}
+
+.late svg {
+    color: t.$warning-text;
+}
+
+.stopped {
+    color: t.$error-text;
+}
+
+// ---------- a tab that is one table: no card, thin lines on the page; its text starts under the title ----------
+
+.sheet {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin: 4px ($edge - $reach) $edge;
+}
+
+.rows {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+}
+
+.table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+
+    th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        height: 32px;
+        padding: 0 $reach;
+        color: t.$text-tertiary;
+        font-size: 11.5px;
+        font-weight: 400;
+        letter-spacing: 0.02em;
+        text-align: left;
+        white-space: nowrap;
+        background: t.$bg-secondary;
+        box-shadow: inset 0 -1px t.$border-color-default;
+    }
+
+    td {
+        height: 36px;
+        padding: 0 $reach;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        box-shadow: inset 0 -1px t.$border-color-default;
+    }
+
+    td small {
+        margin-left: 6px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+.fixed {
+    table-layout: fixed;
+}
+
+.number.number {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.mono {
+    font-family: 'D2Coding', monospace;
+    font-size: 12.5px;
+}
+
+.quiet {
+    color: t.$text-tertiary;
+}
+
+.errorText {
+    color: t.$error-text;
+}
+
+.link {
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    font-weight: 500;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.foot {
+    // over the last row's own line, or where a longer list is cut
+    position: relative;
+    box-shadow: 0 -1px t.$border-color-default;
+    display: flex;
+    flex: none;
+    gap: 16px;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 $reach;
+    overflow: hidden;
+    color: t.$text-tertiary;
+    font-size: 12px;
+
+    > * {
+        flex: none;
+        white-space: nowrap;
+    }
+
+    > span {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    > :last-child:not(:only-child) {
+        margin-left: auto;
+    }
+}
+
+// ---------- the state of each tag ----------
+
+.filters {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px $edge 0;
+
+    > label {
+        margin-left: 8px;
+        color: t.$text-secondary;
+        font-size: 12.5px;
+        white-space: nowrap;
+    }
+}
+
+.tables {
+    width: 200px;
+}
+
+.interval {
+    width: 64px;
+}
+
+.unit {
+    width: 100px;
+}
+
+.search {
+    width: 230px;
+    margin-left: auto;
+}
+
+.tagRow {
+    cursor: pointer;
+
+    &:hover td {
+        background: t.alpha(t.$neutral-main, 0.08);
+    }
+}
+
+.tagRowOpen.tagRowOpen td {
+    background: t.alpha(t.$neutral-main, 0.16);
+    box-shadow: none;
+}
+
+.toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: t.$text-tertiary;
+    vertical-align: middle;
+    background: none;
+    border: 0;
+    border-radius: 5px;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.table .hourCell {
+    height: auto;
+    padding: 0;
+    white-space: normal;
+    background: t.alpha(t.$neutral-main, 0.08);
+}
+
+.hour {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 190px;
+    gap: 12px;
+    padding: 4px $reach 14px 0;
+}
+
+.hourNote {
+    margin: 0;
+    padding: 14px $reach;
+    color: t.$text-tertiary;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+    align-content: start;
+    margin: 0;
+    padding-top: 12px;
+    font-size: 12.5px;
+
+    dt {
+        color: t.$text-tertiary;
+    }
+
+    dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    > button {
+        grid-column: 1 / -1;
+        margin-top: 6px;
+    }
+}
+
+// ---------- narrow ----------
+
+@container (max-width: 1000px) {
+    .tiles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .charts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .flow {
+        grid-template-columns: minmax(0, 1fr) 250px;
+    }
+}
+
+@container (max-width: 700px) {
+    .search {
+        margin-left: 0;
+    }
+
+    .hour {
+        grid-template-columns: minmax(0, 1fr);
+        padding-left: $reach;
+    }
+
+    .flow {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
