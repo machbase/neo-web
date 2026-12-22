@@ -1,4 +1,5 @@
 import { hasSysTable, readRows as read, runStatement as write, StatementError } from './sysTable';
+import { SETUP, setUpSysTable, type SetupFailure, type SetupReport, type SetupStep, type SysTableSpec } from './sysTableSetup';
 import { generateUUID, getUserName } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 
@@ -18,8 +19,22 @@ const KEPT_VERSIONS = 24;
 const MAX_CONTENT_BYTES = 512 * 1024;
 
 const COLUMNS = 'DOC_ID, REVISION, NAME, KIND, ACTION, SOURCE_REV, AUTHOR, CREATED_AT, CONTENT, IS_LATEST';
-const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS ${TABLE} (DOC_ID VARCHAR(36) NOT NULL, REVISION INTEGER NOT NULL, NAME VARCHAR(255) NOT NULL, KIND VARCHAR(16) NOT NULL, ACTION VARCHAR(16) NOT NULL, SOURCE_REV INTEGER, AUTHOR VARCHAR(80) NOT NULL, CREATED_AT DATETIME NOT NULL, CONTENT TEXT, IS_LATEST SHORT NOT NULL)`;
-const CREATE_INDEX = `CREATE UNIQUE INDEX IF NOT EXISTS ${TABLE_NAME}_UX1 ON ${TABLE} (DOC_ID, REVISION)`;
+export const DOCUMENT_TABLE: SysTableSpec = {
+    name: TABLE_NAME,
+    columns: [
+        { name: 'DOC_ID', type: 'VARCHAR(36)', rule: 'NOT NULL' },
+        { name: 'REVISION', type: 'INTEGER', rule: 'NOT NULL' },
+        { name: 'NAME', type: 'VARCHAR(255)', rule: 'NOT NULL' },
+        { name: 'KIND', type: 'VARCHAR(16)', rule: 'NOT NULL' },
+        { name: 'ACTION', type: 'VARCHAR(16)', rule: 'NOT NULL' },
+        { name: 'SOURCE_REV', type: 'INTEGER' },
+        { name: 'AUTHOR', type: 'VARCHAR(80)', rule: 'NOT NULL' },
+        { name: 'CREATED_AT', type: 'DATETIME', rule: 'NOT NULL' },
+        { name: 'CONTENT', type: 'TEXT' },
+        { name: 'IS_LATEST', type: 'SHORT', rule: 'NOT NULL' },
+    ],
+    indexes: [{ name: `${TABLE_NAME}_UX1`, columns: ['DOC_ID', 'REVISION'], unique: true }],
+};
 
 export interface WorkspaceDoc {
     id: string;
@@ -34,9 +49,11 @@ export interface WorkspaceDoc {
 
 export interface WorkspaceDocChange {
     revision: number;
-    action: 'save' | 'publish' | 'restore';
-    /** The version it was made from; none for a save. */
+    action: 'save' | 'publish' | 'restore' | 'rename';
+    /** The version it was made from; none for a save or a new name. */
     source?: number;
+    /** The document's name in that version. */
+    name: string;
     author: string;
     at: number;
 }
@@ -54,6 +71,8 @@ export interface WorkspaceFailure {
     cause: 'conflict' | 'missing' | 'unread' | 'failed';
     reason: string;
     code?: 'version-expired' | 'too-large' | 'no-response';
+    /** It stopped before the save: the table it needs could not be made or checked. */
+    setup?: { steps: SetupStep[]; failure: SetupFailure };
 }
 export type WorkspaceResult<T> = { ok: true; data: T } | WorkspaceFailure;
 
@@ -98,7 +117,7 @@ const viewOf = async (aId: string): Promise<WorkspaceResult<WorkspaceDocView>> =
     const [sVersion, sName, sKind] = sRows[0];
     const sContent = await contentOf(aId, sVersion);
     if (sContent === undefined) return MISSING;
-    const sChanges = sRows.map(([aRevision, , , aAction, aSource, aAuthor, aAt]) => ({ revision: aRevision, action: aAction, source: aSource ?? undefined, author: aAuthor, at: toMillis(aAt) }));
+    const sChanges = sRows.map(([aRevision, aName, , aAction, aSource, aAuthor, aAt]) => ({ revision: aRevision, action: aAction, source: aSource ?? undefined, name: aName, author: aAuthor, at: toMillis(aAt) }));
     return { ok: true, data: { id: aId, name: sName, kind: sKind, version: sVersion, updated: sChanges[0].at, changes: sChanges, content: sContent } };
 };
 
@@ -125,17 +144,36 @@ export const getWorkspaceDocContent = (aId: string, aRevision: number) =>
 const isTooLarge = (aContent: string) => new Blob([aContent]).size > MAX_CONTENT_BYTES;
 const TOO_LARGE: WorkspaceFailure = { ok: false, cause: 'failed', code: 'too-large', reason: 'The document is larger than 512 KiB.' };
 
-export const createWorkspaceDoc = (aName: string, aKind: string, aContent: string) =>
+/** The table was made or checked in this page. */
+let sIsReady = false;
+
+/** Makes the document. The first one makes the table too; `aReport` is told how that goes. */
+export const createWorkspaceDoc = (aName: string, aKind: string, aContent: string, aReport?: SetupReport) =>
     answer<WorkspaceDocView>(async () => {
         if (isTooLarge(aContent)) return TOO_LARGE;
         const sId = generateUUID();
-        await write(CREATE_TABLE);
-        await write(CREATE_INDEX);
-        await write(`INSERT INTO ${TABLE} (${COLUMNS}) VALUES (${sqlString(sId)}, 1, ${sqlString(aName)}, ${sqlString(aKind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlString(aContent)}, 1)`);
+        const insert = () =>
+            write(`INSERT INTO ${TABLE} (${COLUMNS}) VALUES (${sqlString(sId)}, 1, ${sqlString(aName)}, ${sqlString(aKind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlString(aContent)}, 1)`);
+        if (sIsReady && !aReport) {
+            try {
+                await insert();
+            } catch (aError) {
+                // the table may have been dropped since: the next try looks
+                sIsReady = false;
+                throw aError;
+            }
+        } else {
+            const sSetup = await setUpSysTable(DOCUMENT_TABLE, async () => ({ data: await insert(), note: 'v1' }), aReport);
+            if (!sSetup.ok) {
+                const { steps, failure } = sSetup;
+                return { ok: false, cause: 'failed', reason: failure.reason, setup: failure.at === SETUP.use ? undefined : { steps, failure } };
+            }
+            sIsReady = true;
+        }
         return afterSaved(() => viewOf(sId));
     });
 
-/** Puts in the version after `aDoc.version`, the latest one the caller knows of. `aRow` is what the INSERT takes it from. */
+/** Puts in the version after `aDoc.version`, the latest one the caller knows of. `aRow` is what the INSERT takes, its columns first. */
 const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNext: number) => string): Promise<WorkspaceResult<WorkspaceDocView>> => {
     const sLatest = await latestOf(aDoc.id);
     if (sLatest === undefined) return MISSING;
@@ -143,7 +181,7 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
     const sNext = aDoc.version + 1;
     const sWhere = `WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION`;
     try {
-        await write(`INSERT INTO ${TABLE} (${COLUMNS}) ${aRow(sNext)}`);
+        await write(`INSERT INTO ${TABLE} ${aRow(sNext)}`);
     } catch (aError) {
         // refused by the index: someone else's version took the number first
         if (aError instanceof StatementError && ((await latestOf(aDoc.id)) ?? 0) >= sNext) return CONFLICT;
@@ -161,7 +199,7 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
 export const saveWorkspaceDoc = (aDoc: WorkspaceDoc, aContent: string) =>
     answer<WorkspaceDocView>(async () => {
         if (isTooLarge(aContent)) return TOO_LARGE;
-        return addVersion(aDoc, (aNext) => `VALUES (${sqlString(aDoc.id)}, ${aNext}, ${sqlString(aDoc.name)}, ${sqlString(aDoc.kind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlString(aContent)}, 1)`);
+        return addVersion(aDoc, (aNext) => `(${COLUMNS}) VALUES (${sqlString(aDoc.id)}, ${aNext}, ${sqlString(aDoc.name)}, ${sqlString(aDoc.kind)}, 'save', NULL, ${author()}, SYSDATE, ${sqlString(aContent)}, 1)`);
     });
 
 /** Makes a next version holding what `aRevision` held. */
@@ -170,9 +208,20 @@ export const restoreWorkspaceDoc = (aDoc: WorkspaceDoc, aRevision: number) =>
         addVersion(
             aDoc,
             (aNext) =>
-                `SELECT DOC_ID, ${aNext}, ${sqlString(aDoc.name)}, KIND, 'restore', REVISION, ${author()}, SYSDATE, CONTENT, 1 FROM ${TABLE} WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION = ${aRevision}`,
+                `(${COLUMNS}) SELECT DOC_ID, ${aNext}, ${sqlString(aDoc.name)}, KIND, 'restore', REVISION, ${author()}, SYSDATE, CONTENT, 1 FROM ${TABLE} WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION = ${aRevision}`,
         ),
     );
+
+/** Makes a next version with the same content and another name. */
+export const renameWorkspaceDoc = (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aName: string) =>
+    answer(async () => {
+        return addVersion(
+            aDoc,
+            // a SELECT that fills a row cannot name NULL, so SOURCE_REV is left out
+            (aNext) =>
+                `(${COLUMNS.replace('SOURCE_REV, ', '')}) SELECT DOC_ID, ${aNext}, ${sqlString(aName)}, KIND, 'rename', ${author()}, SYSDATE, CONTENT, 1 FROM ${TABLE} WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION = ${aDoc.version}`,
+        );
+    });
 
 export const deleteWorkspaceDoc = (aId: string, aExpected: number) =>
     answer<undefined>(async () => {

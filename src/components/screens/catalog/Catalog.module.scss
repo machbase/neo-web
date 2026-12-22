@@ -1,0 +1,1043 @@
+@use '@/design-system/tokens' as t;
+
+// Data explorer (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css and more.css: .bar, .tgp, .rs, .cx,
+// .gd, .fot, .mxs, .hds, .flat). The header and tabs stay; what is under them scrolls. The pane is a size container: a
+// chart takes about half of it, and never less than its labels need.
+
+$edge: 16px;
+// a flat list's rows start with the title, and their hover reaches past it
+$reach: 12px;
+
+// a button whose words stand after its icon
+@mixin icon-only {
+    width: 32px;
+    padding: 0;
+
+    > div + div {
+        display: none;
+    }
+}
+
+.pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    container: pane / size;
+}
+
+// ---------- the controls over a tab ----------
+
+.bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 12px $edge;
+}
+
+.space {
+    flex: 1;
+}
+
+.search {
+    width: 230px;
+}
+
+.button.button {
+    flex: none;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+
+    &:not(:disabled) {
+        color: t.$text-primary;
+    }
+}
+
+.iconButton.iconButton {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+
+    &.on {
+        color: t.$text-primary;
+        background: t.alpha(t.$neutral-main, 0.3);
+    }
+}
+
+.segments {
+    display: inline-flex;
+    flex: none;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+
+    button {
+        height: 24px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-primary;
+        }
+
+        &[aria-pressed='true'] {
+            color: t.$text-primary;
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+}
+
+.pickColumn {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    color: t.$text-secondary;
+    font-size: 12.5px;
+
+    > div {
+        width: auto;
+        min-width: 84px;
+        max-width: 200px;
+    }
+
+    button {
+        height: 30px;
+    }
+}
+
+// the part of the period on screen
+.part {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    white-space: nowrap;
+    background: t.alpha(t.$accent-main, 0.14);
+    border-radius: t.rounded(6px);
+}
+
+.picker {
+    position: relative;
+    min-width: 0;
+}
+
+.pickerButton {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    max-width: 360px;
+    height: 30px;
+    padding: 0 10px;
+    color: t.$text-primary;
+    font: inherit;
+    background: t.$field-bg;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    cursor: pointer;
+
+    svg {
+        flex: none;
+        color: t.$text-tertiary;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    small {
+        flex: none;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 1px;
+    }
+}
+
+.tagList {
+    position: absolute;
+    top: 34px;
+    left: 0;
+    z-index: 20;
+    box-sizing: border-box;
+    width: 340px;
+    padding: 10px;
+    background: t.$menu-bg;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+    box-shadow: t.$menu-shadow;
+
+    > p {
+        margin: 12px 4px;
+    }
+
+    footer {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 8px;
+        padding: 8px 4px 0;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        border-top: 1px solid t.$border-color-default;
+    }
+}
+
+.tagRows {
+    margin-top: 8px;
+}
+
+.tagRow {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    height: 34px;
+    padding: 0 6px;
+    border-radius: t.rounded(6px);
+
+    &:hover {
+        background: t.$hover-bg;
+    }
+
+    label {
+        display: flex;
+        flex: 1;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+        cursor: pointer;
+
+        > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    > button {
+        flex: none;
+        opacity: 0;
+    }
+
+    &:hover > button,
+    &:focus-within > button {
+        opacity: 1;
+    }
+
+    small {
+        flex: none;
+        min-width: 66px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-align: right;
+    }
+}
+
+.longMenu {
+    max-height: min(480px, 70vh);
+    overflow: auto;
+}
+
+.menuTitle {
+    margin: 0;
+    padding: 6px 10px 3px;
+    color: t.$text-tertiary;
+    font-size: 11.5px;
+    font-weight: 400;
+}
+
+// ---------- what a tab holds ----------
+
+.scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 $edge 12px;
+    overflow: auto;
+}
+
+.first {
+    padding-top: $edge;
+}
+
+.stale {
+    opacity: 0.6;
+}
+
+.panel,
+.chartCard,
+.gridCard,
+.ddl {
+    flex: none;
+    min-width: 0;
+    overflow: hidden;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+}
+
+.panel {
+    > h3 {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        margin: 0;
+        padding: 11px $edge 9px;
+        font-size: 13.5px;
+        font-weight: 500;
+
+        small {
+            overflow: hidden;
+            color: t.$text-tertiary;
+            font-size: 12px;
+            font-weight: 400;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    + .panel,
+    .metrics + & {
+        margin-top: 12px;
+    }
+}
+
+.histograms + .panel {
+    margin-top: 12px;
+}
+
+// a wide table scrolls inside its card, and its head goes with it
+.flow {
+    overflow-x: auto;
+
+    th {
+        position: static;
+    }
+}
+
+.heading {
+    margin: 28px 0 10px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+}
+
+.under {
+    margin: 0;
+    padding: 2px $edge 14px;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+    line-height: 1.6;
+
+    b {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+}
+
+.scroll > .under {
+    padding: 12px 0 0;
+}
+
+.none {
+    margin: 0;
+    padding: $edge;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.problem {
+    margin: 0;
+    padding: 12px 0;
+    color: t.$error-text;
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+}
+
+.quiet {
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+.mono {
+    font-family: 'D2Coding', monospace;
+    font-size: 12px;
+}
+
+.warning {
+    color: t.$warning-text;
+}
+
+.good,
+.stopped {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.good {
+    color: t.$success-text;
+}
+
+.stopped {
+    color: t.$text-tertiary;
+}
+
+.link {
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    font-size: 12.5px;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+}
+
+.tagName {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    min-width: 0;
+    max-width: 280px;
+
+    i {
+        flex: none;
+        width: 10px;
+        height: 3px;
+        border-radius: 2px;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.readFirst {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    padding: $edge;
+
+    p {
+        margin: 0;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+    }
+
+    &.middle {
+        flex: 1;
+        flex-flow: column nowrap;
+        justify-content: center;
+        height: 100%;
+        text-align: center;
+    }
+}
+
+// ---------- the chart ----------
+
+.chartCard {
+    margin-bottom: 12px;
+    --plot-height: clamp(168px, calc(50cqh - 116px), 340px);
+
+    &.withStats {
+        --plot-height: clamp(168px, calc(50cqh - 190px), 340px);
+    }
+}
+
+.chartHead {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 11px $edge 0;
+
+    h3 {
+        flex: none;
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 500;
+    }
+
+    p {
+        flex: 1 1 200px;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    ul {
+        display: flex;
+        flex: 0 1 auto;
+        gap: 14px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+        font-size: 12.5px;
+
+        i {
+            flex: none;
+            width: 10px;
+            height: 3px;
+            border-radius: 2px;
+        }
+
+        span {
+            overflow: hidden;
+            color: t.$text-secondary;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        b {
+            flex: none;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+}
+
+.plotBox {
+    height: var(--plot-height);
+    margin-top: 4px;
+
+    > .problem {
+        padding: 12px $edge;
+    }
+}
+
+.plot {
+    position: relative;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+}
+
+.fill {
+    width: 100%;
+    height: 100%;
+}
+
+.drag {
+    position: absolute;
+    background: t.alpha(t.$accent-main, 0.18);
+    border: solid t.$accent-main;
+    border-width: 0 1px;
+    pointer-events: none;
+}
+
+.rangeStats {
+    border-top: 1px solid t.$border-color-default;
+
+    header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 8px 0 $edge;
+
+        h3 {
+            flex: none;
+            margin: 0;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        > span {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    > .problem {
+        padding: 0 $edge 12px;
+    }
+}
+
+// ---------- the rows ----------
+
+// what the chart leaves, and at least three rows with the head and the foot
+// the rows lie on the page itself, each over a thin line
+.gridCard {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    min-height: 164px;
+    background: t.$bg-secondary;
+
+    > .none,
+    > .problem {
+        flex: 1;
+        padding: $edge;
+    }
+}
+
+.grid {
+    flex: 1 0 124px;
+    height: auto !important;
+
+    table {
+        width: 100%;
+        font-size: 12px;
+        border-spacing: 0;
+    }
+
+    // the app sets a font on every element
+    :is(th, td, small, span) {
+        font-family: 'D2Coding', monospace;
+    }
+
+    th,
+    td {
+        box-sizing: border-box;
+        max-width: 420px;
+        padding: 0 $edge;
+        overflow: hidden;
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    th {
+        height: 40px;
+        color: t.$text-secondary;
+        font-weight: 400;
+        line-height: 15px;
+        background: t.$bg-secondary;
+        box-shadow: inset 0 -1px 0 t.$border-color-default;
+
+        small {
+            display: block;
+            color: t.$text-tertiary;
+            font-size: 11px;
+        }
+
+        &:first-child {
+            color: t.$text-tertiary;
+        }
+    }
+
+    td {
+        height: 28px;
+
+        // the list's own spacer row has a single cell
+        &:not(:only-child) {
+            box-shadow: inset 0 -1px 0 t.$border-color-default;
+        }
+
+        &:first-child {
+            color: t.$text-tertiary;
+        }
+    }
+
+    // the rest is shared among the columns
+    th:first-child,
+    td:first-child {
+        width: 1px;
+        min-width: 64px;
+    }
+
+    tr:hover td {
+        background: t.$hover-bg;
+    }
+
+    .number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.foot {
+    display: flex;
+    flex: none;
+    gap: 14px;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 $edge;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    white-space: nowrap;
+    border-top: 1px solid t.$border-color-default;
+}
+
+.loadRecord {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    margin-right: -8px;
+}
+
+.limit {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+
+    > div {
+        width: 112px;
+    }
+
+    button {
+        height: 26px;
+        font-size: 12px;
+    }
+}
+
+// ---------- a tab that is one table: no card, its lines from edge to edge ----------
+
+.flat,
+.flatTable {
+    flex: 1;
+    min-height: 0;
+    margin: 0 ($edge - $reach);
+
+    table {
+        width: 100%;
+        border-spacing: 0;
+    }
+
+    th,
+    td {
+        padding: 0 $reach;
+        white-space: nowrap;
+
+        &:first-child {
+            padding-left: $reach;
+        }
+
+        &:last-child {
+            padding-right: $reach;
+        }
+    }
+
+    th {
+        height: 32px;
+        color: t.$text-tertiary;
+        font-size: 11.5px;
+        font-weight: 400;
+        text-align: left;
+        background: t.$bg-secondary;
+        box-shadow: inset 0 -1px 0 t.$border-color-default;
+    }
+
+    td {
+        height: 36px;
+        box-shadow: inset 0 -1px 0 t.$border-color-default;
+    }
+
+    .number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.flatTable {
+    padding-top: 8px;
+    overflow: auto;
+}
+
+.flat {
+    td:first-child {
+        width: 34%;
+        max-width: 0;
+    }
+
+    tbody tr {
+        cursor: pointer;
+
+        &:hover td {
+            background: t.$hover-bg;
+        }
+    }
+}
+
+.name {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    max-width: 100%;
+    padding: 0;
+    color: t.$text-primary;
+    font: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    svg {
+        flex: none;
+        color: t.$text-tertiary;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+}
+
+.chevron {
+    width: 16px;
+    color: t.$text-tertiary;
+
+    svg {
+        display: block;
+    }
+}
+
+// ---------- statistics ----------
+
+.histograms {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: 12px;
+
+    .panel + .panel {
+        margin-top: 0;
+    }
+}
+
+.histogram {
+    > h3 {
+        padding-bottom: 6px;
+    }
+}
+
+.bars {
+    display: flex;
+    gap: 2px;
+    align-items: flex-end;
+    height: 110px;
+    margin: 0 $edge;
+    border-bottom: 1px solid t.$border-color-default;
+
+    i {
+        position: relative;
+        flex: 1;
+        height: 100%;
+
+        &::after {
+            position: absolute;
+            inset: auto 0 0;
+            height: var(--height);
+            background: var(--color);
+            border-radius: 2px 2px 0 0;
+            opacity: 0.8;
+            content: '';
+        }
+
+        &:hover::after {
+            opacity: 1;
+        }
+    }
+}
+
+.scale {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px $edge 12px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+// ---------- overview ----------
+
+.metrics {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+}
+
+.metric {
+    min-width: 0;
+    padding: 14px 16px 12px;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+
+    > span {
+        display: block;
+        min-height: 18px;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    strong {
+        display: block;
+        overflow: hidden;
+        font-size: 22px;
+        font-weight: 500;
+        line-height: 1.45;
+        letter-spacing: -0.02em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    small {
+        margin-left: 4px;
+        color: t.$text-secondary;
+        font-size: 12.5px;
+        font-weight: 400;
+        letter-spacing: 0;
+    }
+}
+
+.ddl {
+    padding: 14px $edge 10px;
+
+    footer {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 12px;
+    }
+}
+
+// ---------- dialogs ----------
+
+.dialog {
+    width: 440px;
+    max-width: calc(100vw - 32px);
+}
+
+.wide {
+    width: 520px;
+}
+
+.lead {
+    margin: 0 0 14px;
+    color: t.$text-secondary;
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+
+    + p {
+        margin: 12px 0 0;
+        padding: 0;
+    }
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    max-height: 220px;
+    margin: 0 0 14px;
+    padding: 0;
+    overflow: auto;
+    border: 0;
+
+    legend {
+        margin-bottom: 8px;
+        padding: 0;
+        color: t.$text-secondary;
+        font-size: 12px;
+    }
+
+    label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+        cursor: pointer;
+
+        span {
+            overflow: hidden;
+            font-family: 'D2Coding', monospace;
+            font-size: 12px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+// ---------- a narrow pane: the buttons' words go, their icons stay ----------
+
+@container pane (max-width: 1000px) {
+    .collapses.collapses {
+        @include icon-only;
+    }
+}
+
+@container pane (max-width: 900px) {
+    .shrinks.shrinks {
+        @include icon-only;
+    }
+}
+
+@container pane (max-width: 760px) {
+    .histograms {
+        grid-template-columns: repeat(min(2, var(--n)), minmax(0, 1fr));
+    }
+}

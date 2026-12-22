@@ -75,7 +75,7 @@ const tqlSingleQuoted = (aValue: string) => `'${String(aValue ?? '').replace(/\\
  * Measured against the engine: backslashes, `''`, comments, CRLF and non-ASCII come back the same through either
  * form. Every statement without a backtick keeps the backtick literal, byte for byte.
  */
-const tqlSqlLiteral = (aSql: string) =>
+export const tqlSqlLiteral = (aSql: string) =>
     aSql.includes('`') ? tqlSingleQuoted(aSql).replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t') : '`' + aSql + '`';
 
 /**

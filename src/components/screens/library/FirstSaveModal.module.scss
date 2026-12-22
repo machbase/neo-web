@@ -1,0 +1,22 @@
+@use '@/design-system/tokens' as t;
+
+.dialog {
+    width: 560px;
+}
+
+.text {
+    margin: 0;
+    color: t.$text-secondary;
+    font-size: 13px;
+    line-height: 20px;
+
+    b {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+}
+
+// A shared secondary button keeps its label quiet, which reads as switched off next to the main one.
+.plain.plain:not(:disabled) {
+    color: t.$text-primary;
+}

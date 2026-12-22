@@ -1,0 +1,104 @@
+@use '@/design-system/tokens' as t;
+
+.search {
+    @include t.search-box(t.$field-icon);
+    @include t.nav-search;
+    flex: none;
+    margin: 8px 10px 2px;
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        color: t.$text-primary;
+        font: inherit;
+        background: none;
+        border: 0;
+        outline: none;
+
+        &::placeholder {
+            color: t.$text-tertiary;
+        }
+    }
+
+    button {
+        display: inline-flex;
+        flex: none;
+        margin-right: -4px;
+        padding: 4px;
+        color: t.$field-icon;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover,
+        &.on {
+            color: t.$text-primary;
+        }
+
+        &.on {
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+    }
+}
+
+.group {
+    margin: 0;
+    padding: 8px 9px 5px;
+    overflow: hidden;
+    color: t.$side-text-muted;
+    font-size: 12px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.line {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    small {
+        flex: none;
+        color: t.$side-text-muted;
+        font-size: 11px;
+    }
+}
+
+.none {
+    margin: 0;
+    padding: 5px 9px;
+    color: t.$side-text-muted;
+    font-size: 13px;
+}
+
+.note {
+    margin: 0;
+    padding: 5px 9px;
+    color: t.$side-text-muted;
+    font-size: 12px;
+}
+
+// under a stage, where its files' names start
+.inside {
+    padding-left: 23px;
+}
+
+.unread {
+    padding-left: 14px;
+
+    > div {
+        padding-right: 9px;
+        padding-left: 9px;
+    }
+}

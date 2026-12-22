@@ -1,0 +1,19 @@
+import { atom } from 'recoil';
+
+/** A file of a stage, as far as is needed to find it: `stage` is OWNER.NAME, `path` starts from the stage's folder. */
+export interface StageFileRef {
+    stage: string;
+    path: string;
+}
+
+/** What Stages (#1610) shows: picked in its side panel, or asked for by another screen before it opens the tab. */
+export const gStageTarget = atom<StageFileRef | null>({ key: 'gStageTarget', default: null });
+/** Files of one stage another screen hands to Import data before it opens the tab. Import data takes them and empties the list. */
+export const gImportStageFiles = atom<readonly StageFileRef[]>({ key: 'gImportStageFiles', default: [] });
+/** What another screen hands to Analysis studio before it opens the tab. The studio takes them and empties the list. */
+export const gStudioSources = atom<readonly (StageFileRef | { database: string; user: string; table: string; tag: string })[]>({
+    key: 'gStudioSources',
+    default: [],
+});
+/** What Load history is asked to show before its tab is opened: one job open, or the jobs of a table. */
+export const gLoadsTarget = atom<{ job: string } | { database: string; user: string; table: string } | null>({ key: 'gLoadsTarget', default: null });

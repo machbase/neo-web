@@ -1,0 +1,179 @@
+@use '@/design-system/tokens' as t;
+
+// Stages (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css: .fct; frame.css: .tjb). The grid, its card
+// and the pane are the Data explorer's (catalog/Catalog.module.scss).
+
+$edge: 16px;
+
+.main.main:not(:disabled) {
+    color: t.$text-on-accent;
+}
+
+.facts {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 6px 28px;
+    margin: 0 $edge 6px;
+
+    > div {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    dt {
+        color: t.$text-tertiary;
+        font-size: 11.5px;
+    }
+
+    dd {
+        margin: 0;
+        overflow: hidden;
+        line-height: 22px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// what is left under the tabs, for one card
+.box {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 12px $edge $edge;
+    overflow: auto;
+}
+
+// beside a column's type
+.stored {
+    margin-left: 8px;
+    color: t.$text-tertiary;
+}
+
+.quiet {
+    color: t.$text-tertiary;
+}
+
+.link {
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    color: t.$accent-text;
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+// ---------- the latest load ----------
+
+.load {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+}
+
+.status {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+}
+
+.running {
+    color: t.$accent-text;
+
+    svg {
+        animation: turn 1.2s linear infinite;
+    }
+}
+
+.completed {
+    color: t.$success-text;
+}
+
+.warning {
+    color: t.$warning-text;
+}
+
+.failed {
+    color: t.$error-text;
+}
+
+.stopped {
+    color: t.$text-tertiary;
+}
+
+@keyframes turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .running svg {
+        animation: none;
+    }
+}
+
+// after what the header says of a table; the words go first, then what is before them
+.tableLine {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-width: 0;
+
+    > :first-child {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.tableLoad {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+
+    .wide {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .narrow {
+        display: none;
+    }
+}
+
+@container pane (max-width: 1100px) {
+    .tableLoad {
+        .wide {
+            display: none;
+        }
+
+        .narrow {
+            display: inline-flex;
+        }
+    }
+}
+
+@container pane (max-width: 640px) {
+    .tableLine:has(.tableLoad) > :first-child {
+        display: none;
+    }
+}

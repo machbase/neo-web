@@ -1,0 +1,152 @@
+import { sqlString } from '@/utils/queryText';
+import { readData, readRows, runStatement, StatementError } from './sysTable';
+
+// Stages (#1610): folders of the server registered with a name, whose files a SELECT reads in place with
+// READ('@OWNER.STAGE/path'). A server without them refuses SHOW STAGES as a statement it does not know.
+
+/** Files asked of each stage. */
+const LISTED_FILES = 500;
+
+/** What READ tells apart by the file's name. A compressed text is read as it is. */
+const FORMATS: readonly (readonly [RegExp, string])[] = [
+    [/\.csv(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'CSV'],
+    [/\.tsv(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'TSV'],
+    [/\.(jsonl|ndjson)(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'JSON Lines'],
+    [/\.json(\.gz|\.gzip|\.zst|\.zstd)?$/i, 'JSON'],
+    [/\.parquet$/i, 'Parquet'],
+];
+
+export interface StageFile {
+    /** OWNER.NAME, as SQL takes it. */
+    stage: string;
+    /** From the stage's folder: sub/file.csv. */
+    path: string;
+    size: number;
+    /** In milliseconds. */
+    modified: number;
+    format: string;
+}
+
+export interface StageFiles {
+    /** The files READ can read. */
+    files: StageFile[];
+    /** The stages whose files could not be listed, and why. */
+    unread: { stage: string; reason: string }[];
+    /** The stages with more files than were asked for. */
+    cut: string[];
+}
+
+export type StageResult<T> = { ok: true; data: T } | { ok: false; reason: string };
+
+const answer = async <T>(aWork: () => Promise<T>): Promise<StageResult<T>> => {
+    try {
+        return { ok: true, data: await aWork() };
+    } catch (aError) {
+        // a request cancelled with its session is the caller's to drop
+        if (!(aError instanceof StatementError)) throw aError;
+        return { ok: false, reason: aError.message };
+    }
+};
+
+export const formatOfFile = (aPath: string) => FORMATS.find(([aPattern]) => aPattern.test(aPath))?.[1];
+
+export interface Stage {
+    /** OWNER.NAME, as SQL takes it. */
+    stage: string;
+    name: string;
+    canRead: boolean;
+    canWrite: boolean;
+    comment: string;
+}
+
+/** Every stage this account sees, with the ones it may not read. */
+const readStages = async (): Promise<Stage[]> =>
+    (await readRows('SHOW STAGES')).map(([aOwner, name, , , aCanRead, aCanWrite, aComment]) => ({
+        stage: `${aOwner}.${name}`,
+        name,
+        canRead: Number(aCanRead) === 1,
+        canWrite: Number(aCanWrite) === 1,
+        comment: aComment ?? '',
+    }));
+export const listStages = () => answer(readStages);
+
+/** A file of a stage, readable or not. */
+export type StageEntry = Omit<StageFile, 'format'> & { format?: string };
+
+const readEntries = async (aStage: string) => {
+    const sRows = await readRows(`LIST STAGE ${aStage} LIMIT ${LISTED_FILES}`);
+    const files = sRows.map(
+        ([path, aSize, aModified]): StageEntry => ({
+            stage: aStage,
+            path,
+            size: Number(aSize),
+            modified: Math.floor(Number(aModified) / 1e6),
+            format: formatOfFile(path),
+        }),
+    );
+    return { files, isCut: sRows.length >= LISTED_FILES };
+};
+/** Every file of a stage, those READ cannot read too; `isCut` when there are more than are listed. */
+export const listStageEntries = (aStage: string) => answer(() => readEntries(aStage));
+
+/** The files READ can read, of every stage this account reads. */
+export const listStageFiles = () =>
+    answer<StageFiles>(async () => {
+        const sStages = (await readStages()).filter(({ canRead }) => canRead);
+        const sResult: StageFiles = { files: [], unread: [], cut: [] };
+        const sLists = await Promise.all(sStages.map(({ stage }) => listStageEntries(stage)));
+        sLists.forEach((aList, aIndex) => {
+            const { stage } = sStages[aIndex];
+            if (!aList.ok) return sResult.unread.push({ stage, reason: aList.reason });
+            if (aList.data.isCut) sResult.cut.push(stage);
+            sResult.files.push(...aList.data.files.filter((aFile): aFile is StageFile => !!aFile.format));
+        });
+        return sResult;
+    });
+
+export type FileRef = Pick<StageFile, 'stage' | 'path'> & {
+    /** Columns of a text file whose times name no zone (clocksOf): read as the file writes them, not as UTC. */
+    clocks?: readonly string[];
+};
+
+/** The file as a SELECT reads it: goes after FROM. An option is one of READ's own, `name=value` (`all_varchar=true`). */
+export const stageSource = ({ stage, path, clocks = [] }: FileRef, ...aOptions: readonly string[]) =>
+    `READ(${[`@${stage}/${path}`, ...clocks.map((aName) => `type.${aName}=TIMESTAMP WITHOUT TIME ZONE`), ...aOptions].map((aPart) => sqlString(aPart)).join(', ')})`;
+
+/** The query that reads a file where it is. */
+export const stageFileQuery = (aFile: FileRef) => `SELECT *\nFROM ${stageSource(aFile)}\nLIMIT 200;\n`;
+
+export interface StageColumn {
+    name: string;
+    /** As the server reads it: string, double, int64, datetime, DATE, BOOLEAN, `TIMESTAMP WITHOUT TIME ZONE`… The type's name in the file is not told. */
+    type: string;
+}
+/** A time read as an instant (nanoseconds from the epoch, in UTC); one without a time zone comes as text. */
+export const isInstant = ({ type }: StageColumn) => /^datetime$/i.test(type);
+export const isLocalTime = ({ type }: StageColumn) => /^timestamp without time zone$/i.test(type);
+
+/** A text file, whose times the server takes for UTC when they name no zone, and does not tell. */
+export const isTextFile = ({ path }: FileRef) => /^[CT]SV$/.test(formatOfFile(path) ?? '');
+/** Text that ends in the zone its time is of. */
+export const ZONE = /(?:Z|[+-]\d{2}:?\d{2})\s*$/i;
+/** Of the columns read as instants, those the file writes without a zone. `aTexts` are the same rows as text (`all_varchar=true`). */
+export const clocksOf = (aColumns: readonly StageColumn[], aTexts: readonly unknown[][]) =>
+    aColumns.flatMap((aColumn, i) => (isInstant(aColumn) && !aTexts.some((aRow) => ZONE.test(String(aRow[i] ?? ''))) ? [aColumn.name] : []));
+
+/** The file's columns, as read, and its first rows. */
+export const readStageHead = (aFile: FileRef, aLimit: number, ...aOptions: readonly string[]) =>
+    answer(async () => {
+        const { columns = [], types = [], rows = [] } = await readData(`SELECT * FROM ${stageSource(aFile, ...aOptions)} LIMIT ${aLimit}`);
+        return { columns: columns.map((name, i): StageColumn => ({ name, type: types[i] })), rows };
+    });
+
+export const countStageRows = (aFile: FileRef, ...aOptions: readonly string[]) =>
+    answer(async () => Number((await readRows(`SELECT COUNT(*) FROM ${stageSource(aFile, ...aOptions)}`))[0]?.[0] ?? 0));
+
+/** Whether this account has a stage with the name already. */
+export const hasStage = (aName: string, aOwner: string) =>
+    answer(async () => (await readRows('SHOW STAGES')).some(([aStageOwner, aStage]) => aStage === aName.toUpperCase() && aStageOwner === aOwner.toUpperCase()));
+
+/** Registers a folder of the server. `aName` is a plain identifier; the folder and its files stay as they are. */
+export const createStage = (aName: string, aFolder: string, aCanWrite: boolean) =>
+    answer(() => runStatement(`CREATE STAGE ${aName} LOCATION ${sqlString(aFolder)} ${aCanWrite ? 'READ WRITE' : 'READ ONLY'}`));

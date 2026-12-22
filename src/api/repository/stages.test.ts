@@ -1,0 +1,106 @@
+import {
+    countStageRows,
+    createStage,
+    formatOfFile,
+    hasStage,
+    isInstant,
+    isLocalTime,
+    listStageEntries,
+    listStageFiles,
+    listStages,
+    readStageHead,
+    stageFileQuery,
+    stageSource,
+} from './stages';
+
+const mockRequest = jest.fn();
+jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => mockRequest(aConfig) }));
+
+const sqlOf = ({ url, data }: any): string => data?.q ?? decodeURIComponent(url.split('?q=')[1]);
+const rows = (...aRows: unknown[][]) => ({ success: true, data: { rows: aRows } });
+const refused = (reason: string) => ({ status: 500, data: { success: false, reason } });
+const answers = (aAnswers: Record<string, unknown>) =>
+    mockRequest.mockImplementation(async (aConfig) => aAnswers[Object.keys(aAnswers).find((aStart) => sqlOf(aConfig).startsWith(aStart))!]);
+const stage = (aName: string, aCanRead = 1) => ['SYS', aName, 'LOCAL', 'READ ONLY', aCanRead, 0, null];
+
+beforeEach(() => mockRequest.mockReset());
+
+it('lists the files a query can read, of the stages this account reads', async () => {
+    answers({
+        'SHOW STAGES': rows(stage('PLC'), stage('LOCKED', 0), stage('GONE')),
+        'LIST STAGE SYS.PLC': rows(['sub/a.csv', 1892, 1_700_000_000_000_000_000, null], ['notes.txt', 5, 0, null], ['b.jsonl.gz', 9, 0, null]),
+        'LIST STAGE SYS.GONE': refused('no such folder'),
+    });
+    const sResult = await listStageFiles();
+    expect(sResult).toEqual({
+        ok: true,
+        data: {
+            files: [
+                { stage: 'SYS.PLC', path: 'sub/a.csv', size: 1892, modified: 1_700_000_000_000, format: 'CSV' },
+                { stage: 'SYS.PLC', path: 'b.jsonl.gz', size: 9, modified: 0, format: 'JSON Lines' },
+            ],
+            unread: [{ stage: 'SYS.GONE', reason: 'no such folder' }],
+            cut: [],
+        },
+    });
+    expect(mockRequest).toHaveBeenCalledTimes(3);
+});
+
+it('says why a server has none to list', async () => {
+    answers({ 'SHOW STAGES': refused('syntax error') });
+    await expect(listStageFiles()).resolves.toEqual({ ok: false, reason: 'syntax error' });
+});
+
+it('reads a file where it is, whatever its name', () => {
+    expect(stageFileQuery({ stage: 'SYS.PLC', path: "sub/o'k 1.csv" })).toBe("SELECT *\nFROM READ('@SYS.PLC/sub/o''k 1.csv')\nLIMIT 200;\n");
+    expect(['a.CSV', 'a.parquet', 'a.json', 'a.txt', 'csv'].map(formatOfFile)).toEqual(['CSV', 'Parquet', 'JSON', undefined, undefined]);
+});
+
+it('registers a folder, and finds a name that is taken', async () => {
+    answers({ 'SHOW STAGES': rows(stage('PLC')), 'CREATE STAGE': { success: true } });
+    await expect(hasStage('plc', 'sys')).resolves.toEqual({ ok: true, data: true });
+    await expect(hasStage('LAB', 'sys')).resolves.toEqual({ ok: true, data: false });
+    await expect(createStage('LAB', "/data/o'k", false)).resolves.toMatchObject({ ok: true });
+    expect(sqlOf(mockRequest.mock.lastCall![0])).toBe("CREATE STAGE LAB LOCATION '/data/o''k' READ ONLY");
+});
+
+it('lists the stages and files that cannot be read too, for the screen that shows them', async () => {
+    answers({ 'SHOW STAGES': rows(stage('PLC'), stage('LOCKED', 0)), 'LIST STAGE SYS.PLC': rows(['notes.txt', 5, 0, null]) });
+    await expect(listStages()).resolves.toMatchObject({
+        ok: true,
+        data: [
+            { stage: 'SYS.PLC', canRead: true },
+            { stage: 'SYS.LOCKED', name: 'LOCKED', canRead: false },
+        ],
+    });
+    await expect(listStageEntries('SYS.PLC')).resolves.toEqual({
+        ok: true,
+        data: { files: [{ stage: 'SYS.PLC', path: 'notes.txt', size: 5, modified: 0, format: undefined }], isCut: false },
+    });
+});
+
+it('tells the columns of a file, its first rows and how many there are', async () => {
+    const FILE = { stage: 'SYS.PLC', path: "o'k.parquet" };
+    expect(stageSource(FILE, 'delimiter=;')).toBe("READ('@SYS.PLC/o''k.parquet', 'delimiter=;')");
+    answers({
+        'SELECT * FROM READ': { success: true, data: { columns: ['ts', 'at'], types: ['datetime', 'TIMESTAMP WITHOUT TIME ZONE'], rows: [[1, 'x']] } },
+        'SELECT COUNT(*)': rows([5000]),
+    });
+    const sHead = await readStageHead(FILE, 10);
+    expect(sHead).toEqual({
+        ok: true,
+        data: {
+            columns: [
+                { name: 'ts', type: 'datetime' },
+                { name: 'at', type: 'TIMESTAMP WITHOUT TIME ZONE' },
+            ],
+            rows: [[1, 'x']],
+        },
+    });
+    if (sHead.ok)
+        expect(sHead.data.columns.map((aColumn) => [isInstant(aColumn), isLocalTime(aColumn)])).toEqual([
+            [true, false],
+            [false, true],
+        ]);
+    await expect(countStageRows(FILE)).resolves.toEqual({ ok: true, data: 5000 });
+});
