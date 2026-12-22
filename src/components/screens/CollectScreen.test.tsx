@@ -1,0 +1,106 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { RecoilRoot, useRecoilValue } from 'recoil';
+import { readTagHour, readTagStats, readTagTables } from '@/api/repository/collectHealth';
+import { readMetrics } from '@/api/repository/systemStatus';
+import { gCatalogTarget, type CatalogTarget } from '@/recoil/catalog';
+import { CollectScreen } from './CollectScreen';
+
+const mockOpen = { example: jest.fn(), screen: jest.fn() };
+jest.mock('@/api/repository/systemStatus', () => ({ RECORDED: 'ps:cpu_percent', readMetrics: jest.fn() }));
+jest.mock('@/api/repository/collectHealth', () => ({
+    GAP_FACTOR: 5,
+    HOUR_MS: 3_600_000,
+    HOUR_STEP_SECONDS: 15,
+    readTagHour: jest.fn(),
+    readTagStats: jest.fn(),
+    readTagTables: jest.fn(),
+}));
+jest.mock('@/features/tabs/runtime', () => ({ useActiveTabKind: () => 'collect' }));
+jest.mock('./home/useHomeOpen', () => ({ useHomeOpen: () => mockOpen }));
+jest.mock('./monitor/MonitorChart', () => ({ MonitorChart: ({ title }: { title: string }) => <div>{title}</div> }));
+// it draws nothing without a height, which jsdom does not have
+jest.mock('react-virtuoso', () => ({
+    TableVirtuoso: ({ data, context, components: { Table, TableRow }, itemContent, computeItemKey }: any) => (
+        <Table>
+            <tbody>
+                {data.map((aItem: any, i: number) => (
+                    <TableRow key={computeItemKey(i, aItem)} item={aItem} context={context}>
+                        {itemContent(i, aItem)}
+                    </TableRow>
+                ))}
+            </tbody>
+        </Table>
+    ),
+}));
+
+const mockTables = readTagTables as jest.Mock;
+const mockStats = readTagStats as jest.Mock;
+const mockHour = readTagHour as jest.Mock;
+const NOW = Date.now();
+const stat = (tag: string, aAge: number) => ({ tag, rows: 10, first: 0, newest: NOW - aAge, written: NOW - aAge });
+const TABLE = { database: 'MACHBASEDB', user: 'SYS', table: 'VIBRATION', id: 5, databaseId: -1 };
+
+let sTarget: CatalogTarget | null;
+const Target = () => {
+    sTarget = useRecoilValue(gCatalogTarget);
+    return null;
+};
+const showTags = async () => {
+    render(
+        <RecoilRoot>
+            <CollectScreen />
+            <Target />
+        </RecoilRoot>,
+    );
+    await act(async () => void fireEvent.click(screen.getByTestId('collect-tab-tags')));
+};
+const tags = () => screen.queryAllByTestId('collect-tag').map((aRow) => aRow.children[1].textContent);
+
+describe('CollectScreen', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (readMetrics as jest.Mock).mockResolvedValue({ status: 'missing' });
+        mockTables.mockResolvedValue([TABLE]);
+        mockStats.mockResolvedValue({ now: NOW, tags: [stat('motor_01', 100), stat('motor_02', 3000), stat('motor_03', 60_000)] });
+    });
+
+    it('lists the tags with the worst first, by the expected interval', async () => {
+        await showTags();
+        expect(tags()).toEqual(['motor_03', 'motor_02', 'motor_01']);
+        expect(screen.getByTestId('collect-status-stopped')).toHaveTextContent('1');
+        fireEvent.change(screen.getByTestId('collect-interval'), { target: { value: '20' } });
+        expect(screen.getByTestId('collect-status-stopped')).toHaveTextContent('0');
+        expect(screen.getByTestId('collect-status-late')).toHaveTextContent('1');
+    });
+
+    it('filters by status and name, and goes back', async () => {
+        await showTags();
+        fireEvent.click(screen.getByTestId('collect-status-ok'));
+        expect(tags()).toEqual(['motor_01']);
+        fireEvent.change(screen.getByTestId('collect-search'), { target: { value: '02' } });
+        expect(screen.getByText('No tags match')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('collect-clear-filters'));
+        expect(tags()).toHaveLength(3);
+    });
+
+    it('reads the last hour of a tag only when it is opened, and takes it to the data explorer', async () => {
+        await showTags();
+        expect(mockHour).not.toHaveBeenCalled();
+        const sHour = { from: NOW - 3_600_000, to: NOW, column: 'VALUE', latest: 2.5, intervals: { usual: 1000, longest: 1000, gaps: 0 } };
+        mockHour.mockResolvedValue({ ...sHour, buckets: [{ first: NOW - 70_000, last: NOW - 60_000, rows: 11, average: 2, min: 1, max: 3 }] });
+        await act(async () => void fireEvent.click(screen.getAllByTestId('collect-tag-toggle')[0]));
+        expect(mockHour).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('collect-tag-hour')).toHaveTextContent('Rows, last hour11');
+        fireEvent.click(screen.getByTestId('collect-tag-explore'));
+        expect(sTarget).toEqual({ database: 'MACHBASEDB', user: 'SYS', table: 'VIBRATION', tags: ['motor_03'], from: sHour.from, to: sHour.to });
+        expect(mockOpen.screen).toHaveBeenCalledWith('catalog');
+    });
+
+    it('says when there is no tag table, and when the list could not be read', async () => {
+        mockTables.mockRejectedValueOnce(new Error('connection refused')).mockResolvedValue([]);
+        await showTags();
+        expect(screen.getByText('connection refused')).toBeInTheDocument();
+        await act(async () => void fireEvent.click(screen.getByTestId('collect-retry')));
+        expect(screen.getByText('No tag tables')).toBeInTheDocument();
+    });
+});
