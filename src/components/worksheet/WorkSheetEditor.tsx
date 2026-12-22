@@ -22,7 +22,7 @@ import { postSplitter } from '@/api/repository/api';
 import { getChartRequestFailureReason } from '@/utils/fileRequestResult';
 import { ShowVisualization } from '../tql/ShowVisualization';
 import { DetermineTqlResultType, E_TQL_SCR, TqlResType } from '@/utils/TQL/TqlResParser';
-import { LocationType, PositionType, SelectionType, SplitItemType, SqlSplitHelper } from '@/utils/TQL/SqlSplitHelper';
+import { LocationType, PositionType, SelectionType, SplitItemType, SqlSplitHelper, nothingRunNotice } from '@/utils/TQL/SqlSplitHelper';
 import { gWsLog } from '@/recoil/websocket';
 import { FaStop } from 'react-icons/fa';
 import { isExperimentOn } from '@/hooks/useExperiment';
@@ -121,6 +121,8 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
     const [sSqlReason, setSqlReason] = useState<string>('');
     // `-- env:` directives the splitter could not apply. Non-blocking: shown next to the result, never instead of it.
     const [sEnvWarnLog, setEnvWarnLog] = useState<string>('');
+    // The last run found no statement to run. Shown above whatever the previous run left in the cell (#1606).
+    const [sSqlNotice, setSqlNotice] = useState<string>('');
     const [measuredLineHeight, setMonacoLineHeight] = useState(0);
     const sMonacoLineHeight = measuredLineHeight > 0 ? measuredLineHeight : pData.lineHeight || 19;
     const setConsoleList = useSetRecoilState<any>(gWsLog);
@@ -270,14 +272,26 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
         if (type === language.type) return;
         setSqlReason('');
         setEnvWarnLog('');
+        setSqlNotice('');
         setTqlTextResult('');
         pCallback({ event: 'Edit', patch: { type } });
     };
-    const fetchSplitter = async (atxt: string, signal?: AbortSignal) => {
+    /** Drop everything the previous run left in a SQL cell. */
+    const clearSqlResult = () => {
+        setSql(null);
+        setSqlReason('');
+        setEnvWarnLog('');
+        setSqlNotice('');
+    };
+    /** The statements in the cell, or `undefined` when the split failed or was stopped. */
+    const fetchSplitter = async (atxt: string, signal?: AbortSignal): Promise<SplitItemType[] | undefined> => {
         const splitRes: any = await postSplitter(atxt, signal);
         if (splitRes?.success) return splitRes.data.statements;
         // A split that did not reach the server (offline) ran nothing — say so instead of an empty result (F-102).
-        if (!signal?.aborted) setSqlReason(splitRes?.reason || 'Request failed.');
+        if (!signal?.aborted) {
+            clearSqlResult();
+            setSqlReason(splitRes?.reason || 'Request failed.');
+        } else setSqlNotice('');
         return undefined;
     };
     const getSqlData = async (aText: string, aOpt: { aLocation?: LocationType; aRunAll?: boolean }) => {
@@ -285,35 +299,36 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
         // rather than sending a query we know the server will refuse — including during a run-all,
         // which reaches every cell through this same function.
         if (pTargetDb && !isKnownDatabase(pTargetDb)) {
-            setSql(null);
-            setEnvWarnLog('');
+            clearSqlResult();
             setSqlReason(`MACHCLI-ERR-2839, Database (${pTargetDb}) does not exist.`);
             setProcessing(false);
             if (pAllRunCodeStatus) pAllRunCodeCallback(false);
             return;
         }
 
+        const sRunAllState = pAllRunCodeStatus ? true : aOpt.aRunAll ? true : false;
         setProcessing(true);
-        setSql(null);
-        setSqlReason('');
-        setEnvWarnLog('');
+        // Running the whole cell replaces its result whatever it holds. A run at the cursor or on a selection
+        // keeps the result until there is a statement to replace it with (#1606).
+        if (sRunAllState) clearSqlResult();
         const signal = createSignal();
 
         try {
             const splitList = await fetchSplitter(aText, signal);
             const location = aOpt.aLocation ?? sSqlLocation;
-            const sRunAllState = pAllRunCodeStatus ? true : aOpt.aRunAll ? true : false;
             // The header's value joins `env` here, once — the single place this worksheet turns a
             // statement into TQL is `sqlSheetFormatter` below, and it reads `curQuery.env`.
             const statements = applyTargetDatabase<SplitItemType>(splitList, pTargetDb);
             const sParsedQuery: SplitItemType[] = SqlSplitHelper(location, statements, sRunAllState);
 
-            setSqlLocation(location);
             if (!sParsedQuery || sParsedQuery?.length === 0 || (sParsedQuery?.length === 1 && sParsedQuery[0]?.length === 0)) {
+                if (splitList && !sRunAllState) setSqlNotice(nothingRunNotice(location, splitList));
                 setProcessing(false);
                 if (pAllRunCodeStatus) pAllRunCodeCallback(true);
                 return;
             }
+            clearSqlResult();
+            setProcessing(true);
             await fetchSql(sParsedQuery, signal);
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
@@ -471,6 +486,11 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
     const SqlResult = () => {
         return (
             <>
+                {sSqlNotice ? (
+                    <div className="result-worksheet-total" style={{ color: 'var(--neo-warning-text, #ff9800)' }} data-testid="sql-notice">
+                        <span>{sSqlNotice}</span>
+                    </div>
+                ) : null}
                 {/* `-- env:` directives the splitter rejected: rendered above the result so a successful query still shows its data. */}
                 {sEnvWarnLog ? (
                     <div className="result-worksheet-total" style={{ color: 'var(--neo-warning-text, #ff9800)' }}>
@@ -481,7 +501,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
                     <div className="result-worksheet">
                         <div className="result-worksheet-sql" dangerouslySetInnerHTML={{ __html: sSql }} />
                     </div>
-                ) : (
+                ) : sSqlNotice && !sSqlReason ? null : (
                     <div className="result-worksheet-total">
                         <span>{sSqlReason}</span>
                     </div>
@@ -600,6 +620,7 @@ export const WorkSheetEditor = (props: WorkSheetEditorProps) => {
         setSql('');
         setSqlReason('');
         setEnvWarnLog('');
+        setSqlNotice('');
         setShellTextResult(undefined);
         setMarkdown('');
         setTqlTextResult('');
