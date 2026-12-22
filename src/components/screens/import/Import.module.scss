@@ -1,0 +1,1046 @@
+@use '@/design-system/tokens' as t;
+
+// Import data (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css: .stp, .imp, .ft, .i2, .drop, .imt, .rn1;
+// more.css: .nci, .ncp). Weights stay at 500 or less. The screen root is the size container (Screen.Root).
+
+$edge: 16px;
+
+.quiet {
+    color: t.$text-tertiary;
+}
+
+.failed {
+    color: t.$error-text;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.good,
+.warnText {
+    display: inline-flex;
+    vertical-align: middle;
+    gap: 6px;
+    align-items: center;
+}
+
+.good {
+    color: t.$success-text;
+}
+
+.warnText,
+.warnIcon {
+    color: t.$warning-text;
+}
+
+.mono,
+.mono span {
+    font-family: 'D2Coding', monospace;
+    font-size: 12.5px;
+}
+
+.link {
+    padding: 4px 8px;
+    color: t.$accent-text;
+    font: inherit;
+    font-size: 13px;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        text-decoration: underline;
+    }
+
+    &:disabled {
+        color: t.$text-disabled;
+        cursor: default;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.button.button {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.buttonQuiet.buttonQuiet {
+    color: t.$text-primary;
+
+    &:disabled {
+        color: t.$text-disabled;
+    }
+}
+
+.segments {
+    display: inline-flex;
+    flex: none;
+    box-sizing: border-box;
+    height: 30px;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: 7px;
+
+    button {
+        height: 24px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-primary;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    button[aria-pressed='true'] {
+        color: t.$text-primary;
+        font-weight: 500;
+        background: t.alpha(t.$neutral-main, 0.3);
+    }
+}
+
+.cardTitle small {
+    margin-left: 8px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+// ---------- the steps ----------
+
+.steps {
+    display: flex;
+    flex: none;
+    margin: 0;
+    padding: 0 $edge 32px;
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: center;
+    }
+
+    li + li::before {
+        width: 36px;
+        height: 1px;
+        margin: 0 12px;
+        background: t.$border-color-default;
+        content: '';
+    }
+
+    button {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        height: 26px;
+        padding: 0;
+        color: t.$text-tertiary;
+        font: inherit;
+        background: none;
+        border: 0;
+        border-radius: 6px;
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
+
+    button:not(:disabled):hover {
+        color: t.$accent-text;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+
+    i {
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        width: 22px;
+        height: 22px;
+        font-size: 12px;
+        font-style: normal;
+        font-weight: 500;
+        border: 1px solid t.$border-color-default;
+        border-radius: 50%;
+    }
+
+    .done button {
+        color: t.$text-secondary;
+    }
+
+    .done i {
+        color: t.$accent-text;
+        border-color: t.$accent-light;
+    }
+
+    [aria-current] button {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    [aria-current] i {
+        color: t.$text-on-accent;
+        background: t.$accent-main;
+        border-color: t.$accent-main;
+    }
+}
+
+.foot {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 54px;
+    padding: 8px $edge;
+    border-top: 1px solid t.$border-color-default;
+
+    p {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        color: t.$text-secondary;
+    }
+}
+
+.cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+// ---------- the files ----------
+
+.dropZone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 200px;
+    max-height: 360px;
+    color: t.$text-secondary;
+    background: t.$bg-elevated;
+    border: 1.5px dashed t.$border-color-default;
+    border-radius: 8px;
+
+    > svg {
+        margin-bottom: 8px;
+        color: t.$accent-text;
+    }
+
+    b {
+        color: t.$text-primary;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    p {
+        margin: 2px 0 14px;
+    }
+}
+
+.dropActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+}
+
+.dropZone p {
+    padding: 0 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.notice {
+    display: flex;
+    flex: none;
+    gap: 10px;
+    align-items: center;
+    margin: 0 $edge 12px;
+    padding: 5px 8px 5px 12px;
+    min-height: 40px;
+    box-sizing: border-box;
+    background: t.alpha(t.$warning-main, 0.12);
+    border-radius: 6px;
+
+    > svg {
+        flex: none;
+        color: t.$warning-text;
+    }
+
+    > span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    b {
+        font-weight: 500;
+    }
+}
+
+.unrecorded {
+    margin: 0;
+    color: t.$text-secondary;
+    overflow-wrap: anywhere;
+
+    span {
+        color: t.$text-tertiary;
+    }
+}
+
+.dropArea {
+    position: relative;
+    height: 100%;
+}
+
+.dropOverlay {
+    position: absolute;
+    inset: 8px;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    font-weight: 500;
+    background: color-mix(in srgb, t.$bg-primary 88%, transparent);
+    border: 1.5px dashed t.$accent-light;
+    border-radius: 8px;
+    pointer-events: none;
+}
+
+.fileStep {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100%;
+}
+
+.filesTable {
+    flex: none;
+
+    // the name takes what the others leave
+    th:first-child {
+        width: 40%;
+    }
+
+    th:last-child {
+        width: 40px;
+    }
+
+    td {
+        max-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    td:nth-child(4),
+    th:nth-child(4) {
+        width: 26%;
+        padding-left: 24px;
+    }
+
+    td:nth-child(4) {
+        box-sizing: border-box;
+        padding-block: 6px;
+        line-height: 1.4;
+    }
+}
+
+.fileName {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+    }
+}
+
+.reading {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: 312px minmax(0, 1fr);
+    gap: 12px;
+    min-height: 256px;
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 8px 0;
+    align-items: center;
+
+    > span {
+        color: t.$text-secondary;
+    }
+}
+
+.infoWide {
+    grid-template-columns: 360px minmax(0, 1fr);
+}
+
+.fileInfo {
+    min-width: 0;
+
+    > div {
+        height: 100%;
+        box-sizing: border-box;
+    }
+
+    table {
+        width: 100%;
+        border-spacing: 0;
+        table-layout: fixed;
+    }
+
+    th {
+        padding: 0 $edge 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+        text-align: left;
+        border-bottom: 1px solid t.$border-color-default;
+    }
+
+    td {
+        height: 34px;
+        padding: 0 $edge;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-bottom: 1px solid t.$border-color-default;
+    }
+
+    th:first-child {
+        width: 25%;
+    }
+
+    :is(th, td) + :is(th, td) {
+        padding-left: 0;
+    }
+
+    small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    p {
+        margin: 0;
+        padding: 10px $edge 14px;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+    }
+}
+
+.zone {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 0;
+    align-items: center;
+    padding: 12px $edge 0;
+
+    > span {
+        color: t.$text-secondary;
+    }
+
+    p {
+        grid-column: 1 / -1;
+        padding-inline: 0;
+    }
+}
+
+.preview {
+    position: relative;
+    min-width: 0;
+
+    // the grid scrolls inside; it does not make the row taller
+    > div {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+
+        > :last-child {
+            flex: 1;
+            min-height: 0;
+        }
+    }
+}
+
+// ---------- rows ----------
+
+.grid {
+    height: 100%;
+
+    table {
+        border-spacing: 0;
+        border-collapse: separate;
+        width: 100%;
+        font-size: 12.5px;
+    }
+
+    // the app sets a font on every element
+    :is(th, td, small, span) {
+        font-family: 'D2Coding', monospace;
+    }
+
+    th {
+        height: 38px;
+        padding: 0 10px;
+        color: t.$text-primary;
+        font-weight: 400;
+        line-height: 1.25;
+        text-align: left;
+        white-space: nowrap;
+        background: t.$bg-elevated;
+        border-bottom: 1px solid t.$border-color-default;
+    }
+
+    small {
+        display: block;
+        color: t.$text-tertiary;
+        font-size: 11px;
+    }
+
+    td {
+        box-sizing: border-box;
+        max-width: 420px;
+        height: 28px;
+        padding: 0 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-bottom: 1px solid t.$border-color-default;
+    }
+
+    .number {
+        text-align: right;
+    }
+
+    th:first-child,
+    td:first-child {
+        padding-left: $edge;
+        color: t.$text-tertiary;
+    }
+
+    // the rest is shared among the columns; the head only, as the list's own spacer row has one cell
+    th:first-child {
+        width: 34px;
+    }
+}
+
+// ---------- the columns ----------
+
+.target {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.table {
+    width: 260px;
+}
+
+.tableName {
+    width: 190px;
+}
+
+.tableKind {
+    width: 150px;
+}
+
+.choices {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.wide {
+    overflow-x: auto;
+}
+
+.mapping {
+    width: 100%;
+    border-collapse: collapse;
+
+    th {
+        height: 32px;
+        padding: 0 12px;
+        color: t.$text-tertiary;
+        font-size: 11.5px;
+        font-weight: 400;
+        text-align: left;
+        white-space: nowrap;
+    }
+
+    td {
+        max-width: 220px;
+        height: 43px;
+        padding: 0 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-top: 1px solid t.$border-color-default;
+    }
+
+    th:first-child,
+    td:first-child {
+        padding-left: $edge;
+    }
+
+    .number {
+        width: 34px;
+        color: t.$text-tertiary;
+        text-align: right;
+    }
+
+    td:nth-child(2) {
+        color: t.$text-secondary;
+    }
+
+    .off td {
+        color: t.$text-tertiary;
+    }
+
+    .arrow {
+        width: 20px;
+        color: t.$text-tertiary;
+        line-height: 0;
+    }
+
+    small {
+        margin-left: 4px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+.newColumns {
+    td {
+        max-width: 160px;
+        padding: 0 8px;
+    }
+
+    th {
+        padding: 0 8px;
+    }
+
+    td:nth-child(2) {
+        color: inherit;
+    }
+
+    td:nth-child(3) {
+        color: t.$text-secondary;
+    }
+
+    td:last-child {
+        max-width: none;
+    }
+}
+
+.pair {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.column {
+    width: 200px;
+}
+
+.name {
+    width: 144px;
+}
+
+.role {
+    width: 164px;
+}
+
+.type {
+    width: 124px;
+}
+
+.format {
+    width: 196px;
+}
+
+.size {
+    width: 66px;
+}
+
+.fixed {
+    width: 240px;
+}
+
+.code {
+    max-height: 260px;
+    padding: 8px 0;
+    overflow: auto;
+    background: t.$bg-primary;
+    border-radius: 6px;
+}
+
+// ---------- the check ----------
+
+.figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.figure {
+    display: flex;
+    flex-direction: column;
+    padding-top: 14px;
+
+    > span {
+        color: t.$text-secondary;
+    }
+
+    b {
+        font-size: 22px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        line-height: 32px;
+    }
+
+    small {
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+        font-weight: 400;
+        letter-spacing: 0;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .warn::before {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-right: 6px;
+        vertical-align: 2px;
+        background: t.$warning-main;
+        border-radius: 50%;
+        content: '';
+    }
+}
+
+.line {
+    display: flex;
+    gap: 6px 16px;
+    align-items: center;
+    min-height: 40px;
+    box-sizing: border-box;
+    padding: 5px $edge;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: 8px;
+
+    > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    > :last-child {
+        flex: none;
+        margin-left: auto;
+    }
+
+    > .link:last-child {
+        margin-right: -8px;
+    }
+
+    > span:last-child {
+        flex: 1;
+    }
+
+    > svg {
+        flex: none;
+    }
+
+    > svg + span {
+        margin-left: -8px;
+    }
+
+    b {
+        font-weight: 500;
+    }
+}
+
+.problems {
+    td {
+        max-width: 280px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .reason {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
+// ---------- the load ----------
+
+.progress {
+    height: 8px;
+    margin: 10px 0 12px;
+    overflow: hidden;
+    background: t.$border-color-default;
+    border-radius: 4px;
+
+    i {
+        display: block;
+        height: 100%;
+        background: t.$accent-main;
+        transition: width 0.2s linear;
+    }
+}
+
+.result {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    padding-top: 14px;
+
+    b {
+        font-size: 24px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        line-height: 32px;
+    }
+
+    small {
+        margin-left: -6px;
+        color: t.$text-tertiary;
+        font-size: 13px;
+    }
+
+    em {
+        margin-left: auto;
+        font-size: 14px;
+        font-style: normal;
+        font-weight: 500;
+    }
+}
+
+.status {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+
+    svg {
+        flex: none;
+        align-self: center;
+    }
+}
+
+.run svg {
+    color: t.$accent-text;
+    animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .run svg {
+        animation: none;
+    }
+}
+
+.facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 44px;
+    margin: 0;
+
+    dt {
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    dd {
+        margin: 0;
+    }
+}
+
+.outcome {
+    padding: 10px $edge;
+    background: t.alpha(t.$error-main, 0.12);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+
+    p {
+        margin: 0;
+    }
+
+    p + p {
+        margin-top: 4px;
+    }
+}
+
+// ---------- a file without a table ----------
+
+.label {
+    margin-right: -2px;
+    color: t.$text-secondary;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    button {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        height: 30px;
+        padding: 0 11px;
+        color: t.$text-secondary;
+        font: inherit;
+        background: none;
+        border: 1px solid t.$border-color-default;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: t.$hover-bg;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    svg {
+        visibility: hidden;
+    }
+
+    [aria-pressed='true'] {
+        color: t.$text-primary;
+        background: t.alpha(t.$neutral-main, 0.3);
+
+        svg {
+            color: t.$accent-text;
+            visibility: visible;
+        }
+    }
+}
+
+.view {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0 $edge $edge;
+    overflow: hidden;
+    border: 1px solid t.$border-color-default;
+    border-radius: 8px;
+
+    footer {
+        flex: none;
+        padding: 6px $edge;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+        border-top: 1px solid t.$border-color-default;
+    }
+}
+
+.viewBody {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    > * {
+        flex: 1;
+        min-height: 0;
+    }
+
+    .wait {
+        margin: 0;
+        padding: 12px $edge;
+        color: t.$text-tertiary;
+    }
+
+    .scroll {
+        overflow: auto;
+    }
+}
+
+// ---------- narrower screens ----------
+
+@container (max-width: 860px) {
+    .filesTable th:first-child {
+        width: 32%;
+    }
+
+    .reading {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .preview {
+        height: 256px;
+    }
+
+    .newColumns :is(th, td):nth-child(3):not([colspan]) {
+        display: none;
+    }
+
+    .name {
+        width: 116px;
+    }
+}
+
+@container (max-width: 560px) {
+    .notice {
+        flex-wrap: wrap;
+    }
+
+    .steps li + li::before {
+        width: 10px;
+        margin: 0 6px;
+    }
+
+    .line {
+        flex-wrap: wrap;
+    }
+}
