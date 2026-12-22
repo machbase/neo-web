@@ -24,10 +24,10 @@ const isClosedSideSizes = (sizes: HomeSidePaneSizes): boolean => {
     return sizes.length === CLOSED_HOME_SIDE_SIZES.length && sizes.every((size, idx) => size === CLOSED_HOME_SIDE_SIZES[idx]);
 };
 
-const initialState: HomeSidePaneSizeState = {
-    sideSizes: cloneSizes(DEFAULT_HOME_SIDE_SIZES),
+const initialState = (isOpen: boolean): HomeSidePaneSizeState => ({
+    sideSizes: cloneSizes(isOpen ? DEFAULT_HOME_SIDE_SIZES : CLOSED_HOME_SIDE_SIZES),
     lastOpenSideSizes: cloneSizes(DEFAULT_HOME_SIDE_SIZES),
-};
+});
 
 const reducer = (state: HomeSidePaneSizeState, action: HomeSidePaneSizeAction): HomeSidePaneSizeState => {
     switch (action.type) {
@@ -59,8 +59,8 @@ const reducer = (state: HomeSidePaneSizeState, action: HomeSidePaneSizeAction): 
 /** The side panel's largest share of the row: the pane's own maxSize, which the split pane applies only to a drag. */
 export const SIDE_MAX_SHARE = 0.5;
 
-export const useHomeSidePaneSizes = () => {
-    const [state, dispatch] = useReducer(reducer, initialState);
+export const useHomeSidePaneSizes = (isOpen: boolean) => {
+    const [state, dispatch] = useReducer(reducer, isOpen, initialState);
 
     // The panel's width is kept in pixels, so a smaller window (or the menu unfolded) would take it all from the
     // workspace. What is drawn stops at its share of the row; the width kept is untouched and comes back with the room.

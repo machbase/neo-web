@@ -8,7 +8,8 @@ export const gConsoleList = atom<any>({
 
 export const gSelectedExtension = atom<string>({
     key: 'gSelectedExtension',
-    default: 'EXPLORER',
+    // none: Home, the first page, has no side panel (#1610)
+    default: '',
 });
 export const gExtensionList = atom<any>({
     key: 'gExtensionList',

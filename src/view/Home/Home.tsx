@@ -28,16 +28,17 @@ import { useHomeSidePaneSizes } from './useHomeSidePaneSizes';
 import { useNeoUpdateStatus } from '@/hooks/useNeoUpdateStatus';
 
 const HomeContent = () => {
-    const { rowRef, sideSizes: sSideSizes, setSideSizes, openSideBar, closeSideBar } = useHomeSidePaneSizes();
+    // Closed until a panel is picked: Home, the first page, has none.
+    const [sSelectedExtension] = useRecoilState<string>(gSelectedExtension);
+    const [sIsSidebar, setIsSidebar] = useState<boolean>(sSelectedExtension !== '');
+    const { rowRef, sideSizes: sSideSizes, setSideSizes, openSideBar, closeSideBar } = useHomeSidePaneSizes(sIsSidebar);
     const [sTerminalSizes, setTerminalSizes] = useState<Array<string | number>>(['72%', '28%']);
     const previousTerminalSizesRef = useRef<Array<string | number> | null>(null);
     const [sTabList, setTabList] = useState<any>([]);
     const [sDraged, setDraged] = useState<any>(false);
     const [sSavedPath, setSavedPath] = useState();
     const [sServer, setServer] = useState();
-    const [sIsSidebar, setIsSidebar] = useState<boolean>(true);
     const setConsoleList = useSetRecoilState<any>(gWsLog);
-    const [sSelectedExtension] = useRecoilState<string>(gSelectedExtension);
     const activeKind = useActiveTabKind();
     const [sDragStat, setDragStat] = useState<boolean>(false);
     // The row over the side panel and the page, where the pages draw their tab bar: opening or dragging the panel
@@ -45,6 +46,9 @@ const HomeContent = () => {
     const [sTabBarSlot, setTabBarSlot] = useState<HTMLElement | null>(null);
     const [sHome, setHome] = useState<boolean>(false);
     const [sLoginChecked, setLoginChecked] = useState(false);
+    // Once logged in, the pages stay until the login page takes over: they hold what is open, and the listener that goes there.
+    const sHasLoggedIn = useRef(false);
+    if (sHome) sHasLoggedIn.current = true;
     const setShellList = useSetRecoilState<any>(gShellList);
     const setServerVersion = useSetRecoilState(gServerVersion);
     const [getLicense, setLicense] = useRecoilState(gLicense);
@@ -247,17 +251,20 @@ const HomeContent = () => {
                                 <Pane minSize={50}>
                                     <div className="sheet sheet--page">
                                         <ErrorBoundary name="region:main" variant="region">
-                                            <MainContent
-                                                pDragStat={sDragStat}
-                                                pSetDragStat={setDragStat}
-                                                pExtentionList={sTabList}
-                                                pTerminalSizes={sTerminalSizes}
-                                                pSideSizes={sSideSizes}
-                                                pDraged={sDraged}
-                                                pGetInfo={getInfo}
-                                                pGetPath={getPath}
-                                                pTabBarSlot={sTabBarSlot}
-                                            />
+                                            {/* only once the login is known: a screen drawn before it asks the server without a token */}
+                                            {sHasLoggedIn.current && (
+                                                <MainContent
+                                                    pDragStat={sDragStat}
+                                                    pSetDragStat={setDragStat}
+                                                    pExtentionList={sTabList}
+                                                    pTerminalSizes={sTerminalSizes}
+                                                    pSideSizes={sSideSizes}
+                                                    pDraged={sDraged}
+                                                    pGetInfo={getInfo}
+                                                    pGetPath={getPath}
+                                                    pTabBarSlot={sTabBarSlot}
+                                                />
+                                            )}
                                         </ErrorBoundary>
                                     </div>
                                 </Pane>

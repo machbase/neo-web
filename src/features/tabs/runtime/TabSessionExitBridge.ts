@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect } from 'react';
 import { useSetRecoilState } from 'recoil';
 import { gActivePkgView, gOpenPkgViews } from '@/recoil/appStore';
+import { EMPTY_LIBRARY, gLibrary, gLibraryDocId } from '@/recoil/library';
 import { gSelectedExtension } from '@/recoil/recoil';
 import { useAtomTransaction } from '@/recoil/useAtomTransaction';
 import { defaultTabsRuntimeStore, useTabsRuntimeStore } from './zustandTabStore';
@@ -32,6 +33,11 @@ export function TabSessionExitBridge() {
             clearSidebar: () => transact(({ set }) => {
                 set(gOpenPkgViews, []);
                 set(gActivePkgView, null);
+                // the next session starts on Home, with no side panel
+                set(gSelectedExtension, '');
+                // another account's documents
+                set(gLibrary, EMPTY_LIBRARY);
+                set(gLibraryDocId, '');
             }),
         });
         // 앱 저장소의 종료 처리는 오류 화면에서도 살아 있도록 모듈에서 등록한다.

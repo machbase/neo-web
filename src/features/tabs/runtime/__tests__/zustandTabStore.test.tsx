@@ -168,7 +168,7 @@ test('옆 패널과 앱 닫기는 명령을 실행한 저장소에만 적용된�
         left.result.current.commands.closePkgSession('app');
     });
     expect(left.result.current).toMatchObject({ extension: 'TIMER', openViews: [], activeView: null });
-    expect(right.result.current).toMatchObject({ extension: 'EXPLORER', openViews: ['app'], activeView: 'app' });
+    expect(right.result.current).toMatchObject({ extension: '', openViews: ['app'], activeView: 'app' });
 });
 
 test('기존 번호의 빈자리와 닫힌 ID를 다시 쓰지 않고 열린 순서와 선택을 유지한다', () => {
