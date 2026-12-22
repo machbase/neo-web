@@ -7,7 +7,7 @@ import { Play } from '@/assets/icons/Icon';
 import './index.scss';
 import { loadChartAssets } from '@/plugin/echartsRuntime';
 import { Button, Dropdown } from '@/design-system/components';
-import { appChartTheme, useThemeVersion } from '@/design-system/theme';
+import { appChartTheme, resolvePageColor, useThemeVersion } from '@/design-system/theme';
 
 const CHART = ({
     pQueryList,
@@ -55,7 +55,7 @@ const CHART = ({
                 // wins over the chip.
                 applyTargetDatabase([pQueryList[0]], pTargetDb)[0]?.env,
                 // The server draws the chart: it gets the app theme's look as colours.
-                appChartTheme()
+                appChartTheme(resolvePageColor)
             )
         );
         setResult(sTmpResult.data);

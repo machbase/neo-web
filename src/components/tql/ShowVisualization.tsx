@@ -4,6 +4,7 @@ import { getEcharts, loadChartAssets, loadEcharts } from '@/plugin/echartsRuntim
 import { CheckObjectKey, E_VISUAL_LOAD_ID, PanelIdParser } from '@/utils/dashboardUtil';
 import { ChartThemeBackgroundColor } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
+import { resolveCssColor } from '@/design-system/theme';
 
 interface ShowChartProps {
     pData: any;
@@ -91,6 +92,13 @@ export const ShowVisualization = (props: ShowChartProps) => {
             );
         return wrapRef.current?.firstElementChild?.id === pData[GetVisualID()];
     };
+    /** A chart in the dark theme on the page sits on the page's sheet (Home.scss sets the colour); elsewhere it keeps its own. */
+    const GetDarkGround = () =>
+        resolveCssColor(
+            `var(--page-dark-chart-bg, ${ChartThemeBackgroundColor['dark']})`,
+            ChartThemeBackgroundColor['dark'],
+            wrapRef.current,
+        );
     const CreateElement = (): HTMLDivElement => {
         const Element = document.createElement('div');
         const sSize = GetPanelSize();
@@ -99,7 +107,7 @@ export const ShowVisualization = (props: ShowChartProps) => {
         Element.style.height = sSize.h;
         Element.style.margin = pIsCenter ? 'auto' : 'initial';
         Element.style.backgroundColor =
-            ChartThemeBackgroundColor[sTheme as ChartTheme] ?? '#252525';
+            sTheme === 'dark' ? GetDarkGround() : (ChartThemeBackgroundColor[sTheme as ChartTheme] ?? '#252525');
 
         GetIsTqlType() &&
             Element.setAttribute('name', PanelIdParser(pPanelId) ?? pData[GetVisualID()]);
@@ -130,7 +138,7 @@ export const ShowVisualization = (props: ShowChartProps) => {
         }
         const sInstance = sEcharts.init(sDom, sTheme);
         if (sTheme === 'dark')
-            sInstance.setOption({ backgroundColor: ChartThemeBackgroundColor['dark'] });
+            sInstance.setOption({ backgroundColor: GetDarkGround() });
     };
     const EchartInstance = (domElement: any) => {
         const sEcharts = getEcharts();

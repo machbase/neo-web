@@ -7,7 +7,7 @@ import type { editor } from 'monaco-editor';
 import type { OnChange } from '@monaco-editor/react';
 import { PositionType, SelectionType } from '@/utils/sqlQueryParser';
 import scrollbar from '@/design-system/tokens/scrollbar.module.scss';
-import { currentScheme, resolveCssColor, useThemeVersion } from '@/design-system/theme';
+import { currentScheme, resolveCssColor, resolvePageColor, useThemeVersion } from '@/design-system/theme';
 import { registerLspLanguages } from '@/lsp/languages';
 import { registerLspProviders } from '@/lsp/monacoProviders';
 export type EditorHandle = Pick<editor.IStandaloneCodeEditor, 'getValue' | 'getPosition' | 'getSelection'>;
@@ -112,7 +112,7 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
             inherit: true,
             rules: [],
             colors: {
-                'editor.background': resolveCssColor('var(--neo-bg-secondary, #252525)', '#252525'),
+                'editor.background': resolvePageColor('var(--neo-bg-secondary, #252525)', '#252525'),
                 // the box around the current line: a small step from the editor's colour toward its text, faint under
                 // any theme (left to Monaco, a fixed #eeeeee showed as a white box on a gray editor); with no theme both
                 // sides fall back to the line the dark screen has

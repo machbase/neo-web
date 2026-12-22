@@ -9,6 +9,8 @@
     padding: 4px;
     position: relative;
     box-shadow: t.$shadow-sm;
+    // a chart in it stands on the panel, in the panel's chart theme
+    --page-dark-chart-bg: initial;
 
     .draggable-panel-header {
         display: flex;
