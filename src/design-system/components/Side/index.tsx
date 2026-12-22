@@ -1,12 +1,13 @@
-import { LuChevronRight, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { LuChevronRight, LuRefreshCw, LuTriangleAlert, LuX } from 'react-icons/lu';
 import { createPortal } from 'react-dom';
 import moment from 'moment';
 import styles from './index.module.scss';
 import { SplitPane, Pane } from '../SplitPane';
-import { Children, createContext, isValidElement, useContext, useState, useMemo, useEffect } from 'react';
+import { Children, createContext, isValidElement, useContext, useState, useMemo, useEffect, useRef } from 'react';
 import { Tooltip } from 'react-tooltip';
 import { Button } from '../Button';
 import { useTranslation } from 'react-i18next';
+import { ROW_ATTRIBUTE, cutOffName, moveByKey, visibleRows } from './rows';
 
 /** The height a section keeps when it is folded to its name (.sideGroup: 24px and the 7px over it). */
 export const SIDE_SECTION_FOLDED = 31;
@@ -23,6 +24,14 @@ export interface SideHeaderActionsProps {
     /** Leads the title (a status mark). */
     lead?: React.ReactNode;
     children?: React.ReactNode;
+}
+
+export interface SideRefreshProps {
+    'data-testid'?: string;
+    'aria-label'?: string;
+    /** A read is in flight. */
+    pLoading?: boolean;
+    onClick: (e: React.MouseEvent) => void;
 }
 
 export interface SideContainerProps {
@@ -68,8 +77,8 @@ export interface SideItemProps {
     /** How far under a top row it is: 14px a step, with a line down from each parent. */
     depth?: number;
     style?: React.CSSProperties;
+    /** Shown beside the panel. Without one, a name that does not fit is shown there in full. */
     tooltip?: string;
-    tooltipPlace?: 'top' | 'top-start' | 'top-end' | 'right' | 'right-start' | 'right-end' | 'bottom' | 'bottom-start' | 'bottom-end' | 'left' | 'left-start' | 'left-end';
 }
 
 export interface SideItemContentProps {
@@ -85,6 +94,8 @@ export interface SideItemIconProps {
 
 export interface SideItemTextProps {
     children: React.ReactNode;
+    /** A second line under the name: the row becomes 44px. */
+    description?: React.ReactNode;
     copyable?: boolean;
     onCopy?: () => void;
     showCopyAlways?: boolean;
@@ -96,6 +107,13 @@ export interface SideItemTextProps {
 
 export interface SideItemActionProps {
     children: React.ReactNode;
+    /** Shown beside the panel, over the row's own. */
+    tooltip?: string;
+}
+
+export interface SideItemMetaProps {
+    children: React.ReactNode;
+    className?: string;
 }
 
 export interface SideItemArrowProps {
@@ -109,6 +127,8 @@ export interface SideButtonProps {
 
 export interface SideSectionProps {
     children: React.ReactNode;
+    /** Folded to its name: it keeps that height alone and the container's other section takes the rest. */
+    folded?: boolean;
 }
 
 /** Where the title row takes a panel's own buttons; undefined outside a titled Side.Root. */
@@ -118,9 +138,12 @@ interface HeaderSlots {
 }
 const HeaderSlotsContext = createContext<HeaderSlots | undefined>(undefined);
 
+/** The rows' one tooltip, drawn by the frame. */
+const ROW_TOOLTIP_ID = 'side-row-tooltip';
+
 /**
  * The side frame. With a title it draws the one row every panel shares (#1610): the panel's name, the panel's
- * own buttons (Side.HeaderActions) and Close, the same whichever panel is open. The row is the frame's, so a panel that breaks still has its name and its way out.
+ * own buttons (Side.HeaderActions: New, the rest, then Side.Refresh) and Close, the same whichever panel is open. The row is the frame's, so a panel that breaks still has its name and its way out.
  */
 const SideWrapper = ({ children, title, onClose }: SideWrapperProps) => {
     const [sLead, setLead] = useState<HTMLElement | null>(null);
@@ -141,16 +164,16 @@ const SideWrapper = ({ children, title, onClose }: SideWrapperProps) => {
                     </div>
                 </header>
             ) : null}
-            <div className={styles.sideContent}>
+            <div className={styles.sideContent} onKeyDownCapture={moveByKey}>
                 <HeaderSlotsContext.Provider value={sSlots}>{children}</HeaderSlotsContext.Provider>
             </div>
+            <Tooltip id={ROW_TOOLTIP_ID} className={styles.rowTooltip} place="right" positionStrategy="fixed" delayShow={700} />
         </div>
     );
 };
 
 /**
- * A panel's buttons, drawn in the frame's title row (New, Refresh…). For a panel with one list: a panel of
- * several sections (Explorer, Security) keeps each section's buttons on its own Side.Collapse row.
+ * A panel's buttons, drawn in the frame's title row (New, Refresh…).
  * Drawn in place when the panel is not inside a titled Side.Root.
  */
 const SideHeaderActions = ({ lead, children }: SideHeaderActionsProps) => {
@@ -174,7 +197,7 @@ const SideContainer = ({ 'data-testid': testId, children, style, splitSizes, onS
     // Only count direct Side.Section children
     const sections = Children.toArray(children).filter((child) => {
         return isValidElement(child) && (child.type as any) === SideSection;
-    });
+    }) as React.ReactElement<SideSectionProps>[];
 
     const sectionsCount = sections.length;
     const hasSplitPane = sectionsCount >= 2;
@@ -202,9 +225,14 @@ const SideContainer = ({ 'data-testid': testId, children, style, splitSizes, onS
     };
 
     if (hasSplitPane) {
+        const foldedOnes = sections.map((section) => !!section.props.folded);
+        const hasFolded = foldedOnes.includes(true);
+        // with every section folded, what is left stays under the last one
+        const lastOpen = foldedOnes.includes(false) ? -1 : sectionsCount - 1;
+        const shownSizes = hasFolded ? foldedOnes.map((folded, idx) => (folded && idx !== lastOpen ? SIDE_SECTION_FOLDED : 'auto')) : splitSizes || sizes;
         return (
             <div data-testid={testId} className={styles.sideContainer} style={{ ...style }}>
-                <SplitPane className="split-body" sashRender={() => <></>} split="horizontal" sizes={splitSizes || sizes} onChange={handleSizeChange}>
+                <SplitPane className="split-body" sashRender={() => <></>} split="horizontal" sizes={shownSizes} allowResize={!hasFolded} onChange={hasFolded ? () => undefined : handleSizeChange}>
                     {sections.map((section, idx) => (
                         <Pane key={idx} minSize={SIDE_SECTION_FOLDED}>
                             {section}
@@ -222,6 +250,24 @@ const SideContainer = ({ 'data-testid': testId, children, style, splitSizes, onS
     );
 };
 
+/** The title row's refresh, after the panel's other buttons: its icon turns while a read is in flight. */
+const SideRefresh = ({ 'data-testid': testId, 'aria-label': ariaLabel, pLoading, onClick }: SideRefreshProps) => {
+    const { t } = useTranslation();
+    const label = ariaLabel ?? t('dashboard-controls.refresh.label');
+    return (
+        <Button
+            size="side"
+            variant="ghost"
+            icon={<LuRefreshCw size={16} className={pLoading ? styles.turning : undefined} />}
+            isToolTip
+            toolTipContent={label}
+            aria-label={label}
+            data-testid={testId}
+            onClick={onClick}
+        />
+    );
+};
+
 const SideTitle = ({ children, style, onClick }: SideTitleProps) => {
     return (
         <div className={styles.sideGroup} style={style} onClick={onClick}>
@@ -232,7 +278,7 @@ const SideTitle = ({ children, style, onClick }: SideTitleProps) => {
 
 const SideCollapse = ({ children, pCollapseState, pCallback }: SideCollapseProps) => {
     return (
-        <div className={styles.sideGroup} onClick={pCallback}>
+        <div className={styles.sideGroup} onClick={pCallback} role="button" tabIndex={0} aria-expanded={pCollapseState} {...ROW_ATTRIBUTE}>
             <div className={styles.sideGroupBody}>{children}</div>
             <SideItemArrow isOpen={pCollapseState} />
         </div>
@@ -243,51 +289,79 @@ const SideBox = ({ children, pCollapseState = true }: SideBoxProps) => {
     return <div className={styles.sideBox}>{pCollapseState && children}</div>;
 };
 
+/**
+ * A list is one Tab stop: focus goes to its open row (or the first), and the arrows move on from there (moveByKey).
+ */
 const SideList = ({ children }: SideListProps) => {
-    return <div className={styles.sideList}>{children}</div>;
-};
+    const [sFocused, setFocused] = useState(false);
+    const sNode = useRef<HTMLDivElement>(null);
+    const sPressed = useRef(false);
 
-const SideItem = ({ 'data-testid': testId, 'data-selected': dataSelected, children, onClick, onContextMenu, onMouseEnter, onMouseLeave, active, className, depth = 0, style, tooltip, tooltipPlace = 'top-end' }: SideItemProps) => {
-    const customStyle = depth ? ({ ...style, '--side-depth': depth } as React.CSSProperties) : style;
-    const rowClass = [styles.sideItem, active && styles.active, depth > 0 && styles.nested, className].filter(Boolean).join(' ');
+    const handleFocus = (aEvent: React.FocusEvent<HTMLDivElement>) => {
+        setFocused(true);
+        // a press on the empty part under the rows is not a move to the rows
+        if (aEvent.target !== aEvent.currentTarget || sPressed.current) return;
+        const sRows = visibleRows(aEvent.currentTarget);
+        (sRows.find((aRow) => aRow.getAttribute('aria-current') === 'true') ?? sRows[0])?.focus();
+    };
+    const handleBlur = (aEvent: React.FocusEvent<HTMLDivElement>) => {
+        if (!aEvent.currentTarget.contains(aEvent.relatedTarget)) setFocused(false);
+    };
 
-    // Only generate tooltipId once when component mounts
-    const tooltipId = useMemo(() => {
-        return tooltip ? `side-item-tooltip-${Math.random().toString(36).substring(2, 9)}` : undefined;
-    }, [tooltip]);
-
-    if (!tooltip) {
-        return (
-            <div
-                data-testid={testId}
-                data-selected={dataSelected}
-                className={rowClass}
-                onClick={onClick}
-                onContextMenu={onContextMenu}
-                onMouseEnter={onMouseEnter}
-                onMouseLeave={onMouseLeave}
-                style={customStyle}
-            >
-                {children}
-            </div>
-        );
-    }
+    // a row that goes while it has the focus (a closed tab) sends no blur
+    useEffect(() => {
+        if (sFocused && !sNode.current?.contains(document.activeElement)) setFocused(false);
+    });
 
     return (
-        <>
-            <div
-                data-testid={testId}
-                className={`${rowClass} tooltip-${tooltipId}`}
-                onClick={onClick}
-                onContextMenu={onContextMenu}
-                onMouseEnter={onMouseEnter}
-                onMouseLeave={onMouseLeave}
-                style={customStyle}
-            >
-                {children}
-            </div>
-            <Tooltip className="tooltip-div" place={tooltipPlace} positionStrategy="absolute" anchorSelect={`.tooltip-${tooltipId}`} content={tooltip} delayShow={700} />
-        </>
+        <div
+            ref={sNode}
+            className={styles.sideList}
+            tabIndex={sFocused ? -1 : 0}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            onMouseDown={() => {
+                sPressed.current = true;
+                setTimeout(() => (sPressed.current = false));
+            }}
+        >
+            {children}
+        </div>
+    );
+};
+
+const SideItem = ({ 'data-testid': testId, 'data-selected': dataSelected, children, onClick, onContextMenu, onMouseEnter, onMouseLeave, active, className, depth = 0, style, tooltip }: SideItemProps) => {
+    const [sCutOff, setCutOff] = useState('');
+    const customStyle = depth ? ({ ...style, '--side-depth': depth } as React.CSSProperties) : style;
+    const rowClass = [styles.sideItem, active && styles.active, depth > 0 && styles.nested, className].filter(Boolean).join(' ');
+    // a row that unfolds carries its arrow as a direct child
+    const arrow = Children.toArray(children).find((child) => isValidElement(child) && child.type === SideItemArrow) as React.ReactElement<SideItemArrowProps> | undefined;
+
+    return (
+        <div
+            data-testid={testId}
+            data-selected={dataSelected}
+            className={rowClass}
+            role="button"
+            tabIndex={-1}
+            aria-current={active || undefined}
+            aria-expanded={arrow?.props.isOpen}
+            data-depth={depth}
+            data-tooltip-id={ROW_TOOLTIP_ID}
+            data-tooltip-content={tooltip || sCutOff || undefined}
+            onClick={onClick}
+            onContextMenu={onContextMenu}
+            onFocus={(aEvent) => setCutOff(cutOffName(aEvent.currentTarget))}
+            onMouseEnter={(aEvent) => {
+                setCutOff(cutOffName(aEvent.currentTarget));
+                onMouseEnter?.();
+            }}
+            onMouseLeave={onMouseLeave}
+            style={customStyle}
+            {...ROW_ATTRIBUTE}
+        >
+            {children}
+        </div>
     );
 };
 
@@ -299,18 +373,26 @@ const SideItemIcon = ({ children, style, className }: SideItemIconProps) => {
     return <span className={`${styles.itemIcon} ${className || ''}`} style={style}>{children}</span>;
 };
 
-const SideItemText = ({ children, copyable, onCopy, showCopyAlways = false, tooltip, tooltipPlace = 'top', actionSlot, copyTooltip }: SideItemTextProps) => {
+const SideItemText = ({ children, description, copyable, onCopy, showCopyAlways = false, tooltip, tooltipPlace = 'top', actionSlot, copyTooltip }: SideItemTextProps) => {
     const tooltipId = useMemo(() => {
         return tooltip ? `side-item-text-tooltip-${Math.random().toString(36).substring(2, 9)}` : undefined;
     }, [tooltip]);
 
     if (!copyable || !onCopy) {
+        if (description !== undefined) {
+            return (
+                <span className={styles.itemLines}>
+                    <span className={styles.itemText} data-side-name>{children}</span>
+                    <span className={styles.itemDescription}>{description}</span>
+                </span>
+            );
+        }
         if (!tooltip) {
-            return <span className={styles.itemText}>{children}</span>;
+            return <span className={styles.itemText} data-side-name>{children}</span>;
         }
         return (
             <>
-                <span className={`${styles.itemText} tooltip-${tooltipId}`}>{children}</span>
+                <span data-side-name className={`${styles.itemText} tooltip-${tooltipId}`}>{children}</span>
                 <Tooltip
                     className="tooltip-div"
                     place={tooltipPlace}
@@ -326,7 +408,7 @@ const SideItemText = ({ children, copyable, onCopy, showCopyAlways = false, tool
 
     return (
         <div className={`${styles.itemTextWrapper} ${showCopyAlways ? styles.showAlways : ''}`}>
-            <span className={`${styles.itemText} ${tooltip ? `tooltip-${tooltipId}` : ''}`}>{children}</span>
+            <span data-side-name className={`${styles.itemText} ${tooltip ? `tooltip-${tooltipId}` : ''}`}>{children}</span>
             <div className={styles.itemTextCopy}>
                 <Button.Copy size="side" variant="ghost" onClick={onCopy} isToolTip={!!copyTooltip} toolTipContent={copyTooltip} />
             </div>
@@ -347,8 +429,17 @@ const SideItemText = ({ children, copyable, onCopy, showCopyAlways = false, tool
     );
 };
 
-const SideItemAction = ({ children }: SideItemActionProps) => {
-    return <div className={styles.itemAction}>{children}</div>;
+const SideItemAction = ({ children, tooltip }: SideItemActionProps) => {
+    return (
+        <div className={styles.itemAction} data-tooltip-id={tooltip ? ROW_TOOLTIP_ID : undefined} data-tooltip-content={tooltip}>
+            {children}
+        </div>
+    );
+};
+
+/** The small text at a row's right end (a kind, a date). */
+const SideItemMeta = ({ children, className }: SideItemMetaProps) => {
+    return <span className={[styles.itemMeta, className].filter(Boolean).join(' ')}>{children}</span>;
 };
 
 const SideItemArrow = ({ isOpen, className }: SideItemArrowProps) => {
@@ -410,9 +501,44 @@ const SideLoadError = ({ 'data-testid': testId = 'side-load-error', pReason, pLa
     );
 };
 
+export interface SideStateProps {
+    'data-testid'?: string;
+    /** A read is in flight. */
+    pLoading?: boolean;
+    /** Why the last read failed. */
+    pError?: string;
+    /** When the list on screen was read, once it was. */
+    pLoadedAt?: number;
+    /** The list has no rows. */
+    pIsEmpty?: boolean;
+    /** The line an empty list says. */
+    pEmpty: React.ReactNode;
+    pOnRetry: () => void;
+}
+
+/**
+ * What a list says when it is not simply its rows, over them: the read that failed (Side.LoadError, any earlier
+ * rows staying under it), grey bars while the first read is out, or one line for an empty list. Otherwise nothing.
+ * It goes right over the Side.List or first in it: both start where the rows do.
+ */
+const SideState = ({ 'data-testid': testId, pLoading, pError, pLoadedAt, pIsEmpty, pEmpty, pOnRetry }: SideStateProps) => {
+    if (pError) return <SideLoadError data-testid={testId} pReason={pError} pLastLoadedAt={pLoadedAt} pRetrying={pLoading} pOnRetry={pOnRetry} />;
+    if (!pIsEmpty) return null;
+    if (pLoadedAt === undefined)
+        return pLoading ? (
+            <div className={styles.sideWaiting} role="status" aria-label="Loading">
+                <i />
+                <i />
+                <i />
+            </div>
+        ) : null;
+    return <div className={styles.sideEmpty}>{pEmpty}</div>;
+};
+
 export const Side = {
     Root: SideWrapper,
     HeaderActions: SideHeaderActions,
+    Refresh: SideRefresh,
     Container: SideContainer,
     Title: SideTitle,
     Collapse: SideCollapse,
@@ -420,11 +546,13 @@ export const Side = {
     List: SideList,
     Section: SideSection,
     LoadError: SideLoadError,
+    State: SideState,
     Item: SideItem,
     ItemContent: SideItemContent,
     ItemIcon: SideItemIcon,
     ItemText: SideItemText,
     ItemAction: SideItemAction,
+    ItemMeta: SideItemMeta,
     ItemArrow: SideItemArrow,
     Btn: SideButton,
 };

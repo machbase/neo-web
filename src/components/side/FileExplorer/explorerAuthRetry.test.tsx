@@ -46,7 +46,7 @@ for(const stage of ['initial','retry'] as const)for(const action of ['active','r
    await act(async()=>releaseFirst());
   }
   await waitFor(()=>expect(refreshes).toBe(1));const attempts=reads;
-  if(action==='root'){fireEvent.click(screen.getByTestId('file-explorer-refresh'));await waitFor(()=>expect(roots).toBe(2));await waitFor(()=>expect(screen.queryByText('...')).toBeNull());}
+  if(action==='root'){fireEvent.click(screen.getByTestId('file-explorer-refresh'));await waitFor(()=>expect(roots).toBe(2));await waitFor(()=>expect(screen.getByTestId('file-explorer-refresh').querySelector('.turning')).toBeNull());}
   if(action==='folder'){fireEvent.click(screen.getByTestId('file-tree-item-%2Fother'));await screen.findByTestId('file-tree-item-%2Fother%2Finside.sql');}
   if(action==='logout')act(()=>invalidateRequestSession());
   if(action==='unmount')act(()=>setShow(false));

@@ -99,3 +99,16 @@ test('a refresh that succeeds after a failure shows the new tree', async () => {
     expect(screen.getByTestId('db-node')).toHaveTextContent('MACHBASEDB:2');
     expect(screen.queryByTestId('db-explorer-load-error')).not.toBeInTheDocument();
 });
+
+// issue #1610 — the first read has its own look, and an empty list says so
+test('the first read shows it is loading, and a user with no database is told', async () => {
+    let finish!: (aRes: any) => void;
+    (getTableList as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await mount();
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+    expect(screen.queryByText('No databases')).not.toBeInTheDocument();
+
+    await act(async () => finish({ success: true, data: { columns: [], rows: [] } }));
+    expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
+    expect(screen.getByText('No databases')).toBeInTheDocument();
+});

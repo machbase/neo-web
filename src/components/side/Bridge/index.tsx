@@ -1,17 +1,18 @@
 import { showTranslatedToast } from '@/i18n/LiveText';
+import { inlineErrorText } from '@/utils/resMessage';
 import { useTranslation } from 'react-i18next';
 import { useActiveBridge, useActiveSubr } from '@/features/tabs/runtime';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { Button, Side, Toast } from '@/design-system/components';
 import { useEffect } from 'react';
-import { LuDatabase, LuPlus, LuRefreshCw, LuSignpost } from 'react-icons/lu';
+import { LuDatabase, LuPlus, LuSignpost } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
-import { resMessage } from '@/utils/resMessage';
+import { useSideRead } from '@/hooks/useSideRead';
 import { BridgeItemType, getBridge, getSubr } from '@/api/repository/bridge';
 import icons from '@/utils/icons';
 import { useSubscriberTabActions } from '../../bridge/subscriber/useSubscriberTabActions';
-import { SUBSCRIBER_TYPE } from '../../bridge/content';
+import { bridgeTypeHelper, SUBSCRIBER_TYPE } from '../../bridge/content';
 
 export const BridgeSide = () => {
     const { t } = useTranslation();
@@ -20,27 +21,33 @@ export const BridgeSide = () => {
     const sActiveSubrName = useActiveSubr();
     const { openSubscriber } = useSubscriberTabActions();
 
+    // Either read failing keeps what the tree already shows of it: blanking it looks exactly like "every bridge
+    // (or subscriber) was deleted". The line over the tree says which one and why.
+    const sBridges = useSideRead(
+        'bridges',
+        getBridge,
+        (aBridges) => setBridge((aTree) => setBridgeTree(aBridges, aTree.flatMap((aItem) => aItem.childs ?? []))),
+        t('service-side.load-bridge.error'),
+    );
+    const sSubscribers = useSideRead(
+        'subscribers',
+        getSubr,
+        (aSubscribers) => setBridge((aTree) => setBridgeTree(aTree.map((aItem) => ({ ...aItem, childs: undefined })), aSubscribers)),
+        'Failed to load subscribers',
+    );
+    const sFailed = !sBridges.error && sSubscribers.error ? { error: `Subscribers: ${sSubscribers.error}`, loadedAt: sSubscribers.loadedAt } : sBridges;
+    const sLoading = sBridges.loading || sSubscribers.loading;
+
     const getBridgeList = async () => {
-        const sResBridge = await getBridge();
-        if (sResBridge?.success) {
-            const sResSubr = await getSubr();
-            if (sResSubr?.success) setBridge(setBridgeTree(sResBridge.data, sResSubr.data));
-            else setBridge(setBridgeTree(sResBridge.data, []));
-        } else {
-            // keep whatever the tree already shows: blanking it on a transport failure looks
-            // exactly like "every bridge was deleted"
-            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
-        }
+        const sReason = await sBridges.reload();
+        if (sReason === undefined) await sSubscribers.reload();
+        else showTranslatedToast(Toast.error, t => inlineErrorText(sReason, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
     };
     const { open } = useManagementTabs();
     const openBridgeInfo = (item: BridgeItemType) => open('bridge', detailFields('BRIDGE', item));
     const handleCreate = (e: React.MouseEvent) => {
         e.stopPropagation();
         open('bridge', detailFields('BRIDGE'));
-    };
-    const handleRefresh = (e: React.MouseEvent) => {
-        e && e.stopPropagation();
-        getBridgeList();
     };
     // const getState = (aState: string) => {
     //     if (aState.toUpperCase() === 'RUNNING' || aState.toUpperCase() === 'STARTING') return '#5CA3DC';
@@ -58,10 +65,10 @@ export const BridgeSide = () => {
                 <Side.HeaderActions>
                     <Button.Group>
                         <Button size="side" variant="ghost" icon={<LuPlus size={16} />} isToolTip data-testid="bridge-new" toolTipContent={t('service-side.new-bridge.label')} aria-label={t('service-side.new-bridge.label')} onClick={handleCreate} />
-                        <Button size="side" variant="ghost" icon={<LuRefreshCw size={16} />} isToolTip data-testid="bridge-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
+                        <Side.Refresh data-testid="bridge-refresh" pLoading={sLoading} onClick={getBridgeList} />
                     </Button.Group>
                 </Side.HeaderActions>
-
+                <Side.State data-testid="bridge-load-error" pLoading={sLoading} pError={sFailed.error} pLoadedAt={sFailed.loadedAt} pIsEmpty={!sBridge?.length} pEmpty="No bridges" pOnRetry={getBridgeList} />
                 <Side.List>
                     {sBridge &&
                         sBridge.length !== 0 &&
@@ -75,6 +82,7 @@ export const BridgeSide = () => {
                                             </Side.ItemIcon>
                                             <Side.ItemText>{aItem?.name}</Side.ItemText>
                                         </Side.ItemContent>
+                                        <Side.ItemMeta>{bridgeTypeHelper(aItem?.type)}</Side.ItemMeta>
                                     </Side.Item>
 
                                     {aItem?.childs &&

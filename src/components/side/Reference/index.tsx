@@ -8,12 +8,14 @@ export const ReferenceSide = () => {
     const { t } = useTranslation();
     const [sReferences, setReferences] = useState<any>();
     const [sLoadError, setLoadError] = useState<{ reason?: string }>();
+    const [sLoadedAt, setLoadedAt] = useState<number | undefined>(undefined);
     const [sLoading, setLoading] = useState<boolean>(false);
     const init = async () => {
         setLoading(true);
         try {
             setReferences(await fetchReferences());
             setLoadError(undefined);
+            setLoadedAt(Date.now());
         } catch (aError) {
             // an empty panel looked like a server with nothing to offer; say it failed and offer
             // another try (issue #1570 F-103)
@@ -29,8 +31,7 @@ export const ReferenceSide = () => {
 
     return (
         <Side.Container data-testid="reference-side">
-            {/* it goes first; there is no earlier list to keep */}
-            {sLoadError && <Side.LoadError data-testid="reference-load-error" pReason={sLoadError.reason || t('reference-install.list-failed.message')} pRetrying={sLoading} pOnRetry={init} />}
+            <Side.State data-testid="reference-load-error" pLoading={sLoading} pError={sLoadError && (sLoadError.reason || t('reference-install.list-failed.message'))} pLoadedAt={sLoadedAt} pIsEmpty={!sReferences?.length} pEmpty="No references" pOnRetry={init} />
             {sReferences &&
                 sReferences.length !== 0 &&
                 sReferences.map((aItem: any, aIdx: number) => {

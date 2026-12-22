@@ -80,7 +80,7 @@ test.each(['before-save','save-success','save-failure','retry-failure','new-navi
   else await waitFor(()=>expect(tree.files.map((file:any)=>file.name)).toContain('b.sql'));
   if(mode==='new-navigation'){
    fireEvent.click(screen.getByTestId('file-explorer-refresh'));
-   await waitFor(()=>expect(screen.queryByText('...')).toBeNull());
+   await waitFor(()=>expect(screen.getByTestId('file-explorer-refresh').querySelector('.turning')).toBeNull());
   }
   if(mode==='logout')cancelAllPendingFileWrites();
   await act(async()=>release());

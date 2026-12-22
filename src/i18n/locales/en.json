@@ -338,7 +338,7 @@
     },
     "explorer": {
         "open-editors": {
-            "label": "Open editors"
+            "label": "Open tabs"
         },
         "title": {
             "label": "EXPLORER"

@@ -3,9 +3,9 @@
 // -----------------------------------------------------------------------------
 // DB EXPLORER — SEARCH BAND, FILTER TRIGGERS, TYPE MENU
 // -----------------------------------------------------------------------------
-// The panel only ever grows by two rows: a 24px search band that is always there,
-// and a 22px summary row that exists only while a filter is on. Everything else
-// this feature adds lives inside the tree's existing 22px row rhythm, so turning
+// The panel only ever grows by two rows: a 30px search field that is always there,
+// and a 24px summary row that exists only while a filter is on. Everything else
+// this feature adds lives inside the tree's existing 27px row rhythm, so turning
 // search and filters on never reflows the rows around them.
 //
 // New values only. Panel / header / popover / hairline / checkbox border / focus
@@ -76,7 +76,8 @@ $explorer-narrow-bp: 220px;
     justify-content: center;
     width: 24px;
     height: 24px;
-    margin-right: -5px;
+    // 3px from the field's edge, as an input's own button
+    margin-right: -7px;
     padding: 0;
     border: none;
     // restated against the global `button { border-radius: 8px }` in src/index.css
@@ -126,7 +127,7 @@ $explorer-narrow-bp: 220px;
     border-radius: t.$border-radius-xs;
     background: transparent;
     color: $explorer-link-fg;
-    font-size: t.$font-size-xs;
+    font-size: 11px;
     cursor: pointer;
     white-space: nowrap;
 
@@ -146,7 +147,30 @@ $explorer-narrow-bp: 220px;
     padding: 5px 9px;
     font-size: 13px;
     color: t.$side-text-muted;
+}
 
+// The line under a database that has no tables, where its first row would be
+.db-explorer-no-tables {
+    position: relative;
+    height: 27px;
+    padding: 0 9px 0 23px;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 27px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: t.$side-text-muted;
+
+    // the rows' line down from the database's icon
+    &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 16.5px;
+        width: 1px;
+        background: t.$border-color-default;
+    }
 }
 
 // The line under a database whose filter hides every one of its tables. Indented
@@ -157,7 +181,7 @@ $explorer-narrow-bp: 220px;
     align-items: center;
     gap: 4px;
     height: 27px;
-    padding: 0 9px 0 35px;
+    padding: 0 9px 0 23px;
     font-size: 11px;
     color: t.$side-text-muted;
 
@@ -216,6 +240,8 @@ $explorer-narrow-bp: 220px;
 
 // `shown / total` on a database row, next to its trigger.
 .db-explorer-db-count {
+    position: relative;
+    top: 1.4px;
     flex-shrink: 0;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
@@ -236,14 +262,14 @@ $explorer-narrow-bp: 220px;
     margin-right: -6px;
 }
 
-// The design-system's `.sideItem .itemContent + div` (0-2-1) sets `flex: 0 1 auto` on
+// The design-system's `.sideItem .itemContent + div:not(.itemAction)` (0-3-1) sets `flex: 0 1 auto` on
 // whatever follows the row's content — written for a record count, which may shrink.
 // A plain `.db-explorer-db-tail { flex-shrink: 0 }` (0-1-0) loses to it, and the tail
 // was measured collapsing to 15px at a 150px panel and 9.9px at 110px around an
 // 18px trigger, which then overflowed the row and got cut by `overflow-x: hidden`.
-// Two classes behind the attribute selector (0-3-0) outrank it; the button is a
+// Three classes behind the attribute selector (0-4-0) outrank it; the button is a
 // target, not a label, so it is the one thing on this row that must never shrink.
-[class*='sideItem'] > .db-explorer-db-tail.db-explorer-db-tail {
+[class*='sideItem'] > .db-explorer-db-tail.db-explorer-db-tail.db-explorer-db-tail {
     flex: 0 0 auto;
 }
 
@@ -264,9 +290,8 @@ $explorer-narrow-bp: 220px;
 
 // ---------------------------------------------------------------- type menu
 
-// Proportioned off `Dropdown.__menu / __list / __option` rather than invented: same
-// 12px option text, same 6px/8px option padding, same `$border-radius-sm` rows, same
-// `$menu-item-hover-bg` wash. The shared `Popover` supplies the shell (fill,
+// The app's menus (#1610): 28px rows of 13px text and 16px icons, 11px for the title and
+// the counts, 4px around, the `$menu-item-hover-bg` wash. The shared `Popover` supplies the shell (fill,
 // border, radius, shadow), so nothing here restates it.
 //
 // 184px + the Popover's own 8px side padding = its 200px min-width exactly, so the
@@ -279,13 +304,13 @@ $explorer-narrow-bp: 220px;
     // `$menu-bg`. Bleeding over the shell's own 4px/8px padding repaints it edge to
     // edge without touching the shared component, and leaves the content box unmoved.
     margin: -4px -8px;
-    padding: 4px 8px;
+    padding: 4px;
     border-radius: t.$border-radius-base;
     background-color: t.$menu-bg;
-    font-size: t.$font-size-sm;
+    font-size: 13px;
     color: var(--neo-text-primary, #f1f1f1);
 
-    // Dividers reach the shell's edges; the rows stay inside its padding.
+    // The app store's type menu, line for line (AppStore/PkgTypeFilter.scss)
     &-head,
     &-foot {
         display: flex;
@@ -293,21 +318,18 @@ $explorer-narrow-bp: 220px;
         justify-content: space-between;
         gap: t.$spacing-6;
         height: 24px;
-        margin: 0 -8px;
         padding: 0 t.$spacing-8;
     }
 
-    &-head {
-        border-bottom: 1px solid t.$menu-border;
-    }
-
     &-foot {
+        height: 28px;
+        margin-top: t.$spacing-4;
+        padding-top: t.$spacing-4;
         border-top: 1px solid t.$menu-border;
     }
 
     &-title {
-        font-size: t.$font-size-xs;
-        letter-spacing: 0.04em;
+        font-size: 11px;
         color: t.$text-tertiary;
     }
 
@@ -321,20 +343,18 @@ $explorer-narrow-bp: 220px;
     &-list {
         display: flex;
         flex-direction: column;
-        gap: t.$spacing-2;
-        max-height: 252px;
+        // all nine types
+        max-height: 260px;
         overflow-y: auto;
-        padding: t.$spacing-4 0;
     }
 
     &-empty {
         padding: t.$spacing-6 t.$spacing-8;
-        font-size: t.$font-size-sm;
         color: t.$text-tertiary;
     }
 
     &-hint {
-        font-size: t.$font-size-xs;
+        font-size: 11px;
         color: t.$text-muted;
     }
 }
@@ -342,14 +362,16 @@ $explorer-narrow-bp: 220px;
 .db-explorer-type-menu-row {
     display: flex;
     align-items: center;
-    gap: t.$spacing-8;
+    flex-shrink: 0;
+    gap: 9px;
     width: 100%;
-    padding: t.$spacing-6 t.$spacing-8;
+    height: 28px;
+    padding: 0 t.$spacing-8;
     border: none;
     border-radius: t.$border-radius-sm;
     background: transparent;
     color: inherit;
-    font-size: t.$font-size-sm;
+    font-size: 13px;
     text-align: left;
     cursor: pointer;
     transition: background-color 0.15s ease;
@@ -381,8 +403,8 @@ $explorer-narrow-bp: 220px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border: 1px solid t.$border-color-strong;
     border-radius: t.$border-radius-xs;
     color: t.$text-primary;
@@ -393,11 +415,9 @@ $explorer-narrow-bp: 220px;
     }
 }
 
-.db-explorer-type-swatch {
+.db-explorer-type-icon {
+    display: flex;
     flex-shrink: 0;
-    width: 10px;
-    height: 10px;
-    border-radius: t.$border-radius-xs;
 }
 
 .db-explorer-type-name {
@@ -410,7 +430,8 @@ $explorer-narrow-bp: 220px;
 
 .db-explorer-type-count {
     flex-shrink: 0;
-    font-size: t.$font-size-xs;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
     color: t.$text-tertiary;
 }
 
@@ -425,23 +446,16 @@ $explorer-narrow-bp: 220px;
 .db-explorer-search-wrap.is-narrow {
     .db-explorer-search {
         gap: 4px;
-        margin: 6px 6px;
+        margin: 8px 6px 2px;
         padding: 0 6px;
+    }
+
+    .db-explorer-search-clear {
+        margin-right: -4px;
     }
 
     .db-explorer-filter-summary {
         gap: 4px;
-        margin: -2px 6px 6px;
-        padding: 0 6px;
+        padding: 0 13px;
     }
-
-    // "2 filters · 3/41 shown" stops fitting; the count alone still does, and the
-    // trigger badges on the rows already say which databases are filtered.
-    .db-explorer-filter-summary-text {
-        font-size: 10px;
-    }
-}
-
-.db-explorer-filter-blocked.is-narrow {
-    padding-left: 22px;
 }

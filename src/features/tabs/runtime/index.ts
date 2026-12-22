@@ -20,6 +20,7 @@ export {
     useActiveSubr,
     useActiveKey,
     useActiveToken,
+    useActiveShell,
     useActiveCamera,
 } from './hooks';
 export type { GBoardListType } from './types';

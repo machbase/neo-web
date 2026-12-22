@@ -235,6 +235,28 @@ export const getTableTypeColor = (aTableType: string) => {
     }
 };
 
+const ROW_COUNT_UNITS = [
+    { value: 1e9, suffix: 'G' },
+    { value: 1e6, suffix: 'M' },
+    { value: 1e3, suffix: 'K' },
+];
+
+/** A table's row count in three figures: 999, 5.12K, 18.2M, 3.84G. The exact count is in the row's tooltip. */
+export const formatRowCount = (aCount: number | string): string => {
+    const sCount = Number(aCount);
+    if (!Number.isFinite(sCount) || sCount < 1000) return String(aCount);
+    const sAt = ROW_COUNT_UNITS.findIndex((aUnit) => sCount >= aUnit.value);
+    const sScaled = sCount / ROW_COUNT_UNITS[sAt].value;
+    const sRounded = Number(sScaled.toFixed(sScaled < 10 ? 2 : sScaled < 100 ? 1 : 0));
+    // 999,500 rounds to 1000K: that is 1M
+    if (sRounded >= 1000 && sAt > 0) return `1${ROW_COUNT_UNITS[sAt - 1].suffix}`;
+    return `${sRounded}${ROW_COUNT_UNITS[sAt].suffix}`;
+};
+
+/** Whether two table-list rows are one table. By name: a table's id changes when it is dropped and created again. */
+export const isSameTable = (aLeft?: readonly unknown[], aRight?: readonly unknown[]): boolean =>
+    !!aLeft && !!aRight && [E_TABLE_INFO.DB_NM, E_TABLE_INFO.USER_NM, E_TABLE_INFO.TB_NM].every((aIdx) => String(aLeft[aIdx] ?? '') === String(aRight[aIdx] ?? ''));
+
 // Composite indexes have one catalog row per column. Encode both names before joining them.
 export const getIndexRowKey = (indexName: string | number, columnName: string | number) =>
     `${encodeURIComponent(indexName)}:${encodeURIComponent(columnName)}`;

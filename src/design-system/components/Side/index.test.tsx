@@ -98,3 +98,50 @@ test('stale and empty lists switch languages without changing the timestamp or s
         }
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
+
+// issue #1610 — what a list says when it is not simply its rows
+describe('Side.State', () => {
+    const show = (aProps: Partial<React.ComponentProps<typeof Side.State>>) =>
+        render(<Side.State data-testid="x-load-error" pEmpty="No rows" pIsEmpty pOnRetry={jest.fn()} {...aProps} />);
+
+    test('the first read is out: bars, not "none"', () => {
+        show({ pLoading: true });
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+        expect(screen.queryByText('No rows')).not.toBeInTheDocument();
+    });
+
+    test('read, and there are none', () => {
+        show({ pLoadedAt: 1 });
+        expect(screen.getByText('No rows')).toBeInTheDocument();
+    });
+
+    test('a failed read is never "none"', () => {
+        show({ pError: 'boom', pLoadedAt: 1 });
+        expect(screen.getByTestId('x-load-error')).toHaveTextContent('Not refreshed · boom');
+        expect(screen.queryByText('No rows')).not.toBeInTheDocument();
+    });
+
+    test('rows and nothing to say: nothing', () => {
+        const { container } = show({ pIsEmpty: false, pLoading: true });
+        expect(container).toBeEmptyDOMElement();
+    });
+});
+
+test('a list whose focused row goes away can be reached with Tab again', () => {
+    const list = (aRows: string[]) => (
+        <Side.List>
+            {aRows.map((aRow) => (
+                <Side.Item key={aRow} data-testid={aRow}>
+                    {aRow}
+                </Side.Item>
+            ))}
+        </Side.List>
+    );
+    const { rerender } = render(list(['a', 'b']));
+    const node = screen.getByTestId('a').parentElement as HTMLElement;
+    screen.getByTestId('a').focus();
+    fireEvent.focusIn(screen.getByTestId('a'));
+    expect(node).toHaveAttribute('tabindex', '-1');
+    rerender(list(['b']));
+    expect(node).toHaveAttribute('tabindex', '0');
+});

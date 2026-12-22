@@ -167,6 +167,12 @@ it('keeps background details, including id 0, but derives camera and event from 
     expect(deriveActiveSidebarState(add(initial, 2, { kind: 'timer', page: { mode: 'create' } }))).toEqual({});
 });
 
+it('marks the shell of the open shell page, not one being created', () => {
+    const page = { shell: { id: 's1', label: 'a', icon: 'i' }, isDirty: false };
+    expect(deriveActiveSidebarState(add(initial, 2, { kind: 'shell-manage', page: { mode: 'detail', ...page } }))).toEqual({ shell: 's1' });
+    expect(deriveActiveSidebarState(add(initial, 2, { kind: 'shell-manage', page: { mode: 'create', isDirty: false } }))).toEqual({});
+});
+
 it('invalidates A→B→A table callbacks without remounting and keeps backup layout on mode change', () => {
     const viewer = add(initial, 2, { kind: 'DataViewer', page: { tableName: 'A', selectedTableRevision: 0 } });
     const snapshot = { ...owner(2), selectedTableRevision: 0 };

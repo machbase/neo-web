@@ -7,22 +7,12 @@
     font-variant-numeric: tabular-nums;
 }
 
-// right-aligned metadata on a list row: expiry for certificates, hint for tokens.
-.meta {
-    display: flex;
-    align-items: center;
-    margin-left: auto;
-    color: t.$side-text-muted;
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.meta--soon {
+// how near a credential's expiry is, on its row's small text (doubled: over Side.ItemMeta's own colour)
+.soon.soon {
     color: t.$warning-text;
 }
 
-.meta--expired {
+.expired.expired {
     color: t.$error-text;
 }
 
@@ -30,21 +20,11 @@
 // The hint is ~17 fixed characters and would otherwise crowd the name down to two letters at the
 // default panel width. The name is what the list is read by, so cap the hint and let it truncate:
 // `nt_9_dUGB…` still identifies the token (id + secret prefix); the trailing mask is confirmation only.
-.hint {
-    font-family: 'D2Coding', 'Consolas', monospace;
-    letter-spacing: -0.02em;
+.hint.hint {
+    flex: 0 1 auto;
     max-width: 50%;
-}
-
-.hintText {
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-}
-
-.empty {
-    padding: 5px 9px;
-    font-size: 13px;
-    color: t.$side-text-muted;
+    font-family: 'D2Coding', 'Consolas', monospace;
+    letter-spacing: -0.02em;
 }

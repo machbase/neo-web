@@ -266,6 +266,7 @@ export interface ActiveSidebarState {
     subscriber?: number;
     token?: number;
     key?: number;
+    shell?: string;
     camera?: string;
     event?: string;
 }
@@ -284,6 +285,9 @@ export function deriveActiveSidebarState(state: TabsState): Readonly<ActiveSideb
                 break;
             case 'bridge':
                 if (payload.page.mode === 'detail') active.bridge ??= payload.page.name;
+                break;
+            case 'shell-manage':
+                if (payload.page.mode === 'detail') active.shell ??= payload.page.shell?.id;
                 break;
             case 'camera':
                 if (id === state.activeTabId && payload.page.mode !== 'create') {

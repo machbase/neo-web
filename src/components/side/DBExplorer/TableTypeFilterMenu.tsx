@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Popover } from '@/design-system/components';
 import { formatCount, TypeOption } from './explorerFilter';
-import { getTableTypeColor } from './utils';
+import { TableTypeIcon } from './TableTypeIcon';
 
 export interface TableTypeFilterMenuProps {
     pIsOpen: boolean;
@@ -61,12 +61,14 @@ export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOn
                             >
                                 <span className={`db-explorer-type-check ${aOption.checked ? 'is-checked' : ''}`} aria-hidden="true">
                                     {aOption.checked && (
-                                        <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M2.5 6.3 4.8 8.6 9.5 3.6" />
                                         </svg>
                                     )}
                                 </span>
-                                <span className="db-explorer-type-swatch" style={{ backgroundColor: getTableTypeColor(aOption.type) }} aria-hidden="true" />
+                                <span className="db-explorer-type-icon" aria-hidden="true">
+                                    <TableTypeIcon pType={aOption.type} />
+                                </span>
                                 <span className="db-explorer-type-name">{aOption.type}</span>
                                 <span className="db-explorer-type-count">{formatCount(aOption.count)}</span>
                             </button>

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackupTableInfo, TableInfo } from './TableInfo';
 import { isCurUserEqualAdmin } from '@/utils';
 import { DBMountModal } from './DBMountModal';
-import { LuDatabaseBackup, LuPlug, LuRefreshCw } from 'react-icons/lu';
+import { LuDatabaseBackup, LuPlug } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { gBackupList } from '@/recoil/recoil';
 import { useExplorerTabs } from './useExplorerTabs';
@@ -40,7 +40,7 @@ export const DBExplorer = () => {
     // a failed table-list read and when the tree on screen was last read (issue #1570 F-180)
     const [sLoadError, setLoadError] = useState<{ reason?: string }>();
     const [sLoadedAt, setLoadedAt] = useState<number | undefined>(undefined);
-    const [sLoading, setLoading] = useState<boolean>(false);
+    const [sLoading, setLoading] = useState<boolean>(true);
     const [mountModalOpen, setMountModalOpen] = useState<boolean>(false);
     const { openBackup } = useExplorerTabs();
     const [sBackupList, setBackupList] = useRecoilState<any[]>(gBackupList);
@@ -299,6 +299,18 @@ export const DBExplorer = () => {
         return () => sObserver.disconnect();
     }, []);
 
+    const sState = (
+        <Side.State
+            data-testid="db-explorer-load-error"
+            pLoading={sLoading}
+            pError={sLoadError && (sLoadError.reason ?? t('database-ui.table-list-failed.error'))}
+            pLoadedAt={sLoadedAt}
+            pIsEmpty={sDBList.length === 0}
+            pEmpty="No databases"
+            pOnRetry={init}
+        />
+    );
+
     return (
         <>
             <div ref={sPanelRef} className={`db-explorer-search-wrap ${sIsNarrow ? 'is-narrow' : ''}`}>
@@ -341,19 +353,13 @@ export const DBExplorer = () => {
                                     />
                                 </>
                             )}
-                            <Button
-                                size="side"
-                                variant="ghost"
-                                icon={<LuRefreshCw size={16} />}
-                                isToolTip
-                                toolTipContent={t('database-ui.refresh.label')}
-                                onClick={(aEvent: any) => init(aEvent)}
-                                data-testid="db-explorer-refresh" aria-label={t('database-ui.refresh.label')}
-                            />
+                            <Side.Refresh aria-label={t('database-ui.refresh.label')} data-testid="db-explorer-refresh" pLoading={sLoading} onClick={init} />
                         </Button.Group>
                     </Side.HeaderActions>
-                    {sLoadError && <Side.LoadError data-testid="db-explorer-load-error" pReason={sLoadError.reason ?? t('database-ui.table-list-failed.error')} pLastLoadedAt={sLoadedAt} pRetrying={sLoading} pOnRetry={init} />}
+                    {/* a failure goes across the panel over the rows, the rest where the rows are */}
+                    {sLoadError && sState}
                     <Side.List>
+                        {!sLoadError && sState}
                         {/* DB LIST — a search that matches nothing takes the database rows with
                             it. Leaving them as a row of `0/14` chevrons over an empty tree looks
                             like the nodes failed to expand rather than like a search that found

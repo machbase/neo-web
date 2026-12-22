@@ -277,4 +277,4 @@ export const setTypeFilter = (aFilters: TypeFilterMap, aDbName: string, aTypes: 
 
 export const clearAllTypeFilters = (): TypeFilterMap => ({});
 
-export const formatCount = (aValue: number): string => aValue.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+export const formatCount = (aValue: number | string): string => aValue.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');

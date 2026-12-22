@@ -8,7 +8,7 @@ import { useTabOrder, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { gCopyFileTree, gDeleteFileList, gDeleteFileTree, gFileTree, gRecentDirectory, gRenameFile, gReplaceTree } from '@/recoil/fileTree';
 import { isImage, extractionExtension } from '@/utils';
 import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Delete, Download, Update, Rename, TbFolderPlus, TbCloudDown, VscNewFile } from '@/assets/icons/Icon';
 import { useRecoilState, useSetRecoilState } from 'recoil';
 import { FileTree } from '../../fileTree/file-tree';
@@ -19,7 +19,7 @@ import OpenFile from './OpenFile';
 import { FolderModal } from './FolderModal';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { DeleteModal } from '../../modal/DeleteModal';
-import { LuCloudDownload, LuFilePlus2, LuFolderPlus, LuRefreshCw } from 'react-icons/lu';
+import { LuCloudDownload, LuFilePlus2, LuFolderPlus } from 'react-icons/lu';
 import { SIDE_SECTION_FOLDED } from '@/design-system/components/Side';
 import { Side, ContextMenu, ContextMenuPosition, Button } from '@/design-system/components';
 import { renameManager } from '@/utils/file-manager';
@@ -42,6 +42,8 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
     const readTree = useFileTreeRead();
     const treeRequests = useAbortController();
     const { t, i18n } = useTranslation();
+    // The read of the whole tree that is out. A folder pressed meanwhile opens after it, in the tree it brings.
+    const sRootRead = useRef<Promise<void>>();
     const sParedData: FileTreeType = {
         depth: 0,
         dirs: [],
@@ -68,7 +70,11 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
     const [selectedFile, setSelectedFile] = useState<FileType | undefined>(undefined);
     const [selectedContextFile, setSelectedContextFile] = useState<FileType | FileTreeType | undefined>(undefined);
     const [sLoadFileTree, setLoadFileTree] = useState<boolean>(false);
+    // why the last read of the tree failed, and when the one on screen was read
+    const [sLoadError, setLoadError] = useState<{ reason?: string }>();
+    const [sLoadedAt, setLoadedAt] = useState<number | undefined>(undefined);
     const [sCollapseTree, setCollapseTree] = useState(true);
+    const [sCollapseTabs, setCollapseTabs] = useState(true);
     const [sIsFolderModal, setIsFoldermodal] = useState<boolean>(false);
     const [sIsUrlDownloadModal, setIsUrlDownloadModal] = useState<boolean>(false);
     const [sIsGit, setIsGit] = useState(false);
@@ -134,6 +140,12 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
         return {signal, canApply: () => !signal.aborted && session === getRequestSession()};
     };
     const getFileTree = async () => {
+        const sRead = readRoot();
+        sRootRead.current = sRead;
+        await sRead;
+        if (sRootRead.current === sRead) sRootRead.current = undefined;
+    };
+    const readRoot = async () => {
         const {signal, canApply} = beginTreeRead();
         setLoadFileTree(true);
         try {
@@ -142,23 +154,15 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                 if (!isCurrent()) return;
                 const failure = getFileRequestFailureDetails(response, i18n.t('file-explorer-errors.tree-failed.error'));
                 if (failure || !response?.data) {
-                    Toast.error(failure?.reason ?? i18n.t('file-explorer-errors.tree-failed.error'), {
-                        testId: 'file-explorer-error-toast',
-                        id: 'file-explorer-refresh',
-                        ...(!failure || failure.fallbackUsed ? { content: <LiveText render={(translate) => translate('file-explorer-errors.tree-failed.error')} /> } : {}),
-                    });
+                    setLoadError({ reason: failure?.fallbackUsed ? undefined : failure?.reason });
                     return;
                 }
+                setLoadError(undefined);
+                setLoadedAt(Date.now());
                 return fileTreeParser(response.data, '/', 0, '0');
             }, {canApply});
         } catch {
-            if (canApply()) {
-                Toast.error(i18n.t('file-explorer-errors.tree-failed.error'), {
-                    testId: 'file-explorer-error-toast',
-                    id: 'file-explorer-refresh',
-                    content: <LiveText render={(translate) => translate('file-explorer-errors.tree-failed.error')} />,
-                });
-            }
+            if (canApply()) setLoadError({});
         } finally {
             if (canApply()) setLoadFileTree(false);
             treeRequests.releaseSignal(signal);
@@ -185,6 +189,9 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
 
     const onFetchDir = async (aSelectedDir: FileTreeType, aIsOpen: boolean) => {
         closeContextMenu();
+        const sSession = getRequestSession();
+        while (sRootRead.current) await sRootRead.current;
+        if (sSession !== getRequestSession()) return;
         const {signal, canApply} = beginTreeRead();
         try {
             await readTree(async (current, isCurrent) => {
@@ -390,8 +397,7 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
         closeContextMenu();
     };
 
-    const handleRefresh = (e?: MouseEvent) => {
-        if (e) e.stopPropagation();
+    const handleRefresh = () => {
         getFileTree();
     };
 
@@ -418,18 +424,17 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
         closeContextMenu();
     };
 
+    // dragged down to its name, the open tabs' section is folded too
+    const sIsTabsOpen = sCollapseTabs && sSideSizes[0] !== SIDE_SECTION_FOLDED;
     const handleOpenFileArea = () => {
-        if (sSideSizes[0] !== SIDE_SECTION_FOLDED) {
-            setSideSizes([SIDE_SECTION_FOLDED, 'auto']);
-        } else {
-            setSideSizes(['15%', '85%']);
-        }
+        setCollapseTabs(!sIsTabsOpen);
+        if (!sIsTabsOpen && sSideSizes[0] === SIDE_SECTION_FOLDED) setSideSizes(['15%', '85%']);
     };
 
     return (
         <>
             <Side.Container style={{ display: pDisplay ? '' : 'none' }} splitSizes={sSideSizes} onSplitChange={setSideSizes}>
-                <Side.Section>
+                <Side.Section folded={!sCollapseTabs}>
                     {/* the panel stays mounted while another is open: its buttons must not */}
                     {pDisplay && (
                         <Side.HeaderActions>
@@ -453,14 +458,14 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                                     icon={<LuCloudDownload size={16} />}
                                     onClick={(aEvent: any) => handleFolder(true, aEvent, true)}
                                 />
-                                <Button size="side" variant="ghost" isToolTip toolTipContent={t('explorer.refresh.label')} data-testid="file-explorer-refresh" icon={<LuRefreshCw size={16} />} onClick={(e: any) => handleRefresh(e)} />
+                                <Side.Refresh aria-label={t('explorer.refresh.label')} data-testid="file-explorer-refresh" pLoading={sLoadFileTree} onClick={handleRefresh} />
                             </Button.Group>
                         </Side.HeaderActions>
                     )}
-                    <Side.Collapse pCallback={handleOpenFileArea} pCollapseState={sSideSizes[0] !== SIDE_SECTION_FOLDED}>
+                    <Side.Collapse pCallback={handleOpenFileArea} pCollapseState={sIsTabsOpen}>
                         <span>{t('explorer.open-editors.label')}</span>
                     </Side.Collapse>
-                    {sSideSizes[0] !== SIDE_SECTION_FOLDED && (
+                    {sIsTabsOpen && (
                         <Side.List>
                             {tabIds.map(tabId => (
                                 <OpenFile tabId={tabId} pSetSelectedTab={selectTab} key={tabId} />
@@ -468,81 +473,87 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                         </Side.List>
                     )}
                 </Side.Section>
-                <Side.Section>
+                <Side.Section folded={!sCollapseTree}>
                     <Side.Collapse pCallback={() => setCollapseTree(!sCollapseTree)} pCollapseState={sCollapseTree}>
                         <span>{t('group-kind.file.many.label')}</span>
                     </Side.Collapse>
-                    {sCollapseTree &&
-                        (sLoadFileTree ? (
-                            <span>...</span>
-                        ) : (
-                            <>
-                                <Side.List>
-                                    <FileTree
-                                        rootDir={rootDir}
-                                        selectedFile={selectedFile}
-                                        onSelect={onSelect}
-                                        onFetchDir={onFetchDir}
-                                        onContextMenu={onContextMenu}
-                                        onRefresh={() => handleRefresh()}
-                                        onSetFileTree={setFileTree}
-                                        onRename={onRename}
-                                    />
-                                </Side.List>
-                                <ContextMenu isOpen={sIsContextMenu} position={sMenuPosition} onClose={closeContextMenu} data-testid="file-context-menu">
-                                    {(selectedContextFile as any)?.type === 1 && !(selectedContextFile as any)?.virtual ? (
-                                        <>
-                                            <ContextMenu.Item onClick={(aEvent: any) => handleFile(aEvent)} data-testid="new-file">
-                                                <VscNewFile size={12} />
-                                                <span>{t('explorer.new-file.label')}</span>
-                                            </ContextMenu.Item>
-                                            <ContextMenu.Item onClick={(aEvent: any) => handleFolder(true, aEvent, false)} data-testid="new-folder">
-                                                <TbFolderPlus size={12} />
-                                                <span>{t('explorer.new-folder.label')}</span>
-                                            </ContextMenu.Item>
-                                            <ContextMenu.Item onClick={(aEvent: any) => handleFolder(true, aEvent, true)} data-testid="git-clone">
-                                                <TbCloudDown size={12} />
-                                                <span>{t('explorer.git.label')}</span>
-                                            </ContextMenu.Item>
-                                        </>
-                                    ) : null}
-                                    {(selectedContextFile as any)?.type === 0 &&
-                                        !isImage((selectedContextFile as any).name as string) &&
-                                        EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id)) && (
-                                            <ContextMenu.Item onClick={handleCopy} data-testid="duplicate">
-                                                <VscCopy />
-                                                <span>{t('explorer.duplicate.label')}</span>
-                                            </ContextMenu.Item>
-                                        )}
-                                    {!(selectedContextFile as any)?.readOnly &&
-                                        ((selectedContextFile as any)?.type === 1 || EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id))) && (
-                                            <ContextMenu.Item onClick={handleRename} data-testid="rename">
-                                                <Rename />
-                                                <span>{t('explorer.rename.label')}</span>
-                                            </ContextMenu.Item>
-                                        )}
-                                    {(selectedContextFile as any)?.gitClone ? (
-                                        <ContextMenu.Item onClick={updateGitFolder} data-testid="update">
-                                            <Update />
-                                            <span>{t('explorer.update.label')}</span>
+                    {sCollapseTree && (
+                        <>
+                            <Side.State
+                                data-testid="file-explorer-load-error"
+                                pLoading={sLoadFileTree}
+                                pError={sLoadError && (sLoadError.reason ?? t('file-explorer-errors.tree-failed.error'))}
+                                pLoadedAt={sLoadedAt}
+                                pIsEmpty={!sFileTree.dirs.length && !sFileTree.files.length}
+                                pEmpty="No files"
+                                pOnRetry={handleRefresh}
+                            />
+                            <Side.List>
+                                <FileTree
+                                    rootDir={rootDir}
+                                    selectedFile={selectedFile}
+                                    onSelect={onSelect}
+                                    onFetchDir={onFetchDir}
+                                    onContextMenu={onContextMenu}
+                                    onRefresh={handleRefresh}
+                                    onSetFileTree={setFileTree}
+                                    onRename={onRename}
+                                />
+                            </Side.List>
+                            <ContextMenu isOpen={sIsContextMenu} position={sMenuPosition} onClose={closeContextMenu} data-testid="file-context-menu">
+                                {(selectedContextFile as any)?.type === 1 && !(selectedContextFile as any)?.virtual ? (
+                                    <>
+                                        <ContextMenu.Item onClick={(aEvent: any) => handleFile(aEvent)} data-testid="new-file">
+                                            <VscNewFile size={16} />
+                                            <span>{t('explorer.new-file.label')}</span>
                                         </ContextMenu.Item>
-                                    ) : null}
-                                    {!(selectedContextFile as any)?.readOnly &&
-                                        ((selectedContextFile as any)?.type === 1 || EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id))) && (
-                                            <ContextMenu.Item onClick={deleteFile} data-testid="delete">
-                                                <Delete />
-                                                <span>{t('explorer.delete.label')}</span>
-                                            </ContextMenu.Item>
-                                        )}
-                                    {(selectedContextFile as any)?.content ? (
-                                        <ContextMenu.Item onClick={downloadFile}>
-                                            <Download />
-                                            <span>{t('explorer.download.label')}</span>
+                                        <ContextMenu.Item onClick={(aEvent: any) => handleFolder(true, aEvent, false)} data-testid="new-folder">
+                                            <TbFolderPlus size={16} />
+                                            <span>{t('explorer.new-folder.label')}</span>
                                         </ContextMenu.Item>
-                                    ) : null}
-                                </ContextMenu>
-                            </>
-                        ))}
+                                        <ContextMenu.Item onClick={(aEvent: any) => handleFolder(true, aEvent, true)} data-testid="git-clone">
+                                            <TbCloudDown size={16} />
+                                            <span>{t('explorer.git.label')}</span>
+                                        </ContextMenu.Item>
+                                    </>
+                                ) : null}
+                                {(selectedContextFile as any)?.type === 0 &&
+                                    !isImage((selectedContextFile as any).name as string) &&
+                                    EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id)) && (
+                                        <ContextMenu.Item onClick={handleCopy} data-testid="duplicate">
+                                            <VscCopy />
+                                            <span>{t('explorer.duplicate.label')}</span>
+                                        </ContextMenu.Item>
+                                    )}
+                                {!(selectedContextFile as any)?.readOnly &&
+                                    ((selectedContextFile as any)?.type === 1 || EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id))) && (
+                                        <ContextMenu.Item onClick={handleRename} data-testid="rename">
+                                            <Rename />
+                                            <span>{t('explorer.rename.label')}</span>
+                                        </ContextMenu.Item>
+                                    )}
+                                {(selectedContextFile as any)?.gitClone ? (
+                                    <ContextMenu.Item onClick={updateGitFolder} data-testid="update">
+                                        <Update />
+                                        <span>{t('explorer.update.label')}</span>
+                                    </ContextMenu.Item>
+                                ) : null}
+                                {!(selectedContextFile as any)?.readOnly &&
+                                    ((selectedContextFile as any)?.type === 1 || EXTENSION_SET.has(extractionExtension((selectedContextFile as any)?.id))) && (
+                                        <ContextMenu.Item onClick={deleteFile} data-testid="delete">
+                                            <Delete />
+                                            <span>{t('explorer.delete.label')}</span>
+                                        </ContextMenu.Item>
+                                    )}
+                                {(selectedContextFile as any)?.content ? (
+                                    <ContextMenu.Item onClick={downloadFile}>
+                                        <Download />
+                                        <span>{t('explorer.download.label')}</span>
+                                    </ContextMenu.Item>
+                                ) : null}
+                            </ContextMenu>
+                        </>
+                    )}
                 </Side.Section>
             </Side.Container>
             {sIsFileModal ? <FileModal setIsOpen={setIsFileModal} /> : null}

@@ -25,7 +25,6 @@ import { isTypingName, validateName } from '@/utils/fileName';
 import { isInDropSection, isMultiSelectClick } from './fileTreePath';
 import { fileMutationMessage, getFileMutationFailure, type FileMutationFailure } from '@/utils/fileMutationFailure';
 import { Side, Toast } from '@/design-system/components';
-import { Tooltip } from 'react-tooltip';
 import { EXTENSION_SET } from '@/utils/constants';
 import { Input } from '@/design-system/components';
 
@@ -402,23 +401,6 @@ export const FileTree = (props: FileTreeProps) => {
                 }}
                 style={{ flexGrow: '1', width: '100%', backgroundColor: 'transparent' }}
             />
-            <Tooltip
-                id="shared-file-tooltip"
-                className="file-tree-tooltip"
-                place="top"
-                positionStrategy="absolute"
-                delayShow={500}
-                style={{
-                    borderRadius: 'calc(4px * var(--neo-radius-scale, 1))',
-                    fontSize: '12px',
-                    maxWidth: '300px',
-                    wordBreak: 'break-all',
-                    wordWrap: 'break-word',
-                    whiteSpace: 'pre-wrap',
-                    overflowWrap: 'break-word',
-                    zIndex: 9999,
-                }}
-            />
         </div>
     );
 };
@@ -561,11 +543,9 @@ export const GitIcon = ({ aFile, aRefreshCallback }: { aFile: FileTreeType; aRef
 };
 
 // a name the editor can't open is dimmed, except on a selected row: there it takes the row's colour
-const FileNameWithTooltip = ({ file, onSelection }: { file: FileType | FileTreeType; onSelection: boolean }) => {
+const FileName = ({ file, onSelection }: { file: FileType | FileTreeType; onSelection: boolean }) => {
     return (
         <span
-            data-tooltip-id="shared-file-tooltip"
-            data-tooltip-content={file.name}
             className={file.type === 1 || EXTENSION_SET.has(extractionExtension(file.name)) || onSelection ? undefined : styles.unopenable}
         >
             {file.name}
@@ -688,6 +668,11 @@ const FileDiv = ({
                 resetRenameValue();
             }
         }
+        // an Escape that ends an input method's composition is not one for the rename
+        if (e.code === 'Escape' && !e.nativeEvent.isComposing) {
+            e.stopPropagation();
+            resetRenameValue();
+        }
     };
     const resetRenameValue = () => {
         setIsRename(false);
@@ -756,7 +741,7 @@ const FileDiv = ({
                         </div>
                     ) : (
                         <Side.ItemText>
-                            <FileNameWithTooltip file={file} onSelection={isSelected || isMarked} />
+                            <FileName file={file} onSelection={isSelected || isMarked} />
                         </Side.ItemText>
                     )}
                 </Side.ItemContent>

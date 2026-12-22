@@ -8,7 +8,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { RecoilRoot } from 'recoil';
 import { AxiosError } from 'axios';
 import { FileExplorer } from './index';
-import { getFiles, deleteFile } from '@/api/repository/fileTree';
+import { getFiles, deleteFile, moveFile } from '@/api/repository/fileTree';
 import { Toast } from '@/design-system/components';
 import { gDeleteFileList } from '@/recoil/fileTree';
 
@@ -84,25 +84,75 @@ const clickRefresh = async () => {
 describe('FileExplorer failure notice', () => {
     beforeEach(() => jest.clearAllMocks());
 
-    it('keeps the previous tree and toasts the reason when Refresh gets an HTTP 500', async () => {
+    it('keeps the previous tree and says why over it when Refresh gets an HTTP 500', async () => {
         await mountWithTree();
         (getFiles as jest.Mock).mockResolvedValueOnce({ status: 500, statusText: 'Internal', headers: {}, data: { success: false, reason: 'disk failure' } });
         await clickRefresh();
 
-        await waitFor(() => expect(Toast.error).toHaveBeenCalled());
-        expect((Toast.error as jest.Mock).mock.calls[0][0]).toContain('disk failure');
+        expect(await screen.findByTestId('file-explorer-load-error')).toHaveTextContent('Not refreshed · disk failure · as of');
         expect(screen.getByTestId(itemId('/keep.sql'))).toBeInTheDocument();
-        expect(screen.queryByText('...')).toBeNull();
+        // a line that stays, not a toast that fades
+        expect(Toast.error).not.toHaveBeenCalled();
     });
 
-    it('releases the "..." loading state and toasts on a network error', async () => {
+    it('a network error ends the refresh; Retry reads the tree again and clears the line', async () => {
         await mountWithTree();
         (getFiles as jest.Mock).mockResolvedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
         await clickRefresh();
 
-        await waitFor(() => expect(Toast.error).toHaveBeenCalled());
-        expect(screen.queryByText('...')).toBeNull();
+        expect(await screen.findByTestId('file-explorer-load-error')).toHaveTextContent('Network Error');
+        expect(screen.getByTestId('file-explorer-refresh').querySelector('.turning')).toBeNull();
         expect(screen.getByTestId(itemId('/keep.sql'))).toBeInTheDocument();
+
+        (getFiles as jest.Mock).mockResolvedValueOnce(ROOT);
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('file-explorer-load-error-retry'));
+        });
+        expect(screen.queryByTestId('file-explorer-load-error')).toBeNull();
+    });
+
+    it('a first read that fails is not an empty folder; an empty folder says so', async () => {
+        (getFiles as jest.Mock).mockResolvedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+        renderExplorer();
+        expect(await screen.findByTestId('file-explorer-load-error')).toHaveTextContent("Couldn't load · Network Error");
+        expect(screen.queryByText('No files')).toBeNull();
+
+        (getFiles as jest.Mock).mockResolvedValueOnce({ ...ROOT, data: { ...ROOT.data, children: [] } });
+        await clickRefresh();
+        expect(await screen.findByText('No files')).toBeInTheDocument();
+    });
+
+    it('a folder pressed while the tree is read again opens after it, and the read is kept', async () => {
+        await mountWithTree();
+        let answer!: (aValue: unknown) => void;
+        (getFiles as jest.Mock).mockReturnValueOnce(new Promise((aResolve) => (answer = aResolve)));
+        await clickRefresh();
+        await act(async () => {
+            fireEvent.click(screen.getByTestId(itemId('/docs')));
+        });
+        const sAsked = (getFiles as jest.Mock).mock.calls.length;
+        const file = (aName: string) => ({ name: aName, isDir: false, type: '.sql', lastModifiedUnixMillis: 1, gitClone: false, virtual: false });
+        (getFiles as jest.Mock).mockResolvedValueOnce({ success: true, data: { ...ROOT.data, name: 'docs', children: [file('inside.sql')] } });
+        await act(async () => answer({ ...ROOT, data: { ...ROOT.data, children: [...ROOT.data.children, file('new.sql')] } }));
+        expect(await screen.findByTestId(itemId('/new.sql'))).toBeInTheDocument();
+        expect(await screen.findByTestId(itemId('/docs/inside.sql'))).toBeInTheDocument();
+        expect((getFiles as jest.Mock).mock.calls.length).toBe(sAsked + 1);
+    });
+
+    it('Escape leaves a rename without renaming', async () => {
+        await mountWithTree();
+        fireEvent.contextMenu(screen.getByTestId(itemId('/keep.sql')));
+        await act(async () => {
+            fireEvent.click(await screen.findByTestId('rename'));
+        });
+        const sInput = screen.getByTestId('rename-input');
+        fireEvent.change(sInput, { target: { value: 'other' } });
+        await act(async () => {
+            fireEvent.keyDown(sInput, { key: 'Escape', code: 'Escape' });
+        });
+        expect(screen.queryByTestId('rename-input')).toBeNull();
+        expect(moveFile).not.toHaveBeenCalled();
+        expect(screen.getByTestId(itemId('/keep.sql'))).toHaveTextContent('keep.sql');
     });
 
     it('toasts when opening a folder fails', async () => {
@@ -195,11 +245,11 @@ it('translates local refresh fallback and preserves server reasons and the exist
         await mountWithTree();
         (getFiles as jest.Mock).mockResolvedValueOnce(null);
         await clickRefresh();
-        expect(Toast.error).toHaveBeenLastCalledWith('파일 목록을 불러오지 못했습니다.', expect.any(Object));
+        expect(await screen.findByTestId('file-explorer-load-error')).toHaveTextContent('파일 목록을 불러오지 못했습니다.');
         expect(screen.getByTestId(itemId('/keep.sql'))).toBeInTheDocument();
         (getFiles as jest.Mock).mockResolvedValueOnce({ success: false, reason: 'SERVER SQL ERROR' });
         await clickRefresh();
-        expect(Toast.error).toHaveBeenLastCalledWith('SERVER SQL ERROR', expect.any(Object));
+        expect(await screen.findByTestId('file-explorer-load-error')).toHaveTextContent('SERVER SQL ERROR');
         expect(screen.getByTestId(itemId('/keep.sql'))).toBeInTheDocument();
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

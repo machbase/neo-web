@@ -117,7 +117,7 @@ $version-accent: var(--neo-accent-text, #4199ff);
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: c.$border-color-strong transparent;
+    scrollbar-color: c.$scrollbar-thumb transparent;
 
     span {
         user-select: none; /* standard syntax */
@@ -132,6 +132,11 @@ $version-accent: var(--neo-accent-text, #4199ff);
     display: flex;
     flex-direction: column;
     height: 100%;
+}
+
+// a folded section has one height: nothing to drag
+.sideContainer :global(.react-split__sash--disabled) {
+    pointer-events: none;
 }
 
 // Two sections one over the other: the resize handle's line is the only one, from the rows' icons to their end
@@ -154,11 +159,88 @@ $version-accent: var(--neo-accent-text, #4199ff);
     overflow-y: auto;
     padding: 0 8px 8px;
     scrollbar-width: thin;
-    scrollbar-color: c.$border-color-strong transparent;
+    scrollbar-color: c.$scrollbar-thumb transparent;
+
+    outline: none;
 
     // under the title row or a search field, not under a group's name
     &:first-child {
         padding-top: 6px;
+    }
+}
+
+.rowTooltip {
+    z-index: 9999;
+    max-width: 420px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.turning {
+    animation: sideTurn 0.9s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+@keyframes sideTurn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+// Side.State: a list with no rows, at a row's place
+.sideEmpty {
+    @include m.nav-row;
+    flex: none;
+    color: c.$side-text-muted;
+}
+
+// Its three looks start where the rows' icons do, over the list (17px) or in it, where the list keeps 8px of that
+.sideEmpty,
+.sideWaiting,
+.sideLoadError {
+    padding-right: 17px;
+    padding-left: 17px;
+
+    .sideList > & {
+        padding-right: 9px;
+        padding-left: 9px;
+    }
+}
+
+// first in the panel: where a list's first row would be
+.sideSection > .sideEmpty:first-child,
+.sideSection > .sideWaiting:first-child,
+.sideContainer > .sideEmpty:first-child,
+.sideContainer > .sideWaiting:first-child {
+    margin-top: 6px;
+}
+
+.sideWaiting {
+    flex: none;
+
+    i {
+        display: flex;
+        align-items: center;
+        height: 27px;
+
+        &::before {
+            content: '';
+            width: 62%;
+            height: 9px;
+            border-radius: 4px;
+            background: c.$border-color-default;
+        }
+
+        &:nth-child(2)::before {
+            width: 78%;
+        }
+
+        &:nth-child(3)::before {
+            width: 48%;
+        }
     }
 }
 
@@ -216,6 +298,17 @@ $version-accent: var(--neo-accent-text, #4199ff);
 
     &.open {
         transform: rotate(90deg);
+    }
+}
+
+// The arrows are on this one
+.sideItem,
+.sideGroup {
+    outline: none;
+
+    &:focus-visible {
+        outline: 2px solid c.$border-color-focus;
+        outline-offset: -2px;
     }
 }
 
@@ -298,6 +391,34 @@ $version-accent: var(--neo-accent-text, #4199ff);
         white-space: nowrap;
     }
 
+    // a second line under the name
+    &:has(.itemLines) {
+        height: 44px;
+    }
+
+    .itemLines {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+
+        .itemText {
+            flex: none;
+            line-height: 17px;
+        }
+    }
+
+    .itemDescription {
+        overflow: hidden;
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 15px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: c.$side-text-muted;
+    }
+
     .itemTextWrapper {
         display: inline-flex;
         align-items: center;
@@ -344,10 +465,27 @@ $version-accent: var(--neo-accent-text, #4199ff);
             display: none;
         }
 
+        // a switch has no box around it
+        &:has(input) {
+            margin-right: 0;
+        }
+
         button {
             @include icon-button(24px);
         }
     }
+}
+
+// The small text at a row's right end: on the name's baseline
+.itemMeta {
+    position: relative;
+    top: 1.4px;
+    flex: none;
+    font-size: 11px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: c.$side-text-muted;
 }
 
 // Side.LoadError — the side panels' "this list could not be read" (issue #1570 F-180, F-103): what happened with
@@ -359,7 +497,8 @@ $version-accent: var(--neo-accent-text, #4199ff);
     align-items: center;
     gap: 0 10px;
     min-width: 0;
-    padding: 4px 17px 8px;
+    padding-top: 4px;
+    padding-bottom: 8px;
     font-size: 13px;
     color: c.$text-primary;
 }

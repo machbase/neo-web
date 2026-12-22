@@ -74,6 +74,7 @@ export const useActiveBridge = () => useTabSelector(state => active(state).bridg
 export const useActiveSubr = () => useTabSelector(state => active(state).subscriber);
 export const useActiveKey = () => useTabSelector(state => active(state).key);
 export const useActiveToken = () => useTabSelector(state => active(state).token);
+export const useActiveShell = () => useTabSelector(state => active(state).shell);
 export const useActiveCamera = () => useTabSelector(state => {
     const { camera, event } = active(state);
     return camera ?? event;
