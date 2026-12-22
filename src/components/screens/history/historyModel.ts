@@ -1,7 +1,7 @@
 import type { QueryRun, QueryRunStatus } from '@/api/repository/queryHistory';
 
 // What the Query history screen (#1610) works out from the runs: the day each belongs to (this
-// browser's days), the 14-day bars, the filters, and a run's time by step.
+// browser's days), the 14-day bars and the filters.
 
 /** The bars, and the longest period, are this many days with today. */
 export const BAR_DAYS = 14;
@@ -81,42 +81,6 @@ export const groupByDay = (aRuns: readonly DatedRun[]): DayGroup[] => {
     const sGroups = new Map<number, DatedRun[]>();
     aRuns.forEach((aRun) => sGroups.set(aRun.day, [...(sGroups.get(aRun.day) ?? []), aRun]));
     return [...sGroups].map(([day, runs]) => ({ day, runs }));
-};
-
-export interface RunStep {
-    label: string;
-    start: number;
-    duration: number;
-}
-
-/**
- * Where the time went. The record has offsets on one clock; a step is the time between two of them.
- * A run that failed or was cancelled ended inside the first step it did not finish, which is its last.
- * One that completed without a mark (a statement with no result set) has no such step, and that time
- * is the last part. No steps when they were not recorded, as for what the SQL editor records.
- */
-export const runSteps = (aRun: QueryRun): RunStep[] => {
-    if (aRun.connectedMs === undefined) return [];
-    const sSteps: RunStep[] = [];
-    let sFrom = 0;
-    const add = (label: string, aEnd: number) => {
-        const sEnd = Math.max(sFrom, aEnd);
-        sSteps.push({ label, start: sFrom, duration: sEnd - sFrom });
-        sFrom = sEnd;
-    };
-    for (const [label, aMark] of [
-        ['Connect', aRun.connectedMs],
-        ['Prepare', aRun.readyMs],
-        ['First row', aRun.firstRowMs],
-    ] as const) {
-        if (aMark !== undefined) add(label, aMark);
-        else if (aRun.status !== 'completed') {
-            add(label, aRun.elapsedMs);
-            return sSteps;
-        }
-    }
-    add('Remaining', aRun.elapsedMs);
-    return sSteps;
 };
 
 /** What of the SQL was not saved, in words. */

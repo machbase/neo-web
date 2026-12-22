@@ -7,8 +7,8 @@ jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => m
 jest.mock('@/utils', () => ({ getUserName: () => mockUser(), isCurUserEqualAdmin: () => mockAdmin() }));
 
 const FROM = 1765206000000;
-const ROW = ['a', 1766370000000000000, 'Completed', 'sql', 'SELECT ?', 1, null, 'MACHBASEDB', 'trend.sql', 'Asia/Seoul', 38.2, 3, 12, 30, 24, 1, 1800];
-const PLAN = ['b', 1766370000000000000, 'Completed', 'plan', 'EXPLAIN SELECT A', 0, null, null, null, null, 8, 3, null, null, null, 0, null];
+const ROW = ['a', 1766370000000000000, 'Completed', 'sql', 'SELECT ?', 1, null, 'MACHBASEDB', 'trend.sql', 'Asia/Seoul', 38.2, 24, 1, 1800];
+const PLAN = ['b', 1766370000000000000, 'Completed', 'plan', 'EXPLAIN SELECT A', 0, null, null, null, null, 8, null, 0, null];
 const good = (rows: unknown[][]) => ({ success: true, data: { rows } });
 const bad = (svrReason: string) => ({ status: 500, data: { success: false, reason: svrReason } });
 
@@ -42,15 +42,12 @@ describe('a row of the table', () => {
             rows: 24,
             partial: true,
             bytes: 1800,
-            connectedMs: 3,
-            readyMs: 12,
-            firstRowMs: 30,
         });
     });
 
     it('keeps apart no result set and no rows, and leaves out what is NULL', () => {
-        expect(toQueryRun(PLAN)).toMatchObject({ plan: true, file: '', zone: '', rows: undefined, bytes: undefined, partial: false, readyMs: undefined });
-        expect(toQueryRun(ROW.map((aValue, i) => (i === 14 ? 0 : aValue)))?.rows).toBe(0);
+        expect(toQueryRun(PLAN)).toMatchObject({ plan: true, file: '', zone: '', rows: undefined, bytes: undefined, partial: false });
+        expect(toQueryRun(ROW.map((aValue, i) => (i === 11 ? 0 : aValue)))?.rows).toBe(0);
     });
 
     it('is dropped when its status, time or id is not one', () => {

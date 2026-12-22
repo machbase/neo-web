@@ -11,7 +11,6 @@ import {
     lastDays,
     maskedNote,
     matchRuns,
-    runSteps,
     sortRuns,
     timePosition,
 } from './historyModel';
@@ -92,33 +91,6 @@ it('groups the runs by day in their order', () => {
         [DAYS[6], ['before']],
         [DAYS[0], ['first']],
     ]);
-});
-
-describe('where the time went', () => {
-    const durations = (aFields: Partial<QueryRun>) => runSteps(run(aFields)).map((aStep) => aStep.duration);
-
-    it('is the time between the offsets, and adds up to the whole', () => {
-        expect(runSteps(run({ elapsedMs: 38, connectedMs: 3, readyMs: 12, firstRowMs: 30 }))).toEqual([
-            { label: 'Connect', start: 0, duration: 3 },
-            { label: 'Prepare', start: 3, duration: 9 },
-            { label: 'First row', start: 12, duration: 18 },
-            { label: 'Remaining', start: 30, duration: 8 },
-        ]);
-    });
-
-    it('ends in the step a failed or cancelled run did not finish', () => {
-        expect(durations({ status: 'failed', elapsedMs: 4, connectedMs: 3 })).toEqual([3, 1]);
-        expect(durations({ status: 'cancelled', elapsedMs: 30200, connectedMs: 3, readyMs: 17 })).toEqual([3, 14, 30183]);
-    });
-
-    it('has no such step for a statement with no result set or no rows', () => {
-        expect(durations({ elapsedMs: 9, connectedMs: 2 })).toEqual([2, 7]);
-        expect(durations({ elapsedMs: 9, connectedMs: 2, readyMs: 5 })).toEqual([2, 3, 4]);
-    });
-
-    it('is not known when it never connected', () => {
-        expect(durations({ status: 'failed' })).toEqual([]);
-    });
 });
 
 it('says what of the SQL was not saved', () => {

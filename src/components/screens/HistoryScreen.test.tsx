@@ -52,11 +52,8 @@ const RUNS = [
         partial: true,
         bytes: 18400,
         zone: 'Asia/Seoul',
-        connectedMs: 2,
-        readyMs: 5,
-        firstRowMs: 8,
     }),
-    run({ id: 'bad', sql: 'SELECT * FROM VIBRATON', status: 'failed', error: 'Table VIBRATON does not exist.', at: at(1), file: 'trend.sql', connectedMs: 2 }),
+    run({ id: 'bad', sql: 'SELECT * FROM VIBRATON', status: 'failed', error: 'Table VIBRATON does not exist.', at: at(1), file: 'trend.sql' }),
     run({ id: 'stop', sql: 'SELECT COUNT(*) FROM VIBRATION', status: 'cancelled', error: 'Client request cancelled.', at: at(3) }),
 ];
 const ok = (aRuns: QueryRun[]) => ({ status: 'ok', runs: aRuns });
@@ -145,7 +142,6 @@ describe('an opened run', () => {
         expect(sDetail).toHaveTextContent('Asia/Seoul');
         expect(sDetail).toHaveTextContent('1 value is saved as ?.');
         expect(screen.getByTestId('history-figures')).toHaveTextContent('Time taken10msRows received200partialResponse size18.4KB');
-        expect(screen.getByTestId('history-steps')).toHaveTextContent('Connect2 msPrepare3 msFirst row3 msRemaining2 ms');
         fireEvent.click(rows()[0]);
         expect(screen.getAllByTestId('history-detail')).toHaveLength(1);
         expect(toggle(0)).toHaveFocus();
@@ -154,10 +150,9 @@ describe('an opened run', () => {
         expect(toggle(0)).toHaveFocus();
     });
 
-    it('shows the SQL of a run that asked for a plan, and no steps when they were not recorded', async () => {
+    it('shows the SQL of a run that asked for a plan', async () => {
         await show(ok([run({ plan: true, sql: 'EXPLAIN SELECT A' })]));
         fireEvent.click(rows()[0]);
-        expect(screen.queryByTestId('history-steps')).not.toBeInTheDocument();
         expect(screen.getByTestId('history-sql')).toHaveTextContent('EXPLAIN SELECT A');
     });
 

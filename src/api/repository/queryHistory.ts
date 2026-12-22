@@ -31,10 +31,6 @@ export interface QueryRun {
     partial: boolean;
     /** The size of the response, when it was recorded. */
     bytes?: number;
-    /** Offsets from the start of the request, not durations; absent when that point was not reached. */
-    connectedMs?: number;
-    readyMs?: number;
-    firstRowMs?: number;
 }
 
 export type QueryHistoryRead =
@@ -61,9 +57,6 @@ const COLUMNS = [
     'FILE_NAME',
     'TIME_ZONE',
     'ELAPSED_MS',
-    'CONNECTED_MS',
-    'READY_MS',
-    'FIRST_ROW_MS',
     'ROW_COUNT',
     'PARTIAL',
     'RESPONSE_BYTES',
@@ -104,10 +97,6 @@ export const toQueryRun = (aRow: readonly unknown[]): QueryRun | null => {
         rows: number(sRow.ROW_COUNT),
         partial: number(sRow.PARTIAL) === 1,
         bytes: number(sRow.RESPONSE_BYTES),
-        // 0 is a point that was not reached, as NULL is
-        connectedMs: number(sRow.CONNECTED_MS) || undefined,
-        readyMs: number(sRow.READY_MS) || undefined,
-        firstRowMs: number(sRow.FIRST_ROW_MS) || undefined,
     };
 };
 
@@ -159,8 +148,8 @@ const CREATE = [
     `CREATE TABLE IF NOT EXISTS ${QUERY_HISTORY_TABLE} (` +
         'ID VARCHAR(36) PRIMARY KEY, ACCOUNT_ID INTEGER NOT NULL, STARTED_AT DATETIME NOT NULL, STATUS VARCHAR(16) NOT NULL,' +
         ' MODE VARCHAR(8) NOT NULL, SQL_TEXT VARCHAR(8200), MASKED SHORT NOT NULL, ERROR_TEXT VARCHAR(1100), DB_NAME VARCHAR(256),' +
-        ' FILE_NAME VARCHAR(512), TIME_ZONE VARCHAR(80), TIME_FORMAT VARCHAR(128), ELAPSED_MS DOUBLE NOT NULL, CONNECTED_MS DOUBLE,' +
-        ' READY_MS DOUBLE, FIRST_ROW_MS DOUBLE, FINISHED_MS DOUBLE, ROW_COUNT LONG, PARTIAL SHORT NOT NULL, RESPONSE_BYTES LONG, PLAN_TEXT TEXT)',
+        ' FILE_NAME VARCHAR(512), TIME_ZONE VARCHAR(80), TIME_FORMAT VARCHAR(128), ELAPSED_MS DOUBLE NOT NULL,' +
+        ' ROW_COUNT LONG, PARTIAL SHORT NOT NULL, RESPONSE_BYTES LONG)',
     `CREATE INDEX IF NOT EXISTS ${TABLE_NAME}_IX1 ON ${QUERY_HISTORY_TABLE} (ACCOUNT_ID, STARTED_AT)`,
     `CREATE INDEX IF NOT EXISTS ${TABLE_NAME}_IX2 ON ${QUERY_HISTORY_TABLE} (STARTED_AT)`,
 ];
