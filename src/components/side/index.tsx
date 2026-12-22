@@ -3,6 +3,7 @@ import { AppStoreSide } from './AppStore';
 import { BridgeSide } from './Bridge';
 import { DBExplorer } from './DBExplorer/DBExplorer';
 import { FileExplorer } from './FileExplorer';
+import { LibrarySide } from './Library';
 import { ReferenceSide } from './Reference';
 import { SecurityKeySide } from './SecurityKey';
 import { ErrorBoundary, Side } from '@/design-system/components';
@@ -51,7 +52,8 @@ export const SidePanel = ({
                 {pSelectedExtension === 'KEY' && <SecurityKeySide />}
                 {pSelectedExtension === 'APPSTORE' && <AppStoreSide />}
                 {pSelectedExtension === 'REFERENCE' && <ReferenceSide />}
-                {(NEW_PANELS as readonly string[]).includes(pSelectedExtension) && <WorkspacePanel pId={pSelectedExtension} />}
+                {pSelectedExtension === 'LIBRARY' && <LibrarySide />}
+                {pSelectedExtension !== 'LIBRARY' && (NEW_PANELS as readonly string[]).includes(pSelectedExtension) && <WorkspacePanel pId={pSelectedExtension} />}
             </ErrorBoundary>
         </Side.Root>
     );

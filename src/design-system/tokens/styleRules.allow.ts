@@ -18,7 +18,7 @@ export const STYLE_RULE_EXCEPTIONS: readonly StyleRuleException[] = [
     { file: /(panels\/video\/VideoPanel\.tsx|Camera\/Event\/EventDetailModal\.tsx)/, match: /248, 113, 113/, why: "a missing video segment's mark (data)" },
     { file: /createPanel\/option\/YAxisOptions\.tsx/, match: /#FF0000/, why: 'the default colour of a new threshold line (data the user edits)' },
     { file: /tql\/ShowVisualization\.tsx/, match: /#000000/, why: "a chart title's own colour (data)" },
-    { file: /monaco\/MonacoEditor\.tsx/, match: /editor\.lineHighlightBorder/, why: "the current line's box: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
+    { file: /monaco\/useEditorTheme\.ts/, match: /editor\.lineHighlightBorder/, why: "the current line's box: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
     { file: /design-system\/theme\/appChartTheme\.ts/, match: /APP_CHART_LINE =/, why: "a chart's grid and axis lines: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
     { file: /Camera\/eventsModal\.module\.scss/, match: /#2e7d32|#e65100|#6a1b9a|#283593/, why: "an event chip's colour tells event kinds apart (data colours)" },
     { file: /newBoard\/ShellCards\.tsx/, why: "a terminal's look in a shell card (a terminal's own colours)" },

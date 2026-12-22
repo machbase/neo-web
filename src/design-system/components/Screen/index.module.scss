@@ -23,10 +23,22 @@
 .header {
     display: flex;
     flex: none;
+    box-sizing: border-box;
     align-items: center;
     gap: 12px;
-    min-height: 62px;
-    padding: 0 24px;
+    // the side panel's title row, so the two titles stand on one line; what is under it starts 8px lower
+    min-height: 44px;
+    margin-bottom: 8px;
+    padding: 4px 16px 0;
+}
+
+// a long name stays whole; the filters give way first
+.headerFilled {
+    flex-wrap: wrap;
+
+    .title {
+        flex-shrink: 0;
+    }
 }
 
 .title {
@@ -69,14 +81,14 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 0 24px 12px;
+    padding: 0 16px 12px;
 }
 
 .body {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 0 24px 24px;
+    padding: 0 16px 16px;
 }
 
 .sectionLabel {

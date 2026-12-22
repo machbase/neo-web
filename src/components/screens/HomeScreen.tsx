@@ -25,6 +25,7 @@ import { gServerVersion } from '@/recoil/appStore';
 import { gShellList } from '@/recoil/recoil';
 import { extractionExtension } from '@/utils';
 import { useRecentFiles } from '@/utils/recentFiles';
+import { shortTime } from '@/utils/shortTime';
 import { Relief } from './home/Relief';
 import { ServerActivity } from './home/ServerActivity';
 import { useHomeOpen, type HomeTool } from './home/useHomeOpen';
@@ -86,14 +87,6 @@ const Row = ({ type, title, detail, onClick, testId }: { type: string; title: st
         <LuArrowUpRight className={styles.rowArrow} aria-hidden="true" />
     </button>
 );
-
-const when = (aTime: number) => {
-    const sDate = new Date(aTime);
-    const sTime = sDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    return sDate.toDateString() === new Date().toDateString()
-        ? `Today ${sTime}`
-        : `${sDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${sTime}`;
-};
 
 export const HomeScreen = () => {
     const { t } = useTranslation();
@@ -221,7 +214,7 @@ export const HomeScreen = () => {
                                                 key={aFile.path + aFile.name}
                                                 type={extractionExtension(aFile.name).toLowerCase()}
                                                 title={aFile.name}
-                                                detail={`${aFile.path} · ${when(aFile.openedAt)}`}
+                                                detail={`${aFile.path} · ${shortTime(aFile.openedAt)}`}
                                                 onClick={() => open.recent(aFile)}
                                                 testId={`home-recent-${encodeURIComponent(aFile.path + aFile.name)}`}
                                             />

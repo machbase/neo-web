@@ -1,0 +1,280 @@
+@use '@/design-system/tokens' as t;
+
+// My workspace's document (#1610): what it holds on the left, its versions on the right (316px).
+// The two sides fill the page and scroll inside; under 300px of height the page scrolls instead.
+.page {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 316px;
+    gap: 14px;
+    height: 100%;
+    min-height: 300px;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+}
+
+@container (max-width: 639px) {
+    .page {
+        grid-template-rows: none;
+        grid-template-columns: minmax(0, 1fr);
+        height: auto;
+        min-height: 0;
+    }
+}
+
+.head {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-height: 46px;
+    padding: 7px 10px 7px 16px;
+    border-bottom: 1px solid t.$border-color-default;
+
+    h3 {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 500;
+    }
+
+    small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+.headActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.titleRow {
+    composes: head;
+    min-height: 42px;
+    padding-block: 5px;
+    border-bottom: 0;
+}
+
+// a secondary button that reads as one to press, not as a disabled one
+.plain.plain:not(:disabled) {
+    color: t.$text-primary;
+}
+
+.content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 16px;
+    overflow: auto;
+}
+
+.compareNote {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0 0 8px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+
+    i,
+    u {
+        margin-right: 6px;
+        font-style: normal;
+        font-weight: 500;
+        text-decoration: none;
+    }
+
+    i {
+        color: t.$success-text;
+    }
+
+    u {
+        color: t.$error-text;
+    }
+}
+
+// the lines of a content on its way
+.waiting {
+    display: grid;
+    gap: 18px;
+    padding-top: 9px;
+
+    i {
+        height: 9px;
+        background: t.$border-color-default;
+        border-radius: t.rounded(4px);
+    }
+}
+
+// two ways of looking at an old version
+.segment {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+
+    button {
+        height: 24px;
+        padding: 0 9px;
+        color: t.$text-secondary;
+        font: inherit;
+        font-size: 12.5px;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &[aria-pressed='true'] {
+            color: t.$text-primary;
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+
+        &:disabled {
+            color: t.$text-muted;
+            cursor: default;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+}
+
+.versions {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+    border-top: 1px solid t.$border-color-default;
+
+    li + li {
+        border-top: 1px solid t.$border-color-default;
+    }
+
+    button {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 0 8px;
+        align-items: center;
+        width: 100%;
+        min-height: 50px;
+        padding: 6px 16px;
+        color: t.$text-primary;
+        font: inherit;
+        text-align: left;
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+
+        &:hover {
+            background: t.$table-row-hover-bg;
+        }
+
+        &[aria-current='true'] {
+            background: t.$side-selected-bg;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+
+    b {
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+    }
+
+    small {
+        grid-column: 2;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+// what a dashboard, a board or a worksheet is made of
+.parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+        padding: 10px 12px;
+        border: 1px solid t.$border-color-default;
+        border-radius: t.rounded(6px);
+    }
+
+    b,
+    span,
+    code {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    b {
+        font-weight: 500;
+    }
+
+    span,
+    code {
+        color: t.$text-tertiary;
+        font-family: inherit;
+        font-size: 12px;
+    }
+}
+
+.cells {
+    display: grid;
+    gap: 14px;
+
+    > p {
+        margin: 0;
+        white-space: pre-wrap;
+    }
+}
+
+.note {
+    margin: 0;
+    color: t.$text-tertiary;
+}
+
+.dialog {
+    width: 460px;
+
+    p {
+        margin: 0;
+        line-height: 1.5;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+    }
+
+    b {
+        font-weight: 500;
+    }
+}
+

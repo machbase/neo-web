@@ -100,3 +100,26 @@
         opacity: 1;
     }
 }
+
+// the button after a message (retry, undo)
+.toast__action {
+    flex: none;
+    padding: 4px 6px;
+    color: t.$accent-text;
+    font: inherit;
+    font-size: t.$font-size-base;
+    font-weight: 500;
+    background: none;
+    border: 0;
+    border-radius: t.$border-radius-sm;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}

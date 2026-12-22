@@ -1,0 +1,54 @@
+@use '@/design-system/tokens' as t;
+
+.code {
+    // index.css gives every element the page's font
+    &,
+    * {
+        font-family: 'D2Coding', monospace;
+    }
+
+    font-size: 13px;
+    line-height: 20px;
+
+    > div {
+        display: flex;
+        min-height: 20px;
+        padding-right: 14px;
+        // a long document's lines off the screen are not laid out
+        content-visibility: auto;
+        contain-intrinsic-height: auto 20px;
+    }
+
+    i {
+        flex: none;
+        width: 40px;
+        padding-right: 14px;
+        color: t.$text-tertiary;
+        font-style: normal;
+        text-align: right;
+        user-select: none;
+    }
+
+    span {
+        min-width: 0;
+        white-space: pre-wrap;
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
+.added {
+    background: t.alpha(t.$success-main, 0.14);
+
+    i {
+        color: t.$success-text;
+    }
+}
+
+.removed {
+    background: t.alpha(t.$error-main, 0.12);
+
+    i {
+        color: t.$error-text;
+    }
+}

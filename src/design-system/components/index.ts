@@ -66,6 +66,7 @@ export type {
     SideItemIconProps,
     SideItemTextProps,
     SideItemActionProps,
+    SideItemMetaProps,
     SideButtonProps,
 } from './Side';
 

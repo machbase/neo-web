@@ -17,6 +17,8 @@ export interface ToastOptions {
     id?: string;
     /** Optional reactive content node rendered in place of the static message string (e.g. live i18n text). */
     content?: ReactNode;
+    /** A button after the message: retry, undo. */
+    action?: { label: string; onClick: () => void };
 }
 
 /**
@@ -28,7 +30,7 @@ export interface ToastOptions {
 
 const showToast = (message: string, variant: ToastVariant = 'info', options?: ToastOptions) => {
     if (!message || !message.trim()) return;
-    const { duration = 3000, position = 'top-right', testId, id, content } = options || {};
+    const { duration = 3000, position = 'top-right', testId, id, content, action } = options || {};
 
     const icons = {
         success: <VscCheck size={16} />,
@@ -53,6 +55,18 @@ const showToast = (message: string, variant: ToastVariant = 'info', options?: To
                 <div data-testid={testId} className={styles['toast__message']}>
                     {content ?? message}
                 </div>
+                {action ? (
+                    <button
+                        type="button"
+                        className={styles['toast__action']}
+                        onClick={() => {
+                            toast.remove(t.id);
+                            action.onClick();
+                        }}
+                    >
+                        {action.label}
+                    </button>
+                ) : null}
             </div>
         ),
         {

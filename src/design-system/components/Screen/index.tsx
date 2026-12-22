@@ -34,15 +34,17 @@ export interface ScreenHeaderProps {
     meta?: ReactNode;
     /** The buttons on the right. */
     actions?: ReactNode;
+    /** Stands between the title and the buttons in place of the meta line: filters. The screen lays it out. */
+    children?: ReactNode;
 }
 
-const Header = ({ title, meta, actions }: ScreenHeaderProps) => (
-    <header className={styles.header}>
+const Header = ({ title, meta, actions, children }: ScreenHeaderProps) => (
+    <header className={`${styles.header} ${children ? styles.headerFilled : ''}`}>
         {/* the screen's focus target: opening the screen from the menu or a tab moves focus here */}
         <h2 className={styles.title} tabIndex={-1} title={title} data-screen-title>
             {title}
         </h2>
-        <p className={styles.meta}>{meta}</p>
+        {children ?? <p className={styles.meta}>{meta}</p>}
         {actions ? <div className={styles.actions}>{actions}</div> : null}
     </header>
 );
