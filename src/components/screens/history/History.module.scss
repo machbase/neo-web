@@ -1,0 +1,844 @@
+@use '@/design-system/tokens' as t;
+
+// Query history (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, frame.css: .hq, .hx1, .hxh, .hxk, .hwf, .hwm).
+// Weights stay at 500 or less. The screen root is the size container (Screen.Root).
+
+// the edge of the page's text, and how far a row's background reaches past it
+$edge: 16px;
+$reach: 8px;
+
+.reading {
+    margin: 0;
+    padding: 0 $edge;
+    color: t.$text-tertiary;
+}
+
+// the mockup's buttons (.b), as on the home screen
+.button.button {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.buttonQuiet.buttonQuiet {
+    color: t.$text-primary;
+}
+
+.iconButton.iconButton {
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+}
+
+.recordFailure {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    margin: 0 $edge 8px;
+    color: t.$text-secondary;
+    font-size: 12px;
+    line-height: 18px;
+
+    svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-top: 2px;
+        color: t.$warning-text;
+    }
+
+    span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+// ---------- the title row: a bar for each day, the filters ----------
+
+.bars {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    height: 28px;
+
+    button {
+        display: flex;
+        box-sizing: border-box;
+        align-items: flex-end;
+        width: 10px;
+        height: 28px;
+        padding: 2px 1.5px;
+        background: none;
+        border: 0;
+        border-radius: 3px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: t.$hover-bg;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -1px;
+    }
+
+    i {
+        display: flex;
+        align-items: flex-end;
+        width: 7px;
+        overflow: hidden;
+        background: t.$status-none;
+        border-radius: 1.5px;
+    }
+
+    u {
+        width: 100%;
+        background: t.$error-main;
+    }
+
+    // the picked one stands out by the others going back
+    button[aria-pressed='true'] i {
+        background: t.$accent-light;
+    }
+
+    &:has([aria-pressed='true']) [aria-pressed='false'] i {
+        opacity: 0.45;
+    }
+}
+
+.filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-left: auto;
+}
+
+.period {
+    width: 126px;
+}
+
+.order {
+    width: 100px;
+}
+
+.segments {
+    display: inline-flex;
+    flex: none;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: 7px;
+
+    button {
+        height: 26px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-primary;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    button[aria-pressed='true'] {
+        color: t.$text-primary;
+        font-weight: 500;
+        background: t.alpha(t.$neutral-main, 0.3);
+    }
+
+    small {
+        margin-left: 5px;
+        color: t.$text-secondary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+
+.search {
+    width: 190px;
+}
+
+// ---------- the runs ----------
+
+.list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 $edge 12px;
+    // RunList keeps the pressed row in its place itself
+    overflow-anchor: none;
+    // a row reached with Tab stops under the day's name, not behind it
+    scroll-padding-top: 32px;
+    scrollbar-width: thin;
+
+    &,
+    * {
+        box-sizing: border-box;
+    }
+
+    ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    h3 {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        height: 32px;
+        // as wide as a row's background, which goes under it
+        margin: 8px (-$reach) 0;
+        padding: 0 $reach;
+        font-size: 13px;
+        font-weight: 500;
+        background: t.$bg-secondary;
+    }
+
+    section:first-child h3 {
+        margin-top: 0;
+    }
+
+    h3 > span:first-child {
+        flex: 1;
+    }
+
+    h3 small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+
+    p {
+        margin: 0;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    time {
+        flex: none;
+        min-width: 36px;
+        margin-left: 12px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    // the space between a row's parts, which the name row does not have
+    h3 time {
+        margin-left: 24px;
+    }
+}
+
+// the slowest first: the day goes with the time
+.dated time {
+    min-width: 104px;
+}
+
+.row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 56px;
+    margin-inline: -$reach;
+    padding: 0 $reach;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover {
+        background: t.$hover-bg;
+    }
+
+    // the focus ring goes round the whole row
+    &:has(.sqlLine:focus-visible) {
+        box-shadow: inset 0 0 0 2px t.$border-color-focus;
+    }
+}
+
+.kind {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 4px;
+    align-items: center;
+    width: 30px;
+
+    small {
+        color: t.$text-tertiary;
+        font-size: 11px;
+        line-height: 11px;
+        white-space: nowrap;
+    }
+}
+
+.kindIcon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin: 0 2px;
+    padding: 0;
+    background: t.$bg-elevated;
+    border: 0;
+    border-radius: 6px;
+
+    svg {
+        width: 16px;
+        height: 16px;
+    }
+}
+
+.kindSql {
+    color: t.$icon-sql;
+}
+
+.kindPlan {
+    color: t.$accent-text;
+}
+
+.kindFailed,
+.kind .kindFailed {
+    color: t.$error-text;
+}
+
+.rowText {
+    flex: 1;
+    min-width: 0;
+
+    b {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    em {
+        color: t.$error-text;
+        font-style: normal;
+    }
+}
+
+.sqlLine {
+    display: block;
+    width: 100%;
+    height: 20px;
+    padding: 0;
+    overflow: hidden;
+    color: t.$text-primary;
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 20px;
+    text-align: left;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: none;
+    }
+
+    // one line, cut short
+    > div {
+        font-size: 12.5px;
+    }
+
+    > div > div > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    // the coloured words in it too
+    > div span {
+        white-space: nowrap;
+    }
+}
+
+// over the time, which gives way to them
+.rowButtons {
+    position: absolute;
+    right: $reach;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+}
+
+.row:is(:hover, :focus-within) {
+    .rowButtons {
+        opacity: 1;
+    }
+
+    time:has(+ .rowButtons) {
+        visibility: hidden;
+    }
+}
+
+.rowButton {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: t.$text-icon;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+
+    svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    &:hover {
+        color: t.$text-primary;
+        background: t.$toolbar-hover-bg;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.textButton {
+    display: block;
+    margin: 2px 0;
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    font-size: 12px;
+    line-height: 20px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+        border-radius: 4px;
+    }
+}
+
+.more {
+    margin: 12px 0;
+}
+
+// ---------- the time a run took ----------
+
+.scale,
+.timeBar {
+    flex: none;
+    align-self: stretch;
+    width: 280px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+
+    // room for the last bar's time
+    > b {
+        position: relative;
+        display: block;
+        height: 100%;
+        margin-right: 46px;
+        font-weight: 400;
+    }
+}
+
+.scale i {
+    position: absolute;
+    top: 50%;
+    margin-top: -9px;
+    color: t.$text-tertiary;
+    font-style: normal;
+    font-weight: 400;
+    line-height: 18px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+
+    &:first-child {
+        transform: none;
+    }
+}
+
+.timeBar {
+    s {
+        position: absolute;
+        inset: 0 auto;
+        width: 1px;
+        background: t.$border-color-default;
+        opacity: 0.6;
+    }
+
+    u {
+        position: absolute;
+        top: 50%;
+        display: flex;
+        height: 10px;
+        margin-top: -5px;
+        overflow: hidden;
+        text-decoration: none;
+        border-radius: 2px;
+    }
+
+    u i {
+        flex: 1 1 0;
+        min-width: 1px;
+        background: t.$accent-light;
+    }
+
+    // where it stopped
+    .failed {
+        border-right: 2px solid t.$error-main;
+    }
+
+    .cancelled {
+        border-right: 2px solid t.$status-none;
+    }
+
+    em {
+        position: absolute;
+        top: 50%;
+        margin: -9px 0 0 6px;
+        color: t.$text-tertiary;
+        font-style: normal;
+        line-height: 18px;
+        white-space: nowrap;
+    }
+
+    .slowRun {
+        color: t.$text-primary;
+    }
+
+    // the steps are one colour, told apart by its strength
+    .connect {
+        opacity: 0.3;
+    }
+
+    .prepare {
+        opacity: 0.55;
+    }
+
+    .firstRow {
+        opacity: 1;
+    }
+
+    .remaining {
+        opacity: 0.7;
+    }
+}
+
+.narrowTime {
+    display: none;
+}
+
+// ---------- an opened run: one block of background, no box in it and no bar at its edge ----------
+
+.open {
+    margin: 0 (-$reach) 8px;
+    padding: 8px $reach 16px;
+    background: t.$bg-elevated;
+    border-radius: 8px;
+
+    // on the raised block the icon's square is a step up from it
+    .kindIcon {
+        background: t.alpha(t.$neutral-main, 0.3);
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+    }
+}
+
+.openHead {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    height: 40px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid t.$border-color-default;
+
+    p {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        white-space: pre;
+        cursor: pointer;
+    }
+
+    p b {
+        min-width: 0;
+        overflow: hidden;
+        color: t.$text-primary;
+        font-weight: 400;
+        text-overflow: ellipsis;
+    }
+
+    p span {
+        flex: none;
+    }
+}
+
+.openButton.openButton {
+    height: 28px;
+    min-height: 28px;
+    margin-left: 12px;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 40px;
+    margin: 12px 0 0 42px;
+}
+
+.codeColumn {
+    display: flow-root;
+}
+
+// at the column's top right; the code goes round it
+.codeHead {
+    display: flex;
+    float: right;
+    align-items: center;
+    height: 30px;
+    margin: -6px 0 2px 16px;
+}
+
+.code {
+    // its first line, the buttons and the figures' labels share a middle
+    margin-top: -2px;
+    cursor: pointer;
+
+    > div {
+        font-size: 12.5px;
+        cursor: text;
+    }
+
+    // a line that is a box of its own would stay narrow below the buttons too
+    > div > div {
+        display: block;
+        padding-right: 0;
+        content-visibility: visible;
+    }
+}
+
+.codeColumn p {
+    margin-top: 4px;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.codeColumn .failure {
+    margin: 4px 0;
+    color: t.$error-text;
+    font-size: 14px;
+    line-height: 22px;
+}
+
+.figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    min-height: 44px;
+
+    small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 16px;
+    }
+
+    > div > small {
+        display: block;
+        white-space: nowrap;
+    }
+
+    strong {
+        display: block;
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 500;
+        line-height: 26px;
+        white-space: nowrap;
+    }
+
+    strong small {
+        margin-left: 4px;
+    }
+}
+
+.steps {
+    position: relative;
+    margin-top: 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.step {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    height: 24px;
+    border-radius: 4px;
+
+    > span {
+        flex: none;
+        width: 64px;
+        color: t.$text-tertiary;
+        white-space: nowrap;
+    }
+
+    > b {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        height: 8px;
+        background: t.alpha(t.$neutral-main, 0.3);
+        border-radius: 2px;
+    }
+
+    i {
+        flex: none;
+        min-width: 3px;
+        background: t.$accent-light;
+        border-radius: 2px;
+    }
+
+    em {
+        flex: none;
+        width: 52px;
+        font-style: normal;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    &:hover {
+        background: t.$hover-bg;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+    }
+}
+
+// a run that did not finish: a line where it stopped, and the word at its foot
+.steps:is(.failed, .cancelled) {
+    padding-bottom: 20px;
+
+    &::after {
+        position: absolute;
+        top: 4px;
+        right: 63px;
+        bottom: 2px;
+        width: 2px;
+        background: t.$status-none;
+        content: '';
+    }
+
+    p {
+        position: absolute;
+        right: 71px;
+        bottom: 0;
+        color: t.$text-secondary;
+    }
+}
+
+.steps.failed {
+    &::after {
+        background: t.$error-main;
+    }
+
+    p {
+        color: t.$error-text;
+    }
+}
+
+.clearFailure {
+    margin: 10px 0 0;
+    color: t.$error-text;
+}
+
+// ---------- narrow ----------
+
+@container (max-width: 1040px) {
+    .filters {
+        order: 3;
+        flex: 1 0 100%;
+        margin-left: 0;
+    }
+
+    .search {
+        flex: 1;
+        width: auto;
+        min-width: 0;
+    }
+
+    // the title row's buttons stay at its end
+    .bars + .filters + div {
+        margin-left: auto;
+    }
+}
+
+@container (max-width: 1000px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .figureColumn {
+        margin-top: 16px;
+        padding-top: 12px;
+        border-top: 1px solid t.$border-color-default;
+    }
+}
+
+@container (max-width: 900px) {
+    .scale,
+    .timeBar,
+    .list h3 time {
+        display: none;
+    }
+
+    .narrowTime {
+        display: inline;
+    }
+}
+
+@container (max-width: 760px) {
+    .filters {
+        flex-wrap: wrap;
+    }
+}

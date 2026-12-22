@@ -6,7 +6,8 @@ import { sqlDiagnosticText, type SqlDiagnostic } from './sqlDiagnostic';
 import CHART from '@/components/chart';
 import { useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue, type GBoardListType } from '@/features/tabs/runtime';
 import { getTqlChart } from '@/api/repository/machiot';
-import { envDirectiveReasons, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
+import { recordQueryRun } from '@/api/repository/queryHistory';
+import { envDirectiveReasons, resolveOutputOptions, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { Button } from '@/design-system/components';
 import './index.scss';
 import { BarChart, AiOutlineFileDone, Save, LuFlipVertical, Play, SaveAs, Download, RowNumberOn, RowNumberOff } from '@/assets/icons/Icon';
@@ -34,6 +35,29 @@ const formatElapse = (aElapse: unknown): string => {
     const sMatch = /^([0-9]*\.?[0-9]+)\s*([a-zµ]+)$/i.exec(sText);
     if (!sMatch) return sText;
     return `${Number(sMatch[1]).toFixed(1)} ${sMatch[2]}`;
+};
+
+const ELAPSE_UNITS: Readonly<Record<string, number>> = { ns: 1e-6, us: 1e-3, µs: 1e-3, ms: 1, s: 1e3, m: 6e4, h: 3.6e6 };
+/** `1m2.5s` or `984.25µs` from the TQL sink, in milliseconds. `undefined` for any other shape. */
+const elapseMs = (aElapse: unknown): number | undefined => {
+    const sText = String(aElapse ?? '').trim().replace(/μ/g, 'µ');
+    if (!/^(?:\d*\.?\d+(?:ns|us|µs|ms|s|m|h))+$/.test(sText)) return undefined;
+    return [...sText.matchAll(/(\d*\.?\d+)(ns|us|µs|ms|s|m|h)/g)].reduce((aSum, [, aNumber, aUnit]) => aSum + Number(aNumber) * ELAPSE_UNITS[aUnit], 0);
+};
+
+/** What the server answered, for the query history (#1610). `INSERT`, `CREATE` … answer one MESSAGE cell, which is not a result set. */
+const runOutcome = (aSql: string, aResult: any) => {
+    if (!aResult?.data?.success) return { status: 'failed' as const, error: getChartRequestFailureDetails(aResult)?.reason ?? 'Request failed.' };
+    const sData = aResult.data.data;
+    const sIsMessage = sData?.columns?.length === 1 && sData.columns[0] === 'MESSAGE' && !/^\s*(select|with)\b/i.test(aSql);
+    const sRows: number | undefined = sIsMessage ? undefined : sData?.rows?.length;
+    const sResponse = aResult.request?.response;
+    return {
+        status: 'completed' as const,
+        rows: sRows,
+        partial: sRows !== undefined && sRows >= SQL_EDITOR_PAGE_SIZE,
+        bytes: typeof sResponse === 'string' ? new TextEncoder().encode(sResponse).length : undefined,
+    };
 };
 
 interface SqlProps {
@@ -248,8 +272,33 @@ const SqlEditor = ({
             const sQueryReslutList: any = [];
 
             try {
+                const sBoard = owner.read() ?? pInfo;
+                const sFile = sBoard.path ? `${sBoard.path}/${sBoard.name}`.replace(/\/+/g, '/').replace(/^\//, '') : '';
                 for (const curQuery of aParsedQuery) {
-                    const sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal);
+                    const sOutput = resolveOutputOptions(curQuery.env, sTimeRange, sTimeZone);
+                    const sAt = Date.now();
+                    const sClock = performance.now();
+                    // One history row for each statement sent. Not awaited: the history never holds up or fails the run.
+                    const record = (aOutcome: ReturnType<typeof runOutcome> | { status: 'cancelled' }, aElapse?: unknown) =>
+                        void recordQueryRun({
+                            sql: curQuery.text,
+                            stmtType: curQuery.stmtType,
+                            at: sAt,
+                            elapsedMs: elapseMs(aElapse) ?? performance.now() - sClock,
+                            file: sFile,
+                            database: curQuery.env?.bridge ? 'Bridge' : curQuery.env?.use || sSessionDb || '',
+                            zone: sOutput.tz,
+                            timeFormat: sOutput.timeformat,
+                            ...aOutcome,
+                        });
+                    let sQueryResult: any;
+                    try {
+                        sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal);
+                    } catch (e: any) {
+                        if (signal.aborted) record({ status: 'cancelled' });
+                        throw e;
+                    }
+                    record(runOutcome(curQuery.text, sQueryResult), sQueryResult?.data?.elapse);
                     sQueryReslutList.push(sQueryResult);
                     if (!sQueryResult?.data?.success) throw new Error('Query failed');
                 }
@@ -295,7 +344,7 @@ const SqlEditor = ({
                 return false;
             }
         },
-        [sTimeRange, sTimeZone]
+        [sTimeRange, sTimeZone, sSessionDb, owner, pInfo]
     );
 
     const getSubTabIcon = (aTarget: string) => {

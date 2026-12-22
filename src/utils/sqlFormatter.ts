@@ -21,6 +21,8 @@ export interface STATEMENT_TYPE {
         error?: string;
     };
     isComment: boolean;
+    /** `select`, `explain`, `insert` … The server leaves it out when it cannot tell, as after a leading comment. */
+    stmtType?: string;
     text: string;
 }
 
@@ -110,7 +112,7 @@ const toJsonSinkTimeFormat = (aFormat: string) => (aFormat === 'ns' || aFormat =
  * ask for one and the callers leave the argument out entirely. That is what keeps the TQL
  * byte-identical for every statement without these directives — the regression the tests pin.
  */
-const resolveOutputOptions = (env: SqlStatementEnv | undefined, aTimeFormat: string, aTimeZone: string): { timeformat: string; tz: string; binaryformat?: string } => ({
+export const resolveOutputOptions = (env: SqlStatementEnv | undefined, aTimeFormat: string, aTimeZone: string): { timeformat: string; tz: string; binaryformat?: string } => ({
     timeformat: env?.timeformat || aTimeFormat,
     tz: env?.tz || aTimeZone,
     binaryformat: env?.binaryformat || undefined,
