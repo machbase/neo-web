@@ -6778,7 +6778,7 @@
             "label": "Select version"
         },
         "stray-note": {
-            "label": "Not installed by the App Store — still served from this path"
+            "label": "Not installed — still served from this path"
         },
         "duplicate-note": {
             "label": "a managed copy is installed separately"
@@ -6787,7 +6787,7 @@
             "label": "a git clone, so it is left as is"
         },
         "stray-detail": {
-            "label": "Its install script never ran, so nothing is registered — but {{path}} is still served, so this unmanaged copy can answer requests."
+            "label": "This directory was not installed through the App Store: its install script never ran, so nothing is registered — but {{path}} is still served, so this unmanaged copy can answer requests."
         },
         "duplicate-detail": {
             "label": "A separate, properly installed copy of {{name}} also exists."

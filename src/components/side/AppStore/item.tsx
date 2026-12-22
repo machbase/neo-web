@@ -3,9 +3,9 @@ import { useTabSelector, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import './item.scss';
 import { APP_INFO, PKG_STATUS } from '@/api/repository/appStore';
 import { useMemo, useState } from 'react';
-import { LuTrash2 } from 'react-icons/lu';
+import { LuEllipsis } from 'react-icons/lu';
 import { MdVerified } from 'react-icons/md';
-import { VscArchive, VscChevronDown, VscWarning } from 'react-icons/vsc';
+import { VscArchive, VscChevronDown } from 'react-icons/vsc';
 import { useRecoilValue } from 'recoil';
 import { isCurUserEqualAdmin } from '@/utils';
 import { gActivePkgView, gCatalogStatus, gOpenPkgViews, gPkgBusy, gPkgHealth, gServerVersion } from '@/recoil/appStore';
@@ -56,20 +56,18 @@ type TextActionProps = {
     onClick: (e: React.MouseEvent) => void;
     loading?: boolean;
     disabled?: boolean;
-    variant?: 'default' | 'accent';
-    /** Shown in the label's place; the label is then its name and tooltip. */
-    icon?: React.ReactNode;
 };
 
-const TextAction = ({ label, onClick, loading, disabled, variant = 'default', icon }: TextActionProps) => (
-    <button
-        type="button"
-        className={`app-store-item-text-action app-store-item-text-action--${variant}${icon ? ' app-store-item-text-action--icon' : ''}`}
-        onClick={onClick}
-        disabled={disabled || loading}
-        {...(icon ? { 'aria-label': label, title: label } : {})}
-    >
-        {loading ? <Loader width="12px" height="12px" /> : icon ?? label}
+const TextAction = ({ label, onClick, loading, disabled }: TextActionProps) => (
+    <button type="button" className="app-store-item-text-action" onClick={onClick} disabled={disabled || loading}>
+        {loading ? <Loader width="12px" height="12px" /> : label}
+    </button>
+);
+
+// Nothing to do about the package: only the way to its version window, which also holds Uninstall.
+const MoreAction = ({ label, onClick, loading, disabled }: TextActionProps) => (
+    <button type="button" className="app-store-item-text-action app-store-item-text-action--icon" onClick={onClick} disabled={disabled || loading} aria-label={label} title="More">
+        {loading ? <Loader width="12px" height="12px" /> : <LuEllipsis size={16} />}
     </button>
 );
 
@@ -83,17 +81,18 @@ type SplitActionProps = {
     // where the catalog offers no default target but the menu still has something
     // to offer (the experiment-mode custom-version input).
     primaryDisabled?: boolean;
-    variant?: 'primary' | 'update';
+    /** Something to do about a package that is installed (Update, Repair): in the accent's text colour. */
+    accent?: boolean;
     /** Tooltip on the primary button. */
     title?: string;
 };
 
-// Install/Update split button (issue #1369): primary applies the default target,
+// Install/Update/Repair split button (issue #1369): primary applies the default target,
 // the caret opens the version-selection menu.
-const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDisabled, variant = 'primary', title }: SplitActionProps) => {
+const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDisabled, accent, title }: SplitActionProps) => {
     const { t } = useTranslation();
     return (
-        <div className={`app-store-item-split app-store-item-split--${variant}`}>
+        <div className={`app-store-item-split${accent ? ' app-store-item-split--accent' : ''}`}>
             <button type="button" className="app-store-item-split-main" onClick={onPrimary} disabled={disabled || loading || primaryDisabled} title={title}>
                 {loading ? <Loader width="12px" height="12px" /> : label}
             </button>
@@ -194,9 +193,11 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     // A theme package has no service to start or stop: chosen per browser in Settings → Theme.
     const isTheme = !!pItem?.installed_theme;
     const showRunSwitch = sIsAdmin && isInstalled && !isUnmanaged && !isTheme;
-    const showInstall = sIsAdmin && !isInstalled;
-    const showUpdate = sIsAdmin && hasUpdate;
-    const showUninstall = sIsAdmin && isInstalled;
+    // One button a card (#1610). An update that can only be refused (it would break a package
+    // that uses this one) is not offered — the status line says why (issue #1587).
+    const isUpdateBlocked = status.level === 'mute' && status.code === 'updateBlocked';
+    const action = !sIsAdmin ? null : !isInstalled ? 'install' : statusFix && statusWords.fix ? 'fix' : hasUpdate && !isUpdateBlocked ? 'update' : 'more';
+    const isWorking = isBusy && busyCmd !== 'start' && busyCmd !== 'stop';
 
     // issue #1587 — install/update/uninstall go through the plan window, which lists
     // every package the request changes and always asks before it runs — whether or
@@ -204,7 +205,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     // is the list's (`onPlan`), not this card's: the card can leave the list under it.
     // The stray card's `Remove directory` keeps its own prompt — it is not a package command.
     const [pending, setPending] = useState<{ cmd: ConfirmableCommand; version?: string } | null>(null);
-    const [menu, setMenu] = useState<{ mode: 'install' | 'update'; pos: { x: number; y: number } } | null>(null);
+    const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
 
     // start/stop run immediately (no confirmation).
     const handleRunSwitch = (cmd: 'start' | 'stop') => (e: React.MouseEvent) => {
@@ -222,25 +223,19 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
         onPlan({ kind: cmd, name: pItem.name });
     };
 
-    // caret toggles the version-selection menu anchored under it.
-    const handleToggleMenu = (mode: 'install' | 'update') => (e: React.MouseEvent) => {
+    // caret (or ⋯) toggles the version-selection menu anchored under it.
+    const handleToggleMenu = (e: React.MouseEvent) => {
         e.stopPropagation();
         if (isBusy) return;
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        setMenu((prev) => (prev?.mode === mode ? null : { mode, pos: { x: rect.left, y: rect.bottom + 4 } }));
+        setMenuPos((prev) => (prev ? null : { x: rect.left, y: rect.bottom + 4 }));
     };
 
     // the version menu's button → the window for that version (it asks, like every path)
     const handleSelectVersion = (request: PlanRequest) => {
-        setMenu(null);
+        setMenuPos(null);
         if (isBusy) return;
         onPlan(request);
-    };
-
-    const handleUninstall = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (isBusy) return;
-        onPlan({ kind: 'uninstall', name: pItem.name });
     };
 
     // the reason itself → the window it is about, where the whole why is (issue #1587):
@@ -302,7 +297,8 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
         //
         // The card now says the one thing a reader must take away — it is not an
         // install — and the path is NOT repeated here because it is already on the
-        // card, in monospace, right above. Everything else is a `title`: available
+        // card, right above. "Not installed" comes first: beside the button that is
+        // all there is room for in a narrow panel (#1610). Everything else is a `title`: available
         // to whoever wants it, costing no vertical space to whoever does not.
         //
         // The qualifiers stay CLAUSES, not sentences. Stacking "A separate,
@@ -339,22 +335,17 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                 />
                 <div className="app-store-item-contents">
                     <div className="app-store-item-head">
-                        <span className="app-store-item-title">{pItem?.name ?? ''}</span>
+                        <span className="app-store-item-title" title={[pItem?.name, pItem?.latest_version && `v${stripVPrefix(pItem.latest_version)}`].filter(Boolean).join(' ')}>
+                            {pItem?.name ?? ''}
+                        </span>
                     </div>
                     <div className="app-store-item-stray-dir" title={strayDisplayPath(stray.dir)}>
                         {strayDisplayPath(stray.dir)}
                     </div>
-                    <div className="app-store-item-desc" title={strayNoteDetail}>
-                        {strayNote}
-                    </div>
                     <div className="app-store-item-foot">
                         <div className="app-store-item-meta">
-                            {pItem?.latest_version ? <span>v{stripVPrefix(pItem.latest_version)}</span> : null}
-                            <span
-                                className="stray"
-                                title={t('app-card.stray.title')}
-                            >
-                                <VscWarning size={11} /> {t('app-card.not-installed.label')}
+                            <span className="stray" title={strayNoteDetail}>
+                                {strayNote}
                             </span>
                         </div>
                         <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
@@ -462,7 +453,8 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                         {hasUpdate && shownVersion && <span>→ v{stripVPrefix(shownVersion)}</span>}
                         {isLocalSource && (
                             <span className="local" title={t('app-card.local.title')}>
-                                <VscArchive size={11} /> {t('app-card.local.label')}
+                                <VscArchive size={11} />
+                                <span>{t('app-card.local.label')}</span>
                             </span>
                         )}
                         {!hasUpdate && pItem?.github?.organization && (
@@ -476,77 +468,47 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     </div>
                     {/* THE CARD IS THE OPEN BUTTON NOW (spec §2), so every control on it
                         has to say so explicitly: without this, Install / Update /
-                        Uninstall would each ALSO open the package view behind their own
+                        Repair would each ALSO open the package view behind their own
                         confirmation modal. The run switch and the version caret already
                         stop propagation individually; this covers the group. */}
                     <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
-                        {showInstall && canInstall && (
-                            <SplitAction
-                                label={t('app-card.install.label')}
-                                onPrimary={handlePrimary('install')}
-                                onToggle={handleToggleMenu('install')}
-                                loading={busyCmd === 'install'}
-                                disabled={isBusy}
-                                variant="primary"
-                                title={status.level === 'info' ? statusWords.title : undefined}
-                            />
+                        {action === 'install' &&
+                            (canInstall || canPickCustomVersion || eligibility.rows.length > 0 ? (
+                                <SplitAction
+                                    label={t('app-card.install.label')}
+                                    onPrimary={handlePrimary('install')}
+                                    onToggle={handleToggleMenu}
+                                    primaryDisabled={!canInstall}
+                                    loading={isWorking}
+                                    disabled={isBusy}
+                                    title={status.level === 'info' ? statusWords.title : undefined}
+                                />
+                            ) : (
+                                <TextAction label={t('app-card.install.label')} onClick={(e) => e.stopPropagation()} loading={isWorking} disabled />
+                            ))}
+                        {action === 'fix' && (
+                            <SplitAction label={statusWords.fix as string} onPrimary={handleFix} onToggle={handleToggleMenu} loading={isWorking} disabled={isBusy} accent />
                         )}
-                        {showInstall && !canInstall && canPickCustomVersion && (
-                            <SplitAction
-                                label={t('app-card.install.label')}
-                                onPrimary={(e) => e.stopPropagation()}
-                                onToggle={handleToggleMenu('install')}
-                                primaryDisabled
-                                loading={busyCmd === 'install'}
-                                disabled={isBusy}
-                                variant="primary"
-                            />
+                        {action === 'update' && (
+                            <SplitAction label={t('app-card.update.label')} onPrimary={handlePrimary('update')} onToggle={handleToggleMenu} loading={isWorking} disabled={isBusy} accent />
                         )}
-                        {showInstall && !canInstall && !canPickCustomVersion && (
-                            <TextAction
-                                label={t('app-card.install.label')}
-                                onClick={(e) => e.stopPropagation()}
-                                disabled
-                            />
-                        )}
-                        {sIsAdmin && statusFix && statusWords.fix && (
-                            <TextAction label={statusWords.fix} onClick={handleFix} disabled={isBusy} variant="accent" />
-                        )}
-                        {/* an update that can only be refused (it would break a package that uses
-                            this one) is not offered — the status line says why (issue #1587) */}
-                        {showUpdate && !statusFix && !(status.level === 'mute' && status.code === 'updateBlocked') && (
-                            <SplitAction
-                                label={t('app-card.update.label')}
-                                onPrimary={handlePrimary('update')}
-                                onToggle={handleToggleMenu('update')}
-                                loading={busyCmd === 'update'}
-                                disabled={isBusy}
-                                variant="update"
-                            />
-                        )}
-                        {showUninstall && (
-                            <TextAction
-                                label={t('app-card.uninstall.label')}
-                                onClick={handleUninstall}
-                                loading={busyCmd === 'uninstall'}
-                                disabled={isBusy}
-                                icon={<LuTrash2 size={13} />}
-                            />
-                        )}
+                        {action === 'more' && <MoreAction label={t('app-card.select-version.label')} onClick={handleToggleMenu} loading={isWorking} disabled={isBusy} />}
                     </div>
                 </div>
             </div>
-            {menu && (
+            {menuPos && (
                 <PkgVersionMenu
                     isOpen={true}
-                    position={menu.pos}
-                    mode={menu.mode}
+                    position={menuPos}
+                    mode={isInstalled ? 'update' : 'install'}
                     serverVersion={sServerVersion}
                     online={isHubUsable}
                     card={pItem}
                     rows={eligibility.rows}
                     onPick={handleSelectVersion}
-                    onClose={() => setMenu(null)}
+                    canUninstall={sIsAdmin && isInstalled}
+                    isBusy={isBusy}
+                    onClose={() => setMenuPos(null)}
                 />
             )}
         </div>

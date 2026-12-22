@@ -42,7 +42,7 @@ describe('CatalogSearchBand', () => {
     test('starts as a label, not an input — that is the vertical space it exists to save', () => {
         render(<Harness />);
 
-        expect(screen.getByText('Search')).toBeInTheDocument();
+        expect(screen.getByText('Search packages')).toBeInTheDocument();
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     });
 
@@ -88,7 +88,7 @@ describe('CatalogSearchBand', () => {
         fireEvent.blur(screen.getByRole('textbox'));
 
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-        expect(screen.getByText('Search')).toBeInTheDocument();
+        expect(screen.getByText('Search packages')).toBeInTheDocument();
     });
 
     test('blurring with a query in it stays open — hiding the filter would leave the short list unexplained', () => {
@@ -139,7 +139,26 @@ describe('CatalogSearchBand', () => {
         fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
 
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-        expect(screen.getByText('Search')).toBeInTheDocument();
+        expect(screen.getByText('Search packages')).toBeInTheDocument();
+    });
+
+    test('#1610 — a query shows how many it left and a clear, which empties the field and keeps it', () => {
+        const Counted = () => {
+            const [value, setValue] = useState('');
+            return <CatalogSearchBand pValue={value} onChange={setValue} pCount="2/21" />;
+        };
+        render(<Counted />);
+        expect(screen.queryByText('2/21')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('packages-search-clear')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Search packages' }));
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'opc' } });
+        expect(screen.getByText('2/21')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('packages-search-clear'));
+        expect(screen.getByRole('textbox')).toHaveValue('');
+        expect(screen.getByRole('textbox')).toHaveFocus();
+        expect(screen.queryByText('2/21')).not.toBeInTheDocument();
     });
 });
 

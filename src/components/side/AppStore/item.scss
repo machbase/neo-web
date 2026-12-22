@@ -20,7 +20,9 @@
     align-items: flex-start;
     gap: 10px;
     width: 100%;
-    padding: 6px 9px;
+    // 73px: 6 + name 19 + line 16 + 5 + foot 22 + 5
+    margin-bottom: 2px;
+    padding: 6px 9px 5px;
     border-radius: t.rounded(6px);
     font-size: 11px;
     color: t.$side-text-muted;
@@ -41,7 +43,7 @@
         flex-shrink: 0;
         width: 16px;
         height: 16px;
-        margin-top: 1px;
+        margin-top: 2px;
         color: t.$side-icon;
 
         svg,
@@ -70,7 +72,7 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        height: 18px;
+        height: 19px;
     }
 
     .app-store-item-title {
@@ -92,16 +94,11 @@
     .app-store-item-desc,
     .app-store-item-stray-dir {
         min-width: 0;
-        min-height: 15px;
+        height: 16px;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
-        line-height: 15px;
-    }
-
-    // The real directory name: for this card it IS the identity, the title above is what the package calls itself.
-    .app-store-item-stray-dir {
-        font-family: monospace;
+        line-height: 16px;
     }
 
     .app-store-item-foot {
@@ -113,7 +110,7 @@
         gap: 4px;
         min-width: 0;
         min-height: 22px;
-        margin-top: 4px;
+        margin-top: 5px;
     }
 
     .app-store-item-meta {
@@ -140,18 +137,28 @@
             flex: 1 0 auto;
             max-width: 100%;
             min-width: 0;
+
+            // the icon alone says "local" here, or the button would not fit beside them
+            .local > span {
+                @include t.visually-hidden;
+            }
         }
 
-        .local,
-        .stray {
+        .local {
+            position: relative;
             display: inline-flex;
             align-items: center;
             gap: 4px;
             cursor: help;
         }
 
+        // beside its button only the first words fit: the rest is its tooltip
         .stray {
-            color: t.$warning-text;
+            flex: 0 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: help;
         }
 
         .publisher {
@@ -171,6 +178,10 @@
         .app-store-item-verified {
             flex-shrink: 0;
         }
+    }
+
+    &--stray .app-store-item-meta {
+        min-width: 0;
     }
 
     .app-store-item-actions {
@@ -236,7 +247,7 @@
         }
     }
 
-    // Install / Update / Repair / Uninstall / Remove directory: outlined, never filled. What there is to do about the
+    // Install / Update / Repair / Remove directory: outlined, never filled, one a card. What there is to do about the
     // package it already has (Update, Repair) is in the accent's text colour.
     .app-store-item-text-action,
     .app-store-item-split {
@@ -246,7 +257,7 @@
         height: 22px;
         overflow: hidden;
         border: 1px solid t.$border-color-default;
-        border-radius: t.rounded(5px);
+        border-radius: t.rounded(6px);
         background: transparent;
         color: t.$side-text;
         font-size: 11px;
@@ -277,19 +288,18 @@
     .app-store-item-text-action {
         padding: 0 8px;
 
-        &--accent {
-            color: t.$accent-text;
-        }
+        // ⋯: nothing to do about the package, so no outline either
         &--icon {
-            width: 22px;
+            width: 24px;
             padding: 0;
+            border-color: transparent;
             color: t.$side-icon;
         }
     }
 
     // install / update split button — primary action + version-picker caret (issue #1369)
     .app-store-item-split {
-        &--update {
+        &--accent {
             color: t.$accent-text;
         }
 
@@ -354,16 +364,8 @@
 }
 
 .app-store-item .app-store-item-status {
-    // a reason stays readable: up to two lines, where a description is cut at one
-    white-space: normal;
+    // one line like the description it stands for: the whole reason is its tooltip
     cursor: help;
-
-    span {
-        display: -webkit-box;
-        overflow: hidden;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-    }
 
     // a reason that opens its window (the update it refuses, the install, the repair):
     // reads as a link — underlined on hover — so it is not mistaken for the card itself

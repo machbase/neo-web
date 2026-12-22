@@ -15,8 +15,7 @@
 // about two sibling elements.
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MdRefresh } from 'react-icons/md';
-import { Button, Side } from '@/design-system/components';
+import { Side } from '@/design-system/components';
 import type { CatalogStatus } from '@/recoil/appStore';
 import { CatalogStatusIcon } from './CatalogStatusIcon';
 
@@ -24,7 +23,7 @@ import { CatalogStatusIcon } from './CatalogStatusIcon';
 const Header = ({ pStatus, pEntryCount = 3, onRefresh = jest.fn() }: { pStatus: CatalogStatus; pEntryCount?: number; onRefresh?: () => void }) => (
     <Side.Root title="App Store">
         <Side.HeaderActions lead={<CatalogStatusIcon pStatus={pStatus} pEntryCount={pEntryCount} />}>
-            <Button size="side" variant="ghost" isToolTip toolTipContent="Refresh" icon={<MdRefresh size={16} />} onClick={onRefresh} />
+            <Side.Refresh onClick={onRefresh} />
         </Side.HeaderActions>
     </Side.Root>
 );

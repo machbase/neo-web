@@ -7,7 +7,7 @@ import { useExperiment } from '@/hooks/useExperiment';
 import type { APP_INFO } from '@/api/repository/appStore';
 import { stripVPrefix, type PkgVersionRow } from '@/utils/version/utils';
 import { defaultTarget, isRefused, planPackageChange, type Plan, type PlanRequest } from './pkgPlan';
-import { planChecks, planHint, serverName } from './pkgPlanText';
+import { installedChecks, planChecks, planHint, serverName, ver, type CheckLine } from './pkgPlanText';
 import { usePlanState } from './usePlanState';
 
 type Props = {
@@ -25,8 +25,12 @@ type Props = {
     /** The card the menu belongs to: its plan is what the right pane checks (issue #1587). */
     card: APP_INFO;
     rows: PkgVersionRow[];
-    /** The bottom button: a listed version, or a typed tag. */
+    /** The bottom buttons: a listed version, a typed tag, or the package's removal. */
     onPick: (request: PlanRequest) => void;
+    /** The package is installed and the user may remove it: Uninstall, at the left of the last row (#1610). */
+    canUninstall?: boolean;
+    /** A command works on the package: it cannot be removed meanwhile. */
+    isBusy?: boolean;
     onClose: () => void;
 };
 
@@ -41,6 +45,17 @@ const fitOfPlan = (plan: Plan): Fit => {
 
 const MARK = { ok: '✓', bad: '✕', add: '+', up: '↑', off: '·' } as const;
 
+const Checks = ({ lines }: { lines: CheckLine[] }) => (
+    <div className="pkg-version-menu-checks">
+        {lines.map((c, i) => (
+            <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
+                <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
+                <span>{c.text}</span>
+            </div>
+        ))}
+    </div>
+);
+
 /** `picked` for the "Other version…" row. */
 const OTHER = '__other__';
 
@@ -52,13 +67,14 @@ const OTHER = '__other__';
  * button that does it. A version whose plan changes no other package runs at once;
  * one that does opens the window that lists them.
  *
- * The button sits in the menu's last row, at the right, with its one-line hint.
+ * The button sits in the menu's last row, at the right, with its one-line hint; Uninstall
+ * is at the left of it, whatever versions there are — also when there is none (#1610).
  *
  * In experiment mode the list ends with "Other version…": picking it turns the right
  * pane into a field for an arbitrary tag (e.g. a `-dev` build) that isn't in the
  * catalog, and the same bottom button acts on it. Such a tag always asks first.
  */
-export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online = true, card, rows, onPick, onClose }: Props) => {
+export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online = true, card, rows, onPick, canUninstall = false, isBusy = false, onClose }: Props) => {
     const { t } = useTranslation();
     const { getExperiment } = useExperiment();
     const state = usePlanState(card);
@@ -93,7 +109,10 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
         const opener = document.activeElement as HTMLElement | null;
         // (the Other version field may already have it — autoFocus when it opens picked)
         if (!rootRef.current?.contains(document.activeElement)) {
-            const first = rootRef.current?.querySelector<HTMLElement>('.pkg-version-menu-row--selected') ?? rootRef.current?.querySelector<HTMLElement>('.pkg-version-menu-row');
+            const first =
+                rootRef.current?.querySelector<HTMLElement>('.pkg-version-menu-row--selected') ??
+                rootRef.current?.querySelector<HTMLElement>('.pkg-version-menu-row') ??
+                rootRef.current?.querySelector<HTMLElement>('button:not(:disabled)');
             first?.focus();
         }
         return () => {
@@ -114,7 +133,7 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
     const typedPlan = other && typed ? planPackageChange(state, { kind: mode, name: card.name, tag: typed }) : undefined;
     const canRun = other ? !!typedPlan && !typedPlan.blocked : !!row && !!plan && row.selectable && !plan.blocked;
     const target = other ? typed : row ? stripVPrefix(row.version) : '';
-    const label = target
+    const label = row?.state === 'current' ? t('pkg-plan.completed-install.label') : target
         ? t(mode === 'install' ? 'pkg-version.target-install.label' : 'pkg-version.target-update.label', { version: target })
         : t(mode === 'install' ? 'app-card.install.label' : 'app-card.update.label');
     const hint = other
@@ -134,14 +153,17 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
         else if (row) onPick({ kind: mode, name: card.name, version: row.version });
         onClose();
     };
+    const uninstall = () => {
+        if (isBusy) return;
+        onPick({ kind: 'uninstall', name: card.name });
+        onClose();
+    };
 
     return (
         <ContextMenu isOpen={isOpen} position={position} onClose={onClose} data-testid="pkg-version-menu">
             <div className="pkg-version-menu" ref={rootRef}>
                 <div className="pkg-version-menu-header">
-                    <span>
-                        {card.name} · {t(`pkg-version.${mode}.label`)}
-                    </span>
+                    <span>{card.name}</span>
                     <span>
                         {t('pkg-version.server.label')} <strong>{serverName(serverVersion, t)}</strong>
                     </span>
@@ -222,45 +244,47 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                         run();
                                     }}
                                 />
-                                <div className="pkg-version-menu-checks">
-                                    {(typedPlan && !typedPlan.unlisted && typedPlan.target
-                                        ? planChecks(typedPlan, state, t)
-                                        : [{ mark: 'off' as const, text: t('pkg-version.unknown-checks.message') }]
-                                    ).map((c, i) => (
-                                        <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
-                                            <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
-                                            <span>{c.text}</span>
-                                        </div>
-                                    ))}
-                                </div>
+                                <Checks
+                                    lines={
+                                        typedPlan && !typedPlan.unlisted && typedPlan.target
+                                            ? planChecks(typedPlan, state, t)
+                                            : [{ mark: 'off', text: t('pkg-version.unknown-checks.message'), group: 'server' }]
+                                    }
+                                />
                             </>
                         ) : row && plan ? (
                             <>
                                 <div className="pkg-version-menu-side-title">v{stripVPrefix(row.version)}</div>
                                 <div className="pkg-version-menu-side-sect">{t('pkg-version.checks.title')}</div>
-                                <div className="pkg-version-menu-checks">
-                                    {planChecks(plan, state, t).map((c, i) => (
-                                        <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
-                                            <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
-                                            <span>{c.text}</span>
-                                        </div>
-                                    ))}
-                                </div>
+                                <Checks lines={planChecks(plan, state, t)} />
+                            </>
+                        ) : rows.length === 0 && card.installed_frontend ? (
+                            <>
+                                <div className="pkg-version-menu-side-title">{card.installed_version ? `${ver(card.installed_version)} · ${t('pkg-version.installed.label')}` : `${t('pkg-plan.completed-install.label')}, ${t('pkg-version.unknown-version.label')}`}</div>
+                                <div className="pkg-version-menu-side-sect">{t('pkg-version.checks.title')}</div>
+                                <Checks lines={installedChecks(state, card.name, t)} />
                             </>
                         ) : (
                             <div className="pkg-version-menu-empty">{t('pkg-version.pick.hint')}</div>
                         )}
                     </div>
                 </div>
-                {/* The last row: what the button will do, and the button. */}
-                {(row || other) && (
+                {/* The last row: Uninstall, then what the button will do, and the button. */}
+                {(row || other || canUninstall) && (
                     <div className="pkg-version-menu-foot" onClick={(e) => e.stopPropagation()}>
+                        {canUninstall && (
+                            <Button variant="secondary" size="sm" className="pkg-version-menu-uninstall" disabled={isBusy} onClick={uninstall}>
+                                {t('app-card.uninstall.label')}
+                            </Button>
+                        )}
                         <span className="pkg-version-menu-hint" title={hint}>
                             {hint}
                         </span>
-                        <Button variant="primary" size="sm" disabled={!canRun} onClick={run}>
-                            {label}
-                        </Button>
+                        {(row || other) && (
+                            <Button variant="primary" size="sm" disabled={!canRun} onClick={run}>
+                                {label}
+                            </Button>
+                        )}
                     </div>
                 )}
             </div>

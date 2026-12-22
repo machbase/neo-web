@@ -44,6 +44,7 @@ $link-fg: var(--neo-accent-text, #4199ff);
 
     &.is-active {
         background-color: t.$side-selected-bg;
+        padding: 0 6px;
         color: $link-fg;
 
         &:hover,
@@ -90,7 +91,7 @@ $link-fg: var(--neo-accent-text, #4199ff);
     border-radius: t.$border-radius-xs;
     background: transparent;
     color: $link-fg;
-    font-size: t.$font-size-xs;
+    font-size: 11px;
     cursor: pointer;
     white-space: nowrap;
 
@@ -108,10 +109,10 @@ $link-fg: var(--neo-accent-text, #4199ff);
     min-width: 184px;
     // the shared Popover paints its own fill; bleed over its padding to repaint it as a menu
     margin: -4px -8px;
-    padding: 4px 8px;
+    padding: 4px;
     border-radius: t.$border-radius-base;
     background-color: t.$menu-bg;
-    font-size: t.$font-size-sm;
+    font-size: 13px;
     color: var(--neo-text-primary, #f1f1f1);
 
     &-head,
@@ -121,21 +122,18 @@ $link-fg: var(--neo-accent-text, #4199ff);
         justify-content: space-between;
         gap: t.$spacing-6;
         height: 24px;
-        margin: 0 -8px;
         padding: 0 t.$spacing-8;
     }
 
-    &-head {
-        border-bottom: 1px solid t.$menu-border;
-    }
-
     &-foot {
+        height: 28px;
+        margin-top: t.$spacing-4;
+        padding-top: t.$spacing-4;
         border-top: 1px solid t.$menu-border;
     }
 
     &-title {
-        font-size: t.$font-size-xs;
-        letter-spacing: 0.04em;
+        font-size: 11px;
         color: t.$text-tertiary;
     }
 
@@ -149,12 +147,10 @@ $link-fg: var(--neo-accent-text, #4199ff);
     &-list {
         display: flex;
         flex-direction: column;
-        gap: t.$spacing-2;
-        padding: t.$spacing-4 0;
     }
 
     &-hint {
-        font-size: t.$font-size-xs;
+        font-size: 11px;
         color: t.$text-muted;
     }
 }
@@ -162,14 +158,15 @@ $link-fg: var(--neo-accent-text, #4199ff);
 .pkg-type-menu-row {
     display: flex;
     align-items: center;
-    gap: t.$spacing-8;
+    gap: 9px;
     width: 100%;
-    padding: t.$spacing-6 t.$spacing-8;
+    height: 28px;
+    padding: 0 t.$spacing-8;
     border: none;
     border-radius: t.$border-radius-sm;
     background: transparent;
     color: inherit;
-    font-size: t.$font-size-sm;
+    font-size: 13px;
     text-align: left;
     cursor: pointer;
     transition: background-color 0.15s ease;
@@ -198,8 +195,9 @@ $link-fg: var(--neo-accent-text, #4199ff);
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 14px;
-    height: 14px;
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
     border: 1px solid t.$border-color-strong;
     border-radius: t.$border-radius-xs;
     color: t.$text-primary;
@@ -220,16 +218,26 @@ $link-fg: var(--neo-accent-text, #4199ff);
 
 .pkg-type-menu-count {
     flex-shrink: 0;
-    font-size: t.$font-size-xs;
+    font-size: 11px;
     color: t.$text-tertiary;
 }
 
-// the list area's line when the filter leaves no package
+// the list area's line when the search or the filter leaves no package (Side.State's empty line), and the way back
 .pkg-type-filter-empty {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    padding: 10px 17px;
-    font-size: 11px;
+    gap: 0 10px;
+    margin-top: 6px;
+    padding: 0 17px;
+    font-size: 13px;
+    line-height: 27px;
     color: t.$side-text-muted;
+
+    &-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 }

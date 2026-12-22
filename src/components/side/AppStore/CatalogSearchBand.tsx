@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import './CatalogSearchBand.scss';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LuSearch } from 'react-icons/lu';
+import { LuSearch, LuX } from 'react-icons/lu';
 
 export interface CatalogSearchBandProps {
     pValue: string;
@@ -27,9 +27,11 @@ export interface CatalogSearchBandProps {
      * the moment the pointer left the band for it.
      */
     pTrailing?: ReactNode;
+    /** `shown/all`, said while there is a query. */
+    pCount?: string;
 }
 
-export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: CatalogSearchBandProps) => {
+export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing, pCount }: CatalogSearchBandProps) => {
     const { t } = useTranslation();
     const [sOpened, setOpened] = useState<boolean>(false);
     const [sFocused, setFocused] = useState<boolean>(false);
@@ -81,7 +83,7 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: Cata
                 data-testid="packages-search" ref={inputRef}
                 type="text"
                 className="catalog-search-band-input"
-                placeholder={t('appstore.search.label')}
+                placeholder={t('appstore.search-packages.label')}
                 aria-label={t('appstore.search-packages.label')}
                 value={pValue}
                 onChange={(e) => onChange(e.target.value)}
@@ -106,8 +108,26 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: Cata
             ) : (
                 <button type="button" className="catalog-search-band-trigger" onClick={expandAndFocus} data-testid="packages-search-toggle" aria-label={t('appstore.search-packages.label')}>
                     <LuSearch size={16} aria-hidden="true" />
-                    <span className="catalog-search-band-hint">{t('appstore.search.label')}</span>
+                    <span className="catalog-search-band-hint">{t('appstore.search-packages.label')}</span>
                 </button>
+            )}
+            {pValue !== '' && (
+                <span className="catalog-search-band-tail">
+                    {pCount && <span className="catalog-search-band-count">{pCount}</span>}
+                    <button
+                        type="button"
+                        className="catalog-search-band-clear"
+                        data-testid="packages-search-clear"
+                        aria-label="Clear search text"
+                        onClick={() => {
+                            onChange('');
+                            // the field stays, for the next search
+                            expandAndFocus();
+                        }}
+                    >
+                        <LuX size={16} />
+                    </button>
+                </span>
             )}
             {pTrailing}
         </div>

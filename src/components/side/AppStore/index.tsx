@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import './index.scss';
-import { LuRefreshCw } from 'react-icons/lu';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecoilCallback, useRecoilValue, useRecoilState } from 'recoil';
 import { resetPkgHubBackoff } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
-import { gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gActivePkgView } from '@/recoil/appStore';
+import { gCatalogAll, gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gActivePkgView } from '@/recoil/appStore';
 import { useAtomTransaction } from '@/recoil/useAtomTransaction';
 import { useTabTransaction } from '@/features/tabs/runtime';
 import type { APP_INFO } from '@/api/repository/appStore';
@@ -14,7 +13,7 @@ import { PkgPlanDialog } from './PkgPlanDialog';
 import type { PlanRequest } from './pkgPlan';
 import { useListedCard } from './usePlanState';
 import useDebounce from '@/hooks/useDebounce';
-import { Side, Button } from '@/design-system/components';
+import { Side } from '@/design-system/components';
 import { checkPkgHealth } from './pkgLifecycle';
 import { rebuildCatalog } from './rebuildCatalog';
 import { CatalogStatusIcon } from './CatalogStatusIcon';
@@ -34,6 +33,7 @@ export const AppStoreSide = () => {
     const { t } = useTranslation();
     // RECOIL var
     const sPossiblePkgList = useRecoilValue(gPossiblePkgs);
+    const sCatalogSize = useRecoilValue(gCatalogAll).length;
     const [sSearchName, setSearchPkgName] = useRecoilState(gSearchPkgName);
     const transact = useAtomTransaction();
     const runTabCommand = useTabTransaction();
@@ -258,7 +258,7 @@ export const AppStoreSide = () => {
                             <CatalogStatusIcon pStatus={sCatalogStatus} pEntryCount={sPossiblePkgList.length} />
                         }
                     >
-                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.refresh.label')} icon={<LuRefreshCw size={16} />} onClick={handleRefresh} />
+                        <Side.Refresh pLoading={sCatalogLoading} onClick={handleRefresh} />
                     </Side.HeaderActions>
 
                     {/* with no package open there is nothing to switch between */}
@@ -294,6 +294,7 @@ export const AppStoreSide = () => {
                                 pValue={sSearchTxt}
                                 onChange={setSearchTxt}
                                 onEnter={() => setEnter(sEnter + 1)}
+                                pCount={`${sShownPkgList.length}/${sCatalogSize}`}
                                 pTrailing={
                                     <PkgTypeFilter
                                         pOptions={sTypeOptions}
@@ -331,8 +332,19 @@ export const AppStoreSide = () => {
                             />
                         )}
                         <AppList pList={sShownPkgList} pStatus="POSSIBLE" onPlan={(request, card) => setPlanWindow({ request, card, key: Date.now() })} />
+                        {sCatalogSize === 0 && !sCatalogStatus.serverError && (
+                            <Side.List>
+                                <Side.State
+                                    pLoading={sCatalogLoading}
+                                    pLoadedAt={sCatalogStatus.serverReadAt}
+                                    pIsEmpty
+                                    pEmpty={sCatalogStatus.mode === 'offline' ? t('catalog-status.failed.message') : 'No packages available'}
+                                    pOnRetry={handleRefresh}
+                                />
+                            </Side.List>
+                        )}
                         {/* the search matched nothing: an empty panel would read as an empty store */}
-                        {sSearchName && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
+                        {sSearchName && sCatalogSize > 0 && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
                             <div className="pkg-type-filter-empty" data-testid="packages-search-empty">
                                 <span className="pkg-type-filter-empty-text">{t('pkg-version.no-results.message', { query: sSearchName })}</span>
                                 <button type="button" className="pkg-type-menu-link" onClick={() => setSearchTxt('')}>

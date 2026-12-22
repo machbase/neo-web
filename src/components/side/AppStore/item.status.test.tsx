@@ -70,8 +70,8 @@ test('a needed package out of range: red dot, the reason instead of the descript
     expect(video.getByTestId('package-status')).toHaveAttribute('title', 'Needs neo-pkg-media ^3.3.0 — v3.2.0 is installed.');
     expect(video.getByTestId('package-status-dot')).toHaveClass('app-store-item-status-dot--err');
     expect(video.queryByText('its own description')).not.toBeInTheDocument();
-    // Uninstall stays: an installed card opens the app, not the detail page.
-    expect(video.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument();
+    // one button, with the way to the versions and Uninstall beside it (#1610)
+    expect(video.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['', 'Needs media ^3.3.0', 'Repair', 'Select version']);
 
     await act(async () => {
         fireEvent.click(video.getByRole('button', { name: 'Repair' }));

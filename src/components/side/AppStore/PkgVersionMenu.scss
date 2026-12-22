@@ -223,8 +223,13 @@
     padding: 6px 10px;
     border-top: 1px solid var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
 
+    // Uninstall keeps its whole name beside it
+    .pkg-version-menu-uninstall {
+        flex: none;
+    }
+
     // a long typed tag ends in an ellipsis rather than widening the row
-    button {
+    button:not(.pkg-version-menu-uninstall) {
         flex: 0 1 auto;
         min-width: 0;
         max-width: 60%;

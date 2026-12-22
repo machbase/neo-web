@@ -21,6 +21,43 @@
     padding-right: 3px;
 }
 
+// what a search adds before it: how many it left, and the clear
+.catalog-search-band-tail {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+    margin-right: -7px;
+}
+
+.catalog-search-band-count {
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: t.$side-text-muted;
+    white-space: nowrap;
+}
+
+.catalog-search-band-clear {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    // restated against the global `button { border-radius: 8px }` in src/index.css
+    border-radius: t.rounded(5px);
+    background: transparent;
+    color: t.$side-icon;
+    cursor: pointer;
+
+    &:hover {
+        background-color: t.$side-hover-bg;
+        color: t.$text-primary;
+    }
+}
+
 .catalog-search-band-trigger {
     // Restated against the global `button { border-radius: 8px }` in
     // src/index.css: this button fills a 4px-radius band, and 8px on it draws

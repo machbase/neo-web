@@ -61,10 +61,17 @@ beforeEach(() => {
 });
 
 describe('the stray card renders no lifecycle affordance', () => {
-    test.each([['Install'], ['Update'], ['Uninstall']])('%s is not rendered', (label) => {
+    test.each([['Install'], ['Update'], ['Uninstall'], ['Repair']])('%s is not rendered', (label) => {
         renderItem(strayApp());
 
         expect(screen.queryByText(label)).not.toBeInTheDocument();
+    });
+
+    // (Uninstall is in the version window: no way to that either)
+    test('the version window cannot be opened', () => {
+        renderItem(strayApp());
+
+        expect(screen.queryByRole('button', { name: 'Select version' })).not.toBeInTheDocument();
     });
 
     // The RunSwitch is a title-only button (Start / Stop), so it is found by role.
@@ -80,8 +87,9 @@ describe('the stray card renders no lifecycle affordance', () => {
     test('an installed card of the same shape still renders them', () => {
         renderItem({ ...strayApp(), stray: undefined, installed_frontend: true, installed_version: '1.0.0' });
 
-        expect(screen.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument();
         expect(screen.getByTitle('Start')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Select version' }));
+        expect(screen.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument();
     });
 });
 
@@ -91,23 +99,23 @@ describe('the stray card renders no lifecycle affordance', () => {
 // lines in a side panel and, with several strays on screen, buries the actions in
 // prose. The card keeps the takeaway; the mechanism moved to the `title`.
 describe('what the stray card DOES say', () => {
-    const note = () => screen.getByText(/Not installed by the App Store/);
+    const note = () => screen.getByText(/^Not installed/);
 
-    test('the package name, the real directory and a "not installed" chip', () => {
+    test('the package name, the real directory and "Not installed"', () => {
         renderItem(strayApp());
 
         expect(screen.getByText('neo-pkg-demo')).toBeInTheDocument();
         expect(screen.getByText('/public/neo-pkg-demo-main/')).toBeInTheDocument();
-        expect(screen.getByText(/not installed/)).toBeInTheDocument();
+        expect(note()).toBeInTheDocument();
     });
 
     test('the note is a single short sentence', () => {
         renderItem(strayApp());
 
-        expect(note().textContent).toBe('Not installed by the App Store — still served from this path.');
+        expect(note().textContent).toBe('Not installed — still served from this path.');
     });
 
-    // The path is already on the card, in monospace, directly above. Repeating it
+    // The path is already on the card, directly above. Repeating it
     // inside the sentence is what made the line long enough to wrap.
     test('the note does not repeat the path', () => {
         renderItem(strayApp());
@@ -119,10 +127,17 @@ describe('what the stray card DOES say', () => {
     test('the mechanism is in the tooltip, not on the card', () => {
         renderItem(strayApp());
 
+        expect(note().getAttribute('title')).toMatch(/not installed through the App Store/);
         expect(note().getAttribute('title')).toMatch(/install script never ran/);
         expect(note().getAttribute('title')).toContain('/public/neo-pkg-demo-main/');
         // …and nowhere in the rendered text.
         expect(screen.queryByText(/install script never ran/)).not.toBeInTheDocument();
+    });
+
+    test('its version is in the tooltip of its name', () => {
+        renderItem(strayApp());
+
+        expect(screen.getByText('neo-pkg-demo')).toHaveAttribute('title', 'neo-pkg-demo v1.0.0');
     });
 
     test('a duplicate adds ONE clause, not another sentence', () => {

@@ -18,7 +18,7 @@ import { pkgTypeNames } from './pkgPlanText';
 const MENU_WIDTH = 200;
 
 const CHECK = (
-    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M2.5 6.3 4.8 8.6 9.5 3.6" />
     </svg>
 );
