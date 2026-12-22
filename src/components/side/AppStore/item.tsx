@@ -3,6 +3,7 @@ import { useTabSelector, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import './item.scss';
 import { APP_INFO, PKG_STATUS } from '@/api/repository/appStore';
 import { useMemo, useState } from 'react';
+import { LuTrash2 } from 'react-icons/lu';
 import { MdVerified } from 'react-icons/md';
 import { VscArchive, VscChevronDown, VscWarning } from 'react-icons/vsc';
 import { useRecoilValue } from 'recoil';
@@ -55,17 +56,20 @@ type TextActionProps = {
     onClick: (e: React.MouseEvent) => void;
     loading?: boolean;
     disabled?: boolean;
-    variant?: 'default' | 'primary' | 'danger';
+    variant?: 'default' | 'accent';
+    /** Shown in the label's place; the label is then its name and tooltip. */
+    icon?: React.ReactNode;
 };
 
-const TextAction = ({ label, onClick, loading, disabled, variant = 'default' }: TextActionProps) => (
+const TextAction = ({ label, onClick, loading, disabled, variant = 'default', icon }: TextActionProps) => (
     <button
         type="button"
-        className={`app-store-item-text-action app-store-item-text-action--${variant}`}
+        className={`app-store-item-text-action app-store-item-text-action--${variant}${icon ? ' app-store-item-text-action--icon' : ''}`}
         onClick={onClick}
         disabled={disabled || loading}
+        {...(icon ? { 'aria-label': label, title: label } : {})}
     >
-        {loading ? <Loader width="12px" height="12px" /> : label}
+        {loading ? <Loader width="12px" height="12px" /> : icon ?? label}
     </button>
 );
 
@@ -323,57 +327,50 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
 
         return (
             <div className="app-store-item app-store-item--stray">
-                <div className="app-store-item-head">
-                    <PkgIcon
-                        className="app-store-item-thumb"
-                        pName={stray.dir}
-                        pIcon={pItem?.icon}
-                        // The DIRECTORY exists and may well ship an icon, so the
-                        // local candidate is real — it just hangs off `stray.dir`
-                        // rather than off the package name.
-                        pInstalled={true}
-                        pInstalledIcon={pItem?.installed_icon}
-                    />
-                    <div className="app-store-item-head-contents">
-                        <div className="app-store-item-head-top">
-                            <div className="app-store-item-head-title">
-                                <span>{pItem?.name ?? ''}</span>
-                            </div>
-                            <div className="app-store-item-version">
-                                {pItem?.latest_version ? <span>v{stripVPrefix(pItem.latest_version)}</span> : null}
-                                <span
-                                    className="stray"
-                                    title={t('app-card.stray.title')}
-                                >
-                                    <VscWarning size={11} /> {t('app-card.not-installed.label')}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="app-store-item-head-publisher">
-                            <div className="app-store-item-stray-dir" title={strayDisplayPath(stray.dir)}>
-                                {strayDisplayPath(stray.dir)}
-                            </div>
-                        </div>
+                <PkgIcon
+                    className="app-store-item-thumb"
+                    pName={stray.dir}
+                    pIcon={pItem?.icon}
+                    // The DIRECTORY exists and may well ship an icon, so the
+                    // local candidate is real — it just hangs off `stray.dir`
+                    // rather than off the package name.
+                    pInstalled={true}
+                    pInstalledIcon={pItem?.installed_icon}
+                />
+                <div className="app-store-item-contents">
+                    <div className="app-store-item-head">
+                        <span className="app-store-item-title">{pItem?.name ?? ''}</span>
                     </div>
-                </div>
-                <div className="app-store-item-foot">
-                    <div className="app-store-item-stray-note" title={strayNoteDetail}>
+                    <div className="app-store-item-stray-dir" title={strayDisplayPath(stray.dir)}>
+                        {strayDisplayPath(stray.dir)}
+                    </div>
+                    <div className="app-store-item-desc" title={strayNoteDetail}>
                         {strayNote}
                     </div>
-                    <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
-                        {sIsAdmin && stray.removable && (
-                            <TextAction
-                                label={t('app-card.remove-directory.label')}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (sRemoving) return;
-                                    setPending({ cmd: 'removeDirectory' });
-                                }}
-                                loading={sRemoving}
-                                disabled={sRemoving}
-                                variant="danger"
-                            />
-                        )}
+                    <div className="app-store-item-foot">
+                        <div className="app-store-item-meta">
+                            {pItem?.latest_version ? <span>v{stripVPrefix(pItem.latest_version)}</span> : null}
+                            <span
+                                className="stray"
+                                title={t('app-card.stray.title')}
+                            >
+                                <VscWarning size={11} /> {t('app-card.not-installed.label')}
+                            </span>
+                        </div>
+                        <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
+                            {sIsAdmin && stray.removable && (
+                                <TextAction
+                                    label={t('app-card.remove-directory.label')}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (sRemoving) return;
+                                        setPending({ cmd: 'removeDirectory' });
+                                    }}
+                                    loading={sRemoving}
+                                    disabled={sRemoving}
+                                />
+                            )}
+                        </div>
                     </div>
                 </div>
                 <ConfirmCommandModal
@@ -389,69 +386,42 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
 
     return (
         <div className="app-store-item">
-            <div className="app-store-item-head">
-                {/* issue #1452 — in local-only mode the remote icon candidate is not
-                    passed at all, so no request is even attempted (PkgIcon falls
-                    straight through to the glyph). The mode is read here, at the
-                    call site, rather than inside the leaf component. */}
-                <span className="app-store-item-thumb-wrap">
-                    <PkgIcon
-                        className="app-store-item-thumb"
-                        pName={pItem?.name}
-                        pIcon={pItem?.icon}
-                        pInstalled={!!pItem?.installed_frontend}
-                        pInstalledIcon={pItem?.installed_icon}
-                        pInstalledVersion={pItem?.installed_version}
-                    />
-                    {/* issue #1587 — the dot of the version menu, on the card: amber for the
-                        server range, red for a package it needs. */}
-                    {(status.level === 'warn' || status.level === 'err') && (
-                        <span className={`app-store-item-status-dot app-store-item-status-dot--${status.level}`} data-testid="package-status-dot" />
-                    )}
-                </span>
-                <div className="app-store-item-head-contents">
-                    <div className="app-store-item-head-top">
-                        <div className="app-store-item-head-title">
-                            <span title={pItem?.name}>{pItem?.name ?? ''}</span>
-                        </div>
-                        <div className="app-store-item-version">
-                            {isInstalled ? (
-                                <span className="install">{pItem?.installed_version ? `v${stripVPrefix(pItem.installed_version)}` : t('pkg-version.unknown-version.label')}</span>
-                            ) : (
-                                <span>{shownVersion ? `v${stripVPrefix(shownVersion)}` : t('common.unavailable.label')}</span>
-                            )}
-                            {hasUpdate && shownVersion && <span className="update">↑v{stripVPrefix(shownVersion)}</span>}
-                            {isLocalSource && (
-                                <span className="local" title={t('app-card.local.title')}>
-                                    <VscArchive size={11} /> {t('app-card.local.label')}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    <div className="app-store-item-head-publisher">
-                        <div className="app-store-item-head-publisher-name">
-                            {pItem?.github?.organization === 'machbase' && (
-                                <MdVerified size={12} className="app-store-item-verified" title={t('app-card.verified.label')} />
-                            )}
-                            <span>{pItem?.github?.organization ?? ''}</span>
-                        </div>
-                        <div className="app-store-item-head-status" onClick={(e) => e.stopPropagation()}>
-                            {showRunSwitch && (
-                                <RunSwitch
-                                    on={isRunning}
-                                    onClick={handleRunSwitch(isRunning ? 'stop' : 'start')}
-                                    loading={busyCmd === 'start' || busyCmd === 'stop'}
-                                    disabled={isBusy || !isReachable}
-                                />
-                            )}
-                            {isInstalled && isUnmanaged && (
-                                <ServiceSummaryChip summary={health?.serviceSummary} pkgName={pItem?.name ?? ''} />
-                            )}
-                        </div>
+            {/* issue #1452 — in local-only mode the remote icon candidate is not
+                passed at all, so no request is even attempted (PkgIcon falls
+                straight through to the glyph). The mode is read here, at the
+                call site, rather than inside the leaf component. */}
+            <span className="app-store-item-thumb-wrap">
+                <PkgIcon
+                    className="app-store-item-thumb"
+                    pName={pItem?.name}
+                    pIcon={pItem?.icon}
+                    pInstalled={!!pItem?.installed_frontend}
+                    pInstalledIcon={pItem?.installed_icon}
+                    pInstalledVersion={pItem?.installed_version}
+                />
+                {/* issue #1587 — the dot of the version menu, on the card: amber for the
+                    server range, red for a package it needs. */}
+                {(status.level === 'warn' || status.level === 'err') && (
+                    <span className={`app-store-item-status-dot app-store-item-status-dot--${status.level}`} data-testid="package-status-dot" />
+                )}
+            </span>
+            <div className="app-store-item-contents">
+                <div className="app-store-item-head">
+                    <span className="app-store-item-title" title={pItem?.name}>
+                        {pItem?.name ?? ''}
+                    </span>
+                    <div className="app-store-item-head-status" onClick={(e) => e.stopPropagation()}>
+                        {showRunSwitch && (
+                            <RunSwitch
+                                on={isRunning}
+                                onClick={handleRunSwitch(isRunning ? 'stop' : 'start')}
+                                loading={busyCmd === 'start' || busyCmd === 'stop'}
+                                disabled={isBusy || !isReachable}
+                            />
+                        )}
+                        {isInstalled && isUnmanaged && <ServiceSummaryChip summary={health?.serviceSummary} pkgName={pItem?.name ?? ''} />}
                     </div>
                 </div>
-            </div>
-            <div className={`app-store-item-foot${status.level === 'ok' ? '' : ' app-store-item-foot--status'}`}>
                 {/* issue #1587 — the status takes the description's place: on a card with
                     something wrong, why matters more than what the package is. "Also
                     installs X" is not something wrong: the description stays, and that
@@ -482,66 +452,88 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                         <span>{statusWords.text}</span>
                     </div>
                 )}
-                {/* THE CARD IS THE OPEN BUTTON NOW (spec §2), so every control on it
-                    has to say so explicitly: without this, Install / Update /
-                    Uninstall would each ALSO open the package view behind their own
-                    confirmation modal. The run switch and the version caret already
-                    stop propagation individually; this covers the group. */}
-                <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
-                    {showInstall && canInstall && (
-                        <SplitAction
-                            label={t('app-card.install.label')}
-                            onPrimary={handlePrimary('install')}
-                            onToggle={handleToggleMenu('install')}
-                            loading={busyCmd === 'install'}
-                            disabled={isBusy}
-                            variant="primary"
-                            title={status.level === 'info' ? statusWords.title : undefined}
-                        />
-                    )}
-                    {showInstall && !canInstall && canPickCustomVersion && (
-                        <SplitAction
-                            label={t('app-card.install.label')}
-                            onPrimary={(e) => e.stopPropagation()}
-                            onToggle={handleToggleMenu('install')}
-                            primaryDisabled
-                            loading={busyCmd === 'install'}
-                            disabled={isBusy}
-                            variant="primary"
-                        />
-                    )}
-                    {showInstall && !canInstall && !canPickCustomVersion && (
-                        <TextAction
-                            label={t('app-card.install.label')}
-                            onClick={(e) => e.stopPropagation()}
-                            disabled
-                            variant="primary"
-                        />
-                    )}
-                    {sIsAdmin && statusFix && statusWords.fix && (
-                        <TextAction label={statusWords.fix} onClick={handleFix} disabled={isBusy} variant="primary" />
-                    )}
-                    {/* an update that can only be refused (it would break a package that uses
-                        this one) is not offered — the status line says why (issue #1587) */}
-                    {showUpdate && !statusFix && !(status.level === 'mute' && status.code === 'updateBlocked') && (
-                        <SplitAction
-                            label={t('app-card.update.label')}
-                            onPrimary={handlePrimary('update')}
-                            onToggle={handleToggleMenu('update')}
-                            loading={busyCmd === 'update'}
-                            disabled={isBusy}
-                            variant="update"
-                        />
-                    )}
-                    {showUninstall && (
-                        <TextAction
-                            label={t('app-card.uninstall.label')}
-                            onClick={handleUninstall}
-                            loading={busyCmd === 'uninstall'}
-                            disabled={isBusy}
-                            variant="default"
-                        />
-                    )}
+                <div className="app-store-item-foot">
+                    <div className={`app-store-item-meta${hasUpdate ? ' app-store-item-meta--update' : ''}`}>
+                        {isInstalled ? (
+                            <span>{pItem?.installed_version ? `v${stripVPrefix(pItem.installed_version)}` : t('pkg-version.unknown-version.label')}</span>
+                        ) : (
+                            <span>{shownVersion ? `v${stripVPrefix(shownVersion)}` : t('common.unavailable.label')}</span>
+                        )}
+                        {hasUpdate && shownVersion && <span>→ v{stripVPrefix(shownVersion)}</span>}
+                        {isLocalSource && (
+                            <span className="local" title={t('app-card.local.title')}>
+                                <VscArchive size={11} /> {t('app-card.local.label')}
+                            </span>
+                        )}
+                        {!hasUpdate && pItem?.github?.organization && (
+                            <span className="publisher" title={pItem.github.organization}>
+                                <span>{pItem.github.organization}</span>
+                                {pItem.github.organization === 'machbase' && (
+                                    <MdVerified size={12} className="app-store-item-verified" title={t('app-card.verified.label')} />
+                                )}
+                            </span>
+                        )}
+                    </div>
+                    {/* THE CARD IS THE OPEN BUTTON NOW (spec §2), so every control on it
+                        has to say so explicitly: without this, Install / Update /
+                        Uninstall would each ALSO open the package view behind their own
+                        confirmation modal. The run switch and the version caret already
+                        stop propagation individually; this covers the group. */}
+                    <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
+                        {showInstall && canInstall && (
+                            <SplitAction
+                                label={t('app-card.install.label')}
+                                onPrimary={handlePrimary('install')}
+                                onToggle={handleToggleMenu('install')}
+                                loading={busyCmd === 'install'}
+                                disabled={isBusy}
+                                variant="primary"
+                                title={status.level === 'info' ? statusWords.title : undefined}
+                            />
+                        )}
+                        {showInstall && !canInstall && canPickCustomVersion && (
+                            <SplitAction
+                                label={t('app-card.install.label')}
+                                onPrimary={(e) => e.stopPropagation()}
+                                onToggle={handleToggleMenu('install')}
+                                primaryDisabled
+                                loading={busyCmd === 'install'}
+                                disabled={isBusy}
+                                variant="primary"
+                            />
+                        )}
+                        {showInstall && !canInstall && !canPickCustomVersion && (
+                            <TextAction
+                                label={t('app-card.install.label')}
+                                onClick={(e) => e.stopPropagation()}
+                                disabled
+                            />
+                        )}
+                        {sIsAdmin && statusFix && statusWords.fix && (
+                            <TextAction label={statusWords.fix} onClick={handleFix} disabled={isBusy} variant="accent" />
+                        )}
+                        {/* an update that can only be refused (it would break a package that uses
+                            this one) is not offered — the status line says why (issue #1587) */}
+                        {showUpdate && !statusFix && !(status.level === 'mute' && status.code === 'updateBlocked') && (
+                            <SplitAction
+                                label={t('app-card.update.label')}
+                                onPrimary={handlePrimary('update')}
+                                onToggle={handleToggleMenu('update')}
+                                loading={busyCmd === 'update'}
+                                disabled={isBusy}
+                                variant="update"
+                            />
+                        )}
+                        {showUninstall && (
+                            <TextAction
+                                label={t('app-card.uninstall.label')}
+                                onClick={handleUninstall}
+                                loading={busyCmd === 'uninstall'}
+                                disabled={isBusy}
+                                icon={<LuTrash2 size={13} />}
+                            />
+                        )}
+                    </div>
                 </div>
             </div>
             {menu && (

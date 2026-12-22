@@ -6,26 +6,19 @@
 // for an input in place; if the two measured differently, the package list below
 // would jump by a few pixels every time the pointer crossed the band.
 .catalog-search-band {
-    display: flex;
+    // open under the pointer is not focused — only typing draws the focus line (it used to, and the
+    // band lit up whenever the pointer crossed it)
+    @include t.search-box(t.$field-icon);
+    // the menu's Quick find, and the DB explorer's search
+    @include t.nav-search;
     flex-shrink: 0;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    // Symmetric, and the top half is the point: with no top margin the band's own
-    // border sat directly on the pill bar's divider, so the two lines touched and
-    // read as one thick rule with a box hanging off it.
-    margin: 6px 8px;
-    padding: 0 8px;
-    border-radius: calc(4px * var(--neo-radius-scale, 1));
-    // the DB explorer's search box exactly: open under the pointer is not focused — only typing
-    // draws the focus line (it used to, and the band lit up whenever the pointer crossed it)
-    @include t.search-box(t.$side-icon);
+    margin: 8px 10px 2px;
 }
 
 // issue #1587 — with a control at the right end (the type filter) the band leaves it a
 // narrower right gutter, so the control sits in the corner like an input's own button.
 .catalog-search-band--trailing {
-    padding-right: 4px;
+    padding-right: 3px;
 }
 
 .catalog-search-band-trigger {
@@ -35,26 +28,25 @@
     border-radius: calc(3px * var(--neo-radius-scale, 1));
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 9px;
     width: 100%;
     height: 100%;
     padding: 0;
     border: none;
     background: transparent;
     color: inherit;
-    font-size: 12px;
+    font-size: 13px;
     text-align: left;
     cursor: text;
 }
 
 // the label reads as the open field's placeholder, so nothing changes colour when it opens
 .catalog-search-band-hint {
-    color: t.$side-text-muted;
+    color: t.$text-tertiary;
 }
 
 .catalog-search-band-icon {
     flex-shrink: 0;
-    color: t.$side-icon;
 }
 
 .catalog-search-band-input {
@@ -65,10 +57,10 @@
     border: none;
     background: transparent;
     color: var(--neo-text-primary, #f1f1f1);
-    font-size: 12px;
+    font-size: 13px;
     outline: none;
 
     &::placeholder {
-        color: t.$side-text-muted;
+        color: t.$text-tertiary;
     }
 }

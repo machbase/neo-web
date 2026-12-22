@@ -250,7 +250,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
     });
 
     test('and it opens no pill either', () => {
@@ -273,7 +273,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|APP: neo-pkg-demo'));
         expect(screen.getByTestId('tabs').textContent).not.toContain('PKG:');
     });
 
@@ -284,7 +284,7 @@ describe('a stray row opens nothing at all', () => {
         fireEvent.click(rowsOf(container)[0]);
 
         await waitFor(() => expect(screen.getByTestId('pills').textContent).toBe('neo-pkg-demo#neo-pkg-demo'));
-        expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home|APP: neo-pkg-demo');
     });
 
     test('설치한 앱을 확인하는 동안 카탈로그로 돌아가면 앱 탭은 뒤에서 열린다', async () => {
@@ -318,7 +318,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|APP: neo-pkg-demo'));
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -340,7 +340,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|PKG: neo-pkg-demo'));
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -351,7 +351,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home|PKG: neo-pkg-demo');
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -373,7 +373,7 @@ describe('Remove directory does not select the card', () => {
 
         fireEvent.click(screen.getByText('Remove directory'));
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
     });
 
     test('confirming it opens no tab either', () => {
@@ -382,7 +382,7 @@ describe('Remove directory does not select the card', () => {
         fireEvent.click(screen.getByText('Remove directory'));
         fireEvent.click(screen.getByText('Remove'));
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
     });
 });
 
@@ -417,7 +417,7 @@ describe("clicks inside the card's portals do not open the package", () => {
         await settle();
     };
     const nothingOpened = () => {
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
         expect(screen.getByTestId('pills').textContent).toBe('#');
     };
 
@@ -463,6 +463,6 @@ describe("clicks inside the card's portals do not open the package", () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|PKG: neo-pkg-demo'));
     });
 });

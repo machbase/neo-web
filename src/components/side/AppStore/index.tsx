@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import './index.scss';
-import { MdRefresh } from 'react-icons/md';
+import { LuRefreshCw } from 'react-icons/lu';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecoilCallback, useRecoilValue, useRecoilState } from 'recoil';
 import { resetPkgHubBackoff } from '@/api/repository/appStore';
@@ -245,38 +245,31 @@ export const AppStoreSide = () => {
                     only the list itself moves.
                    ------------------------------------------------------------------ */}
                 <div className="app-store-header">
-                    <Side.Title>
-                        {/* CATALOG SOURCE INDICATOR (offline / local-only / hub failure),
-                            issue #1452. LEADS the title, and is not in the button group:
-                            it is a statement about what this list contains, and beside
-                            Refresh it read as a third control the user was meant to press.
-                            It used to be a full-width banner below this title, which cost
-                            three lines of a narrow panel and carried a Retry button that
-                            called the very same `handleRefresh` the Refresh button does.
-                            The explanation is in its tooltip. Renders null while the hub
-                            is answering — so the title must not depend on it for spacing. */}
-                        <span className="app-store-title-lead">
+                    <Side.HeaderActions
+                        lead={
+                            // CATALOG SOURCE INDICATOR (offline / local-only / hub failure),
+                            // issue #1452. LEADS the title, and is not beside the button: it is a
+                            // statement about what this list contains, and beside Refresh it read as
+                            // another control the user was meant to press. It used to be a full-width
+                            // banner below the title, which cost three lines of a narrow panel and
+                            // carried a Retry button that called the very same `handleRefresh` the
+                            // Refresh button does. The explanation is in its tooltip. Renders null
+                            // while the hub is answering.
                             <CatalogStatusIcon pStatus={sCatalogStatus} pEntryCount={sPossiblePkgList.length} />
-                            {t('archive-warnings.packages.label')}
-                        </span>
-                        <Button.Group>
-                            <Button
-                                size="side"
-                                variant="none"
-                                isToolTip
-                                toolTipContent={t('dashboard-controls.refresh.label')}
-                                icon={<MdRefresh size={16} />}
-                                onClick={handleRefresh}
-                            />
-                        </Button.Group>
-                    </Side.Title>
+                        }
+                    >
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.refresh.label')} icon={<LuRefreshCw size={16} />} onClick={handleRefresh} />
+                    </Side.HeaderActions>
 
-                    <PkgPillBar
-                        pOpen={openViews}
-                        pActive={activeView}
-                        onSelect={(name) => void selectPkgView(name)}
-                        onClose={closePkgSession}
-                    />
+                    {/* with no package open there is nothing to switch between */}
+                    {openViews.length > 0 && (
+                        <PkgPillBar
+                            pOpen={openViews}
+                            pActive={activeView}
+                            onSelect={(name) => void selectPkgView(name)}
+                            onClose={closePkgSession}
+                        />
+                    )}
 
                     {/* THE CATALOG'S OWN PINNED CONTROLS, in a wrapper of their own so
                         the rule that closes them off from the card list belongs to

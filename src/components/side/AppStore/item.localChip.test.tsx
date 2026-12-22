@@ -76,7 +76,7 @@ test('offline masks the hub target away, so the surviving local target lights th
 
     expect(screen.getByText('local')).toBeInTheDocument();
     // the button now targets the archived 1.2.0, not the unreachable hub 1.3.0
-    expect(screen.getByText('↑v1.2.0')).toBeInTheDocument();
+    expect(screen.getByText('→ v1.2.0')).toBeInTheDocument();
 });
 
 // With the hub row the ONLY update, offline must leave no update affordance at
@@ -96,6 +96,6 @@ test('offline with a hub-only update offers no update button', () => {
         'offline'
     );
 
-    expect(screen.queryByText('↑v1.3.0')).not.toBeInTheDocument();
+    expect(screen.queryByText('→ v1.3.0')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument();
 });

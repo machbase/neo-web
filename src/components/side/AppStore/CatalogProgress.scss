@@ -3,8 +3,8 @@
 // The catalog loading bar (CatalogProgress.tsx).
 //
 // Positioned against `.app-store-catalog-controls`, which is `position: relative`
-// for exactly this — the bar sits ON the 1px rule that closes off the controls, so
-// it reads as that seam lighting up rather than as a new row appearing. Taken out
+// for exactly this — the bar sits on the controls' bottom edge, so
+// it reads as that edge lighting up rather than as a new row appearing. Taken out
 // of the flow entirely: the card list below must not move when a rebuild starts.
 .app-store-catalog-progress {
     position: absolute;

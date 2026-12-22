@@ -80,7 +80,7 @@ describe('the stray card renders no lifecycle affordance', () => {
     test('an installed card of the same shape still renders them', () => {
         renderItem({ ...strayApp(), stray: undefined, installed_frontend: true, installed_version: '1.0.0' });
 
-        expect(screen.getByText('Uninstall')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument();
         expect(screen.getByTitle('Start')).toBeInTheDocument();
     });
 });

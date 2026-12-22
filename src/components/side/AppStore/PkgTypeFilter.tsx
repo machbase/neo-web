@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import './PkgTypeFilter.scss';
 import { useState } from 'react';
-import { VscFilter, VscFilterFilled } from 'react-icons/vsc';
+import { LuFilter } from 'react-icons/lu';
 import { Tooltip } from 'react-tooltip';
 import { Popover } from '@/design-system/components';
 import type { PkgTypeKey, PkgTypeOption } from './pkgTypes';
@@ -58,7 +58,7 @@ export const PkgTypeFilter = ({ pOptions, pSelected, onChange, onToggle }: PkgTy
                     setMenu({ x: Math.max(panelLeft, Math.max(r.right, barRight) - MENU_WIDTH), y: r.bottom + 4 });
                 }}
             >
-                {active ? <VscFilterFilled size={12} /> : <VscFilter size={12} />}
+                <LuFilter size={16} />
                 {active && <span className="pkg-type-filter-trigger-count">{pSelected.length}</span>}
             </button>
             {/* the title bar's buttons' tooltip (design-system Button `isToolTip`), same settings */}
@@ -121,7 +121,7 @@ export const PkgTypeFilterSummary = ({ pSelected, pShown, pTotal, onClear }: { p
     if (pSelected.length === 0) return null;
     return (
         <div className="pkg-type-filter-summary" data-testid="packages-type-summary">
-            <VscFilterFilled size={11} className="pkg-type-filter-summary-icon" aria-hidden="true" />
+            <LuFilter size={12} className="pkg-type-filter-summary-icon" aria-hidden="true" />
             <span className="pkg-type-filter-summary-text">
                 {pkgTypeNames(pSelected, t)} · {t('pkg-type.results.summary', { shown: pShown, total: pTotal })}
             </span>

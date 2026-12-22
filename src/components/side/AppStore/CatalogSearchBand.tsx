@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import './CatalogSearchBand.scss';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { VscSearch } from 'react-icons/vsc';
+import { LuSearch } from 'react-icons/lu';
 
 export interface CatalogSearchBandProps {
     pValue: string;
@@ -76,7 +76,7 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: Cata
         >
             {isExpanded ? (
                 <>
-                    <VscSearch size={13} className="catalog-search-band-icon" aria-hidden="true" />
+                    <LuSearch size={16} className="catalog-search-band-icon" aria-hidden="true" />
                     <input
                 data-testid="packages-search" ref={inputRef}
                 type="text"
@@ -105,7 +105,7 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: Cata
                 </>
             ) : (
                 <button type="button" className="catalog-search-band-trigger" onClick={expandAndFocus} data-testid="packages-search-toggle" aria-label={t('appstore.search-packages.label')}>
-                    <VscSearch size={13} aria-hidden="true" />
+                    <LuSearch size={16} aria-hidden="true" />
                     <span className="catalog-search-band-hint">{t('appstore.search.label')}</span>
                 </button>
             )}

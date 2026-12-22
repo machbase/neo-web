@@ -5,7 +5,6 @@
 // filters in the side panel look and behave as one control.
 
 $link-fg: var(--neo-accent-text, #4199ff);
-$summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, transparent);
 
 // Inside the search band, at its right end (option A, 12/7): an input's own button. Off, the
 // band's icon colour, quieter than the search glyph; on, the icon and the count take the link
@@ -17,17 +16,16 @@ $summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, tr
     align-items: center;
     justify-content: center;
     gap: 3px;
-    min-width: 20px;
-    height: 20px;
+    min-width: 24px;
+    height: 24px;
     margin-left: auto;
     padding: 0 4px;
     border: none;
-    border-radius: calc(3px * var(--neo-radius-scale, 1));
+    border-radius: t.rounded(5px);
     background: transparent;
     color: t.$side-icon;
-    opacity: 0.6;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 
     svg {
         color: inherit;
@@ -37,7 +35,6 @@ $summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, tr
     &:focus-visible {
         background-color: t.$side-hover-bg;
         color: t.$text-primary;
-        opacity: 1;
     }
 
     &:focus-visible {
@@ -46,8 +43,8 @@ $summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, tr
     }
 
     &.is-active {
+        background-color: t.$side-selected-bg;
         color: $link-fg;
-        opacity: 1;
 
         &:hover,
         &:focus-visible {
@@ -56,8 +53,8 @@ $summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, tr
     }
 
     &-count {
-        font-family: 'D2Coding', monospace;
         font-size: 11px;
+        font-weight: 500;
         line-height: 1;
     }
 }
@@ -66,13 +63,10 @@ $summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, tr
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 22px;
-    margin: -2px 8px 6px;
-    padding: 0 8px;
-    border-radius: calc(3px * var(--neo-radius-scale, 1));
-    background-color: $summary-bg;
+    height: 24px;
+    padding: 0 19px;
     font-size: 11px;
-    color: t.$text-secondary;
+    color: t.$side-text-muted;
 
     &-icon {
         flex-shrink: 0;
@@ -235,11 +229,7 @@ $summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, tr
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 10px 16px;
+    padding: 10px 17px;
     font-size: 11px;
     color: t.$side-text-muted;
-
-    &-text {
-        font-style: italic;
-    }
 }
