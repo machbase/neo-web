@@ -3008,6 +3008,10 @@
             }
         },
         "template": {
+            "plot-measurement": {
+                "title": "측정값을 차트로 보기",
+                "summary": "측정값 하나로 SQL 결과 도구 사용법을 익힙니다"
+            },
             "server-metrics": {
                 "title": "서버 지표 Dashboard",
                 "summary": "CPU, 메모리, HTTP, DB 풀, 데이터 추가와 집계를 15개 실시간 패널로 확인합니다",

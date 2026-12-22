@@ -83,7 +83,8 @@ const MenuRoot = ({ children, className }: MenuRootProps) => {
 
 // Trigger Component
 interface MenuTriggerProps {
-    children: ReactNode;
+    /** A function gets whether the menu is open (the button's aria-expanded). */
+    children: ReactNode | ((isOpen: boolean) => ReactNode);
     className?: string;
 }
 
@@ -101,7 +102,7 @@ const MenuTrigger = ({ children, className }: MenuTriggerProps) => {
 
     return (
         <div ref={triggerRef} onKeyDown={handleKeyDown} onClick={handleClick} className={`${styles['menu__trigger']} ${className ?? ''}`} tabIndex={-1}>
-            {children}
+            {typeof children === 'function' ? children(isOpen) : children}
         </div>
     );
 };
@@ -111,10 +112,13 @@ interface MenuContentProps {
     'data-testid'?: string;
     children: ReactNode;
     className?: string;
-    align?: 'left' | 'right';
+    /** left: 8px in from the trigger's left edge; right: flush with its right edge; beside: 8px out past its right edge. */
+    align?: 'left' | 'right' | 'beside';
+    /** A list of choices: focus goes to the current item (aria-current) or the first, the arrows, Home and End move it, and Escape gives it back to the trigger. */
+    keyboard?: boolean;
 }
 
-const MenuContent = ({ children, className, align = 'left', 'data-testid': testId }: MenuContentProps) => {
+const MenuContent = ({ children, className, align = 'left', keyboard = false, 'data-testid': testId }: MenuContentProps) => {
     const { isOpen, setIsOpen, triggerRef, containerRef, menuId } = useMenuContext();
     const menuRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -129,7 +133,12 @@ const MenuContent = ({ children, className, align = 'left', 'data-testid': testI
         const viewportHeight = window.innerHeight;
 
         let top = triggerRect.bottom + window.scrollY + 4;
-        let left = align === 'left' ? triggerRect.left + window.scrollX + 8 : triggerRect.right + window.scrollX - menuRect.width;
+        let left =
+            align === 'left'
+                ? triggerRect.left + window.scrollX + 8
+                : align === 'beside'
+                  ? triggerRect.right + window.scrollX + 8
+                  : triggerRect.right + window.scrollX - menuRect.width;
 
         // Adjust if menu overflows right
         if (left + menuRect.width > viewportWidth) {
@@ -176,10 +185,33 @@ const MenuContent = ({ children, className, align = 'left', 'data-testid': testI
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isOpen, setIsOpen, containerRef, menuId]);
 
+    useEffect(() => {
+        if (!isOpen || !keyboard) return;
+        const start = menuRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ?? menuRef.current?.querySelector<HTMLElement>('button:not(:disabled)');
+        start?.focus({ preventScroll: true });
+        start?.scrollIntoView?.({ block: 'nearest' });
+    }, [isOpen, keyboard]);
+
+    const handleKeyDown = (event: React.KeyboardEvent) => {
+        if (event.key === 'Escape' || event.key === 'Tab') {
+            event.preventDefault();
+            setIsOpen(false);
+            triggerRef.current?.querySelector<HTMLElement>('button')?.focus();
+            return;
+        }
+        const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
+        const at = items.indexOf(document.activeElement as HTMLElement);
+        const last = items.length - 1;
+        const next = { ArrowDown: at === last ? 0 : at + 1, ArrowUp: at <= 0 ? last : at - 1, Home: 0, End: last }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        items[next]?.focus();
+    };
+
     if (!isOpen) return null;
 
     return createPortal(
-        <div ref={menuRef} data-testid={testId} data-menu-id={menuId} className={`${styles['menu__content']} ${className ?? ''}`} style={{ position: 'absolute', top: `${position.top}px`, left: `${position.left}px` }}>
+        <div ref={menuRef} onKeyDown={keyboard ? handleKeyDown : undefined} data-testid={testId} data-menu-id={menuId} className={`${styles['menu__content']} ${className ?? ''}`} style={{ position: 'absolute', top: `${position.top}px`, left: `${position.left}px` }}>
             {children}
         </div>,
         document.body
@@ -198,9 +230,12 @@ interface MenuItemProps {
     className?: string;
     'aria-pressed'?: boolean;
     restoreTriggerFocusOnKeyboardSelect?: boolean;
+    /** The one of the list that is open now. */
+    'aria-current'?: boolean;
+    title?: string;
 }
 
-const MenuItem = ({ children, tabIndex, onClick, icon, disabled = false, className, rightIcon, 'aria-pressed': ariaPressed, restoreTriggerFocusOnKeyboardSelect = false, 'data-testid': testId }: MenuItemProps) => {
+const MenuItem = ({ children, tabIndex, onClick, icon, disabled = false, className, rightIcon, restoreTriggerFocusOnKeyboardSelect = false, 'data-testid': testId, 'aria-pressed': ariaPressed, 'aria-current': ariaCurrent, title }: MenuItemProps) => {
     const { setIsOpen } = useMenuContext();
     const focusTrigger = useFocusTrigger();
 
@@ -214,7 +249,7 @@ const MenuItem = ({ children, tabIndex, onClick, icon, disabled = false, classNa
     const itemClasses = [styles['menu__item'], disabled && styles['menu__item--disabled'], className].filter(Boolean).join(' ');
 
     return (
-        <button type="button" tabIndex={tabIndex} aria-pressed={ariaPressed} data-testid={testId} className={itemClasses} onClick={handleClick} disabled={disabled}>
+        <button type="button" tabIndex={tabIndex} data-testid={testId} className={itemClasses} onClick={handleClick} disabled={disabled} aria-pressed={ariaPressed} aria-current={ariaCurrent} title={title}>
             {icon && <span className={styles['menu__item-icon']}>{icon}</span>}
             <span className={styles['menu__item-label']}>{children}</span>
             {rightIcon && <span className={styles['menu__item-icon']}>{rightIcon}</span>}

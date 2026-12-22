@@ -1,0 +1,657 @@
+@use '@/design-system/tokens' as t;
+
+// The home screen (#1610): the 148 build's home drawn as the mockup (neo-web-1610-시안소스/v3, pages.css
+// 「홈 148 짜임」 and 「UI 점검」). Colours are the shared tokens, so light and dark both come from the theme;
+// weights stay at 500 or less. The screen root is the size container (Screen.Root): at 1000px or less
+// (the mockup's 1180px window) the right column goes under the left one and the task cards take two columns.
+
+// sizes are the mockup's, which counts padding and border in (the app's reset leaves content-box)
+.home,
+.home * {
+    box-sizing: border-box;
+}
+
+.home {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-top: 22px;
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+    align-items: start;
+}
+
+.side,
+.aside {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+}
+
+.heading {
+    margin: 0 0 10px;
+    color: t.$text-primary;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.empty {
+    margin: 6px 0 8px;
+    padding: 0 4px;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+// the mockup's buttons (.b): 30px, 13px; a plain one on the raised surface with the page's text (the primary keeps its fill)
+.home .button {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.home .buttonQuiet {
+    color: t.$text-primary;
+    background-color: t.$bg-elevated;
+}
+
+// ---------- banner ----------
+
+.hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 168px;
+    padding: 28px 32px;
+    overflow: hidden;
+    background: linear-gradient(100deg, t.$bg-elevated 30%, color-mix(in srgb, t.$accent-main 14%, t.$bg-elevated));
+    border: 1px solid t.$border-color-default;
+    border-radius: 12px;
+
+    h1 {
+        margin: 0 0 12px;
+        color: t.$text-primary;
+        font-size: 30px;
+        font-weight: 500;
+        line-height: 1.25;
+
+        &:focus {
+            outline: none;
+        }
+    }
+}
+
+.heroText {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.overline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: t.$accent-text;
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+
+    i {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        background: t.$accent-main;
+        border-radius: 50%;
+        box-shadow: 0 0 0 3px t.alpha(t.$accent-main, 0.25);
+    }
+
+    span {
+        color: t.$text-tertiary;
+        font-weight: 400;
+        letter-spacing: 0;
+    }
+}
+
+.heroActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.relief {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 66%;
+    height: 100%;
+    opacity: 0.35;
+    pointer-events: none;
+    mask-image: linear-gradient(90deg, transparent, black 22%);
+
+    path {
+        fill: none;
+        stroke: t.$accent-text;
+        stroke-width: 1;
+    }
+}
+
+// ---------- start a task ----------
+
+.tasks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.task {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    min-width: 0;
+    padding: 16px;
+    color: t.$text-primary;
+    font: inherit;
+    text-align: left;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: 8px;
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        background-color 0.15s;
+
+    &:hover {
+        background: t.$hover-bg;
+    }
+
+    &:hover .taskArrow {
+        color: t.$accent-text;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    b,
+    em {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    b {
+        font-weight: 500;
+    }
+
+    em {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-style: normal;
+    }
+}
+
+.taskIcon {
+    width: 22px;
+    height: 22px;
+    margin-bottom: 10px;
+    color: t.$accent-text;
+}
+
+.taskArrow {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 14px;
+    height: 14px;
+    color: t.$text-tertiary;
+}
+
+// ---------- recent files and examples ----------
+
+.listHead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid t.$border-color-default;
+}
+
+.listTabs {
+    display: flex;
+    gap: 24px;
+    min-width: 0;
+    overflow-x: auto;
+}
+
+.listTab,
+.listTabMarker {
+    flex: none;
+    height: 36px;
+    padding: 0;
+    color: t.$text-secondary;
+    font: inherit;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+
+    &:hover {
+        color: t.$text-primary;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+        border-radius: 6px;
+    }
+}
+
+// the open tab: its name and a mark under it (the tab bar's marker, made to read)
+.listTabMarker {
+    color: t.$text-primary;
+    font-weight: 500;
+    box-shadow: inset 0 -2px 0 0 t.$accent-text;
+}
+
+.more {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 8px;
+    padding: 0;
+    color: t.$text-tertiary;
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        color: t.$text-primary;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+        border-radius: 4px;
+    }
+
+    svg {
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    color: t.$text-primary;
+    font: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover {
+        background: t.$hover-bg;
+    }
+
+    &:hover .rowArrow {
+        color: t.$accent-text;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.typeIcon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    color: t.$text-secondary;
+    background: t.$bg-elevated;
+    border-radius: 6px;
+
+    svg {
+        width: 16px;
+        height: 16px;
+    }
+}
+
+.type-sql {
+    color: t.$icon-sql;
+}
+
+.type-tql {
+    color: t.$icon-tql;
+}
+
+.type-dsh {
+    color: t.$icon-dsh;
+}
+
+.type-wrk {
+    color: t.$icon-wrk;
+}
+
+.type-taz {
+    color: t.$icon-taz;
+}
+
+.rowText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+
+    b,
+    em {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    b {
+        font-weight: 500;
+    }
+
+    em {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-style: normal;
+    }
+}
+
+.rowArrow {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: t.$text-tertiary;
+}
+
+// ---------- server activity ----------
+
+.activity {
+    min-width: 0;
+    padding: 16px 18px 14px;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: 8px;
+}
+
+.activityHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+    margin: -4px -6px 6px 0;
+
+    h2 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        color: t.$text-primary;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    h2 svg {
+        width: 16px;
+        height: 16px;
+        color: t.$accent-text;
+    }
+}
+
+.metrics {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.metric {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid t.$border-color-default;
+}
+
+.metricText {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+
+    > small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    b {
+        color: t.$text-primary;
+        font-size: 20px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    b small {
+        margin-left: 4px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+.metricText .metricAlert {
+    color: t.$warning-text;
+}
+
+.spark {
+    display: block;
+    flex: none;
+    width: 120px;
+    height: 32px;
+    overflow: visible;
+
+    path {
+        fill: none;
+        stroke: t.$accent-text;
+        stroke-width: 1.5;
+        stroke-linejoin: round;
+    }
+}
+
+.sparkQuiet path {
+    stroke: t.$text-tertiary;
+}
+
+.storage {
+    padding: 12px 0 2px;
+
+    > span {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+    }
+
+    small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    em {
+        color: t.$text-secondary;
+        font-style: normal;
+    }
+}
+
+// a progress bar: the track a line colour, the fill the accent
+.track {
+    height: 6px;
+    margin: 8px 0 6px;
+    overflow: hidden;
+    background: t.$border-color-default;
+    border-radius: 3px;
+
+    i {
+        display: block;
+        height: 100%;
+        background: t.$accent-main;
+    }
+}
+
+.activityFoot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+
+    small {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        color: t.$text-tertiary;
+        font-size: 11.5px;
+    }
+
+    small svg {
+        flex: none;
+        color: t.$warning-text;
+    }
+}
+
+.link {
+    flex: none;
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    font-weight: 500;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+        border-radius: 4px;
+    }
+}
+
+// a note in the card (the mockup's .nt): an error, or no access
+.noteError,
+.noteInfo {
+    display: flex;
+    gap: 9px;
+    margin: 8px 0 10px;
+    padding: 9px 12px;
+    color: t.$text-primary;
+    line-height: 1.5;
+    border-radius: 6px;
+
+    b {
+        font-weight: 500;
+    }
+}
+
+.noteError {
+    background: t.alpha(t.$error-main, 0.14);
+}
+
+.noteInfo {
+    background: t.$bg-secondary;
+}
+
+.noteIcon {
+    display: inline-flex;
+    flex: none;
+    margin-top: 2px;
+    color: t.$text-tertiary;
+}
+
+.noteError .noteIcon {
+    color: t.$error-text;
+}
+
+// ---------- developer tools ----------
+
+.tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+// ---------- narrower screens ----------
+
+@container (max-width: 1000px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .aside {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: start;
+    }
+
+    .tasks {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .relief {
+        width: 55%;
+    }
+}
+
+@container (max-width: 600px) {
+    .aside,
+    .tasks {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .hero {
+        padding: 24px 20px;
+    }
+}

@@ -1,0 +1,287 @@
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { useRecoilValue } from 'recoil';
+import { useNavigate } from 'react-router-dom';
+import { Tooltip } from 'react-tooltip';
+import { LuChevronDown, LuChevronRight, LuChevronsUpDown, LuCircleUser, LuPanelLeft, LuSearch } from 'react-icons/lu';
+import { Logout, Key, VscKey, TableHeader } from '@/assets/icons/Icon';
+import { RiLockPasswordLine } from 'react-icons/ri';
+import { Menu } from '@/design-system/components';
+import { BADGE_KEYWORD, gLicense } from '@/recoil/recoil';
+import { exitTabSession, SessionExitReason, useManagementTabs } from '@/features/tabs/runtime';
+import { logOut } from '@/api/repository/login';
+import { setUserInitiatedLogout } from '@/api/core';
+import { useWebSocket } from '@/context/WebSocketContext';
+import { getUserName } from '@/utils';
+import { BadgeStatus } from '../badge';
+import { PasswordModal } from '../password';
+import { LicenseModal } from '../modal/LicenseModal';
+import { StatzTableModal } from '../modal/StatzTableModal';
+import sLogo from '@/assets/image/logo_machbaseNeo_general_a.png';
+import { NAV_GROUPS, NAV_ITEMS, type NavItem } from './menu';
+import { LOGO_LAYOUT, useNavFolded } from './navState';
+import { NavVersion } from './NavVersion';
+import type { NeoUpdateStatus } from '@/api/repository/neoUpdate';
+import { useNavActions, type NavActionsProps } from './useNavActions';
+import { QuickFind } from './QuickFind';
+import styles from './WorkspaceNav.module.scss';
+
+// The left menu (#1610): logo, fold button and quick find on top; the menu's groups (the list alone scrolls,
+// so the account row stays at 780px); the account at the bottom. Icons only (52px) or with names (216px).
+// The current item is the open tab's: a background only (no bar), its icon in the accent. An item with a
+// side panel has a small chevron at its right end (names only), in the accent while its panel is open.
+
+const TOOLTIP_ID = 'workspace-nav-tooltip';
+
+interface WorkspaceNavProps extends NavActionsProps {
+    pMini: boolean;
+    pSetMini: (aMini: boolean) => void;
+    /** The server's version and whether a newer one is out: the line under the logo. */
+    pServerVersion?: string;
+    pNeoUpdateStatus?: NeoUpdateStatus;
+}
+
+/** Ctrl K (⌘K) belongs to an editor or a terminal that has the key, and to anything that handled it already. */
+const isFindKey = (aEvent: KeyboardEvent) => {
+    if (aEvent.defaultPrevented || !(aEvent.ctrlKey || aEvent.metaKey) || aEvent.altKey || aEvent.shiftKey || aEvent.key.toLowerCase() !== 'k') return false;
+    const sTarget = aEvent.target instanceof Element ? aEvent.target : null;
+    return !sTarget?.closest('.monaco-editor, .xterm');
+};
+
+const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, ...pActions }: WorkspaceNavProps) => {
+    const { run, isCurrent, isVisible, isPanelOpen } = useNavActions(pActions);
+    const [sFolded, toggleFolded] = useNavFolded();
+    const [sFind, setFind] = useState(false);
+    const [sMore, setMore] = useState(false);
+    const sListRef = useRef<HTMLDivElement>(null);
+    const sFindRef = useRef<HTMLButtonElement>(null);
+
+    // Quick find from anywhere: the window sees the key last (bubbling), after an editor had its chance.
+    useEffect(() => {
+        const handleKeyDown = (aEvent: KeyboardEvent) => {
+            if (!isFindKey(aEvent)) return;
+            aEvent.preventDefault();
+            setFind(true);
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
+
+    // "More below": a fade at the list's bottom while it can scroll further.
+    useEffect(() => {
+        const sList = sListRef.current;
+        if (!sList) return;
+        const update = () => setMore(sList.scrollHeight - sList.scrollTop - sList.clientHeight > 4);
+        update();
+        const sObserver = new ResizeObserver(update);
+        sObserver.observe(sList);
+        sList.addEventListener('scroll', update, { passive: true });
+        return () => {
+            sObserver.disconnect();
+            sList.removeEventListener('scroll', update);
+        };
+    }, [pMini, sFolded]);
+
+    // Up, down, Home and End move between the list's buttons; Enter is the button's own.
+    const handleListKeyDown = (aEvent: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(aEvent.key)) return;
+        const sButtons = Array.from(aEvent.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+        if (!sButtons.length) return;
+        aEvent.preventDefault();
+        const sAt = sButtons.indexOf(document.activeElement as HTMLButtonElement);
+        const sNext =
+            aEvent.key === 'Home' ? 0 : aEvent.key === 'End' ? sButtons.length - 1 : aEvent.key === 'ArrowDown' ? Math.min(sButtons.length - 1, sAt + 1) : Math.max(0, sAt - 1);
+        sButtons[sNext]?.focus();
+    };
+
+    const tip = (aLabel: string) => (pMini ? { 'data-tooltip-id': TOOLTIP_ID, 'data-tooltip-content': aLabel } : {});
+
+    const renderItem = (aItem: NavItem) => {
+        const Icon = aItem.icon;
+        const sCurrent = isCurrent(aItem);
+        const sOpen = isPanelOpen(aItem.panel);
+        const sClass = [styles.item, sCurrent && styles.current, sOpen && styles.open].filter(Boolean).join(' ');
+        return (
+            <button
+                key={aItem.key}
+                type="button"
+                className={sClass}
+                onClick={() => run(aItem)}
+                aria-label={aItem.label}
+                aria-current={sCurrent ? 'page' : undefined}
+                aria-expanded={aItem.panel ? sOpen : undefined}
+                data-panel={aItem.panel}
+                data-testid={aItem.opens === 'panel' ? `gnb-item-${aItem.panel}` : `nav-item-${aItem.key}`}
+                {...tip(aItem.label)}
+            >
+                <Icon size={16} aria-hidden="true" />
+                {pMini ? null : <span className={styles.label}>{aItem.label}</span>}
+                {aItem.panel && !pMini ? <LuChevronRight size={12} className={styles.mark} aria-hidden="true" /> : null}
+            </button>
+        );
+    };
+
+    const sFindItems = NAV_ITEMS.filter(isVisible);
+
+    return (
+        <nav className={pMini ? `${styles.nav} ${styles.mini}` : styles.nav} aria-label="Main menu" data-testid="workspace-nav" data-workspace-nav="">
+            <div className={styles.brand}>
+                {pMini ? null : (
+                    // one picture, cut into the wordmark and NEO; LOGO_LAYOUT places the two
+                    <span className={`${styles.logo} ${styles[`logo${LOGO_LAYOUT}`]}`} role="img" aria-label="Machbase Neo">
+                        <i className={styles.logoWord} style={{ backgroundImage: `url(${sLogo})` }} />
+                        <i className={styles.logoNeo} style={{ backgroundImage: `url(${sLogo})` }} />
+                    </span>
+                )}
+                <button
+                    type="button"
+                    className={styles.iconButton}
+                    onClick={() => pSetMini(!pMini)}
+                    aria-label={pMini ? 'Expand menu' : 'Collapse menu'}
+                    aria-pressed={pMini}
+                    data-testid="workspace-nav-mini"
+                    {...tip(pMini ? 'Expand menu' : 'Collapse menu')}
+                >
+                    <LuPanelLeft size={16} aria-hidden="true" />
+                </button>
+            </div>
+            <NavVersion pVersion={pServerVersion} pStatus={pNeoUpdateStatus} pMini={pMini} pTooltipId={TOOLTIP_ID} />
+            <button
+                ref={sFindRef}
+                type="button"
+                className={styles.find}
+                onClick={() => setFind(true)}
+                aria-label="Quick find (Ctrl K)"
+                aria-haspopup="dialog"
+                data-testid="workspace-nav-find-button"
+                {...tip('Quick find (Ctrl K)')}
+            >
+                <LuSearch size={16} aria-hidden="true" />
+                {pMini ? null : (
+                    <>
+                        <span className={styles.label}>Quick find</span>
+                        <kbd className={styles.kbd}>Ctrl K</kbd>
+                    </>
+                )}
+            </button>
+            <div className={sMore ? `${styles.listWrap} ${styles.more}` : styles.listWrap}>
+                <div ref={sListRef} className={styles.list} onKeyDown={handleListKeyDown}>
+                    {NAV_GROUPS.map((aGroup, aIdx) => {
+                        const sItems = aGroup.items.filter(isVisible);
+                        if (!sItems.length) return null;
+                        if (pMini)
+                            return (
+                                <Fragment key={aGroup.title}>
+                                    {aIdx ? <hr className={styles.rule} /> : null}
+                                    {sItems.map(renderItem)}
+                                </Fragment>
+                            );
+                        const sFoldedNow = sFolded.has(aGroup.title);
+                        return (
+                            <Fragment key={aGroup.title}>
+                                <button type="button" className={styles.group} onClick={() => toggleFolded(aGroup.title)} aria-expanded={!sFoldedNow}>
+                                    <span>{aGroup.title}</span>
+                                    {sFoldedNow ? <LuChevronRight size={12} aria-hidden="true" /> : <LuChevronDown size={12} aria-hidden="true" />}
+                                </button>
+                                {sFoldedNow ? null : sItems.map(renderItem)}
+                            </Fragment>
+                        );
+                    })}
+                </div>
+            </div>
+            <Account pMini={pMini} />
+            {pMini ? <Tooltip id={TOOLTIP_ID} place="right" className="tooltip-div" delayShow={700} /> : null}
+            {sFind ? (
+                <QuickFind
+                    items={sFindItems}
+                    onRun={run}
+                    onClose={() => {
+                        setFind(false);
+                        sFindRef.current?.focus();
+                    }}
+                />
+            ) : null}
+        </nav>
+    );
+};
+
+/** The account row and its menu (what the old icon column's Settings held). */
+const Account = ({ pMini }: { pMini: boolean }) => {
+    const sNavigate = useNavigate();
+    const sLicense = useRecoilValue(gLicense);
+    const { open } = useManagementTabs();
+    const { disconnectWebSocket } = useWebSocket();
+    const [sLicenseModal, setLicenseModal] = useState(false);
+    const [sPasswordModal, setPasswordModal] = useState(false);
+    const [sStatzModal, setStatzModal] = useState(false);
+    const sUser = getUserName() ?? 'Account';
+    const sBadge = sLicense?.licenseStatus !== BADGE_KEYWORD;
+
+    const logout = async () => {
+        // Must be set before logOut() so any 401 on inflight requests stays silent
+        setUserInitiatedLogout(true);
+        exitTabSession(SessionExitReason.Logout);
+        logOut({ sessionAlreadyEnded: true }).catch(() => {});
+        // Disconnect WebSocket before navigating to prevent "Unable to connect to server." toast
+        disconnectWebSocket();
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+        sNavigate('/login');
+        setTimeout(() => setUserInitiatedLogout(false), 5000);
+    };
+
+    return (
+        <>
+            <Menu.Root className={styles.accountMenu}>
+                <Menu.Trigger className={styles.accountTrigger}>
+                    <button
+                        type="button"
+                        className={styles.account}
+                        aria-haspopup="menu"
+                        aria-label={`${sUser}: account and settings`}
+                        data-testid="gnb-item-SETTINGS"
+                        {...(pMini ? { 'data-tooltip-id': TOOLTIP_ID, 'data-tooltip-content': `${sUser}: account and settings` } : {})}
+                    >
+                        <span className={styles.accountIcon}>
+                            <LuCircleUser size={16} aria-hidden="true" />
+                            {sBadge && pMini ? (
+                                <span className={styles.badge}>
+                                    <BadgeStatus />
+                                </span>
+                            ) : null}
+                        </span>
+                        {pMini ? null : (
+                            <>
+                                <span className={styles.label}>{sUser}</span>
+                                {sBadge ? <BadgeStatus /> : null}
+                                <LuChevronsUpDown size={14} aria-hidden="true" className={styles.accountChevron} />
+                            </>
+                        )}
+                    </button>
+                </Menu.Trigger>
+                {/* 8px in from the menu's edge; icons only: 8px out beside it */}
+                <Menu.Content align={pMini ? 'beside' : 'left'}>
+                    <Menu.Item icon={<Key />} rightIcon={sBadge && <BadgeStatus />} onClick={() => setLicenseModal(true)}>
+                        <span>License</span>
+                    </Menu.Item>
+                    <Menu.Item icon={<VscKey />} onClick={() => open('ssh-key', { name: 'SSH KEYS', code: '', savedCode: '' })}>
+                        SSH Keys
+                    </Menu.Item>
+                    <Menu.Item icon={<TableHeader />} onClick={() => setStatzModal(true)}>
+                        Statz Table
+                    </Menu.Item>
+                    <Menu.Item icon={<RiLockPasswordLine />} onClick={() => setPasswordModal(true)}>
+                        Change password
+                    </Menu.Item>
+                    <Menu.Item icon={<Logout />} onClick={logout}>
+                        Logout
+                    </Menu.Item>
+                </Menu.Content>
+            </Menu.Root>
+            {sLicenseModal ? <LicenseModal isOpen={sLicenseModal} onClose={() => setLicenseModal(false)} /> : null}
+            {sPasswordModal ? <PasswordModal isOpen={sPasswordModal} onClose={() => setPasswordModal(false)} /> : null}
+            {sStatzModal ? <StatzTableModal isOpen={sStatzModal} onClose={() => setStatzModal(false)} /> : null}
+        </>
+    );
+};
+
+export default WorkspaceNav;

@@ -54,9 +54,9 @@ jest.mock('../sql', () => (props: any) => {
     return <Sql {...props} />;
 });
 
-it('covers all 32 tab kinds and rejects a missing renderer', () => {
+it('covers all 42 tab kinds and rejects a missing renderer', () => {
     const kinds = Object.keys(TabContentRendererMap).sort();
-    expect(kinds).toHaveLength(32);
+    expect(kinds).toHaveLength(42);
     expect(kinds).toEqual(Object.keys(TAB_KIND_RULES).sort());
     // @ts-expect-error The hypothetical future kind requires a new renderer.
     const incomplete: Record<TabKind | 'future', TabContentRenderer> = TabContentRendererMap;

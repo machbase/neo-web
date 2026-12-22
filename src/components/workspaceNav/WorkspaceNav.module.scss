@@ -1,0 +1,465 @@
+@use '@/design-system/tokens' as t;
+
+// The left menu (#1610). Sizes are the mockup's, measured (neo-web-1610-비교/gnb.html): 216px with names,
+// 52px icons only; items 27px (30px square icons only), group heads 24px of 11px text, the account 34px.
+// Colours are the GNB's tokens (gnb-*): the current item is a background only — no bar beside it —
+// with its icon in the accent (gnb-active-icon). Weights stay at 500 or less.
+
+// The page's buttons come with a corner, a weight and a background (index.css, reset): each here sets its own.
+@mixin plain-button {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 400;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.nav {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: t.$gnb-bg;
+    color: t.$gnb-text;
+    font-size: 13px;
+    line-height: 1.5;
+    // Korean breaks between words; a long name or path only where it would overflow
+    word-break: keep-all;
+    overflow-wrap: break-word;
+
+    svg {
+        flex: none;
+    }
+}
+
+.label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// Logo and the fold button
+.brand {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    // the tab bar's row, so the two are one line
+    min-height: 44px;
+    padding: 0 10px 0 16px;
+}
+
+// The logo is one picture (logo_machbaseNeo_general_a.png, 200×48: the wordmark over NEO), drawn at
+// 112px wide and cut by background position into the wordmark and NEO. It is drawn dark: white on the
+// dark screen, as it is on a light one.
+.logo {
+    display: flex;
+    filter: brightness(0) invert(1);
+
+    i {
+        display: block;
+        background-repeat: no-repeat;
+        background-size: 112px auto;
+    }
+}
+
+:global(:root[data-neo-scheme='light']) .logo {
+    filter: none;
+}
+
+.logoWord {
+    width: 112px;
+    height: 12px;
+    background-position: 0 -0.5px;
+}
+
+.logoNeo {
+    width: 25px;
+    height: 8px;
+    background-position: -44.6px -18.4px;
+}
+
+// A: NEO raised at the wordmark's upper right
+.logoA {
+    align-items: flex-start;
+    gap: 4px;
+
+    .logoNeo {
+        margin-top: -3px;
+    }
+}
+
+// B: NEO on the wordmark's baseline
+.logoB {
+    align-items: flex-end;
+    gap: 6px;
+
+    .logoNeo {
+        margin-bottom: 0.5px;
+    }
+}
+
+// C: NEO after a thin divider
+.logoC {
+    align-items: center;
+    gap: 8px;
+
+    .logoNeo {
+        position: relative;
+        margin-left: 9px;
+
+        &::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            bottom: -2px;
+            left: -9px;
+            width: 1px;
+            background: currentColor;
+            opacity: 0.35;
+        }
+    }
+}
+
+// The server's version, under the logo
+.version {
+    @include plain-button;
+    flex: none;
+    gap: 8px;
+    min-width: 0;
+    min-height: 26px;
+    margin: 0 8px 8px;
+    padding: 4px 8px;
+    border-radius: t.rounded(6px);
+    font-size: 11.5px;
+    color: t.$text-muted;
+
+    &:hover {
+        background: t.$gnb-hover-bg;
+        color: t.$gnb-text;
+    }
+}
+
+.versionText {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.versionLatest,
+.versionUpdate {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+}
+
+.versionLatest {
+    color: t.$success-text;
+}
+
+.versionUpdate {
+    color: t.$accent-text;
+}
+
+.versionMini {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    margin: -2px 0 6px;
+}
+
+.iconButton.versionNew svg {
+    color: t.$accent-text;
+}
+
+.iconButton {
+    @include plain-button;
+    flex: none;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: t.rounded(6px);
+    color: t.$gnb-icon;
+
+    &:hover {
+        background: t.$gnb-hover-bg;
+        color: t.$text-primary;
+    }
+}
+
+// Quick find
+.find {
+    @include plain-button;
+    @include t.nav-search;
+    flex: none;
+    margin: 0 10px 6px;
+
+    &:hover {
+        background: t.$gnb-hover-bg;
+    }
+}
+
+.kbd {
+    flex: none;
+    font-family: inherit;
+    font-size: 11px;
+    color: t.$text-tertiary;
+}
+
+// The groups: the list alone scrolls, so the account row stays in sight at any height.
+.listWrap {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+
+    // more below: the list fades into the menu's background
+    &.more::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        height: 32px;
+        background: linear-gradient(to bottom, transparent, t.$gnb-bg);
+        pointer-events: none;
+    }
+}
+
+.list {
+    flex: 1;
+    min-width: 0;
+    padding: 0 6px 10px 8px;
+    // a thin bar, clear of the sheet beside the menu
+    margin-right: 2px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: t.$border-color-strong transparent;
+}
+
+.group {
+    @include plain-button;
+    @include t.nav-group;
+    width: 100%;
+    margin-top: 7px;
+    color: t.$text-muted;
+
+    &:hover {
+        color: t.$gnb-text;
+    }
+}
+
+.item {
+    @include plain-button;
+    @include t.nav-row;
+    position: relative;
+    width: 100%;
+    color: t.$gnb-text;
+
+    svg:not(.mark) {
+        color: t.$gnb-icon;
+    }
+
+    &:hover {
+        background: t.$gnb-hover-bg;
+        color: t.$text-primary;
+    }
+
+    // the open tab's item: a background, no bar
+    &.current,
+    &.current:hover {
+        background: t.$gnb-active-bg;
+        color: t.$gnb-active-text;
+        font-weight: 500;
+
+        svg:not(.mark) {
+            color: t.$gnb-active-icon;
+        }
+    }
+}
+
+// An item with a side panel: a small chevron at its right end, faint at rest, darker under the pointer or
+// the keyboard, the accent while the panel is open. Icons only: no chevron, the tooltip says the name.
+.item .mark {
+    margin-left: auto;
+    color: t.$text-muted;
+}
+
+.item:hover .mark,
+.item:focus-visible .mark {
+    color: t.$gnb-text;
+}
+
+.item.open .mark {
+    color: t.$gnb-active-icon;
+}
+
+.rule {
+    margin: 5px 6px;
+    border: 0;
+    border-top: 1px solid t.$border-color-default;
+}
+
+// The account
+.nav .accountMenu {
+    display: block;
+    flex: none;
+}
+
+.nav .accountTrigger {
+    display: block;
+    width: 100%;
+    padding: 0 8px 8px;
+}
+
+.account {
+    @include plain-button;
+    gap: 10px;
+    width: 100%;
+    height: 34px;
+    padding: 0 9px;
+    border-radius: t.rounded(6px);
+    color: t.$gnb-text;
+
+    &:hover {
+        background: t.$gnb-hover-bg;
+        color: t.$text-primary;
+    }
+}
+
+.accountIcon {
+    position: relative;
+    display: flex;
+    flex: none;
+}
+
+.badge {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+}
+
+.accountChevron {
+    color: t.$gnb-icon;
+}
+
+// Icons only
+.mini {
+    .brand {
+        justify-content: center;
+        padding: 0;
+    }
+
+    .find {
+        justify-content: center;
+        margin: 0 8px 6px;
+        padding: 0;
+    }
+
+    .item {
+        justify-content: center;
+        height: 30px;
+        padding: 0;
+    }
+
+    .account {
+        justify-content: center;
+        padding: 0;
+    }
+}
+
+// Quick find's dialog: over everything, the menu's items filtered by name.
+.findDialogBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: t.$z-index-modal;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 14vh;
+    background: t.$bg-backdrop;
+}
+
+.findDialog {
+    width: min(580px, calc(100vw - 32px));
+    overflow: hidden;
+    border: 1px solid t.$dialog-border;
+    border-radius: t.$border-radius-lg;
+    background: t.$dialog-bg;
+    box-shadow: t.$shadow-xl;
+    color: t.$text-primary;
+    font-size: 13px;
+}
+
+.findDialogInput {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    border-bottom: 1px solid t.$border-color-default;
+    color: t.$text-tertiary;
+
+    input {
+        flex: 1;
+        height: 48px;
+        border: 0;
+        outline: 0;
+        background: none;
+        font: inherit;
+        font-size: 14px;
+        color: t.$text-primary;
+    }
+}
+
+.findDialogList {
+    max-height: min(400px, 54vh);
+    padding: 4px 8px 8px;
+    overflow: auto;
+}
+
+.findDialogOption {
+    @include plain-button;
+    gap: 11px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: t.rounded(6px);
+
+    svg {
+        color: t.$text-tertiary;
+    }
+
+    &[aria-selected='true'] {
+        background: t.$selected-bg;
+        color: t.$selected-text;
+
+        svg {
+            color: inherit;
+        }
+    }
+}
+
+.findDialogEmpty {
+    padding: 20px 10px;
+    color: t.$text-tertiary;
+}

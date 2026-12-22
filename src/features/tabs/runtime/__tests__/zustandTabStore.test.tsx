@@ -225,7 +225,8 @@ test.each(['closeTab', 'closeOtherTabs'] as const)('%s은 빈 목록에서도 �
     const { commands, read } = setup([]).result.current;
     act(() => {
         commands[command]('missing');
-        expect(read.getBoards()).toMatchObject([{ type: 'new', id: 's1-t1' }]);
+        // a session starts on the home screen; closing the last tab leaves a New tab
+        expect(read.getBoards()).toMatchObject([{ type: 'home', id: 's1-t1' }]);
         expect(read.getSelectedTabId()).toBe('s1-t1');
         commands.allocateTabId();
         commands.closeTab('s1-t1');

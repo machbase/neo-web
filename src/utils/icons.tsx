@@ -1,4 +1,6 @@
 import './icons.scss';
+import { isScreenKind } from '@/features/tabs/core/screens';
+import { SCREEN_ICONS } from '@/components/workspaceNav/menu';
 import MaterialIcon from '@/components/common/MaterialIcon';
 import { TokenIcon } from '@/components/securityKey/icons';
 import { PiCertificateLight } from 'react-icons/pi';
@@ -55,6 +57,10 @@ import { VscBell, VscDeviceCamera, VscExtensions, VscServer, VscSymbolFile } fro
 // import { VscMail } from 'react-icons/vsc';
 
 const icons = (aType: string, aIsHome?: boolean) => {
+    if (isScreenKind(aType)) {
+        const ScreenIcon = SCREEN_ICONS[aType];
+        return <ScreenIcon size={15} strokeWidth={1.75} />;
+    }
     switch (aType) {
         case 'fish':
             return <IoFishOutline />;

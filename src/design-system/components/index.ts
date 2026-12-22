@@ -115,3 +115,6 @@ export type { StatusIndicatorProps, StatusIndicatorVariant, StatusIndicatorSize 
 
 export { ErrorBoundary, ErrorCard } from './ErrorBoundary';
 export type { ErrorBoundaryProps, ErrorBoundaryVariant, ErrorBoundaryAction, ErrorCardProps } from './ErrorBoundary';
+
+export { Screen } from './Screen';
+export type { ScreenRootProps, ScreenHeaderProps, ScreenCardProps, ScreenDetailProps, ScreenTableColumn, ScreenTableProps, ScreenStateProps, ScreenStateVariant } from './Screen';

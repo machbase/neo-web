@@ -27,6 +27,8 @@ import { UnknownExtension } from '../unknownExtension';
 import { CameraPage } from '../side/Camera/cameraPage';
 import { EventPage } from '../side/Camera/Event';
 import { ServerPage } from '../side/Camera/serverPage';
+import { SCREEN_COMPONENTS } from '../screens';
+import { SCREEN_KINDS, type ScreenKind } from '@/features/tabs/core/screens';
 import { useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { boardKind } from '@/features/tabs/runtime/boardProjection';
 import type { TabKind } from '@/features/tabs/core/types';
@@ -78,7 +80,16 @@ const TextTab: TabContentRenderer = ({ board, isActiveTab, onSave, setIsSaveModa
 
 const management = (board: GBoardListType) => ({ ownerTabId: board.id, mode: board.mode, pCode: board.code });
 
+// The workspace screens take no props from the tab yet.
+const screenTabs = Object.fromEntries(
+    SCREEN_KINDS.map((kind) => {
+        const Component = SCREEN_COMPONENTS[kind];
+        return [kind, () => <Component />];
+    }),
+) as unknown as Record<ScreenKind, TabContentRenderer>;
+
 export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
+    ...screenTabs,
     new: NewTab,
     sql: ({ board, externalSyncRevision, isActiveTab, pSetDragStat, onSave, setIsSaveModal }) => (
         <Sql pInfo={board} externalSyncRevision={externalSyncRevision} pIsActiveTab={isActiveTab}

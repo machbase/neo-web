@@ -4,6 +4,7 @@ import App from '@/App';
 import { useBeginOpen } from '@/components/side/FileExplorer/useOpenFileTab';
 import { applyFileSaveResult, applyFileDeleteResult } from '@/utils/boardSaveResult';
 import { isBoardContentSaved } from '@/utils/boardSaveStatus';
+import { SCREEN_KINDS } from '../../core/screens';
 import { createBoardTransaction } from '../boardTransaction';
 import { fromBoardDraft, toBoardView } from '../boardProjection';
 import {
@@ -286,7 +287,7 @@ it('저장 시 같은 워크시트를 복사해도 새 편집으로 세지 않�
     expect(store.contentSaved(store.getActiveTab())).toBe(true);
 });
 
-it('실제 저장소가 32종의 저장 상태와 확인되지 않은 이동을 구분한다', () => {
+it('실제 저장소가 42종의 저장 상태와 확인되지 않은 이동을 구분한다', () => {
     const { contentSaved } = setup().current.store;
     const seen = new Set<TabKind>();
     function check(kind: TabKind, fields: Partial<GBoardListType>, isSaved: boolean, isUnconfirmed = false) {
@@ -326,7 +327,9 @@ it('실제 저장소가 32종의 저장 상태와 확인되지 않은 이동을 
     check('language', { savedCode: '' }, true);
     check('term', { shell: { id: 's', label: 'shell', icon: 'term' } }, true);
     check('new', {}, true);
-    expect(seen.size).toBe(32);
+    // the workspace screens keep nothing to save yet
+    for (const kind of SCREEN_KINDS) check(kind, {}, true);
+    expect(seen.size).toBe(42);
     expect([...seen].sort()).toEqual(Object.keys(TAB_KIND_RULES).sort());
 });
 

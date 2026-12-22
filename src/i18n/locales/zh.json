@@ -2640,6 +2640,10 @@
             }
         },
         "template": {
+            "plot-measurement": {
+                "title": "绘制测量值",
+                "summary": "用一个数据点学习如何使用 SQL 结果工具"
+            },
             "server-metrics": {
                 "title": "服务器指标仪表板",
                 "summary": "在 15 个实时面板中查看 CPU、内存、HTTP、数据库连接池、追加和汇总",

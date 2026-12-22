@@ -1,0 +1,325 @@
+@use '@/design-system/tokens' as t;
+
+// The workspace screens' frame (#1610). Sizes are the mockup's (neo-web-1610-시안소스/v3, pages.css wins
+// over style.css); colours are the shared tokens: the content (bg-secondary), cards on it (bg-elevated),
+// thin lines (border-color-default). Weights stay at 500 or less.
+
+.root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    background: t.$bg-secondary;
+    color: t.$text-primary;
+    font-family: t.$font-family-pretendard;
+    font-size: 13px;
+    line-height: 1.5;
+    container-type: inline-size;
+    // Korean breaks between words; a long name or path breaks only where it would overflow (the screens only, not body)
+    word-break: keep-all;
+    overflow-wrap: break-word;
+}
+
+.header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    min-height: 62px;
+    padding: 0 24px;
+}
+
+.title {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:focus {
+        outline: none;
+    }
+}
+
+.meta {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+}
+
+.filterBar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0 24px 12px;
+}
+
+.body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 24px 24px;
+}
+
+.sectionLabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 20px;
+    margin-bottom: 10px;
+
+    h3 {
+        margin: 0;
+        color: t.$text-secondary;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+    }
+
+    span {
+        margin-left: auto;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+}
+
+.card {
+    min-width: 0;
+    overflow: hidden;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: 8px;
+}
+
+.cardTitle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 8px 0 16px;
+
+    h3 {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        font-size: 13.5px;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.cardActions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+}
+
+.cardBody {
+    padding: 0 16px 14px;
+}
+
+// a detail card next to the main content: the mockup's .lib / .col2 (316px, 260px when narrow)
+.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 316px;
+    gap: 14px;
+    align-items: start;
+}
+
+@container (max-width: 860px) {
+    .split {
+        grid-template-columns: minmax(0, 1fr) 260px;
+    }
+}
+
+.splitMain {
+    min-width: 0;
+}
+
+.detail {
+    position: sticky;
+    top: 0;
+}
+
+.iconButton {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: t.$text-tertiary;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover {
+        color: t.$text-primary;
+        background: t.$toolbar-hover-bg;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        height: 32px;
+        padding: 0 12px;
+        color: t.$text-tertiary;
+        font-size: 11.5px;
+        font-weight: 400;
+        letter-spacing: 0.02em;
+        text-align: left;
+        white-space: nowrap;
+        background: t.$bg-elevated;
+        box-shadow: inset 0 -1px 0 t.$border-color-default;
+    }
+
+    // the line under a row is a shadow inside the cell, so a hovered or picked row's background does not cut it
+    td {
+        height: 36px;
+        padding: 0 12px;
+        white-space: nowrap;
+        box-shadow: inset 0 -1px 0 0 t.$border-color-default;
+    }
+
+    th:first-child,
+    td:first-child {
+        padding-left: 16px;
+    }
+
+    th:last-child,
+    td:last-child {
+        padding-right: 16px;
+    }
+
+    tbody tr:last-child > td {
+        box-shadow: none;
+    }
+
+    .number {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+    }
+}
+
+.pickable {
+    position: relative;
+    cursor: pointer;
+
+    &:hover > td {
+        background: t.$table-row-hover-bg;
+    }
+
+    // the focus ring goes round the whole row, inside it and rounded (a cell-by-cell outline would break at each cell)
+    &:focus-visible {
+        outline: none;
+    }
+
+    &:focus-visible::after {
+        position: absolute;
+        inset: 1px 2px;
+        border-radius: 6px;
+        box-shadow: inset 0 0 0 2px t.$border-color-focus;
+        content: '';
+        pointer-events: none;
+    }
+}
+
+// the picked row: a background only, no bar at its edge (#1610)
+.pickable.selected > td,
+.pickable.selected:hover > td {
+    background: t.$table-row-selected-bg;
+    color: t.$selected-text;
+}
+
+.emptyRow {
+    height: 72px;
+    color: t.$text-tertiary;
+    text-align: center;
+}
+
+.state {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 30px 24px 90px;
+    text-align: center;
+
+    h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    p {
+        max-width: 440px;
+        margin: 4px 0 0;
+        color: t.$text-secondary;
+        word-break: keep-all;
+    }
+}
+
+.stateIcon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 14px;
+    color: t.$text-secondary;
+    background: t.$bg-elevated;
+    border-radius: 10px;
+}
+
+.stateError .stateIcon {
+    color: t.$error-text;
+    background: t.alpha(t.$error-main, 0.14);
+}
+
+.stateActions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.pending {
+    margin: 0;
+    color: t.$text-tertiary;
+}

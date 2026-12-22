@@ -2640,6 +2640,10 @@
             }
         },
         "template": {
+            "plot-measurement": {
+                "title": "測定値をグラフに表示",
+                "summary": "1つの測定値でSQLの結果ツールの使い方を学びます"
+            },
             "server-metrics": {
                 "title": "サーバー指標ダッシュボード",
                 "summary": "CPU、メモリ、HTTP、DB プール、行追加、ロールアップを15個のパネルでリアルタイム表示",

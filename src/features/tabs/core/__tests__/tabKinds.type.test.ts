@@ -49,6 +49,16 @@ const examples = {
     camera: { kind: 'camera', page: { mode: 'readonly', cameraId: 'A', alias: 'server' } },
     event: { kind: 'event', page: { alias: 'server' } },
     blackboxsvr: { kind: 'blackboxsvr', page: { alias: 'server' } },
+    home: { kind: 'home', page: {} },
+    library: { kind: 'library', page: {} },
+    history: { kind: 'history', page: {} },
+    catalog: { kind: 'catalog', page: {} },
+    stages: { kind: 'stages', page: {} },
+    import: { kind: 'import', page: {} },
+    loads: { kind: 'loads', page: {} },
+    studio: { kind: 'studio', page: {} },
+    system: { kind: 'system', page: {} },
+    collect: { kind: 'collect', page: {} },
 } satisfies PayloadByKind;
 
 const handlers = {
@@ -84,6 +94,16 @@ const handlers = {
     camera: tab => tab.payload.kind,
     event: tab => tab.payload.kind,
     blackboxsvr: tab => tab.payload.kind,
+    home: tab => tab.payload.kind,
+    library: tab => tab.payload.kind,
+    history: tab => tab.payload.kind,
+    catalog: tab => tab.payload.kind,
+    stages: tab => tab.payload.kind,
+    import: tab => tab.payload.kind,
+    loads: tab => tab.payload.kind,
+    studio: tab => tab.payload.kind,
+    system: tab => tab.payload.kind,
+    collect: tab => tab.payload.kind,
 } satisfies { [K in TabKind]: (tab: TabRecord<K>) => K };
 
 const cases = Object.values(examples);
@@ -99,8 +119,8 @@ it.each(cases)('dispatches $kind to a handler with a narrowed return type', payl
     expect(kind).toBe(payload.kind);
 });
 
-it('has exactly the 32 declared rules and infers the selected result type', () => {
-    expect(cases).toHaveLength(32);
+it('has exactly the 42 declared rules and infers the selected result type', () => {
+    expect(cases).toHaveLength(42);
     expect(Object.keys(TAB_KIND_RULES).sort()).toEqual(Object.keys(examples).sort());
     const sql: 'sql' = dispatchTabKind(createTabRecord(id, examples.sql), handlers);
     expect(sql).toBe('sql');

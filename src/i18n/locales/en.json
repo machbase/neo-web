@@ -2643,6 +2643,10 @@
             }
         },
         "template": {
+            "plot-measurement": {
+                "title": "Plot a measurement",
+                "summary": "Learn the SQL result tools with a single point"
+            },
             "server-metrics": {
                 "title": "Server metrics dashboard",
                 "summary": "CPU, memory, HTTP, DB pool, appends and rollups in 15 live panels",

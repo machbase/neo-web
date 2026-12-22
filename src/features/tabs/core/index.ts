@@ -1,5 +1,6 @@
 export * from './fileCapabilities';
 export * from './documents';
+export * from './screens';
 export * from './types';
 export * from './unions';
 export * from './rules';

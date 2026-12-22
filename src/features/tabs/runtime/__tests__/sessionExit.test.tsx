@@ -132,7 +132,7 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     expect(getTabSessionRevision()).toBe(before + 1);
     const id = `s${before + 1}-t1`;
     const state = read.getStateSnapshot();
-    expect(state.boards).toMatchObject([{ id, type: 'new', code: '' }]);
+    expect(state.boards).toMatchObject([{ id, type: 'home' }]);
     expect(state.selectedTabId).toBe(id);
     expect(state.meta.sessionRevision).toBe(before + 1);
     expect(state.meta.panelOrder).toEqual([id]);
@@ -170,7 +170,7 @@ test('실제 App에서 RecoilRoot가 사라져도 Go to Login은 이동 전에 �
         navigation.push([getTabSessionRevision(), getRequestSession()]);
         const id = `s${revision + 1}-t1`;
         expect(readCrashedStore.getStateSnapshot()).toMatchObject({
-            boards: [{ id, type: 'new' }], selectedTabId: id, meta: { sessionRevision: revision + 1, panelOrder: [id] },
+            boards: [{ id, type: 'home' }], selectedTabId: id, meta: { sessionRevision: revision + 1, panelOrder: [id] },
         });
     });
     render(<App />);
@@ -282,7 +282,7 @@ test('store.run 안에서 세션 종료 뒤 예외가 나도 이전 탭이 되�
     const nextRevision = before + 1;
     expect(getTabSessionRevision()).toBe(nextRevision);
     expect(result.current.read.getSessionRevision()).toBe(nextRevision);
-    expect(result.current.read.getBoards()).toMatchObject([{ id: `s${nextRevision}-t1`, type: 'new' }]);
+    expect(result.current.read.getBoards()).toMatchObject([{ id: `s${nextRevision}-t1`, type: 'home' }]);
     expect(result.current.commands.allocateTabId()).toBe(`s${nextRevision}-t2`);
 });
 
@@ -310,6 +310,6 @@ test('세션 종료의 파일 큐 알림 시점에는 이미 이전 탭이 사�
         });
     });
     act(() => exitTabSession(SessionExitReason.AuthExpired));
-    expect(seenBoardsDuringNotify).toEqual(['new']);
+    expect(seenBoardsDuringNotify).toEqual(['home']);
     await expect(saveOutcome).resolves.toBe(false);
 });

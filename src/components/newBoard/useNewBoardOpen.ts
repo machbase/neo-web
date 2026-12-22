@@ -8,6 +8,21 @@ import { TAZ_FORMAT_VERSION } from '@/components/tagAnalyzer/persistence/tazForm
 import { replacementKey, useBeginOpen, type NewTabOwner } from '@/components/side/FileExplorer/useOpenFileTab';
 import { OPENABLE_EXTENSIONS, localizeOpenFileError, parseOpenedFile } from './openFileContent';
 
+/**
+ * What a New tab becomes when one of its cards is picked: an empty editor of the card's type (`value` is
+ * an entry of the server's list: type, label, and a shell's icon, theme and id). The left menu opens its
+ * editors the same way (components/workspaceNav).
+ */
+export const newBoardFields = (value: { type: string; label: string; icon?: string; theme?: string; id?: string }) => ({
+    type: value.type, name: value.label, panels: [], sheet: [], savedCode: false,
+    ...(value.type === 'taz' ? { version: TAZ_FORMAT_VERSION, boardTimeRange: { start: '', end: '' }, boardNumericRange: { start: '', end: '' } } : {}),
+    shell: { label: value.label, icon: value.icon, theme: value.theme ?? '', id: value.id ?? 'SHELL' },
+    dashboard: {
+        variables: [], timeRange: { start: 'now-1h', end: 'now', refresh: 'Off' },
+        distanceRange: { start: '', end: '' }, title: 'New dashboard', panels: [],
+    },
+});
+
 export const NewBoardOwner = createContext<NewTabOwner | undefined>(undefined);
 
 export function useNewBoardOpen(ownerTabId: string) {
@@ -29,15 +44,7 @@ export function useNewBoardOpen(ownerTabId: string) {
     };
     const changeTabOption = (event: React.SyntheticEvent, value: any) => {
         event.preventDefault();
-        replaceCurrentTab({
-            type: value.type, name: value.label, panels: [], sheet: [], savedCode: false,
-            ...(value.type === 'taz' ? { version: TAZ_FORMAT_VERSION, boardTimeRange: { start: '', end: '' }, boardNumericRange: { start: '', end: '' } } : {}),
-            shell: { label: value.label, icon: value.icon, theme: value.theme ?? '', id: value.id ?? 'SHELL' },
-            dashboard: {
-                variables: [], timeRange: { start: 'now-1h', end: 'now', refresh: 'Off' },
-                distanceRange: { start: '', end: '' }, title: 'New dashboard', panels: [],
-            },
-        });
+        replaceCurrentTab(newBoardFields(value));
     };
 
     // Pin the picker before the native dialog opens, not when it returns.

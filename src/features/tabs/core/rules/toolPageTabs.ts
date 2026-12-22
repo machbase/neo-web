@@ -1,8 +1,15 @@
 import type { PageTabKind } from '../types';
-import { createI18nTitle } from '../unions';
+import { createI18nTitle, createPlainTitle } from '../unions';
+import { SCREEN_KINDS, SCREEN_TITLES, type ScreenKind } from '../screens';
 import type { TabRules } from './index';
 
+// One singleton tab per workspace screen, titled with the screen's name.
+const screenTabs = Object.fromEntries(
+    SCREEN_KINDS.map(kind => [kind, { kind, openPolicy: 'singleton', resolveTitle: () => createPlainTitle(SCREEN_TITLES[kind]) }]),
+) as unknown as TabRules<ScreenKind>;
+
 export const toolPageTabs = {
+    ...screenTabs,
     timer: {
         kind: 'timer', openPolicy: 'singleton',
         resolveTitle: ({ payload: { page } }) => page.mode === 'create'
