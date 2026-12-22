@@ -7,7 +7,7 @@ import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUti
 import { LOCAL_STORAGE_EXPERIMENT_KEY, storeExperiment } from '@/hooks/useExperiment';
 import { createNewBoardTab } from '../mainContent/tabCloseUtils';
 import i18n from '@/i18n';
-import GNBPanel from './Extension';
+import WorkspaceNav from '../workspaceNav/WorkspaceNav';
 
 jest.mock('@/context/WebSocketContext', () => ({ useWebSocket: () => ({ disconnectWebSocket: jest.fn() }) }));
 jest.mock('@/api/repository/login', () => ({ ...jest.requireActual('@/api/repository/login'), getLogin: jest.fn() }));
@@ -19,7 +19,7 @@ test.each([false, true])('a cached experiment flag cannot expose language settin
     const panel = (checked: boolean) => (
         <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <TabsTestRoot>
-                <GNBPanel pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked={checked} />
+                <WorkspaceNav pMini={false} pSetMini={jest.fn()} pTabList={[]} pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked={checked} />
             </TabsTestRoot>
         </MemoryRouter>
     );
@@ -43,7 +43,7 @@ test('only experiment mode offers language settings and turning it off closes ju
     const state = jest.fn();
     render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <TabsTestRoot initialBoards={[draft]}>
-            <GNBPanel pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked />
+            <WorkspaceNav pMini={false} pSetMini={jest.fn()} pTabList={[]} pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked />
             <TabsStateObserver onChange={state} />
         </TabsTestRoot>
     </MemoryRouter>);
@@ -88,7 +88,7 @@ test.each([false, true])('a delayed poll cannot undo the App Store check that se
         render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <TabsTestRoot initialBoards={[draft]}>
                 <GlobalChecker />
-                <GNBPanel pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked />
+                <WorkspaceNav pMini={false} pSetMini={jest.fn()} pTabList={[]} pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked />
                 <TabsStateObserver onChange={state} />
             </TabsTestRoot>
         </MemoryRouter>);
@@ -136,7 +136,7 @@ test.each([false, true])('only a successful check disabling experiment mode clos
         render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <TabsTestRoot initialBoards={[draft]}>
                 <GlobalChecker />
-                <GNBPanel pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked />
+                <WorkspaceNav pMini={false} pSetMini={jest.fn()} pTabList={[]} pOpenSideBar={jest.fn()} pCloseSideBar={jest.fn()} pIsSidebar pSetEula={jest.fn()} pLoginChecked />
                 <TabsStateObserver onChange={state} />
             </TabsTestRoot>
         </MemoryRouter>);

@@ -16,6 +16,7 @@ import { Button } from '@/design-system/components/Button';
 import { Menu } from '@/design-system/components/Menu';
 import { gWsLog } from '@/recoil/websocket';
 import { ErrorBoundary, Page } from '@/design-system/components';
+import { CONSOLE_FOLDED_SIZE } from './consoleSize';
 
 const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => {
     const { t } = useTranslation();
@@ -118,10 +119,12 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
         return sExtensionListWithoutTerm.concat(sShellList ?? []);
     }, [sShellList]);
 
+    const sIsFolded = pTerminalSizes[1] === CONSOLE_FOLDED_SIZE;
+
     return (
         <Page>
             <div className="console-form" data-testid="console-panel">
-                <div className="console-header">
+                <div className={`console-header${sIsFolded ? ' console-header--folded' : ''}`}>
                     <div className="console-form-tab">
                         {sConsoleTab.map((aItem: any, aIdx: number) => {
                             return (
@@ -188,13 +191,13 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                             />
                         )}
                         <Button
-                            icon={pTerminalSizes[1] === 40 ? <VscChevronUp size={16} /> : <VscChevronDown size={16} />}
+                            icon={sIsFolded ? <VscChevronUp size={16} /> : <VscChevronDown size={16} />}
                             variant="ghost"
                             size="icon"
                             // isToolTip
-                            // toolTipContent={pTerminalSizes[1] === 40 ? 'Expand' : 'Collapse'}
+                            // toolTipContent={sIsFolded ? 'Expand' : 'Collapse'}
                             // toolTipPlace="top"
-                            onClick={pTerminalSizes[1] === 40 ? () => pSetTerminalSizes(['72%', '28%']) : () => pSetTerminalSizes(['', 40])}
+                            onClick={sIsFolded ? () => pSetTerminalSizes(['72%', '28%']) : () => pSetTerminalSizes(['', CONSOLE_FOLDED_SIZE])}
                         />
                     </Button.Group>
                 </div>

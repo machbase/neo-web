@@ -19,13 +19,16 @@ import { WebSocketProvider, useWebSocket } from '@/context/WebSocketContext';
 import { gWsLog } from '@/recoil/websocket';
 import { useNavigate } from 'react-router-dom';
 import { beginExperimentCheck } from '@/hooks/useExperiment';
-import GNBPanel from '@/components/extension/Extension';
+import WorkspaceNav from '@/components/workspaceNav/WorkspaceNav';
+import { NAV_MINI_WIDTH, NAV_WIDTH, focusPanelItem, useNavMini } from '@/components/workspaceNav/navState';
+import { useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { SidePanel } from '@/components/side';
+import { CONSOLE_FOLDED_SIZE, SHEET_GAP } from '@/components/console/consoleSize';
 import { useHomeSidePaneSizes } from './useHomeSidePaneSizes';
 import { useNeoUpdateStatus } from '@/hooks/useNeoUpdateStatus';
 
 const HomeContent = () => {
-    const { sideSizes: sSideSizes, setSideSizes, openSideBar, closeSideBar } = useHomeSidePaneSizes();
+    const { rowRef, sideSizes: sSideSizes, setSideSizes, openSideBar, closeSideBar } = useHomeSidePaneSizes();
     const [sTerminalSizes, setTerminalSizes] = useState<Array<string | number>>(['72%', '28%']);
     const previousTerminalSizesRef = useRef<Array<string | number> | null>(null);
     const [sTabList, setTabList] = useState<any>([]);
@@ -37,6 +40,9 @@ const HomeContent = () => {
     const [sSelectedExtension] = useRecoilState<string>(gSelectedExtension);
     const activeKind = useActiveTabKind();
     const [sDragStat, setDragStat] = useState<boolean>(false);
+    // The row over the side panel and the page, where the pages draw their tab bar: opening or dragging the panel
+    // below never moves a tab.
+    const [sTabBarSlot, setTabBarSlot] = useState<HTMLElement | null>(null);
     const [sHome, setHome] = useState<boolean>(false);
     const [sLoginChecked, setLoginChecked] = useState(false);
     const setShellList = useSetRecoilState<any>(gShellList);
@@ -46,6 +52,8 @@ const HomeContent = () => {
     const { connectWebSocket, disconnectWebSocket } = useWebSocket();
     const navigate = useNavigate();
     const sNeoUpdateStatus = useNeoUpdateStatus((sServer as any)?.version);
+    const [sNavMini, setNavMini] = useNavMini();
+    const { selectSidePanel } = useTabRuntimeCommands();
 
     const handleOpenSideBar = () => {
         setIsSidebar(true);
@@ -55,6 +63,16 @@ const HomeContent = () => {
     const handleCloseSideBar = () => {
         setIsSidebar(false);
         closeSideBar();
+    };
+
+    // The close button of a panel's title row: as picking its menu item again, the EULA asked first.
+    const handleClosePanel = (aEvent?: React.MouseEvent) => {
+        setOpenEula(true);
+        if (getLicense?.eulaRequired) return;
+        // The button leaves with the panel: from the keyboard, focus goes back to the menu item that opens it.
+        if (aEvent?.detail === 0) focusPanelItem(sSelectedExtension);
+        selectSidePanel('');
+        handleCloseSideBar();
     };
 
     const init = async () => {
@@ -82,13 +100,6 @@ const HomeContent = () => {
             navigate('/login');
             return;
         }
-    };
-
-    const layoutCSS = {
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
     };
 
     const getPath = (aPath: any) => {
@@ -144,7 +155,7 @@ const HomeContent = () => {
         if (!sHome) return;
         if (activeKind === 'DataViewer') {
             if (!previousTerminalSizesRef.current) previousTerminalSizesRef.current = sTerminalSizes;
-            setTerminalSizes(['calc(100% - 40px)', 40]);
+            setTerminalSizes(['auto', CONSOLE_FOLDED_SIZE]);
             return;
         }
         if (previousTerminalSizesRef.current) {
@@ -168,58 +179,62 @@ const HomeContent = () => {
 
     return (
         <div className={sDragStat ? 'check-draged home-form' : 'home-form'}>
-            {/* Fixed to the GNB's own width: without it the error card is a flex item with nothing to size
-                it, and takes half the screen from the workspace. Being a size container lets the card
-                drop its text and keep only Retry in this column. */}
-            <div style={{ display: 'flex', flex: 'none', width: 52, containerType: 'inline-size' }}>
+            {/* Fixed to the menu's own width (names or icons only): without it the error card is a flex item
+                with nothing to size it, and takes half the screen from the workspace. Being a size container
+                lets the card drop its text and keep only Retry in the narrow column. */}
+            <div style={{ display: 'flex', flex: 'none', width: sNavMini ? NAV_MINI_WIDTH : NAV_WIDTH, containerType: 'inline-size' }}>
                 <ErrorBoundary name="region:gnb" variant="region">
-                    <GNBPanel
+                    <WorkspaceNav
+                        pMini={sNavMini}
+                        pSetMini={setNavMini}
                         pOpenSideBar={handleOpenSideBar}
                         pCloseSideBar={handleCloseSideBar}
                         pIsSidebar={sIsSidebar}
                         pSetEula={setOpenEula}
                         pLoginChecked={sHome && sLoginChecked}
+                        pTabList={sTabList}
+                        pServerVersion={(sServer as any)?.version}
+                        pNeoUpdateStatus={sNeoUpdateStatus}
                     />
                 </ErrorBoundary>
             </div>
-            <div className="body-form">
-                <SplitPane split="vertical" allowResize={sIsSidebar} sizes={sSideSizes} onChange={setSideSizes} onDragEnd={changeDraged} onDragStart={setStatus}>
-                    {/* THE 200–440px BAND IS THE APP STORE'S, NOT EVERY PANEL'S.
-                        The package cards need ~200px before their version chips
-                        start colliding with the name, and nothing in them benefits
-                        from more than 440. The DB Explorer is the opposite case —
-                        long schema-qualified table names — so capping it at 440 to
-                        satisfy the App Store would be a regression in a panel that
-                        never asked for one.
-                        `minSize` stays 0 while the sidebar is CLOSED: the GNB closes
-                        it by driving the size to 0%, and a floor of 200 would fight
-                        that on the next drag. */}
-                    <Pane
-                        minSize={sIsSidebar && sSelectedExtension === 'APPSTORE' ? 200 : 0}
-                        maxSize={sSelectedExtension === 'APPSTORE' ? 440 : '50%'}
-                    >
-                        {sHome ? (
-                            // The side frame itself (header, server status); each panel inside has its own boundary.
-                            <ErrorBoundary name="region:side" variant="region">
-                                <SidePanel
-                                   
-                                   
-                                    pGetInfo={getInfo}
-                                    pSavedPath={sSavedPath}
-                                    pSelectedExtension={sSelectedExtension}
-                                />
-                            </ErrorBoundary>
-                        ) : null}
-                    </Pane>
-                    <Pane>
-                        <div
-                            style={{
-                                ...layoutCSS,
-                                background: 'var(--neo-color-white, #ffffff)',
-                            }}
+            <div className="workspace">
+                <div className="workspace-tab-bar" ref={setTabBarSlot} />
+                <div className="body-form" ref={rowRef}>
+                    <SplitPane className="sheets" split="vertical" resizerSize={SHEET_GAP} allowResize={sIsSidebar} sizes={sSideSizes} onChange={setSideSizes} onDragEnd={changeDraged} onDragStart={setStatus}>
+                        {/* THE 200–440px BAND IS THE APP STORE'S, NOT EVERY PANEL'S.
+                            The package cards need ~200px before their version chips
+                            start colliding with the name, and nothing in them benefits
+                            from more than 440. The DB Explorer is the opposite case —
+                            long schema-qualified table names — so capping it at 440 to
+                            satisfy the App Store would be a regression in a panel that
+                            never asked for one.
+                            `minSize` stays 0 while the sidebar is CLOSED: the GNB closes
+                            it by driving the size to 0%, and a floor of 200 would fight
+                            that on the next drag. The pane holds the gap to the page too. */}
+                        <Pane
+                            minSize={sIsSidebar && sSelectedExtension === 'APPSTORE' ? 200 + SHEET_GAP : 0}
+                            maxSize={sSelectedExtension === 'APPSTORE' ? 440 + SHEET_GAP : '50%'}
                         >
+                            {sHome ? (
+                                // The side frame itself (its title row); each panel inside has its own boundary.
+                                <div className="sheet sheet--side">
+                                    <ErrorBoundary name="region:side" variant="region">
+                                        <SidePanel
+                                            pGetInfo={getInfo}
+                                            pSavedPath={sSavedPath}
+                                            pSelectedExtension={sSelectedExtension}
+                                            pOnClose={handleClosePanel}
+                                        />
+                                    </ErrorBoundary>
+                                </div>
+                            ) : null}
+                        </Pane>
+                        <Pane>
                             <SplitPane
+                                className="sheets"
                                 split="horizontal"
+                                resizerSize={SHEET_GAP}
                                 sizes={sTerminalSizes}
                                 onChange={setTerminalSizes}
                                 onDragEnd={() => {
@@ -230,32 +245,37 @@ const HomeContent = () => {
                                 }}
                             >
                                 <Pane minSize={50}>
-                                    <ErrorBoundary name="region:main" variant="region">
-                                        <MainContent
-                                            pDragStat={sDragStat}
-                                            pSetDragStat={setDragStat}
-                                            pExtentionList={sTabList}
-                                            pTerminalSizes={sTerminalSizes}
-                                            pSideSizes={sSideSizes}
-                                            pDraged={sDraged}
-                                            pGetInfo={getInfo}
-                                            pGetPath={getPath}
-                                        />
-                                    </ErrorBoundary>
+                                    <div className="sheet sheet--page">
+                                        <ErrorBoundary name="region:main" variant="region">
+                                            <MainContent
+                                                pDragStat={sDragStat}
+                                                pSetDragStat={setDragStat}
+                                                pExtentionList={sTabList}
+                                                pTerminalSizes={sTerminalSizes}
+                                                pSideSizes={sSideSizes}
+                                                pDraged={sDraged}
+                                                pGetInfo={getInfo}
+                                                pGetPath={getPath}
+                                                pTabBarSlot={sTabBarSlot}
+                                            />
+                                        </ErrorBoundary>
+                                    </div>
                                 </Pane>
-                                <Pane minSize={40}>
-                                    <ErrorBoundary name="region:console" variant="region">
-                                        <Console
-                                            pExtentionList={sTabList && sTabList.filter((aItem: any) => aItem.type === 'term')}
-                                            pTerminalSizes={sTerminalSizes}
-                                            pSetTerminalSizes={setTerminalSizes}
-                                        />
-                                    </ErrorBoundary>
+                                <Pane minSize={CONSOLE_FOLDED_SIZE}>
+                                    <div className="sheet sheet--console">
+                                        <ErrorBoundary name="region:console" variant="region">
+                                            <Console
+                                                pExtentionList={sTabList && sTabList.filter((aItem: any) => aItem.type === 'term')}
+                                                pTerminalSizes={sTerminalSizes}
+                                                pSetTerminalSizes={setTerminalSizes}
+                                            />
+                                        </ErrorBoundary>
+                                    </div>
                                 </Pane>
                             </SplitPane>
-                        </div>
-                    </Pane>
-                </SplitPane>
+                        </Pane>
+                    </SplitPane>
+                </div>
             </div>
             {/* Both sit outside every region, so without these a failure here took the whole app down (#1547).
                 The checker draws nothing, and neither does its failure. */}

@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next';
+import { useExperimentEnabled } from '@/hooks/useExperiment';
+import { LanguageMenuItem, LanguageModal } from '../extension/LanguageModal';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useRecoilValue } from 'recoil';
 import { useNavigate } from 'react-router-dom';
@@ -7,7 +10,7 @@ import { Logout, Key, VscKey, TableHeader } from '@/assets/icons/Icon';
 import { RiLockPasswordLine } from 'react-icons/ri';
 import { Menu } from '@/design-system/components';
 import { BADGE_KEYWORD, gLicense } from '@/recoil/recoil';
-import { exitTabSession, SessionExitReason, useManagementTabs } from '@/features/tabs/runtime';
+import { exitTabSession, SessionExitReason, useManagementTabs, useTabTransaction } from '@/features/tabs/runtime';
 import { logOut } from '@/api/repository/login';
 import { setUserInitiatedLogout } from '@/api/core';
 import { useWebSocket } from '@/context/WebSocketContext';
@@ -17,7 +20,7 @@ import { PasswordModal } from '../password';
 import { LicenseModal } from '../modal/LicenseModal';
 import { StatzTableModal } from '../modal/StatzTableModal';
 import sLogo from '@/assets/image/logo_machbaseNeo_general_a.png';
-import { NAV_GROUPS, NAV_ITEMS, type NavItem } from './menu';
+import { NAV_GROUPS, NAV_ITEMS, panelTitle, type NavItem } from './menu';
 import { LOGO_LAYOUT, useNavFolded } from './navState';
 import { NavVersion } from './NavVersion';
 import type { NeoUpdateStatus } from '@/api/repository/neoUpdate';
@@ -33,6 +36,7 @@ import styles from './WorkspaceNav.module.scss';
 const TOOLTIP_ID = 'workspace-nav-tooltip';
 
 interface WorkspaceNavProps extends NavActionsProps {
+    pLoginChecked: boolean;
     pMini: boolean;
     pSetMini: (aMini: boolean) => void;
     /** The server's version and whether a newer one is out: the line under the logo. */
@@ -47,7 +51,8 @@ const isFindKey = (aEvent: KeyboardEvent) => {
     return !sTarget?.closest('.monaco-editor, .xterm');
 };
 
-const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, ...pActions }: WorkspaceNavProps) => {
+const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLoginChecked, ...pActions }: WorkspaceNavProps) => {
+    const { t } = useTranslation();
     const { run, isCurrent, isVisible, isPanelOpen } = useNavActions(pActions);
     const [sFolded, toggleFolded] = useNavFolded();
     const [sFind, setFind] = useState(false);
@@ -95,8 +100,10 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, ...pA
 
     const tip = (aLabel: string) => (pMini ? { 'data-tooltip-id': TOOLTIP_ID, 'data-tooltip-content': aLabel } : {});
 
+    const itemLabel = (item: NavItem) => item.opens === 'panel' ? panelTitle(item.panel, t) : item.label;
     const renderItem = (aItem: NavItem) => {
         const Icon = aItem.icon;
+        const label = itemLabel(aItem);
         const sCurrent = isCurrent(aItem);
         const sOpen = isPanelOpen(aItem.panel);
         const sClass = [styles.item, sCurrent && styles.current, sOpen && styles.open].filter(Boolean).join(' ');
@@ -106,21 +113,21 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, ...pA
                 type="button"
                 className={sClass}
                 onClick={() => run(aItem)}
-                aria-label={aItem.label}
+                aria-label={label}
                 aria-current={sCurrent ? 'page' : undefined}
                 aria-expanded={aItem.panel ? sOpen : undefined}
                 data-panel={aItem.panel}
                 data-testid={aItem.opens === 'panel' ? `gnb-item-${aItem.panel}` : `nav-item-${aItem.key}`}
-                {...tip(aItem.label)}
+                {...tip(label)}
             >
                 <Icon size={16} aria-hidden="true" />
-                {pMini ? null : <span className={styles.label}>{aItem.label}</span>}
+                {pMini ? null : <span className={styles.label}>{label}</span>}
                 {aItem.panel && !pMini ? <LuChevronRight size={12} className={styles.mark} aria-hidden="true" /> : null}
             </button>
         );
     };
 
-    const sFindItems = NAV_ITEMS.filter(isVisible);
+    const sFindItems = NAV_ITEMS.filter(isVisible).map(item => ({ ...item, label: itemLabel(item) }));
 
     return (
         <nav className={pMini ? `${styles.nav} ${styles.mini}` : styles.nav} aria-label="Main menu" data-testid="workspace-nav" data-workspace-nav="">
@@ -188,7 +195,7 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, ...pA
                     })}
                 </div>
             </div>
-            <Account pMini={pMini} />
+            <Account pMini={pMini} pLoginChecked={pLoginChecked} />
             {pMini ? <Tooltip id={TOOLTIP_ID} place="right" className="tooltip-div" delayShow={700} /> : null}
             {sFind ? (
                 <QuickFind
@@ -205,7 +212,13 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, ...pA
 };
 
 /** The account row and its menu (what the old icon column's Settings held). */
-const Account = ({ pMini }: { pMini: boolean }) => {
+const Account = ({ pMini, pLoginChecked }: Pick<WorkspaceNavProps, 'pMini' | 'pLoginChecked'>) => {
+    const { t } = useTranslation();
+    const [sIsLanguageModal, setIsLanguageModal] = useState(false);
+    const experiment = useExperimentEnabled();
+    // The cached flag can belong to the previous session until /api/check returns.
+    const showLanguageSettings = pLoginChecked && experiment;
+    const run = useTabTransaction();
     const sNavigate = useNavigate();
     const sLicense = useRecoilValue(gLicense);
     const { open } = useManagementTabs();
@@ -215,6 +228,16 @@ const Account = ({ pMini }: { pMini: boolean }) => {
     const [sStatzModal, setStatzModal] = useState(false);
     const sUser = getUserName() ?? 'Account';
     const sBadge = sLicense?.licenseStatus !== BADGE_KEYWORD;
+
+    useEffect(() => {
+        if (showLanguageSettings) return;
+        setIsLanguageModal(false);
+        run(tx => {
+            const { order, tabById } = tx.getState();
+            const id = order.find(id => tabById[id]?.payload.kind === 'language');
+            if (id) tx.closeTab(id, false);
+        });
+    }, [showLanguageSettings, run]);
 
     const logout = async () => {
         // Must be set before logOut() so any 401 on inflight requests stays silent
@@ -237,9 +260,9 @@ const Account = ({ pMini }: { pMini: boolean }) => {
                         type="button"
                         className={styles.account}
                         aria-haspopup="menu"
-                        aria-label={`${sUser}: account and settings`}
+                        aria-label={`${sUser}: ${t('settings.menu.label')}`}
                         data-testid="gnb-item-SETTINGS"
-                        {...(pMini ? { 'data-tooltip-id': TOOLTIP_ID, 'data-tooltip-content': `${sUser}: account and settings` } : {})}
+                        {...(pMini ? { 'data-tooltip-id': TOOLTIP_ID, 'data-tooltip-content': `${sUser}: ${t('settings.menu.label')}` } : {})}
                     >
                         <span className={styles.accountIcon}>
                             <LuCircleUser size={16} aria-hidden="true" />
@@ -261,21 +284,28 @@ const Account = ({ pMini }: { pMini: boolean }) => {
                 {/* 8px in from the menu's edge; icons only: 8px out beside it */}
                 <Menu.Content align={pMini ? 'beside' : 'left'}>
                     <Menu.Item icon={<Key />} rightIcon={sBadge && <BadgeStatus />} onClick={() => setLicenseModal(true)}>
-                        <span>License</span>
+                        <span>{t('settings.license.label')}</span>
                     </Menu.Item>
                     <Menu.Item icon={<VscKey />} onClick={() => open('ssh-key', { name: 'SSH KEYS', code: '', savedCode: '' })}>
-                        SSH Keys
+                        {t('settings.ssh-keys.label')}
                     </Menu.Item>
                     <Menu.Item icon={<TableHeader />} onClick={() => setStatzModal(true)}>
-                        Statz Table
+                        {t('settings.statz-table.label')}
                     </Menu.Item>
                     <Menu.Item icon={<RiLockPasswordLine />} onClick={() => setPasswordModal(true)}>
-                        Change password
+                        {t('settings.password.label')}
                     </Menu.Item>
+                    {showLanguageSettings && <LanguageMenuItem onOpen={() => setIsLanguageModal(true)} />}
                     <Menu.Item icon={<Logout />} onClick={logout}>
-                        Logout
+                        {t('settings.logout.label')}
                     </Menu.Item>
                 </Menu.Content>
+                {showLanguageSettings && sIsLanguageModal && (
+                    <LanguageModal
+                        onClose={() => setIsLanguageModal(false)}
+                        onOpenPage={() => open('language', { name: t('settings.language.label'), code: '', savedCode: '' })}
+                    />
+                )}
             </Menu.Root>
             {sLicenseModal ? <LicenseModal isOpen={sLicenseModal} onClose={() => setLicenseModal(false)} /> : null}
             {sPasswordModal ? <PasswordModal isOpen={sPasswordModal} onClose={() => setPasswordModal(false)} /> : null}

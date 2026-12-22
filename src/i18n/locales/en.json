@@ -338,7 +338,7 @@
     },
     "explorer": {
         "open-editors": {
-            "label": "OPEN EDITORS"
+            "label": "Open editors"
         },
         "title": {
             "label": "EXPLORER"
@@ -806,28 +806,28 @@
     },
     "navigation": {
         "explorer": {
-            "label": "EXPLORER"
+            "label": "Files & Git"
         },
         "dbexplorer": {
-            "label": "DBEXPLORER"
+            "label": "Database tree"
         },
         "shell": {
-            "label": "SHELL"
+            "label": "Shells"
         },
         "bridge": {
-            "label": "BRIDGE"
+            "label": "Bridges & MQTT"
         },
         "timer": {
-            "label": "TIMER"
+            "label": "Timers"
         },
         "key": {
-            "label": "SECURITY"
+            "label": "Security"
         },
         "appstore": {
-            "label": "APPSTORE"
+            "label": "App Store"
         },
         "reference": {
-            "label": "REFERENCE"
+            "label": "Reference"
         }
     },
     "file-delete": {

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { AppStoreSide } from './AppStore';
 import { BridgeSide } from './Bridge';
 import { DBExplorer } from './DBExplorer/DBExplorer';
@@ -7,7 +8,7 @@ import { SecurityKeySide } from './SecurityKey';
 import { ErrorBoundary, Side } from '@/design-system/components';
 import { TimerSide } from './Timer';
 import { ShellSide } from './Shell';
-import { NEW_PANELS, PANEL_TITLES, type PanelId } from '@/components/workspaceNav/menu';
+import { NEW_PANELS, PANEL_TITLES, panelTitle, type PanelId } from '@/components/workspaceNav/menu';
 import styles from './WorkspacePanel.module.scss';
 
 /** A new side panel (a workspace screen's list): for now a placeholder under the frame's title row. */
@@ -29,10 +30,11 @@ export const SidePanel = ({
     /** Closes the side bar: the title row's close button. */
     pOnClose?: (event: React.MouseEvent) => void;
 }) => {
+    const { t } = useTranslation();
     return (
         // Every panel under the same title row, named as the menu item that opens it (the server's version, once
         // this panel's top line, is the menu's now).
-        <Side.Root title={PANEL_TITLES[pSelectedExtension as PanelId]} onClose={pOnClose}>
+        <Side.Root title={panelTitle(pSelectedExtension as PanelId, t)} onClose={pOnClose}>
             {/* The explorer stays mounted and hides itself while another panel is open; this wrapper hides
                 its error card the same way, or the card would sit on top of whichever panel is showing. */}
             <div style={{ display: pSelectedExtension === 'EXPLORER' ? 'contents' : 'none' }}>

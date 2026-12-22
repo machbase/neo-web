@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { IconType } from 'react-icons';
 import {
     LuActivity,
@@ -125,3 +126,7 @@ export const PANEL_TITLES: Readonly<Record<PanelId, string>> = Object.fromEntrie
 
 /** The new side panels (the workspace screens' lists); the others are the existing panels, drawn as they are. */
 export const NEW_PANELS: readonly PanelId[] = ['LIBRARY', 'CATALOG', 'STAGES'];
+
+/** Keep the same name in the menu, quick find and the panel header. */
+export const panelTitle = (id: PanelId, t: TFunction) =>
+    !PANEL_TITLES[id] || NEW_PANELS.includes(id) ? PANEL_TITLES[id] : t(`navigation.${id.toLowerCase()}.label`);

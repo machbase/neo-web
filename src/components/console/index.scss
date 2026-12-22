@@ -21,10 +21,16 @@
         padding: 0 12px 0 24px;
         align-items: center;
         justify-content: space-between;
-        box-shadow: 4px 4px 4px #00000050;
         background-color: t.$console-bg;
-        border-bottom: 0.5px solid t.$border-color-default;
+        border-bottom: 1px solid t.$border-color-default;
         box-sizing: border-box;
+        flex: none;
+
+        // folded to this row: it fills the sheet, whose edge is the only line
+        &--folded {
+            height: 100%;
+            border-bottom: 0;
+        }
 
         .console-header-right {
             display: flex;

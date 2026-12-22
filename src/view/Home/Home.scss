@@ -1,7 +1,13 @@
+@use '@/design-system/tokens' as t;
+
+// Home (#1610): the menu at the left on the floor, the tab bar over the rest, and under it the sheets — the side
+// panel, the page, the console — each rounded and one gap apart (SHEET_GAP, components/console/consoleSize.ts).
+$gap: 8px;
+
 .home-form {
     width: 100vw;
     height: 100vh;
-    background: var(--neo-color-white, #f8f8f8);
+    background: t.$bg-frame;
     display: flex;
 }
 .check-draged {
@@ -14,6 +20,66 @@
         pointer-events: none;
     }
 }
+
+.workspace {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0 $gap $gap 0;
+}
+// the row the pages draw their tab bar in (MainContent, pTabBarSlot)
+.workspace-tab-bar {
+    flex: none;
+    height: 44px;
+}
 .body-form {
-    width: calc(100% - 48px);
+    flex: 1;
+    min-height: 0;
+}
+
+.sheet {
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, t.$border-color-default 62%, transparent);
+    border-radius: t.rounded(10px);
+    background: t.$bg-secondary;
+    // the page's header row: its line is enough on a sheet
+    --page-header-shadow: none;
+
+    // its pane holds the gap to the page: a closed panel takes the gap with it
+    &--side {
+        width: calc(100% - #{$gap});
+        background: t.$side-bg;
+    }
+
+    // its pane holds the gap to the page over it
+    &--console {
+        height: calc(100% - #{$gap});
+        margin-top: $gap;
+        background: t.$console-bg;
+    }
+}
+
+// The three sheets are one colour on the dark screen: what a page paints as its ground is the side panel's and the
+// console's. A theme's own colours stand (data-neo-scheme: a theme is on); so does what is drawn outside the sheet, a
+// dialog or a list. Code that needs the colour itself asks for it from here (resolvePageColor).
+:root:not([data-neo-scheme]) .sheet--page {
+    --neo-bg-primary: #{t.$bg-dock};
+    --neo-bg-secondary: #{t.$bg-dock};
+    --neo-bg-panel: #{t.$bg-dock};
+    // a result's chart in the dark chart theme (ShowVisualization)
+    --page-dark-chart-bg: #{t.$bg-dock};
+}
+
+// The handles between the sheets lie in the gaps, which the panes hold (before the page, after it); a gap needs no
+// line at rest.
+.sheets.react-split--vertical > .react-split__sash {
+    translate: (-$gap * 0.5) 0;
+}
+.sheets.react-split--horizontal > .react-split__sash {
+    translate: 0 ($gap * 0.5);
+}
+.sheets > .react-split__sash:not(:hover, :active, .react-split__sash--active, .react-split__sash--dragging) .custom-split-sash-line::after {
+    opacity: 0;
 }

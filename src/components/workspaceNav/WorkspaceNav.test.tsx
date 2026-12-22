@@ -23,6 +23,7 @@ const Harness = ({ tabList }: { tabList?: ServerEntry[] }) => {
     return (
         <>
             <WorkspaceNav
+                pLoginChecked
                 pMini={false}
                 pSetMini={() => {}}
                 pOpenSideBar={() => setIsSidebar(true)}
