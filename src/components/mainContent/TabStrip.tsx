@@ -6,10 +6,12 @@ import styles from './TabBar.module.scss';
 /** A scroll button's width: what it covers of the strip (TabBar.module.scss). */
 const SCROLL_BUTTON = 28;
 
+const OPEN_TAB = '[role="tab"][aria-selected="true"]';
+
 type Side = 'left' | 'right';
 interface TabStripProps {
     children: React.ReactNode;
-    /** The open tab, and how many there are: either changing brings the open tab into sight. */
+    /** The open tab, brought into sight whenever it changes, and how many there are. */
     activeTabId: string;
     count: number;
     onDragOver: (event: React.DragEvent) => void;
@@ -28,22 +30,38 @@ export const TabStrip = ({ children, activeTabId, count, onDragOver }: TabStripP
         setHidden((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
     }, []);
 
+    // Scrolled to where the open tab is not whole: the user is looking at the others, and only opening a tab moves them
+    const away = useRef(false);
+    const handleScroll = () => {
+        measure();
+        const list = listRef.current;
+        const tab = list?.querySelector<HTMLElement>(OPEN_TAB);
+        if (!list || !tab) return;
+        const end = list.scrollWidth - list.clientWidth;
+        const from = list.scrollLeft + (list.scrollLeft > 1 ? SCROLL_BUTTON : 0);
+        const to = list.scrollLeft + list.clientWidth - (end - list.scrollLeft > 1 ? SCROLL_BUTTON : 0);
+        away.current = tab.offsetLeft < from - 1 || tab.offsetLeft + tab.offsetWidth > to + 1;
+    };
+
     const reveal = useCallback(() => {
-        listRef.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        away.current = false;
+        listRef.current?.querySelector(OPEN_TAB)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
         measure();
     }, [measure]);
 
-    useEffect(reveal, [reveal, activeTabId, count]);
+    useEffect(reveal, [reveal, activeTabId]);
 
-    // the strip's width, and its tabs' (a tab renamed): what fits changes with no new tab
+    // the strip's width, and its tabs' (one closed, one renamed): what fits changes with the same tab open
     useEffect(() => {
+        const settle = () => (away.current ? measure() : reveal());
+        settle();
         const list = listRef.current;
         if (!list || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(measure);
+        const observer = new ResizeObserver(settle);
         observer.observe(list);
         list.querySelectorAll('[role="tab"]').forEach((tab) => observer.observe(tab));
         return () => observer.disconnect();
-    }, [measure, count]);
+    }, [measure, reveal, count]);
 
     const scrollTo = (side: Side) => {
         const list = listRef.current;
@@ -85,7 +103,7 @@ export const TabStrip = ({ children, activeTabId, count, onDragOver }: TabStripP
             <Tabs.List
                 listRef={listRef}
                 className={styles.list}
-                onScroll={measure}
+                onScroll={handleScroll}
                 onWheel={(event) => {
                     // a wheel is vertical, the strip is not; a trackpad's sideways move scrolls it by itself
                     if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY;
