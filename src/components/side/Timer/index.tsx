@@ -60,7 +60,7 @@ export const TimerSide = () => {
                         <Side.Refresh data-testid="timer-refresh" pLoading={sRead.loading} onClick={sRead.reload} />
                     </Button.Group>
                 </Side.HeaderActions>
-                <Side.State data-testid="timer-load-error" pLoading={sRead.loading} pError={sRead.error} pLoadedAt={sRead.loadedAt} pIsEmpty={!sTimerList?.length} pEmpty="No timers" pOnRetry={sRead.reload} />
+                <Side.State data-testid="timer-load-error" pLoading={sRead.loading} pError={sRead.error} pLoadedAt={sRead.loadedAt} pIsEmpty={!sTimerList?.length} pEmpty={t('workspace.controls.no-timers.message')} pOnRetry={sRead.reload} />
                 <Side.List>
                     {sTimerList &&
                         sTimerList.length !== 0 &&
@@ -68,14 +68,17 @@ export const TimerSide = () => {
                             const isActive = sActiveTimer === aItem.id;
                             const isRunning = isTimerRunningState(aItem.state);
                             const isPending = !!sPendingTimerMap[aItem.id];
+                            const action = isPending
+                                ? t('workspace.controls.timer-changing.tooltip')
+                                : t(isRunning ? 'workspace.controls.timer-running.tooltip' : 'workspace.controls.timer-stopped.tooltip');
                             return (
                                 <Side.Item key={aItem.id} data-testid={`timer-item-${encodeURIComponent(aItem.name)}`} onClick={() => openInfo(aItem)} active={isActive}>
                                     <Side.ItemContent>
                                         <Side.ItemIcon><LuTimer size={16} /></Side.ItemIcon>
                                         <Side.ItemText><span data-testid={`timer-item-id-${aItem.id}`}>{aItem.name}</span></Side.ItemText>
                                     </Side.ItemContent>
-                                    <Side.ItemAction tooltip={isPending ? 'Changing' : isRunning ? 'Running. Click to stop' : 'Stopped. Click to start'}>
-                                        <Page.Switch aria-label={`Run ${aItem.name}`} pState={isRunning} pReadOnly={isPending} pCallback={(e) => handleToggleTimer(e, aItem)} />
+                                    <Side.ItemAction tooltip={action}>
+                                        <Page.Switch aria-label={t('workspace.controls.run-timer.label', { name: aItem.name })} pState={isRunning} pReadOnly={isPending} pCallback={(e) => handleToggleTimer(e, aItem)} />
                                     </Side.ItemAction>
                                 </Side.Item>
                             );

@@ -12,7 +12,7 @@ export type ScreenKind = (typeof SCREEN_KINDS)[number];
 /** A screen keeps nothing in its tab yet. */
 export type ScreenPageState = Readonly<Record<string, never>>;
 
-/** Each screen's name: its tab title and its menu label. */
+/** Stable English names for the model, default titles and English menu searches. */
 export const SCREEN_TITLES: Readonly<Record<ScreenKind, string>> = {
     home: 'Home',
     library: 'My workspace',
@@ -25,5 +25,8 @@ export const SCREEN_TITLES: Readonly<Record<ScreenKind, string>> = {
     system: 'System status',
     collect: 'Collection health',
 };
+
+export type ScreenTitleKey = `tabs.${ScreenKind}.title`;
+export const screenTitleKey = (kind: ScreenKind): ScreenTitleKey => `tabs.${kind}.title`;
 
 export const isScreenKind = (aKind: unknown): aKind is ScreenKind => typeof aKind === 'string' && (SCREEN_KINDS as readonly string[]).includes(aKind);

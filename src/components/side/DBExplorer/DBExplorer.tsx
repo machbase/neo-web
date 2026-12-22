@@ -306,7 +306,7 @@ export const DBExplorer = () => {
             pError={sLoadError && (sLoadError.reason ?? t('database-ui.table-list-failed.error'))}
             pLoadedAt={sLoadedAt}
             pIsEmpty={sDBList.length === 0}
-            pEmpty="No databases"
+            pEmpty={t('workspace.controls.no-databases.message')}
             pOnRetry={init}
         />
     );

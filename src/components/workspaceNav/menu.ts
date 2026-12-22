@@ -27,6 +27,7 @@ import {
     LuWorkflow,
 } from 'react-icons/lu';
 import { SCREEN_TITLES, type ScreenKind } from '@/features/tabs/core/screens';
+import { localizeScreenTitle } from '@/i18n/tabTitle';
 
 // The left menu (#1610): the 148 build's nine groups and names, without Equipment and Query assistant.
 // Names, order and icons follow the mockup (neo-web-1610-시안소스/v3/core.js, NAV).
@@ -50,8 +51,29 @@ export type NavItem =
     | { readonly key: 'jsh'; readonly opens: 'jsh'; readonly label: string; readonly icon: IconType; readonly panel?: never }
     | { readonly key: string; readonly opens: 'panel'; readonly label: string; readonly icon: IconType; readonly panel: PanelId };
 
+// The English group titles are also the saved fold keys. Only translate them at display time.
+const GROUP_LABELS = {
+    Workspace: 'workspace.home.title',
+    Data: 'workspace.nav.group.data.label',
+    Collect: 'workspace.nav.group.collect.label',
+    Analyze: 'workspace.nav.group.analyze.label',
+    Visualize: 'workspace.nav.group.visualize.label',
+    Monitor: 'workspace.nav.group.monitor.label',
+    Develop: 'workspace.nav.group.develop.label',
+    Manage: 'workspace.nav.group.manage.label',
+    Help: 'workspace.nav.group.help.label',
+} as const;
+
+const TOOL_LABELS = {
+    sql: 'workspace.nav.sql.label',
+    tql: 'workspace.nav.tql.label',
+    wrk: 'new-board.card.wrk.title',
+    taz: 'workspace.nav.taz.label',
+    dsh: 'new-board.card.dsh.title',
+} as const satisfies Record<ToolKind, string>;
+
 export interface NavGroup {
-    readonly title: string;
+    readonly title: keyof typeof GROUP_LABELS;
     readonly items: readonly NavItem[];
 }
 
@@ -119,14 +141,22 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 /** Every item, in menu order. */
 export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((aGroup) => aGroup.items);
 
-/** The side panels' names: the panel frame's title row. */
-export const PANEL_TITLES: Readonly<Record<PanelId, string>> = Object.fromEntries(
-    NAV_ITEMS.filter((aItem) => aItem.panel).map((aItem) => [aItem.panel, aItem.label]),
-) as Record<PanelId, string>;
+export const groupLabel = (group: NavGroup, t: TFunction) => t(GROUP_LABELS[group.title]);
+
+export const itemLabel = (item: NavItem, t: TFunction) => {
+    switch (item.opens) {
+        case 'screen': return localizeScreenTitle(item.key, t);
+        case 'tool': return t(TOOL_LABELS[item.key]);
+        case 'panel': return t(`navigation.${item.panel.toLowerCase()}.label`);
+        case 'jsh': return item.label;
+    }
+};
 
 /** The new side panels (the workspace screens' lists); the others are the existing panels, drawn as they are. */
 export const NEW_PANELS: readonly PanelId[] = ['LIBRARY', 'CATALOG', 'STAGES'];
 
 /** Keep the same name in the menu, quick find and the panel header. */
-export const panelTitle = (id: PanelId, t: TFunction) =>
-    !PANEL_TITLES[id] || NEW_PANELS.includes(id) ? PANEL_TITLES[id] : t(`navigation.${id.toLowerCase()}.label`);
+export const panelTitle = (id: PanelId, t: TFunction) => {
+    const item = NAV_ITEMS.find(entry => entry.panel && entry.panel === id);
+    return item ? itemLabel(item, t) : undefined;
+};

@@ -822,4 +822,8 @@ test.each([
     await hubEnds(1, answer as Error);
     expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
     expect(screen.getByText(line)).toBeInTheDocument();
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(answer instanceof Error ? '목록을 불러올 수 없음' : '사용 가능한 패키지가 없습니다')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { Tabs } from '@/design-system/components';
 import styles from './TabBar.module.scss';
@@ -19,6 +20,7 @@ interface TabStripProps {
 
 /** The tabs in one line. When they do not fit, a button on each side that hides some scrolls a screenful, to a tab's edge. */
 export const TabStrip = ({ children, activeTabId, count, onDragOver }: TabStripProps) => {
+    const { t } = useTranslation();
     const listRef = useRef<HTMLDivElement>(null);
     const [hidden, setHidden] = useState({ left: false, right: false });
 
@@ -90,7 +92,7 @@ export const TabStrip = ({ children, activeTabId, count, onDragOver }: TabStripP
                 type="button"
                 tabIndex={-1}
                 className={`${styles.scroll} ${styles[side]}`}
-                aria-label={side === 'left' ? 'Tabs to the left' : 'Tabs to the right'}
+                aria-label={t(side === 'left' ? 'workspace.controls.tabs-left.label' : 'workspace.controls.tabs-right.label')}
                 data-testid={`tabs-scroll-${side}`}
                 onClick={() => scrollTo(side)}
             >

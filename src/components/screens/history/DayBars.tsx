@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { formatCount, formatDay, type DayCount, type Period } from './historyModel';
 import styles from './History.module.scss';
 
@@ -12,13 +13,18 @@ export interface DayBarsProps {
 
 /** The runs of the last 14 days beside the title: a small bar a day, its failed part red. */
 export const DayBars = ({ days, period, onPick }: DayBarsProps) => {
+    const { t } = useTranslation();
     const sMax = Math.max(1, ...days.map((aDay) => aDay.all));
     const sMidnights = days.map((aDay) => aDay.day);
     const height = (aCount: number, aLeast: number) => Math.max(aLeast, Math.round((aCount / sMax) * BAR_HEIGHT));
     return (
-        <div className={styles.bars} role="group" aria-label="Runs by day. Press a day to see only that day." data-testid="history-days">
+        <div className={styles.bars} role="group" aria-label={t('workspace.history.days.aria-label')} data-testid="history-days">
             {days.map((aDay, i) => {
-                const sName = `${formatDay(aDay.day, sMidnights)}: ${formatCount(aDay.all)} ${aDay.all === 1 ? 'run' : 'runs'}${aDay.failed ? `, ${formatCount(aDay.failed)} failed` : ''}`;
+                const day = formatDay(aDay.day, sMidnights);
+                const runs = formatCount(aDay.all);
+                const sName = aDay.failed
+                    ? t('workspace.history.days-failed.summary', { day, runs, count: aDay.all, failed: formatCount(aDay.failed) })
+                    : t('workspace.history.days.summary', { day, runs, count: aDay.all });
                 return (
                     <button
                         key={aDay.day}

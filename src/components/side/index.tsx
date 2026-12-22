@@ -9,15 +9,18 @@ import { SecurityKeySide } from './SecurityKey';
 import { ErrorBoundary, Side } from '@/design-system/components';
 import { TimerSide } from './Timer';
 import { ShellSide } from './Shell';
-import { NEW_PANELS, PANEL_TITLES, panelTitle, type PanelId } from '@/components/workspaceNav/menu';
+import { NEW_PANELS, panelTitle, type PanelId } from '@/components/workspaceNav/menu';
 import styles from './WorkspacePanel.module.scss';
 
 /** A new side panel (a workspace screen's list): for now a placeholder under the frame's title row. */
-const WorkspacePanel = ({ pId }: { pId: PanelId }) => (
-    <section className={styles.panel} aria-label={PANEL_TITLES[pId]} data-testid={`side-panel-${pId}`}>
-        <div className={styles.body}>수정 예정</div>
-    </section>
-);
+const WorkspacePanel = ({ pId }: { pId: PanelId }) => {
+    const { t } = useTranslation();
+    return (
+        <section className={styles.panel} aria-label={panelTitle(pId, t)} data-testid={`side-panel-${pId}`}>
+            <div className={styles.body}>{t('workspace.pending.message')}</div>
+        </section>
+    );
+};
 
 export const SidePanel = ({
     pGetInfo,

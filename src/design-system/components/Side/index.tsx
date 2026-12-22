@@ -146,6 +146,8 @@ const ROW_TOOLTIP_ID = 'side-row-tooltip';
  * own buttons (Side.HeaderActions: New, the rest, then Side.Refresh) and Close, the same whichever panel is open. The row is the frame's, so a panel that breaks still has its name and its way out.
  */
 const SideWrapper = ({ children, title, onClose }: SideWrapperProps) => {
+    const { t } = useTranslation();
+    const closeLabel = t('workspace.controls.close-panel.label');
     const [sLead, setLead] = useState<HTMLElement | null>(null);
     const [sActions, setActions] = useState<HTMLElement | null>(null);
     const sSlots = useMemo(() => (title ? { lead: sLead, actions: sActions } : undefined), [title, sLead, sActions]);
@@ -159,7 +161,7 @@ const SideWrapper = ({ children, title, onClose }: SideWrapperProps) => {
                     <div className={styles.sideHeaderActions}>
                         <span className={styles.sideHeaderSlot} ref={setActions} />
                         {onClose ? (
-                            <Button size="side" variant="ghost" icon={<LuX size={16} />} aria-label="Close panel" isToolTip toolTipContent="Close panel" toolTipPlace="bottom-end" onClick={onClose} data-testid="side-panel-close" />
+                            <Button size="side" variant="ghost" icon={<LuX size={16} />} aria-label={closeLabel} isToolTip toolTipContent={closeLabel} toolTipPlace="bottom-end" onClick={onClose} data-testid="side-panel-close" />
                         ) : null}
                     </div>
                 </header>
@@ -522,11 +524,12 @@ export interface SideStateProps {
  * It goes right over the Side.List or first in it: both start where the rows do.
  */
 const SideState = ({ 'data-testid': testId, pLoading, pError, pLoadedAt, pIsEmpty, pEmpty, pOnRetry }: SideStateProps) => {
+    const { t } = useTranslation();
     if (pError) return <SideLoadError data-testid={testId} pReason={pError} pLastLoadedAt={pLoadedAt} pRetrying={pLoading} pOnRetry={pOnRetry} />;
     if (!pIsEmpty) return null;
     if (pLoadedAt === undefined)
         return pLoading ? (
-            <div className={styles.sideWaiting} role="status" aria-label="Loading">
+            <div className={styles.sideWaiting} role="status" aria-label={t('workspace.controls.loading.label')}>
                 <i />
                 <i />
                 <i />

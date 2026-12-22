@@ -17,7 +17,7 @@ const OpenTabsItem = ({ tabId, onSelect }: { tabId: string; onSelect: (id: strin
             aria-current={item.isActive || undefined}
             title={title}
             icon={icons(item.iconKey)}
-            rightIcon={item.isSaved ? undefined : <i className={styles.dot} role="img" aria-label="Unsaved" />}
+            rightIcon={item.isSaved ? undefined : <i className={styles.dot} role="img" aria-label={t('workspace.controls.unsaved.label')} />}
             onClick={() => onSelect(tabId)}
         >
             {title}
@@ -27,7 +27,8 @@ const OpenTabsItem = ({ tabId, onSelect }: { tabId: string; onSelect: (id: strin
 
 /** The tab bar's right end: how many tabs are open and, pressed, their list in the bar's order (#1610). */
 export const OpenTabsMenu = ({ tabIds, onSelect }: { tabIds: readonly string[]; onSelect: (id: string) => void }) => {
-    const label = `${tabIds.length} open ${tabIds.length === 1 ? 'tab' : 'tabs'}`;
+    const { t } = useTranslation();
+    const label = t('workspace.controls.open-tabs.label', { count: tabIds.length });
     return (
         <Menu.Root>
             <Menu.Trigger>

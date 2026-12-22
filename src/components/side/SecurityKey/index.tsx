@@ -71,7 +71,7 @@ export const SecurityKeySide = () => {
                                         variant="ghost"
                                         icon={<LuPlus size={16} />}
                                         isToolTip
-                                        toolTipContent="New"
+                                        toolTipContent={t('workspace.controls.new.label')}
                                         aria-haspopup="true"
                                         aria-expanded={isOpen}
                                         data-testid="security-new"

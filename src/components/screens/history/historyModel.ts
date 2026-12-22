@@ -1,4 +1,10 @@
-import type { QueryRun, QueryRunStatus } from '@/api/repository/queryHistory';
+import type { TFunction } from 'i18next';
+import type { QueryHistoryReason, QueryRun, QueryRunStatus } from '@/api/repository/queryHistory';
+import i18n from '@/i18n';
+import { getLanguage } from '@/i18n/languages';
+import { formatMonthDay } from '@/utils/shortTime';
+
+export { formatClock } from '@/utils/shortTime';
 
 // What the Query history screen (#1610) works out from the runs: the day each belongs to (this
 // browser's days), the 14-day bars and the filters.
@@ -83,21 +89,27 @@ export const groupByDay = (aRuns: readonly DatedRun[]): DayGroup[] => {
     return [...sGroups].map(([day, runs]) => ({ day, runs }));
 };
 
+export const historyReason = (reason: QueryHistoryReason, t: TFunction) => {
+    if (typeof reason === 'string') return reason;
+    if (reason.code === 'account-missing') return t('workspace.history.account-missing.error', { account: reason.account });
+    return t('workspace.no-response.error');
+};
+
 /** What of the SQL was not saved, in words. */
 export const maskedNote = (aRun: QueryRun): string => {
-    if (!aRun.sql) return 'The text of this SQL was not saved.';
+    if (!aRun.sql) return i18n.t('workspace.history.no-sql.hint');
     if (!aRun.masked) return '';
     const sValues = aRun.sql.split('?').length - 1;
-    const sNotes = sValues
-        ? [`${sValues === 1 ? '1 value is' : `${sValues} values are`} saved as ?. Fill ${sValues === 1 ? 'it' : 'them'} in after you open it in the editor.`]
-        : [];
+    const sNotes = sValues ? [i18n.t('workspace.history.masked-values.hint', { count: sValues })] : [];
     // a long statement is cut when it is saved, and the cut marked with an ellipsis
-    if (aRun.sql.endsWith('…')) sNotes.push('The end of this long SQL was not saved.');
-    else if (!sValues) sNotes.push('Comments are not saved.');
+    if (aRun.sql.endsWith('…')) sNotes.push(i18n.t('workspace.history.truncated-sql.hint'));
+    else if (!sValues) sNotes.push(i18n.t('workspace.history.masked-comments.hint'));
     return sNotes.join(' ');
 };
 
-export const formatCount = (aCount: number) => aCount.toLocaleString('en-US');
+const historyLocale = () => getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US';
+
+export const formatCount = (aCount: number) => aCount.toLocaleString(historyLocale());
 
 export const formatDuration = (aMs: number) => (aMs >= 999.5 ? `${(aMs / 1000).toFixed(1)} s` : `${Number(aMs.toFixed(aMs < 10 ? 1 : 0))} ms`);
 
@@ -106,12 +118,15 @@ export const formatSize = (aBytes: number) => {
     return aBytes < 1e6 ? `${(aBytes / 1e3).toFixed(1)} KB` : `${(aBytes / 1e6).toFixed(1)} MB`;
 };
 
-export const formatClock = (aTime: number) => new Date(aTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-
-export const formatRows = (aRun: QueryRun) => (aRun.rows === undefined ? '' : `${formatCount(aRun.rows)} ${aRun.rows === 1 ? 'row' : 'rows'}${aRun.partial ? ' (partial)' : ''}`);
+export const formatRows = (aRun: QueryRun) => {
+    if (aRun.rows === undefined) return '';
+    // Keep the count numeric for plural selection, and group digits only in the displayed number.
+    const rows = i18n.t('sql-ui.rows.label', { count: aRun.rows, replace: { count: formatCount(aRun.rows) } });
+    return aRun.partial ? i18n.t('workspace.history.partial.summary', { rows }) : rows;
+};
 
 export const formatDay = (aDay: number, aDays: readonly number[]) => {
-    if (aDay === aDays[aDays.length - 1]) return 'Today';
-    if (aDay === aDays[aDays.length - 2]) return 'Yesterday';
-    return new Date(aDay).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (aDay === aDays[aDays.length - 1]) return i18n.t('workspace.history.today.label');
+    if (aDay === aDays[aDays.length - 2]) return i18n.t('workspace.history.yesterday.label');
+    return formatMonthDay(aDay, historyLocale());
 };

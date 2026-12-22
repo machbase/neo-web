@@ -1,0 +1,12 @@
+import type { TFunction } from 'i18next';
+import type { WorkspaceFailure } from '@/api/repository/workspaceDocs';
+
+/** Never classify server text by its wording. Only the repository knows which reasons it generated. */
+export const workspaceFailureText = (failure: WorkspaceFailure, t: TFunction): string => {
+    if (failure.code === 'too-large') return t('workspace.library.too-large.error');
+    if (failure.code === 'version-expired') return t('workspace.library.version-expired.error');
+    if (failure.code === 'no-response') return t('workspace.no-response.error');
+    if (failure.cause === 'missing') return t('workspace.library.missing.body');
+    if (failure.cause === 'conflict') return t('workspace.library.conflict.body');
+    return failure.reason;
+};

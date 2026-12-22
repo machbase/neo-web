@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // issue #1570 F-180 — Refresh also re-reads every table's record count. When that read failed the
 // count was set to 0, so a lost connection made every table look emptied.
 
@@ -145,4 +146,16 @@ describe('the open table', () => {
     test('marks nothing while another tab is open', async () => {
         expect(await show('sql')).toEqual([]);
     });
+});
+
+test('a translated tooltip keeps every digit of a large row count and the SQL privileges', async () => {
+    (getRecordCount as jest.Mock).mockResolvedValue(COUNT('9007199254740993'));
+    await act(async () => {
+        render(<RecoilRoot><TableInfo pShowHiddenObj pValue={TREE('MACHBASEDB', { DEMO: [TABLE('MACHBASEDB', 'DEMO', 'T1', 3)] })} pRefresh={0} /></RecoilRoot>);
+    });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('db-table-MACHBASEDB.DEMO.T1')).toHaveAttribute('data-tooltip-content', 'MACHBASEDB.DEMO.T1\ntag 테이블 · 9,007,199,254,740,993행\n권한: SELECT, INSERT');
+        expect(getRecordCount).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

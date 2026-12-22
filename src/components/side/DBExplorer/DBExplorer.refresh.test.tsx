@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // issue #1570 F-180 — a failed Refresh (network failure or HTTP 500) emptied the tree and said
 // nothing, so it read as an empty database. The tree the user had must stay, with a line under the
 // header that says it was not refreshed (Side.LoadError) — not a toast that fades.
@@ -111,4 +112,8 @@ test('the first read shows it is loading, and a user with no database is told', 
     await act(async () => finish({ success: true, data: { columns: [], rows: [] } }));
     expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
     expect(screen.getByText('No databases')).toBeInTheDocument();
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('데이터베이스가 없습니다')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

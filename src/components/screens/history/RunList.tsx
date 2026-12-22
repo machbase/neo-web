@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useLayoutEffect, useRef } from 'react';
 import { LuCodeXml, LuCopy } from 'react-icons/lu';
 import type { QueryRun } from '@/api/repository/queryHistory';
@@ -26,6 +28,7 @@ export interface RunListProps {
 }
 
 const Row = ({ run, time, onOpenSql }: { run: DatedRun; time: string; onOpenSql: () => void }) => {
+    const { t } = useTranslation();
     const { label, Icon, className } = RUN_LOOKS[lookOf(run)];
     const sRows = run.plan ? '' : formatRows(run);
     return (
@@ -34,12 +37,12 @@ const Row = ({ run, time, onOpenSql }: { run: DatedRun; time: string; onOpenSql:
                 <i className={`${styles.kindIcon} ${className}`}>
                     <Icon aria-hidden="true" />
                 </i>
-                <small className={run.status === 'failed' ? styles.kindFailed : undefined}>{label}</small>
+                <small className={run.status === 'failed' ? styles.kindFailed : undefined}>{label(t)}</small>
             </span>
             <div className={styles.rowText}>
                 {/* the row takes the click; from the keyboard it is this button's, which reaches the row */}
                 <button type="button" id={`history-run-${run.id}`} aria-expanded="false" className={styles.sqlLine}>
-                    {run.sql ? <CodeView language="sql" numbered={false} text={oneLine(run.sql)} /> : 'SQL not saved'}
+                    {run.sql ? <CodeView language="sql" numbered={false} text={oneLine(run.sql)} /> : t('workspace.history.no-sql.label')}
                 </button>
                 <p>
                     {run.status === 'failed' && run.error ? (
@@ -47,7 +50,7 @@ const Row = ({ run, time, onOpenSql }: { run: DatedRun; time: string; onOpenSql:
                             <em>{run.error}</em> ·{' '}
                         </>
                     ) : null}
-                    {run.file || 'Untitled'}
+                    {run.file || t('workspace.history.untitled.label')}
                     <span className={styles.narrowTime}> · {run.elapsedMs > 1000 ? <b>{formatDuration(run.elapsedMs)}</b> : formatDuration(run.elapsedMs)}</span>
                     {sRows ? ` · ${sRows}` : null}
                 </p>
@@ -56,17 +59,17 @@ const Row = ({ run, time, onOpenSql }: { run: DatedRun; time: string; onOpenSql:
             <time>{time}</time>
             {run.sql ? (
                 <span className={styles.rowButtons} onClick={(aEvent) => aEvent.stopPropagation()}>
-                    <button type="button" className={styles.rowButton} aria-label="Open in editor" title="Open in editor" onClick={onOpenSql} data-testid="history-row-open">
+                    <button type="button" className={styles.rowButton} aria-label={t('workspace.history.open.label')} title={t('workspace.history.open.label')} onClick={onOpenSql} data-testid="history-row-open">
                         <LuCodeXml aria-hidden="true" />
                     </button>
                     <button
                         type="button"
                         className={styles.rowButton}
-                        aria-label="Copy SQL"
-                        title="Copy SQL"
+                        aria-label={t('workspace.history.copy.label')}
+                        title={t('workspace.history.copy.label')}
                         onClick={() => {
                             ClipboardCopy(run.sql);
-                            Toast.success('SQL copied.');
+                            showTranslatedToast(Toast.success, t => t('workspace.history.copy.success'));
                         }}
                         data-testid="history-row-copy"
                     >
@@ -80,6 +83,7 @@ const Row = ({ run, time, onOpenSql }: { run: DatedRun; time: string; onOpenSql:
 
 /** The runs by day, or the slowest first. A row opens where it stands. */
 export const RunList = ({ runs, found, days, order, openId, onToggle, onOpenSql, onMore }: RunListProps) => {
+    const { t } = useTranslation();
     const sList = useRef<HTMLDivElement>(null);
     const sPressed = useRef<{ id: string; top: number } | null>(null);
     const rowOf = (aId: string) => document.getElementById(`history-run-${aId}`)?.closest('li');
@@ -110,7 +114,7 @@ export const RunList = ({ runs, found, days, order, openId, onToggle, onOpenSql,
 
     const sGroups =
         order === 'slowest'
-            ? [{ key: 'slowest', name: 'Slowest first', count: found.length, runs }]
+            ? [{ key: 'slowest', name: t('workspace.history.slowest.title'), count: found.length, runs }]
             : groupByDay(runs).map(({ day, runs: aRuns }) => ({
                   key: String(day),
                   name: formatDay(day, days),
@@ -152,7 +156,7 @@ export const RunList = ({ runs, found, days, order, openId, onToggle, onOpenSql,
             ))}
             {onMore ? (
                 <button type="button" className={`${styles.textButton} ${styles.more}`} onClick={onMore} data-testid="history-more">
-                    {formatCount(sLeft)} more. Show the next {Math.min(PAGE_SIZE, sLeft)}
+                    {t('workspace.history.more.label', { left: formatCount(sLeft), next: Math.min(PAGE_SIZE, sLeft) })}
                 </button>
             ) : null}
         </div>

@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // issue #1610 — the timer panel says when its list is being read, empty or not read; its switch has a name
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
@@ -26,6 +27,10 @@ test('a first read that fails is not an empty list; Retry reads again', async ()
     await act(async () => void fireEvent.click(screen.getByTestId('timer-load-error-retry')));
     expect(screen.queryByTestId('timer-load-error')).not.toBeInTheDocument();
     expect(screen.getByText('No timers')).toBeInTheDocument();
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('타이머가 없습니다')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
 
 test('a failed refresh keeps the rows, also in a panel opened again', async () => {
@@ -59,4 +64,18 @@ test("the switch carries its timer's name and says what a click does", async () 
     expect(screen.getByRole('checkbox', { name: 'Run daily' })).toBeChecked();
     expect(tip('Run daily')).toBe('Running. Click to stop');
     expect(tip('Run weekly')).toBe('Stopped. Click to start');
+});
+
+test('switch names and actions translate without changing timers or reloading', async () => {
+    (getTimer as jest.Mock).mockResolvedValue(list('daily', 'weekly'));
+    await mount();
+    const [daily, weekly] = screen.getAllByRole('checkbox');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(daily).toHaveAccessibleName('daily 실행');
+        expect(daily).toBeChecked();
+        expect(daily.closest('[data-tooltip-content]')).toHaveAttribute('data-tooltip-content', '실행 중입니다. 클릭하면 중지합니다.');
+        expect(weekly.closest('[data-tooltip-content]')).toHaveAttribute('data-tooltip-content', '중지되었습니다. 클릭하면 시작합니다.');
+        expect(getTimer).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

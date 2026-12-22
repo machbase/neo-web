@@ -485,7 +485,7 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                                 pError={sLoadError && (sLoadError.reason ?? t('file-explorer-errors.tree-failed.error'))}
                                 pLoadedAt={sLoadedAt}
                                 pIsEmpty={!sFileTree.dirs.length && !sFileTree.files.length}
-                                pEmpty="No files"
+                                pEmpty={t('workspace.controls.no-files.message')}
                                 pOnRetry={handleRefresh}
                             />
                             <Side.List>

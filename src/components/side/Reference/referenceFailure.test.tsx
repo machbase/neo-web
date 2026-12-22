@@ -38,6 +38,16 @@ describe('fetchReferences', () => {
 });
 
 describe('ReferenceSide', () => {
+    it('translates an empty reference list after the first read', async () => {
+        (getReferenceList as jest.Mock).mockResolvedValueOnce({ success: true, data: { refs: [] } });
+        render(<ReferenceSide />);
+        expect(await screen.findByText('No references')).toBeInTheDocument();
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByText('참고 자료가 없습니다')).toBeInTheDocument();
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
+
     it('translates only a missing reference list reason on retry', async () => {
         const reason = 'Failed to load the reference list.';
         (getReferenceList as jest.Mock).mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: false, reason });

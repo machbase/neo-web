@@ -4,11 +4,15 @@ import { sqlString } from '@/utils/queryText';
 // SQL over /web/api/query for the SYS tables the workspace screens keep their data in (#1610).
 
 /** A statement the server refused, or that did not reach it. */
-export class StatementError extends Error {}
+export class StatementError extends Error {
+    constructor(readonly reason?: string) {
+        super(reason || 'The server did not answer.');
+    }
+}
 
 const run = async (aConfig: object) => {
     const sResponse: any = await request(aConfig as any);
-    if (sResponse?.success !== true) throw new StatementError(sResponse?.data?.reason || sResponse?.reason || sResponse?.message || 'The server did not answer.');
+    if (sResponse?.success !== true) throw new StatementError(sResponse?.data?.reason || sResponse?.reason || sResponse?.message);
     return sResponse;
 };
 

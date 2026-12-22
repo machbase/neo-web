@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // issue #1610 — the shell whose tab is open is marked, and a failed read is not an empty list
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
@@ -8,6 +9,15 @@ jest.mock('@/api/repository/login', () => ({ getLogin: jest.fn() }));
 
 const shell = (aId: string) => ({ id: aId, label: aId, type: 'term', icon: 'console', command: 'sh', attributes: [{ editable: true }] });
 const mount = () => act(async () => void render(<TabsTestRoot><ShellSide /></TabsTestRoot>));
+
+test('the empty shell list changes language after the first read', async () => {
+    (getLogin as jest.Mock).mockResolvedValueOnce({ success: true, shells: [] });
+    await mount();
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('사용자 지정 셸이 없습니다')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
 
 test('the open shell is the marked row', async () => {
     (getLogin as jest.Mock).mockResolvedValue({ success: true, shells: [shell('a'), shell('b')] });

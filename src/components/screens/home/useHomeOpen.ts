@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { localizeLoadedBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { useCallback, useMemo } from 'react';
 import { useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
 import { newBoardFields } from '@/components/newBoard/useNewBoardOpen';
@@ -46,10 +48,11 @@ export function useHomeOpen() {
             if (sResult.status === 'stale') return;
             if (sResult.status === 'failed') {
                 const sFailure = sResult.failure;
-                if (sFailure.blocked) Toast.error(sFailure.error);
-                else if (sFailure.invalid) Toast.error(`${aFile.path}${aFile.name} is damaged and cannot be opened: ${sFailure.error}`);
+                const file = aFile.path + aFile.name;
+                if (sFailure.blocked) showTranslatedToast(Toast.error, t => localizeLoadedBoardError(sFailure, t));
+                else if (sFailure.invalid) showTranslatedToast(Toast.error, t => t('workspace.home.damaged.error', { file, reason: localizeLoadedBoardError(sFailure, t) }));
                 else {
-                    Toast.error(`Could not open ${aFile.path}${aFile.name}: ${sFailure.error}. It was removed from Recent.`);
+                    showTranslatedToast(Toast.error, t => t('workspace.home.missing.error', { file, reason: localizeLoadedBoardError(sFailure, t) }));
                     removeRecentFile(aFile);
                 }
                 return;

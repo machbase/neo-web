@@ -16,6 +16,7 @@ it('translates credential controls and preserves token and certificate names', a
         render(<RecoilRoot><SecurityKeySide /></RecoilRoot>);
         expect(await screen.findByText('TOKEN_USER')).toBeInTheDocument();
         expect(screen.getByText('CERT_SQL')).toBeInTheDocument();
+        expect(screen.getByTestId('security-new')).toHaveAccessibleName('새로 만들기');
         expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: '새로고침' }));
         await waitFor(() => expect(getApiTokens).toHaveBeenCalledTimes(2));

@@ -49,13 +49,23 @@ it('narrows plain and keyed titles and keeps argument-free messages free of valu
         { kind: 'i18nKey', key: 'tabs.timer.create' },
         { kind: 'i18nKey', key: 'tabs.timer.detail', values: { name: 'New' } },
     ]);
-    expect(Object.keys(TAB_TITLE_MESSAGES)).toHaveLength(24);
+    expect(Object.keys(TAB_TITLE_MESSAGES)).toHaveLength(34);
     for (const key of Object.keys(TAB_TITLE_MESSAGES)) expect(key).toMatch(/^\w+\.\w+\.\w+$/);
 });
 
 const named = createManagementDetail({ id: 0, name: 'create' });
 const titleExamples: [TabPayload, string, string?][] = [
     [{ kind: 'new' }, 'new'],
+    [{ kind: 'home', page: {} }, 'Home'],
+    [{ kind: 'library', page: {} }, 'My workspace'],
+    [{ kind: 'history', page: {} }, 'Query history'],
+    [{ kind: 'catalog', page: {} }, 'Data explorer'],
+    [{ kind: 'stages', page: {} }, 'Stages'],
+    [{ kind: 'import', page: {} }, 'Import data'],
+    [{ kind: 'loads', page: {} }, 'Load history'],
+    [{ kind: 'studio', page: {} }, 'Analysis studio'],
+    [{ kind: 'system', page: {} }, 'System status'],
+    [{ kind: 'collect', page: {} }, 'Collection health'],
     [{ kind: 'timer', page: { mode: 'create' } }, 'TIMER: create'],
     [{ kind: 'timer', page: named }, 'TIMER: create', 'create'],
     [{ kind: 'bridge', page: { mode: 'create' } }, 'BRIDGE: create'],

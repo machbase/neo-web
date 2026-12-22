@@ -5,6 +5,14 @@ import { useRecoilValue } from 'recoil';
 import { gSelectedExtension } from '@/recoil/recoil';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { GBoardListType } from '@/features/tabs/runtime';
+import i18n from '@/i18n';
+import { CatalogScreen } from '../screens/CatalogScreen';
+import { CollectScreen } from '../screens/CollectScreen';
+import { ImportScreen } from '../screens/ImportScreen';
+import { StagesScreen } from '../screens/StagesScreen';
+import { StudioScreen } from '../screens/StudioScreen';
+import { SystemScreen } from '../screens/SystemScreen';
+import { panelTitle } from './menu';
 import WorkspaceNav from './WorkspaceNav';
 import type { ServerEntry } from './useNavActions';
 
@@ -162,4 +170,105 @@ it('moves through the menu with the arrow keys, Home and End, and folds a group'
     fireEvent.click(sGroup);
     expect(sGroup).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Stages' })).toBeNull();
+});
+
+describe('localized workspace navigation', () => {
+    const changeLanguage = (code: string) => act(async () => { await i18n.changeLanguage(code); });
+    afterEach(async () => { await changeLanguage('en'); });
+
+    it('translates groups, screens, tools and side panels while preserving the saved folds', async () => {
+        setup();
+        fireEvent.click(item('Data'));
+        await changeLanguage('ko');
+        expect(JSON.parse(localStorage.getItem('neo.workspaceNav.folded')!)).toEqual(['Data']);
+        expect(item('데이터')).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(item('데이터'));
+        const labels = within(screen.getByTestId('workspace-nav')).getAllByRole('button').map(button => button.textContent);
+        expect(labels).toEqual(expect.arrayContaining([
+            '작업 공간', '데이터', '수집', '분석', '시각화', '모니터링', '개발', '관리', '도움말',
+            '홈', '내 작업 공간', '쿼리 기록', '데이터 탐색기', '스테이지', '데이터 가져오기', '적재 기록', '분석 스튜디오', '시스템 상태', '수집 상태',
+            'SQL 편집기', 'TQL 편집기', '워크시트', '태그 분석기', '대시보드',
+        ]));
+        const t = i18n.getFixedT('ko');
+        expect(panelTitle('LIBRARY', t)).toBe('내 작업 공간');
+        expect(panelTitle('CATALOG', t)).toBe('데이터 탐색기');
+        expect(panelTitle('STAGES', t)).toBe('스테이지');
+        expect(panelTitle('EXPLORER', t)).toBe('파일 탐색기');
+        fireEvent.click(item('작업 공간'));
+        expect(JSON.parse(localStorage.getItem('neo.workspaceNav.folded')!)).toEqual(['Workspace']);
+        await changeLanguage('en');
+        expect(item('Workspace')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('keeps an English search and updates the results while the dialog is open', async () => {
+        setup();
+        fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+        const input = screen.getByRole('combobox');
+        fireEvent.change(input, { target: { value: ' QuErY ' } });
+        for (const [code, title] of [['ko', '쿼리 기록'], ['ja', 'クエリ履歴'], ['zh', '查询历史'], ['en', 'Query history']]) {
+            await changeLanguage(code);
+            expect(input).toHaveValue(' QuErY ');
+            expect(screen.getByRole('option')).toHaveTextContent(title);
+        }
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(activeBoard()?.type).toBe('history');
+    });
+
+    it.each([
+        ['ko', '기록'],
+        ['ja', '履歴'],
+        ['zh', '历史'],
+    ])('leaves the search keys to the %s input method until composition ends', async (code, query) => {
+        setup();
+        await changeLanguage(code);
+        fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+        const input = screen.getByRole('combobox');
+        fireEvent.compositionStart(input);
+        fireEvent.change(input, { target: { value: query } });
+        const options = screen.getAllByRole('option');
+        expect(options).toHaveLength(2);
+
+        const confirm = fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+        expect(activeBoard()?.type).toBe('home');
+        expect(confirm).toBe(true);
+        expect(fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: true })).toBe(true);
+        expect(input).toHaveAttribute('aria-activedescendant', options[0].id);
+        expect(fireEvent.keyDown(input, { key: 'Escape', isComposing: true })).toBe(true);
+        // Some browsers clear isComposing on the key that commits the text.
+        expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(true);
+        expect(screen.getByRole('combobox')).toHaveValue(query);
+        expect(activeBoard()?.type).toBe('home');
+
+        fireEvent.compositionEnd(input);
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(activeBoard()?.type).toBe('loads');
+        expect(screen.queryByTestId('workspace-nav-find')).toBeNull();
+    });
+
+    it('opens a translated search result by its original identity and keeps tool names out of the translation', async () => {
+        setup();
+        fireEvent.click(item('Query history'));
+        const historyId = sLatest.selectedTabId;
+        await changeLanguage('ko');
+        for (const [query, type] of [['쿼리 기록', 'history'], ['내 작업 공간', 'library'], ['SQL 편집기', 'sql']]) {
+            fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+            const field = screen.getByRole('combobox');
+            fireEvent.change(field, { target: { value: query } });
+            expect(screen.getByRole('option')).toHaveTextContent(query);
+            fireEvent.keyDown(field, { key: 'Enter' });
+            expect(activeBoard()?.type).toBe(type);
+            if (type === 'history') expect(sLatest.selectedTabId).toBe(historyId);
+            if (type === 'library') expect(panel()).toBe('LIBRARY');
+        }
+        expect(activeBoard()?.name).toBe('SQL editor');
+    });
+
+    it('updates the six pending screen headings in place', async () => {
+        render(<><CatalogScreen /><StagesScreen /><ImportScreen /><StudioScreen /><SystemScreen /><CollectScreen /></>);
+        await changeLanguage('ko');
+        expect(screen.getAllByRole('heading').map(heading => heading.textContent)).toEqual([
+            '데이터 탐색기', '스테이지', '데이터 가져오기', '분석 스튜디오', '시스템 상태', '수집 상태',
+        ]);
+    });
 });

@@ -31,7 +31,7 @@ export const ReferenceSide = () => {
 
     return (
         <Side.Container data-testid="reference-side">
-            <Side.State data-testid="reference-load-error" pLoading={sLoading} pError={sLoadError && (sLoadError.reason || t('reference-install.list-failed.message'))} pLoadedAt={sLoadedAt} pIsEmpty={!sReferences?.length} pEmpty="No references" pOnRetry={init} />
+            <Side.State data-testid="reference-load-error" pLoading={sLoading} pError={sLoadError && (sLoadError.reason || t('reference-install.list-failed.message'))} pLoadedAt={sLoadedAt} pIsEmpty={!sReferences?.length} pEmpty={t('workspace.controls.no-references.message')} pOnRetry={init} />
             {sReferences &&
                 sReferences.length !== 0 &&
                 sReferences.map((aItem: any, aIdx: number) => {

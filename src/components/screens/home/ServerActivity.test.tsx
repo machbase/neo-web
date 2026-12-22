@@ -1,12 +1,13 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { fetchQuery } from '@/api/repository/database';
+import i18n from '@/i18n';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import request from '@/api/core';
 import { useStatzAccess } from '@/components/newBoard/widgetAccess';
 import { ServerActivity } from './ServerActivity';
 
-jest.mock('@/api/repository/database', () => ({ fetchQuery: jest.fn() }));
+jest.mock('@/api/core', () => jest.fn());
 jest.mock('@/components/newBoard/widgetAccess', () => ({ useStatzAccess: jest.fn() }));
 
-const mockFetch = fetchQuery as jest.Mock;
+const mockRequest = request as unknown as jest.Mock;
 const mockAccess = useStatzAccess as jest.Mock;
 
 const NOW = Date.now();
@@ -16,12 +17,9 @@ const statzRows = [
     ['sys:append:data:failure', NOW * 1e6, 3],
 ];
 
-const answer = (aStatz: unknown, aDisk: unknown) =>
-    mockFetch.mockImplementation((aSql: string) => Promise.resolve(aSql.includes('V$STORAGE_USAGE') ? aDisk : aStatz));
-
 describe('home server activity', () => {
     beforeEach(() => {
-        mockFetch.mockReset();
+        mockRequest.mockReset();
         mockAccess.mockReset();
     });
 
@@ -33,12 +31,12 @@ describe('home server activity', () => {
         expect(sState).toHaveTextContent('This account cannot see the server metrics.');
         expect(screen.queryByTestId('home-activity-refresh')).not.toBeInTheDocument();
         expect(screen.queryByTestId('home-activity-retry')).not.toBeInTheDocument();
-        expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockRequest).not.toHaveBeenCalled();
     });
 
     it('says why when the metrics could not be read', async () => {
         mockAccess.mockReturnValue('yes');
-        answer({ svrState: false, svrReason: 'table not found' }, { svrState: false });
+        mockRequest.mockResolvedValue({ success: false, reason: 'table not found' });
         render(<ServerActivity active onDetails={jest.fn()} />);
         const sState = await screen.findByRole('alert');
         expect(sState).toHaveAttribute('data-state', 'error');
@@ -51,14 +49,79 @@ describe('home server activity', () => {
 
     it('says why when the request itself fails', async () => {
         mockAccess.mockReturnValue('yes');
-        mockFetch.mockRejectedValue(new Error('Network Error'));
+        mockRequest.mockRejectedValue(new Error('Network Error'));
         render(<ServerActivity active onDetails={jest.fn()} />);
         expect(await screen.findByRole('alert')).toHaveTextContent('Network Error');
     });
 
+    it.each(['response', 'rejection'])('waits for storage before re-reading after a metrics failure (%s)', async (failure) => {
+        mockAccess.mockReturnValue('yes');
+        let finishStorage!: () => void;
+        const storage = new Promise<void>(resolve => { finishStorage = resolve; });
+        mockRequest.mockImplementation(async ({ url }) => {
+            if (decodeURIComponent(url).includes('V$STORAGE_USAGE')) {
+                await storage;
+                return { success: true, data: { rows: [] } };
+            }
+            if (failure === 'rejection') throw new Error('table not found');
+            return { success: false, reason: 'table not found' };
+        });
+        await act(async () => { render(<ServerActivity active onDetails={jest.fn()} />); });
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(mockRequest).toHaveBeenCalledTimes(2);
+        await act(async () => { finishStorage(); });
+        expect(screen.getByRole('alert')).toHaveTextContent('table not found');
+    });
+
+    it('still shows the metrics when storage returns an error', async () => {
+        mockAccess.mockReturnValue('yes');
+        mockRequest.mockImplementation(async ({ url }) => (
+            decodeURIComponent(url).includes('V$STORAGE_USAGE') ? { success: false } : { success: true, data: { rows: statzRows } }
+        ));
+        render(<ServerActivity active onDetails={jest.fn()} />);
+        expect(await screen.findByTestId(`home-activity-${encodeURIComponent('ps:cpu_percent')}`)).toHaveTextContent('0.5');
+        expect(screen.queryByRole('meter')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        [{ success: false }],
+        [{ status: 503, data: {} }],
+        [{ success: false, reason: '   ' }],
+        [{ status: 500, data: { reason: { code: 42 } } }],
+    ])('translates a missing reason in %j without requesting the metrics again', async (response) => {
+        mockAccess.mockReturnValue('yes');
+        mockRequest.mockResolvedValue(response);
+        render(<ServerActivity active onDetails={jest.fn()} />);
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('The server did not return its metrics.');
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(alert).toHaveTextContent('서버가 지표를 보내지 않았습니다.');
+            expect(mockRequest).toHaveBeenCalledTimes(2);
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
+    });
+
+    it.each([
+        [{ status: 503, data: { message: 'Unavailable' } }, 'Unavailable'],
+        [{ status: 400, data: { reason: 'Unknown metric' }, reason: 'Bad request' }, 'Unknown metric'],
+        [new Error('Network Error'), 'Network Error'],
+        ['Request timed out', 'Request timed out'],
+    ] as const)('keeps the failure message from the request layer (%#)', async (response, message) => {
+        mockAccess.mockReturnValue('yes');
+        mockRequest.mockResolvedValue(response);
+        render(<ServerActivity active onDetails={jest.fn()} />);
+        expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    });
+
     it('shows the latest readings and the storage left', async () => {
         mockAccess.mockReturnValue('yes');
-        answer({ svrState: true, svrData: { rows: statzRows } }, { svrState: true, svrData: { rows: [[2048, 1024, 50]] } });
+        mockRequest.mockImplementation(async ({ url }) => ({
+            success: true,
+            data: { rows: decodeURIComponent(url).includes('V$STORAGE_USAGE') ? [[2048, 1024, 50]] : statzRows },
+        }));
         render(<ServerActivity active onDetails={jest.fn()} />);
         await waitFor(() => expect(screen.getByTestId(`home-activity-${encodeURIComponent('ps:cpu_percent')}`)).toHaveTextContent('0.5'));
         expect(screen.getByTestId(`home-activity-${encodeURIComponent('sys:append:data:failure')}`)).toHaveTextContent('3');
@@ -71,6 +134,6 @@ describe('home server activity', () => {
     it('reads nothing while the home tab is not shown', () => {
         mockAccess.mockReturnValue('yes');
         render(<ServerActivity active={false} onDetails={jest.fn()} />);
-        expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockRequest).not.toHaveBeenCalled();
     });
 });

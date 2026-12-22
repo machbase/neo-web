@@ -145,3 +145,16 @@ test('a list whose focused row goes away can be reached with Tab again', () => {
     rerender(list(['b']));
     expect(node).toHaveAttribute('tabindex', '0');
 });
+
+test('the close button and loading status follow the language of the open panel', async () => {
+    render(
+        <Side.Root title="SYS" onClose={jest.fn()}>
+            <Side.State pLoading pIsEmpty pEmpty="" pOnRetry={jest.fn()} />
+        </Side.Root>
+    );
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('side-panel-close')).toHaveAccessibleName('패널 닫기');
+        expect(screen.getByRole('status')).toHaveAccessibleName('불러오는 중');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});

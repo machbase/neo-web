@@ -58,7 +58,7 @@ export const ShellSide = () => {
                         <Side.Refresh data-testid="shell-refresh" pLoading={sRead.loading} onClick={sRead.reload} />
                     </Button.Group>
                 </Side.HeaderActions>
-                <Side.State data-testid="shell-load-error" pLoading={sRead.loading} pError={sRead.error} pLoadedAt={sRead.loadedAt} pIsEmpty={!getShowShellList?.length} pEmpty="No custom shells" pOnRetry={sRead.reload} />
+                <Side.State data-testid="shell-load-error" pLoading={sRead.loading} pError={sRead.error} pLoadedAt={sRead.loadedAt} pIsEmpty={!getShowShellList?.length} pEmpty={t('workspace.controls.no-shells.message')} pOnRetry={sRead.reload} />
                 <Side.List>
                     {getShowShellList &&
                         getShowShellList.length !== 0 &&

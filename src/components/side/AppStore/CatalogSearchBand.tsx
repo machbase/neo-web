@@ -118,7 +118,7 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing, pCount
                         type="button"
                         className="catalog-search-band-clear"
                         data-testid="packages-search-clear"
-                        aria-label="Clear search text"
+                        aria-label={t('workspace.controls.clear-search-text.label')}
                         onClick={() => {
                             onChange('');
                             // the field stays, for the next search

@@ -1,18 +1,22 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
+import type { QueryHistoryReason } from '@/api/repository/queryHistory';
+import { historyReason } from './historyModel';
 import { Button, Modal } from '@/design-system/components';
 import styles from './History.module.scss';
 
 export interface ClearHistoryModalProps {
     /** Clears it; resolves to why it failed, or null. */
-    onClear: () => Promise<string | null>;
+    onClear: () => Promise<QueryHistoryReason | null>;
     onClose: () => void;
     onCleared: () => void;
 }
 
 /** Asks before the account's query history is deleted. A failure is said here, with the dialog left open. */
 export const ClearHistoryModal = ({ onClear, onClose, onCleared }: ClearHistoryModalProps) => {
+    const { t } = useTranslation();
     const [sPending, setPending] = useState(false);
-    const [sReason, setReason] = useState<string | null>(null);
+    const [sReason, setReason] = useState<QueryHistoryReason | null>(null);
 
     const clear = async () => {
         setPending(true);
@@ -26,23 +30,23 @@ export const ClearHistoryModal = ({ onClear, onClose, onCleared }: ClearHistoryM
     return (
         <Modal.Root isOpen onClose={onClose} data-testid="history-clear-dialog">
             <Modal.Header>
-                <Modal.Title>Clear query history</Modal.Title>
+                <Modal.Title>{t('workspace.history.clear.title')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
-                <div>Delete all of your query history? This cannot be undone.</div>
+                <div>{t('workspace.history.clear.body')}</div>
                 {sReason ? (
                     <p className={styles.clearFailure} role="alert">
-                        Could not clear it. {sReason}
+                        {t('workspace.history.clear.error', { reason: historyReason(sReason, t) })}
                     </p>
                 ) : null}
             </Modal.Body>
             <Modal.Footer>
                 <Button variant="danger" loading={sPending} onClick={clear} data-testid="history-clear-confirm">
-                    Clear
+                    {t('workspace.history.clear.label')}
                 </Button>
                 <Modal.Cancel autoFocus data-testid="history-clear-cancel">
-                    Cancel
+                    {t('common.cancel.label')}
                 </Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>

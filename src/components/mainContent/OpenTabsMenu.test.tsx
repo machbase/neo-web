@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useSelectedTabId, useTabOrder, useTabRuntimeCommands } from '@/features/tabs/runtime';
@@ -60,4 +61,53 @@ test('the keyboard: focus starts at the open tab, the arrows wrap, Escape gives 
     act(() => void fireEvent.keyDown(a, { key: 'Escape' }));
     expect(screen.queryByTestId('open-tabs-menu')).not.toBeInTheDocument();
     expect(button).toHaveFocus();
+});
+
+test('changing languages keeps the active file and its edits in the open menu', async () => {
+    const { button, menu } = setUp();
+    const file = within(menu).getByTitle('b.sql');
+    try {
+        for (const [language, count, unsaved] of [
+            ['ko', '열린 탭 3개', '저장되지 않음'],
+            ['ja', '開いているタブ 3 件', '未保存'],
+            ['zh', '已打开 3 个标签页', '未保存'],
+        ]) {
+            await act(async () => { await i18n.changeLanguage(language); });
+            expect(button).toHaveAccessibleName(count);
+            expect(button).toHaveAttribute('title', count);
+            expect(within(menu).getByTitle('b.sql')).toBe(file);
+            expect(file).toHaveAttribute('aria-current', 'true');
+            expect(within(file).getByRole('img')).toHaveAccessibleName(unsaved);
+            expect(file).toHaveFocus();
+        }
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('one open file uses the singular label and keeps its original case', () => {
+    render(<TabsTestRoot initialBoards={[board('Unsaved.SQL')] as any} initialSelectedTab="Unsaved.SQL"><Host /></TabsTestRoot>);
+    const button = screen.getByRole('button', { name: '1 open tab' });
+    fireEvent.click(button);
+    expect(screen.getByTitle('Unsaved.SQL')).toBeInTheDocument();
+});
+
+test('a workspace screen and a user file with the same title stay distinct in the open tabs menu', async () => {
+    const history = { id: 'history-tab', name: 'Query history', type: 'history', path: '', savedCode: false };
+    render(
+        <TabsTestRoot initialBoards={[history, board('Query history', 'SELECT 1')] as any} initialSelectedTab="history-tab">
+            <Host />
+        </TabsTestRoot>,
+    );
+    fireEvent.click(screen.getByTestId('open-tabs-button'));
+    const menu = within(screen.getByTestId('open-tabs-menu'));
+    expect(menu.getAllByTitle('Query history')).toHaveLength(2);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(menu.getByTitle('쿼리 기록')).toHaveAttribute('aria-current', 'true');
+        const file = menu.getByTitle('Query history');
+        expect(file).not.toHaveAttribute('aria-current');
+        fireEvent.click(file);
+        expect(screen.getByRole('status')).toHaveTextContent('Query history');
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

@@ -53,9 +53,11 @@ export interface WorkspaceFailure {
     /** conflict: a newer version is there; missing: the document (or that version) is not; unread: it was saved, and reading it back failed; failed: see `reason`. */
     cause: 'conflict' | 'missing' | 'unread' | 'failed';
     reason: string;
+    code?: 'version-expired' | 'too-large' | 'no-response';
 }
 export type WorkspaceResult<T> = { ok: true; data: T } | WorkspaceFailure;
 
+const VERSION_EXPIRED: WorkspaceFailure = { ok: false, cause: 'missing', code: 'version-expired', reason: 'This version is no longer kept.' };
 const MISSING: WorkspaceFailure = { ok: false, cause: 'missing', reason: 'It has been deleted.' };
 const CONFLICT: WorkspaceFailure = { ok: false, cause: 'conflict', reason: 'A newer version was saved.' };
 
@@ -65,7 +67,7 @@ const answer = async <T>(aWork: () => Promise<WorkspaceResult<T>>): Promise<Work
     } catch (aError) {
         // a request cancelled with its session is the caller's to drop
         if (!(aError instanceof StatementError)) throw aError;
-        return { ok: false, cause: 'failed', reason: aError.message };
+        return { ok: false, cause: 'failed', reason: aError.message, code: aError.reason ? undefined : 'no-response' };
     }
 };
 
@@ -117,11 +119,11 @@ export const getWorkspaceDoc = (aId: string) => answer(() => viewOf(aId));
 export const getWorkspaceDocContent = (aId: string, aRevision: number) =>
     answer<string>(async () => {
         const sContent = await contentOf(aId, aRevision);
-        return sContent === undefined ? { ok: false, cause: 'missing', reason: 'This version is no longer kept.' } : { ok: true, data: sContent };
+        return sContent === undefined ? VERSION_EXPIRED : { ok: true, data: sContent };
     });
 
 const isTooLarge = (aContent: string) => new Blob([aContent]).size > MAX_CONTENT_BYTES;
-const TOO_LARGE: WorkspaceFailure = { ok: false, cause: 'failed', reason: 'The document is larger than 512 KiB.' };
+const TOO_LARGE: WorkspaceFailure = { ok: false, cause: 'failed', code: 'too-large', reason: 'The document is larger than 512 KiB.' };
 
 export const createWorkspaceDoc = (aName: string, aKind: string, aContent: string) =>
     answer<WorkspaceDocView>(async () => {
@@ -148,7 +150,7 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
         throw aError;
     }
     return afterSaved(async () => {
-        if ((await latestOf(aDoc.id)) === aDoc.version) return { ok: false, cause: 'missing', reason: 'This version is no longer kept.' };
+        if ((await latestOf(aDoc.id)) === aDoc.version) return VERSION_EXPIRED;
         await write(`UPDATE ${TABLE} SET IS_LATEST = 0 ${sWhere} <= ${aDoc.version} AND IS_LATEST = 1`);
         if (sNext > KEPT_VERSIONS) await write(`DELETE FROM ${TABLE} ${sWhere} <= ${sNext - KEPT_VERSIONS}`);
         return viewOf(aDoc.id);

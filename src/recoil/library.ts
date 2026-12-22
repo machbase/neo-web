@@ -1,12 +1,12 @@
 import { atom } from 'recoil';
-import type { WorkspaceDoc } from '@/api/repository/workspaceDocs';
+import type { WorkspaceDoc, WorkspaceFailure } from '@/api/repository/workspaceDocs';
 
 export interface LibraryState {
     docs: WorkspaceDoc[];
     loading: boolean;
     /** When `docs` was read, once it was. */
     loadedAt?: number;
-    error?: string;
+    error?: WorkspaceFailure;
 }
 
 export const EMPTY_LIBRARY: LibraryState = { docs: [], loading: false };

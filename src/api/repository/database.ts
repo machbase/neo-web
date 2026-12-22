@@ -1,6 +1,7 @@
 import { SQL_BASE_LIMIT } from '@/utils/sqlFormatter';
 import request from '../core';
 import { tqlString } from '@/utils/queryText';
+import { queryFailureMessage } from '@/utils/resMessage';
 
 const parseTqlResponse = (data: any) => {
     if (typeof data === 'string') {
@@ -55,14 +56,25 @@ const wrapSqlForTql = (sql: string, database?: string) => {
     return `SQL(${sUse ? sUse + ', ' : ''}${tqlString(sql)})\nJSON()`;
 };
 
-export const fetchQuery = async (query: string, preserveArrayNumbers = false) => {
-    const sData: any = await request({
+const requestQuery = (query: string, preserveArrayNumbers = false): Promise<any> =>
+    request({
         method: 'GET',
         url: `/api/query?q=` + encodeURIComponent(query),
         ...(preserveArrayNumbers ? { preserveArrayNumbers: true } : {}),
     } as any);
+
+export const fetchQuery = async (query: string, preserveArrayNumbers = false) => {
+    const sData = await requestQuery(query, preserveArrayNumbers);
     return { svrState: sData?.success ?? false, svrData: sData?.data, svrReason: sData?.data?.reason ?? sData?.reason ?? sData?.toString() };
 };
+
+/** An empty error message lets the view supply a localized explanation. */
+export const fetchQueryRows = async (query: string): Promise<unknown[][]> => {
+    const response = await requestQuery(query);
+    if (!response?.success) throw new Error(queryFailureMessage(response));
+    return response.data?.rows ?? [];
+};
+
 /**
  * Run SQL through TQL over POST.
  *

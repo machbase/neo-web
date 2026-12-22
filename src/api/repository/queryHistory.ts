@@ -2,7 +2,7 @@ import { toEpochMs } from '@/components/newBoard/serverMetrics';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 import { clipBytes, historyErrorText, sqlHistoryText } from '@/utils/sqlHistoryText';
-import { hasSysTable, readRows, runStatement } from './sysTable';
+import { hasSysTable, readRows, runStatement, StatementError } from './sysTable';
 
 // The account's own SQL runs (#1610), kept with SQL in the SYS table `_NEO_QUERY_HISTORY` (design 2.3).
 // Only the SQL editor records (`recordQueryRun`), and only for SYS: another account may neither write nor read a SYS table.
@@ -33,10 +33,14 @@ export interface QueryRun {
     bytes?: number;
 }
 
+// Server text is opaque. Keep locally generated errors separate so a language change
+// can update the message without repeating a query or a delete.
+export type QueryHistoryReason = string | { code: 'account-missing'; account: string } | { code: 'no-response' };
+
 export type QueryHistoryRead =
     /** A server without the table has no runs yet: the first one recorded makes it. */
     | { status: 'ok'; runs: QueryRun[] }
-    | { status: 'error'; reason: string };
+    | { status: 'error'; reason: QueryHistoryReason };
 
 const TABLE_NAME = '_NEO_QUERY_HISTORY';
 export const QUERY_HISTORY_TABLE = `MACHBASEDB.SYS.${TABLE_NAME}`;
@@ -62,15 +66,25 @@ const COLUMNS = [
     'RESPONSE_BYTES',
 ] as const;
 
+class MissingAccount extends Error {
+    constructor(readonly account: string) {
+        super(`The account ${account} was not found.`);
+    }
+}
+
 /** Runs belong to an account by its number, not its name: an account made again under the same name is another one. */
 const accountId = async (): Promise<number> => {
     const sName = (getUserName() || 'SYS').toUpperCase();
     const sId = (await readRows(`SELECT USER_ID FROM M$SYS_USERS WHERE NAME = ${sqlString(sName)}`))[0]?.[0];
-    if (sId === undefined || sId === null || !Number.isInteger(Number(sId))) throw new Error(`The account ${sName} was not found.`);
+    if (sId === undefined || sId === null || !Number.isInteger(Number(sId))) throw new MissingAccount(sName);
     return Number(sId);
 };
 
-const reasonOf = (aError: unknown) => (aError instanceof Error ? aError.message : String(aError));
+const reasonOf = (error: unknown): QueryHistoryReason => {
+    if (error instanceof MissingAccount) return { code: 'account-missing', account: error.account };
+    if (error instanceof StatementError && !error.reason) return { code: 'no-response' };
+    return error instanceof Error ? error.message : String(error);
+};
 
 const STATUSES: Readonly<Record<string, QueryRunStatus>> = { Completed: 'completed', Failed: 'failed', Cancelled: 'cancelled' };
 const text = (aValue: unknown) => (typeof aValue === 'string' ? aValue : '');
@@ -115,7 +129,7 @@ export const getQueryHistory = async (aFrom: number): Promise<QueryHistoryRead> 
 };
 
 /** Deletes every run of the account. Resolves to why it failed, or null. */
-export const clearQueryHistory = async (): Promise<string | null> => {
+export const clearQueryHistory = async (): Promise<QueryHistoryReason | null> => {
     try {
         await runStatement(`DELETE FROM ${QUERY_HISTORY_TABLE} WHERE ACCOUNT_ID = ${await accountId()}`);
         return null;
@@ -211,7 +225,7 @@ const cleanRuns = async (aAccount: number) => {
 };
 
 /** Why the last run could not be recorded; empty once one could. The history screen says it: the editor does not. */
-let sRecordFailure = '';
+let sRecordFailure: QueryHistoryReason = '';
 export const getRecordFailure = () => sRecordFailure;
 
 /** Keeps a run of the SQL editor. Never rejects: the statement has run, whether it could be recorded or not. */

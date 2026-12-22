@@ -168,3 +168,16 @@ test('language change keeps the package search query intact', async () => {
     expect(screen.getByRole('textbox', { name: '패키지 검색' })).toHaveValue('neo-pkg-DBus');
     await act(async () => { await i18n.changeLanguage('en'); });
 });
+
+test('the clear button follows the language and only its click clears the query', async () => {
+    render(<Harness initial="More" />);
+    const clear = screen.getByRole('button', { name: 'Clear search text' });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(clear).toHaveAccessibleName('검색어 지우기');
+        expect(screen.getByRole('textbox')).toHaveValue('More');
+        fireEvent.click(clear);
+        expect(screen.getByRole('textbox')).toHaveValue('');
+        expect(screen.getByRole('textbox')).toHaveFocus();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});

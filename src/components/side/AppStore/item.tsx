@@ -65,11 +65,14 @@ const TextAction = ({ label, onClick, loading, disabled }: TextActionProps) => (
 );
 
 // Nothing to do about the package: only the way to its version window, which also holds Uninstall.
-const MoreAction = ({ label, onClick, loading, disabled }: TextActionProps) => (
-    <button type="button" className="app-store-item-text-action app-store-item-text-action--icon" onClick={onClick} disabled={disabled || loading} aria-label={label} title="More">
-        {loading ? <Loader width="12px" height="12px" /> : <LuEllipsis size={16} />}
-    </button>
-);
+const MoreAction = ({ label, onClick, loading, disabled }: TextActionProps) => {
+    const { t } = useTranslation();
+    return (
+        <button type="button" className="app-store-item-text-action app-store-item-text-action--icon" onClick={onClick} disabled={disabled || loading} aria-label={label} title={t('panel-header.more.label')}>
+            {loading ? <Loader width="12px" height="12px" /> : <LuEllipsis size={16} />}
+        </button>
+    );
+};
 
 type SplitActionProps = {
     label: string;
@@ -450,7 +453,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                         ) : (
                             <span>{shownVersion ? `v${stripVPrefix(shownVersion)}` : t('common.unavailable.label')}</span>
                         )}
-                        {hasUpdate && shownVersion && <span>→ v{stripVPrefix(shownVersion)}</span>}
+                        {hasUpdate && shownVersion && <span>→ {`v${stripVPrefix(shownVersion)}`}</span>}
                         {isLocalSource && (
                             <span className="local" title={t('app-card.local.title')}>
                                 <VscArchive size={11} />

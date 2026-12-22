@@ -1,10 +1,13 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useId, useState } from 'react';
-import { createWorkspaceDoc, saveWorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { createWorkspaceDoc, saveWorkspaceDoc, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
 import { newBoardFields } from '@/components/newBoard/useNewBoardOpen';
 import { Alert, Dropdown, Input, Modal, Toast } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useManagementTabs, useReadTabsTransaction, useTabRuntimeCommands, useTabsRuntimeStore } from '@/features/tabs/runtime';
 import { canSaveTab, tabContent, withKind } from './documentKinds';
+import { workspaceFailureText } from './workspaceFailure';
 import { useLibrary } from './useLibrary';
 import styles from './Library.module.scss';
 
@@ -22,6 +25,7 @@ export const useOpenSqlEditor = () => {
 
 /** Saves an open tab's content to My workspace: a new document, or the next version of the one with that name. The tab itself stays as it is. */
 export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
+    const { t } = useTranslation();
     const read = useReadTabsTransaction();
     const openSqlEditor = useOpenSqlEditor();
     const { open } = useManagementTabs();
@@ -30,22 +34,22 @@ export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
     const [sTabs] = useState(() => read.getBoards().filter(canSaveTab));
     const [sTabId, setTabId] = useState(() => (sTabs.find((aTab) => aTab.id === read.getSelectedTabId()) ?? sTabs[0])?.id ?? '');
     const [sName, setName] = useState(() => sTabs.find((aTab) => aTab.id === sTabId)?.name ?? '');
-    const [sError, setError] = useState<string>();
-    const [sFailure, setFailure] = useState<string>();
+    const [sMissingName, setMissingName] = useState(false);
+    const [sFailure, setFailure] = useState<WorkspaceFailure>();
     const [sIsSaving, setIsSaving] = useState(false);
 
     if (sTabs.length === 0)
         return (
             <Modal.Root isOpen onClose={onClose} className={styles.dialog} data-testid="library-save-modal">
                 <Modal.Header>
-                    <Modal.Title>Save an open tab</Modal.Title>
+                    <Modal.Title>{t('workspace.library.save-tab.title')}</Modal.Title>
                     <Modal.Close />
                 </Modal.Header>
                 <Modal.Body>
-                    <p>No open tab can be saved here. Write something in an editor, then save it.</p>
+                    <p>{t('workspace.library.save-tab.body')}</p>
                 </Modal.Body>
                 <Modal.Footer>
-                    <Modal.Cancel>Close</Modal.Cancel>
+                    <Modal.Cancel>{t('common.close.label')}</Modal.Cancel>
                     <Modal.Confirm
                         autoFocus
                         onClick={() => {
@@ -53,7 +57,7 @@ export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
                             openSqlEditor();
                         }}
                     >
-                        Open SQL editor
+                        {t('workspace.open-sql.label')}
                     </Modal.Confirm>
                 </Modal.Footer>
             </Modal.Root>
@@ -66,14 +70,14 @@ export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
     const handleTab = (aId: string) => {
         setTabId(aId);
         setName(sTabs.find((aTab) => aTab.id === aId)?.name ?? '');
-        setError(undefined);
+        setMissingName(false);
     };
 
     const handleSave = async () => {
         // its content now, not when the dialog opened
         const sTab = read.getBoards().find((aBoard) => aBoard.id === sTabId);
         if (!sTab || sIsSaving) return;
-        if (!sName.trim()) return setError('Enter a name.');
+        if (!sName.trim()) return setMissingName(true);
         setIsSaving(true);
         setFailure(undefined);
         if (!sSame) {
@@ -81,7 +85,7 @@ export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
             const sList = await reload();
             if (!sList?.ok || sList.data.some((aDoc) => aDoc.name === sFull)) {
                 setIsSaving(false);
-                return sList && !sList.ok ? setFailure(sList.reason) : undefined;
+                return sList && !sList.ok ? setFailure(sList) : undefined;
             }
         }
         const sResult = await (sSame ? saveWorkspaceDoc(sSame, tabContent(sTab)) : createWorkspaceDoc(sFull, sTab.type, tabContent(sTab))).catch(() => undefined);
@@ -90,17 +94,17 @@ export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
         if (!sResult.ok) {
             if (sResult.cause === 'unread') {
                 void reload();
-                Toast.error(`Saved ${sFull}, but could not load it. ${sResult.reason}`, { id: 'library-save' });
+                showTranslatedToast(Toast.error, t => t('workspace.library.save-unread.error', { name: sFull, reason: workspaceFailureText(sResult, t) }), { id: 'library-save' });
                 return onClose();
             }
             // the button names the version it would make: read the list again so it names the right one
             if (sResult.cause !== 'failed') void reload();
-            return setFailure(sResult.reason);
+            return setFailure(sResult);
         }
         put(sResult.data);
         pick(sResult.data.id);
         open('library', { name: SCREEN_TITLES.library, code: undefined, savedCode: false });
-        Toast.success(`Saved ${sFull} as v${sResult.data.version}.`, { id: 'library-save' });
+        showTranslatedToast(Toast.success, t => t('workspace.library.save.success', { name: sFull, version: sResult.data.version }), { id: 'library-save' });
         onClose();
     };
 
@@ -115,12 +119,12 @@ export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
             }}
         >
             <Modal.Header>
-                <Modal.Title>Save an open tab</Modal.Title>
+                <Modal.Title>{t('workspace.library.save-tab.title')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
                 {sTabs.length > 1 ? (
-                    <Dropdown.Root label="Tab" fullWidth options={sTabs.map((aTab) => ({ value: aTab.id, label: aTab.name }))} value={sTabId} onChange={handleTab}>
+                    <Dropdown.Root label={t('workspace.library.tab.label')} fullWidth options={sTabs.map((aTab) => ({ value: aTab.id, label: aTab.name }))} value={sTabId} onChange={handleTab}>
                         <Dropdown.Trigger data-testid="library-save-tab-select" />
                         <Dropdown.Menu>
                             <Dropdown.List />
@@ -129,26 +133,26 @@ export const SaveTabModal = ({ onClose }: { onClose: () => void }) => {
                 ) : null}
                 <Input
                     id={sLabelId}
-                    label="Name"
+                    label={t('common.name.label')}
                     fullWidth
                     autoFocus
                     autoComplete="off"
                     maxLength={255}
                     value={sName}
-                    error={sError}
+                    error={sMissingName ? t('workspace.library.name.error') : undefined}
                     data-testid="library-save-name"
                     onChange={(aEvent) => {
                         setName(aEvent.target.value);
-                        setError(undefined);
+                        setMissingName(false);
                     }}
                 />
-                {sSame ? <p className={styles.note}>{`${sSame.name} is already here at v${sSame.version}. This is saved as its next version.`}</p> : null}
-                {sFailure ? <Alert title="Could not save the document." message={sFailure} /> : null}
+                {sSame ? <p className={styles.note}>{t('workspace.library.next-version.hint', { name: sSame.name, version: sSame.version })}</p> : null}
+                {sFailure ? <Alert title={t('workspace.library.save.error')} message={workspaceFailureText(sFailure, t)} /> : null}
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Cancel>Cancel</Modal.Cancel>
+                <Modal.Cancel>{t('common.cancel.label')}</Modal.Cancel>
                 <Modal.Confirm loading={sIsSaving} onClick={() => void handleSave()} data-testid="library-save-confirm">
-                    {sSame ? `Save as v${sSame.version + 1}` : 'Save'}
+                    {sSame ? t('workspace.library.save-version.label', { version: sSame.version + 1 }) : t('save-dialog.save.label')}
                 </Modal.Confirm>
             </Modal.Footer>
         </Modal.Root>

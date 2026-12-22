@@ -338,7 +338,7 @@ export const AppStoreSide = () => {
                                     pLoading={sCatalogLoading}
                                     pLoadedAt={sCatalogStatus.serverReadAt}
                                     pIsEmpty
-                                    pEmpty={sCatalogStatus.mode === 'offline' ? t('catalog-status.failed.message') : 'No packages available'}
+                                    pEmpty={sCatalogStatus.mode === 'offline' ? t('catalog-status.failed.message') : t('workspace.controls.no-packages.message')}
                                     pOnRetry={handleRefresh}
                                 />
                             </Side.List>

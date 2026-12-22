@@ -25,7 +25,7 @@ import { gServerVersion } from '@/recoil/appStore';
 import { gShellList } from '@/recoil/recoil';
 import { extractionExtension } from '@/utils';
 import { useRecentFiles } from '@/utils/recentFiles';
-import { shortTime } from '@/utils/shortTime';
+import { useShortTime } from '@/utils/shortTime';
 import { Relief } from './home/Relief';
 import { ServerActivity } from './home/ServerActivity';
 import { useHomeOpen, type HomeTool } from './home/useHomeOpen';
@@ -90,6 +90,7 @@ const Row = ({ type, title, detail, onClick, testId }: { type: string; title: st
 
 export const HomeScreen = () => {
     const { t } = useTranslation();
+    const shortTime = useShortTime();
     const open = useHomeOpen();
     const sActive = useActiveTabKind() === 'home';
     const sVersion = useRecoilValue(gServerVersion);
@@ -99,18 +100,18 @@ export const HomeScreen = () => {
     const [sList, setList] = useState<ListTab>('recent');
 
     const sTasks = [
-        { key: 'import', icon: SCREEN_ICONS.import, title: 'Import data', detail: 'Preview and map a file', onClick: () => open.screen('import') },
-        { key: 'catalog', icon: SCREEN_ICONS.catalog, title: 'Explore tables', detail: 'Find data and tags', onClick: () => open.screen('catalog') },
-        { key: 'studio', icon: SCREEN_ICONS.studio, title: 'Analysis studio', detail: 'Compare tables and files', onClick: () => open.screen('studio') },
+        { key: 'import', icon: SCREEN_ICONS.import, title: t('workspace.home.import.label'), detail: t('workspace.home.import.description'), onClick: () => open.screen('import') },
+        { key: 'catalog', icon: SCREEN_ICONS.catalog, title: t('workspace.home.catalog.label'), detail: t('workspace.home.catalog.description'), onClick: () => open.screen('catalog') },
+        { key: 'studio', icon: SCREEN_ICONS.studio, title: t('workspace.home.studio.label'), detail: t('workspace.home.studio.description'), onClick: () => open.screen('studio') },
         {
             key: 'dashboard',
             icon: LuLayoutDashboard,
-            title: 'Create a dashboard',
-            detail: 'Build a monitoring view',
+            title: t('workspace.home.dashboard.label'),
+            detail: t('workspace.home.dashboard.description'),
             onClick: () => open.tool({ type: 'dsh', label: 'Dashboard' }),
         },
-        { key: 'bridge', icon: LuPlug, title: 'Connect sources', detail: 'Set up bridges and MQTT', onClick: () => requestSidePanel('BRIDGE') },
-        { key: 'collect', icon: SCREEN_ICONS.collect, title: 'Check collection', detail: 'Find gaps and delays', onClick: () => open.screen('collect') },
+        { key: 'bridge', icon: LuPlug, title: t('workspace.home.bridge.label'), detail: t('workspace.home.bridge.description'), onClick: () => requestSidePanel('BRIDGE') },
+        { key: 'collect', icon: SCREEN_ICONS.collect, title: t('workspace.home.collect.label'), detail: t('workspace.home.collect.description'), onClick: () => open.screen('collect') },
     ];
     const sExamples = EXAMPLES.filter((aTemplate) => !aTemplate.needsStatz || sStatz === 'yes');
     const sJsh = (Array.isArray(sShells) ? sShells : []).find((aShell) => aShell.id === 'JSH');
@@ -135,11 +136,11 @@ export const HomeScreen = () => {
                         <div className={styles.heroText}>
                             <small className={styles.overline}>
                                 <i aria-hidden="true" />
-                                MACHBASE NEO {sVersion ? <span>{sVersion}</span> : null}
+                                {t('workspace.home.brand.label')} {sVersion ? <span>{sVersion}</span> : null}
                             </small>
                             {/* the screen's focus target, as Screen.Header's title is on the other screens */}
                             <h1 tabIndex={-1} data-screen-title>
-                                Workspace
+                                {t('workspace.home.title')}
                             </h1>
                             <div className={styles.heroActions}>
                                 <Button
@@ -150,7 +151,7 @@ export const HomeScreen = () => {
                                     onClick={() => open.tool({ type: 'sql', label: 'SQL' })}
                                     data-testid="home-new-sql"
                                 >
-                                    New SQL
+                                    {t('workspace.home.new-sql.label')}
                                 </Button>
                                 <Button
                                     variant="secondary"
@@ -160,7 +161,7 @@ export const HomeScreen = () => {
                                     onClick={() => open.screen('import')}
                                     data-testid="home-import"
                                 >
-                                    Import data
+                                    {t('workspace.home.import.label')}
                                 </Button>
                             </div>
                         </div>
@@ -170,7 +171,7 @@ export const HomeScreen = () => {
                         <div className={styles.side}>
                             <section aria-labelledby="home-tasks-title">
                                 <h2 id="home-tasks-title" className={styles.heading}>
-                                    Start a task
+                                    {t('workspace.home.tasks.title')}
                                 </h2>
                                 <div className={styles.tasks}>
                                     {sTasks.map(({ key, icon: Icon, title, detail, onClick }) => (
@@ -186,7 +187,7 @@ export const HomeScreen = () => {
 
                             <section>
                                 <div className={styles.listHead}>
-                                    <div className={styles.listTabs} role="tablist" aria-label="Files">
+                                    <div className={styles.listTabs} role="tablist" aria-label={t('group-kind.file.many.label')}>
                                         {(['recent', 'examples'] as const).map((aTab) => (
                                             <button
                                                 key={aTab}
@@ -197,12 +198,12 @@ export const HomeScreen = () => {
                                                 onClick={() => setList(aTab)}
                                                 data-testid={`home-list-${aTab}`}
                                             >
-                                                {aTab === 'recent' ? 'Recent files' : 'Examples'}
+                                                {aTab === 'recent' ? t('workspace.home.recent.label') : t('workspace.home.examples.label')}
                                             </button>
                                         ))}
                                     </div>
                                     <button type="button" className={styles.more} onClick={() => open.screen('library')} data-testid="home-my-workspace">
-                                        My workspace <LuArrowRight aria-hidden="true" />
+                                        {t('workspace.library.title')} <LuArrowRight aria-hidden="true" />
                                     </button>
                                 </div>
                                 <div role="tabpanel" className={styles.list}>
@@ -221,7 +222,7 @@ export const HomeScreen = () => {
                                         ))
                                     ) : (
                                         <>
-                                            <p className={styles.empty}>Open or save a file to find it here. Try an example to get started.</p>
+                                            <p className={styles.empty}>{t('workspace.home.empty.message')}</p>
                                             {examples}
                                         </>
                                     )}
@@ -233,7 +234,7 @@ export const HomeScreen = () => {
                             <ServerActivity active={sActive} onDetails={() => open.screen('system')} />
                             <section aria-labelledby="home-tools-title">
                                 <h2 id="home-tools-title" className={styles.heading}>
-                                    Developer tools
+                                    {t('workspace.home.tools.title')}
                                 </h2>
                                 <div className={styles.tools}>
                                     {EDITORS.map((aTool) => (
@@ -245,7 +246,7 @@ export const HomeScreen = () => {
                                             onClick={() => open.tool(aTool)}
                                             data-testid={`home-tool-${aTool.type}`}
                                         >
-                                            {aTool.label}
+                                            {aTool.type === 'taz' ? t('workspace.nav.taz.label') : t(`new-board.card.${aTool.type}.title`)}
                                         </Button>
                                     ))}
                                     {sJsh ? (
@@ -256,7 +257,7 @@ export const HomeScreen = () => {
                                             onClick={() => open.tool(sJsh)}
                                             data-testid="home-tool-jsh"
                                         >
-                                            JSH
+                                            {sJsh.id}
                                         </Button>
                                     ) : null}
                                     <Button
@@ -266,7 +267,7 @@ export const HomeScreen = () => {
                                         onClick={() => requestSidePanel('SHELL')}
                                         data-testid="home-tool-shell"
                                     >
-                                        Shell
+                                        {t('group-kind.shell.one.label')}
                                     </Button>
                                 </div>
                             </section>

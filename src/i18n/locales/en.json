@@ -9659,5 +9659,599 @@
         "accept": {
             "label": "Accept change"
         }
+    },
+    "workspace": {
+        "menu": {
+            "find": {
+                "label": "Quick find",
+                "aria-label": "Quick find (Ctrl K)",
+                "placeholder": "Find a menu"
+            },
+            "keys": {
+                "label": "Ctrl K"
+            },
+            "menus": {
+                "label": "Menus"
+            },
+            "no-match": {
+                "message": "No menu matches."
+            },
+            "expand": {
+                "label": "Expand menu"
+            },
+            "collapse": {
+                "label": "Collapse menu"
+            },
+            "main": {
+                "label": "Main menu"
+            }
+        },
+        "pending": {
+            "message": "Coming soon"
+        },
+        "open-sql": {
+            "label": "Open SQL editor"
+        },
+        "tables": {
+            "empty": {
+                "message": "No tables"
+            }
+        },
+        "home": {
+            "brand": {
+                "label": "MACHBASE NEO"
+            },
+            "title": "Workspace",
+            "new-sql": {
+                "label": "New SQL"
+            },
+            "import": {
+                "label": "Import data",
+                "description": "Preview and map a file"
+            },
+            "catalog": {
+                "label": "Explore tables",
+                "description": "Find data and tags"
+            },
+            "studio": {
+                "label": "Analysis studio",
+                "description": "Compare tables and files"
+            },
+            "dashboard": {
+                "label": "Create a dashboard",
+                "description": "Build a monitoring view"
+            },
+            "bridge": {
+                "label": "Connect sources",
+                "description": "Set up bridges and MQTT"
+            },
+            "collect": {
+                "label": "Check collection",
+                "description": "Find gaps and delays"
+            },
+            "tasks": {
+                "title": "Start a task"
+            },
+            "recent": {
+                "label": "Recent files"
+            },
+            "examples": {
+                "label": "Examples"
+            },
+            "empty": {
+                "message": "Open or save a file to find it here. Try an example to get started."
+            },
+            "tools": {
+                "title": "Developer tools"
+            },
+            "damaged": {
+                "error": "{{file}} is damaged and cannot be opened: {{reason}}"
+            },
+            "missing": {
+                "error": "Could not open {{file}}: {{reason}}. It was removed from Recent."
+            }
+        },
+        "activity": {
+            "title": "Server activity",
+            "denied": {
+                "title": "This account cannot see the server metrics.",
+                "body": "Ask for access with the SYS account if you need them."
+            },
+            "load": {
+                "error": "Could not read the server metrics."
+            },
+            "reading": {
+                "message": "Reading server activity…"
+            },
+            "storage": {
+                "label": "Storage",
+                "aria-label": "Storage used"
+            },
+            "free": {
+                "label": "{{size}} GiB free"
+            },
+            "details": {
+                "label": "Details"
+            },
+            "refresh": {
+                "label": "Refresh server activity"
+            },
+            "recorded": {
+                "tooltip": "Recorded every minute"
+            },
+            "waiting": {
+                "message": "Waiting for the first reading"
+            },
+            "period": {
+                "label": "last hour to {{time}}"
+            },
+            "append-errors": {
+                "label": "Append errors"
+            },
+            "no-data": {
+                "error": "The server did not return its metrics."
+            }
+        },
+        "library": {
+            "title": "My workspace",
+            "denied": {
+                "title": "Only the SYS account can use My workspace for now",
+                "body": "Other accounts will be able to use it when documents can be shared between accounts.",
+                "message": "Only the SYS account can use this for now."
+            },
+            "search": {
+                "placeholder": "Search documents"
+            },
+            "no-match": {
+                "message": "No matching documents"
+            },
+            "load": {
+                "error": "Could not load your documents"
+            },
+            "empty": {
+                "title": "No saved documents",
+                "body": "Save an open tab to keep it here with its versions."
+            },
+            "missing": {
+                "title": "This document is not here",
+                "body": "It has been deleted."
+            },
+            "choose": {
+                "label": "Choose another"
+            },
+            "save-tab": {
+                "title": "Save an open tab",
+                "body": "No open tab can be saved here. Write something in an editor, then save it."
+            },
+            "tab": {
+                "label": "Tab"
+            },
+            "name": {
+                "error": "Enter a name."
+            },
+            "next-version": {
+                "hint": "{{name}} is already here at v{{version}}. This is saved as its next version."
+            },
+            "save-version": {
+                "label": "Save as v{{version}}"
+            },
+            "save": {
+                "error": "Could not save the document.",
+                "success": "Saved {{name}} as v{{version}}."
+            },
+            "save-unread": {
+                "error": "Saved {{name}}, but could not load it. {{reason}}"
+            },
+            "open": {
+                "error": "Could not open {{name}}: {{reason}}"
+            },
+            "delete": {
+                "title": "Delete document",
+                "body_one": "The document and its saved version will be deleted. This cannot be undone.",
+                "body_other": "The document and its {{count}} saved versions will be deleted. This cannot be undone.",
+                "error": "The document was not deleted.",
+                "success": "Deleted {{name}}."
+            },
+            "conflict": {
+                "title": "There is a newer version",
+                "body": "A newer version was saved while you had this document open.",
+                "hint": "Look at the newer version, then try again.",
+                "label": "Show newer version"
+            },
+            "conflict-version": {
+                "body": "v{{version}} was saved while you had this document open."
+            },
+            "conflict-restore": {
+                "error": "Could not restore a document. A newer version was saved."
+            },
+            "conflict-delete": {
+                "error": "Could not delete a document. A newer version was saved."
+            },
+            "restore": {
+                "error": "The version was not restored.",
+                "success": "Made v{{version}} from v{{source}}.",
+                "label": "Restore v{{version}}"
+            },
+            "restore-unread": {
+                "error": "Restored v{{version}}, but could not load it. {{reason}}"
+            },
+            "restore-version": {
+                "error": "Could not restore v{{version}}. {{reason}}"
+            },
+            "load-version": {
+                "error": "Could not load v{{version}}"
+            },
+            "load-document": {
+                "error": "Could not load this document"
+            },
+            "loading": {
+                "label": "Loading the content"
+            },
+            "empty-document": {
+                "title": "This document is empty",
+                "body": "v{{version}} was saved with nothing in it."
+            },
+            "latest": {
+                "label": "Latest v{{version}}"
+            },
+            "content": {
+                "title": "Content"
+            },
+            "mode": {
+                "aria-label": "How to look at this version"
+            },
+            "compare": {
+                "label": "Compare with v{{version}}"
+            },
+            "versions": {
+                "title": "Versions"
+            },
+            "restored": {
+                "label": "Restored from v{{version}}"
+            },
+            "published": {
+                "label": "Published v{{version}}"
+            },
+            "created": {
+                "label": "First saved"
+            },
+            "saved": {
+                "label": "Saved"
+            },
+            "changes": {
+                "body": "Green lines were added in v{{version}}, red lines were taken out.",
+                "aria-label": "Line changes, {{added}} added, {{removed}} removed"
+            },
+            "unchanged": {
+                "body": "The same as v{{version}}."
+            },
+            "no-panels": {
+                "message": "This dashboard has no panels."
+            },
+            "no-charts": {
+                "message": "This board has no charts."
+            },
+            "no-cells": {
+                "message": "This worksheet has no cells."
+            },
+            "untitled": {
+                "label": "Untitled panel"
+            },
+            "preview": {
+                "error": "This version cannot be shown as a {{kind}} document: {{reason}}"
+            },
+            "too-large": {
+                "error": "The document is larger than 512 KiB."
+            },
+            "version-expired": {
+                "error": "This version is no longer kept."
+            }
+        },
+        "loads": {
+            "title": "Load history",
+            "table": {
+                "label": "Table"
+            },
+            "file": {
+                "label": "File"
+            },
+            "rows": {
+                "label": "Rows"
+            },
+            "status": {
+                "label": "Status"
+            },
+            "started": {
+                "label": "Started"
+            },
+            "search": {
+                "placeholder": "Search jobs"
+            },
+            "jobs": {
+                "title": "JOBS"
+            },
+            "detail": {
+                "title": "Job detail"
+            },
+            "empty": {
+                "title": "No load jobs yet",
+                "body": "Jobs started from Import data are listed here with their rows and status."
+            }
+        },
+        "history": {
+            "title": "Query history",
+            "denied": {
+                "title": "Only the SYS account has a query history for now",
+                "body": "SQL run by other accounts is not recorded."
+            },
+            "record": {
+                "error": "The last SQL you ran could not be recorded. {{reason}}"
+            },
+            "loading": {
+                "message": "Reading the query history…"
+            },
+            "load": {
+                "error": "Could not read the query history"
+            },
+            "refresh": {
+                "error": "Could not refresh the query history. {{reason}}"
+            },
+            "empty": {
+                "title": "No query history",
+                "body": "No SQL run was recorded for this account in the last {{days}} days."
+            },
+            "no-match": {
+                "title": "No runs match",
+                "body": "Change the period or status, or clear the search."
+            },
+            "reset": {
+                "label": "Clear filters"
+            },
+            "clear": {
+                "title": "Clear query history",
+                "body": "Delete all of your query history? This cannot be undone.",
+                "error": "Could not clear it. {{reason}}",
+                "label": "Clear",
+                "success": "Query history cleared."
+            },
+            "open": {
+                "label": "Open in editor"
+            },
+            "copy": {
+                "label": "Copy SQL",
+                "success": "SQL copied."
+            },
+            "more": {
+                "label": "{{left}} more. Show the next {{next}}"
+            },
+            "search": {
+                "aria-label": "Search SQL, files and errors",
+                "placeholder": "Search SQL, files, errors"
+            },
+            "period": {
+                "label": "Last {{days}} days"
+            },
+            "today": {
+                "label": "Today"
+            },
+            "yesterday": {
+                "label": "Yesterday"
+            },
+            "all": {
+                "label": "All"
+            },
+            "failed": {
+                "label": "Failed"
+            },
+            "cancelled": {
+                "label": "Cancelled"
+            },
+            "completed": {
+                "label": "Succeeded"
+            },
+            "newest": {
+                "label": "Newest"
+            },
+            "slowest": {
+                "label": "Slowest",
+                "title": "Slowest first"
+            },
+            "untitled": {
+                "label": "Untitled"
+            },
+            "no-sql": {
+                "label": "SQL not saved",
+                "hint": "The text of this SQL was not saved."
+            },
+            "collapse": {
+                "label": "Collapse"
+            },
+            "less": {
+                "label": "Show less"
+            },
+            "lines": {
+                "label": "Show all ({{lines}} lines)"
+            },
+            "elapsed": {
+                "label": "Time taken",
+                "aria-label": "Time taken {{duration}}"
+            },
+            "rows": {
+                "label": "Rows received"
+            },
+            "size": {
+                "label": "Response size"
+            },
+            "days": {
+                "aria-label": "Runs by day. Press a day to see only that day.",
+                "summary_one": "{{day}}: {{runs}} run",
+                "summary_other": "{{day}}: {{runs}} runs"
+            },
+            "days-failed": {
+                "summary_one": "{{day}}: {{runs}} run, {{failed}} failed",
+                "summary_other": "{{day}}: {{runs}} runs, {{failed}} failed"
+            },
+            "plan": {
+                "label": "Plan",
+                "title": "Plan"
+            },
+            "cancel-short": {
+                "label": "Cancel"
+            },
+            "partial": {
+                "label": "partial",
+                "summary": "{{rows}} (partial)"
+            },
+            "masked-values": {
+                "hint_one": "{{count}} value is saved as ?. Fill it in after you open it in the editor.",
+                "hint_other": "{{count}} values are saved as ?. Fill them in after you open it in the editor."
+            },
+            "masked-comments": {
+                "hint": "Comments are not saved."
+            },
+            "truncated-sql": {
+                "hint": "The end of this long SQL was not saved."
+            },
+            "account-missing": {
+                "error": "The account {{account}} was not found."
+            }
+        },
+        "no-response": {
+            "error": "The server did not answer."
+        },
+        "nav": {
+            "group": {
+                "data": {
+                    "label": "Data"
+                },
+                "collect": {
+                    "label": "Collect"
+                },
+                "analyze": {
+                    "label": "Analyze"
+                },
+                "visualize": {
+                    "label": "Visualize"
+                },
+                "monitor": {
+                    "label": "Monitor"
+                },
+                "develop": {
+                    "label": "Develop"
+                },
+                "manage": {
+                    "label": "Manage"
+                },
+                "help": {
+                    "label": "Help"
+                }
+            },
+            "home": {
+                "label": "Home"
+            },
+            "catalog": {
+                "label": "Data explorer"
+            },
+            "stages": {
+                "label": "Stages"
+            },
+            "system": {
+                "label": "System status"
+            },
+            "collect": {
+                "label": "Collection health"
+            },
+            "sql": {
+                "label": "SQL editor"
+            },
+            "tql": {
+                "label": "TQL editor"
+            },
+            "taz": {
+                "label": "Tag Analyzer"
+            },
+            "account": {
+                "label": "Account"
+            }
+        },
+        "controls": {
+            "open-tabs": {
+                "label_one": "{{count}} open tab",
+                "label_other": "{{count}} open tabs"
+            },
+            "unsaved": {
+                "label": "Unsaved"
+            },
+            "tabs-left": {
+                "label": "Tabs to the left"
+            },
+            "tabs-right": {
+                "label": "Tabs to the right"
+            },
+            "close-panel": {
+                "label": "Close panel"
+            },
+            "close-detail": {
+                "label": "Close the detail"
+            },
+            "loading": {
+                "label": "Loading"
+            },
+            "new": {
+                "label": "New"
+            },
+            "clear-search-text": {
+                "label": "Clear search text"
+            },
+            "no-packages": {
+                "message": "No packages available"
+            },
+            "no-bridges": {
+                "message": "No bridges"
+            },
+            "no-databases": {
+                "message": "No databases"
+            },
+            "no-files": {
+                "message": "No files"
+            },
+            "no-references": {
+                "message": "No references"
+            },
+            "no-shells": {
+                "message": "No custom shells"
+            },
+            "no-timers": {
+                "message": "No timers"
+            },
+            "load-subscribers": {
+                "error": "Failed to load subscribers"
+            },
+            "subscribers": {
+                "error": "Subscribers: {{reason}}"
+            },
+            "timer-changing": {
+                "tooltip": "Changing"
+            },
+            "timer-running": {
+                "tooltip": "Running. Click to stop"
+            },
+            "timer-stopped": {
+                "tooltip": "Stopped. Click to start"
+            },
+            "run-timer": {
+                "label": "Run {{name}}"
+            },
+            "unknown-table-type": {
+                "label": "Unknown table type"
+            },
+            "table-rows": {
+                "label_one": "{{countText}} row",
+                "label_other": "{{countText}} rows"
+            },
+            "privileges": {
+                "label": "Privileges: {{privileges}}"
+            }
+        }
     }
 }

@@ -120,6 +120,10 @@ describe('FileExplorer failure notice', () => {
         (getFiles as jest.Mock).mockResolvedValueOnce({ ...ROOT, data: { ...ROOT.data, children: [] } });
         await clickRefresh();
         expect(await screen.findByText('No files')).toBeInTheDocument();
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByText('파일이 없습니다')).toBeInTheDocument();
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
     });
 
     it('a folder pressed while the tree is read again opens after it, and the read is kept', async () => {

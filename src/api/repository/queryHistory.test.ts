@@ -96,10 +96,22 @@ describe('the account', () => {
         expect(statements()[1]).toContain("NAME = 'O''NEIL'");
     });
 
+    it('does not mistake a server message for a missing account or missing response', async () => {
+        const reason = 'The account SYS was not found.';
+        answer({ account: bad(reason) });
+        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason });
+        await expect(clearQueryHistory()).resolves.toBe(reason);
+        answer({ account: { success: false } });
+        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason: { code: 'no-response' } });
+        await expect(clearQueryHistory()).resolves.toEqual({ code: 'no-response' });
+        expect(statements().some((aSql) => aSql.includes('MACHBASEDB.SYS.'))).toBe(false);
+    });
+
     it('that is not there reads and deletes nothing', async () => {
         answer({ account: good([]) });
-        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason: 'The account SYS was not found.' });
-        await expect(clearQueryHistory()).resolves.toBe('The account SYS was not found.');
+        const reason = { code: 'account-missing', account: 'SYS' };
+        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason });
+        await expect(clearQueryHistory()).resolves.toEqual(reason);
         expect(statements().some((aSql) => aSql.includes('MACHBASEDB.SYS.'))).toBe(false);
     });
 });

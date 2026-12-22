@@ -285,7 +285,7 @@ export const TableInfo = ({
                     </button>
                 </div>
             )}
-            {sStat?.total === 0 && sIsExpanded && <div className="db-explorer-no-tables">No tables</div>}
+            {sStat?.total === 0 && sIsExpanded && <div className="db-explorer-no-tables">{t('workspace.tables.empty.message')}</div>}
             {!!sStat && (
                 <TableTypeFilterMenu
                     pIsOpen={sFilterMenu.open}
@@ -489,8 +489,14 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
 
     const sTooltip = [
         sQualifiedName,
-        sIsDisabled ? 'Unknown table type' : `${t('db-tree.table-info.label', { type: props.pTableType, privilege: '' }).trim()} · ${formatCount(sRecordCount)} ${Number(sRecordCount) === 1 ? 'row' : 'rows'}`,
-        sPriv && `Privileges: ${sPriv}`,
+        sIsDisabled
+            ? t('workspace.controls.unknown-table-type.label')
+            : [
+                  t('db-tree.table-info.label', { type: props.pTableType, privilege: '' }).trim(),
+                  // Only the plural rule uses Number. The displayed count can be a 64-bit integer string.
+                  t('workspace.controls.table-rows.label', { count: Number(sRecordCount), countText: formatCount(sRecordCount) }),
+              ].join(' · '),
+        sPriv && t('workspace.controls.privileges.label', { privileges: sPriv }),
     ]
         .filter(Boolean)
         .join('\n');

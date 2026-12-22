@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { LuPlus, LuSearch } from 'react-icons/lu';
 import type { WorkspaceDoc } from '@/api/repository/workspaceDocs';
@@ -6,12 +7,14 @@ import { useLibrary } from '@/components/screens/library/useLibrary';
 import { Button, Side } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useActiveTabKind, useManagementTabs } from '@/features/tabs/runtime';
-import { shortTime } from '@/utils/shortTime';
+import { useShortTime } from '@/utils/shortTime';
 import icons from '@/utils/icons';
 import styles from './index.module.scss';
 
 /** My workspace's documents (#1610). The picked one opens in the screen. */
 export const LibrarySide = () => {
+    const { t } = useTranslation();
+    const shortTime = useShortTime();
     const { docs, allowed, loading, loadedAt, error, currentId, pick, reload } = useLibrary();
     const { open } = useManagementTabs();
     const sIsScreenOpen = useActiveTabKind() === 'library';
@@ -38,8 +41,8 @@ export const LibrarySide = () => {
                     <input
                         type="text"
                         value={sQuery}
-                        placeholder="Search documents"
-                        aria-label="Search documents"
+                        placeholder={t('workspace.library.search.placeholder')}
+                        aria-label={t('workspace.library.search.placeholder')}
                         data-testid="library-search"
                         onChange={(aEvent) => setQuery(aEvent.target.value)}
                         onKeyDown={(aEvent) => aEvent.key === 'Escape' && setQuery('')}
@@ -56,7 +59,7 @@ export const LibrarySide = () => {
                                     variant="ghost"
                                     icon={<LuPlus size={16} />}
                                     isToolTip
-                                    toolTipContent="Save an open tab"
+                                    toolTipContent={t('workspace.library.save-tab.title')}
                                     data-testid="library-save-tab"
                                     onClick={() => setIsSaving(true)}
                                 />
@@ -71,11 +74,11 @@ export const LibrarySide = () => {
                             pError={error}
                             pLoadedAt={loadedAt}
                             pIsEmpty={docs.length === 0}
-                            pEmpty="No saved documents"
+                            pEmpty={t('workspace.library.empty.title')}
                             pOnRetry={() => void reload()}
                         />
                     ) : (
-                        <p className={styles.none}>Only the SYS account can use this for now.</p>
+                        <p className={styles.none}>{t('workspace.library.denied.message')}</p>
                     )}
                     <Side.List>
                         {sFound.map((aDoc) => (
@@ -86,7 +89,7 @@ export const LibrarySide = () => {
                                 </Side.ItemContent>
                             </Side.Item>
                         ))}
-                        {docs.length > 0 && sFound.length === 0 ? <p className={styles.none}>No matching documents</p> : null}
+                        {docs.length > 0 && sFound.length === 0 ? <p className={styles.none}>{t('workspace.library.no-match.message')}</p> : null}
                     </Side.List>
                 </Side.Section>
             </Side.Container>

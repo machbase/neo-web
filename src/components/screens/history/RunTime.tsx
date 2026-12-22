@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { QueryRun } from '@/api/repository/queryHistory';
 import { TIME_MARKS, formatDuration, timePosition } from './historyModel';
 import styles from './History.module.scss';
@@ -17,8 +18,10 @@ export const TimeScale = () => (
 
 /** How long a run took, as a bar on the scale. */
 export const TimeBar = ({ run }: { run: QueryRun }) => {
+    const { t } = useTranslation();
     const sEnd = `max(3px, ${timePosition(run.elapsedMs)}%)`;
-    const sName = `Time taken ${formatDuration(run.elapsedMs)}`;
+    const duration = formatDuration(run.elapsedMs);
+    const sName = t('workspace.history.elapsed.aria-label', { duration });
     return (
         <span className={styles.timeBar} role="img" aria-label={sName} title={sName} data-testid="history-time-bar">
             <b>
@@ -29,7 +32,7 @@ export const TimeBar = ({ run }: { run: QueryRun }) => {
                     <i />
                 </u>
                 <em className={run.elapsedMs > 1000 ? styles.slowRun : undefined} style={{ left: sEnd }}>
-                    {formatDuration(run.elapsedMs)}
+                    {duration}
                 </em>
             </b>
         </span>

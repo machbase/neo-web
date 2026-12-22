@@ -1,3 +1,5 @@
+import { SCREEN_KINDS, SCREEN_TITLES, screenTitleKey, type ScreenTitleKey } from './screens';
+
 export type FileRef = Readonly<{ path: string; name: string }>;
 export type TemplateRef = Readonly<{ canonicalKey: string; origin: 'reference' | 'starter' }>;
 
@@ -45,8 +47,13 @@ export const isTemplateBaseline = <S>(baseline: SavedBaseline<S>): baseline is T
 export const isConfirmedBaseline = <S>(baseline: SavedBaseline<S>): baseline is ConfirmedBaseline<S> => baseline.status === 'confirmed';
 export const isUnconfirmedBaseline = (baseline: SavedBaseline<unknown>): baseline is UnconfirmedBaseline => baseline.status === 'unconfirmed';
 
+const screenMessages = Object.fromEntries(
+    SCREEN_KINDS.map(kind => [screenTitleKey(kind), SCREEN_TITLES[kind]]),
+) as Record<ScreenTitleKey, string>;
+
 // The parameter names are also the source of the factory signature and flat list view.
 export const TAB_TITLE_MESSAGES = {
+    ...screenMessages,
     'tabs.new.title': 'new',
     'tabs.timer.create': 'TIMER: create',
     'tabs.timer.detail': ['TIMER: ', 'name'],
@@ -86,9 +93,11 @@ type PlainTitle = Readonly<{ kind: 'plainText'; text: string }>;
 type KeyTitle = KeyTitles[TabTitleKey];
 export type TabTitle = PlainTitle | KeyTitle;
 
-type TitleArgs = {
-    [K in TabTitleKey]: [TitleValues<K>] extends [never] ? [K] : [K, TitleValues<K>];
+type ParameterizedTitleArgs = {
+    [K in TabTitleKey]: [TitleValues<K>] extends [never] ? never : [K, TitleValues<K>];
 }[TabTitleKey];
+// A screen chosen at runtime can be any one of the parameter-free keys.
+type TitleArgs = [Exclude<TabTitleKey, ParameterizedTitleArgs[0]>] | ParameterizedTitleArgs;
 
 export function createI18nTitle<K extends TabTitleKey>(...args: TitleArgs & [K, ...unknown[]]): KeyTitles[K];
 export function createI18nTitle(...args: TitleArgs): KeyTitle {

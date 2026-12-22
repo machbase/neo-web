@@ -18,7 +18,7 @@ export interface ToastOptions {
     /** Optional reactive content node rendered in place of the static message string (e.g. live i18n text). */
     content?: ReactNode;
     /** A button after the message: retry, undo. */
-    action?: { label: string; onClick: () => void };
+    action?: { label: ReactNode; onClick: () => void };
 }
 
 /**

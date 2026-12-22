@@ -33,9 +33,11 @@ export const BridgeSide = () => {
         'subscribers',
         getSubr,
         (aSubscribers) => setBridge((aTree) => setBridgeTree(aTree.map((aItem) => ({ ...aItem, childs: undefined })), aSubscribers)),
-        'Failed to load subscribers',
+        t('workspace.controls.load-subscribers.error'),
     );
-    const sFailed = !sBridges.error && sSubscribers.error ? { error: `Subscribers: ${sSubscribers.error}`, loadedAt: sSubscribers.loadedAt } : sBridges;
+    const sFailed = !sBridges.error && sSubscribers.error
+        ? { error: t('workspace.controls.subscribers.error', { reason: sSubscribers.error }), loadedAt: sSubscribers.loadedAt }
+        : sBridges;
     const sLoading = sBridges.loading || sSubscribers.loading;
 
     const getBridgeList = async () => {
@@ -68,7 +70,7 @@ export const BridgeSide = () => {
                         <Side.Refresh data-testid="bridge-refresh" pLoading={sLoading} onClick={getBridgeList} />
                     </Button.Group>
                 </Side.HeaderActions>
-                <Side.State data-testid="bridge-load-error" pLoading={sLoading} pError={sFailed.error} pLoadedAt={sFailed.loadedAt} pIsEmpty={!sBridge?.length} pEmpty="No bridges" pOnRetry={getBridgeList} />
+                <Side.State data-testid="bridge-load-error" pLoading={sLoading} pError={sFailed.error} pLoadedAt={sFailed.loadedAt} pIsEmpty={!sBridge?.length} pEmpty={t('workspace.controls.no-bridges.message')} pOnRetry={getBridgeList} />
                 <Side.List>
                     {sBridge &&
                         sBridge.length !== 0 &&

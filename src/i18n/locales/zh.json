@@ -9646,5 +9646,593 @@
         "accept": {
             "label": "接受更改"
         }
+    },
+    "workspace": {
+        "menu": {
+            "find": {
+                "label": "快速查找",
+                "aria-label": "快速查找 (Ctrl K)",
+                "placeholder": "查找菜单"
+            },
+            "keys": {
+                "label": "Ctrl K"
+            },
+            "menus": {
+                "label": "菜单"
+            },
+            "no-match": {
+                "message": "没有匹配的菜单。"
+            },
+            "expand": {
+                "label": "展开菜单"
+            },
+            "collapse": {
+                "label": "收起菜单"
+            },
+            "main": {
+                "label": "主菜单"
+            }
+        },
+        "pending": {
+            "message": "即将推出"
+        },
+        "open-sql": {
+            "label": "打开 SQL 编辑器"
+        },
+        "tables": {
+            "empty": {
+                "message": "没有表"
+            }
+        },
+        "home": {
+            "brand": {
+                "label": "MACHBASE NEO"
+            },
+            "title": "工作区",
+            "new-sql": {
+                "label": "新建 SQL"
+            },
+            "import": {
+                "label": "导入数据",
+                "description": "预览文件并映射列"
+            },
+            "catalog": {
+                "label": "浏览表",
+                "description": "查找数据和标签"
+            },
+            "studio": {
+                "label": "分析工作室",
+                "description": "比较表和文件"
+            },
+            "dashboard": {
+                "label": "创建仪表板",
+                "description": "构建监控视图"
+            },
+            "bridge": {
+                "label": "连接数据源",
+                "description": "设置桥接和 MQTT"
+            },
+            "collect": {
+                "label": "检查采集状态",
+                "description": "查找缺失和延迟"
+            },
+            "tasks": {
+                "title": "开始任务"
+            },
+            "recent": {
+                "label": "最近的文件"
+            },
+            "examples": {
+                "label": "示例"
+            },
+            "empty": {
+                "message": "打开或保存的文件会显示在这里。可以先试试示例。"
+            },
+            "tools": {
+                "title": "开发者工具"
+            },
+            "damaged": {
+                "error": "{{file}} 已损坏，无法打开。{{reason}}"
+            },
+            "missing": {
+                "error": "无法打开 {{file}}，已将其从最近的文件中移除。{{reason}}"
+            }
+        },
+        "activity": {
+            "title": "服务器活动",
+            "denied": {
+                "title": "此账号无法查看服务器指标。",
+                "body": "如需查看，请向 SYS 账号管理员申请权限。"
+            },
+            "load": {
+                "error": "无法读取服务器指标。"
+            },
+            "reading": {
+                "message": "正在读取服务器活动…"
+            },
+            "storage": {
+                "label": "存储空间",
+                "aria-label": "已用存储空间"
+            },
+            "free": {
+                "label": "可用空间 {{size}} GiB"
+            },
+            "details": {
+                "label": "详情"
+            },
+            "refresh": {
+                "label": "刷新服务器活动"
+            },
+            "recorded": {
+                "tooltip": "每分钟记录一次"
+            },
+            "waiting": {
+                "message": "正在等待首次测量"
+            },
+            "period": {
+                "label": "截至 {{time}} 的最近一小时"
+            },
+            "append-errors": {
+                "label": "追加错误"
+            },
+            "no-data": {
+                "error": "服务器未返回指标。"
+            }
+        },
+        "library": {
+            "title": "我的工作区",
+            "denied": {
+                "title": "目前仅 SYS 账号可使用“我的工作区”",
+                "body": "支持跨账号共享文档后，其他账号也可使用此功能。",
+                "message": "目前仅限 SYS 账号使用。"
+            },
+            "search": {
+                "placeholder": "搜索文档"
+            },
+            "no-match": {
+                "message": "没有匹配的文档"
+            },
+            "load": {
+                "error": "无法加载文档列表"
+            },
+            "empty": {
+                "title": "没有已保存的文档",
+                "body": "保存已打开的标签页，即可在此查看文档及其历史版本。"
+            },
+            "missing": {
+                "title": "找不到此文档",
+                "body": "此文档已删除。"
+            },
+            "choose": {
+                "label": "选择其他文档"
+            },
+            "save-tab": {
+                "title": "保存已打开的标签页",
+                "body": "没有可以保存的标签页。请先在编辑器中输入内容，然后保存。"
+            },
+            "tab": {
+                "label": "标签页"
+            },
+            "name": {
+                "error": "请输入名称。"
+            },
+            "next-version": {
+                "hint": "{{name}} 已有 v{{version}} 版本。本次将保存为下一版本。"
+            },
+            "save-version": {
+                "label": "另存为 v{{version}}"
+            },
+            "save": {
+                "error": "无法保存文档。",
+                "success": "已将 {{name}} 保存为 v{{version}}。"
+            },
+            "save-unread": {
+                "error": "已保存 {{name}}，但无法加载。{{reason}}"
+            },
+            "open": {
+                "error": "无法打开 {{name}}。{{reason}}"
+            },
+            "delete": {
+                "title": "删除文档",
+                "body_other": "将删除此文档及其所有 {{count}} 个已保存的版本。此操作无法撤销。",
+                "error": "文档未删除。",
+                "success": "已删除 {{name}}。"
+            },
+            "conflict": {
+                "title": "有更新的版本",
+                "body": "打开此文档期间，有人保存了新版本。",
+                "hint": "请查看新版本后重试。",
+                "label": "查看新版本"
+            },
+            "conflict-version": {
+                "body": "打开此文档期间，有人保存了 v{{version}}。"
+            },
+            "conflict-restore": {
+                "error": "已有更新的版本，无法还原文档。"
+            },
+            "conflict-delete": {
+                "error": "已有更新的版本，无法删除文档。"
+            },
+            "restore": {
+                "error": "版本未还原。",
+                "success": "已从 v{{source}} 创建 v{{version}}。",
+                "label": "还原 v{{version}}"
+            },
+            "restore-unread": {
+                "error": "已还原 v{{version}}，但无法加载。{{reason}}"
+            },
+            "restore-version": {
+                "error": "无法还原 v{{version}}。{{reason}}"
+            },
+            "load-version": {
+                "error": "无法加载 v{{version}}"
+            },
+            "load-document": {
+                "error": "无法加载此文档"
+            },
+            "loading": {
+                "label": "正在加载内容"
+            },
+            "empty-document": {
+                "title": "此文档为空",
+                "body": "v{{version}} 保存时没有内容。"
+            },
+            "latest": {
+                "label": "最新 v{{version}}"
+            },
+            "content": {
+                "title": "内容"
+            },
+            "mode": {
+                "aria-label": "版本查看方式"
+            },
+            "compare": {
+                "label": "与 v{{version}} 比较"
+            },
+            "versions": {
+                "title": "版本历史"
+            },
+            "restored": {
+                "label": "从 v{{version}} 还原"
+            },
+            "published": {
+                "label": "已发布 v{{version}}"
+            },
+            "created": {
+                "label": "首次保存"
+            },
+            "saved": {
+                "label": "已保存"
+            },
+            "changes": {
+                "body": "在 v{{version}} 中，绿色表示新增的行，红色表示删除的行。",
+                "aria-label": "新增 {{added}} 行，删除 {{removed}} 行"
+            },
+            "unchanged": {
+                "body": "与 v{{version}} 相同。"
+            },
+            "no-panels": {
+                "message": "此仪表板没有面板。"
+            },
+            "no-charts": {
+                "message": "此面板没有图表。"
+            },
+            "no-cells": {
+                "message": "此工作表没有单元格。"
+            },
+            "untitled": {
+                "label": "无标题面板"
+            },
+            "preview": {
+                "error": "此版本无法显示为 {{kind}} 文档。{{reason}}"
+            },
+            "too-large": {
+                "error": "文档大小超过了 512 KiB。"
+            },
+            "version-expired": {
+                "error": "此版本已不再保留。"
+            }
+        },
+        "loads": {
+            "title": "加载历史",
+            "table": {
+                "label": "表"
+            },
+            "file": {
+                "label": "文件"
+            },
+            "rows": {
+                "label": "行数"
+            },
+            "status": {
+                "label": "状态"
+            },
+            "started": {
+                "label": "开始时间"
+            },
+            "search": {
+                "placeholder": "搜索任务"
+            },
+            "jobs": {
+                "title": "任务"
+            },
+            "detail": {
+                "title": "任务详情"
+            },
+            "empty": {
+                "title": "暂无加载任务",
+                "body": "此处显示从“导入数据”启动的任务及其行数和状态。"
+            }
+        },
+        "history": {
+            "title": "查询历史",
+            "denied": {
+                "title": "目前仅 SYS 账号可使用查询历史",
+                "body": "其他账号执行的 SQL 不会被记录。"
+            },
+            "record": {
+                "error": "无法记录上次执行的 SQL。{{reason}}"
+            },
+            "loading": {
+                "message": "正在读取查询历史…"
+            },
+            "load": {
+                "error": "无法读取查询历史"
+            },
+            "refresh": {
+                "error": "无法刷新查询历史。{{reason}}"
+            },
+            "empty": {
+                "title": "没有查询历史",
+                "body": "此账号在最近 {{days}} 天内没有 SQL 执行记录。"
+            },
+            "no-match": {
+                "title": "没有匹配的执行记录",
+                "body": "请更改时间范围或状态，或清除搜索条件。"
+            },
+            "reset": {
+                "label": "清除筛选条件"
+            },
+            "clear": {
+                "title": "清除查询历史",
+                "body": "确定删除全部查询历史吗？此操作无法撤销。",
+                "error": "无法清除查询历史。{{reason}}",
+                "label": "清除",
+                "success": "已清除查询历史。"
+            },
+            "open": {
+                "label": "在编辑器中打开"
+            },
+            "copy": {
+                "label": "复制 SQL",
+                "success": "已复制 SQL。"
+            },
+            "more": {
+                "label": "还剩 {{left}} 条，显示接下来的 {{next}} 条"
+            },
+            "search": {
+                "aria-label": "搜索 SQL、文件和错误",
+                "placeholder": "搜索 SQL、文件和错误"
+            },
+            "period": {
+                "label": "最近 {{days}} 天"
+            },
+            "today": {
+                "label": "今天"
+            },
+            "yesterday": {
+                "label": "昨天"
+            },
+            "all": {
+                "label": "全部"
+            },
+            "failed": {
+                "label": "失败"
+            },
+            "cancelled": {
+                "label": "已取消"
+            },
+            "completed": {
+                "label": "成功"
+            },
+            "newest": {
+                "label": "最新优先"
+            },
+            "slowest": {
+                "label": "最慢优先",
+                "title": "按执行时间从长到短排列"
+            },
+            "untitled": {
+                "label": "无标题"
+            },
+            "no-sql": {
+                "label": "SQL 未保存",
+                "hint": "此 SQL 的内容未保存。"
+            },
+            "collapse": {
+                "label": "收起"
+            },
+            "less": {
+                "label": "收起"
+            },
+            "lines": {
+                "label": "显示全部 {{lines}} 行"
+            },
+            "elapsed": {
+                "label": "耗时",
+                "aria-label": "耗时 {{duration}}"
+            },
+            "rows": {
+                "label": "已接收行数"
+            },
+            "size": {
+                "label": "响应大小"
+            },
+            "days": {
+                "aria-label": "每日执行次数。选择日期即可只查看当天的记录。",
+                "summary_other": "{{day}}：执行 {{runs}} 次"
+            },
+            "days-failed": {
+                "summary_other": "{{day}}：执行 {{runs}} 次，失败 {{failed}} 次"
+            },
+            "plan": {
+                "label": "计划",
+                "title": "执行计划"
+            },
+            "cancel-short": {
+                "label": "取消"
+            },
+            "partial": {
+                "label": "部分",
+                "summary": "{{rows}}（部分）"
+            },
+            "masked-values": {
+                "hint_other": "有 {{count}} 个值保存为 ?。请在编辑器中打开 SQL 后填入这些值。"
+            },
+            "masked-comments": {
+                "hint": "注释不会保存。"
+            },
+            "truncated-sql": {
+                "hint": "SQL 过长，末尾部分未保存。"
+            },
+            "account-missing": {
+                "error": "未找到账户 {{account}}。"
+            }
+        },
+        "no-response": {
+            "error": "服务器未响应。"
+        },
+        "nav": {
+            "group": {
+                "data": {
+                    "label": "数据"
+                },
+                "collect": {
+                    "label": "采集"
+                },
+                "analyze": {
+                    "label": "分析"
+                },
+                "visualize": {
+                    "label": "可视化"
+                },
+                "monitor": {
+                    "label": "监控"
+                },
+                "develop": {
+                    "label": "开发"
+                },
+                "manage": {
+                    "label": "管理"
+                },
+                "help": {
+                    "label": "帮助"
+                }
+            },
+            "home": {
+                "label": "首页"
+            },
+            "catalog": {
+                "label": "数据资源管理器"
+            },
+            "stages": {
+                "label": "暂存区"
+            },
+            "system": {
+                "label": "系统状态"
+            },
+            "collect": {
+                "label": "采集状态"
+            },
+            "sql": {
+                "label": "SQL 编辑器"
+            },
+            "tql": {
+                "label": "TQL 编辑器"
+            },
+            "taz": {
+                "label": "标签分析器"
+            },
+            "account": {
+                "label": "账户"
+            }
+        },
+        "controls": {
+            "open-tabs": {
+                "label_other": "已打开 {{count}} 个标签页"
+            },
+            "unsaved": {
+                "label": "未保存"
+            },
+            "tabs-left": {
+                "label": "查看左侧标签页"
+            },
+            "tabs-right": {
+                "label": "查看右侧标签页"
+            },
+            "close-panel": {
+                "label": "关闭面板"
+            },
+            "close-detail": {
+                "label": "关闭详情"
+            },
+            "loading": {
+                "label": "正在加载"
+            },
+            "new": {
+                "label": "新建"
+            },
+            "clear-search-text": {
+                "label": "清除搜索文本"
+            },
+            "no-packages": {
+                "message": "没有可用的软件包"
+            },
+            "no-bridges": {
+                "message": "没有桥接"
+            },
+            "no-databases": {
+                "message": "没有数据库"
+            },
+            "no-files": {
+                "message": "没有文件"
+            },
+            "no-references": {
+                "message": "没有参考资料"
+            },
+            "no-shells": {
+                "message": "没有自定义终端"
+            },
+            "no-timers": {
+                "message": "没有定时器"
+            },
+            "load-subscribers": {
+                "error": "无法加载订阅者"
+            },
+            "subscribers": {
+                "error": "订阅者：{{reason}}"
+            },
+            "timer-changing": {
+                "tooltip": "正在更改"
+            },
+            "timer-running": {
+                "tooltip": "正在运行。点击停止。"
+            },
+            "timer-stopped": {
+                "tooltip": "已停止。点击启动。"
+            },
+            "run-timer": {
+                "label": "运行 {{name}}"
+            },
+            "unknown-table-type": {
+                "label": "未知表类型"
+            },
+            "table-rows": {
+                "label_other": "{{countText}} 行"
+            },
+            "privileges": {
+                "label": "权限：{{privileges}}"
+            }
+        }
     }
 }

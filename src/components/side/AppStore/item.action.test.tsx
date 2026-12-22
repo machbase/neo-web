@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // #1610 — a card has ONE button, and Uninstall is in the window behind it: at the left of the
 // version window's last row. Whatever state an installed package is in, that way must exist.
 
@@ -165,4 +166,15 @@ describe('a package that is not installed', () => {
         if (!expected.includes('⌄')) return;
         expect(openMenu(actions).queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument();
     });
+});
+
+test('the More title and version button translate while the package name stays unchanged', async () => {
+    const { actions } = renderItem(installed());
+    const more = within(actions).getByTitle('More');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(more).toHaveAttribute('title', '더보기');
+        expect(more).toHaveAccessibleName('버전 선택');
+        expect(screen.getByTitle('neo-pkg-demo')).toHaveTextContent('neo-pkg-demo');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

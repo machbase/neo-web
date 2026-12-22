@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { workspaceFailureText } from './workspaceFailure';
 import { useCallback } from 'react';
 import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
 import { getRequestSession } from '@/api/core/requestSession';
@@ -9,6 +11,7 @@ let sLatest = 0;
 
 /** The workspace's documents, newest first, and the picked one. SYS's only, until documents can be shared. */
 export const useLibrary = () => {
+    const { t } = useTranslation();
     const [sState, setState] = useRecoilState(gLibrary);
     const sPicked = useRecoilValue(gLibraryDocId);
     const pick = useSetRecoilState(gLibraryDocId);
@@ -27,7 +30,7 @@ export const useLibrary = () => {
             // a later read answers for the list
             if (isStale()) return sResult;
             if (sResult.ok) setState({ docs: sResult.data, loading: false, loadedAt: Date.now() });
-            else setState((aState) => ({ ...aState, loading: false, error: sResult.reason }));
+            else setState((aState) => ({ ...aState, loading: false, error: sResult }));
             return sResult;
         } catch {
             // cancelled with its session
@@ -47,5 +50,5 @@ export const useLibrary = () => {
     const drop = useCallback((aId: string) => setState((aState) => ({ ...aState, docs: aState.docs.filter((aDoc) => aDoc.id !== aId) })), [setState]);
 
     // with none picked yet, the list's first
-    return { ...sState, allowed: sAllowed, currentId: sPicked || sState.docs[0]?.id || '', pick, reload, put, drop };
+    return { ...sState, error: sState.error && workspaceFailureText(sState.error, t), allowed: sAllowed, currentId: sPicked || sState.docs[0]?.id || '', pick, reload, put, drop };
 };

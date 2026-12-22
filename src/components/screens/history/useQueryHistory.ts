@@ -1,9 +1,10 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clearQueryHistory, getQueryHistory, getRecordFailure, type QueryHistoryRead } from '@/api/repository/queryHistory';
+import { clearQueryHistory, getQueryHistory, getRecordFailure, type QueryHistoryRead, type QueryHistoryReason } from '@/api/repository/queryHistory';
 import { Toast } from '@/design-system/components';
-import { lastDays } from './historyModel';
+import { historyReason, lastDays } from './historyModel';
 
-export type HistoryState = { status: 'loading' } | (QueryHistoryRead & { readAt: number; /** Why the last run is not among them. */ recordFailure?: string });
+export type HistoryState = { status: 'loading' } | (QueryHistoryRead & { readAt: number; /** Why the last run is not among them. */ recordFailure?: QueryHistoryReason });
 
 /** The account's runs, read each time the screen is shown (SQL may have run in another tab meanwhile). */
 export function useQueryHistory(aActive: boolean) {
@@ -24,7 +25,7 @@ export function useQueryHistory(aActive: boolean) {
             if (sMine !== sTurn.current) return;
             // rows on screen stay when a later read fails
             if (sAnswer.status === 'error' && sShown.current.status === 'ok') {
-                if (aAsked) Toast.error(`Could not refresh the query history. ${sAnswer.reason}`);
+                if (aAsked) showTranslatedToast(Toast.error, t => t('workspace.history.refresh.error', { reason: historyReason(sAnswer.reason, t) }));
                 return;
             }
             show({ ...sAnswer, readAt: Date.now(), recordFailure: getRecordFailure() });

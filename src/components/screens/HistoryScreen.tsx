@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LuCodeXml, LuRefreshCw, LuSearch, LuTrash2, LuTriangleAlert } from 'react-icons/lu';
 import { Button, Dropdown, IconButton, Input, Screen, Toast } from '@/design-system/components';
@@ -16,6 +18,7 @@ import {
     dateRuns,
     formatCount,
     formatDay,
+    historyReason,
     inPeriod,
     lastDays,
     matchRuns,
@@ -33,18 +36,8 @@ import styles from './history/History.module.scss';
 // writes it (components/sql). It is SYS's table, so for now only SYS has a history.
 // Register: features/tabs/core/screens.ts (kind 'history'), components/screens/index.ts (renderer).
 
-const FILTERS: readonly { value: StatusFilter; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'failed', label: 'Failed' },
-    { value: 'cancelled', label: 'Cancelled' },
-    { value: 'completed', label: 'Succeeded' },
-];
-const ORDERS: { value: SortOrder; label: string }[] = [
-    { value: 'newest', label: 'Newest' },
-    { value: 'slowest', label: 'Slowest' },
-];
-
 export const HistoryScreen = () => {
+    const { t } = useTranslation();
     const sAllowed = isCurUserEqualAdmin();
     const { state, refresh, clear } = useQueryHistory(useActiveTabKind() === 'history' && sAllowed);
     const open = useHomeOpen();
@@ -102,9 +95,9 @@ export const HistoryScreen = () => {
     if (!sAllowed)
         return (
             <Screen.Root data-testid="screen-history">
-                <Screen.Header title="Query history" />
-                <Screen.State variant="denied" title="Only the SYS account has a query history for now">
-                    SQL run by other accounts is not recorded.
+                <Screen.Header title={t('workspace.history.title')} />
+                <Screen.State variant="denied" title={t('workspace.history.denied.title')}>
+                    {t('workspace.history.denied.body')}
                 </Screen.State>
             </Screen.Root>
         );
@@ -115,8 +108,8 @@ export const HistoryScreen = () => {
             size="icon"
             className={styles.iconButton}
             icon={<LuRefreshCw size={15} />}
-            aria-label="Refresh"
-            title="Refresh"
+            aria-label={t('dashboard-controls.refresh.label')}
+            title={t('dashboard-controls.refresh.label')}
             onClick={refresh}
             data-testid="history-refresh"
         />
@@ -126,23 +119,23 @@ export const HistoryScreen = () => {
         state.status === 'ok' && state.recordFailure ? (
             <p className={styles.recordFailure} role="status" data-testid="history-record-failure">
                 <LuTriangleAlert aria-hidden="true" />
-                <span>The last SQL you ran could not be recorded. {state.recordFailure}</span>
+                <span>{t('workspace.history.record.error', { reason: historyReason(state.recordFailure, t) })}</span>
             </p>
         ) : null;
 
     if (state.status !== 'ok' || !sRuns.length) {
         return (
             <Screen.Root data-testid="screen-history">
-                <Screen.Header title="Query history" actions={state.status === 'ok' ? refreshButton : undefined} />
+                <Screen.Header title={t('workspace.history.title')} actions={state.status === 'ok' ? refreshButton : undefined} />
                 {recordFailure}
                 {state.status === 'loading' ? (
                     <p className={styles.reading} role="status">
-                        Reading the query history…
+                        {t('workspace.history.loading.message')}
                     </p>
                 ) : state.status === 'error' ? (
                     <Screen.State
                         variant="error"
-                        title="Could not read the query history"
+                        title={t('workspace.history.load.error')}
                         actions={
                             <Button
                                 variant="primary"
@@ -152,16 +145,16 @@ export const HistoryScreen = () => {
                                 onClick={refresh}
                                 data-testid="history-retry"
                             >
-                                Retry
+                                {t('error-card.retry.label')}
                             </Button>
                         }
                     >
-                        {state.reason}
+                        {historyReason(state.reason, t)}
                     </Screen.State>
                 ) : (
                     <Screen.State
                         variant="empty"
-                        title="No query history"
+                        title={t('workspace.history.empty.title')}
                         actions={
                             <Button
                                 variant="primary"
@@ -171,22 +164,32 @@ export const HistoryScreen = () => {
                                 onClick={() => open.tool({ type: 'sql', label: 'SQL' })}
                                 data-testid="history-new-sql"
                             >
-                                Open SQL editor
+                                {t('workspace.open-sql.label')}
                             </Button>
                         }
                     >
-                        No SQL run was recorded for this account in the last {BAR_DAYS} days.
+                        {t('workspace.history.empty.body', { days: BAR_DAYS })}
                     </Screen.State>
                 )}
             </Screen.Root>
         );
     }
 
+    const filters: readonly { value: StatusFilter; label: string }[] = [
+        { value: 'all', label: t('workspace.history.all.label') },
+        { value: 'failed', label: t('workspace.history.failed.label') },
+        { value: 'cancelled', label: t('workspace.history.cancelled.label') },
+        { value: 'completed', label: t('workspace.history.completed.label') },
+    ];
+    const orders: { value: SortOrder; label: string }[] = [
+        { value: 'newest', label: t('workspace.history.newest.label') },
+        { value: 'slowest', label: t('workspace.history.slowest.label') },
+    ];
     const sPeriods = [
-        { value: '14d', label: 'Last 14 days' },
-        { value: '7d', label: 'Last 7 days' },
-        { value: String(sDays[BAR_DAYS - 1]), label: 'Today' },
-        { value: String(sDays[BAR_DAYS - 2]), label: 'Yesterday' },
+        { value: '14d', label: t('workspace.history.period.label', { days: 14 }) },
+        { value: '7d', label: t('workspace.history.period.label', { days: 7 }) },
+        { value: String(sDays[BAR_DAYS - 1]), label: t('workspace.history.today.label') },
+        { value: String(sDays[BAR_DAYS - 2]), label: t('workspace.history.yesterday.label') },
     ];
     // a day picked from the bars is an option of its own while it is picked
     if (!sPeriods.some((aOption) => aOption.value === String(sPeriod))) sPeriods.push({ value: String(sPeriod), label: formatDay(Number(sPeriod), sDays) });
@@ -194,7 +197,7 @@ export const HistoryScreen = () => {
     return (
         <Screen.Root data-testid="screen-history">
             <Screen.Header
-                title="Query history"
+                title={t('workspace.history.title')}
                 actions={
                     <>
                         {refreshButton}
@@ -203,8 +206,8 @@ export const HistoryScreen = () => {
                             size="icon"
                             className={styles.iconButton}
                             icon={<LuTrash2 size={15} />}
-                            aria-label="Clear query history"
-                            title="Clear query history"
+                            aria-label={t('workspace.history.clear.title')}
+                            title={t('workspace.history.clear.title')}
                             onClick={() => setClearing(true)}
                             data-testid="history-clear"
                         />
@@ -224,8 +227,8 @@ export const HistoryScreen = () => {
                             <Dropdown.List />
                         </Dropdown.Menu>
                     </Dropdown.Root>
-                    <div className={styles.segments} role="group" aria-label="Status">
-                        {FILTERS.map(({ value, label }) => (
+                    <div className={styles.segments} role="group" aria-label={t('workspace.loads.status.label')}>
+                        {filters.map(({ value, label }) => (
                             <button
                                 key={value}
                                 type="button"
@@ -238,7 +241,7 @@ export const HistoryScreen = () => {
                             </button>
                         ))}
                     </div>
-                    <Dropdown.Root className={styles.order} options={ORDERS} value={sOrder} onChange={(aValue) => pickOrder(aValue as SortOrder)}>
+                    <Dropdown.Root className={styles.order} options={orders} value={sOrder} onChange={(aValue) => pickOrder(aValue as SortOrder)}>
                         <Dropdown.Trigger data-testid="history-order" />
                         <Dropdown.Menu>
                             <Dropdown.List />
@@ -249,8 +252,8 @@ export const HistoryScreen = () => {
                             fullWidth
                             type="search"
                             leftIcon={<LuSearch size={15} />}
-                            aria-label="Search SQL, files and errors"
-                            placeholder="Search SQL, files, errors"
+                            aria-label={t('workspace.history.search.aria-label')}
+                            placeholder={t('workspace.history.search.placeholder')}
                             value={sSearch}
                             onChange={(aEvent) => search(aEvent.target.value)}
                             data-testid="history-search"
@@ -280,7 +283,7 @@ export const HistoryScreen = () => {
             ) : (
                 <Screen.State
                     variant="empty"
-                    title="No runs match"
+                    title={t('workspace.history.no-match.title')}
                     actions={
                         <Button
                             variant="secondary"
@@ -289,11 +292,11 @@ export const HistoryScreen = () => {
                             onClick={clearFilters}
                             data-testid="history-clear-filters"
                         >
-                            Clear filters
+                            {t('workspace.history.reset.label')}
                         </Button>
                     }
                 >
-                    Change the period or status, or clear the search.
+                    {t('workspace.history.no-match.body')}
                 </Screen.State>
             )}
             {sClearing ? (
@@ -304,7 +307,7 @@ export const HistoryScreen = () => {
                         setClearing(false);
                         // the dialog's opener went away with the rows: the screen's title takes the focus
                         document.querySelector<HTMLElement>('[data-testid="screen-history"] [data-screen-title]')?.focus();
-                        Toast.success('Query history cleared.');
+                        showTranslatedToast(Toast.success, t => t('workspace.history.clear.success'));
                     }}
                 />
             ) : null}

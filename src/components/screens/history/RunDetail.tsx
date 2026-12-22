@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { LuCopy } from 'react-icons/lu';
 import { CodeView } from '@/components/monaco/CodeView';
@@ -34,12 +36,19 @@ export interface RunDetailProps {
 
 /** A row opened where it stands: when and where it ran, the SQL, and what it took. */
 export const RunDetail = ({ run, days, onClose, onOpenSql }: RunDetailProps) => {
+    const { t } = useTranslation();
     const [sWhole, setWhole] = useState(false);
 
     const { Icon, className } = RUN_LOOKS[lookOf(run)];
     const sLines = run.sql.split(/\r\n|\r|\n/);
     const sNote = maskedNote(run);
-    const sWhere = [run.plan && 'Plan', run.status === 'cancelled' && 'Cancelled', `${formatDay(run.day, days)} ${formatClock(run.at)}`, run.database, run.zone].filter(Boolean).join(' · ');
+    const sWhere = [
+        run.plan && t('workspace.history.plan.title'),
+        run.status === 'cancelled' && t('workspace.history.cancelled.label'),
+        `${formatDay(run.day, days)} ${formatClock(run.at)}`,
+        run.database,
+        run.zone,
+    ].filter(Boolean).join(' · ');
 
     return (
         <div data-testid="history-detail">
@@ -49,7 +58,7 @@ export const RunDetail = ({ run, days, onClose, onOpenSql }: RunDetailProps) => 
                     id={`history-run-${run.id}`}
                     className={`${styles.kindIcon} ${className}`}
                     aria-expanded="true"
-                    aria-label="Collapse"
+                    aria-label={t('workspace.history.collapse.label')}
                     onClick={onClose}
                     data-testid="history-collapse"
                 >
@@ -57,12 +66,12 @@ export const RunDetail = ({ run, days, onClose, onOpenSql }: RunDetailProps) => 
                 </button>
                 {/* the button before it does the same from the keyboard */}
                 <p onClick={onClose}>
-                    <b title={run.file || undefined}>{run.file || 'Untitled'}</b>
+                    <b title={run.file || undefined}>{run.file || t('workspace.history.untitled.label')}</b>
                     <span> · {sWhere}</span>
                 </p>
                 {run.sql ? (
                     <Button variant="primary" size="sm" className={styles.openButton} onClick={() => onOpenSql(run)} data-testid="history-open">
-                        Open in editor
+                        {t('workspace.history.open.label')}
                     </Button>
                 ) : null}
             </div>
@@ -73,11 +82,11 @@ export const RunDetail = ({ run, days, onClose, onOpenSql }: RunDetailProps) => 
                             <button
                                 type="button"
                                 className={styles.rowButton}
-                                aria-label="Copy SQL"
-                                title="Copy SQL"
+                                aria-label={t('workspace.history.copy.label')}
+                                title={t('workspace.history.copy.label')}
                                 onClick={() => {
                                     ClipboardCopy(run.sql);
-                                    Toast.success('SQL copied.');
+                                    showTranslatedToast(Toast.success, t => t('workspace.history.copy.success'));
                                 }}
                                 data-testid="history-copy"
                             >
@@ -101,7 +110,7 @@ export const RunDetail = ({ run, days, onClose, onOpenSql }: RunDetailProps) => 
                     ) : null}
                     {sLines.length > SHOWN_LINES ? (
                         <button type="button" className={styles.textButton} aria-expanded={sWhole} onClick={() => setWhole(!sWhole)} data-testid="history-whole">
-                            {sWhole ? 'Show less' : `Show all (${formatCount(sLines.length)} lines)`}
+                            {sWhole ? t('workspace.history.less.label') : t('workspace.history.lines.label', { lines: formatCount(sLines.length) })}
                         </button>
                     ) : null}
                     {run.error ? <p className={run.status === 'failed' ? styles.failure : undefined}>{run.error}</p> : null}
@@ -109,12 +118,15 @@ export const RunDetail = ({ run, days, onClose, onOpenSql }: RunDetailProps) => 
                 </div>
                 <div className={styles.figureColumn}>
                     <div className={styles.figures} data-testid="history-figures">
-                        <Figure label="Time taken" value={formatDuration(run.elapsedMs)} />
+                        <Figure label={t('workspace.history.elapsed.label')} value={formatDuration(run.elapsedMs)} />
                         {/* a plan's rows are its own lines */}
                         {run.rows === undefined || run.plan ? null : (
                             <>
-                                <Figure label="Rows received" value={`${formatCount(run.rows)}${run.partial ? ' partial' : ''}`} />
-                                {run.bytes === undefined ? null : <Figure label="Response size" value={formatSize(run.bytes)} />}
+                                <Figure
+                                    label={t('workspace.history.rows.label')}
+                                    value={`${formatCount(run.rows)}${run.partial ? ` ${t('workspace.history.partial.label')}` : ''}`}
+                                />
+                                {run.bytes === undefined ? null : <Figure label={t('workspace.history.size.label')} value={formatSize(run.bytes)} />}
                             </>
                         )}
                     </div>

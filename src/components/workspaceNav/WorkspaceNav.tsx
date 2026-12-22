@@ -20,7 +20,7 @@ import { PasswordModal } from '../password';
 import { LicenseModal } from '../modal/LicenseModal';
 import { StatzTableModal } from '../modal/StatzTableModal';
 import sLogo from '@/assets/image/logo_machbaseNeo_general_a.png';
-import { NAV_GROUPS, NAV_ITEMS, panelTitle, type NavItem } from './menu';
+import { NAV_GROUPS, NAV_ITEMS, groupLabel, itemLabel, type NavItem } from './menu';
 import { LOGO_LAYOUT, useNavFolded } from './navState';
 import { NavVersion } from './NavVersion';
 import type { NeoUpdateStatus } from '@/api/repository/neoUpdate';
@@ -100,10 +100,9 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
 
     const tip = (aLabel: string) => (pMini ? { 'data-tooltip-id': TOOLTIP_ID, 'data-tooltip-content': aLabel } : {});
 
-    const itemLabel = (item: NavItem) => item.opens === 'panel' ? panelTitle(item.panel, t) : item.label;
     const renderItem = (aItem: NavItem) => {
         const Icon = aItem.icon;
-        const label = itemLabel(aItem);
+        const label = itemLabel(aItem, t);
         const sCurrent = isCurrent(aItem);
         const sOpen = isPanelOpen(aItem.panel);
         const sClass = [styles.item, sCurrent && styles.current, sOpen && styles.open].filter(Boolean).join(' ');
@@ -127,10 +126,8 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
         );
     };
 
-    const sFindItems = NAV_ITEMS.filter(isVisible).map(item => ({ ...item, label: itemLabel(item) }));
-
     return (
-        <nav className={pMini ? `${styles.nav} ${styles.mini}` : styles.nav} aria-label="Main menu" data-testid="workspace-nav" data-workspace-nav="">
+        <nav className={pMini ? `${styles.nav} ${styles.mini}` : styles.nav} aria-label={t('workspace.menu.main.label')} data-testid="workspace-nav" data-workspace-nav="">
             <div className={styles.brand}>
                 {pMini ? null : (
                     // one picture, cut into the wordmark and NEO; LOGO_LAYOUT places the two
@@ -143,10 +140,10 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
                     type="button"
                     className={styles.iconButton}
                     onClick={() => pSetMini(!pMini)}
-                    aria-label={pMini ? 'Expand menu' : 'Collapse menu'}
+                    aria-label={pMini ? t('workspace.menu.expand.label') : t('workspace.menu.collapse.label')}
                     aria-pressed={pMini}
                     data-testid="workspace-nav-mini"
-                    {...tip(pMini ? 'Expand menu' : 'Collapse menu')}
+                    {...tip(pMini ? t('workspace.menu.expand.label') : t('workspace.menu.collapse.label'))}
                 >
                     <LuPanelLeft size={16} aria-hidden="true" />
                 </button>
@@ -157,16 +154,16 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
                 type="button"
                 className={styles.find}
                 onClick={() => setFind(true)}
-                aria-label="Quick find (Ctrl K)"
+                aria-label={t('workspace.menu.find.aria-label')}
                 aria-haspopup="dialog"
                 data-testid="workspace-nav-find-button"
-                {...tip('Quick find (Ctrl K)')}
+                {...tip(t('workspace.menu.find.aria-label'))}
             >
                 <LuSearch size={16} aria-hidden="true" />
                 {pMini ? null : (
                     <>
-                        <span className={styles.label}>Quick find</span>
-                        <kbd className={styles.kbd}>Ctrl K</kbd>
+                        <span className={styles.label}>{t('workspace.menu.find.label')}</span>
+                        <kbd className={styles.kbd}>{t('workspace.menu.keys.label')}</kbd>
                     </>
                 )}
             </button>
@@ -186,7 +183,7 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
                         return (
                             <Fragment key={aGroup.title}>
                                 <button type="button" className={styles.group} onClick={() => toggleFolded(aGroup.title)} aria-expanded={!sFoldedNow}>
-                                    <span>{aGroup.title}</span>
+                                    <span>{groupLabel(aGroup, t)}</span>
                                     {sFoldedNow ? <LuChevronRight size={12} aria-hidden="true" /> : <LuChevronDown size={12} aria-hidden="true" />}
                                 </button>
                                 {sFoldedNow ? null : sItems.map(renderItem)}
@@ -199,7 +196,7 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
             {pMini ? <Tooltip id={TOOLTIP_ID} place="right" className="tooltip-div" delayShow={700} /> : null}
             {sFind ? (
                 <QuickFind
-                    items={sFindItems}
+                    items={NAV_ITEMS.filter(isVisible)}
                     onRun={run}
                     onClose={() => {
                         setFind(false);
@@ -226,7 +223,7 @@ const Account = ({ pMini, pLoginChecked }: Pick<WorkspaceNavProps, 'pMini' | 'pL
     const [sLicenseModal, setLicenseModal] = useState(false);
     const [sPasswordModal, setPasswordModal] = useState(false);
     const [sStatzModal, setStatzModal] = useState(false);
-    const sUser = getUserName() ?? 'Account';
+    const sUser = getUserName() ?? t('workspace.nav.account.label');
     const sBadge = sLicense?.licenseStatus !== BADGE_KEYWORD;
 
     useEffect(() => {

@@ -1,6 +1,9 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useMemo, type ReactNode } from 'react';
 import { CodeView } from '@/components/monaco/CodeView';
-import { readDshContent, validateBoardContent } from '@/components/newBoard/openFileContent';
+import { classifyTazDocumentError, localizeTazDocumentError } from '@/components/tagAnalyzer/persistence/tazDocumentError';
+import { boardContentError, localizeOpenFileError, readDshContent } from '@/components/newBoard/openFileContent';
 import { decodeTaz } from '@/features/tabs/codecs/tazCodec';
 import { languageOf } from './documentKinds';
 import styles from './Library.module.scss';
@@ -23,18 +26,21 @@ const Parts = ({ items }: { items: { title: string; kind?: string; detail?: stri
 const unique = (aValues: unknown[]) => [...new Set(aValues.filter((aValue): aValue is string => typeof aValue === 'string' && aValue !== ''))].join(', ');
 
 /** What a version holds: its text in the editor's colours, or the panels, charts and cells it is made of. */
-const contentOf = (aKind: string, aContent: string): ReactNode => {
+const contentOf = (aKind: string, aContent: string, t: TFunction): ReactNode => {
+    const parseBoard = () => {
+        const parsed = JSON.parse(aContent);
+        const error = boardContentError(aKind, parsed);
+        if (error) throw new Error(localizeOpenFileError(error, t));
+        return parsed;
+    };
     if (aKind === 'dsh') {
-        const sParsed = JSON.parse(aContent);
-        const sShapeError = validateBoardContent('dsh', sParsed);
-        if (sShapeError) throw new Error(sShapeError);
-        const sPanels = readDshContent(sParsed).dashboard.panels as any[];
-        if (!sPanels.length) return <p className={styles.note}>This dashboard has no panels.</p>;
-        return <Parts items={sPanels.map((aPanel) => ({ title: aPanel?.title || 'Untitled panel', kind: aPanel?.type, detail: unique((aPanel?.blockList ?? []).map((aBlock: any) => aBlock?.table)) }))} />;
+        const sPanels = readDshContent(parseBoard()).dashboard.panels as any[];
+        if (!sPanels.length) return <p className={styles.note}>{t('workspace.library.no-panels.message')}</p>;
+        return <Parts items={sPanels.map((aPanel) => ({ title: aPanel?.title || t('workspace.library.untitled.label'), kind: aPanel?.type, detail: unique((aPanel?.blockList ?? []).map((aBlock: any) => aBlock?.table)) }))} />;
     }
     if (aKind === 'taz') {
         const { panels } = decodeTaz(aContent);
-        if (!panels.length) return <p className={styles.note}>This board has no charts.</p>;
+        if (!panels.length) return <p className={styles.note}>{t('workspace.library.no-charts.message')}</p>;
         return (
             <Parts
                 items={panels.map((aPanel) => ({
@@ -46,9 +52,8 @@ const contentOf = (aKind: string, aContent: string): ReactNode => {
         );
     }
     if (aKind === 'wrk') {
-        const sCells = JSON.parse(aContent)?.data;
-        if (!Array.isArray(sCells)) throw new Error('Not a worksheet file: "data" is missing.');
-        if (!sCells.length) return <p className={styles.note}>This worksheet has no cells.</p>;
+        const sCells: { type: string; contents?: unknown }[] = parseBoard().data;
+        if (!sCells.length) return <p className={styles.note}>{t('workspace.library.no-cells.message')}</p>;
         return (
             <div className={styles.cells}>
                 {sCells.map((aCell, aIndex) => {
@@ -63,18 +68,21 @@ const contentOf = (aKind: string, aContent: string): ReactNode => {
 };
 
 export const DocumentPreview = ({ kind, content }: { kind: string; content: string }) => {
+    const { t } = useTranslation();
     const sBody = useMemo(() => {
         try {
-            return contentOf(kind, content);
+            return contentOf(kind, content, t);
         } catch (aError) {
+            const tazError = classifyTazDocumentError(aError);
+            const reason = tazError ? localizeTazDocumentError(tazError, t) : aError instanceof Error ? aError.message : String(aError);
             // damaged, or not of its kind: what it holds, as it is
             return (
                 <>
-                    <p className={styles.note}>{`This version cannot be shown as a ${kind} document: ${aError instanceof Error ? aError.message : String(aError)}`}</p>
+                    <p className={styles.note}>{t('workspace.library.preview.error', { kind, reason })}</p>
                     <CodeView language="json" text={content} />
                 </>
             );
         }
-    }, [kind, content]);
+    }, [kind, content, t]);
     return <>{sBody}</>;
 };

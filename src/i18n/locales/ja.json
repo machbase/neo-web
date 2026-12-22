@@ -9637,5 +9637,593 @@
         "accept": {
             "label": "変更を承認"
         }
+    },
+    "workspace": {
+        "menu": {
+            "find": {
+                "label": "クイック検索",
+                "aria-label": "クイック検索 (Ctrl K)",
+                "placeholder": "メニューを検索"
+            },
+            "keys": {
+                "label": "Ctrl K"
+            },
+            "menus": {
+                "label": "メニュー"
+            },
+            "no-match": {
+                "message": "一致するメニューはありません。"
+            },
+            "expand": {
+                "label": "メニューを展開"
+            },
+            "collapse": {
+                "label": "メニューを折りたたむ"
+            },
+            "main": {
+                "label": "メインメニュー"
+            }
+        },
+        "pending": {
+            "message": "近日公開"
+        },
+        "open-sql": {
+            "label": "SQLエディターを開く"
+        },
+        "tables": {
+            "empty": {
+                "message": "テーブルがありません"
+            }
+        },
+        "home": {
+            "brand": {
+                "label": "MACHBASE NEO"
+            },
+            "title": "ワークスペース",
+            "new-sql": {
+                "label": "新規SQL"
+            },
+            "import": {
+                "label": "データをインポート",
+                "description": "ファイルをプレビューして列を対応付けます"
+            },
+            "catalog": {
+                "label": "テーブルを探索",
+                "description": "データとタグを検索します"
+            },
+            "studio": {
+                "label": "分析スタジオ",
+                "description": "テーブルとファイルを比較します"
+            },
+            "dashboard": {
+                "label": "ダッシュボードを作成",
+                "description": "監視画面を作成します"
+            },
+            "bridge": {
+                "label": "データソースを接続",
+                "description": "ブリッジとMQTTを設定します"
+            },
+            "collect": {
+                "label": "収集状況を確認",
+                "description": "欠損や遅延を検出します"
+            },
+            "tasks": {
+                "title": "タスクを開始"
+            },
+            "recent": {
+                "label": "最近のファイル"
+            },
+            "examples": {
+                "label": "サンプル"
+            },
+            "empty": {
+                "message": "開いたファイルや保存したファイルがここに表示されます。まずはサンプルをお試しください。"
+            },
+            "tools": {
+                "title": "開発者ツール"
+            },
+            "damaged": {
+                "error": "{{file}} は破損しているため開けません。{{reason}}"
+            },
+            "missing": {
+                "error": "{{file}} を開けないため、最近のファイルから削除しました。{{reason}}"
+            }
+        },
+        "activity": {
+            "title": "サーバーの稼働状況",
+            "denied": {
+                "title": "このアカウントではサーバーの指標を表示できません。",
+                "body": "必要に応じて、SYSアカウントの管理者に権限を申請してください。"
+            },
+            "load": {
+                "error": "サーバーの指標を読み取れませんでした。"
+            },
+            "reading": {
+                "message": "サーバーの稼働状況を読み込み中…"
+            },
+            "storage": {
+                "label": "ストレージ",
+                "aria-label": "ストレージ使用量"
+            },
+            "free": {
+                "label": "空き容量 {{size}} GiB"
+            },
+            "details": {
+                "label": "詳細"
+            },
+            "refresh": {
+                "label": "サーバーの稼働状況を更新"
+            },
+            "recorded": {
+                "tooltip": "毎分記録"
+            },
+            "waiting": {
+                "message": "初回の測定を待機中"
+            },
+            "period": {
+                "label": "{{time}}までの1時間"
+            },
+            "append-errors": {
+                "label": "追加エラー"
+            },
+            "no-data": {
+                "error": "サーバーから指標が返されませんでした。"
+            }
+        },
+        "library": {
+            "title": "マイワークスペース",
+            "denied": {
+                "title": "現在、マイワークスペースを利用できるのはSYSアカウントのみです",
+                "body": "アカウント間で文書を共有できるようになると、他のアカウントでも利用できます。",
+                "message": "現在はSYSアカウントでのみ利用できます。"
+            },
+            "search": {
+                "placeholder": "文書を検索"
+            },
+            "no-match": {
+                "message": "一致する文書はありません"
+            },
+            "load": {
+                "error": "文書を読み込めませんでした"
+            },
+            "empty": {
+                "title": "保存された文書はありません",
+                "body": "開いているタブを保存すると、文書とそのバージョン履歴がここに表示されます。"
+            },
+            "missing": {
+                "title": "文書が見つかりません",
+                "body": "文書は削除されました。"
+            },
+            "choose": {
+                "label": "別の文書を選択"
+            },
+            "save-tab": {
+                "title": "開いているタブを保存",
+                "body": "保存できるタブがありません。エディターで内容を入力してから保存してください。"
+            },
+            "tab": {
+                "label": "タブ"
+            },
+            "name": {
+                "error": "名前を入力してください。"
+            },
+            "next-version": {
+                "hint": "{{name}} はすでに v{{version}} として保存されています。次のバージョンとして保存します。"
+            },
+            "save-version": {
+                "label": "v{{version}} として保存"
+            },
+            "save": {
+                "error": "文書を保存できませんでした。",
+                "success": "{{name}} を v{{version}} として保存しました。"
+            },
+            "save-unread": {
+                "error": "{{name}} を保存しましたが、読み込めませんでした。{{reason}}"
+            },
+            "open": {
+                "error": "{{name}} を開けませんでした。{{reason}}"
+            },
+            "delete": {
+                "title": "文書を削除",
+                "body_other": "文書と保存済みの{{count}}バージョンがすべて削除されます。この操作は元に戻せません。",
+                "error": "文書は削除されませんでした。",
+                "success": "{{name}} を削除しました。"
+            },
+            "conflict": {
+                "title": "新しいバージョンがあります",
+                "body": "この文書を開いている間に新しいバージョンが保存されました。",
+                "hint": "新しいバージョンを確認してから、もう一度お試しください。",
+                "label": "新しいバージョンを表示"
+            },
+            "conflict-version": {
+                "body": "この文書を開いている間に v{{version}} が保存されました。"
+            },
+            "conflict-restore": {
+                "error": "新しいバージョンが保存されたため、文書を復元できませんでした。"
+            },
+            "conflict-delete": {
+                "error": "新しいバージョンが保存されたため、文書を削除できませんでした。"
+            },
+            "restore": {
+                "error": "バージョンは復元されませんでした。",
+                "success": "v{{source}} から v{{version}} を作成しました。",
+                "label": "v{{version}} を復元"
+            },
+            "restore-unread": {
+                "error": "v{{version}} を復元しましたが、読み込めませんでした。{{reason}}"
+            },
+            "restore-version": {
+                "error": "v{{version}} を復元できませんでした。{{reason}}"
+            },
+            "load-version": {
+                "error": "v{{version}} を読み込めませんでした"
+            },
+            "load-document": {
+                "error": "この文書を読み込めませんでした"
+            },
+            "loading": {
+                "label": "内容を読み込み中"
+            },
+            "empty-document": {
+                "title": "この文書は空です",
+                "body": "v{{version}} は空の状態で保存されました。"
+            },
+            "latest": {
+                "label": "最新 v{{version}}"
+            },
+            "content": {
+                "title": "内容"
+            },
+            "mode": {
+                "aria-label": "バージョンの表示方法"
+            },
+            "compare": {
+                "label": "v{{version}} と比較"
+            },
+            "versions": {
+                "title": "バージョン履歴"
+            },
+            "restored": {
+                "label": "v{{version}} から復元"
+            },
+            "published": {
+                "label": "v{{version}} を公開"
+            },
+            "created": {
+                "label": "初回保存"
+            },
+            "saved": {
+                "label": "保存済み"
+            },
+            "changes": {
+                "body": "v{{version}} で追加された行は緑色、削除された行は赤色です。",
+                "aria-label": "{{added}}行追加、{{removed}}行削除"
+            },
+            "unchanged": {
+                "body": "v{{version}} と同じです。"
+            },
+            "no-panels": {
+                "message": "このダッシュボードにはパネルがありません。"
+            },
+            "no-charts": {
+                "message": "このボードにはグラフがありません。"
+            },
+            "no-cells": {
+                "message": "このワークシートにはセルがありません。"
+            },
+            "untitled": {
+                "label": "無題のパネル"
+            },
+            "preview": {
+                "error": "このバージョンを {{kind}} 文書として表示できません。{{reason}}"
+            },
+            "too-large": {
+                "error": "文書のサイズが 512 KiB を超えています。"
+            },
+            "version-expired": {
+                "error": "このバージョンはもう保存されていません。"
+            }
+        },
+        "loads": {
+            "title": "読み込み履歴",
+            "table": {
+                "label": "テーブル"
+            },
+            "file": {
+                "label": "ファイル"
+            },
+            "rows": {
+                "label": "行数"
+            },
+            "status": {
+                "label": "ステータス"
+            },
+            "started": {
+                "label": "開始日時"
+            },
+            "search": {
+                "placeholder": "ジョブを検索"
+            },
+            "jobs": {
+                "title": "ジョブ"
+            },
+            "detail": {
+                "title": "ジョブの詳細"
+            },
+            "empty": {
+                "title": "読み込みジョブはまだありません",
+                "body": "データのインポートで開始したジョブの行数と状態がここに表示されます。"
+            }
+        },
+        "history": {
+            "title": "クエリ履歴",
+            "denied": {
+                "title": "現在、クエリ履歴を利用できるのはSYSアカウントのみです",
+                "body": "他のアカウントで実行したSQLは記録されません。"
+            },
+            "record": {
+                "error": "最後に実行したSQLを記録できませんでした。{{reason}}"
+            },
+            "loading": {
+                "message": "クエリ履歴を読み込み中…"
+            },
+            "load": {
+                "error": "クエリ履歴を読み取れませんでした"
+            },
+            "refresh": {
+                "error": "クエリ履歴を更新できませんでした。{{reason}}"
+            },
+            "empty": {
+                "title": "クエリ履歴がありません",
+                "body": "過去{{days}}日間にこのアカウントのSQL実行記録はありません。"
+            },
+            "no-match": {
+                "title": "一致する実行記録がありません",
+                "body": "期間やステータスを変更するか、検索語を消去してください。"
+            },
+            "reset": {
+                "label": "フィルターをクリア"
+            },
+            "clear": {
+                "title": "クエリ履歴を消去",
+                "body": "クエリ履歴をすべて削除しますか？この操作は元に戻せません。",
+                "error": "履歴を消去できませんでした。{{reason}}",
+                "label": "消去",
+                "success": "クエリ履歴を消去しました。"
+            },
+            "open": {
+                "label": "エディターで開く"
+            },
+            "copy": {
+                "label": "SQLをコピー",
+                "success": "SQLをコピーしました。"
+            },
+            "more": {
+                "label": "残り{{left}}件。次の{{next}}件を表示"
+            },
+            "search": {
+                "aria-label": "SQL、ファイル、エラーを検索",
+                "placeholder": "SQL、ファイル、エラーを検索"
+            },
+            "period": {
+                "label": "過去{{days}}日間"
+            },
+            "today": {
+                "label": "今日"
+            },
+            "yesterday": {
+                "label": "昨日"
+            },
+            "all": {
+                "label": "すべて"
+            },
+            "failed": {
+                "label": "失敗"
+            },
+            "cancelled": {
+                "label": "キャンセル済み"
+            },
+            "completed": {
+                "label": "成功"
+            },
+            "newest": {
+                "label": "新しい順"
+            },
+            "slowest": {
+                "label": "遅い順",
+                "title": "実行時間が長い順"
+            },
+            "untitled": {
+                "label": "無題"
+            },
+            "no-sql": {
+                "label": "SQLは保存されていません",
+                "hint": "このSQLの内容は保存されませんでした。"
+            },
+            "collapse": {
+                "label": "折りたたむ"
+            },
+            "less": {
+                "label": "表示を減らす"
+            },
+            "lines": {
+                "label": "全{{lines}}行を表示"
+            },
+            "elapsed": {
+                "label": "所要時間",
+                "aria-label": "所要時間 {{duration}}"
+            },
+            "rows": {
+                "label": "受信行数"
+            },
+            "size": {
+                "label": "応答サイズ"
+            },
+            "days": {
+                "aria-label": "日別の実行回数です。日付を選ぶと、その日の履歴だけが表示されます。",
+                "summary_other": "{{day}}：{{runs}}回実行"
+            },
+            "days-failed": {
+                "summary_other": "{{day}}：{{runs}}回実行、{{failed}}回失敗"
+            },
+            "plan": {
+                "label": "計画",
+                "title": "実行計画"
+            },
+            "cancel-short": {
+                "label": "中止"
+            },
+            "partial": {
+                "label": "一部",
+                "summary": "{{rows}}（一部）"
+            },
+            "masked-values": {
+                "hint_other": "{{count}}個の値が ? として保存されました。エディターでSQLを開いて値を入力してください。"
+            },
+            "masked-comments": {
+                "hint": "コメントは保存されません。"
+            },
+            "truncated-sql": {
+                "hint": "SQLが長いため、末尾は保存されませんでした。"
+            },
+            "account-missing": {
+                "error": "アカウント {{account}} が見つかりません。"
+            }
+        },
+        "no-response": {
+            "error": "サーバーから応答がありません。"
+        },
+        "nav": {
+            "group": {
+                "data": {
+                    "label": "データ"
+                },
+                "collect": {
+                    "label": "収集"
+                },
+                "analyze": {
+                    "label": "分析"
+                },
+                "visualize": {
+                    "label": "可視化"
+                },
+                "monitor": {
+                    "label": "監視"
+                },
+                "develop": {
+                    "label": "開発"
+                },
+                "manage": {
+                    "label": "管理"
+                },
+                "help": {
+                    "label": "ヘルプ"
+                }
+            },
+            "home": {
+                "label": "ホーム"
+            },
+            "catalog": {
+                "label": "データエクスプローラー"
+            },
+            "stages": {
+                "label": "ステージ"
+            },
+            "system": {
+                "label": "システム状態"
+            },
+            "collect": {
+                "label": "収集状況"
+            },
+            "sql": {
+                "label": "SQLエディター"
+            },
+            "tql": {
+                "label": "TQLエディター"
+            },
+            "taz": {
+                "label": "タグアナライザー"
+            },
+            "account": {
+                "label": "アカウント"
+            }
+        },
+        "controls": {
+            "open-tabs": {
+                "label_other": "開いているタブ {{count}} 件"
+            },
+            "unsaved": {
+                "label": "未保存"
+            },
+            "tabs-left": {
+                "label": "左のタブを表示"
+            },
+            "tabs-right": {
+                "label": "右のタブを表示"
+            },
+            "close-panel": {
+                "label": "パネルを閉じる"
+            },
+            "close-detail": {
+                "label": "詳細を閉じる"
+            },
+            "loading": {
+                "label": "読み込み中"
+            },
+            "new": {
+                "label": "新規作成"
+            },
+            "clear-search-text": {
+                "label": "検索文字列をクリア"
+            },
+            "no-packages": {
+                "message": "利用できるパッケージはありません"
+            },
+            "no-bridges": {
+                "message": "ブリッジはありません"
+            },
+            "no-databases": {
+                "message": "データベースはありません"
+            },
+            "no-files": {
+                "message": "ファイルはありません"
+            },
+            "no-references": {
+                "message": "参考資料はありません"
+            },
+            "no-shells": {
+                "message": "カスタムシェルはありません"
+            },
+            "no-timers": {
+                "message": "タイマーはありません"
+            },
+            "load-subscribers": {
+                "error": "サブスクライバーを読み込めませんでした"
+            },
+            "subscribers": {
+                "error": "サブスクライバー：{{reason}}"
+            },
+            "timer-changing": {
+                "tooltip": "変更中"
+            },
+            "timer-running": {
+                "tooltip": "実行中です。クリックすると停止します。"
+            },
+            "timer-stopped": {
+                "tooltip": "停止中です。クリックすると開始します。"
+            },
+            "run-timer": {
+                "label": "{{name}} を実行"
+            },
+            "unknown-table-type": {
+                "label": "不明なテーブルの種類"
+            },
+            "table-rows": {
+                "label_other": "{{countText}}行"
+            },
+            "privileges": {
+                "label": "権限：{{privileges}}"
+            }
+        }
     }
 }

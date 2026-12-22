@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { type ReactNode, type KeyboardEvent } from 'react';
 import { LuCircleAlert, LuInbox, LuLock, LuX } from 'react-icons/lu';
 import styles from './index.module.scss';
@@ -99,19 +100,22 @@ export interface ScreenDetailProps {
 }
 
 /** The detail of the row picked in the table, on the right of it. */
-const Detail = ({ title, onClose, children }: ScreenDetailProps) => (
-    <aside className={`${styles.card} ${styles.detail}`} aria-label={typeof title === 'string' ? title : undefined}>
-        <div className={styles.cardTitle}>
-            <h3>{title}</h3>
-            {onClose ? (
-                <button type="button" className={styles.iconButton} aria-label="Close the detail" onClick={onClose}>
-                    <LuX size={15} />
-                </button>
-            ) : null}
-        </div>
-        <div className={styles.cardBody}>{children}</div>
-    </aside>
-);
+const Detail = ({ title, onClose, children }: ScreenDetailProps) => {
+    const { t } = useTranslation();
+    return (
+        <aside className={`${styles.card} ${styles.detail}`} aria-label={typeof title === 'string' ? title : undefined}>
+            <div className={styles.cardTitle}>
+                <h3>{title}</h3>
+                {onClose ? (
+                    <button type="button" className={styles.iconButton} aria-label={t('workspace.controls.close-detail.label')} onClick={onClose}>
+                        <LuX size={15} />
+                    </button>
+                ) : null}
+            </div>
+            <div className={styles.cardBody}>{children}</div>
+        </aside>
+    );
+};
 
 export interface ScreenTableColumn<T> {
     key: string;
@@ -212,6 +216,9 @@ const State = ({ variant, title, children, actions }: ScreenStateProps) => {
 };
 
 /** The body of a screen whose content is still to be written. */
-const Pending = () => <p className={styles.pending}>수정 예정</p>;
+const Pending = () => {
+    const { t } = useTranslation();
+    return <p className={styles.pending}>{t('workspace.pending.message')}</p>;
+};
 
 export const Screen = { Root, Header, FilterBar, Body, SectionLabel, Card, Split, Detail, Table, State, Pending };

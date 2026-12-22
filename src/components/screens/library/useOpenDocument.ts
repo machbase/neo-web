@@ -1,6 +1,7 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useCallback } from 'react';
 import type { WorkspaceDoc } from '@/api/repository/workspaceDocs';
-import { parseOpenedFile } from '@/components/newBoard/openFileContent';
+import { localizeOpenFileError, parseOpenedFile } from '@/components/newBoard/openFileContent';
 import { newBoardFields } from '@/components/newBoard/useNewBoardOpen';
 import { Toast } from '@/design-system/components';
 import { useReadTabsTransaction, useTabRuntimeCommands, type GBoardListType } from '@/features/tabs/runtime';
@@ -20,7 +21,7 @@ export const useOpenDocument = () => {
 
             const sId = commands.allocateTabId();
             const sResult = parseOpenedFile(aDoc.kind, aContent, aDoc.name, sId);
-            if (!sResult.ok) return Toast.error(`Could not open ${aDoc.name}: ${sResult.error}`, { id: 'workspace-open' });
+            if (!sResult.ok) return showTranslatedToast(Toast.error, t => t('workspace.library.open.error', { name: aDoc.name, reason: localizeOpenFileError(sResult, t) }), { id: 'workspace-open' });
             const sFields = sResult.mode === 'replace' ? sResult.board : { ...newBoardFields({ type: aDoc.kind, label: aDoc.name }), ...sResult.fields };
             const sBoard = { ...sFields, id: sId, path: '', templateKey: sKey } as unknown as GBoardListType;
             commands.updateTabs((aBoards) => ({ boards: [...aBoards, sBoard], selectedTabId: sId }));
