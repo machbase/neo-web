@@ -1,0 +1,74 @@
+import { useTranslation } from 'react-i18next';
+import { useMemo, useRef, useState, type PointerEvent } from 'react';
+import { EChart } from '@/components/chart/EChart';
+import type { CatalogAxis, CatalogRange } from '@/api/repository/catalog';
+import { useThemeVersion } from '@/design-system/theme';
+import { spokenRange } from './catalogModel';
+import { GRID, seriesChartOption, seriesLabel, type ChartSeries } from './seriesOption';
+import styles from './Catalog.module.scss';
+
+/** A shorter drag is a click that slipped. */
+const LEAST_DRAG = 6;
+
+export interface SeriesChartProps {
+    series: readonly ChartSeries[];
+    range: CatalogRange;
+    axis: CatalogAxis['kind'];
+    onPick: (aRange: CatalogRange) => void;
+    /** Little room upward: three values on the axis at most. */
+    isLow?: boolean;
+}
+
+/** The picked tags over the range. Dragging across it picks a part. */
+export const SeriesChart = ({ series, range, axis, onPick, isLow = false }: SeriesChartProps) => {
+    useTranslation();
+    const sTheme = useThemeVersion();
+    // the option holds the theme's colors as they are now
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const sOption = useMemo(() => seriesChartOption(series, range, axis, isLow), [series, range, axis, isLow, sTheme]);
+    const sBox = useRef<HTMLDivElement>(null);
+    const [sDrag, setDrag] = useState<{ from: number; to: number } | null>(null);
+
+    const place = (aEvent: PointerEvent) => {
+        const { left, width } = sBox.current!.getBoundingClientRect();
+        return Math.max(GRID.left, Math.min(width - GRID.right, aEvent.clientX - left));
+    };
+    const finish = () => {
+        if (!sDrag) return;
+        setDrag(null);
+        const [sLeft, sRight] = [Math.min(sDrag.from, sDrag.to), Math.max(sDrag.from, sDrag.to)];
+        if (sRight - sLeft < LEAST_DRAG) return;
+        const sWidth = sBox.current!.clientWidth - GRID.left - GRID.right;
+        const at = (aX: number) => range[0] + ((aX - GRID.left) / sWidth) * (range[1] - range[0]);
+        // no finer than a pixel can tell: whole milliseconds, or a round part of a distance
+        const sUnit = axis === 'time' ? 1 : 10 ** Math.floor(Math.log10((range[1] - range[0]) / sWidth));
+        const round = (aAt: number) => Number((Math.round(aAt / sUnit) * sUnit).toPrecision(12));
+        const sPicked: CatalogRange = [round(at(sLeft)), round(at(sRight))];
+        if (sPicked[1] > sPicked[0]) onPick(sPicked);
+    };
+    return (
+        <div
+            ref={sBox}
+            className={styles.plot}
+            role="img"
+            aria-label={`${series.map(seriesLabel).join(', ')}, ${spokenRange(axis, range)}`}
+            onPointerDown={(aEvent) => {
+                if (aEvent.button !== 0) return;
+                aEvent.currentTarget.setPointerCapture(aEvent.pointerId);
+                setDrag({ from: place(aEvent), to: place(aEvent) });
+            }}
+            onPointerMove={(aEvent) => sDrag && setDrag({ ...sDrag, to: place(aEvent) })}
+            onPointerUp={finish}
+            onPointerCancel={() => setDrag(null)}
+            data-testid="catalog-chart"
+        >
+            <EChart option={sOption} notMerge className={styles.fill} />
+            {sDrag ? (
+                <span
+                    className={styles.drag}
+                    style={{ left: Math.min(sDrag.from, sDrag.to), width: Math.abs(sDrag.to - sDrag.from), top: GRID.top, bottom: GRID.bottom }}
+                />
+            ) : null}
+        </div>
+    );
+};
