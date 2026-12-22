@@ -29,12 +29,12 @@ export const ReferenceSide = () => {
 
     return (
         <Side.Container data-testid="reference-side">
-            {/* no header here, so the line goes first; there is no earlier list to keep */}
+            {/* it goes first; there is no earlier list to keep */}
             {sLoadError && <Side.LoadError data-testid="reference-load-error" pReason={sLoadError.reason || t('reference-install.list-failed.message')} pRetrying={sLoading} pOnRetry={init} />}
             {sReferences &&
                 sReferences.length !== 0 &&
                 sReferences.map((aItem: any, aIdx: number) => {
-                    return <RefList key={aIdx} pValue={aItem} />;
+                    return <RefList key={aIdx} pValue={aItem} pIsPanel={aIdx === 0 && aItem?.label?.toUpperCase() === 'REFERENCES'} />;
                 })}
         </Side.Container>
     );

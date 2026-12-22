@@ -7,23 +7,32 @@ import { SecurityKeySide } from './SecurityKey';
 import { ErrorBoundary, Side } from '@/design-system/components';
 import { TimerSide } from './Timer';
 import { ShellSide } from './Shell';
-import type { NeoUpdateStatus } from '@/api/repository/neoUpdate';
+import { NEW_PANELS, PANEL_TITLES, type PanelId } from '@/components/workspaceNav/menu';
+import styles from './WorkspacePanel.module.scss';
+
+/** A new side panel (a workspace screen's list): for now a placeholder under the frame's title row. */
+const WorkspacePanel = ({ pId }: { pId: PanelId }) => (
+    <section className={styles.panel} aria-label={PANEL_TITLES[pId]} data-testid={`side-panel-${pId}`}>
+        <div className={styles.body}>수정 예정</div>
+    </section>
+);
 
 export const SidePanel = ({
-    pServer,
-    pNeoUpdateStatus,
     pGetInfo,
     pSavedPath,
     pSelectedExtension,
+    pOnClose,
 }: {
-    pServer: any;
-    pNeoUpdateStatus?: NeoUpdateStatus;
     pGetInfo: any;
     pSavedPath: any;
     pSelectedExtension: any;
+    /** Closes the side bar: the title row's close button. */
+    pOnClose?: (event: React.MouseEvent) => void;
 }) => {
     return (
-        <Side.Root pServer={pServer} pNeoUpdateStatus={pNeoUpdateStatus}>
+        // Every panel under the same title row, named as the menu item that opens it (the server's version, once
+        // this panel's top line, is the menu's now).
+        <Side.Root title={PANEL_TITLES[pSelectedExtension as PanelId]} onClose={pOnClose}>
             {/* The explorer stays mounted and hides itself while another panel is open; this wrapper hides
                 its error card the same way, or the card would sit on top of whichever panel is showing. */}
             <div style={{ display: pSelectedExtension === 'EXPLORER' ? 'contents' : 'none' }}>
@@ -40,6 +49,7 @@ export const SidePanel = ({
                 {pSelectedExtension === 'KEY' && <SecurityKeySide />}
                 {pSelectedExtension === 'APPSTORE' && <AppStoreSide />}
                 {pSelectedExtension === 'REFERENCE' && <ReferenceSide />}
+                {(NEW_PANELS as readonly string[]).includes(pSelectedExtension) && <WorkspacePanel pId={pSelectedExtension} />}
             </ErrorBoundary>
         </Side.Root>
     );

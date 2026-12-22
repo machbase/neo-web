@@ -1,22 +1,28 @@
-import { VscChevronRight, VscWarning } from 'react-icons/vsc';
+import { LuChevronRight, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { createPortal } from 'react-dom';
 import moment from 'moment';
 import styles from './index.module.scss';
 import { SplitPane, Pane } from '../SplitPane';
-import { Children, isValidElement, useState, useMemo, useEffect } from 'react';
+import { Children, createContext, isValidElement, useContext, useState, useMemo, useEffect } from 'react';
 import { Tooltip } from 'react-tooltip';
 import { Button } from '../Button';
-import { NEO_RELEASES_URL, type NeoUpdateStatus } from '@/api/repository/neoUpdate';
 import { useTranslation } from 'react-i18next';
 
+/** The height a section keeps when it is folded to its name (.sideGroup: 24px and the 7px over it). */
+export const SIDE_SECTION_FOLDED = 31;
+
 export interface SideWrapperProps {
-    pServer?: any;
-    pNeoUpdateStatus?: NeoUpdateStatus;
     children: React.ReactNode;
+    /** The open panel's name: draws the title row. */
+    title?: string;
+    /** The title row's close button. */
+    onClose?: (event: React.MouseEvent) => void;
 }
 
-export interface SideVersionProps {
-    pServer?: any;
-    pNeoUpdateStatus?: NeoUpdateStatus;
+export interface SideHeaderActionsProps {
+    /** Leads the title (a status mark). */
+    lead?: React.ReactNode;
+    children?: React.ReactNode;
 }
 
 export interface SideContainerProps {
@@ -50,6 +56,7 @@ export interface SideListProps {
 }
 
 export interface SideItemProps {
+    'data-selected'?: string;
     'data-testid'?: string;
     children: React.ReactNode;
     onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -58,7 +65,8 @@ export interface SideItemProps {
     onMouseLeave?: () => void;
     active?: boolean;
     className?: string;
-    paddingLeft?: number;
+    /** How far under a top row it is: 14px a step, with a line down from each parent. */
+    depth?: number;
     style?: React.CSSProperties;
     tooltip?: string;
     tooltipPlace?: 'top' | 'top-start' | 'top-end' | 'right' | 'right-start' | 'right-end' | 'bottom' | 'bottom-start' | 'bottom-end' | 'left' | 'left-start' | 'left-end';
@@ -103,59 +111,62 @@ export interface SideSectionProps {
     children: React.ReactNode;
 }
 
-const SideWrapper = ({ pServer, pNeoUpdateStatus, children }: SideWrapperProps) => {
+/** Where the title row takes a panel's own buttons; undefined outside a titled Side.Root. */
+interface HeaderSlots {
+    lead: HTMLElement | null;
+    actions: HTMLElement | null;
+}
+const HeaderSlotsContext = createContext<HeaderSlots | undefined>(undefined);
+
+/**
+ * The side frame. With a title it draws the one row every panel shares (#1610): the panel's name, the panel's
+ * own buttons (Side.HeaderActions) and Close, the same whichever panel is open. The row is the frame's, so a panel that breaks still has its name and its way out.
+ */
+const SideWrapper = ({ children, title, onClose }: SideWrapperProps) => {
+    const [sLead, setLead] = useState<HTMLElement | null>(null);
+    const [sActions, setActions] = useState<HTMLElement | null>(null);
+    const sSlots = useMemo(() => (title ? { lead: sLead, actions: sActions } : undefined), [title, sLead, sActions]);
+
     return (
         <div className={styles.sideWrapper}>
-            <SideVersion pServer={pServer} pNeoUpdateStatus={pNeoUpdateStatus} />
-            {children}
+            {title ? (
+                <header className={styles.sideHeader} data-testid="side-panel-header">
+                    <span className={styles.sideHeaderLead} ref={setLead} />
+                    <h2 className={styles.sideHeaderTitle}>{title}</h2>
+                    <div className={styles.sideHeaderActions}>
+                        <span className={styles.sideHeaderSlot} ref={setActions} />
+                        {onClose ? (
+                            <Button size="side" variant="ghost" icon={<LuX size={16} />} aria-label="Close panel" isToolTip toolTipContent="Close panel" toolTipPlace="bottom-end" onClick={onClose} data-testid="side-panel-close" />
+                        ) : null}
+                    </div>
+                </header>
+            ) : null}
+            <div className={styles.sideContent}>
+                <HeaderSlotsContext.Provider value={sSlots}>{children}</HeaderSlotsContext.Provider>
+            </div>
         </div>
     );
 };
 
-const DownloadGlyph = () => (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M12 3v12" />
-        <path d="m7 11 5 5 5-5" />
-        <path d="M5 21h14" />
-    </svg>
-);
-
-const CheckGlyph = () => (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M20 6 9 17l-5-5" />
-    </svg>
-);
-
-const SideVersion = ({ pServer, pNeoUpdateStatus }: SideVersionProps) => {
-    const { t } = useTranslation();
-    const latestVersion = pNeoUpdateStatus?.latestVersion;
-    const showLatest = pNeoUpdateStatus?.state === 'latest';
-    const showUpdate = pNeoUpdateStatus?.state === 'update-available' && latestVersion;
-
-    const handleClick = () => {
-        window.open(NEO_RELEASES_URL, '_blank', 'noopener,noreferrer');
-    };
-
+/**
+ * A panel's buttons, drawn in the frame's title row (New, Refresh…). For a panel with one list: a panel of
+ * several sections (Explorer, Security) keeps each section's buttons on its own Side.Collapse row.
+ * Drawn in place when the panel is not inside a titled Side.Root.
+ */
+const SideHeaderActions = ({ lead, children }: SideHeaderActionsProps) => {
+    const sSlots = useContext(HeaderSlotsContext);
+    if (!sSlots)
+        return (
+            <>
+                {lead}
+                {children}
+            </>
+        );
     return (
-        <div className={styles.sideVersion}>
-            <button type="button" className={styles.sideVersionButton} onClick={handleClick}>
-                <span className={styles.sideVersionText}>
-                    Machbase-neo{pServer && pServer.version ? <span className={styles.sideVersionNum}> {pServer.version}</span> : null}
-                </span>
-                {showLatest && (
-                    <span className={styles.sideVersionLatest}>
-                        <CheckGlyph />
-                        {t('side-version.latest.label')}
-                    </span>
-                )}
-                {showUpdate && (
-                    <span className={styles.sideVersionUpdate}>
-                        <DownloadGlyph />
-                        <span className={styles.sideVersionNum}>{latestVersion}</span>
-                    </span>
-                )}
-            </button>
-        </div>
+        <>
+            {sSlots.lead && lead ? createPortal(lead, sSlots.lead) : null}
+            {sSlots.actions ? createPortal(children, sSlots.actions) : null}
+        </>
     );
 };
 
@@ -195,7 +206,7 @@ const SideContainer = ({ 'data-testid': testId, children, style, splitSizes, onS
             <div data-testid={testId} className={styles.sideContainer} style={{ ...style }}>
                 <SplitPane className="split-body" sashRender={() => <></>} split="horizontal" sizes={splitSizes || sizes} onChange={handleSizeChange}>
                     {sections.map((section, idx) => (
-                        <Pane key={idx} minSize={22}>
+                        <Pane key={idx} minSize={SIDE_SECTION_FOLDED}>
                             {section}
                         </Pane>
                     ))}
@@ -213,17 +224,17 @@ const SideContainer = ({ 'data-testid': testId, children, style, splitSizes, onS
 
 const SideTitle = ({ children, style, onClick }: SideTitleProps) => {
     return (
-        <div className={styles.sideSubTitle} style={style} onClick={onClick}>
-            <div className={styles.filesOpenOption}>{children}</div>
+        <div className={styles.sideGroup} style={style} onClick={onClick}>
+            <div className={styles.sideGroupBody}>{children}</div>
         </div>
     );
 };
 
 const SideCollapse = ({ children, pCollapseState, pCallback }: SideCollapseProps) => {
     return (
-        <div className={styles.editorsTitle} onClick={pCallback}>
-            <div className={`${styles.collapseIcon} ${pCollapseState ? styles.open : ''}`}>{<VscChevronRight size={16} />}</div>
-            <div className={styles.filesOpenOption}>{children}</div>
+        <div className={styles.sideGroup} onClick={pCallback}>
+            <div className={styles.sideGroupBody}>{children}</div>
+            <SideItemArrow isOpen={pCollapseState} />
         </div>
     );
 };
@@ -233,13 +244,12 @@ const SideBox = ({ children, pCollapseState = true }: SideBoxProps) => {
 };
 
 const SideList = ({ children }: SideListProps) => {
-    // Vertical only, for the same reason as `.sideContainer`: rows ellipsise rather than
-    // extend, so a horizontal scrollbar here only ever exposes an overflowing header.
-    return <div style={{ flex: 1, overflowX: 'hidden', overflowY: 'auto' }}>{children}</div>;
+    return <div className={styles.sideList}>{children}</div>;
 };
 
-const SideItem = ({ 'data-testid': testId, children, onClick, onContextMenu, onMouseEnter, onMouseLeave, active, className, paddingLeft, style, tooltip, tooltipPlace = 'top-end' }: SideItemProps) => {
-    const customStyle = paddingLeft !== undefined ? { ...style, paddingLeft: `${paddingLeft}px` } : style;
+const SideItem = ({ 'data-testid': testId, 'data-selected': dataSelected, children, onClick, onContextMenu, onMouseEnter, onMouseLeave, active, className, depth = 0, style, tooltip, tooltipPlace = 'top-end' }: SideItemProps) => {
+    const customStyle = depth ? ({ ...style, '--side-depth': depth } as React.CSSProperties) : style;
+    const rowClass = [styles.sideItem, active && styles.active, depth > 0 && styles.nested, className].filter(Boolean).join(' ');
 
     // Only generate tooltipId once when component mounts
     const tooltipId = useMemo(() => {
@@ -250,7 +260,8 @@ const SideItem = ({ 'data-testid': testId, children, onClick, onContextMenu, onM
         return (
             <div
                 data-testid={testId}
-                className={`${styles.sideItem} ${active ? styles.active : ''} ${className || ''}`}
+                data-selected={dataSelected}
+                className={rowClass}
                 onClick={onClick}
                 onContextMenu={onContextMenu}
                 onMouseEnter={onMouseEnter}
@@ -266,7 +277,7 @@ const SideItem = ({ 'data-testid': testId, children, onClick, onContextMenu, onM
         <>
             <div
                 data-testid={testId}
-                className={`${styles.sideItem} ${active ? styles.active : ''} ${className || ''} tooltip-${tooltipId}`}
+                className={`${rowClass} tooltip-${tooltipId}`}
                 onClick={onClick}
                 onContextMenu={onContextMenu}
                 onMouseEnter={onMouseEnter}
@@ -342,9 +353,9 @@ const SideItemAction = ({ children }: SideItemActionProps) => {
 
 const SideItemArrow = ({ isOpen, className }: SideItemArrowProps) => {
     return (
-        <div className={`${styles.itemArrow} ${isOpen ? styles.open : ''} ${className || ''}`}>
-            <VscChevronRight size={16} />
-        </div>
+        <span className={[styles.sideChevron, isOpen && styles.open, className].filter(Boolean).join(' ')}>
+            <LuChevronRight size={12} aria-hidden />
+        </span>
     );
 };
 
@@ -353,7 +364,7 @@ const SideButton = ({ icon }: SideButtonProps) => {
 };
 
 const SideSection = ({ children }: SideSectionProps) => {
-    return <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>{children}</div>;
+    return <div className={styles.sideSection}>{children}</div>;
 };
 
 export interface SideLoadErrorProps {
@@ -378,18 +389,19 @@ export interface SideLoadErrorProps {
  * - Remove it when the next read succeeds, and do not raise a toast for the same failure: a
  *   toast fades and leaves a stale list that reads as current.
  *
- * One 22px line, the height of a section header, so it costs the list as little as possible.
+ * What happened with Retry, and the reason in small type under it (three lines at most, in full on hover).
  */
 const SideLoadError = ({ 'data-testid': testId = 'side-load-error', pReason, pLastLoadedAt, pRetrying, pOnRetry }: SideLoadErrorProps) => {
     const { t } = useTranslation();
     const sAsOf = pLastLoadedAt !== undefined ? moment(pLastLoadedAt).format('HH:mm:ss') : undefined;
     return (
-        <div className={styles.sideLoadError} role="alert" data-testid={testId} title={sAsOf ? t('side-error.last-read.label', { reason: pReason, time: sAsOf }) : pReason}>
-            <VscWarning size={12} className={styles.sideLoadErrorIcon} aria-hidden />
-            <span className={styles.sideLoadErrorText}>
-                {sAsOf ? t('side-error.not-refreshed.label') : t('side-error.load-failed.error')}
-                <span className={styles.sideLoadErrorReason}>{` · ${pReason}`}</span>
-                {sAsOf && <span className={styles.sideLoadErrorTime}> · {t('side-error.as-of.label', { time: sAsOf })}</span>}
+        <div className={`${styles.sideLoadError} ${sAsOf ? styles.sideLoadErrorStale : ''}`} role="alert" data-testid={testId} title={sAsOf ? t('side-error.last-read.label', { reason: pReason, time: sAsOf }) : pReason}>
+            <LuTriangleAlert size={16} className={styles.sideLoadErrorIcon} aria-hidden />
+            <span className={styles.sideLoadErrorTitle}>{sAsOf ? t('side-error.not-refreshed.label') : t('side-error.load-failed.error')}</span>
+            <span className={styles.sideLoadErrorGap}>{' · '}</span>
+            <span className={styles.sideLoadErrorReason}>
+                {pReason}
+                {sAsOf && ` · ${t('side-error.as-of.label', { time: sAsOf })}`}
             </span>
             <button type="button" className={styles.sideLoadErrorRetry} disabled={pRetrying} onClick={pOnRetry} data-testid={`${testId}-retry`}>
                 {t('error-card.retry.label')}
@@ -400,6 +412,7 @@ const SideLoadError = ({ 'data-testid': testId = 'side-load-error', pReason, pLa
 
 export const Side = {
     Root: SideWrapper,
+    HeaderActions: SideHeaderActions,
     Container: SideContainer,
     Title: SideTitle,
     Collapse: SideCollapse,

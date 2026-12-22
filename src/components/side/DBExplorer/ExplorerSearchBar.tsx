@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Close, Search } from '@/assets/icons/Icon';
-import { VscFilterFilled } from 'react-icons/vsc';
+import { LuFilter, LuSearch, LuX } from 'react-icons/lu';
 import { formatCount } from './explorerFilter';
 
 export interface ExplorerSearchBarProps {
@@ -17,9 +16,8 @@ export interface ExplorerSearchBarProps {
 }
 
 /**
- * The only permanently visible addition to the panel: one 24px search band, plus a 22px
- * summary row that appears only once a filter is on. Both sit above the DB EXPLORER header
- * so the tree keeps its own scroll.
+ * The panel's search field, plus a summary row that appears only once a filter is on. Both sit over
+ * the tree so it keeps its own scroll.
  */
 export const ExplorerSearchBar = ({
     pQuery,
@@ -48,7 +46,7 @@ export const ExplorerSearchBar = ({
         <div className="db-explorer-search-wrap">
             <div className={`db-explorer-search ${sHasQuery ? 'is-active' : ''}`}>
                 <span className="db-explorer-search-icon">
-                    <Search size={12} />
+                    <LuSearch size={16} />
                 </span>
                 <input
                     className="db-explorer-search-input"
@@ -67,7 +65,7 @@ export const ExplorerSearchBar = ({
                             {formatCount(pMatched)}/{formatCount(pTotal)}
                         </span>
                         <button type="button" className="db-explorer-search-clear" data-testid="db-explorer-search-clear" aria-label={t('db-explorer.clear-search.label')} onClick={() => pOnQueryChange('')}>
-                            <Close size={12} />
+                            <LuX size={16} />
                         </button>
                     </>
                 )}
@@ -75,7 +73,7 @@ export const ExplorerSearchBar = ({
             {sHasFilter && (
                 <div className="db-explorer-filter-summary">
                     <span className="db-explorer-filter-summary-icon">
-                        <VscFilterFilled size={11} />
+                        <LuFilter size={12} />
                     </span>
                     <span className="db-explorer-filter-summary-text">
                         {t('db-explorer.filters.label', { count: pFilteredDbCount, shown: formatCount(pFilteredShown), total: formatCount(pFilteredTotal) })}

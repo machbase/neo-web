@@ -54,7 +54,7 @@ export type { TabsRootProps, TabsListProps, TabsTabProps, TabsActionsProps, Tabs
 export { Side } from './Side';
 export type {
     SideWrapperProps,
-    SideVersionProps,
+    SideHeaderActionsProps,
     SideContainerProps,
     SideTitleProps,
     SideCollapseProps,

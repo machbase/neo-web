@@ -4,15 +4,16 @@ import { isMountedDatabaseName, normalizeDatabaseId } from '@/utils/currentDatab
 import { getTableInfo, getColumnIndexInfo, getRecordCount, unMountDB, mountDB } from '@/api/repository/api';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FaDatabase, TfiLayoutColumn3Alt, FaUser } from '@/assets/icons/Icon';
-import MaterialIcon from '@/components/common/MaterialIcon';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
-import { TbDatabaseMinus, TbDatabasePlus, TbFileDatabase } from 'react-icons/tb';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import { Loader } from '@/components/loader';
 import { ErrorBoundary, Toast } from '@/design-system/components';
 import { IsKeyword, MountNameRegEx } from '@/utils/database';
-import { LuDatabaseBackup } from 'react-icons/lu';
+import type { IconType } from 'react-icons';
+import {
+    LuArchive, LuArrowLeftRight, LuBraces, LuChartLine, LuDatabase, LuDatabaseBackup, LuEye, LuFilter, LuPlug, LuScrollText, LuTable2, LuTag,
+    LuUnplug, LuUser, LuZap,
+} from 'react-icons/lu';
 import { useExplorerTabs } from './useExplorerTabs';
 import {
     CheckIndexFlag, CheckTableFlag, E_TABLE_INFO, E_TABLE_TYPE, TableTypeOrderList,
@@ -22,10 +23,25 @@ import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { Tooltip } from 'react-tooltip';
 import { Virtuoso } from 'react-virtuoso';
 import { Alert, Button, Input, Page, Side } from '@/design-system/components';
-import { VscFilter, VscFilterFilled } from 'react-icons/vsc';
 import { DbFilterStat, formatCount, normalizeQuery } from './explorerFilter';
 import { HighlightedName } from './HighlightedName';
 import { TableTypeFilterMenu } from './TableTypeFilterMenu';
+
+const TABLE_TYPE_ICONS: Readonly<Record<string, IconType>> = {
+    tag: LuTag,
+    log: LuScrollText,
+    transaction: LuArrowLeftRight,
+    fixed: LuTable2,
+    volatile: LuZap,
+    lookup: LuTable2,
+    keyValue: LuBraces,
+    view: LuEye,
+};
+
+const tableTypeIcon = (aTableType: string) => {
+    const Icon = TABLE_TYPE_ICONS[aTableType] ?? LuTable2;
+    return <Icon size={16} color={getTableTypeIconColor(aTableType)} />;
+};
 
 /** The type menu's outer width — its 184px body plus the shared Popover's 8px side padding. */
 const TYPE_MENU_WIDTH = 200;
@@ -45,7 +61,7 @@ export const BackupTableInfo = ({ pValue, pRefresh, pBackupRefresh }: any) => {
             <Side.Collapse pCallback={() => setBkCollapseTree(!sBkCollapseTree)} pCollapseState={sBkCollapseTree}>
                 <span>{t('db-tree.backups.label')}</span>
                 <Button.Group>
-                    <Button size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.backup.label')} aria-label={t('db-tree.backup.label')} icon={<LuDatabaseBackup size={12} />} onClick={handleBackup} />
+                    <Button size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.backup.label')} aria-label={t('db-tree.backup.label')} icon={<LuDatabaseBackup size={16} />} onClick={handleBackup} />
                 </Button.Group>
             </Side.Collapse>
             <Side.List>
@@ -105,9 +121,9 @@ const BACKUP_DB_DIV = ({ backupInfo, pUpdate }: { backupInfo: { path: string; is
         <>
             <Side.ItemContent>
                 <Side.ItemIcon>
-                    <TbFileDatabase className="size-16" color={backupInfo.isMount ? 'rgb(196,196,196)' : '#939498'} />
+                    <LuArchive size={16} />
                 </Side.ItemIcon>
-                <Side.ItemText>{backupInfo?.path}</Side.ItemText>
+                <Side.ItemText>{backupInfo.isMount ? backupInfo.path : <span className="backup-unmounted">{backupInfo?.path}</span>}</Side.ItemText>
             </Side.ItemContent>
             <Side.ItemAction>
                 {sMountState !== 'LOADING' ? (
@@ -117,7 +133,7 @@ const BACKUP_DB_DIV = ({ backupInfo, pUpdate }: { backupInfo: { path: string; is
                         isToolTip
                         toolTipContent={t(backupInfo.isMount ? 'db-tree.unmount.label' : 'db-tree.mount.label')}
                         aria-label={t(backupInfo.isMount ? 'db-tree.unmount.label' : 'db-tree.mount.label')}
-                        icon={backupInfo.isMount ? <TbDatabaseMinus size={13} /> : <TbDatabasePlus size={13} />}
+                        icon={backupInfo.isMount ? <LuUnplug size={16} /> : <LuPlug size={16} />}
                         onClick={backupInfo.isMount ? handleUnmountModal : handleMountModal}
                     />
                 ) : (
@@ -238,9 +254,8 @@ export const TableInfo = ({
             {pValue && pValue.dbName && (
                 <Side.Item data-testid={`db-node-${encodeURIComponent(pValue.dbName)}`} onClick={() => setCollapseTree(!sCollapseTree)}>
                     <Side.ItemContent>
-                        <Side.ItemArrow isOpen={sIsExpanded} />
                         <Side.ItemIcon>
-                            <FaDatabase size={13} />
+                            <LuDatabase size={16} />
                         </Side.ItemIcon>
                         <Side.ItemText>
                             <HighlightedName pText={pValue.dbName} pQuery={sNormalizedQuery} />
@@ -257,7 +272,7 @@ export const TableInfo = ({
                                 aria-expanded={sFilterMenu.open}
                                 onClick={handleOpenFilterMenu}
                             >
-                                {sHasFilter ? <VscFilterFilled size={11} /> : <VscFilter size={11} />}
+                                <LuFilter size={16} />
                                 {sHasFilter && <span className="db-explorer-filter-trigger-count">{sSelectedCount}</span>}
                             </button>
                         )}
@@ -272,9 +287,10 @@ export const TableInfo = ({
                                 becomes wrong the moment a server holds a second *active* database: FACTORY_A
                                 would be offered an unmount it cannot perform. KIND names the distinction. */}
                             {isCurUserEqualAdmin() && isMountedDatabaseName(pValue.dbName) && (
-                            <Button size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.unmount.label')} aria-label={t('db-tree.unmount.label')} icon={<TbDatabaseMinus size={13} />} onClick={handleUnmountModal} />
+                            <Button size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.unmount.label')} aria-label={t('db-tree.unmount.label')} icon={<LuUnplug size={16} />} onClick={handleUnmountModal} />
                         )}
                     </Side.ItemAction>
+                    <Side.ItemArrow isOpen={sIsExpanded} />
                 </Side.Item>
             )}
             {/* A database whose filter leaves nothing to show. Without this the node reads as
@@ -318,7 +334,7 @@ export const TableInfo = ({
                 sIsExpanded &&
                 pValue.userList.map((aUser: { userName: string; total: number; tableList: any }) => {
                     return (
-                        <ErrorBoundary key={aUser.userName + '-user'} name={`db-row:${pValue.dbName}:${aUser.userName}`} variant="inline" resetKeys={[aUser]} fallbackStyle={{ height: 22 }}>
+                        <ErrorBoundary key={aUser.userName + '-user'} name={`db-row:${pValue.dbName}:${aUser.userName}`} variant="inline" resetKeys={[aUser]} fallbackStyle={{ height: 27 }}>
                         <UserDiv
                             pShowUserIcon={pValue.userList.length > 1}
                             pUserData={aUser}
@@ -364,16 +380,16 @@ const UserDiv = (props: UserDivPropsType): JSX.Element => {
     return (
         <>
             {props.pUserData && props.pShowUserIcon && props.pUserData.total > 0 && (
-                <Side.Item paddingLeft={28} onClick={() => setCollapseTree(!sCollapseTree)}>
+                <Side.Item depth={1} onClick={() => setCollapseTree(!sCollapseTree)}>
                     <Side.ItemContent>
-                        <Side.ItemArrow isOpen={sIsExpanded} />
                         <Side.ItemIcon>
-                            <FaUser size={13} />
+                            <LuUser size={16} />
                         </Side.ItemIcon>
                         <Side.ItemText>
                             <HighlightedName pText={props.pUserData.userName} pQuery={sQuery} />
                         </Side.ItemText>
                     </Side.ItemContent>
+                    <Side.ItemArrow isOpen={sIsExpanded} />
                 </Side.Item>
             )}
             {props.pUserData && props.pUserData.tableList && props.pUserData.total > 0 && sIsExpanded && (
@@ -385,11 +401,12 @@ const UserDiv = (props: UserDivPropsType): JSX.Element => {
                                     return (
                                         <div className="table-wrap-content" key={`table-${aTableType}-${aIdx}-${bIdx}`} style={{ display: checkDisplay(aTable[5]) ? '' : 'none' }}>
                                             {sUserName && (
-                                                <ErrorBoundary name={`db-row:${sUserName}:${aTable[3] ?? bIdx}`} variant="inline" resetKeys={[aTable]} fallbackStyle={{ height: 22 }}>
+                                                <ErrorBoundary name={`db-row:${sUserName}:${aTable[3] ?? bIdx}`} variant="inline" resetKeys={[aTable]} fallbackStyle={{ height: 27 }}>
                                                 <TableDiv
                                                     pShowHiddenObj={props.pShowHiddenObj}
                                                     pUserName={sUserName}
-                                                    pTableIcon={<TfiLayoutColumn3Alt style={{ color: getTableTypeIconColor(aTableType), rotate: '90deg' }} />}
+                                                    pTableIcon={tableTypeIcon(aTableType)}
+                                                    pDepth={props.pShowUserIcon ? 2 : 1}
                                                     pTable={aTable}
                                                     pTableType={aTableType}
                                                     pTableFlag={aTable[5]}
@@ -417,6 +434,8 @@ const UserDiv = (props: UserDivPropsType): JSX.Element => {
 interface TableDivPropsType {
     pShowHiddenObj: boolean;
     pTableIcon: React.ReactElement;
+    /** Its depth in the tree: under the user's row, or the database's when there is one user. */
+    pDepth: number;
     pTableType: string;
     pTableFlag: number;
     pPriv: string | number;
@@ -490,13 +509,12 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
             <Side.Item
                 data-testid={`db-table-${encodeURIComponent(sTableKey)}`}
                 className="db-explorer-row"
-                paddingLeft={40}
+                depth={props.pDepth}
                 onClick={handleTableDetail}
                 onContextMenu={handleContextMenu}
                 style={sIsDisabled ? { cursor: 'default' } : undefined}
             >
                 <Side.ItemContent>
-                    {sIsDisabled ? <div style={{ minWidth: '16px', maxWidth: '16px', marginRight: '2px' }} /> : <Side.ItemArrow isOpen={sIsOpen} />}
                     <Side.ItemIcon className={`tooltip-table-type-${props.pTable[E_TABLE_INFO.TB_ID]}`}>{props.pTableIcon}</Side.ItemIcon>
                     <Tooltip
                         place="top"
@@ -518,16 +536,18 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
                                 variant="ghost"
                                 isToolTip
                                 toolTipContent={t('db-tree.open-viewer.label')} aria-label={t('db-tree.open-viewer.label')}
-                                icon={<MaterialIcon name="query_stats" size={14} />}
+                                icon={<LuChartLine size={16} />}
                                 onClick={(e) => props.pHandleOpenDataViewer(e, props.pTable)}
                             />
                         )}
                     </div>
                 </div>
+                {!sIsDisabled && <Side.ItemArrow isOpen={sIsOpen} />}
             </Side.Item>
             {!sIsDisabled && sIsOpen && (
                 <ColumnDiv
                     pTableKey={sTableKey}
+                    pDepth={props.pDepth + 1}
                     pTableType={sTableType}
                     pShowHiddenObj={props.pShowHiddenObj}
                     pDatabaseId={props.pTable[E_TABLE_INFO.DB_ID].toString()}
@@ -540,6 +560,7 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
 
 interface ColumnDivPropsType {
     pTableKey: string;
+    pDepth: number;
     pTableType: number;
     pShowHiddenObj: boolean;
     pDatabaseId: string;
@@ -572,14 +593,13 @@ const ColumnNameText = ({ columnName }: { columnName: string }) => {
 
 // Columns / index rows follow the table row layout: the trailing meta text (data type,
 // index type) is swapped for the copy button while the row is hovered.
-const ColumnRow = ({ pColumn, pIsLast }: { pColumn: (string | number)[]; pIsLast: boolean }): JSX.Element => {
+const ColumnRow = ({ pColumn, pDepth }: { pColumn: (string | number)[]; pDepth: number }): JSX.Element => {
     const { t } = useTranslation();
     const sColumnName = pColumn[0].toString();
 
     return (
-        <Side.Item data-testid={`column-${encodeURIComponent(sColumnName)}`} className="db-explorer-row" paddingLeft={71}>
+        <Side.Item data-testid={`column-${encodeURIComponent(sColumnName)}`} className="db-explorer-row" depth={pDepth}>
             <Side.ItemContent>
-                <Side.ItemIcon>{pIsLast ? '└' : '├'}</Side.ItemIcon>
                 <ColumnNameText columnName={sColumnName} />
             </Side.ItemContent>
             <div className="db-explorer-row-tail">
@@ -595,14 +615,13 @@ const ColumnRow = ({ pColumn, pIsLast }: { pColumn: (string | number)[]; pIsLast
     );
 };
 
-const IndexRow = ({ pIndex, pTableType, pIsLast }: { pIndex: (string | number)[]; pTableType: number; pIsLast: boolean }): JSX.Element => {
+const IndexRow = ({ pIndex, pTableType, pDepth }: { pIndex: (string | number)[]; pTableType: number; pDepth: number }): JSX.Element => {
     const { t } = useTranslation();
     const sIndexName = pIndex[1].toString();
 
     return (
-        <Side.Item data-testid={`index-${getIndexRowKey(sIndexName, pIndex[0])}`} className="db-explorer-row" paddingLeft={71}>
+        <Side.Item data-testid={`index-${getIndexRowKey(sIndexName, pIndex[0])}`} className="db-explorer-row" depth={pDepth}>
             <Side.ItemContent>
-                <Side.ItemIcon>{pIsLast ? '└' : '├'}</Side.ItemIcon>
                 <ColumnNameText columnName={sIndexName} />
             </Side.ItemContent>
             <div className="db-explorer-row-tail">
@@ -617,16 +636,15 @@ const IndexRow = ({ pIndex, pTableType, pIsLast }: { pIndex: (string | number)[]
     );
 };
 
-const ColumnSkeleton = ({ count = 5 }: { count?: number }) => {
+const ColumnSkeleton = ({ count = 5, depth }: { count?: number; depth: number }) => {
     return (
         <div className="column-skeleton-wrapper">
             {Array.from({ length: count }).map((_, index) => (
-                <Side.Item paddingLeft={72} className="table-column-content" key={`skeleton-${index}`}>
+                <Side.Item depth={depth} className="table-column-content" key={`skeleton-${index}`}>
                     <Side.ItemContent>
-                        <span style={{ marginRight: '4px', opacity: '0.5' }}>{index >= count - 1 ? '└' : '├'}</span>
                         <div className="table-column-content-row">
                             <div className="skeleton skeleton-text" style={{ width: '60%' }}></div>
-                            <div className="skeleton skeleton-text" style={{ width: '25%', marginRight: '16px' }}></div>
+                            <div className="skeleton skeleton-text" style={{ width: '25%' }}></div>
                         </div>
                     </Side.ItemContent>
                 </Side.Item>
@@ -635,9 +653,9 @@ const ColumnSkeleton = ({ count = 5 }: { count?: number }) => {
     );
 };
 
-const LabelSkeleton = () => {
+const LabelSkeleton = ({ depth }: { depth: number }) => {
     return (
-        <Side.Item paddingLeft={52}>
+        <Side.Item depth={depth}>
             <div className="table-rap-label-content" style={{ height: '21px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <div className="skeleton skeleton-text" style={{ width: '12px', height: '12px', minWidth: '12px', marginRight: '4px' }}></div>
                 <div className="skeleton skeleton-text" style={{ width: '70px', height: '14px' }}></div>
@@ -722,29 +740,29 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
     return (
         <div data-testid={`db-table-tree-${encodeURIComponent(props.pTableKey)}`}>
             {sIndexLoading ? (
-                <LabelSkeleton />
+                <LabelSkeleton depth={props.pDepth} />
             ) : (
                 <>
                     {/* Columns Section */}
-                    <Side.Item data-testid="columns-toggle" paddingLeft={52} onClick={handleColumnsToggle}>
-                        <Side.ItemArrow isOpen={sColOpen} />
+                    <Side.Item data-testid="columns-toggle" depth={props.pDepth} onClick={handleColumnsToggle}>
                         <Side.ItemText>{t('db-tree.columns.label')}</Side.ItemText>
+                        <Side.ItemArrow isOpen={sColOpen} />
                     </Side.Item>
                     {sColOpen && (
                         <>
                             {sColumnsLoading ? (
-                                <ColumnSkeleton count={3} />
+                                <ColumnSkeleton count={3} depth={props.pDepth + 1} />
                             ) : visibleColumns.length > 50 ? (
                                 <Virtuoso
                                     className="scrollbar-dark"
-                                    style={{ height: '40vh', backgroundColor: 'var(--neo-menu-bg, #2d2d2d)' }}
+                                    style={{ height: '40vh' }}
                                     data={visibleColumns}
-                                    itemContent={(index, bColumn) => <ColumnRow pColumn={bColumn} pIsLast={index === visibleColumns.length - 1} />}
+                                    itemContent={(_, bColumn) => <ColumnRow pColumn={bColumn} pDepth={props.pDepth + 1} />}
                                 />
                             ) : (
-                                <div style={{ backgroundColor: 'var(--neo-menu-bg, #2d2d2d)' }}>
+                                <div>
                                     {visibleColumns.map((bColumn, index) => (
-                                        <ColumnRow key={`${props.pTableKey}-col-${index}`} pColumn={bColumn} pIsLast={index === visibleColumns.length - 1} />
+                                        <ColumnRow key={`${props.pTableKey}-col-${index}`} pColumn={bColumn} pDepth={props.pDepth + 1} />
                                     ))}
                                 </div>
                             )}
@@ -754,23 +772,23 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                     {/* Index Section */}
                     {sIndexFetched && visibleIndexes.length > 0 && (
                         <>
-                            <Side.Item data-testid="indexes-toggle" paddingLeft={52} onClick={handleIndexToggle}>
-                                <Side.ItemArrow isOpen={sIndexOpen} />
+                            <Side.Item data-testid="indexes-toggle" depth={props.pDepth} onClick={handleIndexToggle}>
                                 <Side.ItemText>{t('db-tree.index.label')}</Side.ItemText>
+                                <Side.ItemArrow isOpen={sIndexOpen} />
                             </Side.Item>
                             {sIndexOpen && (
                                 <>
                                     {visibleIndexes.length > 50 ? (
                                         <Virtuoso
                                             className="scrollbar-dark"
-                                            style={{ height: '40vh', backgroundColor: 'var(--neo-menu-bg, #2d2d2d)' }}
+                                            style={{ height: '40vh' }}
                                             data={visibleIndexes}
-                                            itemContent={(index, aIndex) => <IndexRow pIndex={aIndex} pTableType={props.pTableType} pIsLast={index === visibleIndexes.length - 1} />}
+                                            itemContent={(_, aIndex) => <IndexRow pIndex={aIndex} pTableType={props.pTableType} pDepth={props.pDepth + 1} />}
                                         />
                                     ) : (
-                                        <div style={{ backgroundColor: 'var(--neo-menu-bg, #2d2d2d)' }}>
+                                        <div>
                                             {visibleIndexes.map((aIndex, index) => (
-                                                <IndexRow key={`${props.pTableKey}-idx-${index}`} pIndex={aIndex} pTableType={props.pTableType} pIsLast={index === visibleIndexes.length - 1} />
+                                                <IndexRow key={`${props.pTableKey}-idx-${index}`} pIndex={aIndex} pTableType={props.pTableType} pDepth={props.pDepth + 1} />
                                             ))}
                                         </div>
                                     )}

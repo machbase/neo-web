@@ -12,17 +12,12 @@
 // ring / the three text greys / the seven type colours are all reused from the
 // design tokens, which already carry the exact values the mockup calls for.
 
-// 28px in a gutter rather than a flush 24px band: the panel's other search — the app
-// store's CatalogSearchBand — is an inset, rounded, filled field, and two search boxes
-// one extension apart should not be different objects.
-$explorer-search-h: 28px;
 $explorer-link-fg: var(--neo-accent-text, #4199ff);
 $search-match-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 30%, transparent);
 // On a selected row (#005fb8) a blue wash is invisible, so the highlight inverts
 // to a white one rather than tinting blue on blue.
 $search-match-bg-onsel: color-mix(in srgb, var(--neo-selected-text, rgb(243, 243, 243)) 28%, transparent);
-$filter-summary-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 6%, transparent);
-$filter-badge-active: var(--neo-side-selected-bg, var(--neo-selected-bg, rgb(0, 83, 160)));
+$filter-badge-active: var(--neo-side-selected-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
 // Below this the panel drops to 6px side padding and gives up the secondary
 // counts; the name is the last thing to go.
 $explorer-narrow-bp: 220px;
@@ -33,17 +28,10 @@ $explorer-narrow-bp: 220px;
 }
 
 .db-explorer-search {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: $explorer-search-h;
-    // The gutter is the point: full-bleed, the field's own fill ran into the panel
-    // edge and the version bar above it, so it read as another header stripe rather
-    // than as something to type in.
-    margin: 6px 8px;
-    padding: 0 8px;
-    border-radius: calc(4px * var(--neo-radius-scale, 1));
-    @include t.search-box(t.$side-icon);
+    @include t.search-box(t.$field-icon);
+    // the menu's Quick find, and the app store's search
+    @include t.nav-search;
+    margin: 8px 10px 2px;
 
     &.is-active .db-explorer-search-count {
         color: t.$text-secondary;
@@ -54,7 +42,6 @@ $explorer-narrow-bp: 220px;
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    color: t.$side-icon;
 }
 
 .db-explorer-search-input {
@@ -65,19 +52,18 @@ $explorer-narrow-bp: 220px;
     border: none;
     background: transparent;
     color: var(--neo-text-primary, #f1f1f1);
-    font-size: 12px;
+    font-size: 13px;
     outline: none;
 
     &::placeholder {
-        color: t.$side-text-muted;
+        color: t.$text-tertiary;
     }
 }
 
 .db-explorer-search-count {
     flex-shrink: 0;
-    // Tabular by way of the editor face: the count changes on every keystroke and
-    // a proportional font makes it jitter under the cursor.
-    font-family: 'D2Coding', monospace;
+    // the count changes on every keystroke: proportional figures make it jitter
+    font-variant-numeric: tabular-nums;
     font-size: 11px;
     color: t.$side-text-muted;
     white-space: nowrap;
@@ -88,19 +74,19 @@ $explorer-narrow-bp: 220px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    width: 24px;
+    height: 24px;
+    margin-right: -5px;
     padding: 0;
     border: none;
-    // Restated against the global `button { border-radius: 8px }` in src/index.css,
-    // which would otherwise round this 16px box almost to a circle.
-    border-radius: calc(2px * var(--neo-radius-scale, 1));
+    // restated against the global `button { border-radius: 8px }` in src/index.css
+    border-radius: t.rounded(5px);
     background: transparent;
     color: t.$side-icon;
     cursor: pointer;
 
     &:hover {
-        background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+        background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
         color: t.$text-primary;
     }
 }
@@ -111,13 +97,10 @@ $explorer-narrow-bp: 220px;
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 22px;
-    margin: -2px 8px 6px;
-    padding: 0 8px;
-    border-radius: calc(3px * var(--neo-radius-scale, 1));
-    background-color: $filter-summary-bg;
+    height: 24px;
+    padding: 0 19px;
     font-size: 11px;
-    color: t.$text-secondary;
+    color: t.$side-text-muted;
 
     &-icon {
         display: flex;
@@ -160,14 +143,10 @@ $explorer-narrow-bp: 220px;
 // -------------------------------------------------------------- empty states
 
 .db-explorer-empty {
-    padding: 4px 8px 6px 16px;
-    font-size: 11px;
-    line-height: 16px;
+    padding: 5px 9px;
+    font-size: 13px;
     color: t.$side-text-muted;
 
-    &-text {
-        font-style: italic;
-    }
 }
 
 // The line under a database whose filter hides every one of its tables. Indented
@@ -177,13 +156,12 @@ $explorer-narrow-bp: 220px;
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 22px;
-    padding: 0 8px 0 28px;
+    height: 27px;
+    padding: 0 9px 0 35px;
     font-size: 11px;
     color: t.$side-text-muted;
 
     &-text {
-        font-style: italic;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
@@ -198,55 +176,40 @@ $explorer-narrow-bp: 220px;
 
 // The slot is always occupied, filtered or not, so the record counts to its left
 // never shift sideways when a filter goes on or comes off.
-// Shaped like the panel's other icon buttons (`Button size="side"`, 18px with a
-// `$bg-hover-block` wash) so it reads as pressable before it is pressed. Brightening
-// the glyph alone left it looking like a status mark rather than a control.
+// Shaped like the panel's other icon buttons so it reads as pressable before it is pressed.
 .db-explorer-filter-trigger {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     gap: 2px;
-    min-width: 18px;
-    height: 18px;
+    min-width: 24px;
+    height: 24px;
     padding: 0;
     border: none;
-    border-radius: t.$border-radius-base;
+    border-radius: t.rounded(5px);
     background: transparent;
     color: t.$side-icon;
-    opacity: 0.4;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 
     &:hover,
     &:focus-visible {
-        background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+        background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
         color: t.$text-primary;
-        opacity: 1;
     }
 
-    // Active state is a colour inversion of the trigger itself — no extra dot, no row
-    // tint. It fills the same 18px box, so nothing on the row moves when it goes on.
+    // on: the accent's own colour with how many types it keeps
     &.is-active {
-        padding: 0 4px;
-        border-radius: calc(3px * var(--neo-radius-scale, 1));
-        background-color: t.$accent-main;
-        color: t.$text-on-accent;
-        opacity: 1;
-
-        &:hover,
-        &:focus-visible {
-            background-color: t.$accent-hover;
-        }
-
-        &:active {
-            background-color: $filter-badge-active;
-        }
+        gap: 3px;
+        padding: 0 6px;
+        background-color: t.$side-selected-bg;
+        color: t.$accent-text;
     }
 
     &-count {
-        font-family: 'D2Coding', monospace;
-        font-size: 10px;
+        font-size: 11px;
+        font-weight: 500;
         line-height: 1;
     }
 }
@@ -254,9 +217,8 @@ $explorer-narrow-bp: 220px;
 // `shown / total` on a database row, next to its trigger.
 .db-explorer-db-count {
     flex-shrink: 0;
-    margin-left: 6px;
-    font-family: 'D2Coding', monospace;
     font-size: 11px;
+    font-variant-numeric: tabular-nums;
     color: t.$side-text-muted;
     white-space: nowrap;
 
@@ -265,11 +227,13 @@ $explorer-narrow-bp: 220px;
     }
 }
 
-// No padding of its own: `Side.ItemAction` sits to its right and already carries the
-// panel's 11px gutter, empty or not, so the tail must not add a second one.
 .db-explorer-db-tail {
     display: flex;
+    // the count, then the filter beside the chevron, so the buttons keep one column
+    flex-direction: row-reverse;
     align-items: center;
+    gap: 2px;
+    margin-right: -6px;
 }
 
 // The design-system's `.sideItem .itemContent + div` (0-2-1) sets `flex: 0 1 auto` on

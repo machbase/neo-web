@@ -9,7 +9,7 @@ import { gCopyFileTree, gDeleteFileList, gDeleteFileTree, gFileTree, gRecentDire
 import { isImage, extractionExtension } from '@/utils';
 import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
 import { useState } from 'react';
-import { Delete, Download, Update, Rename, TbFolderPlus, TbCloudDown, MdRefresh, VscNewFile } from '@/assets/icons/Icon';
+import { Delete, Download, Update, Rename, TbFolderPlus, TbCloudDown, VscNewFile } from '@/assets/icons/Icon';
 import { useRecoilState, useSetRecoilState } from 'recoil';
 import { FileTree } from '../../fileTree/file-tree';
 import { useEffect } from 'react';
@@ -19,6 +19,8 @@ import OpenFile from './OpenFile';
 import { FolderModal } from './FolderModal';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { DeleteModal } from '../../modal/DeleteModal';
+import { LuCloudDownload, LuFilePlus2, LuFolderPlus, LuRefreshCw } from 'react-icons/lu';
+import { SIDE_SECTION_FOLDED } from '@/design-system/components/Side';
 import { Side, ContextMenu, ContextMenuPosition, Button } from '@/design-system/components';
 import { renameManager } from '@/utils/file-manager';
 import { UrlDownloadModal } from '../../modal/UrlDownloadModal';
@@ -417,8 +419,8 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
     };
 
     const handleOpenFileArea = () => {
-        if (sSideSizes[0] !== 22) {
-            setSideSizes([22, 'calc(100% - 22px)']);
+        if (sSideSizes[0] !== SIDE_SECTION_FOLDED) {
+            setSideSizes([SIDE_SECTION_FOLDED, 'auto']);
         } else {
             setSideSizes(['15%', '85%']);
         }
@@ -428,10 +430,37 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
         <>
             <Side.Container style={{ display: pDisplay ? '' : 'none' }} splitSizes={sSideSizes} onSplitChange={setSideSizes}>
                 <Side.Section>
-                    <Side.Collapse pCallback={handleOpenFileArea} pCollapseState={sSideSizes[0] !== 22}>
+                    {/* the panel stays mounted while another is open: its buttons must not */}
+                    {pDisplay && (
+                        <Side.HeaderActions>
+                            <Button.Group>
+                                <Button size="side" variant="ghost" isToolTip toolTipContent={t('explorer.new-file-tip.label')} data-testid="file-explorer-new-file" icon={<LuFilePlus2 size={16} />} onClick={(aEvent: any) => handleFile(aEvent)} />
+                                <Button
+                                    size="side"
+                                    variant="ghost"
+                                    isToolTip
+                                    toolTipContent={t('explorer.new-folder-tip.label')}
+                                    data-testid="file-explorer-new-folder"
+                                    icon={<LuFolderPlus size={16} />}
+                                    onClick={(aEvent: any) => handleFolder(true, aEvent, false)}
+                                />
+                                <Button
+                                    size="side"
+                                    variant="ghost"
+                                    isToolTip
+                                    toolTipContent={t('explorer.git-tip.label')}
+                                    data-testid="file-explorer-git-clone"
+                                    icon={<LuCloudDownload size={16} />}
+                                    onClick={(aEvent: any) => handleFolder(true, aEvent, true)}
+                                />
+                                <Button size="side" variant="ghost" isToolTip toolTipContent={t('explorer.refresh.label')} data-testid="file-explorer-refresh" icon={<LuRefreshCw size={16} />} onClick={(e: any) => handleRefresh(e)} />
+                            </Button.Group>
+                        </Side.HeaderActions>
+                    )}
+                    <Side.Collapse pCallback={handleOpenFileArea} pCollapseState={sSideSizes[0] !== SIDE_SECTION_FOLDED}>
                         <span>{t('explorer.open-editors.label')}</span>
                     </Side.Collapse>
-                    {sSideSizes[0] !== 22 && (
+                    {sSideSizes[0] !== SIDE_SECTION_FOLDED && (
                         <Side.List>
                             {tabIds.map(tabId => (
                                 <OpenFile tabId={tabId} pSetSelectedTab={selectTab} key={tabId} />
@@ -441,29 +470,7 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                 </Side.Section>
                 <Side.Section>
                     <Side.Collapse pCallback={() => setCollapseTree(!sCollapseTree)} pCollapseState={sCollapseTree}>
-                        <span>{t('explorer.title.label')}</span>
-                        <Button.Group style={{ paddingTop: '3px' }}>
-                            <Button size="side" variant="ghost" isToolTip toolTipContent={t('explorer.new-file-tip.label')} data-testid="file-explorer-new-file" icon={<VscNewFile size={13} />} onClick={(aEvent: any) => handleFile(aEvent)} />
-                            <Button
-                                size="side"
-                                variant="ghost"
-                                isToolTip
-                                toolTipContent={t('explorer.new-folder-tip.label')}
-                                data-testid="file-explorer-new-folder"
-                                icon={<TbFolderPlus size={14} />}
-                                onClick={(aEvent: any) => handleFolder(true, aEvent, false)}
-                            />
-                            <Button
-                                size="side"
-                                variant="ghost"
-                                isToolTip
-                                toolTipContent={t('explorer.git-tip.label')}
-                                data-testid="file-explorer-git-clone"
-                                icon={<TbCloudDown size={14} />}
-                                onClick={(aEvent: any) => handleFolder(true, aEvent, true)}
-                            />
-                            <Button size="side" variant="ghost" isToolTip toolTipContent={t('explorer.refresh.label')} data-testid="file-explorer-refresh" icon={<MdRefresh size={14} />} onClick={(e: any) => handleRefresh(e)} />
-                        </Button.Group>
+                        <span>{t('group-kind.file.many.label')}</span>
                     </Side.Collapse>
                     {sCollapseTree &&
                         (sLoadFileTree ? (

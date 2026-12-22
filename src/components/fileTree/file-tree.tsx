@@ -2,8 +2,8 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizeFileDecision } from '@/utils/localizeFileDecision';
 import { filePathOf } from '@/features/tabs/runtime/hooks';
 import React, { useState, useEffect, useRef } from 'react';
-import styled from '@emotion/styled';
 import icons from '@/utils/icons';
+import styles from './file-tree.module.scss';
 import { FileTreeType, FileType, sortDir, sortFile } from '@/utils/fileTreeParser';
 import { useRecoilState, useSetRecoilState, useRecoilCallback } from 'recoil';
 import { getRequestSession } from '@/api/core/requestSession';
@@ -12,7 +12,7 @@ import { useTabSelector } from '@/features/tabs/runtime';
 import { gDeleteFileList, gFileTree, gRecentDirectory, gRenameFile } from '@/recoil/fileTree';
 import { extractionExtension } from '@/utils';
 import { getFileNameAndExtension, getFileNameOnly } from '@/utils/fileNameUtils';
-import { BiDownload } from '@/assets/icons/Icon';
+import { LuCloudDownload } from 'react-icons/lu';
 import { ErrorBoundary } from '@/design-system/components/ErrorBoundary';
 import { postFileList } from '@/api/repository/api';
 import { findItemByUniqueKey, findParentDirByUniqueKey } from '@/utils/file-manager';
@@ -24,7 +24,7 @@ import { useClonePrompt } from '@/components/modal/useOverwritePrompt';
 import { isTypingName, validateName } from '@/utils/fileName';
 import { isInDropSection, isMultiSelectClick } from './fileTreePath';
 import { fileMutationMessage, getFileMutationFailure, type FileMutationFailure } from '@/utils/fileMutationFailure';
-import { Toast } from '@/design-system/components';
+import { Side, Toast } from '@/design-system/components';
 import { Tooltip } from 'react-tooltip';
 import { EXTENSION_SET } from '@/utils/constants';
 import { Input } from '@/design-system/components';
@@ -441,7 +441,7 @@ interface SubTreeProps {
     onDragOver: (key: string) => void;
 }
 
-const ROW_FALLBACK = { height: 22 };
+const ROW_FALLBACK = { height: 27 };
 
 const SubTree = (props: SubTreeProps) => {
     const [sDir, setDir] = useState([...props.directory.dirs]);
@@ -544,34 +544,11 @@ export const handleGit = async (aFile: FileTreeType, aRefreshCallback: any, e?: 
 
 export const GitIcon = ({ aFile, aRefreshCallback }: { aFile: FileTreeType; aRefreshCallback: any }) => {
     const { ask: askClone, prompt: sClonePrompt } = useClonePrompt();
-    const GitDiv = styled.div`
-        display: flex;
-        width: 18px;
-        height: 18px;
-        justify-content: center;
-        align-items: center;
-
-        :hover {
-            cursor: pointer;
-            background-color: var(--neo-toolbar-hover-bg, rgba(255, 255, 255, 0.13));
-            border-radius: calc(4px * var(--neo-radius-scale, 1));
-        }
-    `;
-
-    const GitStatusIcon = () => {
-        if (aFile.virtual)
-            return (
-                <GitDiv>
-                    <BiDownload />
-                </GitDiv>
-            );
-        else return <></>;
-    };
 
     return (
         <>
-            <div data-testid="git-clone" style={{ display: 'flex', alignItems: 'center', marginRight: '16px', width: '22px', height: '22px' }} onClick={(e) => handleGit(aFile, aRefreshCallback, e, askClone)}>
-                {GitStatusIcon()}
+            <div data-testid="git-clone" className={styles.clone} onClick={(e) => handleGit(aFile, aRefreshCallback, e, askClone)}>
+                {aFile.virtual ? <LuCloudDownload size={16} /> : null}
             </div>
             {/* the dialog is portaled, but React events still bubble through this tree row: keep its clicks here */}
             {sClonePrompt ? (
@@ -583,24 +560,13 @@ export const GitIcon = ({ aFile, aRefreshCallback }: { aFile: FileTreeType; aRef
     );
 };
 
-// a name the editor can't open is dimmed, except on a selected row: there it takes the selected text colour
+// a name the editor can't open is dimmed, except on a selected row: there it takes the row's colour
 const FileNameWithTooltip = ({ file, onSelection }: { file: FileType | FileTreeType; onSelection: boolean }) => {
     return (
         <span
             data-tooltip-id="shared-file-tooltip"
             data-tooltip-content={file.name}
-            style={{
-                marginLeft: 1,
-                fontSize: '13px',
-                whiteSpace: 'nowrap',
-                textOverflow: 'ellipsis',
-                overflow: 'hidden',
-                color: file.type === 1 || (file.type === 0 && EXTENSION_SET.has(extractionExtension(file.name)))
-                    ? ''
-                    : onSelection
-                      ? 'var(--neo-selected-text, rgb(243, 243, 243))'
-                      : 'var(--neo-side-text-muted, var(--neo-text-muted, #818181))',
-            }}
+            className={file.type === 1 || EXTENSION_SET.has(extractionExtension(file.name)) || onSelection ? undefined : styles.unopenable}
         >
             {file.name}
         </span>
@@ -746,6 +712,11 @@ const FileDiv = ({
         } else if (sIsRename) setIsRename(false);
     }, [sRenameItem]);
 
+    const isPicked = checkDndItem(file);
+    const isMarked = isPicked || checkDndSection(file) || pIsDropzone;
+    // a repository listed by the server but not cloned yet: a button to clone it, nothing to unfold
+    const isRemote = (file as FileTreeType).gitClone && (file as FileTreeType).virtual;
+
     return (
         <div
             className="dragAndDrop"
@@ -758,32 +729,20 @@ const FileDiv = ({
             onDragOver={handleDragOver}
             draggable
         >
-            <Div
+            <Side.Item
                 data-testid={`file-tree-item-${encodeURIComponent(`${file.path}${file.name}`)}`}
-                data-selected={checkDndItem(file) ? 'true' : 'false'}
-                depth={depth}
-                isDndItem={checkDndItem(file)}
-                isDndSection={checkDndSection(file)}
-                isSelected={isSelected}
-                isGit={(file as FileTreeType)?.gitClone || false}
-                isDropzone={pIsDropzone}
+                data-selected={isPicked ? 'true' : 'false'}
+                depth={Math.max(depth - 1, 0)}
+                active={isSelected}
+                // Drag-and-drop marks: the drop zone, the rows being dragged, the folder under the pointer
+                className={[isMarked && styles.dropSelected, file.path + file.name + '-' + file.depth === pKeyItem && styles.key].filter(Boolean).join(' ')}
                 onClick={handleClick}
                 onContextMenu={(e) => handleOnContextMenu(e, file)}
-                isBorder={file.path + file.name + '-' + file.depth === pKeyItem}
             >
-                <div
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        overflow: 'hidden',
-                        whiteSpace: 'nowrap',
-                        textOverflow: 'ellipsis',
-                        wordBreak: 'break-all',
-                    }}
-                >
-                    <FileIcon name={icon} extension={extractionExtension(file.name) || ''} />
+                <Side.ItemContent>
+                    <Side.ItemIcon>{icons(icon || extractionExtension(file.name) || '')}</Side.ItemIcon>
                     {sIsRename ? (
-                        <div onKeyDown={handleKeyDown} onClick={(e) => e.stopPropagation()}>
+                        <div className={styles.rename} onKeyDown={handleKeyDown} onClick={(e) => e.stopPropagation()}>
                             <Input
                                 autoFocus
                                 type="text"
@@ -796,42 +755,22 @@ const FileDiv = ({
                             />
                         </div>
                     ) : (
-                        <FileNameWithTooltip file={file} onSelection={isSelected || checkDndItem(file) || checkDndSection(file) || pIsDropzone} />
+                        <Side.ItemText>
+                            <FileNameWithTooltip file={file} onSelection={isSelected || isMarked} />
+                        </Side.ItemText>
                     )}
-                </div>
-                {(file as FileTreeType).gitClone && (file as FileTreeType).virtual ? <GitIcon aFile={file as FileTreeType} aRefreshCallback={onRefresh} /> : null}
-            </Div>
+                </Side.ItemContent>
+                {isRemote ? (
+                    <Side.ItemAction>
+                        <GitIcon aFile={file as FileTreeType} aRefreshCallback={onRefresh} />
+                    </Side.ItemAction>
+                ) : file.type === 1 ? (
+                    <Side.ItemArrow isOpen={!!(file as FileTreeType).isOpen} />
+                ) : null}
+            </Side.Item>
         </div>
     );
 };
-
-const DND_BG = 'var(--neo-selected-bg, rgb(0, 83, 160))';
-// the selected row is a selection, the row under the pointer a hover
-const ROW_ACTIVE_BG = 'var(--neo-side-selected-bg, var(--neo-selected-bg, rgb(0, 83, 160)))';
-const ROW_HOVER_BG = 'var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)))';
-
-const Div = styled.div<{
-    depth: number;
-    isSelected: boolean;
-    isGit: boolean;
-    isDndItem: boolean;
-    isDndSection: boolean;
-    isBorder: boolean;
-    isDropzone: boolean;
-}>`
-    display: flex;
-    justify-content: space-between;
-    padding-left: ${(props) => props.depth * 16}px;
-    // Drag-and-drop marks (the drop zone, the rows being dragged, the folder under the pointer) take
-    // selected-bg so a theme shows them in its selection colour; a selected row takes the side panel's selected colour (side-selected-bg), a hovered one its hover (side-hover-bg).
-    background-color: ${(props) => (props.isDropzone || props.isDndItem || props.isDndSection ? DND_BG : props.isSelected ? ROW_ACTIVE_BG : 'transparent')};
-    word-break: break-all;
-    :hover {
-        cursor: pointer;
-        background-color: ${(props) => (props.isDropzone || props.isDndItem || props.isDndSection ? DND_BG : props.isSelected ? ROW_ACTIVE_BG : ROW_HOVER_BG)};
-    }
-    border: ${(props) => (props.isBorder ? 'solid 1px var(--neo-border-color-focus, rgb(0, 108, 210))' : 'solid 1px transparent')};
-`;
 
 const DirDiv = ({
     directory,
@@ -929,21 +868,3 @@ const DirDiv = ({
         </>
     );
 };
-
-const FileIcon = ({ extension, name }: { name?: string; extension?: string }) => {
-    const icon = icons(name || (extension as string));
-    return <Span>{icon}</Span>;
-};
-
-const Span = styled.span`
-    display: flex;
-    width: 16px;
-    height: 22px;
-    margin-right: 6px;
-    justify-content: center;
-    align-items: center;
-    svg {
-        width: 16px;
-        height: 16px;
-    }
-`;

@@ -78,13 +78,13 @@ describe('handleGit (virtual folder clone) — parent listing rule', () => {
 
 describe('GitIcon renders the clone dialog itself', () => {
     const clickIcon = async (aOnRowClick: jest.Mock) => {
-        const { container } = render(
+        render(
             <div onClick={aOnRowClick}>
                 <GitIcon aFile={VIRTUAL} aRefreshCallback={jest.fn()} />
             </div>
         );
         await act(async () => {
-            fireEvent.click(container.querySelector('svg')!.closest('div')!.parentElement!);
+            fireEvent.click(screen.getByTestId('git-clone'));
         });
         return screen.findByTestId('clone-replace-dialog');
     };

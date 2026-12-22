@@ -1,0 +1,23 @@
+@use '@/design-system/tokens' as t;
+
+// A new side panel's body (#1610), under the frame's title row (Side.Root). Colours are the side panel's own tokens.
+
+.panel {
+    // Korean breaks between words; a long name only where it would overflow
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.body {
+    flex: 1;
+    min-height: 0;
+    // the sides line up with the title row's name
+    padding: 16px 20px;
+    overflow: auto;
+    font-size: 13px;
+    color: t.$side-text-muted;
+}

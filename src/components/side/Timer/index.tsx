@@ -2,20 +2,17 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { useActiveTimer } from '@/features/tabs/runtime';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
-import { MdRefresh } from 'react-icons/md';
 import { Button, Page, Side, Toast } from '@/design-system/components';
 import { useEffect, useState } from 'react';
-import { GoPlus } from 'react-icons/go';
+import { LuPlus, LuRefreshCw, LuTimer } from 'react-icons/lu';
 import { TimerItemType, getTimer } from '@/api/repository/timer';
 import { useRecoilState } from 'recoil';
 import { gTimerList } from '@/recoil/recoil';
 import { resMessage } from '@/utils/resMessage';
-import icons from '@/utils/icons';
 import { isTimerRunningState, useTimerStateAction } from '@/components/timer/useTimerStateAction';
 
 export const TimerSide = () => {
     const { t } = useTranslation();
-    const [sIsCollapse, setIsCollapse] = useState<boolean>(true);
     const [sTimerList, setTimerList] = useRecoilState<TimerItemType[]>(gTimerList);
     const sActiveTimer = useActiveTimer();
     const [sPendingTimerMap, setPendingTimerMap] = useState<Record<number, boolean>>({});
@@ -36,9 +33,6 @@ export const TimerSide = () => {
     const handleRefresh = (e: React.MouseEvent) => {
         e && e.stopPropagation();
         getTimerList();
-    };
-    const handleCollapse = () => {
-        setIsCollapse(!sIsCollapse);
     };
 
     const handleToggleTimer = async (e: React.MouseEvent, aTimerInfo: TimerItemType) => {
@@ -67,38 +61,35 @@ export const TimerSide = () => {
     return (
         <Side.Container data-testid="timer-side">
             <Side.Section>
-                <Side.Collapse pCallback={handleCollapse} pCollapseState={sIsCollapse}>
-                    <span>{t('service-side.timer.label')}</span>
+                <Side.HeaderActions>
                     <Button.Group>
-                        <Button size="side" variant="ghost" icon={<GoPlus size={16} />} isToolTip data-testid="timer-new" toolTipContent={t('service-side.new-timer.label')} aria-label={t('service-side.new-timer.label')} onClick={handleCreate} />
-                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="timer-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
+                        <Button size="side" variant="ghost" icon={<LuPlus size={16} />} isToolTip data-testid="timer-new" toolTipContent={t('service-side.new-timer.label')} aria-label={t('service-side.new-timer.label')} onClick={handleCreate} />
+                        <Button size="side" variant="ghost" icon={<LuRefreshCw size={16} />} isToolTip data-testid="timer-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
                     </Button.Group>
-                </Side.Collapse>
+                </Side.HeaderActions>
 
-                {sIsCollapse && (
-                    <Side.List>
-                        {sTimerList &&
-                            sTimerList.length !== 0 &&
-                            sTimerList.map((aItem) => {
-                                const isActive = sActiveTimer === aItem.id;
-                                return (
-                                    <Side.Item key={aItem.id} data-testid={`timer-item-${encodeURIComponent(aItem.name)}`} onClick={() => openInfo(aItem)} active={isActive}>
-                                        <Side.ItemContent>
-                                            <Side.ItemIcon>{icons('timer')}</Side.ItemIcon>
-                                            <Side.ItemText><span data-testid={`timer-item-id-${aItem.id}`}>{aItem.name}</span></Side.ItemText>
-                                        </Side.ItemContent>
-                                        <Side.ItemAction>
-                                            <Page.Switch
-                                                pState={isTimerRunningState(aItem.state)}
-                                                pReadOnly={!!sPendingTimerMap[aItem.id]}
-                                                pCallback={(e) => handleToggleTimer(e, aItem)}
-                                            />
-                                        </Side.ItemAction>
-                                    </Side.Item>
-                                );
-                            })}
-                    </Side.List>
-                )}
+                <Side.List>
+                    {sTimerList &&
+                        sTimerList.length !== 0 &&
+                        sTimerList.map((aItem) => {
+                            const isActive = sActiveTimer === aItem.id;
+                            return (
+                                <Side.Item key={aItem.id} data-testid={`timer-item-${encodeURIComponent(aItem.name)}`} onClick={() => openInfo(aItem)} active={isActive}>
+                                    <Side.ItemContent>
+                                        <Side.ItemIcon><LuTimer size={16} /></Side.ItemIcon>
+                                        <Side.ItemText><span data-testid={`timer-item-id-${aItem.id}`}>{aItem.name}</span></Side.ItemText>
+                                    </Side.ItemContent>
+                                    <Side.ItemAction>
+                                        <Page.Switch
+                                            pState={isTimerRunningState(aItem.state)}
+                                            pReadOnly={!!sPendingTimerMap[aItem.id]}
+                                            pCallback={(e) => handleToggleTimer(e, aItem)}
+                                        />
+                                    </Side.ItemAction>
+                                </Side.Item>
+                            );
+                        })}
+                </Side.List>
             </Side.Section>
         </Side.Container>
     );

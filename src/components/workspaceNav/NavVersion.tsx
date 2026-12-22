@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { LuCheck, LuDownload, LuInfo } from 'react-icons/lu';
 import { NEO_RELEASES_URL, type NeoUpdateStatus } from '@/api/repository/neoUpdate';
 import styles from './WorkspaceNav.module.scss';
@@ -27,6 +28,7 @@ const openReleases = () => {
 };
 
 export const NavVersion = ({ pVersion, pStatus, pMini, pTooltipId }: NavVersionProps) => {
+    const { t } = useTranslation();
     const sUpdate = pStatus?.state === 'update-available' && !!pStatus.latestVersion;
     const sLatest = pStatus?.state === 'latest';
     const sLabel = versionLabel(pVersion, pStatus);
@@ -54,7 +56,7 @@ export const NavVersion = ({ pVersion, pStatus, pMini, pTooltipId }: NavVersionP
             {sLatest ? (
                 <span className={styles.versionLatest}>
                     <LuCheck size={12} aria-hidden="true" />
-                    latest
+                    {t('side-version.latest.label')}
                 </span>
             ) : null}
             {sUpdate ? (

@@ -1,9 +1,9 @@
 @use '../../tokens/themed' as th;
 @use '../../tokens/colors' as c;
 @use '../../tokens/mixins' as m;
-@use '../../tokens/scrollbar' as sb;
+@use '../../tokens/border-radius' as br;
 
-// shared accent for both version indicators: latest text + update chip (version/icon)
+// the accent made to read: the load error's Retry
 $version-accent: var(--neo-accent-text, #4199ff);
 
 .sideWrapper {
@@ -11,115 +11,101 @@ $version-accent: var(--neo-accent-text, #4199ff);
     flex-direction: column;
     height: 100%;
     background-color: c.$side-bg;
-    border-left: solid 0.5px c.$border-color-default;
     // the panel's own text and icon colours (tokens/_colors.scss, Areas)
     color: c.$side-text;
     --ghost-icon: #{c.$side-icon};
-    // its icon buttons' hover is the panel's "under the pointer" (the dark screen keeps the buttons' own)
-    --ghost-hover-bg: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+    // its icon buttons' hover is the panel's "under the pointer"
+    --ghost-hover-bg: #{c.$side-hover-bg};
 }
 
-.sideVersion {
-    max-height: 41px;
-    min-height: 41px;
+// The panels' icon buttons: square, one icon size, whatever the call site drew it at
+@mixin icon-button($box) {
+    min-width: $box;
+    max-width: $box;
+    min-height: $box;
+    max-height: $box;
+    border-radius: br.rounded(5px);
+
+    svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    // Button's own hover for this size is the toolbar's
+    &:hover:not(:disabled) {
+        background-color: c.$side-hover-bg;
+    }
+}
+
+// The title row (Side.Root title): the panel's name, its buttons and Close. The name starts where the rows' icons do.
+.sideHeader {
     display: flex;
-    justify-content: space-between;
+    flex: none;
     align-items: center;
-    padding: 4px 11px 0 20px;
-    border-bottom: solid 0.5px c.$border-color-default;
-    background-color: c.$color-transparent;
-    font-size: 12px;
+    box-sizing: border-box;
+    height: 44px;
+    gap: 6px;
+    padding: 4px 7px 0 17px;
+    background: c.$side-header-bg;
+}
 
-    .sideVersionButton {
-        width: 100%;
-        min-width: 0;
-        border: none;
-        background: transparent;
-        color: c.$side-text;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 0;
-        font: inherit;
-        text-align: left;
+// The mark sits in the row's left padding (it pulls itself there), so the name does not move when it shows
+.sideHeaderLead {
+    display: inline-flex;
+    flex: none;
+    margin-right: -8px;
 
-        // The "Machbase-neo" label keeps its static color; the hover affordance
-        // lives only on the update chip / latest indicator.
-        &:hover {
-            .sideVersionLatest {
-                color: var(--neo-accent-text, #4199ff);
-            }
-
-            .sideVersionUpdate {
-                background: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 10%, transparent);
-            }
-        }
-    }
-
-    .sideVersionText {
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        word-break: break-all;
-        min-width: 0;
-    }
-
-    .sideVersionNum {
-        font-family: 'D2Coding', monospace;
-        color: c.$side-text-muted;
-    }
-
-    // up-to-date: quiet check + "latest" in info blue (no filled chip)
-    .sideVersionLatest {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        flex-shrink: 0;
-        font-size: 11px;
-        font-weight: 600;
-        color: $version-accent;
-        white-space: nowrap;
-    }
-
-    // update-available: compact outlined chip, border gently breathes in blue
-    .sideVersionUpdate {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        flex-shrink: 0;
-        height: 20px;
-        padding: 0 8px;
-        border: 1px solid th.alpha(c.$accent-light, 0.32);
-        border-radius: calc(5px * var(--neo-radius-scale, 1));
-        background: transparent;
-        color: $version-accent;
-        font-size: 11px;
-        font-weight: 600;
-        line-height: 1;
-        white-space: nowrap;
-        animation: sideVersionPulse 2.6s ease-in-out infinite;
-
-        .sideVersionNum {
-            color: inherit;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            animation: none;
-            border-color: th.alpha(c.$accent-light, 0.5);
-        }
+    &:empty {
+        display: none;
     }
 }
 
-@keyframes sideVersionPulse {
-    0%,
-    100% {
-        border-color: th.alpha(c.$accent-light, 0.28);
+// The name yields before the buttons do
+.sideHeaderTitle {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: c.$text-primary;
+}
+
+.sideHeaderActions,
+.sideHeaderSlot {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0;
+
+    &:empty {
+        display: none;
     }
-    50% {
-        border-color: var(--neo-border-color-active, #005fb8);
+
+    button {
+        @include icon-button(26px);
     }
+}
+
+// A panel dragged narrower than its buttons cuts them, never Close
+.sideHeaderActions {
+    flex: 0 1 auto;
+    min-width: 26px;
+}
+
+.sideHeaderSlot {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+// Under the title row: the panel, which sizes itself to what is left
+.sideContent {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
 }
 
 .sideContainer {
@@ -130,6 +116,8 @@ $version-accent: var(--neo-accent-text, #4199ff);
     // Nothing in the tree wants horizontal scrolling: every row already ellipsises.
     overflow-x: hidden;
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: c.$border-color-strong transparent;
 
     span {
         user-select: none; /* standard syntax */
@@ -140,254 +128,174 @@ $version-accent: var(--neo-accent-text, #4199ff);
     }
 }
 
+.sideSection {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+// Two sections one over the other: the resize handle's line is the only one, from the rows' icons to their end
+.sideContainer :global(.react-split__sash .custom-split-sash .custom-split-sash-line.custom-split-sash-line--horizontal)::after {
+    right: 17px;
+    left: 17px;
+}
+
 .sideBox {
     display: flex;
     flex-direction: column;
     width: 100%;
+}
 
-    > div {
-        cursor: pointer;
+// Rows keep 8px clear of the panel's sides: a picked row is a rounded background, not a band
+.sideList {
+    flex: 1;
+    // Vertical only, for the same reason as `.sideContainer`: rows ellipsise rather than extend
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 8px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: c.$border-color-strong transparent;
 
-        &:hover {
-            background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
-        }
-
-        // a selected row's icons take the selected text colour: the panel's icon grey is lost on the selection
-        &.active {
-            background-color: var(--neo-side-selected-bg, var(--neo-selected-bg, rgb(0, 83, 160)));
-            --ghost-icon: #{c.$selected-text};
-
-            .itemIcon {
-                color: c.$selected-text;
-            }
-        }
+    // under the title row or a search field, not under a group's name
+    &:first-child {
+        padding-top: 6px;
     }
 }
 
-// Base subtitle style shared by all sidebar section titles
-%sideSubTitleBase {
-    cursor: pointer;
-    height: 22px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    font-size: 13px;
-    background-color: c.$side-header-bg;
-    border-bottom: 0.5px solid c.$border-color-default;
-    // border-top: 0.5px solid c.$border-color-default;
+// A group's name, as the menu's groups (Side.Title without the fold, Side.Collapse with it). A panel of one list
+// has none: its title row already says it.
+.sideGroup {
+    @include m.nav-group;
+    flex: none;
+    gap: 6px;
+    min-width: 0;
+    margin: 7px 8px 0;
+    color: c.$side-text-muted;
     white-space: nowrap;
-    // Without this the header row sets the panel's minimum width: its title and its
-    // button group are both `nowrap` and neither used to shrink, pinning min-content
-    // at ~165px. Narrower than that, single-section panels (DB Explorer, References)
-    // grew a horizontal scrollbar and could scroll their own header out of view, while
-    // the split-pane ones (Explorer, Security) just sliced the last button in half.
-    min-width: 0;
-}
-
-// The title text yields before the buttons do. The action icons are fixed-size targets
-// — squeezing them is what produced the half-cut refresh button — so the label is the
-// only thing here that can give, and it ellipsises like every other name in the panel.
-%sideSubTitleLabel {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-// Standard subtitle without collapse functionality
-.sideSubTitle {
-    @extend %sideSubTitleBase;
-    padding: 0 11px 0 20px;
-
-    .filesOpenOption {
-        width: 100%;
-        min-width: 0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 4px;
-
-        // Direct children only: the label yields, anything else (button groups, badges)
-        // keeps its size. Scoped with `>` so it cannot reach a span inside a button.
-        > span {
-            @extend %sideSubTitleLabel;
-        }
-
-        // svg {
-        //     color: c.$text-secondary;
-        // }
-
-        // svg:hover {
-        //     color: c.$text-primary;
-        // }
-    }
-}
-
-// Editor title with collapse icon (extends base styles)
-.editorsTitle {
-    @extend %sideSubTitleBase;
-    padding: 0 11px 0 4px;
-
-    // Remove top border when directly following another editorsTitle (collapsed sections)
-    .editorsTitle + & {
-        border-top: none;
-    }
-
-    // Default: first child in any context has no border-top
-    // Non-first-child has border-top
-    &:not(:first-child) {
-        border-top: 0.5px solid c.$border-color-default;
-    }
-
-    // For split pane sections: if parent div is not first child, show border-top even if this is first child
-    div:not(:first-child) > &:first-child {
-        // border-top: 0.5px solid c.$border-color-default;
-    }
-
-    .collapseIcon {
-        @include m.chevron-icon;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        font-size: 13px;
-
-        svg {
-            width: 13px;
-            height: 13px;
-        }
-
-        &.open {
-            @include m.chevron-icon-open;
-        }
-    }
-
-    .filesOpenOption {
-        width: 100%;
-        min-width: 0;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 4px;
-
-        > span {
-            @extend %sideSubTitleLabel;
-        }
-    }
-}
-
-// Side.Item styles
-.sideItem {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-left: 16px;
-    height: 22px;
     cursor: pointer;
-    min-width: 0;
 
     &:hover {
-        background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+        color: c.$text-primary;
+    }
+}
+
+// The name yields before the buttons do: squeezing those cut the last one in half
+.sideGroupBody {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+
+    // Direct children only, so it cannot reach a span inside a button
+    > span {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
+    button {
+        @include icon-button(24px);
+    }
+}
+
+// A fold's chevron, at the right end of a group's name and of a row
+.sideChevron {
+    display: flex;
+    flex: none;
+    color: c.$side-text-muted;
+    transition: transform 0.15s ease;
+
+    svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    &.open {
+        transform: rotate(90deg);
+    }
+}
+
+// A row: the menu's
+.sideItem {
+    @include m.nav-row;
+    position: relative;
+    min-width: 0;
+    padding-left: calc(9px + var(--side-depth, 0) * 14px);
+    cursor: pointer;
+
+    &:hover {
+        background-color: c.$side-hover-bg;
+        color: c.$text-primary;
+    }
+
+    // the one that is open: a background only, its icon in the accent
     &.active {
-        background-color: var(--neo-side-selected-bg, var(--neo-selected-bg, rgb(0, 83, 160)));
-        --ghost-icon: #{c.$selected-text};
+        background-color: c.$side-selected-bg;
+        font-weight: 500;
+        color: c.$text-primary;
 
         .itemIcon {
-            color: c.$selected-text;
+            color: c.$accent-text;
         }
+    }
+
+    // under another row: a line down from the middle of each parent's icon
+    &.nested::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 16.5px;
+        width: calc((var(--side-depth) - 1) * 14px + 1px);
+        background: repeating-linear-gradient(to right, c.$border-color-default 0 1px, transparent 1px 14px);
+        pointer-events: none;
     }
 
     .itemContent {
         display: flex;
-        align-items: center;
         flex: 1 1 auto;
+        align-items: center;
+        gap: 10px;
         min-width: 0;
         overflow: hidden;
-        gap: 0;
 
-        // Handle nested buttons
-        > button {
-            flex: 1 1 auto;
-            min-width: 0;
-            max-width: 100%;
-            overflow: hidden;
-            display: flex !important;
-            align-items: center;
-            justify-content: flex-start !important;
-            width: auto !important;
-            gap: 0;
-
-            // Make sure icon and text inside button also respect flex
-            .itemIcon {
-                flex-shrink: 0;
-            }
-
-            .itemText {
-                flex: 1 1 auto;
-                min-width: 0;
-                overflow: hidden !important;
-                text-overflow: ellipsis !important;
-                white-space: nowrap !important;
-            }
-
-            // Override button__text wrapper
-            > div {
-                flex: 1 1 auto;
-                min-width: 0;
-                overflow: hidden;
-
-                > .itemIcon {
-                    flex-shrink: 0;
-                }
-
-                > .itemText {
-                    flex: 1 1 auto;
-                    min-width: 0;
-                    overflow: hidden !important;
-                    text-overflow: ellipsis !important;
-                    white-space: nowrap !important;
-                }
-            }
-        }
-
-        // Handle sibling div (like record count)
-        + div {
+        // What follows the name (a record count) may shrink; the row's buttons may not
+        + div:not(.itemAction) {
             flex: 0 1 auto;
             min-width: 0;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            margin-left: 4px;
         }
     }
 
     .itemIcon {
         display: flex;
-        width: 13px;
-        height: 13px;
-        margin-right: 6px;
-        justify-content: center;
-        align-items: center;
         flex-shrink: 0;
-        // an icon, not text: the panel's icon colour (a selected row's: the selected text colour, above)
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        // an icon, not text: the panel's icon colour (the open row's: the accent, above)
         color: c.$side-icon;
 
         svg {
-            width: 13px;
-            height: 13px;
+            width: 16px;
+            height: 16px;
         }
     }
 
     .itemText {
-        font-size: 13px;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        overflow: hidden;
+        display: block;
         flex: 1;
         min-width: 0;
-        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .itemTextWrapper {
@@ -397,142 +305,112 @@ $version-accent: var(--neo-accent-text, #4199ff);
         min-width: 0;
         max-width: 100%;
 
-        .itemText {
-            white-space: nowrap;
-            text-overflow: ellipsis;
+        // Handle nested divs from children
+        .itemText > div {
+            display: block;
             overflow: hidden;
-            min-width: 0;
-
-            // Handle nested divs from children
-            > div {
-                white-space: nowrap;
-                text-overflow: ellipsis;
-                overflow: hidden;
-                display: block;
-            }
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
-        .itemTextCopy {
-            display: inline-flex;
-            align-items: center;
-            flex-shrink: 0;
-            opacity: 0;
-            transition: opacity 0.15s ease;
-        }
-
+        .itemTextCopy,
         .itemTextExtraAction {
             display: inline-flex;
-            align-items: center;
             flex-shrink: 0;
+            align-items: center;
             opacity: 0;
             transition: opacity 0.15s ease;
         }
 
-        &.showAlways .itemTextCopy {
-            opacity: 1;
-        }
-
+        &.showAlways .itemTextCopy,
         &.showAlways .itemTextExtraAction {
             opacity: 1;
         }
-
-        &:not(.showAlways):hover .itemTextCopy {
-            opacity: 1;
-        }
-
-        &:not(.showAlways):hover .itemTextExtraAction {
-            opacity: 1;
-        }
     }
 
-    &:hover .itemTextWrapper:not(.showAlways) .itemTextCopy {
+    &:hover .itemTextWrapper .itemTextCopy,
+    &:hover .itemTextWrapper .itemTextExtraAction {
         opacity: 1;
     }
 
-    &:hover .itemTextWrapper:not(.showAlways) .itemTextExtraAction {
-        opacity: 1;
-    }
-
+    // The buttons end where the rows' chevrons do: a button's box is wider than its icon
     .itemAction {
         display: flex;
-        align-items: center;
-        padding-right: 11px;
         flex-shrink: 0;
-        opacity: 1;
+        align-items: center;
+        margin-right: -4px;
+
+        &:empty {
+            display: none;
+        }
+
+        button {
+            @include icon-button(24px);
+        }
     }
 }
 
-// Side.ItemArrow styles (same as collapseIcon)
-.itemArrow {
-    @include m.chevron-icon;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-shrink: 0;
-    margin-right: 2px;
-
-    svg {
-        width: 13px;
-        height: 13px;
-    }
-
-    &.open {
-        @include m.chevron-icon-open;
-    }
-}
-
-// Side.LoadError — the side panels' "this list could not be read" line (issue #1570 F-180, F-103).
-// One row the height of a section header, so the list under it loses as little as possible.
-// The row itself stays the header's colour and only the glyph is red: these panels mark state on
-// the glyph (see the App Store's catalog icon), not with a coloured band.
+// Side.LoadError — the side panels' "this list could not be read" (issue #1570 F-180, F-103): what happened with
+// Retry, and the reason under it. Only the glyph is coloured: these panels mark state on the glyph, not with a band.
 .sideLoadError {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    display: grid;
     flex-shrink: 0;
-    height: 22px;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
     min-width: 0;
-    padding: 0 11px 0 8px;
-    background-color: c.$side-header-bg;
-    border-bottom: 0.5px solid c.$border-color-default;
-    color: c.$side-text;
-    font-size: 12px;
-    white-space: nowrap;
+    padding: 4px 17px 8px;
+    font-size: 13px;
+    color: c.$text-primary;
 }
 
 .sideLoadErrorIcon {
-    flex-shrink: 0;
     color: c.$error-text;
 }
 
-.sideLoadErrorText {
-    flex: 1 1 auto;
-    min-width: 0;
+// the list on screen is an earlier one: a warning, not an empty panel
+.sideLoadErrorStale .sideLoadErrorIcon {
+    color: c.$warning-text;
+}
+
+.sideLoadErrorTitle {
+    grid-row: 1;
+    grid-column: 2;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-// what the server said, set as the server's text
+.sideLoadErrorGap {
+    // between the two for a screen reader; on the screen they are two lines
+    @include m.visually-hidden;
+}
+
 .sideLoadErrorReason {
-    font-family: 'D2Coding', monospace;
+    grid-row: 2;
+    grid-column: 2 / -1;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
     font-size: 11px;
+    line-height: 1.45;
     color: c.$side-text-muted;
-}
-
-.sideLoadErrorTime {
-    color: c.$side-text-muted;
+    overflow-wrap: anywhere;
 }
 
 // A <button>, so the global `button { border-radius: 8px }` in src/index.css reaches it —
 // restated here along with every other box property the browser would add.
 .sideLoadErrorRetry {
-    flex-shrink: 0;
+    grid-row: 1;
+    grid-column: 3;
     padding: 0;
     border: none;
     border-radius: 0;
     background: transparent;
     color: $version-accent;
     font: inherit;
+    font-size: 11px;
     cursor: pointer;
 
     &:hover:not(:disabled) {

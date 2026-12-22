@@ -1,62 +1,56 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '@/i18n';
-import type { ComponentProps } from 'react';
 import { Side } from './index';
 
-describe('SideVersion', () => {
-    const originalOpen = window.open;
-    const renderSideVersion = (props: Omit<ComponentProps<typeof Side.Root>, 'children'>) => {
-        return render(<Side.Root {...props}>content</Side.Root>);
-    };
+// issue #1610 — every side panel under one title row, its own buttons in it
+describe('Side.Root title row', () => {
+    const Panel = () => (
+        <Side.Container>
+            <Side.HeaderActions lead={<i data-testid="mark" />}>
+                <button type="button">Refresh</button>
+            </Side.HeaderActions>
+            list
+        </Side.Container>
+    );
 
-    beforeEach(() => {
-        window.open = jest.fn();
+    test("draws the panel's name, its buttons, then Close, in the row", () => {
+        const onClose = jest.fn();
+        render(
+            <Side.Root title="Timers" onClose={onClose}>
+                <Panel />
+            </Side.Root>,
+        );
+        const row = screen.getByTestId('side-panel-header');
+        expect(screen.getByRole('heading', { name: 'Timers' })).toBeInTheDocument();
+        expect(row).toContainElement(screen.getByTestId('mark'));
+        const buttons = screen.getAllByRole('button');
+        expect(buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Refresh', 'Close panel']);
+        buttons.forEach((button) => expect(row).toContainElement(button));
+
+        fireEvent.click(buttons[1]);
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    afterEach(() => {
-        window.open = originalOpen;
+    test('a panel that leaves takes its buttons with it; the name and Close stay', () => {
+        const { rerender } = render(
+            <Side.Root title="Timers" onClose={jest.fn()}>
+                <Panel />
+            </Side.Root>,
+        );
+        rerender(
+            <Side.Root title="Shells" onClose={jest.fn()}>
+                <div>another panel</div>
+            </Side.Root>,
+        );
+        expect(screen.getByRole('heading', { name: 'Shells' })).toBeInTheDocument();
+        expect(screen.getAllByRole('button')).toHaveLength(1);
+        expect(screen.queryByTestId('mark')).not.toBeInTheDocument();
     });
 
-    test('renders current version without status indicator', () => {
-        renderSideVersion({ pServer: { version: 'v8.5.2' } });
-
-        expect(screen.getByText('Machbase-neo')).toBeInTheDocument();
-        expect(screen.getByText('v8.5.2')).toBeInTheDocument();
-        expect(screen.queryByText('latest')).not.toBeInTheDocument();
-    });
-
-    test('renders latest indicator', () => {
-        renderSideVersion({ pServer: { version: 'v8.5.6' }, pNeoUpdateStatus: { state: 'latest', currentVersion: 'v8.5.6', latestVersion: 'v8.5.6' } });
-
-        expect(screen.getByText('latest')).toBeInTheDocument();
-    });
-
-    test('translates latest status while retaining the server version', async () => {
-        renderSideVersion({ pServer: { version: 'v8.5.6' }, pNeoUpdateStatus: { state: 'latest', currentVersion: 'v8.5.6', latestVersion: 'v8.5.6' } });
-        try {
-            await act(async () => { await i18n.changeLanguage('ko'); });
-            expect(screen.getByText('최신 버전')).toBeInTheDocument();
-            expect(screen.getByText('v8.5.6')).toBeInTheDocument();
-        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
-    });
-
-    test('renders update chip with the new version', () => {
-        renderSideVersion({
-            pServer: { version: 'v8.5.2' },
-            pNeoUpdateStatus: { state: 'update-available', currentVersion: 'v8.5.2', latestVersion: 'v8.5.6' },
-        });
-
-        // chip carries only the new version (v8.5.6); the current version (v8.5.2) stays as plain text
-        expect(screen.getByText('v8.5.6')).toBeInTheDocument();
-        expect(screen.queryByText('Update v8.5.6')).not.toBeInTheDocument();
-    });
-
-    test('opens Neo home on click', () => {
-        renderSideVersion({ pServer: { version: 'v8.5.2' } });
-
-        fireEvent.click(screen.getByRole('button', { name: /Machbase-neo v8.5.2/ }));
-
-        expect(window.open).toHaveBeenCalledWith('https://docs.machbase.com/neo/releases/', '_blank', 'noopener,noreferrer');
+    test('without a titled frame the buttons stay in the panel', () => {
+        render(<Panel />);
+        expect(screen.queryByTestId('side-panel-header')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
     });
 });
 

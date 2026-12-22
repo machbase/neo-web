@@ -2,10 +2,9 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { useActiveBridge, useActiveSubr } from '@/features/tabs/runtime';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
-import { MdRefresh } from 'react-icons/md';
 import { Button, Side, Toast } from '@/design-system/components';
-import { useEffect, useState } from 'react';
-import { GoPlus } from 'react-icons/go';
+import { useEffect } from 'react';
+import { LuDatabase, LuPlus, LuRefreshCw, LuSignpost } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
 import { resMessage } from '@/utils/resMessage';
@@ -16,7 +15,6 @@ import { SUBSCRIBER_TYPE } from '../../bridge/content';
 
 export const BridgeSide = () => {
     const { t } = useTranslation();
-    const [sIsCollapse, setIsCollapse] = useState<boolean>(true);
     const [sBridge, setBridge] = useRecoilState<BridgeItemType[]>(gBridgeList);
     const sActiveName = useActiveBridge();
     const sActiveSubrName = useActiveSubr();
@@ -44,9 +42,6 @@ export const BridgeSide = () => {
         e && e.stopPropagation();
         getBridgeList();
     };
-    const handleCollapse = () => {
-        setIsCollapse(!sIsCollapse);
-    };
     // const getState = (aState: string) => {
     //     if (aState.toUpperCase() === 'RUNNING' || aState.toUpperCase() === 'STARTING') return '#5CA3DC';
     //     return 'RGB(117, 117, 120)';
@@ -60,47 +55,45 @@ export const BridgeSide = () => {
     return (
         <Side.Container data-testid="bridge-side">
             <Side.Section>
-                <Side.Collapse pCallback={handleCollapse} pCollapseState={sIsCollapse}>
-                    <span>{t('service-side.bridge.label')}</span>
+                <Side.HeaderActions>
                     <Button.Group>
-                        <Button size="side" variant="ghost" icon={<GoPlus size={16} />} isToolTip data-testid="bridge-new" toolTipContent={t('service-side.new-bridge.label')} aria-label={t('service-side.new-bridge.label')} onClick={handleCreate} />
-                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="bridge-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
+                        <Button size="side" variant="ghost" icon={<LuPlus size={16} />} isToolTip data-testid="bridge-new" toolTipContent={t('service-side.new-bridge.label')} aria-label={t('service-side.new-bridge.label')} onClick={handleCreate} />
+                        <Button size="side" variant="ghost" icon={<LuRefreshCw size={16} />} isToolTip data-testid="bridge-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
                     </Button.Group>
-                </Side.Collapse>
+                </Side.HeaderActions>
 
-                {sIsCollapse && (
-                    <Side.List>
-                        {sBridge &&
-                            sBridge.length !== 0 &&
-                            sBridge.map((aItem, aIdx: number) => {
-                                return (
-                                    <Side.Box key={aIdx}>
-                                        <Side.Item onClick={() => openBridgeInfo(aItem)} data-testid={`bridge-item-${encodeURIComponent(aItem.name)}`} active={sActiveName === aItem?.name}>
-                                            <Side.ItemContent>
-                                                <Side.ItemIcon style={{ width: '16px' }}>
-                                                    {icons(SUBSCRIBER_TYPE.includes(aItem?.type) ? ((aItem?.type as any) === 'mqtt' ? 'bridge-mqtt' : 'bridge-nats') : 'bridge-db')}
-                                                </Side.ItemIcon>
-                                                <Side.ItemText>{aItem?.name}</Side.ItemText>
-                                            </Side.ItemContent>
-                                        </Side.Item>
+                <Side.List>
+                    {sBridge &&
+                        sBridge.length !== 0 &&
+                        sBridge.map((aItem, aIdx: number) => {
+                            return (
+                                <Side.Box key={aIdx}>
+                                    <Side.Item onClick={() => openBridgeInfo(aItem)} data-testid={`bridge-item-${encodeURIComponent(aItem.name)}`} active={sActiveName === aItem?.name}>
+                                        <Side.ItemContent>
+                                            <Side.ItemIcon>
+                                                {SUBSCRIBER_TYPE.includes(aItem?.type) ? icons((aItem?.type as any) === 'mqtt' ? 'bridge-mqtt' : 'bridge-nats') : <LuDatabase size={16} />}
+                                            </Side.ItemIcon>
+                                            <Side.ItemText>{aItem?.name}</Side.ItemText>
+                                        </Side.ItemContent>
+                                    </Side.Item>
 
-                                        {aItem?.childs &&
-                                            aItem.childs.map((aChild, bIdx) => {
-                                                return (
-                                                    <Side.Item key={aChild.id} onClick={() => openSubscriber(aItem, aChild)} active={sActiveSubrName === aChild.id}>
-                                                        <Side.ItemContent>
-                                                            <Side.ItemIcon>{aItem?.childs?.length == bIdx + 1 ? '└' : '├'}</Side.ItemIcon>
-                                                            <Side.ItemIcon>{icons('bridge-child')}</Side.ItemIcon>
-                                                            <Side.ItemText>{aChild.name}</Side.ItemText>
-                                                        </Side.ItemContent>
-                                                    </Side.Item>
-                                                );
-                                            })}
-                                    </Side.Box>
-                                );
-                            })}
-                    </Side.List>
-                )}
+                                    {aItem?.childs &&
+                                        aItem.childs.map((aChild) => {
+                                            return (
+                                                <Side.Item key={aChild.id} depth={1} onClick={() => openSubscriber(aItem, aChild)} active={sActiveSubrName === aChild.id}>
+                                                    <Side.ItemContent>
+                                                        <Side.ItemIcon>
+                                                            <LuSignpost size={16} />
+                                                        </Side.ItemIcon>
+                                                        <Side.ItemText>{aChild.name}</Side.ItemText>
+                                                    </Side.ItemContent>
+                                                </Side.Item>
+                                            );
+                                        })}
+                                </Side.Box>
+                            );
+                        })}
+                </Side.List>
             </Side.Section>
         </Side.Container>
     );

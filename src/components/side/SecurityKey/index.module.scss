@@ -8,15 +8,10 @@
 }
 
 // right-aligned metadata on a list row: expiry for certificates, hint for tokens.
-// `.sideItem` ships with padding-left only, so without this the text sits flush against the
-// panel edge. 11px matches the section header's padding-right, putting the meta on the same
-// right rail as the refresh/+ controls above it.
 .meta {
     display: flex;
     align-items: center;
     margin-left: auto;
-    padding-left: t.$spacing-8;
-    padding-right: 11px;
     color: t.$side-text-muted;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
@@ -49,7 +44,7 @@
 }
 
 .empty {
-    padding: t.$spacing-12 t.$spacing-16;
+    padding: 5px 9px;
+    font-size: 13px;
     color: t.$side-text-muted;
-    font-size: 12px;
 }

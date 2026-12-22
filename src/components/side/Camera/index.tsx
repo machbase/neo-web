@@ -314,7 +314,7 @@ export const CameraSide = () => {
                                                 onClick={hasError ? undefined : () => handleServerClick(config)}
                                                 style={{
                                                     ...(hasError ? { cursor: 'default' } : undefined),
-                                                    ...(isActiveServer ? { boxShadow: 'inset 2px 0 0 0 var(--neo-selected-text, rgb(243, 243, 243))', backgroundColor: 'var(--neo-side-selected-bg, var(--neo-selected-bg, rgb(0, 83, 160)))' } : undefined),
+                                                    ...(isActiveServer ? { boxShadow: 'inset 2px 0 0 0 var(--neo-selected-text, rgb(243, 243, 243))', backgroundColor: 'var(--neo-side-selected-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)))' } : undefined),
                                                 }}
                                             >
                                                 <Side.ItemContent>

@@ -202,8 +202,8 @@ const HomeContent = () => {
                             // The side frame itself (header, server status); each panel inside has its own boundary.
                             <ErrorBoundary name="region:side" variant="region">
                                 <SidePanel
-                                    pServer={sServer}
-                                    pNeoUpdateStatus={sNeoUpdateStatus}
+                                   
+                                   
                                     pGetInfo={getInfo}
                                     pSavedPath={sSavedPath}
                                     pSelectedExtension={sSelectedExtension}

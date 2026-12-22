@@ -5,11 +5,10 @@ import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managem
 import { KeyItemType, getKeyList } from '@/api/repository/key';
 import { ApiTokenItemType, getApiTokens } from '@/api/repository/token';
 import { MouseEvent, useEffect, useState } from 'react';
-import { MdRefresh } from 'react-icons/md';
 import { gKeyList, gTokenList } from '@/recoil/recoil';
 import { useRecoilState } from 'recoil';
 import { resMessage } from '@/utils/resMessage';
-import { GoPlus } from 'react-icons/go';
+import { LuPlus, LuRefreshCw } from 'react-icons/lu';
 import moment from 'moment';
 import { Button, Side, Toast } from '@/design-system/components';
 import { TokenIcon } from '@/components/securityKey/icons';
@@ -85,8 +84,8 @@ export const SecurityKeySide = () => {
                         <span className={styles.count}>{sTokenList?.length ?? 0}</span>
                     </span>
                     <Button.Group>
-                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.refresh.label')} icon={<MdRefresh size={16} />} onClick={(aEvent: MouseEvent) => tokenList(aEvent)} data-testid="security-token-refresh" aria-label={t('security-side.refresh-tokens.label')} />
-                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.new-token.label')} icon={<GoPlus size={16} />} onClick={(aEvent: MouseEvent) => createToken(aEvent)} data-testid="security-new-token" aria-label={t('security-side.new-token.label')} />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.refresh.label')} icon={<LuRefreshCw size={16} />} onClick={(aEvent: MouseEvent) => tokenList(aEvent)} data-testid="security-token-refresh" aria-label={t('security-side.refresh-tokens.label')} />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.new-token.label')} icon={<LuPlus size={16} />} onClick={(aEvent: MouseEvent) => createToken(aEvent)} data-testid="security-new-token" aria-label={t('security-side.new-token.label')} />
                     </Button.Group>
                 </Side.Collapse>
                 {sCollapseToken && (
@@ -105,7 +104,7 @@ export const SecurityKeySide = () => {
                                     >
                                         <Side.ItemContent>
                                             <Side.ItemIcon>
-                                                <TokenIcon size={14} />
+                                                <TokenIcon size={16} />
                                             </Side.ItemIcon>
                                             <Side.ItemText><span data-testid={`security-token-id-${aToken.id}`}>{aToken.name}</span></Side.ItemText>
                                         </Side.ItemContent>
@@ -132,8 +131,8 @@ export const SecurityKeySide = () => {
                         <span className={styles.count}>{sCertList?.length ?? 0}</span>
                     </span>
                     <Button.Group>
-                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.refresh.label')} icon={<MdRefresh size={16} />} onClick={(aEvent: MouseEvent) => certList(aEvent)} aria-label={t('security-side.refresh-certificates.label')} />
-                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.new-certificate.label')} icon={<GoPlus size={16} />} onClick={(aEvent: MouseEvent) => createCert(aEvent)} data-testid="security-new-certificate" aria-label={t('security-side.new-certificate.label')} />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.refresh.label')} icon={<LuRefreshCw size={16} />} onClick={(aEvent: MouseEvent) => certList(aEvent)} aria-label={t('security-side.refresh-certificates.label')} />
+                        <Button size="side" variant="ghost" isToolTip toolTipContent={t('security-side.new-certificate.label')} icon={<LuPlus size={16} />} onClick={(aEvent: MouseEvent) => createCert(aEvent)} data-testid="security-new-certificate" aria-label={t('security-side.new-certificate.label')} />
                     </Button.Group>
                 </Side.Collapse>
                 {sCollapseCert && (
@@ -145,7 +144,7 @@ export const SecurityKeySide = () => {
                                     <Side.Item key={aCert.id} active={sActiveKey === aCert.id} onClick={() => openCert(aCert)} tooltip={`${t('security-field.id.label')} ${aCert.id}`}>
                                         <Side.ItemContent>
                                             <Side.ItemIcon>
-                                                <PiCertificateLight size={14} />
+                                                <PiCertificateLight size={16} />
                                             </Side.ItemIcon>
                                             <Side.ItemText>{aCert.name}</Side.ItemText>
                                         </Side.ItemContent>

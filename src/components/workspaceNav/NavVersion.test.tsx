@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import i18n from '@/i18n';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { NavVersion } from './NavVersion';
 
 // The server's version under the menu's logo (it was the side panel's top line, Side.Root).
@@ -18,10 +19,15 @@ test('shows the version alone when there is no word on updates', () => {
     expect(screen.queryByText('latest')).not.toBeInTheDocument();
 });
 
-test('says latest', () => {
+test('says latest', async () => {
     render(<NavVersion pVersion="v8.5.6" pStatus={{ state: 'latest', currentVersion: 'v8.5.6', latestVersion: 'v8.5.6' }} pMini={false} pTooltipId="tip" />);
     expect(screen.getByText('latest')).toBeInTheDocument();
     expect(screen.getByRole('button')).toHaveAttribute('title', 'Machbase-neo v8.5.6, latest version, open release page');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('최신 버전')).toBeInTheDocument();
+        expect(screen.getByText('v8.5.6')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
 
 test('shows the new version when one is out', () => {
