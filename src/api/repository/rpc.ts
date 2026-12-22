@@ -15,6 +15,7 @@
  */
 
 import request from '@/api/core';
+import { resMessage } from '@/utils/resMessage';
 
 export interface JsonRpcError {
     code: number;
@@ -42,6 +43,19 @@ export function rpcFailure<T extends object>(response: JsonRpcResponse<unknown>,
     if (!error) return null;
     if (error.message) return encode(error.message);
     return { ...encode(`JSON-RPC error ${error.code}`), rpcErrorCode: error.code };
+}
+
+/**
+ * Why a read failed, or null when it answered. The api core RESOLVES with the axios error (network failure) or
+ * the error response (HTTP error) instead of rejecting, so a body that is not JSON-RPC is a failed read, not an
+ * empty list (issue #1570 F-29).
+ */
+export function rpcReadFailure<T extends object>(response: JsonRpcResponse<unknown>, encode: (reason: string) => T, fallback = '') {
+    const error = rpcFailure(response, encode);
+    if (error || response?.jsonrpc === '2.0') return error;
+    const reason = resMessage(response, (response as { message?: string } | undefined)?.message || '');
+    // Preserve server messages verbatim, even when they match the local fallback.
+    return reason ? encode(reason) : { ...encode(fallback), fallbackUsed: true };
 }
 
 export interface JsonRpcOptions {
