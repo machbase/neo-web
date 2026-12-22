@@ -19,6 +19,8 @@
 // string[] (empty when absent or non-array). Note: `serviceSummary.running`
 // is a count, while top-level `running` is a boolean derived from `healthy`.
 
+import { answerWithin, READ_TIMEOUT_MS } from '../answerWithin';
+
 export type PkgServiceSummary = {
     scope: string;
     total: number;
@@ -52,11 +54,16 @@ function parseServiceSummary(raw: unknown): PkgServiceSummary | undefined {
 }
 
 export async function checkPkgHealth(appName: string): Promise<PkgHealthStatus> {
-    try {
-        const res = await fetch(`/public/${appName}/cgi-bin/api/health`, { method: 'GET' });
+    const asking = new AbortController();
+    const ask = async (): Promise<any> => {
+        const res = await fetch(`/public/${appName}/cgi-bin/api/health`, { method: 'GET', signal: asking.signal });
         // 503 from a live controller still returns JSON; HTTP-level errors
         // (network, 404 because cgi-bin doesn't exist, etc.) drop into catch.
-        const body: any = await res.json().catch(() => null);
+        return res.json().catch(() => null);
+    };
+    try {
+        // A controller that takes the request and never answers is as unreachable as one that is gone.
+        const body: any = await answerWithin(READ_TIMEOUT_MS, ask());
         if (!body || typeof body !== 'object') return UNREACHABLE;
         if (body.ok !== true) return UNREACHABLE;
         const data = body.data ?? {};
@@ -67,6 +74,21 @@ export async function checkPkgHealth(appName: string): Promise<PkgHealthStatus> 
             serviceSummary: parseServiceSummary(data.service_summary),
         };
     } catch {
+        asking.abort();
         return UNREACHABLE;
     }
+}
+
+/**
+ * Whether a probe shows at least one service still running. Errors-only state (running=0
+ * with errors[]) does not count: a broken package whose services are already down can be
+ * replaced or removed. Legacy controllers without `serviceSummary` fall back to the
+ * boolean `running` / `status === 'running'` signal. An unreachable controller counts as
+ * nothing running — holding a package back for it would strand the ones whose CGI
+ * endpoint is gone.
+ */
+export function servicesRunning(health: PkgHealthStatus): boolean {
+    if (!health.reachable) return false;
+    if (health.serviceSummary) return health.serviceSummary.running > 0;
+    return health.running === true || health.status === 'running';
 }

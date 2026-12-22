@@ -3,8 +3,8 @@
 // the plan itself is the real `planPackageChange` over a catalog in recoil.
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { RecoilRoot, type MutableSnapshot } from 'recoil';
-import { gCatalogAll, gCatalogStatus, gServerVersion } from '@/recoil/appStore';
+import { RecoilRoot, useSetRecoilState, type MutableSnapshot } from 'recoil';
+import { gCatalogAll, gCatalogStatus, gPkgBusy, gServerVersion } from '@/recoil/appStore';
 import { PkgPlanDialog } from './PkgPlanDialog';
 import type { PlanRequest } from './pkgPlan';
 import type { StepProgress } from './pkgLifecycle/runProgress';
@@ -13,7 +13,7 @@ const mockRun = jest.fn();
 jest.mock('./pkgLifecycle/usePkgCommand', () => ({ usePkgPlanRunner: () => mockRun }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn(() => true) }));
 
-const hub = (version: string, extra: object = {}) => ({ version, minServer: '', source: 'hub', ...extra });
+const hub = (version: string, extra: object = {}) => ({ version, minServer: '', origin: { from: 'hub', ref: version }, ...extra });
 const CATALOG: any[] = [
     {
         name: 'neo-pkg-media',
@@ -157,7 +157,7 @@ test('a version taken from a server archive is unpacked, not downloaded', async 
         return new Promise(() => undefined);
     });
     const init = ({ set }: MutableSnapshot) => {
-        set(gCatalogAll, [{ name: 'neo-pkg-mailer', github: { description: '' }, versions: [{ version: '1.1.0', minServer: '', source: 'local' }] }] as any);
+        set(gCatalogAll, [{ name: 'neo-pkg-mailer', github: { description: '' }, versions: [{ version: '1.1.0', minServer: '', origin: { from: 'local', ref: '1.1.0' } }] }] as any);
         set(gServerVersion, '8.7.3');
         set(gCatalogStatus, { mode: 'online' });
     };
@@ -340,4 +340,265 @@ test('a repair that is blocked marks the dependency it cannot get, not "No chang
         ['neo-pkg-dash', 'v1.0.0', 'v1.0.0', 'Still needs geo'],
         ['neo-pkg-geo', 'Not installed', 'Not installed', "Can't be installed"],
     ]);
+});
+
+// The run rebuilds the catalog under the window. Until the button is pressed the rows
+// follow it; from then on they are what was confirmed.
+test('the rows are what holds now until it runs, and what was confirmed from then on', async () => {
+    let setCatalog!: (cards: any[]) => void;
+    const Catalog = () => {
+        setCatalog = useSetRecoilState(gCatalogAll);
+        return null;
+    };
+    let finish!: (outcome: object) => void;
+    mockRun.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(
+        <RecoilRoot
+            initializeState={({ set }) => {
+                set(gCatalogAll, CATALOG);
+                set(gServerVersion, '8.7.3');
+                set(gCatalogStatus, { mode: 'online' });
+            }}
+        >
+            <Catalog />
+            <PkgPlanDialog request={{ kind: 'uninstall', name: 'neo-pkg-media' }} onClose={jest.fn()} />
+        </RecoilRoot>
+    );
+    const names = () => rowTexts().map((r) => r[1]);
+    expect(names()).toEqual(['neo-pkg-media', 'neo-pkg-player']);
+
+    act(() => setCatalog(CATALOG.filter((c) => c.name !== 'neo-pkg-player')));
+    expect(names()).toEqual(['neo-pkg-media']);
+    act(() => setCatalog(CATALOG));
+
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Uninstall anyway' })));
+    act(() => setCatalog([]));
+    expect(names()).toEqual(['neo-pkg-media', 'neo-pkg-player']);
+    await act(async () => finish({ ok: true, completed: 1, log: '' }));
+    expect(names()).toEqual(['neo-pkg-media', 'neo-pkg-player']);
+});
+
+test('a Retry that cannot start (another command holds the package) leaves the failed run as it was', async () => {
+    mockRun.mockResolvedValueOnce({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'services_running' }, log: '' }).mockResolvedValueOnce(null);
+    renderDialog({ kind: 'uninstall', name: 'neo-pkg-media' });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Uninstall anyway' })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(screen.getByRole('alert')).toHaveTextContent('neo-pkg-media still has services running');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+});
+
+// issue #1587 — the server is not what the window said when the button was pressed.
+test('the server changed in between: nothing ran, the window says so and asks again', async () => {
+    mockRun.mockResolvedValueOnce({ ok: false, completed: 0, outdated: true, log: '' });
+    const onFinished = jest.fn();
+    renderDialog({ kind: 'update', name: 'neo-pkg-media', version: '3.3.2' }, { onFinished });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Update' })));
+    expect(screen.getByTestId('pkg-plan-dialog')).toHaveTextContent(/changed/i);
+    expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(onFinished).not.toHaveBeenCalled();
+});
+
+test('what is installed could not be read: said in words, with a Retry', async () => {
+    mockRun.mockResolvedValueOnce({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'server_unread' }, log: '' });
+    renderDialog({ kind: 'update', name: 'neo-pkg-media', version: '3.3.2' });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Update' })));
+    expect(screen.getByRole('alert')).toHaveTextContent('What is installed on this server could not be read, so nothing was changed. Try again.');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+});
+
+const renderLive = (request: PlanRequest) => {
+    const live = {} as { catalog: (c: any[]) => void; busy: (b: any) => void };
+    const Setters = () => {
+        live.catalog = useSetRecoilState(gCatalogAll);
+        live.busy = useSetRecoilState(gPkgBusy);
+        return null;
+    };
+    render(
+        <RecoilRoot
+            initializeState={({ set }) => {
+                set(gCatalogAll, CATALOG);
+                set(gServerVersion, '8.7.3');
+                set(gCatalogStatus, { mode: 'online' });
+            }}
+        >
+            <Setters />
+            <PkgPlanDialog request={request} onClose={jest.fn()} />
+        </RecoilRoot>
+    );
+    return live;
+};
+const failUpdate = async () => {
+    mockRun.mockImplementationOnce(async (_plan, onProgress) => {
+        onProgress([{ name: 'neo-pkg-media', kind: 'update', state: 'failed', phase: 1, reason: 'no' }]);
+        return { ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'no' }, log: '' };
+    });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Update' })));
+};
+
+// Whether it can still run is for the look right before it (`stillAsPlanned`): it is told which step failed.
+test('Retry says which step failed, and what was installed before it', async () => {
+    renderLive({ kind: 'update', name: 'neo-pkg-media', version: '3.3.2' });
+    await failUpdate();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(mockRun.mock.calls[1][2]).toMatchObject({ redo: { name: 'neo-pkg-media', before: { version: '3.2.0' } } });
+});
+
+// The files of the failed step are still there: forgotten, they would be taken for an install.
+test('a Retry that is turned away before its first step does not forget which step failed', async () => {
+    renderLive({ kind: 'update', name: 'neo-pkg-media', version: '3.3.2' });
+    await failUpdate();
+    const press = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    for (const reason of ['server_unread', 'hub_unreachable']) {
+        mockRun.mockResolvedValueOnce({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason }, log: '' });
+        await press();
+    }
+    await press();
+    for (const n of [1, 2, 3]) expect(mockRun.mock.calls[n][2]).toMatchObject({ redo: { name: 'neo-pkg-media', before: { version: '3.2.0' } } });
+});
+
+test('Retry waits until the list has been read again', async () => {
+    const live = renderLive({ kind: 'update', name: 'neo-pkg-media', version: '3.3.2' });
+    await failUpdate();
+    act(() => live.busy({ 'neo-pkg-media': 'update' }));
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+    act(() => live.busy({ 'neo-pkg-media': null }));
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+});
+
+// The Enter that opened the window is still down: its repeats are not an answer. (A real
+// browser presses the focused button on keydown unless that is prevented.)
+test('an Enter held down does not press the button the window opens on', () => {
+    renderDialog({ kind: 'uninstall', name: 'neo-pkg-media' });
+    const button = screen.getByRole('button', { name: 'Uninstall anyway' });
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+});
+
+test('the second click of the double-click that opened it does not close it', () => {
+    const { onClose } = renderDialog({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+    const overlay = screen.getByTestId('modal-overlay');
+    fireEvent.mouseDown(overlay, { detail: 2 });
+    fireEvent.click(overlay, { detail: 2 });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(overlay, { detail: 1 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+// issue #1587 — the button runs only what the window has shown and the user has seen.
+describe('what the button would do changes while the window is open', () => {
+    const withMedia = (versions: object[]) => CATALOG.map((c) => (c.name === 'neo-pkg-media' ? { ...c, versions } : c));
+
+    test('a dependency moves to another version: noticed first, then installed', async () => {
+        mockRun.mockResolvedValue({ ok: true, completed: 2, log: '' });
+        const live = renderLive({ kind: 'install', name: 'neo-pkg-dashboard-video', version: '1.2.0' });
+        act(() => live.catalog(withMedia([hub('3.3.5'), hub('3.3.2')])));
+        expect(screen.getByRole('status')).toHaveTextContent('neo-pkg-media is now v3.3.5, not v3.3.2.');
+        expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
+
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Accept change' }), { detail: 1 }));
+        // the rest of a double-click lands on the button that took its place
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Install' }), { detail: 2 }));
+        expect(mockRun).not.toHaveBeenCalled();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Install' }), { detail: 1 }));
+        expect(mockRun.mock.calls[0][0].steps[0]).toMatchObject({ name: 'neo-pkg-media', to: '3.3.5' });
+    });
+
+    test('Accept change also takes away the notice of an earlier change', async () => {
+        mockRun.mockResolvedValueOnce({ ok: false, completed: 0, outdated: true, log: '' });
+        const live = renderLive({ kind: 'install', name: 'neo-pkg-dashboard-video', version: '1.2.0' });
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Install' })));
+        expect(screen.getByRole('status')).toHaveTextContent('Something changed on this server');
+        act(() => live.catalog(withMedia([hub('3.3.5'), hub('3.3.2')])));
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Accept change' })));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    test('changed and changed back: nothing to notice', () => {
+        const live = renderLive({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+        act(() => live.catalog(withMedia([hub('3.3.5')])));
+        act(() => live.catalog(CATALOG));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Install' })).toBeEnabled();
+    });
+
+    test('something else in the catalog changes: nothing to notice', () => {
+        const live = renderLive({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+        act(() => live.catalog([...CATALOG, { name: 'neo-pkg-other', github: { description: '' }, versions: [hub('9.0.0')] }]));
+        expect(screen.getByRole('button', { name: 'Install' })).toBeEnabled();
+    });
+
+    test('an uninstall turns out to break a package: it is named before it can go on', async () => {
+        const live = renderLive({ kind: 'uninstall', name: 'neo-pkg-media' });
+        act(() => live.catalog(CATALOG.filter((c) => c.name !== 'neo-pkg-player')));
+        expect(screen.getByRole('button', { name: 'Uninstall' })).toBeEnabled(); // fewer warnings need no answer
+    });
+
+    test('…the other way round', async () => {
+        const live = renderLive({ kind: 'uninstall', name: 'neo-pkg-player' });
+        const user = { name: 'neo-pkg-wall', github: { description: '' }, versions: [], installed_frontend: true, installed_version: '1.0.0', installed_neoDependencies: { 'neo-pkg-player': '^2.0.0' } };
+        act(() => live.catalog([...CATALOG, user]));
+        expect(screen.getByRole('status')).toHaveTextContent('neo-pkg-wall needs player.');
+        await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Accept change' })));
+        expect(screen.getByRole('button', { name: 'Uninstall anyway' })).toBeEnabled();
+        expect(mockRun).not.toHaveBeenCalled();
+    });
+
+    test('blocked for a moment, then as it was: no question; blocked, then another version: a question', () => {
+        const live = renderLive({ kind: 'install', name: 'neo-pkg-dashboard-video' });
+        const without = CATALOG.filter((c) => c.name !== 'neo-pkg-dashboard-video');
+        act(() => live.catalog(without));
+        expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled();
+        act(() => live.catalog(CATALOG));
+        expect(screen.getByRole('button', { name: 'Install' })).toBeEnabled();
+        act(() => live.catalog(without));
+        act(() => live.catalog([...without, { name: 'neo-pkg-dashboard-video', github: { description: '' }, versions: [hub('1.3.0')] }]));
+        expect(screen.getByRole('button', { name: 'Accept change' })).toBeEnabled();
+    });
+});
+
+test('a window that had to wait for the hub takes the focus once it can be answered', () => {
+    const live = renderLive({ kind: 'install', name: 'neo-pkg-late' });
+    expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled();
+    act(() => live.catalog([...CATALOG, { name: 'neo-pkg-late', github: { description: '' }, versions: [hub('1.0.0')] }]));
+    expect(screen.getByRole('button', { name: 'Install' })).toHaveFocus();
+});
+
+test('another command holds the package: it cannot be pressed, and says why', () => {
+    const live = renderLive({ kind: 'update', name: 'neo-pkg-media', version: '3.3.2' });
+    act(() => live.busy({ 'neo-pkg-media': 'stop' }));
+    expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Another command is still working on neo-pkg-media.');
+    act(() => live.busy({ 'neo-pkg-media': null }));
+    expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled();
+});
+
+test('removed, though its own script failed: nothing to try again', async () => {
+    mockRun.mockImplementation(async (_plan, onProgress) => {
+        onProgress([{ name: 'neo-pkg-player', kind: 'uninstall', state: 'failed', phase: 2, reason: 'boom' }]);
+        return { ok: false, completed: 0, failed: { name: 'neo-pkg-player', reason: 'boom', gone: true }, log: '' };
+    });
+    renderDialog({ kind: 'uninstall', name: 'neo-pkg-player' });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Uninstall' })));
+    expect(screen.getByRole('alert')).toHaveTextContent('Nothing is left to try again.');
+    expect(screen.getByTestId('pkg-plan-progress')).toHaveTextContent('neo-pkg-player was removed, but not cleanly');
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+});
+
+test('an update says when a package that might not work with it cannot be read', () => {
+    const lost = { name: 'neo-pkg-lost', github: { description: '' }, versions: [], installed_frontend: true, installed_version: '', installed_invalid: 'boom', installed_needsUnread: true };
+    const live = renderLive({ kind: 'update', name: 'neo-pkg-media' });
+    act(() => live.catalog([...CATALOG, lost]));
+    expect(screen.getByText(/^The package\.json of neo-pkg-lost cannot be read, so whether it works with neo-pkg-media v[\d.]+ is not known\.$/)).toBeInTheDocument();
+});
+
+test('a repair of a package that is gone: refused, under its own name', () => {
+    render(
+        <RecoilRoot>
+            <PkgPlanDialog request={{ kind: 'repair', name: 'neo-pkg-nowhere' }} onClose={jest.fn()} />
+        </RecoilRoot>
+    );
+    expect(screen.getByRole('button', { name: 'Repair' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument();
 });

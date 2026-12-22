@@ -2,7 +2,10 @@
 // constants that are part of the `StepResult` contract rather than of any one
 // module (see below).
 
-export type StepResult = { ok: true; log: string } | { ok: false; log: string; reason: string };
+import type { PkgSource } from '@/utils/version/utils';
+
+/** `gone`: an uninstall that failed on the way, but took the package's files off all the same — there is nothing left to retry. */
+export type StepResult = { ok: true; log: string } | { ok: false; log: string; reason: string; gone?: true };
 
 /**
  * The row prefix a server-side script uses to say "I failed, and here is why"
@@ -70,25 +73,23 @@ export interface PkgManifest {
 export interface LifecycleContext {
     appName: string;
     fullName: string;
-    // THE VERSION, for both sources. Hub `version` (mapped to
-    // APP_INFO.latest_version) or the version the user picked in the menu.
+    // THE VERSION, as its source spells it (`PkgOrigin.ref`): the release tag, or what
+    // the archive's package.json states. Set for install and update.
     // Appended as `@<tag>` to `pkg copy github.com/<full_name>` on the hub path,
     // and matched against every archive's root package.json on the local path
-    // (`steps/archiveExtract.ts`). Empty when the row carries no `version`.
+    // (`steps/archiveExtract.ts`).
     tag?: string;
     /**
      * issue #1452 — where the bytes for `tag` come from.
-     *   'hub' / undefined → `pkg copy github.com/<fullName>@<tag>` (historical path)
-     *   'local'           → find and extract the archive holding `<appName>@<tag>`
-     * Filled in by the version picker, which is the only caller that knows which
-     * catalog row was clicked. Absent for every other entry point, which keeps
-     * those on the GitHub path exactly as before.
+     *   'hub'    → `pkg copy github.com/<fullName>@<tag>`
+     *   'local'  → find and extract the archive holding `<appName>@<tag>`
+     * Read off the plan step (`PkgOrigin.from`), which has it from the catalog row.
      *
      * THE ONLY ROUTING INPUT the browser supplies, and it has to be: it is a UI
      * choice, not a fact about the server. There is deliberately no archive path
      * next to it — the server re-finds the zip from `appName` + `tag`.
      */
-    source?: 'hub' | 'local';
+    source?: PkgSource;
     manifest?: PkgManifest;
     logs: string[];
     onProgress?: (label: string) => void;

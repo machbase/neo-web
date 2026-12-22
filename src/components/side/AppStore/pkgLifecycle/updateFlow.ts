@@ -1,43 +1,47 @@
 import { hasScript } from './manifest';
 import { stepArchiveExtract } from './steps/archiveExtract';
 import { stepPkgCopy } from './steps/pkgCopy';
+import { checkPkgHealth, servicesRunning } from './steps/pkgHealth';
 import { stepReadManifest } from './steps/readManifest';
-import { stepRunInstall } from './steps/runInstall';
-import { stepRunStart } from './steps/runStart';
-import { stepRunStop } from './steps/runStop';
+import { stepRunScript } from './steps/runPkgScript';
 import type { LifecycleContext, StepResult } from './types';
 
 // Update sequence:
 //   1. read pre-update package.json to learn if the running instance must be
 //      stopped before files are overwritten.
-//   2. if pre.stop:  stepRunStop
+//   2. if pre.stop:  run it
 //   3. stepPkgCopy -f   (always)
 //   4. re-read package.json (may have new scripts from the updated version)
-//   5. if post.install: stepRunInstall — new deps / service re-registration
-//   6. if pre.stop OR post.install: stepRunStart — bring the service back up
+//   5. if post.install: run it — new deps / service re-registration
+//   6. if post.start, and pre.stop OR post.install: run it — bring the service back up
 //
 // Any failure aborts the remaining steps and returns the first failure.
-// No auto-rollback: partial state (stopped, new files, no start) is left
-// intact so the admin can inspect and retry rather than risk deeper damage.
-const bareVersion = (v: string) => v.trim().replace(/^v/i, '');
-
-/** The requested version differs from the old one, yet the manifest did not move. */
-export function notUpdated(tag: string | undefined, preVersion: string | undefined, postVersion: string | undefined): boolean {
-    if (!tag || typeof preVersion !== 'string' || !preVersion) return false;
-    if (bareVersion(tag) === bareVersion(preVersion)) return false;
-    return postVersion === preVersion;
-}
-
+// No auto-rollback: a new version's files are left as they are so the admin can
+// inspect and retry rather than risk deeper damage. Two exceptions (issue #1587), both
+// about the service and not the files:
+//   * a stop script that failed is a failure only while something still runs. An update
+//     is how a broken version gets fixed, so its stop script must not be able to refuse it;
+//   * files that could not be fetched leave the old version whole — unless it was off
+//     before step 2, it is started again.
 export async function runUpdate(ctx: LifecycleContext): Promise<StepResult> {
     // ── Phase 1: pre-update manifest ──────────────────────────────────────
     const preRead = await stepReadManifest(ctx);
     if (!preRead.ok) return { ...preRead, log: ctx.logs.join('\n') };
-    const preVersion = ctx.manifest?.version;
-    const hadStop = hasScript(ctx.manifest, 'stop');
+    const before = ctx.manifest;
+    const hadStop = hasScript(before, 'stop');
+    const isRunning = async () => servicesRunning(await checkPkgHealth(ctx.appName));
+    // Whether to start it again when the files cannot be had. Its switch may say it is on with
+    // no job running (`healthy` with a summary of 0), and a package without a health endpoint
+    // says nothing: only one that says it is off was off.
+    const health = hadStop ? await checkPkgHealth(ctx.appName) : undefined;
+    const wasOn = !!health && (!health.reachable || health.running || servicesRunning(health));
 
     if (hadStop) {
-        const stopRes = await stepRunStop(ctx);
-        if (!stopRes.ok) return { ...stopRes, log: ctx.logs.join('\n') };
+        const stopRes = await stepRunScript(ctx, 'stop');
+        if (!stopRes.ok) {
+            if (await isRunning()) return { ...stopRes, log: ctx.logs.join('\n') };
+            ctx.logs.push('(nothing is running — going on)');
+        }
     }
 
     // ── Phase 2: overwrite files ──────────────────────────────────────────
@@ -55,7 +59,11 @@ export async function runUpdate(ctx: LifecycleContext): Promise<StepResult> {
     // server-side from `ctx.tag` (steps/archiveExtract.ts).
     const useArchive = ctx.source === 'local';
     const copyRes = useArchive ? await stepArchiveExtract(ctx, { force: true }) : await stepPkgCopy(ctx, { force: true });
-    if (!copyRes.ok) return { ...copyRes, log: ctx.logs.join('\n') };
+    if (!copyRes.ok) {
+        // (not a phase of the update: the window keeps saying which one failed)
+        if (wasOn && hasScript(before, 'start')) await stepRunScript({ ...ctx, onProgress: undefined }, 'start');
+        return { ...copyRes, log: ctx.logs.join('\n') };
+    }
 
     // ── Phase 3: post-update manifest ─────────────────────────────────────
     // Clear first so a read failure cannot leave the pre-update manifest in
@@ -63,26 +71,18 @@ export async function runUpdate(ctx: LifecycleContext): Promise<StepResult> {
     ctx.manifest = undefined;
     const postRead = await stepReadManifest(ctx);
     if (!postRead.ok) return { ...postRead, log: ctx.logs.join('\n') };
-    // issue #1570 F-152 — a `pkg copy -f` that fetched nothing still answers
-    // success and leaves the old files in place. Asked for another version and
-    // the manifest still names the old one: nothing was updated.
     // (cast: TS still narrows ctx.manifest to the `undefined` assigned above)
-    const postVersion = (ctx.manifest as LifecycleContext['manifest'])?.version;
-    if (notUpdated(ctx.tag, preVersion, postVersion)) {
-        const reason = `package files were not updated — /public/${ctx.appName}/package.json is still ${preVersion}`;
-        ctx.logs.push(`(fail) ${reason}`);
-        return { ok: false, log: ctx.logs.join('\n'), reason };
-    }
-    const hasInstallNow = hasScript(ctx.manifest, 'install');
+    const after = ctx.manifest as LifecycleContext['manifest'];
+    const hasInstallNow = hasScript(after, 'install');
 
     if (hasInstallNow) {
-        const installRes = await stepRunInstall(ctx);
+        const installRes = await stepRunScript(ctx, 'install');
         if (!installRes.ok) return { ...installRes, log: ctx.logs.join('\n') };
     }
 
     // ── Phase 4: restart service ──────────────────────────────────────────
-    if (hadStop || hasInstallNow) {
-        const startRes = await stepRunStart(ctx);
+    if ((hadStop || hasInstallNow) && hasScript(after, 'start')) {
+        const startRes = await stepRunScript(ctx, 'start');
         if (!startRes.ok) return { ...startRes, log: ctx.logs.join('\n') };
     }
 

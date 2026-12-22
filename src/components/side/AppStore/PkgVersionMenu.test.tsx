@@ -3,29 +3,29 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { RecoilRoot, type MutableSnapshot } from 'recoil';
-import { gCatalogAll, gCatalogStatus, gServerVersion } from '@/recoil/appStore';
+import { gCatalogAll, gCatalogStatus, gServerVersion, type CatalogMode } from '@/recoil/appStore';
 import { computeEligibility } from '@/utils/version/utils';
 import { PkgVersionMenu } from './PkgVersionMenu';
 
 let mockExperiment = true;
 jest.mock('@/hooks/useExperiment', () => ({ useExperiment: () => ({ getExperiment: () => mockExperiment }) }));
 
-const hub = (version: string, extra: object = {}) => ({ version, minServer: '', source: 'hub' as const, ...extra });
+const hub = (version: string, extra: object = {}) => ({ version, minServer: '', origin: { from: 'hub' as const, ref: version }, ...extra });
 const LEGACY: any = {
     name: 'neo-pkg-legacy',
-    github: { description: '' },
+    github: { description: '', full_name: 'machbase/neo-pkg-legacy' },
     versions: [hub('1.0.0'), hub('0.9.0')],
     installed_frontend: true,
     installed_version: '0.9.0',
 };
 
-const renderMenu = () => {
+const renderMenu = (card = LEGACY, mode: CatalogMode = 'online') => {
     const onPick = jest.fn();
     const onClose = jest.fn();
     const init = ({ set }: MutableSnapshot) => {
-        set(gCatalogAll, [LEGACY]);
+        set(gCatalogAll, [card]);
         set(gServerVersion, '8.7.3');
-        set(gCatalogStatus, { mode: 'online' });
+        set(gCatalogStatus, { mode });
     };
     render(
         <RecoilRoot initializeState={init}>
@@ -34,8 +34,8 @@ const renderMenu = () => {
                 position={{ x: 0, y: 0 }}
                 mode="update"
                 serverVersion="8.7.3"
-                card={LEGACY}
-                rows={computeEligibility(LEGACY.versions, '8.7.3', '0.9.0').rows}
+                card={card}
+                rows={computeEligibility(card.versions, '8.7.3', '0.9.0').rows}
                 onPick={onPick}
                 onClose={onClose}
             />
@@ -54,7 +54,7 @@ test('the button is in the last row, with what it will do beside it', () => {
     const { onPick } = renderMenu();
     expect(foot().textContent).toBe('Only this package changes.Update to 1.0.0');
     fireEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0' }));
-    expect(onPick).toHaveBeenCalledWith('1.0.0', expect.objectContaining({ steps: [expect.objectContaining({ name: 'neo-pkg-legacy', to: '1.0.0' })] }));
+    expect(onPick).toHaveBeenCalledWith({ kind: 'update', name: 'neo-pkg-legacy', version: '1.0.0' });
 });
 
 test('"Other version…" turns the right pane into a field; Enter acts like the button, once', () => {
@@ -72,12 +72,36 @@ test('"Other version…" turns the right pane into a field; Enter acts like the 
     const enter = fireEvent.keyDown(field, { key: 'Enter' });
     expect(enter).toBe(false); // preventDefault was called
     expect(onPick).toHaveBeenCalledTimes(1);
-    expect(onPick.mock.calls[0][0]).toBe('1.0.6-dev');
+    expect(onPick).toHaveBeenCalledWith({ kind: 'update', name: 'neo-pkg-legacy', tag: '1.0.6-dev' });
     expect(onClose).toHaveBeenCalled();
+});
+
+// issue #1587 — a typed tag is judged like a listed version: one the catalog has IS that version.
+test.each([
+    ['v0.9.0', 'neo-pkg-legacy v0.9.0 is already installed.', false],
+    ['v1.0.0', 'Only this package changes.', true],
+])('a typed tag the catalog lists (%s) is told apart from an unknown one', (tag, hint, canRun) => {
+    renderMenu();
+    fireEvent.click(screen.getByRole('button', { name: /Other version/ }));
+    fireEvent.change(screen.getByPlaceholderText('e.g. 1.0.6-dev'), { target: { value: tag } });
+    expect(foot().textContent).toBe(`${hint}Update to ${tag}`);
+    expect((screen.getByRole('button', { name: `Update to ${tag}` }) as HTMLButtonElement).disabled).toBe(!canRun);
+    expect(screen.queryByText(/Not in the catalog/)).not.toBeInTheDocument();
 });
 
 test('outside experiment mode there is no "Other version…" row', () => {
     mockExperiment = false;
     renderMenu();
     expect(screen.queryByRole('button', { name: /Other version/ })).not.toBeInTheDocument();
+});
+
+test('a version that needs something only the hub could have is neither fit nor unfit until the hub answers', () => {
+    const needs = { ...LEGACY, versions: [{ ...hub('1.0.0', { neoDependencies: { 'neo-pkg-core': '^1.0.0' } }), origin: { from: 'local' as const, ref: '1.0.0' } }, hub('0.9.0')] };
+    renderMenu(needs, 'waiting');
+    const row = document.querySelector('.pkg-version-menu-row') as HTMLElement;
+    expect(row).toHaveTextContent('v1.0.0defaultlocal');
+    expect(row.querySelector('.pkg-version-menu-dot')).toHaveClass('pkg-version-menu-dot--waiting');
+    expect(screen.getByText('neo-pkg-core ^1.0.0 — looking on the hub…')).toBeInTheDocument();
+    expect(foot().textContent).toBe('Looking for neo-pkg-core on the hub… neo-pkg-legacy needs ^1.0.0.Update to 1.0.0');
+    expect(screen.getByRole('button', { name: 'Update to 1.0.0' })).toBeDisabled();
 });

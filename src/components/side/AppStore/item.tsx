@@ -6,7 +6,7 @@ import { MdVerified } from 'react-icons/md';
 import { VscArchive, VscChevronDown, VscWarning } from 'react-icons/vsc';
 import { useRecoilValue } from 'recoil';
 import { isCurUserEqualAdmin } from '@/utils';
-import { gCatalogAll, gActivePkgView, gCatalogStatus, gOpenPkgViews, gPkgBusy, gPkgHealth, gServerVersion } from '@/recoil/appStore';
+import { gActivePkgView, gCatalogStatus, gOpenPkgViews, gPkgBusy, gPkgHealth, gServerVersion } from '@/recoil/appStore';
 import { Loader } from '@/components/loader';
 import { Side } from '@/design-system/components';
 import { applyOfflineEligibility, computeEligibility, resolveActionSource, stripVPrefix } from '@/utils/version/utils';
@@ -16,7 +16,6 @@ import { useStrayRemove } from './pkgLifecycle/useStrayRemove';
 import { strayDisplayPath } from './pkgLifecycle/strayRemove';
 import { ConfirmCommandModal, type ConfirmableCommand } from './ConfirmCommandModal';
 import { PkgVersionMenu } from './PkgVersionMenu';
-import { PkgPlanDialog } from './PkgPlanDialog';
 import { defaultTarget, packageStatus, statusRequest, type PkgStatus, type PlanRequest } from './pkgPlan';
 import { statusText } from './pkgPlanText';
 import { usePlanState } from './usePlanState';
@@ -93,14 +92,14 @@ const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDis
     </div>
 );
 
-export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
+export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: PlanRequest) => void }) => {
     const isInstalled = !!pItem?.installed_frontend;
     const sServerVersion = useRecoilValue(gServerVersion);
 
     const sCatalogStatus = useRecoilValue(gCatalogStatus);
-    // issue #1452 — the version gating asks one binary question: can a hub row be
-    // fetched right now?
-    const isHubUsable = sCatalogStatus.mode === 'online';
+    // issue #1452 — the version gating asks one binary question: is a hub download
+    // ruled out?
+    const isHubUsable = sCatalogStatus.mode !== 'offline';
     const installedVersion = isInstalled ? pItem?.installed_version : undefined;
 
     // issue #1369: classify the hub `versions[]` against the current server version
@@ -142,21 +141,19 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
     // serious ones and, when there is a fix, a button that runs it. Replaces the
     // `incompatible` chip, which said only the server half of this.
     const planState = usePlanState(pItem);
-    // No status until a complete catalog (hub + this server) has been read once: judged
-    // on this card alone, every dependency would look "not in any catalog".
-    const catalogReady = useRecoilValue(gCatalogAll).length > 0;
-    const status: PkgStatus = useMemo(
-        () => (pItem?.stray || !pItem?.name || !catalogReady ? { level: 'ok' } : packageStatus(planState, pItem.name)),
-        [planState, pItem, catalogReady]
-    );
+    const status: PkgStatus = useMemo(() => (pItem?.stray || !pItem?.name ? { level: 'ok' } : packageStatus(planState, pItem.name)), [planState, pItem]);
     const statusWords = statusText(status, sServerVersion);
+    // The version the card's button goes to — the one its window opens with, and not just
+    // the newest this server could run. The card names no other (issue #1587).
+    const target = useMemo(() => (pItem?.name ? defaultTarget(planState, isInstalled ? 'update' : 'install', pItem.name) : undefined), [planState, isInstalled, pItem?.name]);
+    const shownVersion = target ?? (isInstalled ? eligibility.defaultUpdate : pItem?.latest_version);
     const statusFix = status.level === 'err' ? status.fix : undefined;
 
     // issue #1452: say on the card itself — before the user opens the version
     // menu — that the version the default button targets comes from the server's
     // local archive rather than GitHub. Derived from the current scan only; no
     // install provenance is stored anywhere.
-    const isLocalSource = resolveActionSource(eligibility, installedVersion) === 'local';
+    const isLocalSource = (target ? pItem?.versions?.find((v) => v.version === target)?.origin.from : resolveActionSource(eligibility, installedVersion)) === 'local';
     const sIsAdmin = isCurUserEqualAdmin();
 
     const sBusy = useRecoilValue(gPkgBusy);
@@ -190,9 +187,8 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
 
     // issue #1587 — install/update/uninstall go through the plan window, which lists
     // every package the request changes and always asks before it runs — whether or
-    // not anything besides this package changes, so every path reads the same.
-    const [dialog, setDialog] = useState<{ request: PlanRequest; key: number } | null>(null);
-    const openDialog = (request: PlanRequest) => setDialog({ request, key: Date.now() });
+    // not anything besides this package changes, so every path reads the same. The window
+    // is the list's (`onPlan`), not this card's: the card can leave the list under it.
     // The stray card's `Remove directory` keeps its own prompt — it is not a package command.
     const [pending, setPending] = useState<{ cmd: ConfirmableCommand; version?: string } | null>(null);
     const [menu, setMenu] = useState<{ mode: 'install' | 'update'; pos: { x: number; y: number } } | null>(null);
@@ -204,14 +200,13 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
         runCommand(pItem, cmd);
     };
 
-    // install/update primary button → the window for the default target: the newest
-    // version whose whole plan goes through (issue #1587), else the one the server
-    // range allows, so the window can say why it does not.
+    // install/update primary button → the window for the default target. Which version
+    // that is, the plan says (`defaultTarget`) for as long as the window is open: the
+    // answer changes when the hub turns out to be unreachable (issue #1587).
     const handlePrimary = (cmd: 'install' | 'update') => (e: React.MouseEvent) => {
         e.stopPropagation();
         if (isBusy) return;
-        const version = defaultTarget(planState, cmd, pItem.name) ?? (cmd === 'install' ? eligibility.defaultInstall : eligibility.defaultUpdate);
-        openDialog({ kind: cmd, name: pItem.name, version });
+        onPlan({ kind: cmd, name: pItem.name });
     };
 
     // caret toggles the version-selection menu anchored under it.
@@ -223,16 +218,16 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
     };
 
     // the version menu's button → the window for that version (it asks, like every path)
-    const handleSelectVersion = (cmd: 'install' | 'update', version: string) => {
+    const handleSelectVersion = (request: PlanRequest) => {
         setMenu(null);
         if (isBusy) return;
-        openDialog({ kind: cmd, name: pItem.name, version });
+        onPlan(request);
     };
 
     const handleUninstall = (e: React.MouseEvent) => {
         e.stopPropagation();
         if (isBusy) return;
-        openDialog({ kind: 'uninstall', name: pItem.name });
+        onPlan({ kind: 'uninstall', name: pItem.name });
     };
 
     // the reason itself → the window it is about, where the whole why is (issue #1587):
@@ -241,7 +236,7 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
     const handleReason = (e: React.MouseEvent | React.KeyboardEvent) => {
         e.stopPropagation();
         if (isBusy || !reasonRequest) return;
-        openDialog(reasonRequest);
+        onPlan(reasonRequest);
     };
 
     // the card's fix (a missing or out-of-range package this one needs) → the window
@@ -249,7 +244,7 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
     const handleFix = (e: React.MouseEvent) => {
         e.stopPropagation();
         if (isBusy || !statusFix) return;
-        openDialog(statusFix);
+        onPlan(statusFix);
     };
 
     // confirmed → the stray card's only action (issue #1452). It shares NOTHING with
@@ -408,15 +403,15 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                 <div className="app-store-item-head-contents">
                     <div className="app-store-item-head-top">
                         <div className="app-store-item-head-title">
-                            <span>{pItem?.name ?? ''}</span>
+                            <span title={pItem?.name}>{pItem?.name ?? ''}</span>
                         </div>
                         <div className="app-store-item-version">
-                            {isInstalled && pItem?.installed_version ? (
-                                <span className="install">v{stripVPrefix(pItem.installed_version)}</span>
+                            {isInstalled ? (
+                                <span className="install">{pItem?.installed_version ? `v${stripVPrefix(pItem.installed_version)}` : 'version unknown'}</span>
                             ) : (
-                                <span>{pItem?.latest_version ? `v${stripVPrefix(pItem.latest_version)}` : 'N/A'}</span>
+                                <span>{shownVersion ? `v${stripVPrefix(shownVersion)}` : 'N/A'}</span>
                             )}
-                            {hasUpdate && eligibility.defaultUpdate && <span className="update">↑v{stripVPrefix(eligibility.defaultUpdate)}</span>}
+                            {hasUpdate && shownVersion && <span className="update">↑v{stripVPrefix(shownVersion)}</span>}
                             {isLocalSource && (
                                 <span className="local" title="This version comes from the server's local package archive — installing it needs no network access.">
                                     <VscArchive size={11} /> local
@@ -549,18 +544,15 @@ export const AppItem = ({ pItem }: { pItem: APP_INFO }) => {
                     online={isHubUsable}
                     card={pItem}
                     rows={eligibility.rows}
-                    onPick={(version) => handleSelectVersion(menu.mode, version)}
+                    onPick={handleSelectVersion}
                     onClose={() => setMenu(null)}
                 />
-            )}
-            {dialog && (
-                <PkgPlanDialog key={dialog.key} request={dialog.request} card={pItem} onClose={() => setDialog(null)} />
             )}
         </div>
     );
 };
 
-export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pStatus: PKG_STATUS }) => {
+export const AppList = ({ pList, pStatus, onPlan }: { pList: APP_INFO[] | string[]; pStatus: PKG_STATUS; onPlan: (request: PlanRequest, card: APP_INFO) => void }) => {
     const sSelectedAppName = useTabSelector<string | undefined>(({ tabById, activeTabId }) => {
         const selected = tabById[activeTabId]?.payload;
         if (selected?.kind === APP_STORE_TAB_TYPE) return selected.page.app.name;
@@ -625,7 +617,8 @@ export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pSta
     // that already says whether the list is filtered — so the row restated a
     // heading nobody needed and offered to collapse the only content on screen,
     // leaving a panel with nothing in it and no clue why.
-    return pList && pList.length > 0 ? (
+    if (!pList?.length) return null;
+    return (
         <Side.List>
             {pList.map((aItem: any) => {
                 // issue #1452 — THE SELECTED ROW IS IDENTIFIED BY NAME, AND A STRAY
@@ -684,10 +677,10 @@ export const AppList = ({ pList, pStatus }: { pList: APP_INFO[] | string[]; pSta
                                 : `${isOpen ? 'app-store-row--open' : ''}${isSelected ? ' app-store-row--selected' : ''}`.trim() || undefined
                         }
                     >
-                        <AppItem pItem={aItem} />
+                        <AppItem pItem={aItem} onPlan={(request) => onPlan(request, aItem)} />
                     </div>
                 );
             })}
         </Side.List>
-    ) : null;
+    );
 };

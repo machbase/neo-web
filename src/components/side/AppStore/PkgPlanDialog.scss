@@ -29,6 +29,15 @@
     }
 }
 
+// What the button would do is not what the window said when it opened.
+.pkg-plan-changed {
+    padding: 8px 10px;
+    border-radius: calc(4px * var(--neo-radius-scale, 1));
+    border: 1px solid color-mix(in srgb, var(--neo-warning-main, #d67f00) 45%, transparent);
+    background-color: color-mix(in srgb, var(--neo-warning-main, #d67f00) 12%, transparent);
+    color: var(--neo-text-primary, #f1f1f1);
+}
+
 .pkg-plan-table {
     width: 100%;
     border-collapse: collapse;

@@ -261,8 +261,14 @@ function toSlashes(n) {
 // Filtered ONCE, in readArchiveEntries, which is the only way either script gets
 // entries — so the root count, the \`<root>/package.json\` lookup and the extraction
 // writer are all blind to these members by construction.
+//
+// What macOS puts beside the files is the same kind of thing (issue #1587): Finder's
+// zip has a second root, __MACOSX, holding a "._name" for every member, and .DS_Store
+// can sit anywhere. The version was listed as installable and then refused with "exactly
+// one root entry, found 2".
 function isMetaSegment(seg) {
     var s = String(seg).toLowerCase();
+    if (s === "__macosx" || s === ".ds_store" || s.substring(0, 2) === "._") return true;
     if (s === "pax_global_header" || s === "pax_header") return true;
     // PaxHeaders / PaxHeaders.0 / PaxHeaders.12345
     return s.substring(0, 10) === "paxheaders";
@@ -402,7 +408,8 @@ function scanArchives() {
     for (var i = 0; i < names.length; i++) {
         var fileName = String(names[i]);
         var kind = archiveKind(fileName);
-        if (kind === "") continue;
+        // ("._pkg.zip": what macOS leaves beside a copied pkg.zip, not an archive)
+        if (kind === "" || isMetaSegment(fileName)) continue;
         var full = ARCHIVE_DIR + fileName;
 
         try {
@@ -638,6 +645,12 @@ function scanInstalled() {
     return out;
 }
 
+// WHICH VERSION IS THIS: the server-side twin of pkgVersionId (utils/version/utils.ts),
+// which says why. One table runs through both in archiveScript.versionId.test.ts.
+function versionId(raw) {
+    return String(raw).trim().replace(/^v(\\d)/i, "$1");
+}
+
 // THE MATCH RULE, USED BY BOTH SCRIPTS.
 //
 // The scan calls it to find name+version collisions (which it refuses to turn
@@ -645,12 +658,17 @@ function scanInstalled() {
 // function, so "what the card offers" and "what gets installed" cannot diverge.
 // Records with no name/version are not matchable — the TS side reports those as
 // incomplete package.json.
+//
+// By version id, not by text (issue #1587): an archive that says "v1.0.0" and one that
+// says "1.0.0" hold the same version, which is ONE row in the catalog — so they are a
+// collision to report, not a row that would install whichever file it happened on.
 function matchArchives(records, name, version) {
     var out = [];
+    var id = versionId(version);
     for (var i = 0; i < records.length; i++) {
         var r = records[i];
         if (!r || r.error || !r.name || !r.version) continue;
-        if (r.name === name && r.version === version) out.push(r);
+        if (r.name === name && versionId(r.version) === id) out.push(r);
     }
     return out;
 }

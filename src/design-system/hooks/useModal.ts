@@ -179,6 +179,10 @@ export const useModal = ({ isOpen, onClose, closeOnEscape = true, closeOnOutside
         (e: React.MouseEvent) => {
             if (!closeOnOutsideClick) return;
 
+            // The second click of a double-click that opened the dialog lands on the overlay that
+            // has just appeared under the pointer. It is not a click outside (issue #1587).
+            if (e.detail > 1) return;
+
             // Only close if mouse was pressed outside and released outside
             if (contentRef.current && !contentRef.current.contains(e.target as Node) && !mouseDownInsideRef.current) {
                 close();

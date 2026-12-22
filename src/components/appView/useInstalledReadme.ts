@@ -13,8 +13,9 @@
 // reached from here, and the shared part — actually reading the file — is already
 // factored out as `readLocalReadme`.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { readLocalReadme } from '@/api/repository/onpremCatalog';
+import { useListedCard } from '@/components/side/AppStore/usePlanState';
 import { getInstalledVersion } from '@/components/side/AppStore/pkgLifecycle/manifest';
 
 export interface InstalledReadme {
@@ -33,17 +34,24 @@ export const useInstalledReadme = (appName: string): InstalledReadme => {
     // than no button. The cost is a single same-origin GET per app tab.
     const [sState, setState] = useState<InstalledReadme>({ readme: null, version: '', loading: true });
 
+    // An update puts another version there while the tab is open.
+    const installedVersion = useListedCard(appName)?.installed_version;
+    const shownFor = useRef<string>();
+
     useEffect(() => {
         let cancelled = false;
-        setState({ readme: null, version: '', loading: true });
+        // (read again after an update: what is shown stays until the new version is known)
+        if (shownFor.current !== appName) setState({ readme: null, version: '', loading: true });
+        shownFor.current = appName;
         void Promise.all([readLocalReadme(appName), getInstalledVersion(appName)]).then(([readme, version]) => {
             if (cancelled) return;
-            setState({ readme, version, loading: false });
+            // (one failed read of the version is not another version: the frame would load anew)
+            setState((prev) => ({ readme, version: version || prev.version, loading: false }));
         });
         return () => {
             cancelled = true;
         };
-    }, [appName]);
+    }, [appName, installedVersion]);
 
     return sState;
 };

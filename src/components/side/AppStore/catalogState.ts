@@ -12,7 +12,8 @@ import moment from 'moment';
 import type { CatalogStatus } from '@/recoil/appStore';
 
 /**
- *   online     hub answered              → say nothing; the normal case stays silent
+ *   online     hub answered, or has not  → say nothing; the normal case stays silent
+ *              answered yet
  *   offline    hub failed, cards exist   → what you see is local archives + installed
  *                                          packages, not the full hub catalog
  *   failed     hub failed, no cards      → nothing to show at all; the only genuine error
@@ -28,11 +29,11 @@ export type CatalogState = 'online' | 'offline' | 'failed';
  * it leaves the panel empty. With local archives or installed packages present,
  * the panel is still fully usable and the indicator is an explanation, not an alarm.
  *
- * An absent status (or an absent `mode`) reads as `online` rather than as an
- * error, so nothing flashes before the first build lands.
+ * Only a hub that is known to be out of reach is said: nothing flashes before the
+ * first build lands.
  */
 export const resolveCatalogState = (pStatus: CatalogStatus | undefined, pEntryCount: number): CatalogState => {
-    if (!pStatus || !pStatus.mode || pStatus.mode === 'online') return 'online';
+    if (pStatus?.mode !== 'offline') return 'online';
     return pEntryCount > 0 ? 'offline' : 'failed';
 };
 

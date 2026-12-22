@@ -10,12 +10,15 @@
 // The rule these tests pin down: a stray row is not selectable, therefore it is
 // never the selection, therefore it never highlights.
 
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useSelectedTabId, useTabBoards } from '@/features/tabs/runtime';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useRecoilValue, type MutableSnapshot } from 'recoil';
 import { AppList } from './item';
-import { gActivePkgView, gCatalogStatus, gOpenPkgViews, gServerVersion } from '@/recoil/appStore';
+import { PkgPlanDialog } from './PkgPlanDialog';
+import type { PlanRequest } from './pkgPlan';
+import { gActivePkgView, gCatalogAll, gCatalogStatus, gOpenPkgViews, gServerVersion } from '@/recoil/appStore';
 import { invalidatePkgHtmlCache } from './pkgHtml';
 import { useSelectPkgView } from './pkgViews';
 
@@ -74,6 +77,17 @@ const PillProbe = () => {
     </>;
 };
 
+/** The cards and the window their buttons open — the panel holds it, not the list. */
+const Cards = ({ list, status }: { list: any[]; status: any }) => {
+    const [plan, setPlan] = useState<{ request: PlanRequest; card: any } | null>(null);
+    return (
+        <>
+            <AppList pList={list} pStatus={status} onPlan={(request, card) => setPlan({ request, card })} />
+            {plan && <PkgPlanDialog request={plan.request} card={plan.card} onClose={() => setPlan(null)} />}
+        </>
+    );
+};
+
 type Selected = { appStore?: string; appView?: string; pkgView?: string };
 
 const renderList = (list: any[], selected: Selected = {}) => {
@@ -83,6 +97,7 @@ const renderList = (list: any[], selected: Selected = {}) => {
     const init = ({ set }: MutableSnapshot) => {
         set(gServerVersion, '8.0.45');
         set(gCatalogStatus, { mode: 'online' });
+        set(gCatalogAll, list); // the panel's list is this one, searched
         if (selected.pkgView) {
             set(gOpenPkgViews, [selected.pkgView]);
             set(gActivePkgView, selected.pkgView);
@@ -92,7 +107,7 @@ const renderList = (list: any[], selected: Selected = {}) => {
         <TabsTestRoot initialBoards={boards} initialSelectedTab={selected.appView ? 'tab-view' : 'tab-store'} initializeState={init}>
             <TabProbe />
             <PillProbe />
-            <AppList pList={list} pStatus={'EXACT' as any} />
+            <Cards list={list} status="EXACT" />
         </TabsTestRoot>
     );
 };
@@ -217,7 +232,7 @@ describe('the open-package accent', () => {
                     set(gActivePkgView, null);
                 }}
             >
-                <AppList pList={[installedCard(), other] as any} pStatus={'EXACT' as any} />
+                <Cards list={[installedCard(), other]} status="EXACT" />
             </TabsTestRoot>
         );
 
@@ -382,8 +397,8 @@ describe("clicks inside the card's portals do not open the package", () => {
     const updatableCard = () => ({
         ...installedCard(),
         versions: [
-            { version: '1.1.0', minServer: '', source: 'hub' },
-            { version: '1.0.0', minServer: '', source: 'hub' },
+            { version: '1.1.0', minServer: '', origin: { from: 'hub', ref: '1.1.0' } },
+            { version: '1.0.0', minServer: '', origin: { from: 'hub', ref: '1.0.0' } },
         ],
     });
     // handleSelectApp probes main.html / side.html before it opens anything, so a

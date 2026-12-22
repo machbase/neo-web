@@ -5,7 +5,7 @@ import { Button, ContextMenu, Input } from '@/design-system/components';
 import { useExperiment } from '@/hooks/useExperiment';
 import type { APP_INFO } from '@/api/repository/appStore';
 import { stripVPrefix, type PkgVersionRow } from '@/utils/version/utils';
-import { defaultTarget, planPackageChange, type Plan } from './pkgPlan';
+import { defaultTarget, isRefused, planPackageChange, type Plan, type PlanRequest } from './pkgPlan';
 import { planChecks, planHint, serverName } from './pkgPlanText';
 import { usePlanState } from './usePlanState';
 
@@ -15,7 +15,7 @@ type Props = {
     mode: 'install' | 'update';
     serverVersion: string;
     /**
-     * Hub reachability (issue #1452). The rows arrive already masked, but
+     * `false` once the hub is known to be unreachable (issue #1452). The rows arrive already masked, but
      * `selectable: false` alone cannot say WHY — this separates "requires a newer
      * server" from "the download source is unreachable". Defaults to `true` so
      * callers that never go offline keep the original rendering.
@@ -24,16 +24,17 @@ type Props = {
     /** The card the menu belongs to: its plan is what the right pane checks (issue #1587). */
     card: APP_INFO;
     rows: PkgVersionRow[];
-    /** The bottom button, for a listed version or a typed one — with the plan it was checked against. */
-    onPick: (version: string, plan: Plan) => void;
+    /** The bottom button: a listed version, or a typed tag. */
+    onPick: (request: PlanRequest) => void;
     onClose: () => void;
 };
 
-/** The dot beside a version: fits (green), server range or source (amber), dependencies (red). */
-type Fit = 'ok' | 'warn' | 'bad';
+/** The dot beside a version: fits (green), server range or source (amber), dependencies (red), not known yet (grey). */
+type Fit = 'ok' | 'warn' | 'bad' | 'waiting';
 const fitOfPlan = (plan: Plan): Fit => {
     const code = plan.blocked?.code;
     if (!code) return 'ok';
+    if (code === 'waiting') return 'waiting';
     return code === 'conflict' || code === 'breaks' || code === 'unknown' ? 'bad' : 'warn';
 };
 
@@ -70,7 +71,8 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
     // one the plan refuses (it would break a package that uses this one, say).
     const planDefault = useMemo(() => {
         const v = defaultTarget(state, mode, card.name);
-        return v && plans.get(v) && !plans.get(v)?.blocked ? v : undefined;
+        const plan = v ? plans.get(v) : undefined;
+        return plan && !isRefused(plan) ? v : undefined;
     }, [state, mode, card.name, plans]);
     const initial =
         rows.find((r) => r.version === planDefault) ??
@@ -106,11 +108,15 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
 
     const row = other ? undefined : rows.find((r) => r.version === picked);
     const plan = row ? plans.get(row.version) : undefined;
-    const canRun = other ? !!typed : !!row && !!plan && row.selectable && !plan.blocked;
+    // a typed tag, judged by the same plan as the listed ones: one the catalog has is that version
+    const typedPlan = other && typed ? planPackageChange(state, { kind: mode, name: card.name, tag: typed }) : undefined;
+    const canRun = other ? !!typedPlan && !typedPlan.blocked : !!row && !!plan && row.selectable && !plan.blocked;
     const target = other ? typed : row ? stripVPrefix(row.version) : '';
     const label = target ? (mode === 'install' ? `Install ${target}` : `Update to ${target}`) : mode === 'install' ? 'Install' : 'Update';
     const hint = other
-        ? 'Downloads this tag from GitHub after you confirm in the next step.'
+        ? typedPlan && !typedPlan.unlisted
+            ? planHint(typedPlan, serverVersion)
+            : 'Downloads this tag from GitHub after you confirm in the next step.'
         : !row || !plan
           ? ''
           : row.state === 'current'
@@ -120,8 +126,8 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
               : planHint(plan, serverVersion);
     const run = () => {
         if (!canRun) return;
-        if (other) onPick(typed, planPackageChange(state, { kind: mode, name: card.name, version: typed }));
-        else if (row && plan) onPick(row.version, plan);
+        if (other) onPick({ kind: mode, name: card.name, tag: typed });
+        else if (row) onPick({ kind: mode, name: card.name, version: row.version });
         onClose();
     };
 
@@ -150,9 +156,8 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                 {experiment ? ' — use Other version.' : '.'}
                             </div>
                         )}
-                        {/* `row.version` is a safe key: the catalog folds a version present in
-                            both the hub list and the local archive into ONE row (mergeVersions
-                            is a Map keyed by version), so no version appears twice here. */}
+                        {/* `row.version` is a safe key: it is the version's id, and the catalog has
+                            one row per id however the hub and an archive spell it (mergeVersions). */}
                         {rows.map((r) => {
                             const fit = fitOfPlan(plans.get(r.version) as Plan);
                             const dim = r.state === 'current' || r.state === 'belowCurrent' || fit !== 'ok';
@@ -170,7 +175,7 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                         {/* Shown online too: with a local archive present the menu
                                             mixes "local 1.2.0" and "hub 1.3.0" in one list, and the
                                             user should see which one is on this machine. */}
-                                        {r.source === 'local' && <span className="pkg-version-menu-badge pkg-version-menu-badge--local">local</span>}
+                                        {r.origin.from === 'local' && <span className="pkg-version-menu-badge pkg-version-menu-badge--local">local</span>}
                                         <span className={`pkg-version-menu-dot pkg-version-menu-dot--${r.state === 'current' ? 'ok' : fit}`} aria-label={fit} />
                                     </span>
                                 </button>
@@ -211,10 +216,15 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                     }}
                                 />
                                 <div className="pkg-version-menu-checks">
-                                    <div className="pkg-version-menu-check pkg-version-menu-check--off">
-                                        <span className="pkg-version-menu-check-mark">{MARK.off}</span>
-                                        <span>Not in the catalog — server range and dependencies unknown</span>
-                                    </div>
+                                    {(typedPlan && !typedPlan.unlisted && typedPlan.target
+                                        ? planChecks(typedPlan, state)
+                                        : [{ mark: 'off' as const, text: 'Not in the catalog — server range and dependencies unknown' }]
+                                    ).map((c, i) => (
+                                        <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
+                                            <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
+                                            <span>{c.text}</span>
+                                        </div>
+                                    ))}
                                 </div>
                             </>
                         ) : row && plan ? (

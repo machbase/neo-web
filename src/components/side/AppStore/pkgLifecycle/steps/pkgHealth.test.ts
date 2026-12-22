@@ -1,3 +1,4 @@
+import { READ_TIMEOUT_MS } from '../answerWithin';
 import { checkPkgHealth } from './pkgHealth';
 
 describe('checkPkgHealth — service_summary parsing', () => {
@@ -152,4 +153,20 @@ describe('checkPkgHealth — service_summary parsing', () => {
         expect(res.running).toBe(false);
         expect(res.serviceSummary).toBeUndefined();
     });
+});
+
+test('issue #1587 — a controller that never answers is unreachable, and its request is dropped', async () => {
+    jest.useFakeTimers();
+    const originalFetch = global.fetch;
+    try {
+        const hang = jest.fn().mockReturnValue(new Promise(() => undefined));
+        global.fetch = hang as unknown as typeof fetch;
+        const asked = checkPkgHealth('neo-pkg-a');
+        await jest.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+        expect(await asked).toEqual({ reachable: false, running: false });
+        expect(hang.mock.calls[0][1].signal?.aborted).toBe(true);
+    } finally {
+        global.fetch = originalFetch;
+        jest.useRealTimers();
+    }
 });

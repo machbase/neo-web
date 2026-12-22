@@ -25,7 +25,7 @@ const renderItem = (app: any) => {
     };
     return render(
         <RecoilRoot initializeState={init}>
-            <AppItem pItem={app} />
+            <AppItem pItem={app} onPlan={jest.fn()} />
         </RecoilRoot>
     );
 };
@@ -35,7 +35,7 @@ const installed = (extra: object) => ({
     github: { organization: 'machbase', description: 'x' },
     installed_frontend: true,
     installed_version: '1.0.0',
-    versions: [{ version: '1.0.0', minServer: '8.0.0', source: 'local' }],
+    versions: [{ version: '1.0.0', minServer: '8.0.0', origin: { from: 'local', ref: '1.0.0' } }],
     ...extra,
 });
 

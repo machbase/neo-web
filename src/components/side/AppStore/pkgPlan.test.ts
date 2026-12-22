@@ -5,9 +5,11 @@
 
 import type { APP_INFO } from '@/api/repository/appStore';
 import type { PkgVersionInfo } from '@/utils/version/utils';
-import { defaultTarget, packageStatus, planPackageChange, planStateFromCatalog, type PlanPackage, type PlanState } from './pkgPlan';
+import { installedMeta } from './pkgLifecycle/manifest';
+import type { PkgManifest } from './pkgLifecycle/types';
+import { defaultTarget, packageStatus, planPackageChange, planStateFromCatalog, planStateWith, type PlanPackage, type PlanState } from './pkgPlan';
 
-const v = (version: string, extra: Partial<PkgVersionInfo> = {}): PkgVersionInfo => ({ version, minServer: '', source: 'hub', ...extra });
+const v = (version: string, extra: Partial<PkgVersionInfo> = {}): PkgVersionInfo => ({ version, minServer: '', origin: { from: 'hub', ref: version }, ...extra });
 
 const MEDIA: PlanPackage = {
     name: 'neo-pkg-media',
@@ -21,6 +23,7 @@ const PLAYER: PlanPackage = {
 };
 const VIDEO: PlanPackage = {
     name: 'neo-pkg-dashboard-video',
+    repo: 'machbase/neo-pkg-dashboard-video',
     versions: [
         v('1.3.0', { minServer: '8.9.0', neoDependencies: { 'neo-pkg-media': '^3.5.0' } }),
         v('1.2.0', { minServer: '8.7.0', maxServer: '8.9.x', neoDependencies: { 'neo-pkg-media': '^3.3.0' } }),
@@ -31,7 +34,7 @@ const VIDEO: PlanPackage = {
 
 const state = (packages: PlanPackage[], extra: Partial<PlanState> = {}): PlanState => ({
     serverVersion: '8.7.3-snapshot',
-    online: true,
+    hub: 'online',
     packages: Object.fromEntries(packages.map((p) => [p.name, p])),
     ...extra,
 });
@@ -148,8 +151,8 @@ describe('install', () => {
     });
 
     test('offline, a dependency only the hub has cannot be used; one in the server archive can', () => {
-        const x: PlanPackage = { name: 'neo-pkg-x', versions: [v('1.0.0', { source: 'local', neoDependencies: { 'neo-pkg-media': '^3.3.0' } })] };
-        const offline = state([MEDIA, x], { online: false });
+        const x: PlanPackage = { name: 'neo-pkg-x', versions: [v('1.0.0', { origin: { from: 'local', ref: 'x' }, neoDependencies: { 'neo-pkg-media': '^3.3.0' } })] };
+        const offline = state([MEDIA, x], { hub: 'offline' });
         expect(planPackageChange(offline, { kind: 'install', name: 'neo-pkg-x' }).blocked).toMatchObject({
             code: 'conflict',
             name: 'neo-pkg-media',
@@ -157,10 +160,10 @@ describe('install', () => {
         });
 
         // A version found only in the server's archive is used exactly like a hub one.
-        const media = { ...MEDIA, versions: [...MEDIA.versions.filter((r) => r.version !== '3.3.2'), v('3.3.2', { source: 'local' })] };
-        const plan = planPackageChange(state([media, x], { online: false }), { kind: 'install', name: 'neo-pkg-x' });
+        const media = { ...MEDIA, versions: [...MEDIA.versions.filter((r) => r.version !== '3.3.2'), v('3.3.2', { origin: { from: 'local', ref: 'x' } })] };
+        const plan = planPackageChange(state([media, x], { hub: 'offline' }), { kind: 'install', name: 'neo-pkg-x' });
         expect(plan.blocked).toBeUndefined();
-        expect(plan.steps[0]).toMatchObject({ name: 'neo-pkg-media', to: '3.3.2', source: 'local' });
+        expect(plan.steps[0]).toMatchObject({ name: 'neo-pkg-media', to: '3.3.2', origin: { from: 'local', ref: 'x' } });
     });
 
     test('unreadable metadata keeps a version out, with the reason', () => {
@@ -184,10 +187,19 @@ describe('install', () => {
     });
 
     test('a tag the catalog does not list (experiment custom version) is taken as asked', () => {
-        const plan = planPackageChange(WORLD, { kind: 'install', name: 'neo-pkg-dashboard-video', version: '1.2.1-dev' });
+        const plan = planPackageChange(WORLD, { kind: 'install', name: 'neo-pkg-dashboard-video', tag: '1.2.1-dev' });
         expect(plan.blocked).toBeUndefined();
         expect(plan.steps).toEqual([
-            { name: 'neo-pkg-dashboard-video', kind: 'install', from: undefined, to: '1.2.1-dev', source: undefined, reason: 'requested', neededBy: [] },
+            {
+                name: 'neo-pkg-dashboard-video',
+                kind: 'install',
+                from: undefined,
+                to: '1.2.1-dev',
+                origin: { from: 'hub', ref: '1.2.1-dev' },
+                repo: 'machbase/neo-pkg-dashboard-video',
+                reason: 'requested',
+                neededBy: [],
+            },
         ]);
     });
 });
@@ -358,7 +370,7 @@ describe('packageStatus — what the card says', () => {
 
     test('offline, a dependency only the hub has is "hub unreachable", not "no catalog lists it"', () => {
         const needs: PlanPackage = { name: 'neo-pkg-needshub', versions: [], installed: { version: '1.0.0', neoDependencies: { 'neo-pkg-opcua-client': '^1.0.0' } } };
-        const st = packageStatus(state([needs], { online: false }), 'neo-pkg-needshub');
+        const st = packageStatus(state([needs], { hub: 'offline' }), 'neo-pkg-needshub');
         expect(st).toEqual(expect.objectContaining({ code: 'depMissing', blocked: expect.objectContaining({ code: 'unknown', name: 'neo-pkg-opcua-client', hubDown: true }) }));
     });
 
@@ -450,8 +462,8 @@ describe('planStateFromCatalog', () => {
             { name: 'neo-pkg-b', versions: [v('1.0.0')] },
             { name: 'neo-pkg-a', versions: [], stray: { dir: 'neo-pkg-a-main', removable: true, duplicate: true } },
         ] as unknown as APP_INFO[];
-        const s = planStateFromCatalog(cards, '8.7.3', false);
-        expect(s.online).toBe(false);
+        const s = planStateFromCatalog(cards, '8.7.3', 'offline');
+        expect(s.hub).toBe('offline');
         expect(s.packages['neo-pkg-a'].installed).toEqual({
             version: '1.0.0',
             minServer: undefined,
@@ -461,4 +473,163 @@ describe('planStateFromCatalog', () => {
         });
         expect(s.packages['neo-pkg-b'].installed).toBeUndefined();
     });
+});
+
+// The hub has been asked and has said nothing yet: what this server has is known, what
+// only the hub could have is not.
+describe('the hub has not answered yet', () => {
+    const local = (version: string, extra: Partial<PkgVersionInfo> = {}) => v(version, { origin: { from: 'local', ref: version }, ...extra });
+    const waiting = (...packages: PlanPackage[]) => state(packages, { hub: 'waiting' });
+    const APP: PlanPackage = { name: 'neo-pkg-app', versions: [local('2.0.0', { neoDependencies: { 'neo-pkg-core': '^2.0.0' } }), local('1.0.0')] };
+
+    test('a needed package this server does not have, or not in range, is being looked for — with who needs it', () => {
+        const lookingFor = { code: 'waiting', name: 'neo-pkg-core', neededBy: [{ by: 'neo-pkg-app', range: '^2.0.0' }] };
+        const install = { kind: 'install', name: 'neo-pkg-app', version: '2.0.0' } as const;
+        expect(planPackageChange(waiting(APP), install).blocked).toEqual(lookingFor);
+        const core: PlanPackage = { name: 'neo-pkg-core', versions: [local('1.0.0')] };
+        expect(planPackageChange(waiting(APP, core), install).blocked).toEqual(lookingFor);
+    });
+
+    test('the default stays the newest version: an answer that is not in yet is no reason to step down', () => {
+        expect(defaultTarget(waiting(APP), 'install', 'neo-pkg-app')).toBe('2.0.0');
+        expect(defaultTarget(state([APP]), 'install', 'neo-pkg-app')).toBe('1.0.0');
+    });
+
+    test('what the hub cannot change is decided now', () => {
+        const tooNew: PlanPackage = { name: 'neo-pkg-x', versions: [local('1.0.0', { minServer: '9.0.0' })] };
+        expect(planPackageChange(waiting(tooNew), { kind: 'install', name: 'neo-pkg-x', version: '1.0.0' }).blocked).toMatchObject({ code: 'server', fit: 'below' });
+        const media = { ...MEDIA, versions: [local('3.4.1')] };
+        expect(planPackageChange(waiting(media, PLAYER), { kind: 'update', name: 'neo-pkg-media', version: '3.4.1' }).blocked).toMatchObject({ code: 'breaks' });
+        expect(planPackageChange(waiting(media, PLAYER), { kind: 'uninstall', name: 'neo-pkg-media' }).dependents).toMatchObject([{ name: 'neo-pkg-player', ok: false }]);
+    });
+
+    test('a card says nothing it might have to take back — but what is wrong with an installed package, it says', () => {
+        const nothingFits: PlanPackage = { name: 'neo-pkg-x', versions: [local('1.0.0', { minServer: '9.0.0' })] };
+        expect(packageStatus(waiting(APP), 'neo-pkg-app')).toEqual({ level: 'ok' });
+        expect(packageStatus(waiting(nothingFits), 'neo-pkg-x')).toEqual({ level: 'ok' });
+        const needs: PlanPackage = { name: 'neo-pkg-y', versions: [], installed: { version: '1.0.0', neoDependencies: { 'neo-pkg-core': '^2.0.0' } } };
+        expect(packageStatus(waiting(needs), 'neo-pkg-y')).toMatchObject({ level: 'err', code: 'depMissing', dep: 'neo-pkg-core', blocked: { code: 'waiting' } });
+    });
+});
+
+describe('a version is looked up by what it is, and asked for as its source spells it', () => {
+    const TAGGED: PlanPackage = {
+        name: 'neo-pkg-t',
+        repo: 'machbase/neo-pkg-t',
+        versions: [v('1.1.0', { origin: { from: 'hub', ref: 'v1.1.0' } }), v('1.0.0', { origin: { from: 'local', ref: '1.0.0' } })],
+    };
+
+    test.each(['1.1.0', 'v1.1.0'])('asked for %s: the listed version, by its tag', (version) => {
+        const [step] = planPackageChange(state([TAGGED]), { kind: 'install', name: 'neo-pkg-t', version }).steps;
+        expect(step).toMatchObject({ to: '1.1.0', origin: { from: 'hub', ref: 'v1.1.0' } });
+    });
+
+    test.each([
+        // the release is spelled v1.1.0: there is no 1.1.0 to download
+        ['the hub lists it', '1.1.0', { to: '1.1.0', origin: { from: 'hub', ref: 'v1.1.0' } }],
+        ['an archive has that version', 'v1.0.0', { to: '1.0.0', origin: { from: 'local', ref: '1.0.0' } }],
+    ])('a typed tag that is a listed version is that version, from where it is: %s', (_, tag, step) => {
+        const plan = planPackageChange(state([TAGGED]), { kind: 'install', name: 'neo-pkg-t', tag });
+        expect(plan.steps[0]).toMatchObject(step);
+        expect(plan.unlisted).toBeUndefined();
+    });
+
+    test.each([
+        ['v1.2.0-dev', '1.2.0-dev'],
+        ['main', 'main'],
+    ])('a typed tag nobody lists goes to GitHub exactly as typed, and the plan says nothing is known of it: %s', (tag, to) => {
+        const plan = planPackageChange(state([TAGGED]), { kind: 'install', name: 'neo-pkg-t', tag });
+        expect(plan).toMatchObject({ target: { name: 'neo-pkg-t', version: to }, unlisted: true });
+        expect(plan.steps[0]).toMatchObject({ to, origin: { from: 'hub', ref: tag }, repo: 'machbase/neo-pkg-t' });
+        expect(planPackageChange(state([TAGGED], { hub: 'offline' }), { kind: 'install', name: 'neo-pkg-t', tag }).blocked).toMatchObject({ code: 'offline' });
+    });
+
+    test('what is known of the version still holds for a typed tag of it', () => {
+        const needs: PlanPackage = { ...TAGGED, versions: [v('1.0.0', { origin: { from: 'local', ref: '1.0.0' }, minServer: '9.0.0' })] };
+        expect(planPackageChange(state([needs]), { kind: 'install', name: 'neo-pkg-t', tag: 'v1.0.0' }).blocked).toMatchObject({ code: 'server' });
+    });
+
+    // Only the hub says where a package lives on GitHub, so an archive's package has no
+    // repository to take a tag from until the hub has been heard.
+    test('a typed tag needs a repository to take it from', () => {
+        const archived = { ...TAGGED, repo: undefined };
+        const request = { kind: 'install', name: 'neo-pkg-t', tag: 'v1.5.0' } as const;
+        expect(planPackageChange(state([archived], { hub: 'waiting' }), request).blocked).toMatchObject({ code: 'waiting', version: '1.5.0' });
+        expect(planPackageChange(state([archived]), request).blocked).toMatchObject({ code: 'unknown', version: '1.5.0' });
+    });
+
+    test('a version no longer listed is not taken for a tag', () => {
+        const gone = { kind: 'install', name: 'neo-pkg-t', version: '0.9.0' } as const;
+        expect(planPackageChange(state([TAGGED]), gone).blocked).toMatchObject({ code: 'unknown', version: '0.9.0' });
+        expect(planPackageChange(state([TAGGED], { hub: 'waiting' }), gone).blocked).toMatchObject({ code: 'waiting' });
+    });
+});
+
+test("the catalog's own card is the word on a package; a component's copy only stands in for one it has not", () => {
+    const old = { name: 'neo-pkg-a', versions: [v('1.0.0')] } as APP_INFO;
+    const catalog = planStateFromCatalog([{ ...old, versions: [v('2.0.0'), v('1.0.0')] }], '8.7.3', 'online');
+    expect(planStateWith(catalog, old).packages['neo-pkg-a'].versions).toHaveLength(2);
+    expect(planStateWith(planStateFromCatalog([], '8.7.3', 'waiting'), old).packages['neo-pkg-a'].versions).toHaveLength(1);
+});
+
+// issue #1587 — an installed package whose package.json cannot be read: its version and
+// what it needs are not known, and that is not the same as "none".
+describe('an installed package that cannot be read', () => {
+    const LOST: PlanPackage = { name: 'neo-pkg-lost', versions: [v('2.0.0'), v('1.0.0')], installed: { version: '', invalid: 'the server did not return it', needsUnread: true } };
+
+    test('an uninstall names it: it may need the one being removed', () => {
+        const a: PlanPackage = { name: 'neo-pkg-a', versions: [], installed: { version: '1.0.0' } };
+        const plan = planPackageChange(state([a, LOST]), { kind: 'uninstall', name: 'neo-pkg-a' });
+        expect(plan.unread).toEqual(['neo-pkg-lost']);
+        expect(plan.steps).toHaveLength(1);
+        // it can be removed itself
+        expect(planPackageChange(state([a, LOST]), { kind: 'uninstall', name: 'neo-pkg-lost' }).blocked).toBeUndefined();
+    });
+
+    test('one that was read is not named, whatever else is wrong with it', () => {
+        const card = (name: string, manifest: PkgManifest) => ({ name, versions: [], installed_frontend: true, installed_version: '1.0.0', ...installedMeta(manifest) } as unknown as APP_INFO);
+        const unreadWith = (manifest: PkgManifest) =>
+            planPackageChange(planStateFromCatalog([card('neo-pkg-a', {}), card('neo-pkg-b', manifest)], '8.7.3', 'online'), { kind: 'uninstall', name: 'neo-pkg-a' }).unread;
+        expect(unreadWith({ maxServerVersion: '<9' } as PkgManifest)).toBeUndefined();
+        expect(unreadWith({ neoDependencies: ['neo-pkg-a'] } as unknown as PkgManifest)).toEqual(['neo-pkg-b']);
+        expect(unreadWith({ maxServerVersion: '<9', neoDependencies: ['neo-pkg-a'] } as unknown as PkgManifest)).toEqual(['neo-pkg-b']);
+    });
+
+    test('an update names it too; an install of something new does not', () => {
+        const a: PlanPackage = { name: 'neo-pkg-a', versions: [v('2.0.0')], installed: { version: '1.0.0' } };
+        const b: PlanPackage = { name: 'neo-pkg-b', versions: [v('1.0.0')] };
+        expect(planPackageChange(state([a, b, LOST]), { kind: 'update', name: 'neo-pkg-a' }).unread).toEqual(['neo-pkg-lost']);
+        expect(planPackageChange(state([a, b, LOST]), { kind: 'install', name: 'neo-pkg-b' }).unread).toBeUndefined();
+        // installing b moves a: that is an update of a
+        const needsA: PlanPackage = { ...b, versions: [v('1.0.0', { neoDependencies: { 'neo-pkg-a': '^2.0.0' } })] };
+        expect(planPackageChange(state([a, needsA, LOST]), { kind: 'install', name: 'neo-pkg-b' }).unread).toEqual(['neo-pkg-lost']);
+    });
+
+    test('no update of it, asked for or pulled in: it could take it back a version', () => {
+        const app: PlanPackage = { name: 'neo-pkg-app', versions: [v('1.0.0', { neoDependencies: { 'neo-pkg-lost': '^1.0.0' } })] };
+        expect(planPackageChange(state([LOST]), { kind: 'update', name: 'neo-pkg-lost', version: '1.0.0' }).blocked).toEqual({ code: 'unread', name: 'neo-pkg-lost' });
+        expect(planPackageChange(state([LOST, app]), { kind: 'install', name: 'neo-pkg-app' }).blocked).toEqual({ code: 'unread', name: 'neo-pkg-lost' });
+    });
+
+    test('a package that needs it is not called broken', () => {
+        const app: PlanPackage = { name: 'neo-pkg-app', versions: [], installed: { version: '1.0.0', neoDependencies: { 'neo-pkg-lost': '^1.0.0' } } };
+        expect(packageStatus(state([LOST, app]), 'neo-pkg-app')).toEqual({ level: 'ok' });
+    });
+});
+
+test('every package that is needed and nowhere is named at once', () => {
+    const app: PlanPackage = { name: 'neo-pkg-app', versions: [v('1.0.0', { neoDependencies: { 'neo-pkg-x': '^1.0.0', 'neo-pkg-y': '^2.0.0' } })] };
+    expect(planPackageChange(state([app]), { kind: 'install', name: 'neo-pkg-app' }).blocked).toEqual({
+        code: 'unknown',
+        name: 'neo-pkg-x',
+        neededBy: [{ by: 'neo-pkg-app', range: '^1.0.0' }],
+        also: [{ name: 'neo-pkg-y', neededBy: [{ by: 'neo-pkg-app', range: '^2.0.0' }] }],
+    });
+});
+
+test('two archives of one version hide it: the refusal names them', () => {
+    const app = { name: 'neo-pkg-app', versions: [v('1.0.0', { neoDependencies: { 'neo-pkg-x': '^1.0.0' } })] } as APP_INFO;
+    const warnings = ['a.zip', 'b.zip'].map((archive) => ({ archive, error: 'duplicate', duplicateOf: 'neo-pkg-x' }));
+    const plan = planPackageChange(planStateFromCatalog([app], '8.7.3', 'online', warnings), { kind: 'install', name: 'neo-pkg-app' });
+    expect(plan.blocked).toMatchObject({ code: 'unknown', name: 'neo-pkg-x', duplicates: ['a.zip', 'b.zip'] });
 });

@@ -209,4 +209,8 @@
     display: inline-flex;
     align-items: center;
     min-width: 0;
+    // The title clips what does not fit it (its ellipsis), and the status icon sits left of
+    // its text: the box takes that column in, or the icon is cut away (issue #1587).
+    margin-left: -16px;
+    padding-left: 16px;
 }

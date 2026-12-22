@@ -252,6 +252,22 @@ export function stripVPrefix(v: string | undefined | null): string {
     return String(v).replace(/^v/i, '');
 }
 
+/**
+ * WHICH VERSION IS THIS (issue #1587). `v1.0.0` (a release tag) and `1.0.0` (the
+ * package.json behind it) are one version, so they are one id: the text without
+ * surrounding space and without the `v` in front of a number.
+ *
+ * A row is given its id where it is read (`mapHubEntry`, `buildLocalCatalog`), and from
+ * there on a version is looked up by id and by nothing else. Order is another question
+ * (`comparePkgVersions`): `1.0.0+a` and `1.0.0+b` rank equal and are two versions.
+ *
+ * The server-side scripts have the same function in their own language
+ * (`versionId` in pkgLifecycle/archiveScript.ts); a test runs both on one table.
+ */
+export function pkgVersionId(raw: string): string {
+    return raw.trim().replace(/^v(\d)/i, '$1');
+}
+
 // ---------------------------------------------------------------------------
 // minServer eligibility (issue #1369) — neo-pkg-hub `versions[]` consumer side.
 // A package version V is *eligible* when `V.minServer <= current server version`.
@@ -259,19 +275,26 @@ export function stripVPrefix(v: string | undefined | null): string {
 // the strict VERSION_PATTERN used for dashboard panels.
 // ---------------------------------------------------------------------------
 
-/** One entry of a hub package's `versions[]` map. */
+/** Where a version's bytes come from: the hub's GitHub release, or an archive on this server. */
+export type PkgSource = 'hub' | 'local';
+
+export interface PkgOrigin {
+    from: PkgSource;
+    /**
+     * What THAT source calls this version, as it spells it: the release tag GitHub is
+     * asked for, or the version the archive's package.json states.
+     */
+    ref: string;
+}
+
+/** One version a package can be installed at — one per version, whatever its sources call it. */
 export interface PkgVersionInfo {
+    /** `pkgVersionId` of the source's spelling. */
     version: string;
+    /** issue #1452 — carried on the row, so an install never looks its source up again. */
+    origin: PkgOrigin;
     minServer: string;
     released_at?: string;
-    /**
-     * issue #1452 — where this version can be obtained from. Absent on hub rows
-     * (the historical shape, treated as `'hub'`); `'local'` on rows contributed by
-     * the offline archive directory. `computeEligibility` copies rows with
-     * `{ ...v }`, so the flag survives into `PkgVersionRow` untouched and the
-     * version picker can label/route an install without a second lookup.
-     */
-    source?: 'hub' | 'local';
     /**
      * issue #1587 — server ceiling, `maxServerVersion` in package.json. Inclusive, and
      * an x-range covers every patch: `8.9.x` (or `8.9`) admits 8.9.0 … 8.9.n. Absent
@@ -311,6 +334,12 @@ export interface PkgEligibility {
     installedMinServer?: string;
 }
 
+/** A floor written short, the way a ceiling may be (`maxServerRange`): `9`, `9.1` and `9.1.x` start at 9.0.0, 9.1.0 and 9.1.0. */
+const shortFloor = (minServer: string): string | null => {
+    const m = /^v?(\d+)(?:\.(\d+|[xX*]))?(?:\.[xX*])?$/.exec(String(minServer ?? '').trim());
+    return m && semverValid(`${m[1]}.${/^\d/.test(m[2] ?? '') ? m[2] : 0}.0`);
+};
+
 /**
  * Whether a package version requiring `minServer` may run on `serverVersion`.
  * Returns true (gate open) when minServer is empty/non-SemVer (transition-window
@@ -318,7 +347,7 @@ export interface PkgEligibility {
  * unknown/non-SemVer (don't block installs on an unparseable server string).
  */
 export function isEligible(minServer: string, serverVersion: string): boolean {
-    const normMin = normalizePkgVersion(minServer);
+    const normMin = normalizePkgVersion(minServer) ?? shortFloor(minServer);
     if (normMin === null) return true; // no/old-shape constraint → eligible
     // The server version may carry a -snapshot/-dev/-rc prerelease (e.g. "8.5.4-snapshot").
     // A pre-release build of X should still satisfy a package requiring server X, so compare
@@ -370,13 +399,20 @@ export function serverFit(minServer: string | undefined, maxServer: string | und
     return semverSatisfies(server.version, max) ? 'ok' : 'above';
 }
 
+/**
+ * Whether a name can be a package's. Packages are looked up by name in plain objects, where
+ * `constructor` and the like are always "there" (issue #1587).
+ */
+export const isPkgName = (name: unknown): name is string => typeof name === 'string' && name !== '' && !(name in {});
+
 /** `neoDependencies` checked: the map, or why it cannot be used. Absent is an empty map. */
 export function readNeoDependencies(value: unknown): { deps: Record<string, string> } | { error: string } {
     if (value === undefined || value === null) return { deps: {} };
     if (typeof value !== 'object' || Array.isArray(value)) return { error: 'neoDependencies is not an object' };
     const deps: Record<string, string> = {};
     for (const [name, range] of Object.entries(value as Record<string, unknown>)) {
-        if (!name || typeof range !== 'string' || semverValidRange(range.trim()) === null) {
+        if (!isPkgName(name)) return { error: `neoDependencies "${name}" is not a package name` };
+        if (typeof range !== 'string' || semverValidRange(range.trim()) === null) {
             return { error: `neoDependencies "${name}": "${String(range)}" is not a version range` };
         }
         deps[name] = range.trim();
@@ -429,6 +465,9 @@ export function computeEligibility(versions: PkgVersionInfo[], serverVersion: st
         return c === null ? 0 : (-c as -1 | 0 | 1);
     });
 
+    // Which row is installed is a question of identity; what is newer or older, of rank.
+    const installedId = installedVersion ? pkgVersionId(installedVersion) : undefined;
+
     // issue #1587: the ceiling and unreadable metadata exclude a version just like the floor.
     const fits = (v: PkgVersionInfo) => !v.invalid && serverFit(v.minServer, v.maxServer, serverVersion) === 'ok';
 
@@ -447,7 +486,7 @@ export function computeEligibility(versions: PkgVersionInfo[], serverVersion: st
         const cmp = installedVersion ? comparePkgVersions(installedVersion, v.version) : null;
         let state: PkgVersionState;
         let selectable: boolean;
-        if (cmp === 0) {
+        if (v.version === installedId) {
             state = 'current'; // installed version itself — shown even if now ineligible
             selectable = false;
         } else if (!eligible) {
@@ -471,7 +510,7 @@ export function computeEligibility(versions: PkgVersionInfo[], serverVersion: st
     let isIncompatible = false;
     let installedMinServer: string | undefined;
     if (installedVersion) {
-        const installedRow = list.find((v) => comparePkgVersions(installedVersion, v.version) === 0);
+        const installedRow = list.find((v) => v.version === installedId);
         if (installedRow) {
             installedMinServer = installedRow.minServer;
             isIncompatible = serverFit(installedRow.minServer, installedRow.maxServer, serverVersion) !== 'ok';
@@ -496,23 +535,23 @@ export function computeEligibility(versions: PkgVersionInfo[], serverVersion: st
 /**
  * Mask hub-sourced rows as non-selectable while the hub is unreachable.
  *
- * Offline, a `source: 'hub'` version has no bytes anywhere on this machine — the
- * install would go out to GitHub and fail. A `source: 'local'` row is backed by a
- * zip in the local archive directory and stays installable.
+ * Offline, a hub version has no bytes anywhere on this machine — the install would go
+ * out to GitHub and fail. A local row is backed by a zip in the local archive
+ * directory and stays installable.
  *
  * ONLY `selectable` is touched: `eligible`/`state` describe the *server
  * compatibility* verdict and must keep saying what they said, so the picker can
  * still tell "requires a newer server" apart from "not downloadable right now".
  *
  * @param rows - Rows from `computeEligibility`, newest-first.
- * @param online - Hub reachability from the last catalog build (`gCatalogStatus.online`).
+ * @param online - `false` once the hub is known to be unreachable (`gCatalogStatus.mode`).
  * @returns The same array reference when nothing changes, otherwise a new array.
  */
 export function applyOfflineSelectable(rows: PkgVersionRow[], online: boolean): PkgVersionRow[] {
     if (online !== false) return rows;
     let changed = false;
     const masked = rows.map((row) => {
-        if (row.source !== 'hub' || !row.selectable) return row;
+        if (row.origin.from !== 'hub' || !row.selectable) return row;
         changed = true;
         return { ...row, selectable: false };
     });
@@ -570,17 +609,15 @@ export function pickDefaultUpdate(rows: PkgVersionRow[], installedVersion?: stri
  *
  * @param eligibility - Result of `computeEligibility` (+ `applyOfflineEligibility`).
  * @param installedVersion - Installed version, or undefined when not installed.
- * @returns The target row's `source`, or undefined when there is no target, no
- *          matching row (e.g. an experiment-mode custom version), or the row
- *          carries no source tag.
+ * @returns Where the target row comes from, or undefined when there is no target or no
+ *          matching row (e.g. an experiment-mode custom version).
  */
-export function resolveActionSource(eligibility: PkgEligibility, installedVersion?: string): 'hub' | 'local' | undefined {
+export function resolveActionSource(eligibility: PkgEligibility, installedVersion?: string): PkgSource | undefined {
     const target = eligibility?.defaultUpdate ?? eligibility?.defaultInstall ?? installedVersion;
     if (!target) return undefined;
-    // Exact string first (covers non-SemVer tags), then SemVer equality so a
-    // `v`-prefixed installed_version still matches its plain catalog row — the
-    // same matching `computeEligibility` uses for the installed row.
-    return eligibility.rows.find((r) => r.version === target || comparePkgVersions(r.version, target) === 0)?.source;
+    // The installed version is its package.json's own spelling; the others are ids already.
+    const id = pkgVersionId(target);
+    return eligibility.rows.find((r) => r.version === id)?.origin.from;
 }
 
 export function applyOfflineEligibility(eligibility: PkgEligibility, online: boolean, installedVersion?: string): PkgEligibility {

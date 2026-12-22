@@ -11,12 +11,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Markdown } from '@/components/worksheet/Markdown';
 import { BiLink } from '@/assets/icons/Icon';
 import { Tooltip } from 'react-tooltip';
-import { comparePkgVersions, stripVPrefix, warnOncePkgVersion } from '@/utils/version/utils';
-import { usePkgCommand } from './pkgLifecycle/usePkgCommand';
-import { ConfirmCommandModal, type ConfirmableCommand } from './ConfirmCommandModal';
+import { comparePkgVersions, stripVPrefix } from '@/utils/version/utils';
 import { PkgIcon } from './PkgIcon';
 import { PkgDetailActions, PkgDetailChecks } from './PkgDetailChecks';
 import { typesLine } from './pkgTypes';
+import { defaultTarget } from './pkgPlan';
+import { useCardNow, usePlanState } from './usePlanState';
+import type { APP_INFO } from '@/api/repository/appStore';
 import { readLocalReadme } from '@/api/repository/onpremCatalog';
 import { openExternalUrl } from '@/utils/externalUrl';
 
@@ -31,7 +32,9 @@ import { openExternalUrl } from '@/utils/externalUrl';
 const NO_LOCAL_README_MSG = 'This package has no README.md installed on this server.';
 
 export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveTab?: boolean }) => {
-    const runCommand = usePkgCommand();
+    // What the page says, all of it, is about the package as the catalog has it now.
+    const appName: string = pCode?.app?.name ?? '';
+    const app: APP_INFO | undefined = useCardNow(pCode?.app);
 
     // Scoped
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout('appStore');
@@ -42,55 +45,21 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
     const [sPickedVersion, setPickedVersion] = useState<string | undefined>(undefined);
     // The detail tab is reused for the next package opened: what was picked for the
     // last one must not stay picked for this one.
-    useEffect(() => setPickedVersion(undefined), [pCode?.app?.name]);
+    useEffect(() => setPickedVersion(undefined), [appName]);
 
-    const appName: string = pCode?.app?.name ?? '';
-
-    // SemVer-aware update check (shares the warnOncePkgVersion dedup Set with item.tsx
-    // via the module-scoped guard in `@/utils/version/utils`). Hides the "Update available"
-    // label on downgrade, equal, or non-SemVer inputs; only shows it when installed < latest.
-    const hasUpdate = useMemo(() => {
-        const installed = pCode?.app?.installed_version;
-        const latest = pCode?.app?.latest_version;
-        if (!pCode?.app?.installed_frontend || !installed || !latest) return false;
-        const r = comparePkgVersions(installed, latest);
-        if (r === null) {
-            warnOncePkgVersion(pCode?.app?.name ?? '', installed, latest);
-            return false;
-        }
-        return r === -1;
-    }, [pCode?.app?.installed_frontend, pCode?.app?.installed_version, pCode?.app?.latest_version, pCode?.app?.name]);
+    // The version the page's button and the card go to — not just the newest there is, which
+    // may not run here or may break a package that uses it (issue #1587).
+    const planState = usePlanState(app);
+    const target = useMemo(() => (app?.name ? defaultTarget(planState, app.installed_frontend ? 'update' : 'install', app.name) : undefined), [planState, app?.name, app?.installed_frontend]);
+    const hasUpdate = !!app?.installed_frontend && !!target;
 
     // Surfaces a small info icon when both versions exist but cannot be SemVer-compared
-    // (e.g. calendar-style "2024.01.15" vs "1.0.0"). Mirrors the same guard chain as
-    // `hasUpdate` so the icon only appears in the exact case where the badge is hidden
-    // due to non-SemVer inputs.
+    // (e.g. calendar-style "2024.01.15" vs "1.0.0"). There is no "Update available" then.
     const isUncomparable = useMemo(() => {
-        if (!pCode?.app?.installed_frontend) return false;
-        if (!pCode?.app?.installed_version || !pCode?.app?.latest_version) return false;
-        return comparePkgVersions(pCode.app.installed_version, pCode.app.latest_version) === null;
-    }, [pCode?.app?.installed_frontend, pCode?.app?.installed_version, pCode?.app?.latest_version]);
-
-    const [pendingCmd, setPendingCmd] = useState<ConfirmableCommand | null>(null);
-
-    const confirmPending = async () => {
-        if (!pendingCmd || !pCode?.app) return;
-        const cmd = pendingCmd;
-        setPendingCmd(null);
-        // issue #1452 — `removeDirectory` is the stray card's action and belongs to
-        // the catalog row alone (`item.tsx` + `useStrayRemove`). It is NOT a package
-        // lifecycle command and must never reach `runCommand`, which would route a
-        // directory name into the package flows. The detail view cannot raise it —
-        // nothing here sets it — so this is a type-level dead end, kept explicit so
-        // it stays one.
-        if (cmd === 'removeDirectory') return;
-        try {
-            const result = await runCommand(pCode.app, cmd);
-            if (result?.log) setCommandResLog(result.log);
-        } catch (e: any) {
-            setCommandResLog(e?.message ?? `Failed to run "${cmd}".`);
-        }
-    };
+        if (!app?.installed_frontend) return false;
+        if (!app?.installed_version || !app?.latest_version) return false;
+        return comparePkgVersions(app.installed_version, app.latest_version) === null;
+    }, [app?.installed_frontend, app?.installed_version, app?.latest_version]);
 
     const tzTimeConverter = (time?: string) => {
         if (!time) return '';
@@ -123,7 +92,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
         // early return. Moving this read after it means those packages permanently
         // show "No repository information available." instead of the README sitting
         // right there on disk.
-        if (pCode?.app?.installed_frontend && appName) {
+        if (app?.installed_frontend && appName) {
             const local = await readLocalReadme(appName);
             if (!isCurrent()) return;
             if (local) {
@@ -141,8 +110,8 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
             return;
         }
 
-        const sFullName = pCode?.app?.github?.full_name;
-        const sBranch = pCode?.app?.github?.default_branch;
+        const sFullName = app?.github?.full_name;
+        const sBranch = app?.github?.default_branch;
         if (!sFullName || !sBranch) {
             setReadmeError('No repository information available.');
             return;
@@ -181,12 +150,14 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
     useEffect(() => {
         let active = true;
         getReadme(() => active);
-        setCommandResLog(undefined);
         return () => { active = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pCode]);
+    }, [pCode, app?.installed_frontend, app?.installed_version, app?.github?.full_name, app?.github?.default_branch]);
+    // The log of a run stays until another package is shown: the refresh that follows the run
+    // writes a new `pCode` for the same one (issue #1587).
+    useEffect(() => setCommandResLog(undefined), [appName]);
 
-    if (!pCode?.app) {
+    if (!app) {
         return (
             <Page>
                 <Page.Header />
@@ -211,22 +182,22 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                     <div className="app-store-item-info">
                                         <PkgIcon
                                             className="app-store-item-info-thumb"
-                                            pName={pCode?.app?.name}
-                                            pIcon={pCode?.app?.icon}
-                                            pInstalled={!!pCode?.app?.installed_frontend}
-                                            pInstalledIcon={pCode?.app?.installed_icon}
-                                            pInstalledVersion={pCode?.app?.installed_version}
+                                            pName={app?.name}
+                                            pIcon={app?.icon}
+                                            pInstalled={!!app?.installed_frontend}
+                                            pInstalledIcon={app?.installed_icon}
+                                            pInstalledVersion={app?.installed_version}
                                         />
                                         <div className="app-store-item-info-contents">
                                             {/* TITLE & VERSION */}
                                             <Page.DpRow>
-                                                <Page.ContentTitle>{pCode?.app?.name ?? ''}</Page.ContentTitle>
+                                                <Page.ContentTitle>{app?.name ?? ''}</Page.ContentTitle>
                                                 <div className="app-store-item-info-contents-top-version">
                                                     <span>
-                                                        {pCode?.app?.installed_frontend && pCode?.app?.installed_version
-                                                            ? `v${stripVPrefix(pCode.app.installed_version)}`
-                                                            : pCode?.app?.latest_version
-                                                            ? `v${stripVPrefix(pCode.app.latest_version)}`
+                                                        {app?.installed_frontend && app?.installed_version
+                                                            ? `v${stripVPrefix(app.installed_version)}`
+                                                            : target ?? app?.latest_version
+                                                            ? `v${stripVPrefix(target ?? app?.latest_version ?? '')}`
                                                             : 'N/A'}
                                                     </span>
                                                 </div>
@@ -247,30 +218,30 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                 )}
                                             </Page.DpRow>
                                             {/* DESC */}
-                                            <Page.ContentDesc>{pCode?.app?.github?.description ?? ''}</Page.ContentDesc>
+                                            <Page.ContentDesc>{app?.github?.description ?? ''}</Page.ContentDesc>
                                             {/* issue #1587 — what the package is (neoTypes) */}
-                                            {pCode?.app && (
+                                            {app && (
                                                 <Page.ContentDesc>
-                                                    <span data-testid="package-types">{typesLine(pCode.app)}</span>
+                                                    <span data-testid="package-types">{typesLine(app)}</span>
                                                 </Page.ContentDesc>
                                             )}
                                             {/* ORGANIZ & PUBS TIME */}
                                             <div style={{ display: 'flex', alignItems: 'center', marginRight: '8px' }}>
                                                 <Page.ContentDesc>
                                                     <div className="pkg-published-time-tooltip">
-                                                        Published {pCode?.app?.published_at ? tzTimeConverter(pCode?.app?.published_at) : ''}
+                                                        Published {app?.published_at ? tzTimeConverter(app?.published_at) : ''}
                                                     </div>
-                                                    <Tooltip anchorSelect={`.pkg-published-time-tooltip`} content={tzTimeFormatter(pCode?.app?.published_at)} />
+                                                    <Tooltip anchorSelect={`.pkg-published-time-tooltip`} content={tzTimeFormatter(app?.published_at)} />
                                                 </Page.ContentDesc>
                                             </div>
                                             {/* DOCS */}
-                                            {pCode?.app?.docs && (
+                                            {app?.docs && (
                                                 <div style={{ display: 'flex', alignItems: 'center', marginTop: '4px', lineHeight: 1 }}>
                                                     <VscBook style={{ marginRight: '4px', minWidth: '14px', minHeight: '14px', flexShrink: 0 }} />
                                                     <a
                                                         onClick={() =>
                                                             openExternalUrl(
-                                                                pCode.app.docs.replace(
+                                                                (app.docs ?? '').replace(
                                                                     /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(.+)$/,
                                                                     'https://github.com/$1/$2/blob/$3'
                                                                 )
@@ -284,9 +255,9 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                             )}
                                         </div>
                                         {/* issue #1587 — the version picker and its action, at the header's right end */}
-                                        {pCode?.app && (
+                                        {app && (
                                             <PkgDetailActions
-                                                app={pCode.app}
+                                                app={app}
                                                 picked={sPickedVersion}
                                                 onPick={setPickedVersion}
                                                 onFinished={(outcome) => setCommandResLog(outcome.log || undefined)}
@@ -296,17 +267,17 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                 </Page.DpRow>
                                 <div style={{ display: 'flex', flexDirection: 'row', marginTop: '8px', width: '100%', overflow: 'hidden' }}>
                                     {/* PUBLISHED BY */}
-                                    {pCode?.app?.github?.organization && (
+                                    {app?.github?.organization && (
                                         <div style={{ display: 'flex', alignItems: 'center', marginRight: '8px', overflow: 'hidden', minWidth: 0 }}>
-                                            <Page.ContentText pContent={`Published by ${pCode.app.github.organization}`} pWrap />
+                                            <Page.ContentText pContent={`Published by ${app.github.organization}`} pWrap />
                                         </div>
                                     )}
                                     {/* HOMEPAGE */}
-                                    {pCode?.app?.github?.homepage && (
+                                    {app?.github?.homepage && (
                                         <div style={{ display: 'flex', alignItems: 'center', marginRight: '8px', overflow: 'hidden', minWidth: 0, flex: 1 }}>
                                             <VscHome style={{ marginRight: '4px', minWidth: '14px', minHeight: '14px', flexShrink: 0 }} />
                                             <a
-                                                onClick={() => openExternalUrl(pCode.app.github.homepage)}
+                                                onClick={() => openExternalUrl(app.github.homepage)}
                                                 style={{
                                                     fontSize: '13px',
                                                     overflow: 'hidden',
@@ -316,18 +287,18 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                     minWidth: 0,
                                                 }}
                                             >
-                                                {pCode.app.github.homepage}
+                                                {app.github.homepage}
                                             </a>
                                         </div>
                                     )}
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'row', marginTop: '8px', width: '100%', flexWrap: 'wrap', gap: '8px' }}>
                                     {/* GIT PAGE */}
-                                    {pCode?.app?.github?.full_name && pCode?.app?.github?.full_name !== '' && (
+                                    {app?.github?.full_name && app?.github?.full_name !== '' && (
                                         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', overflow: 'hidden', minWidth: 0 }}>
                                             <BiLink style={{ marginRight: '4px', minWidth: '14px', minHeight: '14px', flexShrink: 0 }} />
                                             <a
-                                                onClick={() => openExternalUrl('https://github.com/' + pCode?.app?.github?.full_name)}
+                                                onClick={() => openExternalUrl('https://github.com/' + app?.github?.full_name)}
                                                 style={{
                                                     fontSize: '13px',
                                                     overflow: 'hidden',
@@ -336,16 +307,16 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                     cursor: 'pointer',
                                                 }}
                                             >
-                                                {'https://github.com/' + pCode?.app?.github?.full_name}
+                                                {'https://github.com/' + app?.github?.full_name}
                                             </a>
                                         </div>
                                     )}
                                     {/* LICENSE */}
-                                    {pCode?.app?.github?.license?.name && pCode?.app?.github?.license?.name !== '' && (
+                                    {app?.github?.license?.name && app?.github?.license?.name !== '' && (
                                         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', overflow: 'hidden', minWidth: 0 }}>
                                             <LuScale style={{ marginRight: '4px', minWidth: '14px', minHeight: '14px', flexShrink: 0 }} />
                                             <a
-                                                onClick={() => openExternalUrl(pCode?.app?.github?.license?.url)}
+                                                onClick={() => openExternalUrl(app?.github?.license?.url)}
                                                 style={{
                                                     fontSize: '13px',
                                                     overflow: 'hidden',
@@ -354,24 +325,24 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                     cursor: 'pointer',
                                                 }}
                                             >
-                                                {pCode?.app?.github?.license?.name}
+                                                {app?.github?.license?.name}
                                             </a>
                                         </div>
                                     )}
                                     {/* STAR */}
                                     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}>
                                         <SlStar style={{ marginRight: '4px', minWidth: '14px', minHeight: '14px' }} />
-                                        <Page.ContentText pContent={pCode?.app?.github?.stargazers_count ?? '0'} />
+                                        <Page.ContentText pContent={String(app?.github?.stargazers_count ?? 0)} />
                                     </div>
                                     {/* FORKS COUNT */}
                                     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}>
                                         <VscRepoForked style={{ marginRight: '4px', minWidth: '14px', minHeight: '14px' }} />
-                                        <Page.ContentText pContent={pCode?.app?.github?.forks_count + ' forks'} />
+                                        <Page.ContentText pContent={app?.github?.forks_count + ' forks'} />
                                     </div>
                                 </div>
                                 {/* issue #1587 — the checks for the version in the picker */}
-                                {pCode?.app && (
-                                    <PkgDetailChecks app={pCode.app} picked={sPickedVersion} onFinished={(outcome) => setCommandResLog(outcome.log || undefined)} />
+                                {app && (
+                                    <PkgDetailChecks app={app} picked={sPickedVersion} onFinished={(outcome) => setCommandResLog(outcome.log || undefined)} />
                                 )}
                                 <Page.Space />
                                 <Page.Hr />
@@ -421,7 +392,6 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                     </Pane>
                 </SplitPane>
             </Page>
-            <ConfirmCommandModal pendingCmd={pendingCmd} pkgName={appName} onConfirm={confirmPending} onCancel={() => setPendingCmd(null)} />
         </>
     );
 };

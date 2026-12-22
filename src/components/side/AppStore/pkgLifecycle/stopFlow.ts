@@ -1,6 +1,6 @@
 import { hasScript } from './manifest';
 import { stepReadManifest } from './steps/readManifest';
-import { stepRunStop } from './steps/runStop';
+import { stepRunScript } from './steps/runPkgScript';
 import type { LifecycleContext, StepResult } from './types';
 
 export async function runStop(ctx: LifecycleContext): Promise<StepResult> {
@@ -11,6 +11,6 @@ export async function runStop(ctx: LifecycleContext): Promise<StepResult> {
         return { ok: false, log: ctx.logs.join('\n'), reason: 'no stop script in package.json' };
     }
 
-    const r = await stepRunStop(ctx);
+    const r = await stepRunScript(ctx, 'stop');
     return r.ok ? { ok: true, log: ctx.logs.join('\n') } : { ...r, log: ctx.logs.join('\n') };
 }

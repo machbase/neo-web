@@ -1,17 +1,21 @@
 import './index.scss';
 import { MdRefresh } from 'react-icons/md';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRecoilValue, useRecoilState, useSetRecoilState } from 'recoil';
-import { resetPkgHubBackoff, SEARCH_RES } from '@/api/repository/appStore';
+import { useRecoilCallback, useRecoilValue, useRecoilState } from 'recoil';
+import { resetPkgHubBackoff } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
-import { gSearchPkgs, gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gCatalogAll, gActivePkgView } from '@/recoil/appStore';
+import { gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gActivePkgView } from '@/recoil/appStore';
 import { useAtomTransaction } from '@/recoil/useAtomTransaction';
 import { useTabTransaction } from '@/features/tabs/runtime';
+import type { APP_INFO } from '@/api/repository/appStore';
 import { AppList } from './item';
+import { PkgPlanDialog } from './PkgPlanDialog';
+import type { PlanRequest } from './pkgPlan';
+import { useListedCard } from './usePlanState';
 import useDebounce from '@/hooks/useDebounce';
 import { Side, Button } from '@/design-system/components';
 import { checkPkgHealth } from './pkgLifecycle';
-import { buildCatalog } from './catalog';
+import { rebuildCatalog } from './rebuildCatalog';
 import { CatalogStatusIcon } from './CatalogStatusIcon';
 import { ArchiveScanWarnings } from './ArchiveScanWarnings';
 import { AppFrameStatus } from '@/components/appView/AppFrameStatus';
@@ -28,16 +32,14 @@ import { matchesTypes, readTypeFilter, toggleType, typeOptions, writeTypeFilter,
 export const AppStoreSide = () => {
     // RECOIL var
     const sPossiblePkgList = useRecoilValue(gPossiblePkgs);
-    const setPkgs = useSetRecoilState<SEARCH_RES>(gSearchPkgs);
-    const setCatalogAll = useSetRecoilState(gCatalogAll);
-    const setSearchPkgName = useSetRecoilState(gSearchPkgName);
+    const [sSearchName, setSearchPkgName] = useRecoilState(gSearchPkgName);
     const transact = useAtomTransaction();
     const runTabCommand = useTabTransaction();
     const [sPkgHealth, setPkgHealth] = useRecoilState(gPkgHealth);
-    const [sCatalogStatus, setCatalogStatus] = useRecoilState(gCatalogStatus);
+    const sCatalogStatus = useRecoilValue(gCatalogStatus);
     // issue #1452 — per-archive scan findings, held apart from gCatalogStatus so
     // they render whatever the hub leg did. See the atom's header.
-    const [sCatalogScanWarnings, setCatalogScanWarnings] = useRecoilState(gCatalogScanWarnings);
+    const sCatalogScanWarnings = useRecoilValue(gCatalogScanWarnings);
     // SCOPED var
     const [sSearchTxt, setSearchTxt] = useState<string>('');
     // issue #1587 — the package-type filter: applied here, on the list the search built, so
@@ -54,11 +56,14 @@ export const AppStoreSide = () => {
     // is empty for that whole window — showing the bar from mount is both honest
     // ("the catalog is on its way") and avoids it flashing in half a second later.
     const [sCatalogLoading, setCatalogLoading] = useState<boolean>(true);
-    // Only the LATEST build may write anything — the list, the warnings, the status
-    // or the loading flag. Search debounce and Refresh can overlap, and each build
-    // lands twice (local, then hub), so an earlier build finishing second would
-    // otherwise overwrite a newer list or switch the bar off under it.
+    // Only the panel's LATEST build may switch the bar off: search and Refresh can
+    // overlap. (What reaches the list is ordered in `rebuildCatalog`.)
     const buildTokenRef = useRef<number>(0);
+    // issue #1587 — the plan window of any card. The panel's, not the list's: a card can
+    // leave the list while its window is open (the hub goes out of reach, the package is
+    // removed, a search hides it), and the list itself leaves the panel when a package's
+    // own view opens. What was asked, and how the run ended, must stay on screen.
+    const [planWindow, setPlanWindow] = useState<{ request: PlanRequest; card: APP_INFO; key: number } | null>(null);
     const sideIframeRef = useRef<HTMLIFrameElement>(null);
 
     // THE PILL SWITCHER, AND WHAT THE PANEL IS SHOWING BECAUSE OF IT.
@@ -74,17 +79,20 @@ export const AppStoreSide = () => {
     // opens one goes through `useRevealPkgView`, which checks first. So an active
     // pill IS a side frame; there is nothing to probe or choose between here.
     // Its address carries the installed version (pkgPageUrl), so the frame waits for that read.
+    const sActiveVersion = useListedCard(activeView ?? undefined)?.installed_version;
     const [sSideVersion, setSideVersion] = useState<{ pkg: string; version: string } | null>(null);
     useEffect(() => {
         if (!activeView) return;
         let cancelled = false;
         void getInstalledVersion(activeView).then((version) => {
-            if (!cancelled) setSideVersion({ pkg: activeView, version });
+            // (one failed read of the open one is not another version)
+            if (!cancelled) setSideVersion((prev) => ({ pkg: activeView, version: version || (prev?.pkg === activeView ? prev.version : '') }));
         });
         return () => {
             cancelled = true;
         };
-    }, [activeView]);
+        // (an update of it: the frame is the new version's)
+    }, [activeView, sActiveVersion]);
     const sSideUrl = activeView && sSideVersion?.pkg === activeView ? pkgPageUrl(activeView, 'side.html', sSideVersion.version) : '';
     const sSideHealth = useAppFrameHealth(sideIframeRef, {
         enabled: !!sSideUrl,
@@ -117,46 +125,21 @@ export const AppStoreSide = () => {
     // pkgs search
     //
     // issue #1452: the whole hub ∪ local-archive ∪ installed merge lives in
-    // buildCatalog, which never rejects and degrades per source. There is
-    // deliberately NO `catch { setPkgs({ possibles: [] }) }` here anymore — an
-    // unreachable hub used to blank the panel, taking the start/stop/uninstall
-    // controls of every installed package down with it.
+    // buildCatalog, which never rejects and degrades per source: an unreachable hub
+    // used to blank the panel, taking the start/stop/uninstall controls of every
+    // installed package down with it.
+    const rebuild = useRecoilCallback(
+        ({ set }) =>
+            () =>
+                rebuildCatalog(set).done,
+        []
+    );
     const pkgsSearch = async () => {
-        setSearchPkgName(sSearchTxt);
+        setSearchPkgName(sSearchTxt.trim());
         const token = ++buildTokenRef.current;
-        const isLatest = () => buildTokenRef.current === token;
         setCatalogLoading(true);
-        try {
-            const { pkgs, all, mode, hubError, lastSyncAt, scanWarnings } = await buildCatalog({
-                search: sSearchTxt,
-                // LOCAL FIRST: installed packages and server archives are on screen
-                // the moment the scan answers. The status is left alone here — the
-                // hub has not answered yet, so there is nothing true to say about it.
-                onLocal: (local) => {
-                    if (!isLatest()) return;
-                    setCatalogScanWarnings(local.scanWarnings);
-                    // issue #1587 — NOT `gCatalogAll`: without the hub the planner would
-                    // judge hub-only dependencies "unknown" for a moment. The cards keep
-                    // the last complete build (or no status yet) until this build ends.
-                    setPkgs({ installed: [], exact: [], possibles: local.pkgs, broken: [] });
-                },
-            });
-            if (!isLatest()) return;
-            setCatalogStatus({ mode, hubError, lastSyncAt });
-            // issue #1452: written on EVERY build, including the empty case — a
-            // rescan that finds the directories cleaned up must clear the list, not
-            // leave the last set of accusations on screen.
-            setCatalogScanWarnings(scanWarnings);
-            setCatalogAll(all);
-            setPkgs({ installed: [], exact: [], possibles: pkgs, broken: [] });
-        } catch {
-            // Unreachable by contract; keep whatever is already on screen rather
-            // than emptying it, and leave the status untouched.
-        } finally {
-            // `finally`, so a build that somehow throws cannot leave the bar
-            // spinning forever over a list that is not coming.
-            if (isLatest()) setCatalogLoading(false);
-        }
+        await rebuild();
+        if (buildTokenRef.current === token) setCatalogLoading(false);
     };
 
     useDebounce([sEnter, sSearchTxt], pkgsSearch, 500);
@@ -343,7 +326,25 @@ export const AppStoreSide = () => {
                     point of the pill bar above. */}
                 {activeView === null ? (
                     <div className="app-store-scroll">
-                        <AppList pList={sShownPkgList} pStatus="POSSIBLE" />
+                        {sCatalogStatus.serverError && (
+                            <Side.LoadError
+                                data-testid="packages-load-error"
+                                pReason={sCatalogStatus.serverError}
+                                pLastLoadedAt={(sPossiblePkgList ?? []).length > 0 ? sCatalogStatus.serverReadAt : undefined}
+                                pRetrying={sCatalogLoading}
+                                pOnRetry={handleRefresh}
+                            />
+                        )}
+                        <AppList pList={sShownPkgList} pStatus="POSSIBLE" onPlan={(request, card) => setPlanWindow({ request, card, key: Date.now() })} />
+                        {/* the search matched nothing: an empty panel would read as an empty store */}
+                        {sSearchName && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
+                            <div className="pkg-type-filter-empty" data-testid="packages-search-empty">
+                                <span className="pkg-type-filter-empty-text">No package matches “{sSearchName}”.</span>
+                                <button type="button" className="pkg-type-menu-link" onClick={() => setSearchTxt('')}>
+                                    Clear search
+                                </button>
+                            </div>
+                        )}
                         {/* the filter hid every package: say so where the list was, with the way back */}
                         {sTypeFilter.length > 0 && sShownPkgList.length === 0 && (sPossiblePkgList ?? []).length > 0 && (
                             <div className="pkg-type-filter-empty" data-testid="packages-type-empty">
@@ -365,6 +366,7 @@ export const AppStoreSide = () => {
                     </div>
                 )}
             </div>
+            {planWindow && <PkgPlanDialog key={planWindow.key} request={planWindow.request} card={planWindow.card} onClose={() => setPlanWindow(null)} />}
         </Side.Container>
     );
 };

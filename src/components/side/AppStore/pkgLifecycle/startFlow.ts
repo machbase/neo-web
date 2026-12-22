@@ -1,6 +1,6 @@
 import { hasScript } from './manifest';
 import { stepReadManifest } from './steps/readManifest';
-import { stepRunStart } from './steps/runStart';
+import { stepRunScript } from './steps/runPkgScript';
 import type { LifecycleContext, StepResult } from './types';
 
 // Standalone start: read the manifest, then run scripts.start if it exists.
@@ -15,6 +15,6 @@ export async function runStart(ctx: LifecycleContext): Promise<StepResult> {
         return { ok: false, log: ctx.logs.join('\n'), reason: 'no start script in package.json' };
     }
 
-    const r = await stepRunStart(ctx);
+    const r = await stepRunScript(ctx, 'start');
     return r.ok ? { ok: true, log: ctx.logs.join('\n') } : { ...r, log: ctx.logs.join('\n') };
 }

@@ -3,16 +3,20 @@
 // so the card, the version menu, the detail page and the window phrase the same
 // fact the same way.
 
-import { satisfiesPkgRange, serverFit, stripVPrefix } from '@/utils/version/utils';
-import type { BrokenDep, Plan, PlanBlock, PlanState, PkgStatus } from './pkgPlan';
+import { pkgVersionId, satisfiesPkgRange, serverFit, stripVPrefix } from '@/utils/version/utils';
+import type { BrokenDep, Plan, PlanBlock, PlanState, PkgStatus, Requirement } from './pkgPlan';
 
-export const ver = (v?: string) => (v ? `v${stripVPrefix(v)}` : '');
+/** `v1.0.0` — and a branch or any other tag as it is (`main`). */
+export const ver = (v?: string) => (v ? (/^\d/.test(stripVPrefix(v)) ? `v${stripVPrefix(v)}` : v) : '');
 
 /** The server's version in a sentence: without the `v` it reports, like the ranges beside it (`up to 8.6.x — this server is 8.7.3`). */
 export const serverName = (v?: string) => (v ? stripVPrefix(v) : 'unknown');
 
 /** A package name as the card shows it in tight places: `neo-pkg-media` → `media`. */
 export const shortName = (name: string) => name.replace(/^neo-pkg-/, '');
+
+/** What a block is about: the package, or one version of it. */
+const nameAt = (block: { name: string; version?: string }) => (block.version ? `${block.name} ${ver(block.version)}` : block.name);
 
 /** `8.7.0 – 8.9.x`, `8.7.0 or later`, `up to 8.9.x`, `any server`. */
 export function serverRangeText(minServer?: string, maxServer?: string): string {
@@ -39,18 +43,36 @@ export const dependentWhy = (d: Plan['dependents'][number], opened: PlanState): 
     return before && satisfiesPkgRange(before, d.range) ? `Keeps working (needs ${dep} ${d.range})` : `Also gets ${dep} (needs ${d.range})`;
 };
 
+const neededText = (reqs: Requirement[]) => reqs.map((r) => `${r.by} (${r.range})`).join(', ');
+
+/** Where an archive goes, and that the list is not read again by itself. */
+const PUT_ARCHIVE = 'put its archive in /public and press Refresh';
+
+/** Nothing else to do about it first: two archives of one version hide it. */
+const duplicateHint = (files?: string[]) => (files?.length ? `${andList(files)} hold the same version of it, so none of them can be used. Remove all but one and press Refresh.` : undefined);
+
 /** The sentence for a refusal, and the way out when there is one. */
 export function blockText(block: PlanBlock, serverVersion: string): { text: string; hint?: string } {
     const server = serverName(serverVersion);
     switch (block.code) {
+        case 'waiting':
+            return { text: `Looking for ${nameAt(block)} on the hub…${block.neededBy?.length ? ` ${block.neededBy.map((r) => `${r.by} needs ${r.range}`).join('; ')}.` : ''}` };
         case 'unknown':
+            if (block.also?.length && block.neededBy) {
+                const all = [{ name: block.name, neededBy: block.neededBy }, ...block.also].map((m) => `${m.name}, needed by ${neededText(m.neededBy)}`);
+                return block.hubDown
+                    ? { text: `These packages are not on this server, and the hub is unreachable: ${all.join('; ')}.`, hint: 'Try again online, or put their archives in /public and press Refresh.' }
+                    : { text: `No catalog lists these packages: ${all.join('; ')}.`, hint: duplicateHint(block.duplicates) };
+            }
             if (block.hubDown) {
-                const who = block.neededBy?.length ? ` is needed by ${block.neededBy.map((r) => `${r.by} (${r.range})`).join(', ')}, but it` : '';
-                return { text: `${block.name}${who} is not on this server, and the hub is unreachable.`, hint: 'Try again online, or put its archive in /public.' };
+                const who = block.neededBy?.length ? ` is needed by ${neededText(block.neededBy)}, but it` : '';
+                return { text: `${nameAt(block)}${who} is not on this server, and the hub is unreachable.`, hint: duplicateHint(block.duplicates) ?? `Try again online, or ${PUT_ARCHIVE}.` };
             }
             return block.neededBy?.length
-                ? { text: `${block.name} is needed by ${block.neededBy.map((r) => `${r.by} (${r.range})`).join(', ')}, but no catalog lists it.` }
-                : { text: `${block.name} is not in the catalog.` };
+                ? { text: `${block.name} is needed by ${neededText(block.neededBy)}, but no catalog lists it.`, hint: duplicateHint(block.duplicates) }
+                : { text: `${nameAt(block)} is not in the catalog.`, hint: duplicateHint(block.duplicates) };
+        case 'unread':
+            return { text: `The installed ${block.name} has no package.json that can be read, so its version is not known.`, hint: 'Press Refresh to read it again, or uninstall it and install it anew.' };
         case 'notInstalled':
             return { text: `${block.name} is not installed.` };
         case 'alreadyInstalled':
@@ -70,9 +92,10 @@ export function blockText(block: PlanBlock, serverVersion: string): { text: stri
         case 'offline':
             return {
                 text: `${block.name} ${ver(block.version)} is only on the hub, which is unreachable.`,
-                hint: `Put its archive in /public, or try again online.`,
+                hint: `Try again online, or ${PUT_ARCHIVE}.`,
             };
         case 'notNewer':
+            if (pkgVersionId(block.version) === pkgVersionId(block.installed)) return { text: `${block.name} ${ver(block.version)} is already installed.` };
             return { text: `${ver(block.version)} is not newer than the installed ${ver(block.installed)}.` };
         case 'conflict': {
             const needs = block.requirements.map((r) => `${r.by} needs ${r.range}`).join('; ');
@@ -80,9 +103,17 @@ export function blockText(block: PlanBlock, serverVersion: string): { text: stri
             if (block.serverExcluded.length > 0) hints.push(`${list(block.serverExcluded)} would fit, but not this server`);
             if (block.invalidExcluded?.length) hints.push(`${list(block.invalidExcluded)} would fit, but ${block.invalidExcluded.length > 1 ? 'their' : 'its'} package.json cannot be read`);
             if (block.offlineExcluded.length > 0) hints.push(`${list(block.offlineExcluded)} would fit, but only the hub has it`);
+            const dup = duplicateHint(block.duplicates);
+            if (dup) hints.push(dup.slice(0, -1));
+            // (offline, a version that fits may simply not be on this server)
+            else if (block.hubDown && !block.offlineExcluded.length) hints.push(`the hub is unreachable — try again online, or put an archive of a version that fits in /public and press Refresh`);
+            const hint = hints.join('; ');
             return {
-                text: `No version of ${block.name} satisfies every package that needs it: ${needs}.`,
-                hint: hints.length ? `${hints.join('; ')}.` : undefined,
+                text:
+                    block.requirements.length === 1
+                        ? `${needs} of ${block.name}, and no version ${block.hubDown ? 'on this server' : 'in the catalog'} fits.`
+                        : `No version of ${block.name} satisfies every package that needs it: ${needs}.`,
+                hint: hint ? `${hint[0].toUpperCase()}${hint.slice(1)}.` : undefined,
             };
         }
         case 'breaks': {
@@ -147,6 +178,7 @@ export function planChecks(plan: Plan, state: PlanState): CheckLine[] {
                 out.push({ mark: 'bad', text: `${dep} ${range} — no version fits every package that needs it`, group: 'deps' });
             else if (block?.code === 'unknown' && block.name === dep)
                 out.push({ mark: 'bad', text: `${dep} ${range} — ${block.hubDown ? 'not on this server (hub unreachable)' : 'not in the catalog'}`, group: 'deps' });
+            else if (block?.code === 'waiting' && block.name === dep) out.push({ mark: 'off', text: `${dep} ${range} — looking on the hub…`, group: 'deps' });
             else if (step?.kind === 'install') out.push({ mark: 'add', text: `Installs ${dep} ${ver(step.to)} (needs ${range})`, group: 'deps' });
             else if (step?.kind === 'update') out.push({ mark: 'up', text: `Updates ${dep} ${ver(step.from)} → ${ver(step.to)} (needs ${range})`, group: 'deps' });
             else if (keep) out.push({ mark: 'ok', text: `${dep} ${ver(keep.version)} installed (needs ${range})`, group: 'deps' });
@@ -173,14 +205,15 @@ export function installedChecks(state: PlanState, name: string): CheckLine[] {
     if (installed.invalid) out.push({ mark: 'bad', text: installed.invalid, group: 'server' });
     const fit = serverFit(installed.minServer, installed.maxServer, state.serverVersion);
     const range = serverRangeText(installed.minServer, installed.maxServer);
-    if (fit === 'ok') out.push({ mark: 'ok', text: serverLine(installed.minServer, installed.maxServer), group: 'server' });
-    else if (fit !== 'invalid') out.push({ mark: 'bad', text: `Server ${range} — this server is ${server}`, group: 'server' });
+    if (fit === 'ok' && (installed.version || !installed.invalid)) out.push({ mark: 'ok', text: serverLine(installed.minServer, installed.maxServer), group: 'server' });
+    else if (fit === 'below' || fit === 'above') out.push({ mark: 'bad', text: `Server ${range} — this server is ${server}`, group: 'server' });
 
     const deps = Object.entries(installed.neoDependencies ?? {});
-    if (deps.length === 0) out.push({ mark: 'ok', text: 'No dependencies', group: 'deps' });
+    if (deps.length === 0 && !installed.invalid) out.push({ mark: 'ok', text: 'No dependencies', group: 'deps' });
     for (const [dep, need] of deps) {
         const have = state.packages[dep]?.installed?.version;
-        if (!have) out.push({ mark: 'bad', text: `${dep} ${need} — not installed`, group: 'deps' });
+        if (have === '') out.push({ mark: 'off', text: `${dep} ${need} — installed, but its version cannot be read`, group: 'deps' });
+        else if (!have) out.push({ mark: 'bad', text: `${dep} ${need} — not installed`, group: 'deps' });
         else if (satisfiesPkgRange(have, need)) out.push({ mark: 'ok', text: `${dep} ${ver(have)} installed (needs ${need})`, group: 'deps' });
         else out.push({ mark: 'bad', text: `${dep} ${ver(have)} installed — needs ${need}`, group: 'deps' });
     }
@@ -201,7 +234,7 @@ export function planHint(plan: Plan, serverVersion: string): string {
         return t.hint ?? t.text;
     }
     const others = plan.steps.filter((s) => s.name !== plan.request.name).length;
-    if (others === 0) return 'Only this package changes.';
+    if (others === 0) return plan.unlisted ? 'Not in the catalog: what it needs is not known.' : 'Only this package changes.';
     return `${others} other package${others > 1 ? 's also change' : ' also changes'} — listed in the next step.`;
 }
 
@@ -210,6 +243,33 @@ const moreOf = (others?: BrokenDep[]) => (others?.length ? ` +${others.length}` 
 
 /** "a and b", "a, b and c". */
 export const andList = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+
+/**
+ * What pressing the button would do now that `seen` did not say — one clause each, none when
+ * it is still the same thing. A plan that could not be run yet (`seen` has no steps) only
+ * promised its version.
+ */
+export function planChanges(seen: Plan, now: Plan): string[] {
+    const out: string[] = [];
+    const wasTarget = seen.target?.version;
+    const target = now.target?.version;
+    if (wasTarget && target && wasTarget !== target) out.push(`${now.request.name} is now ${ver(target)}, not ${ver(wasTarget)}`);
+    if (seen.steps.length === 0) return out;
+
+    for (const step of now.steps) {
+        if (step.name === now.target?.name && wasTarget !== target) continue;
+        const was = seen.steps.find((s) => s.name === step.name);
+        if (!was) out.push(`${step.name} also changes${step.to ? ` to ${ver(step.to)}` : ''}`);
+        else if (was.from !== step.from) out.push(step.from === undefined ? `${step.name} is not installed any more` : `${step.name} is installed${step.from ? ` at ${ver(step.from)}` : ''} now`);
+        else if (was.to !== step.to) out.push(`${step.name} is now ${ver(step.to)}, not ${ver(was.to)}`);
+        else if (was.origin?.from !== step.origin?.from) out.push(`${step.name} now comes from ${step.origin?.from === 'local' ? 'an archive on this server' : 'GitHub'}`);
+    }
+    for (const was of seen.steps) if (!now.steps.some((s) => s.name === was.name)) out.push(`${was.name} no longer changes`);
+    if (now.unlisted && !seen.unlisted) out.push(`${now.request.name} ${ver(target)} is not in the catalog any more`);
+    for (const d of now.dependents) if (!d.ok && !seen.dependents.some((x) => !x.ok && x.name === d.name)) out.push(`${d.name} needs ${shortName(d.uses)}`);
+    for (const name of now.unread ?? []) if (!seen.unread?.includes(name)) out.push(`the package.json of ${name} cannot be read`);
+    return out;
+}
 
 /**
  * Every broken dependency: the missing ones in one sentence ("Needs A ^1 and B ^2,
@@ -227,8 +287,9 @@ export function brokenSentence(broken: BrokenDep[]): string {
 /** The sentence after a broken package's reason when no Repair is offered: why it cannot be repaired here. */
 const whyNoRepair = (blocked: PlanBlock | undefined, serverVersion: string): string => {
     if (!blocked) return '';
+    if (blocked.code === 'waiting') return ` Looking for ${blocked.name} on the hub…`;
     if (blocked.code === 'unknown' && blocked.hubDown)
-        return ` ${blocked.name} is not on this server and the hub is unreachable, so it can't be repaired here. Try again online, or put its archive in /public.`;
+        return ` ${blocked.name} is not on this server and the hub is unreachable, so it can't be repaired here. Try again online, or ${PUT_ARCHIVE}.`;
     if (blocked.code === 'unknown') return ` No catalog lists ${blocked.name}, so it can't be repaired here.`;
     const t = blockText(blocked, serverVersion);
     return ` It can't be repaired here: ${t.text}${t.hint ? ` ${t.hint}` : ''}`;
@@ -280,7 +341,9 @@ export function statusText(status: PkgStatus, serverVersion: string): { text: st
                     b.code === 'unknown'
                           ? `Needs ${shortName(b.name)} — ${b.hubDown ? 'hub unreachable' : 'not in any catalog'}`
                           : b.code === 'conflict'
-                            ? `Conflict over ${shortName(b.name)}`
+                            ? b.requirements.length === 1
+                                ? `Needs ${shortName(b.name)} ${b.requirements[0].range}`
+                                : `Conflict over ${shortName(b.name)}`
                             : b.code === 'breaks'
                               ? `Would break ${shortName(b.dependents.find((d) => !d.ok)?.name ?? b.name)}`
                               : "Can't be installed";

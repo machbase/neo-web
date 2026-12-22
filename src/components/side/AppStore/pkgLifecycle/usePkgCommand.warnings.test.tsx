@@ -1,11 +1,9 @@
-// issue #1452 — THE SECOND CATALOG WRITER.
+// issue #1452 — THE REBUILD AFTER A COMMAND.
 //
-// `buildCatalog` is called from exactly two places: AppStoreSide.pkgsSearch and
-// the post-command rebuild inside this hook. A feature wired into only the first
-// looks complete — the panel shows the findings on mount and on every keystroke —
-// and then goes stale the moment anything is installed, updated or removed, which
-// is the ONE moment the archive directory and `/public/` can actually have
-// changed. This suite renders the real hook and asserts the atom is written.
+// Installing, updating or removing something is the ONE moment the archive directory
+// and `/public/` can actually have changed, so what the scan found has to be put on
+// screen again then, not only when the panel is opened or searched. This suite renders
+// the real hook and asserts the atom is written.
 //
 // Everything below the hook is stubbed: the point is the wiring between
 // buildCatalog's result and the recoil atom, not the lifecycle steps.
@@ -14,18 +12,21 @@ import { renderHook, act } from '@testing-library/react';
 import { useRecoilValue } from 'recoil';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { ReactNode } from 'react';
-import { usePkgCommand } from './usePkgCommand';
+import { usePkgPlanRunner } from './usePkgCommand';
 import { buildCatalog } from '../catalog';
 import { gCatalogScanWarnings } from '@/recoil/appStore';
+import type { Plan } from '../pkgPlan';
 
+let mockInstalled: Record<string, string> = {};
+jest.mock('./fsProbe', () => ({ listPublicDirs: jest.fn(async () => mockInstalled && new Set(Object.keys(mockInstalled))) }));
 jest.mock('../catalog', () => ({
     buildCatalog: jest.fn(),
-    listInstalledNames: jest.fn(async () => new Set<string>()),
     installedIconOf: jest.fn(() => undefined),
 }));
+jest.mock('./stillAsPlanned', () => ({ stillAsPlanned: jest.fn(async () => ({ now: 'yes' })) }));
 jest.mock('.', () => ({
     checkPkgHealth: jest.fn(async () => ({ reachable: false, running: false, status: 'unknown' })),
-    readManifest: jest.fn(async () => null),
+    readManifest: jest.fn(async (name: string) => (mockInstalled?.[name] === undefined ? null : { version: mockInstalled[name] })),
     runInstall: jest.fn(async () => ({ ok: true, log: '' })),
     runUpdate: jest.fn(async () => ({ ok: true, log: '' })),
     runUninstall: jest.fn(async () => ({ ok: true, log: '' })),
@@ -46,15 +47,16 @@ jest.mock('@/design-system/components', () => ({
 
 const mockBuildCatalog = buildCatalog as jest.MockedFunction<typeof buildCatalog>;
 
-const APP: any = { name: 'neo-pkg-foo', latest_version: '1.0.0', github: { full_name: 'machbase/neo-pkg-foo' } };
+const step = { name: 'neo-pkg-foo', reason: 'requested' as const, neededBy: [] };
+const INSTALL: Plan = { request: { kind: 'install', name: 'neo-pkg-foo' }, steps: [{ ...step, kind: 'install', to: '1.0.0', origin: { from: 'local', ref: '1.0.0' } }], keeps: [], dependents: [] };
+const UNINSTALL: Plan = { request: { kind: 'uninstall', name: 'neo-pkg-foo' }, steps: [{ ...step, kind: 'uninstall', from: '1.0.0' }], keeps: [], dependents: [] };
 
 const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot>{children}</TabsTestRoot>;
 
 /** Renders the hook next to a reader of the atom it is supposed to write. */
-const renderCommand = () => renderHook(() => ({ run: usePkgCommand(), warnings: useRecoilValue(gCatalogScanWarnings) }), { wrapper });
+const renderCommand = () => renderHook(() => ({ run: usePkgPlanRunner(), warnings: useRecoilValue(gCatalogScanWarnings) }), { wrapper });
 
 const catalogResult = (scanWarnings: { archive: string; error: string }[]) => ({
-    pkgs: [],
     all: [],
     mode: 'online' as const,
     hubError: undefined,
@@ -62,7 +64,13 @@ const catalogResult = (scanWarnings: { archive: string; error: string }[]) => ({
     scanWarnings,
 });
 
-beforeEach(() => jest.clearAllMocks());
+/** The refresh after a run is not part of the run: let it land. */
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockInstalled = {};
+});
 
 test('the post-command rebuild publishes the scan findings, so a command cannot leave them stale', async () => {
     const warning = {
@@ -75,8 +83,9 @@ test('the post-command rebuild publishes the scan findings, so a command cannot 
     expect(result.current.warnings).toEqual([]);
 
     await act(async () => {
-        await result.current.run(APP, 'install');
+        await result.current.run(INSTALL);
     });
+    await settle();
 
     expect(mockBuildCatalog).toHaveBeenCalledTimes(1);
     expect(result.current.warnings).toEqual([warning]);
@@ -89,13 +98,16 @@ test('a rebuild that finds nothing wrong clears previously shown findings', asyn
     const { result } = renderCommand();
 
     await act(async () => {
-        await result.current.run(APP, 'install');
+        await result.current.run(INSTALL);
     });
+    await settle();
     expect(result.current.warnings).toHaveLength(1);
 
+    mockInstalled = { 'neo-pkg-foo': '1.0.0' };
     mockBuildCatalog.mockResolvedValueOnce(catalogResult([]));
     await act(async () => {
-        await result.current.run(APP, 'uninstall');
+        await result.current.run(UNINSTALL);
     });
+    await settle();
     expect(result.current.warnings).toEqual([]);
 });

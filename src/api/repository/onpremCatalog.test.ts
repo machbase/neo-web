@@ -41,7 +41,7 @@
 
 import {
     buildLocalCatalog,
-    fetchLocalArchiveEntries,
+    fetchLocalCatalog,
     dirsFromInstalledNames,
     getInstalledDirs,
     getInstalledIcons,
@@ -476,6 +476,16 @@ describe('SCAN_SCRIPT — the server-side half, run for real', () => {
             }
         });
 
+        // issue #1587 — `v1.0.4` and `1.0.4` are one version, so one row: which file
+        // would it install?
+        test('the same version spelled with and without a v is a collision too', () => {
+            const claim = (version: string) => ({ entries: [pkgJsonEntry('neo-pkg-replication-main/package.json', { name: 'neo-pkg-replication', version })] });
+            const { scan } = runScanScript({ 'a.zip': claim('1.0.4'), 'b.zip': claim('v1.0.4') });
+
+            expect(buildLocalCatalog(scan)).toEqual([]);
+            expect(scan.errors.map((e) => e.archive).sort()).toEqual(['a.zip', 'b.zip']);
+        });
+
         test('a collision costs only the colliding version — other archives survive', () => {
             const { scan } = runScanScript({
                 ...twoClaimants,
@@ -669,6 +679,24 @@ describe.each(ALL_FORMATS)('SCAN_SCRIPT — %s archives', (format) => {
         }
     );
 
+    // issue #1587 — what macOS adds: a second root, __MACOSX, with a "._name" for every
+    // member, and "._pkg.zip" beside a copied pkg.zip.
+    test('a zip made on macOS is one package, and the "._" file beside it is no archive', () => {
+        const { scan } = runScanScript({
+            [named('pkg')]: {
+                entries: [
+                    pkgJsonEntry('pkg-a-main/package.json', { name: 'pkg-a', version: '1.0.0' }),
+                    { name: '__MACOSX/._pkg-a-main', data: asArrayBuffer('x') },
+                    { name: '__MACOSX/package.json', data: asArrayBuffer('x') },
+                    { name: 'pkg-a-main/.DS_Store', data: asArrayBuffer('x') },
+                ],
+            },
+            [`._${named('pkg')}`]: { entries: [], throws: 'not an archive' },
+        });
+        expect(scan.errors).toEqual([]);
+        expect(scan.archives.map((a: any) => a.name)).toEqual(['pkg-a']);
+    });
+
     // The filter must not become a hiding place: a metadata NAME with a `..` in it
     // is still an escaping member and still condemns the archive.
     test('a metadata name that escapes its directory is refused, not filtered away', () => {
@@ -807,7 +835,7 @@ describe('scanLocalArchives — request shape', () => {
     test('THE ZIPS ARE INVISIBLE TO /api/files — the scan must never list the directory with getFiles', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
 
         expect(entries.map((e) => e.name)).toEqual(['pkg-a']);
         // A file-api listing of the archive directory answers without any `.zip`
@@ -816,11 +844,11 @@ describe('scanLocalArchives — request shape', () => {
     });
 });
 
-describe('fetchLocalArchiveEntries — a healthy scan', () => {
+describe('fetchLocalCatalog — a healthy scan', () => {
     test('one archive becomes one card', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
 
         expect(entries).toHaveLength(1);
         expect(entries[0].name).toBe('pkg-a');
@@ -837,7 +865,7 @@ describe('fetchLocalArchiveEntries — a healthy scan', () => {
     test('description lands on github.description', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries[0].github.description).toBe('pkg-a description');
         expect(() => entries[0].github.description.toLowerCase()).not.toThrow();
     });
@@ -848,7 +876,7 @@ describe('fetchLocalArchiveEntries — a healthy scan', () => {
     test('a package.json with no description still produces a searchable card', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a', { description: undefined })]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
 
         expect(entries).toHaveLength(1);
         expect(entries[0].name).toBe('pkg-a');
@@ -859,8 +887,8 @@ describe('fetchLocalArchiveEntries — a healthy scan', () => {
     test('every version row is tagged source: local', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
 
-        const entries = await fetchLocalArchiveEntries();
-        expect(entries[0].versions).toEqual([{ version: '1.2.3', minServer: '8.5.0', source: 'local' }]);
+        const entries = (await fetchLocalCatalog()).pkgs;
+        expect(entries[0].versions).toEqual([{ version: '1.2.3', minServer: '8.5.0', origin: { from: 'local', ref: '1.2.3' } }]);
     });
 
     // package.json states exactly ONE version, so an archive contributes exactly
@@ -869,14 +897,14 @@ describe('fetchLocalArchiveEntries — a healthy scan', () => {
     test('versions[] holds the archived version alone', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries[0].versions?.map((v) => v.version)).toEqual(['1.2.3']);
     });
 
     test('minServerVersion reaches the version row as minServer, and an absent one reads as "no constraint"', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a', { minServer: '8.7.0' }), scanned('pkg-b', { minServer: undefined })]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         const byName = new Map(entries.map((e) => [e.name, e]));
         expect(byName.get('pkg-a')?.versions?.[0].minServer).toBe('8.7.0');
         expect(byName.get('pkg-b')?.versions?.[0].minServer).toBe('');
@@ -885,7 +913,7 @@ describe('fetchLocalArchiveEntries — a healthy scan', () => {
     test('several archives of one package fold into a single card, newest first', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a'), scanned('pkg-a', { version: '2.0.0', archive: 'pkg-a-2.0.0.zip' })]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
 
         expect(entries).toHaveLength(1);
         expect(entries[0].versions?.map((v) => v.version)).toEqual(['2.0.0', '1.2.3']);
@@ -895,7 +923,7 @@ describe('fetchLocalArchiveEntries — a healthy scan', () => {
     test('a repeated name+version keeps the first occurrence only', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a'), scanned('pkg-a', { description: 'second wins?', archive: 'copy.zip' })]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries).toHaveLength(1);
         expect(entries[0].versions).toHaveLength(1);
         expect(entries[0].github.description).toBe('pkg-a description');
@@ -904,16 +932,16 @@ describe('fetchLocalArchiveEntries — a healthy scan', () => {
     test('an empty directory yields an empty catalog, not an error', async () => {
         mockRunScript.mockResolvedValue(scanOk([]));
 
-        await expect(fetchLocalArchiveEntries()).resolves.toEqual([]);
+        await expect(fetchLocalCatalog()).resolves.toMatchObject({ pkgs: [] });
         expect(getLastArchiveScanErrors()).toEqual([]);
     });
 });
 
-describe('fetchLocalArchiveEntries — one bad archive costs exactly itself', () => {
+describe('fetchLocalCatalog — one bad archive costs exactly itself', () => {
     test('a corrupt zip is reported and the healthy ones still render', async () => {
         mockRunScript.mockResolvedValue(scanOk([{ archive: 'broken.zip', error: 'zip: not a valid zip file' }, scanned('pkg-a')]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
 
         expect(entries.map((e) => e.name)).toEqual(['pkg-a']);
         expect(getLastArchiveScanErrors()).toEqual([{ archive: 'broken.zip', error: 'zip: not a valid zip file' }]);
@@ -922,14 +950,14 @@ describe('fetchLocalArchiveEntries — one bad archive costs exactly itself', ()
     test('a zip with no <root>/package.json produces no card', async () => {
         mockRunScript.mockResolvedValue(scanOk([{ archive: 'random.zip', error: 'no <root>/package.json' }]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries).toEqual([]);
     });
 
     test('a package.json without name/version is dropped and reported as incomplete', async () => {
         mockRunScript.mockResolvedValue(scanOk([{ archive: 'half.zip', name: 'pkg-x' }, scanned('pkg-a')]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries.map((e) => e.name)).toEqual(['pkg-a']);
         expect(getLastArchiveScanErrors()).toEqual([{ archive: 'half.zip', error: 'incomplete package.json (name/version missing)' }]);
     });
@@ -939,7 +967,7 @@ describe('fetchLocalArchiveEntries — one bad archive costs exactly itself', ()
     test('the absent github block is filled with safe defaults rather than dropped', async () => {
         mockRunScript.mockResolvedValue(scanOk([{ archive: 'bare.zip', name: 'bare', version: '1.0.0' }]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries[0].name).toBe('bare');
         expect(entries[0].github.description).toBe('');
         expect(entries[0].github.license).toBeNull();
@@ -947,11 +975,11 @@ describe('fetchLocalArchiveEntries — one bad archive costs exactly itself', ()
     });
 });
 
-describe('fetchLocalArchiveEntries — the scan itself fails', () => {
+describe('fetchLocalCatalog — the scan itself fails', () => {
     test('a failed script is an empty catalog, not a throw, and is distinguishable from "no archives"', async () => {
         mockRunScript.mockResolvedValue({ ok: false, log: 'boom', reason: 'script failed' });
 
-        await expect(fetchLocalArchiveEntries()).resolves.toEqual([]);
+        await expect(fetchLocalCatalog()).resolves.toMatchObject({ pkgs: [] });
         // Empty `archive` = the whole scan failed, not one file.
         expect(getLastArchiveScanErrors()).toEqual([{ archive: '', error: 'script failed' }]);
     });
@@ -959,14 +987,14 @@ describe('fetchLocalArchiveEntries — the scan itself fails', () => {
     test('a thrown transport error is an empty catalog too', async () => {
         mockRunScript.mockRejectedValue(new Error('network down'));
 
-        await expect(fetchLocalArchiveEntries()).resolves.toEqual([]);
+        await expect(fetchLocalCatalog()).resolves.toMatchObject({ pkgs: [] });
         expect(getLastArchiveScanErrors()).toEqual([{ archive: '', error: 'network down' }]);
     });
 
     test('output that is not JSON at all degrades to empty', async () => {
         mockRunScript.mockResolvedValue({ ok: true, log: 'ERROR: something the runtime printed' });
 
-        await expect(fetchLocalArchiveEntries()).resolves.toEqual([]);
+        await expect(fetchLocalCatalog()).resolves.toMatchObject({ pkgs: [] });
     });
 });
 
@@ -1384,7 +1412,7 @@ describe('getInstalledDirs — the cached side channel', () => {
             log: JSON.stringify({ archives: [], installedDirs: { 'neo-pkg-foo-main': { name: 'neo-pkg-foo', git: false } } }),
         });
 
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         expect(getInstalledDirs()).toEqual({ 'neo-pkg-foo-main': { name: 'neo-pkg-foo', git: false } });
         // The directory is NOT reported as a problem any more — it is a card.
@@ -1396,7 +1424,7 @@ describe('getInstalledDirs — the cached side channel', () => {
             ok: true,
             log: JSON.stringify({ archives: [], installedDirs: { 'neo-pkg-foo-main': { name: 'neo-pkg-foo' } } }),
         });
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         invalidateLocalArchiveCache();
 
@@ -1406,7 +1434,7 @@ describe('getInstalledDirs — the cached side channel', () => {
     test('a failed scan answers an empty map', async () => {
         mockRunScript.mockResolvedValue({ ok: false, log: '', reason: 'script failed' });
 
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         expect(getInstalledDirs()).toEqual({});
     });
@@ -1454,14 +1482,14 @@ describe('getInstalledIcons — the cached side channel', () => {
     test('a completed scan publishes the map', async () => {
         mockRunScript.mockResolvedValue({ ok: true, log: JSON.stringify({ archives: [], installedIcons: { 'neo-pkg-dbus': 'icon.svg' } }) } as any);
 
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         expect(getInstalledIcons()).toEqual({ 'neo-pkg-dbus': 'icon.svg' });
     });
 
     test('invalidating the cache forgets it — an un-run scan must never claim knowledge', async () => {
         mockRunScript.mockResolvedValue({ ok: true, log: JSON.stringify({ archives: [], installedIcons: { a: 'icon.svg' } }) } as any);
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         invalidateLocalArchiveCache();
 
@@ -1471,7 +1499,7 @@ describe('getInstalledIcons — the cached side channel', () => {
     test('a failed scan answers undefined, so the icon chain keeps its fallback', async () => {
         mockRunScript.mockResolvedValue({ ok: false, reason: 'TQL unreachable' } as any);
 
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         expect(getInstalledIcons()).toBeUndefined();
     });
@@ -1535,11 +1563,11 @@ describe('normalizeArchiveEntry — single-record validation (index.json is gone
     });
 });
 
-describe('fetchLocalArchiveEntries — path traversal', () => {
+describe('fetchLocalCatalog — path traversal', () => {
     test.each([['../evil.zip'], ['/etc/x.zip'], ['a/b.zip'], ['..\\evil.zip'], ['%2e%2e%2fevil.zip']])('archive %p is discarded', async (archive) => {
         mockRunScript.mockResolvedValue(scanOk([scanned('evil', { archive }), scanned('safe', { archive: 'safe.zip' })]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries.map((e) => e.name)).toEqual(['safe']);
         expect(entries.some((e) => e.name === 'evil')).toBe(false);
     });
@@ -1547,7 +1575,7 @@ describe('fetchLocalArchiveEntries — path traversal', () => {
     test('a package name that escapes its directory is discarded too', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('../../etc', { archive: 'x.zip' })]));
 
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries).toEqual([]);
     });
 });
@@ -1561,7 +1589,7 @@ describe('buildLocalCatalog — pure fold, no transport', () => {
         });
 
         expect(entries.map((e) => e.name)).toEqual(['pkg-a']);
-        expect(entries[0].versions).toEqual([{ version: '1.2.3', minServer: '8.5.0', source: 'local' }]);
+        expect(entries[0].versions).toEqual([{ version: '1.2.3', minServer: '8.5.0', origin: { from: 'local', ref: '1.2.3' } }]);
         expect(mockRunScript).not.toHaveBeenCalled();
     });
 });
@@ -1618,12 +1646,12 @@ describe('minServerVersion → minServer → computeEligibility', () => {
 // Store's 500ms search debounce, and every scan opens EVERY archive server-side
 // (a real package zip is ~1.9 MB). Typing must not rescan; an explicit refresh
 // must.
-describe('fetchLocalArchiveEntries — scan cache', () => {
+describe('fetchLocalCatalog — scan cache', () => {
     test('repeated builds (i.e. a changing search term) reuse one scan', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
 
-        const first = await fetchLocalArchiveEntries();
-        const second = await fetchLocalArchiveEntries();
+        const first = (await fetchLocalCatalog()).pkgs;
+        const second = (await fetchLocalCatalog()).pkgs;
 
         expect(mockRunScript).toHaveBeenCalledTimes(1);
         expect(second).toBe(first);
@@ -1632,18 +1660,18 @@ describe('fetchLocalArchiveEntries — scan cache', () => {
     test('concurrent builds share a single round trip', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
 
-        await Promise.all([fetchLocalArchiveEntries(), fetchLocalArchiveEntries(), fetchLocalArchiveEntries()]);
+        await Promise.all([fetchLocalCatalog(), fetchLocalCatalog(), fetchLocalCatalog()]);
 
         expect(mockRunScript).toHaveBeenCalledTimes(1);
     });
 
     test('invalidateLocalArchiveCache (Refresh / panel mount / after a command) forces a rescan', async () => {
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         invalidateLocalArchiveCache();
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a'), scanned('pkg-b')]));
-        const entries = await fetchLocalArchiveEntries();
+        const entries = (await fetchLocalCatalog()).pkgs;
 
         expect(mockRunScript).toHaveBeenCalledTimes(2);
         expect(entries.map((e) => e.name).sort()).toEqual(['pkg-a', 'pkg-b']);
@@ -1651,10 +1679,10 @@ describe('fetchLocalArchiveEntries — scan cache', () => {
 
     test('refreshLocalArchives rescans in one call — the external trigger for a newly registered zip', async () => {
         mockRunScript.mockResolvedValue(scanOk([]));
-        await fetchLocalArchiveEntries();
+        await fetchLocalCatalog();
 
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
-        const entries = await refreshLocalArchives();
+        const entries = (await refreshLocalArchives()).pkgs;
 
         expect(mockRunScript).toHaveBeenCalledTimes(2);
         expect(entries.map((e) => e.name)).toEqual(['pkg-a']);
@@ -1662,10 +1690,10 @@ describe('fetchLocalArchiveEntries — scan cache', () => {
 
     test('a failed scan is not remembered forever: the next explicit refresh tries again', async () => {
         mockRunScript.mockResolvedValue({ ok: false, log: '', reason: 'script failed' });
-        expect(await fetchLocalArchiveEntries()).toEqual([]);
+        expect((await fetchLocalCatalog()).pkgs).toEqual([]);
 
         mockRunScript.mockResolvedValue(scanOk([scanned('pkg-a')]));
-        expect((await refreshLocalArchives()).map((e) => e.name)).toEqual(['pkg-a']);
+        expect((await refreshLocalArchives()).pkgs.map((e) => e.name)).toEqual(['pkg-a']);
     });
 });
 

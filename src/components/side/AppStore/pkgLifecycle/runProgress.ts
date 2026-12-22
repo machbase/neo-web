@@ -5,6 +5,8 @@
 // phase list per command. There is no byte-level progress inside a phase: `pkg copy`
 // answers once, when it is done, so a percentage within the download would be made up.
 
+import type { PkgSource } from '@/utils/version/utils';
+
 export type RunKind = 'install' | 'update' | 'uninstall';
 
 /** The phases a command goes through, in order — the segments it draws. */
@@ -20,7 +22,7 @@ export const RUN_PHASES: Record<RunKind, string[]> = {
  * The names the window shows for a step's phases. A version taken from a server
  * archive is unpacked from `/public`, not downloaded: its first phase says so.
  */
-export function phaseLabels(kind: RunKind, source?: 'hub' | 'local'): string[] {
+export function phaseLabels(kind: RunKind, source?: PkgSource): string[] {
     const labels = RUN_PHASES[kind];
     return kind !== 'uninstall' && source === 'local' ? ['Unpack', ...labels.slice(1)] : labels;
 }

@@ -86,6 +86,10 @@ interface ExtractRun {
      * reaches for it is caught here rather than on a user's broken icon.
      */
     copyFileSyncCalls: string[];
+    /** The staging directory of this run, by the name it really had. */
+    stagingDirs: Set<string>;
+    /** What is left in /work/public/ besides dest. */
+    remains: string[];
 }
 
 interface ExtractOptions {
@@ -105,6 +109,10 @@ interface ExtractOptions {
     renameFails?: string;
     /** A dest-relative path whose write throws — a copy that dies halfway. */
     copyFailsAt?: string;
+    /** Another window's install puts dest there between this run's check and its switch. */
+    takenMeanwhile?: boolean;
+    /** Names already lying in /work/public/, each with a file in it. */
+    leftovers?: string[];
 }
 
 /** The archive directory the script has hard-coded. Stated independently here. */
@@ -169,6 +177,10 @@ const execExtractScript = (
     const calls: string[] = [];
     const copyFileSyncCalls: string[] = [];
     const mkdirs: string[] = [];
+    const stagingDirs = new Set<string>();
+    // Every run unpacks into a directory of its own (issue #1587); what it is called on top
+    // of the package's name is that run's business, so it is left out of what is recorded.
+    const own = (p: string) => (p.startsWith(`${staging}.`) ? p.replace(/(\.pkg-staging-[^/]+?)\.\d+-\d+(?=\/|$)/, '$1') : p);
     const written = new Map<string, string>();
     const writtenBytes = new Map<string, Uint8Array>();
 
@@ -182,6 +194,11 @@ const execExtractScript = (
         const parts = p.split('/');
         for (let i = 2; i <= parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
     };
+
+    for (const name of opts.leftovers ?? []) {
+        addDirRecursive(`${ARCHIVE_WORK_DIR}${name}`);
+        files.set(`${ARCHIVE_WORK_DIR}${name}/half.txt`, toBytes('half'));
+    }
 
     // THE PREVIOUS INSTALL. Seeded before the script runs so the update path has
     // something to preserve (or destroy).
@@ -228,8 +245,14 @@ const execExtractScript = (
             return toUtf8(body);
         },
         mkdirSync: (p: string, options?: { recursive?: boolean }) => {
-            expect(options).toEqual({ recursive: true });
-            mkdirs.push(p);
+            if (!options?.recursive) {
+                // MEASURED: without `recursive` it is refused for a directory that exists,
+                // so one caller only gets to make it.
+                if (p === dest && opts.takenMeanwhile) addDirRecursive(p);
+                if (dirs.has(p)) throw new Error(`EEXIST: file already exists, mkdir '${p}'`);
+                calls.push(`claim ${p}`);
+            }
+            mkdirs.push(own(p));
             addDirRecursive(p);
         },
         writeFileSync: (p: string, data: unknown, enc?: string) => {
@@ -241,15 +264,16 @@ const execExtractScript = (
             if (!dirs.has(p.slice(0, p.lastIndexOf('/')))) throw new Error(`ENOENT: no directory for ${p}`);
             const bytes = entryBytes(data);
             files.set(p, bytes);
-            written.set(p, entryText(data));
-            writtenBytes.set(p, bytes);
+            written.set(own(p), entryText(data));
+            writtenBytes.set(own(p), bytes);
         },
         rmSync: (p: string) => {
-            calls.push(`rm ${p}`);
+            calls.push(`rm ${own(p)}`);
             removeTree(p);
         },
         renameSync: (from: string, to: string) => {
-            calls.push(`rename ${from} -> ${to}`);
+            stagingDirs.add(from.slice(0, from.lastIndexOf('/')));
+            calls.push(`rename ${own(from)} -> ${to}`);
             // A REAL rename either happened or did not — there is no partial
             // state to model, so the refusal leaves the fake disk untouched and
             // the staged tree still sits where the fallback will read it from.
@@ -288,6 +312,7 @@ const execExtractScript = (
         thrown = e;
     }
 
+    const remains = [...dirs].filter((d) => d.startsWith(ARCHIVE_WORK_DIR) && d.split('/').length === 4 && d !== dest).map(baseName);
     const destTree = new Map<string, string>();
     const destTreeBytes = new Map<string, Uint8Array>();
     for (const [p, body] of files) {
@@ -296,7 +321,7 @@ const execExtractScript = (
         destTreeBytes.set(p.slice(dest.length + 1), body);
     }
 
-    return { run: { yields, calls, mkdirs, written, writtenBytes, dest: destTree, destBytes: destTreeBytes, copyFileSyncCalls }, thrown };
+    return { run: { yields, calls, mkdirs, written, writtenBytes, dest: destTree, destBytes: destTreeBytes, copyFileSyncCalls, stagingDirs, remains }, thrown };
 };
 
 /**
@@ -404,6 +429,16 @@ describe('EXTRACT_SCRIPT — finding the archive', () => {
                 { 'neo-pkg-replication-1.0.5.zip': pkgArchive('neo-pkg-replication-main', 'neo-pkg-replication', '1.0.4') }
             )
         ).toThrow('no archive for neo-pkg-replication 1.0.5');
+    });
+
+    test('the version decides, not how it is spelled (issue #1587)', () => {
+        for (const [asked, stated] of [
+            ['1.0.4', 'v1.0.4'],
+            ['v1.0.4', '1.0.4'],
+        ]) {
+            const { calls } = runExtractScript({ name: 'neo-pkg-replication', version: asked }, { 'a.zip': pkgArchive('neo-pkg-replication-main', 'neo-pkg-replication', stated) });
+            expect(calls).toContain(`rename ${ARCHIVE_STAGING_PREFIX}neo-pkg-replication/neo-pkg-replication-main -> /work/public/neo-pkg-replication`);
+        }
     });
 
     test('no archive at all for that name+version aborts before touching staging', () => {
@@ -708,6 +743,35 @@ describe('EXTRACT_SCRIPT — the rename cannot cross a mount point', () => {
         expect(run.dest.size).toBe(0);
     });
 
+    // issue #1587 — two windows install the same package at once. The rename of the one that
+    // is late is refused too, and what is at dest then is the other one's finished install:
+    // copying over it, or removing it after a failed copy, broke a package that worked.
+    test('a destination another install made meanwhile is left alone, whole', () => {
+        const { message, run } = runExtractFailure({ name: 'neo-pkg-dbus', version: '1.0.0' }, dbusArchives(), {
+            renameFails: 'EEXIST: file already exists, rename',
+            takenMeanwhile: true,
+        });
+        expect(message).toContain('destination already exists: /work/public/neo-pkg-dbus');
+        expect(run.calls.filter(removesDest)).toEqual([]);
+        expect(run.dest.size).toBe(0);
+        expect(run.remains).toEqual([]);
+    });
+
+    test('two runs of the same package never unpack into the same directory', () => {
+        const dirs = [1, 2].map(() => [...runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, dbusArchives()).stagingDirs]);
+        expect(dirs.map((d) => d.length)).toEqual([1, 1]);
+        expect(dirs[0][0]).not.toBe(dirs[1][0]);
+    });
+
+    test('what a cut-off run left is cleaned up once it is old; one that may still be going is not touched', () => {
+        const old = `.pkg-staging-neo-pkg-dbus.${Date.now() - 2 * 3600_000}-7`;
+        const going = `.pkg-staging-neo-pkg-dbus.${Date.now() - 60_000}-7`;
+        // another package, whose name merely starts the same
+        const other = `.pkg-staging-neo-pkg-dbus-x.${Date.now() - 2 * 3600_000}-7`;
+        const { remains } = runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, dbusArchives(), { leftovers: [old, going, other] });
+        expect(remains.sort()).toEqual([other, going].sort());
+    });
+
     test('the update path never falls back — it never renames in the first place', () => {
         const { calls, dest } = runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, dbusArchives(), {
             force: true,
@@ -997,6 +1061,11 @@ describe.each(ALL_FORMATS)('EXTRACT_SCRIPT — %s', (format) => {
         ['./PaxHeaders.6/whatever'],
         ['neo-pkg-dbus-main/PaxHeaders.0/README.md'],
         ['pax_header'],
+        // a zip made on macOS (issue #1587)
+        ['__MACOSX/._neo-pkg-dbus-main'],
+        ['__MACOSX/neo-pkg-dbus-main/._README.md'],
+        ['.DS_Store'],
+        ['neo-pkg-dbus-main/.DS_Store'],
     ])('a %p member is dropped, and the package still installs', (meta) => {
         const staging = `${ARCHIVE_STAGING_PREFIX}neo-pkg-dbus`;
         const archives: Record<string, FakeArchive> = {
@@ -1006,7 +1075,7 @@ describe.each(ALL_FORMATS)('EXTRACT_SCRIPT — %s', (format) => {
         const { yields, written } = runExtractScript({ name: 'neo-pkg-dbus', version: '1.0.0' }, archives);
 
         expect(yields).toContain('installed /work/public/neo-pkg-dbus');
-        for (const p of written.keys()) expect(p.toLowerCase()).not.toContain('pax');
+        for (const p of written.keys()) expect(p).not.toMatch(/pax|macosx|ds_store|\/\._/i);
         expect(written.get(`${staging}/neo-pkg-dbus-main/README.md`)).toBe('# dbus');
     });
 
@@ -1214,7 +1283,7 @@ describe('stepArchiveExtract', () => {
         const res = await stepArchiveExtract(ctx);
 
         expect(res.ok).toBe(false);
-        expect((res as { reason: string }).reason).toBe('archive extract reported success but /public/pkg-a is missing');
+        expect((res as { reason: string }).reason).toBe('archive extract reported success but /public/pkg-a is not there, or could not be checked');
         expect(ctx.logs).toContain('(fail) directory not found');
     });
 

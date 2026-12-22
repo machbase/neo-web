@@ -1,9 +1,23 @@
-// Thin wrapper around the TQL SHELL invocation pattern used throughout AppStore.
-// Centralises the `FAKE / SHELL / JSON` tql boilerplate so the rest of the
-// pipeline deals only with `{ ok, log }`.
+// Runs one command of the server's JSH shell (`pkg`, `rm`) through TQL SHELL, and says
+// whether it WORKED.
+//
+// `success: true` in the TQL answer is about the TQL, not the command: a package script
+// that threw, exited with 1 or does not exist is answered exactly like one that ran
+// (measured on machbase-neo v8.7.3 — issue #1587). The shell has no `$?` and no `&&`
+// either. So the command is started from one line of JavaScript (`repl -e`), which gets
+// the exit code from `process.exec` and prints it as the last row. No such row means the
+// command never got to run, and that is a failure too.
 
 import { getTqlChart } from '@/api/repository/machiot';
 import type { StepResult } from './types';
+
+/**
+ * The row that carries the exit code: `0`, another number, or why it did not start. An empty
+ * line goes before it: a command need not end its last line, and the row would be glued to it.
+ */
+const EXIT_ROW = '__PKG_EXIT__';
+
+const TQL = 'FAKE(once(1))\nSHELL(`repl --no-history -e ` + param("code"))\nJSON(rowsFlatten(true))';
 
 /**
  * Quote one argument for the JSH shell. MEASURED on machbase-neo v8.7.2: the
@@ -15,29 +29,27 @@ import type { StepResult } from './types';
 export const shellQuote = (value: string): string => `'${value.replace(/'/g, `'"'"'`)}'`;
 
 /**
- * Run `cmd` through TQL SHELL.
- *
- * `args` are for values that did not come from the catalog (e.g. a version the
- * user typed). They never enter the TQL source: each `{name}` in `cmd` reads its
- * value back with `param("name")`, and the value is shell-quoted so it stays a
- * single argument. A backtick in it can no longer end the SHELL(`…`) literal.
+ * Run a command. Its arguments are separate values all the way to the command — nothing
+ * splits them again — so one typed by the user (a release tag) stays one argument.
+ * `reason` is the command's own last line, which is where they say what went wrong.
  */
-export async function runShell(cmd: string, args?: Record<string, string>): Promise<StepResult> {
-    let expr = `\`${cmd}\``;
-    let params: Record<string, string> | undefined;
-    for (const [name, value] of Object.entries(args ?? {})) {
-        expr = expr.split(`{${name}}`).join(`\` + param("${name}") + \``);
-        params = { ...params, [name]: shellQuote(value) };
-    }
-    const tql = `FAKE(once(1))\nSHELL(${expr})\nJSON(rowsFlatten(true))`;
+export async function runShell(...argv: string[]): Promise<StepResult> {
+    const code = `var c=process.exec.apply(process,${JSON.stringify(argv)});console.println('');console.println(${JSON.stringify(EXIT_ROW)}+(c instanceof Error?c.message:c))`;
     try {
-        const res: any = await getTqlChart(tql, 'pkg', undefined, params);
+        const res: any = await getTqlChart(TQL, 'pkg', undefined, { code: shellQuote(code) });
         const data = res?.data;
 
         if (data && typeof data === 'object' && data.success) {
-            const rows: any[] = data?.data?.rows ?? [];
-            const log = rows.map((r) => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n');
-            return { ok: true, log };
+            const rows: string[] = (data?.data?.rows ?? []).map((r: unknown) => (typeof r === 'string' ? r : JSON.stringify(r)));
+            // (the first row is the line above, as the shell echoes it)
+            const exitAt = rows.findIndex((r) => r.startsWith(EXIT_ROW));
+            const exit = exitAt < 0 ? undefined : rows[exitAt].slice(EXIT_ROW.length).trim();
+            const output = rows.slice(exitAt < 0 ? 0 : 1, exitAt < 0 ? undefined : exitAt).filter((r) => r.trim());
+            const log = output.join('\n');
+            if (exit === '0') return { ok: true, log };
+            if (exit === undefined) return { ok: false, log, reason: `the server did not run "${argv.join(' ')}"` };
+            const said = output[output.length - 1]?.trim();
+            return { ok: false, log, reason: said || (/^\d+$/.test(exit) ? `exit code ${exit}` : exit) };
         }
 
         const log = typeof data === 'string' ? data : JSON.stringify(data);
