@@ -1,4 +1,4 @@
-import { clearQueryHistory, getQueryHistory, toQueryRun } from './queryHistory';
+import { clearQueryHistory, getQueryHistory, HISTORY_TABLE, toQueryRun } from './queryHistory';
 
 const mockFetch = jest.fn();
 const mockUser = jest.fn();
@@ -68,9 +68,9 @@ describe('reading the history', () => {
         );
     });
 
-    it('has no runs, which is no error, when the catalog has no such table, and reads no further', async () => {
+    it('is off, which is no error, when the catalog has no such table, and reads no further', async () => {
         answer({ table: good([]) });
-        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'ok', runs: [] });
+        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'off' });
         expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
@@ -132,7 +132,7 @@ describe('recording a run of the SQL editor', () => {
         await jest.isolateModulesAsync(async () => {
             sModule = await import('./queryHistory');
         });
-        return { record: sModule.recordQueryRun, failure: sModule.getRecordFailure };
+        return { record: sModule.recordQueryRun, failure: sModule.getRecordFailure, start: sModule.startRecording };
     };
     const inserts = () => statements().filter((aSql) => aSql.startsWith('INSERT'));
 
@@ -141,12 +141,24 @@ describe('recording a run of the SQL editor', () => {
         (globalThis.crypto as any).getRandomValues ??= (aBytes: Uint8Array) => aBytes.map((_, i) => i);
     });
 
-    it('makes the table once, then writes a row for each run', async () => {
+    it('makes no table: without one nothing is kept, and nothing is said', async () => {
         answer({ table: good([]) });
+        const { record, failure } = await page();
+        await record(RUN);
+        expect(statements()).toHaveLength(1);
+        expect(failure()).toBeNull();
+        // made from another window meanwhile
+        answer();
+        await record(RUN);
+        expect(inserts()).toHaveLength(1);
+    });
+
+    it('writes a row for each run, looking for the table once', async () => {
+        answer();
         const { record } = await page();
         await record(RUN);
         await record({ ...RUN, status: 'failed', error: "ERR-2, near 'kim'", rows: undefined, partial: undefined, bytes: undefined, file: '' });
-        expect(statements().filter((aSql) => aSql.startsWith('CREATE'))).toHaveLength(3);
+        expect(statements().filter((aSql) => aSql.includes('M$SYS_TABLES'))).toHaveLength(1);
         expect(inserts()[0]).toContain(
             `, 1, FROM_TIMESTAMP(${FROM}000000), 'Completed', 'sql', 'SELECT * FROM T WHERE N = ?', 1, NULL, 'MACHBASEDB', 'a/trend.sql', 'LOCAL', 'ns', 1.5, 200, 1, 90)`
         );
@@ -177,20 +189,84 @@ describe('recording a run of the SQL editor', () => {
         expect(inserts().map((aSql) => /'Completed', '(\w+)'/.exec(aSql)?.[1])).toEqual(['plan', 'sql', 'plan']);
     });
 
-    it('looks for the table again when a write fails, and never rejects', async () => {
-        mockFetch.mockImplementation(async (aConfig: any) => {
-            const sSql = sqlOf(aConfig);
-            return sSql.startsWith('INSERT') ? bad('no table') : good([[1]]);
-        });
+    it('tells since when and why runs are not kept, until one is', async () => {
+        answer();
         const { record, failure } = await page();
+        await record(RUN);
+        const fails = (aReason: string, aTable = good([[7]])) =>
+            mockFetch.mockImplementation(async (aConfig: any) => (sqlOf(aConfig).startsWith('INSERT') ? bad(aReason) : sqlOf(aConfig).includes('M$SYS_TABLES') ? aTable : good([[1]])));
+        fails('disk is full');
         await expect(record(RUN)).resolves.toBeUndefined();
-        expect(failure()).toBe('no table');
-        expect(inserts()).toHaveLength(2);
-        expect(inserts()[0]).toBe(inserts()[1]);
-        expect(statements().filter((aSql) => aSql.includes('M$SYS_TABLES'))).toHaveLength(2);
+        const sSince = failure()!.since;
+        expect(failure()).toEqual({ since: expect.any(Number), reason: 'disk is full', gone: false });
+        fails('still full');
+        await record(RUN);
+        expect(failure()).toEqual({ since: sSince, reason: 'still full', gone: false });
         answer();
         await record(RUN);
-        expect(failure()).toBe('');
+        expect(failure()).toBeNull();
+        // dropped: the catalog says so, and it is not made again
+        fails('whatever', good([]));
+        await record(RUN);
+        await record(RUN);
+        expect(failure()).toMatchObject({ reason: 'whatever', gone: true });
+        expect(statements().some((aSql) => aSql.startsWith('CREATE'))).toBe(false);
+    });
+
+    it('says nothing of a request cancelled with its session', async () => {
+        mockFetch.mockRejectedValue(new Error('canceled'));
+        const { record, failure } = await page();
+        await expect(record(RUN)).resolves.toBeUndefined();
+        expect(failure()).toBeNull();
+    });
+
+    describe('is started', () => {
+        const TYPES: Record<string, number> = { VARCHAR: 5, INTEGER: 8, DATETIME: 6, SHORT: 4, DOUBLE: 20, LONG: 12 };
+        /** A server with the table; a test record is there from its INSERT to its DELETE. */
+        const server = (aAnswers: Record<string, unknown> = {}) => {
+            let sHas = false;
+            mockFetch.mockImplementation(async (aConfig: any) => {
+                const sSql = sqlOf(aConfig);
+                const sKey = Object.keys(aAnswers).find((aStart) => sSql.startsWith(aStart));
+                if (sKey) return aAnswers[sKey];
+                if (sSql.includes('M$SYS_TABLES')) return good([[7, 1]]);
+                if (sSql.includes('M$SYS_COLUMNS')) return good(HISTORY_TABLE.columns.map(({ name, type }) => [name, TYPES[/^\w+/.exec(type)![0]], Number(/\d+/.exec(type)?.[0] ?? 8)]));
+                if (sSql.includes('M$SYS_INDEXES')) return good(HISTORY_TABLE.indexes.flatMap(({ name, columns }) => columns.map((aColumn) => [name, aColumn])));
+                if (sSql.startsWith('INSERT')) sHas = true;
+                if (sSql.startsWith('DELETE')) sHas = false;
+                return good(sSql.startsWith('SELECT ID') && !sHas ? [] : [[1]]);
+            });
+        };
+
+        it('with a test record that is in nobody\'s history and is taken away', async () => {
+            server();
+            const { start } = await page();
+            await expect(start()).resolves.toMatchObject({ ok: true });
+            expect(inserts()).toHaveLength(1);
+            expect(inserts()[0]).toMatch(/VALUES \('[^']+', -1, /);
+            const sId = /VALUES \('([^']+)'/.exec(inserts()[0])![1];
+            expect(statements()).toContain(`DELETE FROM MACHBASEDB.SYS._NEO_QUERY_HISTORY WHERE ID = '${sId}'`);
+        });
+
+        it('not at all when the test record cannot be written, or cannot be taken away', async () => {
+            const { start } = await page();
+            server({ INSERT: bad('disk is full') });
+            await expect(start()).resolves.toMatchObject({ ok: false, failure: { at: 4, reason: 'disk is full' } });
+            server({ DELETE: bad('no privilege') });
+            await expect(start()).resolves.toMatchObject({ ok: false, failure: { at: 4, reason: 'no privilege' } });
+            server({ DELETE: good([]) });
+            await expect(start()).resolves.toMatchObject({ ok: false, failure: { at: 4 } });
+        });
+
+        it('and what had stopped it is forgotten', async () => {
+            const { record, failure, start } = await page();
+            server({ INSERT: bad('disk is full') });
+            await record(RUN);
+            expect(failure()).not.toBeNull();
+            server();
+            await start();
+            expect(failure()).toBeNull();
+        });
     });
 
     it('deletes what is past 14 days and past 1,000 runs, at most once a minute', async () => {

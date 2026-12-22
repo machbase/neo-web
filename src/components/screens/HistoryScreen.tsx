@@ -1,7 +1,7 @@
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LuCodeXml, LuRefreshCw, LuSearch, LuTrash2, LuTriangleAlert } from 'react-icons/lu';
+import { LuCircleAlert, LuCodeXml, LuRefreshCw, LuSearch, LuTrash2 } from 'react-icons/lu';
 import { Button, Dropdown, IconButton, Input, Screen, Toast } from '@/design-system/components';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import type { QueryRun } from '@/api/repository/queryHistory';
@@ -10,12 +10,14 @@ import { useHomeOpen } from './home/useHomeOpen';
 import { ClearHistoryModal } from './history/ClearHistoryModal';
 import { DayBars } from './history/DayBars';
 import { RunList } from './history/RunList';
+import { StartRecording } from './history/StartRecording';
 import {
     BAR_DAYS,
     PAGE_SIZE,
     countDays,
     countStatuses,
     dateRuns,
+    formatClock,
     formatCount,
     formatDay,
     historyReason,
@@ -28,18 +30,22 @@ import {
     type StatusFilter,
 } from './history/historyModel';
 import { useQueryHistory } from './history/useQueryHistory';
+import { useRecordingStart } from './history/useRecordingStart';
 import styles from './history/History.module.scss';
 
 // Query history (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.history): one title row with
-// a small bar for each of 14 days and the filters, and the runs by day; a row opens where it stands.
-// Tables: `_NEO_QUERY_HISTORY` (design 2.3), read and cleared with SQL (api/repository/queryHistory.ts); the SQL editor
-// writes it (components/sql). It is SYS's table, so for now only SYS has a history.
+// a small bar for each of 14 days and the filters, and the runs by day; a row opens where it stands. Before that,
+// recording is started here (hist0.js).
+// Tables: `_NEO_QUERY_HISTORY` (design 2.3), made, read and cleared with SQL (api/repository/queryHistory.ts); the SQL
+// editor writes it (components/sql). It is SYS's table, so for now only SYS has a history.
 // Register: features/tabs/core/screens.ts (kind 'history'), components/screens/index.ts (renderer).
 
 export const HistoryScreen = () => {
     const { t } = useTranslation();
     const sAllowed = isCurUserEqualAdmin();
-    const { state, refresh, clear } = useQueryHistory(useActiveTabKind() === 'history' && sAllowed);
+    const sActive = useActiveTabKind() === 'history' && sAllowed;
+    const { state, refresh, clear } = useQueryHistory(sActive);
+    const { start, begin, dismiss } = useRecordingStart(sActive, refresh);
     const open = useHomeOpen();
     const [sPeriod, setPeriod] = useState<Period>('14d');
     const [sStatus, setStatus] = useState<StatusFilter>('all');
@@ -92,13 +98,13 @@ export const HistoryScreen = () => {
         [open],
     );
 
-    if (!sAllowed)
+    const openEditor = () => open.tool({ type: 'sql', label: 'SQL' });
+
+    if (!sAllowed || start || state.status === 'off')
         return (
             <Screen.Root data-testid="screen-history">
                 <Screen.Header title={t('workspace.history.title')} />
-                <Screen.State variant="denied" title={t('workspace.history.denied.title')}>
-                    {t('workspace.history.denied.body')}
-                </Screen.State>
+                <StartRecording denied={!sAllowed} start={start} onStart={(aAgain) => void begin(aAgain)} onOpenSql={openEditor} onShowHistory={dismiss} />
             </Screen.Root>
         );
 
@@ -110,24 +116,50 @@ export const HistoryScreen = () => {
             icon={<LuRefreshCw size={15} />}
             aria-label={t('dashboard-controls.refresh.label')}
             title={t('dashboard-controls.refresh.label')}
-            onClick={refresh}
+            onClick={() => refresh()}
             data-testid="history-refresh"
         />
     );
+    const sStopped = state.status === 'ok' ? state.stopped : undefined;
+    const sSince = sStopped?.since;
+    const sSinceMidnight = sSince === undefined ? undefined : new Date(sSince).setHours(0, 0, 0, 0);
+    const sSinceDay = sSinceMidnight === undefined || sSinceMidnight === sDays[BAR_DAYS - 1] ? '' : `${formatDay(sSinceMidnight, sDays)} `;
     // the runs that ran are not all here: say so where they are looked for
-    const recordFailure =
-        state.status === 'ok' && state.recordFailure ? (
-            <p className={styles.recordFailure} role="status" data-testid="history-record-failure">
-                <LuTriangleAlert aria-hidden="true" />
-                <span>{t('workspace.history.record.error', { reason: historyReason(state.recordFailure, t) })}</span>
-            </p>
-        ) : null;
+    const stopped = sStopped ? (
+        <div className={styles.stopped} role="status" data-testid="history-stopped">
+            <LuCircleAlert aria-hidden="true" />
+            <span>
+                <b>{sSince === undefined ? t('workspace.history.stopped.message') : t('workspace.history.stopped-since.message', { time: `${sSinceDay}${formatClock(sSince)}` })}</b> ({historyReason(sStopped.reason, t)})
+            </span>
+            <Button
+                variant="secondary"
+                size="sm"
+                className={`${styles.button} ${styles.buttonQuiet}`}
+                icon={<LuRefreshCw size={15} />}
+                // without its table there is nothing to check: it is started again from the beginning
+                onClick={() => (sStopped.gone ? refresh(true) : void begin(true))}
+                data-testid="history-check-again"
+            >
+                {t('workspace.check-again.label')}
+            </Button>
+        </div>
+    ) : null;
 
     if (state.status !== 'ok' || !sRuns.length) {
         return (
             <Screen.Root data-testid="screen-history">
-                <Screen.Header title={t('workspace.history.title')} actions={state.status === 'ok' ? refreshButton : undefined} />
-                {recordFailure}
+                <Screen.Header
+                    title={t('workspace.history.title')}
+                    actions={
+                        state.status === 'ok' && !sStopped ? (
+                            <span className={styles.recording} data-testid="history-recording">
+                                <i />
+                                {t('workspace.history.recording.label')}
+                            </span>
+                        ) : undefined
+                    }
+                />
+                {stopped}
                 {state.status === 'loading' ? (
                     <p className={styles.reading} role="status">
                         {t('workspace.history.loading.message')}
@@ -142,7 +174,7 @@ export const HistoryScreen = () => {
                                 size="sm"
                                 className={styles.button}
                                 icon={<LuRefreshCw size={15} />}
-                                onClick={refresh}
+                                onClick={() => refresh()}
                                 data-testid="history-retry"
                             >
                                 {t('error-card.retry.label')}
@@ -154,21 +186,21 @@ export const HistoryScreen = () => {
                 ) : (
                     <Screen.State
                         variant="empty"
-                        title={t('workspace.history.empty.title')}
+                        title={t('workspace.history.none.title')}
                         actions={
                             <Button
                                 variant="primary"
                                 size="sm"
                                 className={styles.button}
                                 icon={<LuCodeXml size={15} />}
-                                onClick={() => open.tool({ type: 'sql', label: 'SQL' })}
+                                onClick={openEditor}
                                 data-testid="history-new-sql"
                             >
                                 {t('workspace.open-sql.label')}
                             </Button>
                         }
                     >
-                        {t('workspace.history.empty.body', { days: BAR_DAYS })}
+                        {t('workspace.history.none.body', { days: BAR_DAYS })}
                     </Screen.State>
                 )}
             </Screen.Root>
@@ -261,7 +293,7 @@ export const HistoryScreen = () => {
                     </div>
                 </div>
             </Screen.Header>
-            {recordFailure}
+            {stopped}
             {sFound.length ? (
                 <RunList
                     runs={sFound.slice(0, sShown)}

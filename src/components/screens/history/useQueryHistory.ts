@@ -1,10 +1,23 @@
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clearQueryHistory, getQueryHistory, getRecordFailure, type QueryHistoryRead, type QueryHistoryReason } from '@/api/repository/queryHistory';
+import { clearQueryHistory, getQueryHistory, getRecordFailure, type QueryHistoryReason, type QueryRun } from '@/api/repository/queryHistory';
 import { Toast } from '@/design-system/components';
 import { historyReason, lastDays } from './historyModel';
 
-export type HistoryState = { status: 'loading' } | (QueryHistoryRead & { readAt: number; /** Why the last run is not among them. */ recordFailure?: QueryHistoryReason });
+/** The runs are not being recorded. */
+export interface RecordingStopped {
+    /** When the first run was not (epoch ms); absent when none was tried. */
+    since?: number;
+    reason: QueryHistoryReason;
+    /** The table is not there any more. */
+    gone: boolean;
+}
+export type HistoryState =
+    | { status: 'loading' }
+    /** Recording has not been started. */
+    | { status: 'off' }
+    | { status: 'error'; reason: QueryHistoryReason }
+    | { status: 'ok'; runs: QueryRun[]; readAt: number; stopped?: RecordingStopped };
 
 /** The account's runs, read each time the screen is shown (SQL may have run in another tab meanwhile). */
 export function useQueryHistory(aActive: boolean) {
@@ -28,7 +41,12 @@ export function useQueryHistory(aActive: boolean) {
                 if (aAsked) showTranslatedToast(Toast.error, t => t('workspace.history.refresh.error', { reason: historyReason(sAnswer.reason, t) }));
                 return;
             }
-            show({ ...sAnswer, readAt: Date.now(), recordFailure: getRecordFailure() });
+            const sFailure = getRecordFailure();
+            // the table was dropped: the rows already here stay, with a word on it
+            if (sAnswer.status === 'off' && sShown.current.status === 'ok' && sShown.current.runs.length)
+                return show({ ...sShown.current, stopped: { since: sFailure?.since, reason: sFailure?.reason ?? { code: 'table-missing' }, gone: true } });
+            // with the table back, the next run is recorded
+            show(sAnswer.status === 'ok' ? { ...sAnswer, readAt: Date.now(), stopped: sFailure && !sFailure.gone ? sFailure : undefined } : sAnswer);
         },
         [show],
     );
@@ -41,10 +59,14 @@ export function useQueryHistory(aActive: boolean) {
         };
     }, [aActive, read]);
 
-    const refresh = useCallback(() => {
-        if (sShown.current.status !== 'ok') show({ status: 'loading' });
-        void read(true);
-    }, [read, show]);
+    /** `aAnew`: without the rows that are here. */
+    const refresh = useCallback(
+        (aAnew = false) => {
+            if (aAnew || sShown.current.status !== 'ok') show({ status: 'loading' });
+            void read(true);
+        },
+        [read, show],
+    );
 
     /** Resolves to why it failed, or null. */
     const clear = useCallback(async () => {

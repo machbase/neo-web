@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { QueryHistoryReason } from '@/api/repository/queryHistory';
 import { historyReason } from './historyModel';
 import { Button, Modal } from '@/design-system/components';
+import dialog from '../shared/Dialog.module.scss';
 import styles from './History.module.scss';
 
 export interface ClearHistoryModalProps {
@@ -45,7 +46,7 @@ export const ClearHistoryModal = ({ onClear, onClose, onCleared }: ClearHistoryM
                 <Button variant="danger" loading={sPending} onClick={clear} data-testid="history-clear-confirm">
                     {t('workspace.history.clear.label')}
                 </Button>
-                <Modal.Cancel autoFocus data-testid="history-clear-cancel">
+                <Modal.Cancel className={dialog.plain} autoFocus data-testid="history-clear-cancel">
                     {t('common.cancel.label')}
                 </Modal.Cancel>
             </Modal.Footer>

@@ -33,26 +33,53 @@ $reach: 8px;
     min-height: 30px;
 }
 
-.recordFailure {
+.stopped {
     display: flex;
     flex: none;
-    gap: 8px;
+    gap: 9px;
+    align-items: center;
     margin: 0 $edge 8px;
-    color: t.$text-secondary;
-    font-size: 12px;
-    line-height: 18px;
+    padding: 9px 12px;
+    line-height: 1.5;
+    background: t.alpha(t.$error-main, 0.12);
+    border-radius: 6px;
 
-    svg {
+    > svg {
         flex: none;
-        width: 14px;
-        height: 14px;
-        margin-top: 2px;
-        color: t.$warning-text;
+        width: 16px;
+        height: 16px;
+        color: t.$error-text;
     }
 
-    span {
+    > span {
+        flex: 1;
         min-width: 0;
         overflow-wrap: anywhere;
+    }
+
+    b {
+        font-weight: 500;
+    }
+
+    .button {
+        flex: none;
+        height: 28px;
+        min-height: 28px;
+    }
+}
+
+.recording {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+
+    i {
+        width: 7px;
+        height: 7px;
+        background: t.$success-main;
+        border-radius: 50%;
     }
 }
 

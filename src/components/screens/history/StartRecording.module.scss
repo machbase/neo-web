@@ -1,0 +1,238 @@
+@use '@/design-system/tokens' as t;
+
+// Before the query history is recorded (#1610), as the mockup (neo-web-1610-시안소스/v3, hist0.css): what it is on
+// the left; on the right the list as it will look, or the SQL that makes its table.
+.page {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 16px 16px;
+    scrollbar-width: thin;
+}
+
+.columns {
+    display: grid;
+    box-sizing: border-box;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 40px;
+    height: 100%;
+    min-height: min-content;
+    padding-top: 12px;
+
+    > section {
+        min-width: 0;
+    }
+
+    h3 {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin: 0;
+        color: t.$text-primary;
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 28px;
+
+        &:focus {
+            outline: 0;
+        }
+
+        svg {
+            flex: none;
+            width: 20px;
+            height: 20px;
+        }
+    }
+
+    .ok svg {
+        color: t.$success-text;
+    }
+
+    .fail svg {
+        color: t.$error-text;
+    }
+
+    .unknown svg {
+        color: t.$warning-text;
+    }
+
+    section > p {
+        margin: 4px 0 0;
+        color: t.$text-secondary;
+        font-size: 13px;
+        line-height: 20px;
+
+        b {
+            color: t.$text-primary;
+            font-weight: 500;
+        }
+    }
+
+    dl {
+        display: grid;
+        grid-template-columns: 88px minmax(0, 1fr);
+        gap: 8px 12px;
+        margin: 0;
+        padding: 16px 0 12px;
+        line-height: 20px;
+        border-top: 1px solid t.$border-color-default;
+    }
+
+    dt {
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    dd {
+        margin: 0;
+        color: t.$text-primary;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+
+        small {
+            color: t.$text-tertiary;
+            font-size: 12px;
+        }
+    }
+
+    .path {
+        font-family: 'D2Coding', monospace;
+        font-size: 12px;
+    }
+}
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    min-height: 30px;
+    margin: 16px 0 20px;
+}
+
+.locked {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: t.$text-secondary;
+
+    svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        color: t.$text-tertiary;
+    }
+}
+
+// the list's rows with nothing in them, fading out
+.blank {
+    min-height: 0;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 20%, transparent);
+
+    p {
+        display: flex;
+        align-items: center;
+        height: 32px;
+        margin: 0;
+    }
+
+    > div {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        height: 56px;
+    }
+
+    s {
+        display: block;
+        height: 8px;
+        background: t.$bg-elevated;
+        border-radius: 4px;
+    }
+
+    i {
+        flex: none;
+        width: 26px;
+        height: 26px;
+        margin: 0 2px;
+        background: t.$bg-elevated;
+        border-radius: 6px;
+    }
+
+    span {
+        display: grid;
+        flex: 1;
+        gap: 9px;
+        min-width: 0;
+    }
+
+    u {
+        flex: none;
+        width: 32%;
+
+        s {
+            height: 10px;
+            border-radius: 2px;
+        }
+    }
+}
+
+.sql {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+
+    header {
+        display: flex;
+        flex: none;
+        gap: 4px;
+        align-items: center;
+        height: 28px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+.code {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-top: 4px;
+    padding: 10px 14px;
+    overflow: auto;
+    background: t.$bg-elevated;
+    border-radius: 8px;
+    scrollbar-width: thin;
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    > div {
+        font-size: 12px;
+        line-height: 16px;
+    }
+
+    > div > div {
+        min-height: 16px;
+        padding-right: 0;
+    }
+}
+
+@container (max-width: 900px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr);
+        height: auto;
+    }
+
+    .blank {
+        display: none;
+    }
+
+    .sql {
+        height: auto;
+        margin-top: 16px;
+    }
+}
