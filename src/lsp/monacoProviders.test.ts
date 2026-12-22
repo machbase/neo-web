@@ -9,6 +9,7 @@
  * regress LSP UX, so we lock them down here.
  */
 
+import i18n from '@/i18n';
 import {
     __resetForTests,
     compactTqlHoverMarkdown,
@@ -192,4 +193,17 @@ describe('scheduleDiagnostics — debounce behavior', () => {
         jest.advanceTimersByTime(300);
         expect(mockedPostLspDiagnostics).toHaveBeenCalledTimes(1);
     });
+});
+
+test('keeps compact TQL help in English with identifiers and markdown intact when the UI changes', async () => {
+    const raw = ['# CSV', '## Signatures', '```text', 'CSV(src)', '```', '## Slots',
+        '|src|yes|yes|string|JSON, HTML|', '## Examples', '### local', '```js', 'CSV("file")', '```', '## Related', 'JSON, MARKDOWN'].join('\n');
+    try {
+        await i18n.changeLanguage('ko');
+        const compact = compactTqlHoverMarkdown(raw);
+        expect(compact).toContain('Signature\n```text\nCSV(src)\n```');
+        expect(compact).toContain('Parameters\n- `src`: accepts string; required; repeatable; suggests `JSON`, `HTML`');
+        expect(compact).toContain('Example: local\n```js\nCSV("file")\n```');
+        expect(compact).toContain('Related: `JSON`, `MARKDOWN`');
+    } finally { await i18n.changeLanguage('en'); }
 });

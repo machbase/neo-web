@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Dropdown, Input, Checkbox, Page } from '@/design-system/components';
 import { useEffect, useState } from 'react';
 
@@ -7,6 +8,7 @@ interface LiquidfillOptionProps {
 }
 
 export const GeomapOptions = (props: LiquidfillOptionProps) => {
+    const { t } = useTranslation();
     const { pPanelOption, pSetPanelOption } = props;
     const [sValueList, setValueList] = useState<any>(undefined);
     const sIntervalTypeList = ['none', 'sec', 'min', 'hour'];
@@ -54,18 +56,18 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
 
     return (
         <div className="text-options-wrap">
-            <Page.Collapse title="Tooltip" data-testid="tooltip-section">
+            <Page.Collapse title={t('dashboard-chart-options.tooltip.label')} data-testid="tooltip-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0, gap: '8px', display: 'flex', flexDirection: 'column' }}>
                     <Checkbox
                         size="sm"
-                        label="Time"
+                        label={t('dashboard-chart-options.time.label')}
                         defaultChecked={pPanelOption.chartOptions?.tooltipTime ?? false}
                         onChange={(aEvent: any) => HandleOption(aEvent, 'tooltipTime')}
                         data-testid="time"
                     />
                     <Checkbox
                         size="sm"
-                        label="Latitude, Longitude"
+                        label={t('dashboard-chart-options.latitude-longitude.label')}
                         defaultChecked={pPanelOption.chartOptions?.tooltipCoor ?? false}
                         onChange={(aEvent: any) => HandleOption(aEvent, 'tooltipCoor')}
                         data-testid="latitude-longitude"
@@ -73,11 +75,11 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
                 </Page.ContentBlock>
             </Page.Collapse>
             <Page.Divi />
-            <Page.Collapse title="Interval" data-testid="interval-section">
+            <Page.Collapse title={t('dashboard-chart-options.interval.label')} data-testid="interval-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                     <Dropdown.Root
-                        label="Type"
-                        options={sIntervalTypeList.map((option) => ({ label: option, value: option }))}
+                        label={t('dashboard-chart-options.type.label')}
+                        options={sIntervalTypeList.map((option) => ({ label: t(`chart-choice.interval.${option}.label`), value: option }))}
                         value={pPanelOption.chartOptions.intervalType || 'none'}
                         onChange={(value: string) => HandleOption({ target: { value } }, 'intervalType')}
                         fullWidth
@@ -88,10 +90,10 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
                         </Dropdown.Menu>
                     </Dropdown.Root>
                     <Input
-                        label="Value"
+                        label={t('dashboard-chart-options.value.label')}
                         type="number"
                         fullWidth
-                        placeholder="auto"
+                        placeholder={t('dashboard-chart-options.auto.label')}
                         value={pPanelOption.chartOptions.intervalValue ?? ''}
                         onChange={(aEvent) => HandleOption(aEvent, 'intervalValue')}
                         data-testid="value"
@@ -99,24 +101,24 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
                 </Page.ContentBlock>
             </Page.Collapse>
             <Page.Divi />
-            <Page.Collapse title="Map option" data-testid="map-option-section">
+            <Page.Collapse title={t('dashboard-chart-options.map-option.label')} data-testid="map-option-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                     <Checkbox
                         size="sm"
-                        label="Use zoom control"
+                        label={t('dashboard-chart-options.use-zoom-control.label')}
                         defaultChecked={pPanelOption.chartOptions?.useZoomControl ?? false}
                         onChange={(aEvent: any) => HandleOption(aEvent, 'useZoomControl')}
                         data-testid="use-zoom-control"
                     />
                     <Page.Divi />
-                    <Page.Collapse pTrigger="Series" data-testid="series-section">
+                    <Page.Collapse pTrigger={t('dashboard-chart-options.series.label')} data-testid="series-section">
                         <Page.ContentBlock pHoverNone style={{ display: 'flex', padding: 0, gap: '4px', flexFlow: 'wrap' }}>
                             {pPanelOption.blockList.map((block: any, idx: number) => {
                                 return (
                                     <div key={block.id + 'opt-coor'} style={{ border: 'solid 1px var(--neo-border-color-strong, #767676)', borderRadius: 'calc(5px * var(--neo-radius-scale, 1))', width: '100%' }} data-testid={`marker-${encodeURIComponent(block.id)}`}>
                                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                                             <Dropdown.Root
-                                                label="Latitude"
+                                                label={t('dashboard-chart-options.latitude.label')}
                                                 options={(sValueList?.[idx] ?? []).map((option: string) => ({ label: option, value: option }))}
                                                 value={pPanelOption.chartOptions?.coorLat?.[idx] >= 0 ? sValueList?.[idx]?.[pPanelOption.chartOptions?.coorLat?.[idx]] : ''}
                                                 onChange={(value: string) => {
@@ -131,7 +133,7 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
                                                 </Dropdown.Menu>
                                             </Dropdown.Root>
                                             <Dropdown.Root
-                                                label="Longitude"
+                                                label={t('dashboard-chart-options.longitude.label')}
                                                 options={(sValueList?.[idx] ?? []).map((option: string) => ({ label: option, value: option }))}
                                                 value={pPanelOption.chartOptions?.coorLon?.[idx] >= 0 ? sValueList?.[idx]?.[pPanelOption.chartOptions?.coorLon?.[idx]] : ''}
                                                 onChange={(value: string) => {
@@ -146,14 +148,8 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
                                                 </Dropdown.Menu>
                                             </Dropdown.Root>
                                             <Dropdown.Root
-                                                label={`Marker shape${
-                                                    pPanelOption.chartOptions.marker?.[idx]?.shape === 'circleMarker'
-                                                        ? ' (pixel)'
-                                                        : pPanelOption.chartOptions.marker?.[idx]?.shape === 'circle'
-                                                        ? ' (meter)'
-                                                        : ''
-                                                }`}
-                                                options={sMarkerShapeList.map((option) => ({ label: option, value: option }))}
+                                                label={t(pPanelOption.chartOptions.marker?.[idx]?.shape === 'circleMarker' ? 'dashboard-chart-options.marker-shape-pixel.label' : pPanelOption.chartOptions.marker?.[idx]?.shape === 'circle' ? 'dashboard-chart-options.marker-shape-meter.label' : 'dashboard-chart-options.marker-shape.label')}
+                                                options={sMarkerShapeList.map((option) => ({ label: t(`chart-choice.symbol.${option}.label`), value: option }))}
                                                 value={pPanelOption.chartOptions.marker?.[idx]?.shape ?? 'circle'}
                                                 onChange={(value: string) => HandleOption({ target: { value, name: 'customSelect' } }, 'marker', idx)}
                                                 fullWidth
@@ -165,7 +161,7 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
                                             </Dropdown.Root>
                                             {pPanelOption.chartOptions.marker?.[idx]?.shape !== 'marker' && (
                                                 <Input
-                                                    label="Marker radius"
+                                                    label={t('dashboard-chart-options.marker-radius.label')}
                                                     type="number"
                                                     fullWidth
                                                     value={pPanelOption.chartOptions.marker?.[idx]?.radius ?? 30}

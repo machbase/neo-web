@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { SelectFileBtn } from '@/components/buttons/SelectFileBtn';
 import { TimeRangeBlock } from './TimeRangeBlock';
@@ -8,6 +9,7 @@ import { SHOW_PARAM_LIST } from '@/utils/DashboardTqlChartParser';
 import { Button, Input as DSInput, Page, InputSelect } from '@/design-system/components';
 
 export const TqlBlock = ({ pPanelOption, pSetPanelOption }: { pPanelOption: any; pSetPanelOption: any }) => {
+    const { t } = useTranslation();
     const [sSelectTab, setSelectTab] = useState<string>('tql');
 
     const ChangeOption = (aOption: string, event: any) => {
@@ -26,10 +28,10 @@ export const TqlBlock = ({ pPanelOption, pSetPanelOption }: { pPanelOption: any;
             <Page.TabContainer>
                 <Page.TabList>
                     <Page.TabItem active={sSelectTab === 'tql'} onClick={() => setSelectTab('tql')}>
-                        Tql
+                        {t('panel-block.tql-tab.label')}
                     </Page.TabItem>
                     <Page.TabItem active={sSelectTab === 'time'} onClick={() => setSelectTab('time')}>
-                        Time
+                        {t('panel-block.time-tab.label')}
                     </Page.TabItem>
                 </Page.TabList>
             </Page.TabContainer>
@@ -38,7 +40,7 @@ export const TqlBlock = ({ pPanelOption, pSetPanelOption }: { pPanelOption: any;
                     <Page.ContentBlock pHoverNone style={{ padding: '0', gap: '4px' }}>
                         <Page.DpRow style={{ gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                             <DSInput
-                                label="Tql path"
+                                label={t('panel-block.tql-path.label')}
                                 labelPosition="left"
                                 type="text"
                                 value={pPanelOption.tqlInfo?.path ?? ''}
@@ -52,7 +54,7 @@ export const TqlBlock = ({ pPanelOption, pSetPanelOption }: { pPanelOption: any;
                         </Page.DpRow>
                         <Page.DpRow style={{ padding: '0', flexDirection: 'column', alignItems: 'start', gap: '4px' }}>
                             <Page.ContentDesc>
-                                Params
+                                {t('panel-block.params.label')}
                                 <span style={{ marginLeft: '8px', fontSize: '12px', color: 'var(--neo-text-tertiary, #a3a3a3)' }}>{pPanelOption?.tqlInfo?.params?.length ?? 0}/12</span>
                             </Page.ContentDesc>
                             {paramForm(pPanelOption?.tqlInfo?.params ?? [], ChangeOption)}

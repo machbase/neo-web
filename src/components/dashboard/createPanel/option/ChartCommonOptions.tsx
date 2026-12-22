@@ -1,7 +1,9 @@
+import { useChartUnits } from './useChartUnits';
+import { useTranslation } from 'react-i18next';
 import { ChartThemeList, ChartTooltipTriggerList, ChartLegendLeftList, ChartLegendTopList, ChartLegendOrientList } from '@/utils/constants';
 import { generateUUID } from '@/utils';
 import { HierarchicalCombobox, ColorPicker, Dropdown, Input, Page, Checkbox } from '@/design-system/components';
-import { findUnitById, UNITS } from '@/utils/Chart/AxisConstants';
+import { findUnitById } from '@/utils/Chart/AxisConstants';
 
 interface ChartCommonOptionsProps {
     pPanelOption: any;
@@ -9,6 +11,8 @@ interface ChartCommonOptionsProps {
 }
 
 export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
+    const { t } = useTranslation();
+    const units = useChartUnits();
     const { pPanelOption, pSetPanelOption } = props;
 
     const handleCustomOption = (aValue: string | boolean, aKey: string) => {
@@ -43,12 +47,12 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
     return (
         <>
             <Page.Divi />
-            <Page.Collapse pTrigger="Panel option" pInitOpen data-testid="panel-option-section">
+            <Page.Collapse pTrigger={t('dashboard-chart-options.panel-option.label')} pInitOpen data-testid="panel-option-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                     <Input
                         label={
                             <Page.DpRowBetween>
-                                <span>Title</span>
+                                <span>{t('dashboard-chart-options.header.title')}</span>
                                 {pPanelOption.type === 'Geomap' && (
                                     <ColorPicker color={(pPanelOption?.titleColor as string) ?? '#000000'} onChange={(color: string) => handleCustomOption(color, 'titleColor')} />
                                 )}
@@ -61,8 +65,8 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                         data-testid="title"
                     />
                     <Dropdown.Root
-                        label="Theme"
-                        options={ChartThemeList.map((option) => ({ label: option, value: option }))}
+                        label={t('dashboard-chart-options.theme.label')}
+                        options={ChartThemeList.map((option) => ({ label: t(`chart-choice.theme.${option}.label`), value: option }))}
                         value={pPanelOption.theme}
                         onChange={(value: string) => handleCustomOption(value, 'theme')}
                         fullWidth
@@ -78,18 +82,18 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
             {pPanelOption?.type !== 'Text' && pPanelOption?.type !== 'Geomap' && (
                 <>
                     <Page.Divi />
-                    <Page.Collapse pTrigger="Legend" data-testid="legend-section">
+                    <Page.Collapse pTrigger={t('dashboard-chart-options.legend.label')} data-testid="legend-section">
                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                             <Checkbox
                                 size="sm"
-                                label="Show legend"
+                                label={t('dashboard-chart-options.show-legend.label')}
                                 defaultChecked={pPanelOption.commonOptions.isLegend}
                                 onChange={(aEvent: any) => handleCommonOption(aEvent.target.checked, 'isLegend')}
                                 data-testid="show-legend"
                             />
                             <Dropdown.Root
-                                label="Vertical"
-                                options={ChartLegendTopList.map((option) => ({ label: option, value: option }))}
+                                label={t('dashboard-chart-options.vertical.label')}
+                                options={ChartLegendTopList.map((option) => ({ label: t(`chart-choice.position.${option}.label`), value: option }))}
                                 value={pPanelOption.commonOptions.legendTop}
                                 onChange={(value: string) => handleCommonOption(value, 'legendTop')}
                                 disabled={!pPanelOption.commonOptions.isLegend}
@@ -101,8 +105,8 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                                 </Dropdown.Menu>
                             </Dropdown.Root>
                             <Dropdown.Root
-                                label="Horizontal"
-                                options={ChartLegendLeftList.map((option) => ({ label: option, value: option }))}
+                                label={t('dashboard-chart-options.horizontal.label')}
+                                options={ChartLegendLeftList.map((option) => ({ label: t(`chart-choice.position.${option}.label`), value: option }))}
                                 value={pPanelOption.commonOptions.legendLeft}
                                 onChange={(value: string) => handleCommonOption(value, 'legendLeft')}
                                 disabled={!pPanelOption.commonOptions.isLegend}
@@ -114,8 +118,8 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                                 </Dropdown.Menu>
                             </Dropdown.Root>
                             <Dropdown.Root
-                                label="Alignment type"
-                                options={ChartLegendOrientList.map((option) => ({ label: option, value: option }))}
+                                label={t('dashboard-chart-options.alignment-type.label')}
+                                options={ChartLegendOrientList.map((option) => ({ label: t(`chart-choice.orientation.${option}.label`), value: option }))}
                                 value={pPanelOption.commonOptions.legendOrient}
                                 onChange={(value: string) => handleCommonOption(value, 'legendOrient')}
                                 disabled={!pPanelOption.commonOptions.isLegend}
@@ -129,10 +133,10 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                         </Page.ContentBlock>
                     </Page.Collapse>
                     <Page.Divi />
-                    <Page.Collapse pTrigger="Panel padding" data-testid="panel-padding-section">
+                    <Page.Collapse pTrigger={t('dashboard-chart-options.panel-padding.label')} data-testid="panel-padding-section">
                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                             <Input
-                                label="Top"
+                                label={t('dashboard-chart-options.top.label')}
                                 type="number"
                                 fullWidth
                                 value={pPanelOption.commonOptions.gridTop}
@@ -140,7 +144,7 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                                 data-testid="top"
                             />
                             <Input
-                                label="Bottom"
+                                label={t('dashboard-chart-options.bottom.label')}
                                 type="number"
                                 fullWidth
                                 value={pPanelOption.commonOptions.gridBottom}
@@ -148,7 +152,7 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                                 data-testid="bottom"
                             />
                             <Input
-                                label="Left"
+                                label={t('dashboard-chart-options.left.label')}
                                 type="number"
                                 fullWidth
                                 value={pPanelOption.commonOptions.gridLeft}
@@ -156,7 +160,7 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                                 data-testid="left"
                             />
                             <Input
-                                label="Right"
+                                label={t('dashboard-chart-options.right.label')}
                                 type="number"
                                 fullWidth
                                 value={pPanelOption.commonOptions.gridRight}
@@ -166,18 +170,18 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                         </Page.ContentBlock>
                     </Page.Collapse>
                     <Page.Divi />
-                    <Page.Collapse pTrigger="Tooltip" data-testid="tooltip-section">
+                    <Page.Collapse pTrigger={t('dashboard-chart-options.tooltip.label')} data-testid="tooltip-section">
                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                             <Checkbox
                                 size="sm"
-                                label="Show tooltip"
+                                label={t('dashboard-chart-options.show-tooltip.tooltip')}
                                 defaultChecked={pPanelOption.commonOptions.isTooltip}
                                 onChange={(aEvent: any) => handleCommonOption(aEvent.target.checked, 'isTooltip')}
                                 data-testid="show-tooltip"
                             />
                             <Dropdown.Root
-                                label="Type"
-                                options={ChartTooltipTriggerList.map((option) => ({ label: option, value: option }))}
+                                label={t('dashboard-chart-options.type.label')}
+                                options={ChartTooltipTriggerList.map((option) => ({ label: t(`chart-choice.trigger.${option}.label`), value: option }))}
                                 value={pPanelOption.commonOptions.tooltipTrigger}
                                 onChange={(value: string) => handleCommonOption(value, 'tooltipTrigger')}
                                 disabled={!pPanelOption.commonOptions.isTooltip}
@@ -189,21 +193,21 @@ export const ChartCommonOptions = (props: ChartCommonOptionsProps) => {
                                 </Dropdown.Menu>
                             </Dropdown.Root>
                             <HierarchicalCombobox.Root
-                                label="Unit"
+                                label={t('dashboard-chart-options.unit.label')}
                                 value={pPanelOption?.commonOptions?.tooltipUnit?.id ?? ''}
-                                categories={UNITS}
+                                categories={units}
                                 onChange={(value) => handleCommonOption(value, 'tooltipUnit')}
                             >
                                 <HierarchicalCombobox.Input />
                                 <HierarchicalCombobox.Menu>
-                                    <HierarchicalCombobox.List emptyMessage="No units available" />
+                                    <HierarchicalCombobox.List emptyMessage={t('dashboard-chart-options.no-units-available.label')} />
                                 </HierarchicalCombobox.Menu>
                             </HierarchicalCombobox.Root>
                             <Input
-                                label="Decimals"
+                                label={t('dashboard-chart-options.decimals.label')}
                                 type="number"
                                 fullWidth
-                                placeholder="auto"
+                                placeholder={t('dashboard-chart-options.auto.label')}
                                 disabled={!pPanelOption.commonOptions.isTooltip}
                                 value={pPanelOption.commonOptions?.tooltipDecimals ?? ''}
                                 onChange={(aEvent) => handleCommonOption(aEvent.target.value, 'tooltipDecimals')}

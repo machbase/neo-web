@@ -1,3 +1,4 @@
+import type { Issue } from './domainIssue';
 import { displayJsonPathLabel, jsonPathToSqlPath, normalizeJsonPath } from './dashboardJsonValue';
 
 /**
@@ -33,12 +34,14 @@ export const jsonKeyPathToSql = (path: string): string => jsonPathToSqlPath(path
  */
 export const TAG_ANALYZER_MAX_JSON_KEY_TEXT = 256;
 
+export type JsonKeyHandoffIssue = Issue<'required'> | Issue<'too-long', { max: number }>;
+
 /** A path in the form Tag Analyzer takes, or the reason it cannot be handed over. */
-export const toTagAnalyzerJsonKeyPath = (path: string): { ok: true; path: string } | { ok: false; reason: string } => {
+export const toTagAnalyzerJsonKeyPath = (path: string): { ok: true; path: string } | { ok: false; issue: JsonKeyHandoffIssue } => {
     const normalized = normalizeJsonPath(path);
-    if (!normalized) return { ok: false, reason: 'A JSON key is required.' };
+    if (!normalized) return { ok: false, issue: { code: 'required' } };
     if (normalized.length > TAG_ANALYZER_MAX_JSON_KEY_TEXT) {
-        return { ok: false, reason: `JSON key is too long for Tag Analyzer (max ${TAG_ANALYZER_MAX_JSON_KEY_TEXT - 2} characters).` };
+        return { ok: false, issue: { code: 'too-long', params: { max: TAG_ANALYZER_MAX_JSON_KEY_TEXT - 2 } } };
     }
     return { ok: true, path: normalized };
 };

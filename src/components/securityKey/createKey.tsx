@@ -1,9 +1,11 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useRef, useState } from 'react';
 import { CreatePayloadType, GenKeyResType, KeyItemType, genKey, getKeyList } from '@/api/repository/key';
-import { resMessage } from '@/utils/resMessage';
+import { inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 import { gKeyList } from '@/recoil/recoil';
 import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Toast } from '@/design-system/components';
@@ -28,12 +30,11 @@ const NAME_MAX = 40;
  */
 const NAME_RULE = /^[a-z][a-z0-9_.@-]*$/;
 
-const RESPONSE_CAUTION = 'certificate · privateKey · zip are in this response only — they cannot be fetched again.';
-
 /** @param pInitialName prefilled client id, handed over by the detail view's Reissue action */
 export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pInitialName?: string }) => {
+    const { t } = useTranslation();
     const [sGenKeyInfo, setGenKeyInfo] = useState<GenKeyResType | undefined>(undefined);
-    const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
+    const [sResErrMessage, setResErrMessage] = useState<InlineResponseError>();
     const [sIsGenerating, setIsGenerating] = useState<boolean>(false);
     const setCertList = useSetRecoilState<KeyItemType[] | undefined>(gKeyList);
     const { owner, edited, write } = useManagementForm(ownerTabId);
@@ -52,7 +53,7 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
 
     const sName = String(sCreatePayload.name ?? '');
     const sNameInvalid = sName.length > 0 && !NAME_RULE.test(sName);
-    const sNameError = sNameInvalid ? 'must start with a lowercase letter and use only a-z 0-9 _ . @ -' : undefined;
+    const sNameError = sNameInvalid ? t('certificate-ui.name-error.label') : undefined;
 
     /** string date -> unix seconds; empty or unparseable means "let the server decide" (0) */
     const toUnix = (aTxt: string): number => {
@@ -73,9 +74,9 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
         sNotAfter === 0
             ? undefined
             : sNotBefore > 0 && sNotAfter <= sNotBefore
-              ? 'notAfter must come after notBefore'
+              ? t('certificate-ui.order-error.label')
               : sNotBefore === 0 && sNotAfter <= sNowSec
-                ? 'notAfter must be in the future'
+                ? t('certificate-ui.future-error.label')
                 : undefined;
 
     const sCanSubmit = sName.length > 0 && !sNameError && !sRangeError;
@@ -104,11 +105,11 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
                 if (unchanged()) handleSavedCode(true);
                 setResErrMessage(undefined);
                 // name only — the private key / zip must never ride in a toast
-                Toast.success(`Certificate '${sRes.name ?? sName}' issued`, { id: 'cert-create' });
+                showTranslatedToast(Toast.success, t => t('certificate-ui.issued.label', { name: sRes.name ?? sName }), { id: 'cert-create' });
             } else if (current()) {
                 setGenKeyInfo(undefined);
                 // failure stays inline next to the name and validity fields it refers to
-                setResErrMessage(resMessage(sRes, 'Failed to issue certificate'));
+                setResErrMessage(inlineResponseError(sRes));
             }
         } finally {
             if (current()) setIsGenerating(false);
@@ -155,19 +156,19 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
                         <Page.ContentBlock>
                             <div className={styles.titleRow}>
                                 <PiCertificateLight size={20} className={styles.glyph} />
-                                <span className={styles.title}>New certificate</span>
+                                <span className={styles.title}>{t('certificate-ui.new.label')}</span>
                             </div>
-                            <span className={styles.subline}>X.509 key pair for MQTT TLS client auth</span>
+                            <span className={styles.subline}>{t('certificate-ui.description.label')}</span>
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>name</Page.ContentTitle>
+                                <Page.ContentTitle>{t('certificate-ui.name.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span className={styles.req}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
-                            <Page.ContentDesc>{`starts with a lowercase letter · a-z 0-9 _ . @ - only · max ${NAME_MAX}`}</Page.ContentDesc>
+                            <Page.ContentDesc>{t('certificate-ui.name-help.label', { max: NAME_MAX })}</Page.ContentDesc>
                             <Page.Input
                                 pAutoFocus
                                 data-testid="certificate-name" pValue={sName}
@@ -186,7 +187,7 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
 
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>type</Page.ContentTitle>
+                                <Page.ContentTitle>{t('certificate-ui.type.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span className={styles.req}>*</span>
                                 </Page.ContentDesc>
@@ -195,13 +196,13 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.ContentTitle>notBefore</Page.ContentTitle>
-                            <Page.DatePicker pTime={sStartTime} pPlaceholder="empty = now" pSetApply={(aValue: any) => handleTime('start', aValue)} />
+                            <Page.ContentTitle>{t('certificate-ui.before.label')}</Page.ContentTitle>
+                            <Page.DatePicker pTime={sStartTime} pPlaceholder={t('certificate-ui.now-placeholder.label')} pSetApply={(aValue: any) => handleTime('start', aValue)} />
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.ContentTitle>notAfter</Page.ContentTitle>
-                            <Page.DatePicker pTime={sEndTime} pPlaceholder="empty = +10 years" pSetApply={(aValue: any) => handleTime('end', aValue)} />
+                            <Page.ContentTitle>{t('certificate-ui.after.label')}</Page.ContentTitle>
+                            <Page.DatePicker pTime={sEndTime} pPlaceholder={t('token-ui.expire-placeholder.label')} pSetApply={(aValue: any) => handleTime('end', aValue)} />
                             {sRangeError && (
                                 <>
                                     <Page.Space pHeight="8px" />
@@ -211,33 +212,33 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.ContentTitle>store</Page.ContentTitle>
+                            <Page.ContentTitle>{t('certificate-ui.store.label')}</Page.ContentTitle>
                             {/* the shared checkbox wrapper is `justify-content: center`, so it needs a
                                 flex row around it to sit on the label's left edge like every other field */}
                             <Page.DpRow>
                                 <Page.Checkbox
-                                    label="keep on the server and list it"
+                                    label={t('certificate-ui.store-help.label')}
                                     pValue={Boolean(sCreatePayload.store)}
                                     pCallback={(aValue: boolean) => handlePayload('store', aValue)}
                                 />
                             </Page.DpRow>
-                            {!sCreatePayload.store && <Page.ContentDesc>without store the key is not listed, id comes back as 0, and serverKey · zip are not returned</Page.ContentDesc>}
+                            {!sCreatePayload.store && <Page.ContentDesc>{t('certificate-ui.no-store-help.label')}</Page.ContentDesc>}
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.TextButton data-testid="certificate-create-submit" pText="Generate certificate" pWidth="150px" pType="CREATE" pIsDisable={!sCanSubmit || sIsGenerating} pLoad={sIsGenerating} pCallback={createKey} />
+                            <Page.TextButton data-testid="certificate-create-submit" pText={t('certificate-ui.generate.label')} pWidth="150px" pType="CREATE" pIsDisable={!sCanSubmit || sIsGenerating} pLoad={sIsGenerating} pCallback={createKey} />
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
                             <div className={styles.formNote}>
                                 <span>ⓘ</span>
-                                <span>{RESPONSE_CAUTION}</span>
+                                <span>{t('certificate-ui.caution.label')}</span>
                             </div>
                         </Page.ContentBlock>
 
                         {!sGenKeyInfo && sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('certificate-ui.issue-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>
@@ -249,37 +250,37 @@ export const CreateKey = ({ pInitialName, ownerTabId }: ManagementProps & { pIni
                         <Page.Body>
                             <Page.ContentBlock>
                                 <div className={styles.titleRow}>
-                                    <span className={styles.title}>Response</span>
+                                    <span className={styles.title}>{t('certificate-ui.response.label')}</span>
                                 </div>
-                                <span className={styles.subline}>{`id ${sGenKeyInfo.id} · store=${String(Boolean(sGenKeyInfo.zip))}`}</span>
+                                <span className={styles.subline}>{t('certificate-ui.response-subtitle.label', { id: sGenKeyInfo.id, store: String(Boolean(sGenKeyInfo.zip)) })}</span>
                             </Page.ContentBlock>
                             <Page.ContentBlock>
-                                <Alert variant="warning" message={RESPONSE_CAUTION} />
+                                <Alert variant="warning" message={t('certificate-ui.caution.label')} />
                             </Page.ContentBlock>
                             <Page.ContentBlock>
                                 <div className={styles.facts}>
-                                    <FactRow pLabel="id" pValue={String(sGenKeyInfo.id)} />
-                                    <FactRow pLabel="name" pValue={String(sGenKeyInfo.name)} />
+                                    <FactRow pLabel={t('security-field.id.label')} pValue={String(sGenKeyInfo.id)} />
+                                    <FactRow pLabel={t('security-field.name.label')} pValue={String(sGenKeyInfo.name)} />
                                 </div>
                             </Page.ContentBlock>
                             {sGenKeyInfo.zip ? (
                                 <Page.ContentBlock>
-                                    <Page.TextButton pText="Download *.zip" pWidth="120px" pType="CREATE" pCallback={handleDownloadFile} />
-                                    <Page.ContentDesc>{`zip: server.pem · ${sGenKeyInfo.name}_cert.pem · ${sGenKeyInfo.name}_key.pem`}</Page.ContentDesc>
+                                    <Page.TextButton pText={t('certificate-ui.download.label')} pWidth="120px" pType="CREATE" pCallback={handleDownloadFile} />
+                                    <Page.ContentDesc>{t('certificate-ui.zip-contents.label', { name: sGenKeyInfo.name })}</Page.ContentDesc>
                                 </Page.ContentBlock>
                             ) : (
                                 <Page.ContentBlock>
-                                    <Page.ContentDesc>issued with store off — id is 0 and no zip is provided</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('certificate-ui.no-zip.label')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                             )}
                             <Page.ContentBlock>
-                                <Page.CopyBlock pTitle="certificate" pContent={sGenKeyInfo.certificate as string} />
+                                <Page.CopyBlock pTitle={t('security-field.certificate.label')} pContent={sGenKeyInfo.certificate as string} />
                             </Page.ContentBlock>
                             <Page.ContentBlock>
-                                <Page.CopyBlock pTitle="privateKey" pContent={sGenKeyInfo.privateKey as string} />
+                                <Page.CopyBlock pTitle={t('security-field.private-key.label')} pContent={sGenKeyInfo.privateKey as string} />
                             </Page.ContentBlock>
                             <Page.ContentBlock>
-                                <Page.CopyBlock pTitle="serverKey" pContent={sGenKeyInfo.serverKey as string} />
+                                <Page.CopyBlock pTitle={t('security-field.server-key.label')} pContent={sGenKeyInfo.serverKey as string} />
                             </Page.ContentBlock>
                         </Page.Body>
                     )}

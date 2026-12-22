@@ -1,9 +1,11 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useState } from 'react';
 import { ApiTokenItemType, GenApiTokenResType, genApiToken, getApiTokens } from '@/api/repository/token';
-import { resMessage } from '@/utils/resMessage';
+import { inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 import { gTokenList } from '@/recoil/recoil';
 import { useSetRecoilState } from 'recoil';
 import { SplitPane, Pane, Page, Alert, Toast } from '@/design-system/components';
@@ -16,16 +18,11 @@ import { FactRow, UsageBlock, asDateTime, detailStyles as styles } from './detai
 // the server pins the start to `now`, so offering one would be a field the API cannot honor.
 // The plaintext token comes back on this response alone; `token.list` afterwards only carries a hint.
 
-const EXPIRE_LIST: { name: string; data: string }[] = [
-    { name: 'default (+10 years)', data: 'default' },
-    { name: 'pick a date', data: 'custom' },
-];
-const RESPONSE_CAUTION = 'The plaintext token appears in this response only — the list keeps just the hint.';
-
 /** @param pInitialName prefilled name, handed over by the detail view's Reissue action */
 export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pInitialName?: string }) => {
+    const { t } = useTranslation();
     const [sGenInfo, setGenInfo] = useState<GenApiTokenResType | undefined>(undefined);
-    const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
+    const [sResErrMessage, setResErrMessage] = useState<InlineResponseError>();
     const [sIsIssuing, setIsIssuing] = useState<boolean>(false);
     const setTokenList = useSetRecoilState<ApiTokenItemType[] | undefined>(gTokenList);
     const { owner, edited, write } = useManagementForm(ownerTabId);
@@ -51,7 +48,7 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
      * existing `tesaaaa` token is exactly that. The start is pinned to `now` server-side, so the
      * only meaningful check is that the expiry lies ahead of now.
      */
-    const sExpireError = sIsCustomExpire && notAfterUnix() > 0 && notAfterUnix() <= Math.floor(Date.now() / 1000) ? 'notAfter must be in the future' : undefined;
+    const sExpireError = sIsCustomExpire && notAfterUnix() > 0 && notAfterUnix() <= Math.floor(Date.now() / 1000) ? t('token-ui.expire-error.label') : undefined;
     // the server only rejects blank/whitespace-only names — mirror exactly that, nothing stricter
     const sCanSubmit = sName.trim().length > 0 && !sExpireError;
 
@@ -77,11 +74,12 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
                 if (unchanged()) handleSavedCode(true);
                 setResErrMessage(undefined);
                 // name only — the plaintext token stays in the panel below, never in a toast
-                Toast.success(`Token '${sRes.data.name || sName.trim()}' issued`, { id: 'token-create' });
+                const name = sRes.data.name || sName.trim();
+                showTranslatedToast(Toast.success, t => t('token-ui.issued.label', { name }), { id: 'token-create' });
             } else if (current()) {
                 setGenInfo(undefined);
                 // failure stays inline next to the name / expiry fields
-                setResErrMessage(resMessage(sRes, 'Failed to issue token'));
+                setResErrMessage(inlineResponseError(sRes));
             }
         } finally {
             if (current()) setIsIssuing(false);
@@ -99,19 +97,19 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
                         <Page.ContentBlock>
                             <div className={styles.titleRow}>
                                 <TokenIcon size={20} className={styles.glyph} />
-                                <span className={styles.title}>New token</span>
+                                <span className={styles.title}>{t('token-ui.new.label')}</span>
                             </div>
-                            <span className={styles.subline}>Bearer token for HTTP API and MQTT clients · start is pinned to now by the server</span>
+                            <span className={styles.subline}>{t('token-ui.description.label')}</span>
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>name</Page.ContentTitle>
+                                <Page.ContentTitle>{t('token-ui.name.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span className={styles.req}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
-                            <Page.ContentDesc>label only — spaces, uppercase and non-ASCII allowed, duplicates permitted</Page.ContentDesc>
+                            <Page.ContentDesc>{t('token-ui.name-help.label')}</Page.ContentDesc>
                             <Page.Input
                                 pAutoFocus
                                 data-testid="token-name" pValue={sName}
@@ -124,10 +122,11 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.ContentTitle>notAfter</Page.ContentTitle>
+                            <Page.ContentTitle>{t('security-field.not-after.label')}</Page.ContentTitle>
                             <Page.Selector
-                                pList={EXPIRE_LIST}
-                                pSelectedItem={sExpireMode}
+                                data-testid="token-expiration-mode"
+                                pList={[{ name: t('token-ui.expire-default-option.label'), data: 'default' }, { name: t('token-ui.expire-custom-option.label'), data: 'custom' }]}
+                                pSelectedItem={t(sIsCustomExpire ? 'token-ui.expire-custom.label' : 'token-ui.expire-default.label')}
                                 pCallback={(aValue: string) => {
                                     setExpireMode(aValue);
                                     handleSavedCode(false);
@@ -139,7 +138,7 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
                                     <Page.Space pHeight="8px" />
                                     <Page.DatePicker
                                         pTime={sEndDate}
-                                        pPlaceholder="empty = +10 years"
+                                        pPlaceholder={t('token-ui.expire-placeholder.label')}
                                         pSetApply={(aValue: any) => {
                                             setEndDate(aValue);
                                             handleSavedCode(false);
@@ -147,7 +146,7 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
                                     />
                                 </>
                             )}
-                            <Page.ContentDesc>{sExpirePreview ? `expires ${sExpirePreview}` : 'server default — now + 10 years'}</Page.ContentDesc>
+                            <Page.ContentDesc>{sExpirePreview ? t('token-ui.expire-preview.label', { date: sExpirePreview }) : t('token-ui.expire-server.label')}</Page.ContentDesc>
                             {sExpireError && (
                                 <>
                                     <Page.Space pHeight="8px" />
@@ -157,19 +156,19 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.TextButton data-testid="token-create-submit" pText="Issue token" pWidth="110px" pType="CREATE" pIsDisable={!sCanSubmit || sIsIssuing} pLoad={sIsIssuing} pCallback={issueToken} />
+                            <Page.TextButton data-testid="token-create-submit" pText={t('token-ui.issue.label')} pWidth="110px" pType="CREATE" pIsDisable={!sCanSubmit || sIsIssuing} pLoad={sIsIssuing} pCallback={issueToken} />
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
                             <div className={styles.formNote}>
                                 <span>ⓘ</span>
-                                <span>{RESPONSE_CAUTION} Clients that only need a token do not have to create a certificate.</span>
+                                <span>{t('token-ui.caution.label')} {t('token-ui.certificate-not-required.label')}</span>
                             </div>
                         </Page.ContentBlock>
 
                         {!sGenInfo && sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('token-ui.issue-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>
@@ -181,29 +180,29 @@ export const CreateToken = ({ pInitialName, ownerTabId }: ManagementProps & { pI
                         <Page.Body>
                             <Page.ContentBlock>
                                 <div className={styles.titleRow}>
-                                    <span className={styles.title}>Response</span>
+                                    <span className={styles.title}>{t('token-ui.response.label')}</span>
                                 </div>
-                                <span className={styles.subline}>{`id ${sGenInfo.id} · user ${sGenInfo.user}`}</span>
+                                <span className={styles.subline}>{t('token-ui.response-user.label', { id: sGenInfo.id, user: sGenInfo.user })}</span>
                             </Page.ContentBlock>
                             <Page.ContentBlock>
-                                <Alert variant="warning" message={RESPONSE_CAUTION} />
+                                <Alert variant="warning" message={t('token-ui.caution.label')} />
                             </Page.ContentBlock>
                             <Page.ContentBlock>
-                                <Page.CopyBlock pTitle="token" pContent={sGenInfo.token} pAccent />
+                                <Page.CopyBlock pTitle={t('security-field.token.label')} pContent={sGenInfo.token} pAccent />
                             </Page.ContentBlock>
                             <Page.ContentBlock>
                                 <div className={styles.facts}>
-                                    <FactRow pLabel="id" pValue={String(sGenInfo.id)} />
-                                    <FactRow pLabel="name" pValue={sGenInfo.name} />
-                                    <FactRow pLabel="hint" pValue={sGenInfo.hint} pMono />
-                                    <FactRow pLabel="createdAt" pValue={asDateTime(sGenInfo.createdAt)} />
-                                    <FactRow pLabel="notAfter" pValue={asDateTime(sGenInfo.notAfter)} />
+                                    <FactRow pLabel={t('security-field.id.label')} pValue={String(sGenInfo.id)} />
+                                    <FactRow pLabel={t('security-field.name.label')} pValue={sGenInfo.name} />
+                                    <FactRow pLabel={t('security-field.help.hint')} pValue={sGenInfo.hint} pMono />
+                                    <FactRow pLabel={t('security-field.created-at.label')} pValue={asDateTime(sGenInfo.createdAt)} />
+                                    <FactRow pLabel={t('security-field.not-after.label')} pValue={asDateTime(sGenInfo.notAfter)} />
                                     {/* omitempty on the server — undefined means "never used", not epoch 0 */}
-                                    <FactRow pLabel="lastUsedAt" pValue={sGenInfo.lastUsedAt ? asDateTime(sGenInfo.lastUsedAt) : '— never used'} />
+                                    <FactRow pLabel={t('security-field.last-used-at.label')} pValue={sGenInfo.lastUsedAt ? asDateTime(sGenInfo.lastUsedAt) : t('token-ui.never-used.label')} />
                                 </div>
                             </Page.ContentBlock>
                             <Page.ContentBlock>
-                                <UsageBlock pWhere="HTTP API · MQTT client auth" pCode={`curl -H "Authorization: Bearer $TOKEN" \\\n  http://127.0.0.1:5654/db/query?q=select+1`} />
+                                <UsageBlock pWhere={t('token-ui.usage.label')} pCode={`curl -H "Authorization: Bearer $TOKEN" \\\n  http://127.0.0.1:5654/db/query?q=select+1`} />
                             </Page.ContentBlock>
                         </Page.Body>
                     )}

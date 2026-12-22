@@ -385,7 +385,8 @@ describe('tagHierarchy template helpers', () => {
             expect.arrayContaining([
                 {
                     level: 'blocking',
-                    message: 'Hierarchy node "Seoul" uses key "city", expected "country".',
+                    code: 'wrong-key',
+                    params: { value: 'Seoul', key: 'city', expected: 'country' },
                     path: [0],
                 },
             ]),
@@ -408,7 +409,7 @@ describe('tagHierarchy template helpers', () => {
             expect.arrayContaining([
                 {
                     level: 'blocking',
-                    message: 'Hierarchy node at depth 2 contains an empty value.',
+                    code: 'empty-value', params: { depth: 2 },
                     path: [0, 0],
                 },
             ]),
@@ -498,7 +499,7 @@ describe('tagHierarchy template helpers', () => {
 
         expect(issues).toEqual(
             expect.arrayContaining([
-                { level: 'blocking', message: 'Hierarchy key cannot use the reserved row name.' },
+                { level: 'blocking', code: 'reserved-key' },
             ]),
         );
     });
@@ -627,7 +628,7 @@ describe('hierarchy key validation ignores case', () => {
         const input: HierarchyDocument = { schema: [first, second], tree: [] };
         expect(validateHierarchyDocument(input)).toContainEqual({
             level: 'blocking',
-            message: `Hierarchy key "${second}" is duplicated.`,
+            code: 'duplicate-key', params: { key: second },
             schemaIndex: 1,
         });
         expect(input.schema).toEqual([first, second]);
@@ -640,7 +641,7 @@ describe('hierarchy key validation ignores case', () => {
     ])('rejects duplicate legacy template keys %s and %s', (first, second) => {
         expect(validateHierarchyTemplate({ [first]: { [second]: {} } })).toContainEqual({
             level: 'blocking',
-            message: `Hierarchy key "${second}" is duplicated.`,
+            code: 'duplicate-key', params: { key: second },
         });
     });
 

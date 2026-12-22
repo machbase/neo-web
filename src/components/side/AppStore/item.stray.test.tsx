@@ -230,3 +230,17 @@ describe('Remove directory', () => {
         expect(onRowClick).not.toHaveBeenCalled();
     });
 });
+
+test('shows Korean stray controls while preserving package name and directory', async () => {
+    const { act } = await import('@testing-library/react');
+    const i18n = (await import('@/i18n')).default;
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        renderItem(strayApp());
+        expect(screen.getByText('neo-pkg-demo')).toBeInTheDocument();
+        expect(screen.getByText('/public/neo-pkg-demo-main/')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '디렉터리 삭제' }));
+        expect(screen.getByRole('dialog')).toHaveTextContent('/public/neo-pkg-demo-main/');
+        expect(mockRemove).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});

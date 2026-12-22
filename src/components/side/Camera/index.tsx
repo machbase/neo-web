@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { TaggedText } from '@/i18n/TaggedText';
 import { MdRefresh } from 'react-icons/md';
 import { Badge, Button, ContextMenu, Side, StatusIndicator } from '@/design-system/components';
 import { useEffect, useState } from 'react';
@@ -22,6 +24,7 @@ import { ConfirmModal } from '@/components/modal/ConfirmModal';
 import { Delete } from '@/assets/icons/Icon';
 
 export const CameraSide = () => {
+    const { t } = useTranslation();
     const { open, load, pendingLoadTicket } = useManagementTabs();
     const write = useManagementWrite();
     const run = useTabTransaction();
@@ -274,9 +277,9 @@ export const CameraSide = () => {
             <Side.Container>
                 <Side.Section>
                     <Side.Collapse pCallback={handleCollapse} pCollapseState={sIsCollapse}>
-                        <span>BLACKBOX SERVER</span>
+                        <span>{t('camera-server.blackbox.label')}</span>
                         <Button.Group>
-                            <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip toolTipContent="Refresh" onClick={handleRefresh} disabled={sIsLoading} />
+                            <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip toolTipContent={t('camera-server.refresh.label')} onClick={handleRefresh} disabled={sIsLoading} />
                         </Button.Group>
                     </Side.Collapse>
                     {sIsLoading && (
@@ -331,8 +334,8 @@ export const CameraSide = () => {
                                                                 variant="ghost"
                                                                 icon={<GoPlus size={16} />}
                                                                 isToolTip
-                                                                toolTipContent="Add camera"
-                                                                aria-label="Add camera"
+                                                                toolTipContent={t('camera-server.add-camera.label')}
+                                                                aria-label={t('camera-server.add-camera.label')}
                                                                 onClick={(e: React.MouseEvent) => handleAddCamera(e, config)}
                                                             />
                                                         )}
@@ -379,7 +382,7 @@ export const CameraSide = () => {
                                                     >
                                                         <Side.ItemContent style={cameras?.length > 0 ? { borderTop: 'solid 1px var(--neo-border-color-default, rgba(255, 255, 255, 0.13))' } : {}}>
                                                             <Side.ItemIcon style={{ width: '16px' }}>{icons('event')}</Side.ItemIcon>
-                                                            <Side.ItemText>Events</Side.ItemText>
+                                                            <Side.ItemText>{t('camera-server.events.label')}</Side.ItemText>
                                                             {(serverEventCountMap[config.alias] ?? 0) > 0 && (
                                                                 <Badge variant="error" size="sm">
                                                                     {serverEventCountMap[config.alias]}
@@ -394,7 +397,7 @@ export const CameraSide = () => {
                                 })
                             ) : (
                                 <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px', padding: '8px' }}>
-                                    {sIsLoading ? 'Loading...' : 'No servers configured...'}
+                                    {t(sIsLoading ? 'camera-server.loading.label' : 'camera-server.empty.label')}
                                 </span>
                             )}
                         </Side.List>
@@ -404,11 +407,11 @@ export const CameraSide = () => {
             <ContextMenu isOpen={cameraContextMenu.open} position={{ x: cameraContextMenu.x, y: cameraContextMenu.y }} onClose={closeCameraContextMenu}>
                 <ContextMenu.Item onClick={handleEditCameraMenu}>
                     <VscEdit size={12} />
-                    <span>Edit camera</span>
+                    <span>{t('camera-server.edit-camera.label')}</span>
                 </ContextMenu.Item>
                 <ContextMenu.Item onClick={handleDeleteCameraMenu}>
                     <Delete />
-                    <span>Delete camera</span>
+                    <span>{t('camera-server.delete-camera.label')}</span>
                 </ContextMenu.Item>
             </ContextMenu>
             {isDeleteCameraModalOpen && (
@@ -416,9 +419,9 @@ export const CameraSide = () => {
                     setIsOpen={setIsDeleteCameraModalOpen}
                     pContents={
                         <>
-                            Are you sure you want to delete camera <strong>"{deleteCameraTarget?.camera.label || deleteCameraTarget?.camera.id}"</strong>?
+                            <TaggedText i18nKey="camera-server.confirm-delete.body" tag="1" value={deleteCameraTarget?.camera.label || deleteCameraTarget?.camera.id} element={<strong />} />
                             <br />
-                            This action cannot be undone.
+                            {t('camera-rules.irreversible.warning')}
                         </>
                     }
                     pCallback={handleConfirmDeleteCamera}

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
     useEffect,
     useLayoutEffect,
@@ -67,6 +69,7 @@ function PanelOverlayCursorHint({
 }: {
     hint: PanelOverlayCursorHintState | undefined;
 }) {
+    const { t } = useTranslation();
     const hintRef = useRef<HTMLSpanElement | null>(null);
     const [layout, setLayout] = useState<PanelOverlayCursorHintLayout>();
 
@@ -121,7 +124,7 @@ function PanelOverlayCursorHint({
             ) : (
                 <MdBlock size={13} />
             )}
-            <span>{getHintMessage(hint)}</span>
+            <span>{getHintMessage(hint, t)}</span>
         </span>
     );
 }
@@ -143,23 +146,23 @@ function getClampedCoordinate(
     return Math.min(Math.max(minCoordinate, requestedCoordinate), maxCoordinate);
 }
 
-function getHintMessage(hint: PanelOverlayCursorHintState): string {
+function getHintMessage(hint: PanelOverlayCursorHintState, t: TFunction): string {
     if (hint.overlayMode === PanelOverlayMode.ANNOTATION) {
         if (hint.isValidTarget && hint.hoveredMainSeriesName) {
-            return `Create annotation on ${hint.hoveredMainSeriesName}`;
+            return t('chart-hint.annotation-series.label', { name: hint.hoveredMainSeriesName });
         }
         return hint.isValidTarget
-            ? 'Create annotation here'
-            : ANNOTATION_INVALID_TARGET_MESSAGE;
+            ? t('chart-hint.annotation-here.label')
+            : t('chart-hint.annotation-invalid.error');
     }
     if (hint.overlayMode === PanelOverlayMode.DRAG_SELECT) {
         return hint.isValidTarget
-            ? 'Drag to select area'
-            : DRAG_SELECT_INVALID_TARGET_MESSAGE;
+            ? t('chart-hint.select.label')
+            : t('chart-hint.select-invalid.error');
     }
     return hint.isValidTarget
-        ? 'Drag to create highlight'
-        : HIGHLIGHT_INVALID_TARGET_MESSAGE;
+        ? t('chart-hint.highlight.label')
+        : t('chart-hint.highlight-invalid.error');
 }
 
 type PanelCursorHintProps = {
@@ -176,12 +179,6 @@ type PanelOverlayCursorHintLayout = {
     parentHeight: number;
 };
 
-export const ANNOTATION_INVALID_TARGET_MESSAGE =
-    'Annotation can only be created on the main chart.';
-const HIGHLIGHT_INVALID_TARGET_MESSAGE =
-    'Highlight can only be created on the main chart.';
-const DRAG_SELECT_INVALID_TARGET_MESSAGE =
-    'Selection can only be made on the main chart.';
 const HINT_MARGIN = 6;
 const HINT_TOP_MARGIN = 42;
 const CURSOR_OFFSET_X = 14;

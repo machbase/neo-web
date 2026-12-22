@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from 'react';
 import { atom, useRecoilState } from 'recoil';
-import { Toast } from '@/design-system/components';
 import { createDefaultLayout, parseLayout, SectionNode, serializeLayout } from './layoutModel';
 import { accountKey, layoutFileName, readJsonFile, writeJsonFile } from './newTabStorage';
 
@@ -10,10 +9,10 @@ interface LayoutState {
     /** The account the nodes were read for. Logging out and in as another account does not reload the page, so this is how a stale layout is spotted. */
     account: string;
     nodes: SectionNode[];
-    /** True when no saved layout exists, so the page shows the default. */
+    /** True for a missing layout file. Each section keeps its own defaultTitle origin after saving. */
     isDefault: boolean;
     /** Why the saved layout could not be read (status `error`). */
-    error?: string;
+    error?: Extract<LayoutRead, { ok: false }>;
 }
 
 /** Shared by every open New tab, so customising one updates the others. */
@@ -24,15 +23,12 @@ export const gNewTabLayout = atom<LayoutState>({
     dangerouslyAllowMutability: true,
 });
 
-/** Layout save notices go to the bottom: at the top right they covered Reset, Cancel and Done (and stayed while hovered). */
-export const LAYOUT_TOAST_POSITION = 'bottom-right' as const;
-
-export type LayoutRead = { ok: true; nodes: SectionNode[] } | { ok: false; reason: string };
+export type LayoutRead = { ok: true; nodes: SectionNode[] } | { ok: false; reason: string; invalidJsonFile?: string; localUnknown?: boolean };
 
 /** The account's saved layout as the server has it now. A missing (or damaged) file is the default. */
 const readLayout = async (): Promise<LayoutRead & { isDefault?: boolean }> => {
     const sRead = await readJsonFile(layoutFileName());
-    if (sRead.status === 'error') return { ok: false, reason: sRead.reason };
+    if (sRead.status === 'error') return { ok: false, ...sRead };
     const sNodes = sRead.status === 'ok' ? parseLayout(sRead.data) : undefined;
     return { ok: true, nodes: sNodes ?? createDefaultLayout(), isDefault: !sNodes };
 };
@@ -51,7 +47,7 @@ export const useNewTabLayout = () => {
             if (aPrev.account !== sFor) return aPrev;
             return sRead.ok
                 ? { status: 'ready', account: sFor, nodes: sRead.nodes, isDefault: !!sRead.isDefault }
-                : { status: 'error', account: sFor, nodes: aPrev.status === 'ready' ? aPrev.nodes : createDefaultLayout(), isDefault: aPrev.status !== 'ready', error: sRead.reason };
+                : { status: 'error', account: sFor, nodes: aPrev.status === 'ready' ? aPrev.nodes : createDefaultLayout(), isDefault: aPrev.status !== 'ready', error: sRead };
         });
         return sRead;
     }, [setState]);
@@ -68,18 +64,12 @@ export const useNewTabLayout = () => {
      */
     const save = useCallback(
         async (aNodes: SectionNode[]) => {
-            if (sState.status === 'error') {
-                Toast.error('Your saved New tab could not be read, so it was not changed. Try again once it loads.', { id: 'new-tab-layout-save', position: LAYOUT_TOAST_POSITION });
-                return false;
-            }
+            if (sState.status === 'error') return { ok: false, unreadable: true } as const;
             const sFor = accountKey();
             const sResult = await writeJsonFile(layoutFileName(), serializeLayout(aNodes));
-            if (!sResult.ok) {
-                Toast.error(`Could not save the New tab layout: ${sResult.reason}`, { id: 'new-tab-layout-save', position: LAYOUT_TOAST_POSITION });
-                return false;
-            }
+            if (!sResult.ok) return sResult;
             setState((aPrev) => (aPrev.account === sFor ? { status: 'ready', account: sFor, nodes: aNodes, isDefault: false } : aPrev));
-            return true;
+            return sResult;
         },
         [setState, sState.status]
     );
@@ -89,7 +79,7 @@ export const useNewTabLayout = () => {
         isLoading: !sCurrent || sState.status === 'idle' || sState.status === 'loading',
         isDefault: !sCurrent || sState.isDefault,
         /** Set when the saved layout could not be read: the default shows and nothing is saved over it. */
-        loadError: sCurrent && sState.status === 'error' ? sState.error ?? 'Unknown error' : undefined,
+        loadError: sCurrent ? sState.error : undefined,
         refresh,
         save,
     };

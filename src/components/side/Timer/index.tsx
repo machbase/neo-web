@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useActiveTimer } from '@/features/tabs/runtime';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { MdRefresh } from 'react-icons/md';
@@ -12,6 +14,7 @@ import icons from '@/utils/icons';
 import { isTimerRunningState, useTimerStateAction } from '@/components/timer/useTimerStateAction';
 
 export const TimerSide = () => {
+    const { t } = useTranslation();
     const [sIsCollapse, setIsCollapse] = useState<boolean>(true);
     const [sTimerList, setTimerList] = useRecoilState<TimerItemType[]>(gTimerList);
     const sActiveTimer = useActiveTimer();
@@ -22,7 +25,7 @@ export const TimerSide = () => {
         const sResTimer = await getTimer();
         // keep the current list on failure — blanking it reads as "every timer was deleted"
         if (sResTimer.success) setTimerList(sResTimer.data);
-        else Toast.error(resMessage(sResTimer, 'Failed to load timers'), { id: 'timer-list' });
+        else showTranslatedToast(Toast.error, t => resMessage(sResTimer, t('service-side.load-timer.error'), t), { id: 'timer-list' });
     };
     const { open } = useManagementTabs();
     const openInfo = (item: TimerItemType) => open('timer', detailFields('TIMER', item));
@@ -49,7 +52,7 @@ export const TimerSide = () => {
             const result = await toggleTimerState(aTimerInfo);
 
             if (!result.success && !result.ignored) {
-                Toast.error(resMessage(result, 'Cannot connect to server'), { id: 'timer-command' });
+                showTranslatedToast(Toast.error, t => resMessage(result, t('service-side.connection-failed.error'), t), { id: 'timer-command' });
             }
         } finally {
             setPendingTimerMap((currentState) => ({ ...currentState, [aTimerInfo.id]: false }));
@@ -65,10 +68,10 @@ export const TimerSide = () => {
         <Side.Container data-testid="timer-side">
             <Side.Section>
                 <Side.Collapse pCallback={handleCollapse} pCollapseState={sIsCollapse}>
-                    <span>TIMER</span>
+                    <span>{t('service-side.timer.label')}</span>
                     <Button.Group>
-                        <Button size="side" variant="ghost" icon={<GoPlus size={16} />} isToolTip data-testid="timer-new" toolTipContent="New timer" onClick={handleCreate} />
-                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="timer-refresh" toolTipContent="Refresh" onClick={handleRefresh} />
+                        <Button size="side" variant="ghost" icon={<GoPlus size={16} />} isToolTip data-testid="timer-new" toolTipContent={t('service-side.new-timer.label')} aria-label={t('service-side.new-timer.label')} onClick={handleCreate} />
+                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="timer-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
                     </Button.Group>
                 </Side.Collapse>
 

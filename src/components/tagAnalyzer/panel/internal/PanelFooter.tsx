@@ -10,6 +10,7 @@ import ZoomOutTwo from '@/assets/image/btn_zoom out x2@3x.png';
 import ZoomOutFour from '@/assets/image/btn_zoom out x4@3x.png';
 import GlyphImage from '@/components/common/GlyphImage';
 import { Button } from '@/design-system/components';
+import { useTranslation } from 'react-i18next';
 import {
     PANEL_CHART_LAYOUTS,
     PANEL_NAVIGATOR_GRID_SIDE,
@@ -35,6 +36,7 @@ export function PanelFooter({
     pIsNumericXAxis: boolean;
     pOnOpenNavigatorRangeModal: () => void;
 }) {
+    const { t } = useTranslation();
     const sLayout = PANEL_CHART_LAYOUTS[pShowLegend ? 'withLegend' : 'withoutLegend'];
     const sNavigatorSide = `${PANEL_NAVIGATOR_GRID_SIDE}px`;
     const sRangeUnavailable = pIsLoading || !pNavigatorRange;
@@ -42,11 +44,11 @@ export function PanelFooter({
         ? formatAxisRange(pNavigatorRange, pIsNumericXAxis)
         : { start: '', end: '' };
     const navigatorControls = [
-        { key: 'zoom-in-large', tooltip: 'Zoom in', icon: <GlyphImage src={ZoomInFour} />, action: () => pOnRangeButtonPress('zoom-in-large') },
-        { key: 'zoom-in-small', tooltip: 'Zoom in', icon: <GlyphImage src={ZoomInTwo} />, action: () => pOnRangeButtonPress('zoom-in-small') },
-        { key: 'focus', tooltip: 'Focus', icon: <MdCenterFocusStrong style={NAVIGATOR_BUTTON_ICON_STYLE} />, action: () => pOnRangeButtonPress('focus') },
-        { key: 'zoom-out-small', tooltip: 'Zoom out', icon: <GlyphImage src={ZoomOutTwo} />, action: () => pOnRangeButtonPress('zoom-out-small') },
-        { key: 'zoom-out-large', tooltip: 'Zoom out', icon: <GlyphImage src={ZoomOutFour} />, action: () => pOnRangeButtonPress('zoom-out-large') },
+        { key: 'zoom-in-large', tooltip: t('data-chart.zoom-in.label'), icon: <GlyphImage src={ZoomInFour} />, action: () => pOnRangeButtonPress('zoom-in-large') },
+        { key: 'zoom-in-small', tooltip: t('data-chart.zoom-in.label'), icon: <GlyphImage src={ZoomInTwo} />, action: () => pOnRangeButtonPress('zoom-in-small') },
+        { key: 'focus', tooltip: t('data-chart.focus.label'), icon: <MdCenterFocusStrong style={NAVIGATOR_BUTTON_ICON_STYLE} />, action: () => pOnRangeButtonPress('focus') },
+        { key: 'zoom-out-small', tooltip: t('data-chart.zoom-out.label'), icon: <GlyphImage src={ZoomOutTwo} />, action: () => pOnRangeButtonPress('zoom-out-small') },
+        { key: 'zoom-out-large', tooltip: t('data-chart.zoom-out.label'), icon: <GlyphImage src={ZoomOutFour} />, action: () => pOnRangeButtonPress('zoom-out-large') },
     ];
 
     return (
@@ -59,7 +61,7 @@ export function PanelFooter({
                     className="navigator-loading-indicator"
                     data-testid="navigator-loading"
                 >
-                    Loading navigator...
+                    {t('panel-footer.loading.label')}
                 </Text>
             )}
             <Inline gap={0} justify="center" style={{ top: `${sLayout.toolbarTop}px` }} className="toolbar-controls">
@@ -72,6 +74,7 @@ export function PanelFooter({
                             variant="ghost"
                             isToolTip
                             toolTipContent={control.tooltip}
+                            aria-label={control.tooltip}
                             icon={control.icon}
                             disabled={sRangeUnavailable}
                             onClick={control.action}
@@ -92,7 +95,7 @@ export function PanelFooter({
                     size="xsm"
                     variant="ghost"
                     isToolTip
-                    toolTipContent="Move navigator backward"
+                    toolTipContent={t('panel-footer.backward.label')} aria-label={t('panel-footer.backward.label')}
                     icon={<VscChevronLeft size={16} />}
                     disabled={sRangeUnavailable}
                     onClick={() => pOnRangeButtonPress('shift-navigator-left')}
@@ -102,7 +105,7 @@ export function PanelFooter({
                     size="xsm"
                     variant="ghost"
                     isToolTip
-                    toolTipContent="Move navigator forward"
+                    toolTipContent={t('panel-footer.forward.label')} aria-label={t('panel-footer.forward.label')}
                     icon={<VscChevronRight size={16} />}
                     disabled={sRangeUnavailable}
                     onClick={() => pOnRangeButtonPress('shift-navigator-right')}
@@ -115,7 +118,7 @@ export function PanelFooter({
                         data-testid={`navigator-range-${boundary}`}
                         type="button"
                         className={`${controls.textAction} range-label`}
-                        title="Set current navigator range"
+                        title={t('panel-footer.range.label')}
                         disabled={sRangeUnavailable}
                         onClick={pOnOpenNavigatorRangeModal}
                     >

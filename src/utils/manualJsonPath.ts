@@ -1,4 +1,4 @@
-import { jsonPathSegment, jsonPathToSqlPath } from './dashboardJsonValue';
+import { JsonPathError, jsonPathSegment, jsonPathToSqlPath } from './dashboardJsonValue';
 
 export type ManualJsonPathSegment = { kind: 'key'; value: string } | { kind: 'index'; value: number };
 
@@ -7,8 +7,8 @@ export function parseManualJsonPath(input: string): { path: string; segments: Ma
     const text = input.trim();
     let cursor = 0;
     const segments: ManualJsonPathSegment[] = [];
-    const invalid = () => new Error('Enter a key path, for example device.value or channels[0].value.');
-    if (!text || text === '$') throw new Error('Enter a key path; the whole document ($) is not supported.');
+    const invalid = () => new JsonPathError('Enter a key path, for example device.value or channels[0].value.', { code: 'invalid-path' });
+    if (!text || text === '$') throw new JsonPathError('Enter a key path; the whole document ($) is not supported.', { code: 'whole-document' });
     if (text[cursor] === '$') {
         cursor++;
         if (text[cursor] === '.') { cursor++; if (text[cursor] === '[') throw invalid(); }
@@ -37,7 +37,7 @@ export function parseManualJsonPath(input: string): { path: string; segments: Ma
                 value += char;
             }
             if (!closed || text[cursor++] !== ']') throw invalid();
-            if (/^\d+$/.test(value)) throw new Error('Numeric object keys cannot be distinguished from array indexes in saved paths.');
+            if (/^\d+$/.test(value)) throw new JsonPathError('Numeric object keys cannot be distinguished from array indexes in saved paths.', { code: 'numeric-key' });
             segments.push({ kind: 'key', value });
         } else {
             const end = text.indexOf(']', cursor);
@@ -48,7 +48,7 @@ export function parseManualJsonPath(input: string): { path: string; segments: Ma
                 segments.push({ kind: 'index', value: Number(value) });
             } else {
                 // Accept displayed/stored bracket keys too, with literal backslashes and no JSONPath expressions.
-                if (!value || value.trim() !== value || /^[-+]?\d/.test(value) || /[\[\*?@():\r\n]/.test(value)) throw invalid();
+                if (!value || value.trim() !== value || /^[-+]?\d/.test(value) || /[[*?@():\r\n]/.test(value)) throw invalid();
                 segments.push({ kind: 'key', value });
             }
             cursor = end + 1;

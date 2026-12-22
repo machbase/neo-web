@@ -1,3 +1,4 @@
+import { addCommandLog, addLocalLog } from '../runProgress';
 import { runShell } from '../shell';
 import { waitForPkgPopulated } from '../fsProbe';
 import { deleteFile } from '@/api/repository/fileTree';
@@ -13,16 +14,17 @@ export async function stepPkgCopy(ctx: LifecycleContext, opts?: { force?: boolea
     ctx.logs.push(`== ${argv.join(' ')} ==`);
 
     const r = await runShell(...argv);
-    ctx.logs.push(r.log);
+    addCommandLog(ctx, r);
 
     // TQL SHELL can return before /api/files reflects the copy — poll until the
     // package's files show up so the post-install UI refresh reads the new state.
+    const path = `/public/${ctx.appName}`;
     let populated = false;
     if (r.ok) {
         ctx.onProgress?.('verify copy');
-        ctx.logs.push(`== verify /public/${ctx.appName} ==`);
+        addLocalLog(ctx, `== verify ${path} ==`, { kind: 'verify', path });
         populated = await waitForPkgPopulated(ctx.appName);
-        ctx.logs.push(populated ? '(ok) package files found' : '(fail) no package files');
+        addLocalLog(ctx, populated ? '(ok) package files found' : '(fail) no package files', { kind: populated ? 'files-found' : 'files-missing' });
     }
     if (populated) return { ok: true, log: r.log };
 
@@ -32,6 +34,8 @@ export async function stepPkgCopy(ctx: LifecycleContext, opts?: { force?: boolea
     if (!opts?.force) await deleteFile('public', ctx.appName).catch(() => undefined);
     // `pkg copy` tries git first and says why that failed; what it says last is only what
     // it tried next.
-    const why = r.ok ? 'it has no files' : (/Clone failed[^:]*:\s*(.+)/.exec(r.log)?.[1] ?? r.reason);
-    return { ok: false, log: r.log, reason: `could not download ${from} — ${why}` };
+    if (r.ok) return { ok: false, log: r.log, reason: `could not download ${from} — it has no files`, issue: { kind: 'empty-copy', source: from, path } };
+    const cloneError = /Clone failed[^:]*:\s*(.+)/.exec(r.log)?.[1];
+    const detail = cloneError ? { reason: cloneError } : { reason: r.reason, issue: r.issue };
+    return { ok: false, log: r.log, reason: `could not download ${from} — ${detail.reason}`, issue: { kind: 'copy-failed', source: from, detail } };
 }

@@ -1,3 +1,4 @@
+import { TazDocumentError } from '@/components/tagAnalyzer/persistence/tazDocumentError';
 import { createNewPanelInfo } from '@/components/tagAnalyzer/panel/panelModel';
 import { createPanelSeriesDefinition, PanelSeriesCalculationMode } from '@/components/tagAnalyzer/seriesModel';
 import { encodeTazBoard } from '@/components/tagAnalyzer/persistence/tazFormat';
@@ -20,13 +21,14 @@ it('creates independent documents with a fresh file ID, or uses the supplied fac
 it('keeps the saved ID across tabs and Save As, ignoring forged runtime fields', () => {
     const raw = JSON.stringify({
         id: 'file-id', type: 'new', version: '2.1.0', panels: [], path: '/outside/',
-        documentId: 'forged', tabId: 's1-t1', versionFloor: '2.2.0',
+        documentId: 'forged', tabId: 's1-t1', versionFloor: '2.2.0', loadWarning: 'forged',
         unreadablePanels: [{ index: 0, raw: 'forged' }],
     });
     const doc = decodeTaz(raw);
     expect(doc.documentId).toBe('file-id');
     expect(doc).not.toHaveProperty('id');
     expect(doc).not.toHaveProperty('path');
+    expect(doc).not.toHaveProperty('loadWarning');
     expect(doc.versionFloor).toBe('2.1.0');
     expect(doc.unreadablePanels).toEqual([]);
     const encoded = encodeTaz({ ...doc, ...{ id: 's1-t2', tabId: 's1-t2' } });
@@ -111,4 +113,8 @@ it('compares encoded content independently of file identity and transient panel 
 
 it.each(['{', '{}', '{"version":"99","panels":[]}'])('rejects unreadable TAZ files %s', raw => {
     expect(() => decodeTaz(raw)).toThrow();
+});
+
+it('reports a structured error for non-object input', () => {
+    expect(() => decodeTaz('null')).toThrow(TazDocumentError);
 });

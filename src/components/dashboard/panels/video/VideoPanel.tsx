@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // Video Panel - Main Component (New UI Design)
 
 import { useRef, useEffect, useCallback, useState, useMemo, forwardRef, useImperativeHandle } from 'react';
@@ -48,6 +49,7 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
         },
         ref,
     ) => {
+        const { t } = useTranslation();
         const videoRef = useRef<HTMLVideoElement>(null);
         const containerRef = useRef<HTMLDivElement>(null);
         const videoContainerRef = useRef<HTMLDivElement>(null);
@@ -776,7 +778,7 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                     <div className="header-left">
                         <MdVideocam className="panel-icon" size={18} />
                         <span className="panel-title" data-testid="title">
-                            {pPanelInfo.title || 'Video 1'}
+                            {pPanelInfo.title || t('dashboard-controls.video-default.title')}
                         </span>
                     </div>
                     <div className="header-right">
@@ -785,7 +787,7 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                                 <IconButton
                                     icon={<MdNotifications size={24} />}
                                     onClick={() => setIsEventModalOpen(!isEventModalOpen)}
-                                    aria-label="Events"
+                                    aria-label={t('camera-events.events.label')}
                                     variant="ghost"
                                     size="sm"
                                     active={isEventModalOpen}
@@ -795,11 +797,11 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                         )}
                         {liveMode.isLive ? (
                             <Badge variant="error" showDot size="md" data-testid="live-badge">
-                                Live
+                                {t('dashboard-controls.live.label')}
                             </Badge>
                         ) : syncEnabled ? (
                             <Badge variant="warning" showDot size="md" data-testid="sync-badge">
-                                SYNC
+                                {t('dashboard-controls.sync-status.label')}
                             </Badge>
                         ) : null}
                     </div>
@@ -899,7 +901,7 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                             <IconButton
                                 icon={<MdKeyboardDoubleArrowLeft size={18} />}
                                 onClick={handlePrevChunk}
-                                aria-label="Previous"
+                                aria-label={t('dashboard-controls.previous-video.label')}
                                 variant="ghost"
                                 size="xsm"
                                 className="seek-btn"
@@ -915,10 +917,10 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                             />
                             <Dropdown.Root
                                 options={[
-                                    { label: 'FRAME', value: 'frame' },
-                                    { label: 'SEC', value: 'sec' },
-                                    { label: 'MIN', value: 'min' },
-                                    { label: 'HOUR', value: 'hour' },
+                                    { label: t('video-seek-unit.frame.label'), value: 'frame' },
+                                    { label: t('video-seek-unit.sec.label'), value: 'sec' },
+                                    { label: t('video-seek-unit.min.label'), value: 'min' },
+                                    { label: t('video-seek-unit.hour.label'), value: 'hour' },
                                 ]}
                                 value={seekUnit}
                                 onChange={(val) => setSeekUnit(val as any)}
@@ -932,12 +934,12 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                             <IconButton
                                 icon={<MdKeyboardDoubleArrowRight size={18} />}
                                 onClick={handleNextChunk}
-                                aria-label="Next"
+                                aria-label={t('dashboard-controls.next-video.label')}
                                 variant="ghost"
                                 size="xsm"
                                 className="seek-btn"
                             />
-                            <IconButton icon={<Close size={18} />} onClick={() => setIsManuallyClosed(true)} aria-label="Close" variant="ghost" size="xsm" />
+                            <IconButton icon={<Close size={18} />} onClick={() => setIsManuallyClosed(true)} aria-label={t('common.close.label')} variant="ghost" size="xsm" />
                         </div>
                     )}
                 </div>
@@ -1016,7 +1018,7 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                                     aria-disabled={playToggleButtonState.ariaDisabled}
                                     variant="none"
                                     className="play-btn"
-                                    aria-label={displayIsPlaying ? 'Pause' : 'Play'}
+                                    aria-label={t(displayIsPlaying ? 'event-detail.pause.label' : 'event-detail.play.label')}
                                 />
                                 <IconButton
                                     icon={<MdSkipPrevious size={24} />}
@@ -1024,7 +1026,7 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                                     disabled={liveMode.isLive}
                                     variant="none"
                                     className="nav-btn"
-                                    aria-label="Previous window"
+                                    aria-label={t('event-detail.previous-window.label')}
                                 />
                                 <IconButton
                                     icon={<MdSkipNext size={24} />}
@@ -1032,7 +1034,7 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                                     disabled={liveMode.isLive}
                                     variant="none"
                                     className="nav-btn"
-                                    aria-label="Next window"
+                                    aria-label={t('event-detail.next-window.label')}
                                 />
                             </div>
                             <div className="timeline-right-controls">
@@ -1040,18 +1042,18 @@ const VideoPanel = forwardRef<VideoPanelHandle, VideoPanelProps>(
                                     icon={<MdSensors size={20} />}
                                     onClick={handleLiveToggle}
                                     active={liveMode.isLive}
-                                    toolTipContent="Live"
+                                    toolTipContent={t('dashboard-controls.live.label')}
                                     isToolTip
-                                    aria-label="Toggle Live Mode"
+                                    aria-label={t('dashboard-controls.toggle-live.label')}
                                     variant="secondary"
                                 />
                                 <IconButton
                                     icon={<MdCalendarMonth size={20} />}
                                     onClick={() => setIsTimeRangeModalOpen(true)}
                                     disabled={liveMode.isLive}
-                                    toolTipContent="Time Range"
+                                    toolTipContent={t('dashboard-controls.time-range.label')}
                                     isToolTip
-                                    aria-label="Select Time Range"
+                                    aria-label={t('dashboard-controls.select-range.label')}
                                     variant="secondary"
                                 />
                             </div>

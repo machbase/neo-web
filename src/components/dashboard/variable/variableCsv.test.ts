@@ -38,12 +38,12 @@ describe('parseVariableCsv', () => {
     test('a row with no values is reported, not dropped silently', () => {
         const { variables, skipped } = parseVariableCsv(rows('LABEL,VARIABLE NAME,VALUES\nCity,{{city}},"Seoul"\nEmpty,{{empty}},\n'));
         expect(variables.map((v) => v.label)).toEqual(['City']);
-        expect(skipped).toEqual(['row 3 (Empty)']);
+        expect(skipped).toEqual([{ number: 3, label: 'Empty' }]);
     });
 
     test('a header that is not the Export header is reported', () => {
         const { headerError, variables } = parseVariableCsv(rows('label,variable name,values\nCity,{{city}},"Seoul"'));
-        expect(headerError).toContain('LABEL,VARIABLE NAME,VALUES');
+        expect(headerError).toBe(true);
         expect(variables).toEqual([]);
     });
 });

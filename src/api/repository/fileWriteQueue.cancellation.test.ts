@@ -167,3 +167,16 @@ it.each(['wrk', 'dsh'])('keeps a verified separate %s tab clean when a pending t
   expect(boards[1]).toEqual(untouched);
   expect(isBoardSaved(boards[1])).toBe(true);
 });
+
+it('does not lock subsequent writes after an explicit 200 JSON rejection carrying status/headers/data fields', async () => {
+  jest.mocked(request)
+    .mockResolvedValueOnce({ success: false, reason: 'read-only', status: 200, headers: {}, data: { reason: 'read-only' } } as any)
+    .mockResolvedValueOnce({ success: true } as any);
+
+  const first = await postFileList('A', '/', 'a.sql');
+  expect(first).toMatchObject({ success: false, reason: 'read-only' });
+
+  const second = await postFileList('B', '/', 'a.sql');
+  expect(second).toEqual({ success: true });
+  expect(request).toHaveBeenCalledTimes(2);
+});

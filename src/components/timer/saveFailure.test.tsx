@@ -8,7 +8,7 @@ import { useTabBoards } from '@/features/tabs/runtime';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useRecoilValue } from 'recoil';
 import { Timer } from './index';
-import { CONTINUE_ON_ERROR_DESC } from './content';
+import en from '@/i18n/locales/en.json';
 import { getTimerItem, modTimer } from '@/api/repository/timer';
 import { gTimerList } from '@/recoil/recoil';
 
@@ -100,7 +100,7 @@ test('save sends continue-on-error and displays the last failure', async () => {
         </TabsTestRoot>
     );
     expect(screen.getByTestId('timer-last-error')).toHaveTextContent('execution failed');
-    expect(screen.getByRole('checkbox', { name: CONTINUE_ON_ERROR_DESC })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: en['timer-ui']['continue-on-error'].description })).toBeChecked();
     await act(async () => fireEvent.click(screen.getByText('Save')));
     expect(modTimer).toHaveBeenCalledWith(expect.objectContaining({ continueOnError: true }), timer.id);
 });

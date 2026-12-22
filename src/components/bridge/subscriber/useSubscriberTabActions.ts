@@ -5,7 +5,25 @@ import { gBridgeList } from '@/recoil/recoil';
 
 type Subscriber = SUBR_ITEM_RES_TYPE['data'];
 type Target = { bridge: BridgeItemType; subr: Subscriber };
-type Change = { type: 'delete' } | { type: 'state'; state: string };
+type Change = { type: 'delete' } | { type: 'state'; state: string; stateUnavailable: boolean };
+
+// Only a failed client status lookup can carry this symbol; a server state literally named "UNKNOWN" never has it.
+const SUBSCRIBER_STATE_UNAVAILABLE = Symbol('subscriberStateUnavailable');
+type AnnotatedSubscriber = Subscriber & { [SUBSCRIBER_STATE_UNAVAILABLE]?: true };
+
+export function isSubscriberStateUnavailable(subr: unknown): boolean {
+    return typeof subr === 'object' && subr !== null && (subr as AnnotatedSubscriber)[SUBSCRIBER_STATE_UNAVAILABLE] === true;
+}
+
+function withSubscriberState<T extends object>(item: T, state: string, unavailable: boolean): T {
+    const next = { ...item, state } as T & AnnotatedSubscriber;
+    if (unavailable) {
+        next[SUBSCRIBER_STATE_UNAVAILABLE] = true;
+    } else {
+        delete next[SUBSCRIBER_STATE_UNAVAILABLE];
+    }
+    return next;
+}
 
 export function subscriberFields(bridge: BridgeItemType, subr?: Subscriber) {
     const code = { bridge, subr: subr ?? {} };
@@ -57,7 +75,9 @@ export function useSubscriberTabActions() {
 
                 const next = change.type === 'delete'
                     ? children.filter(child => child.id !== subrId)
-                    : children.map(child => child.id === subrId ? { ...child, state: change.state } : child);
+                    : children.map(child => child.id === subrId
+                        ? withSubscriberState(child, change.state, change.stateUnavailable)
+                        : child);
                 set(gBridgeList, tree.map(item => item === bridge ? { ...item, childs: next } : item));
                 return next;
             });
@@ -70,7 +90,9 @@ export function useSubscriberTabActions() {
                 if (!current || meta.tabById[ownerTabId]?.meta.remountRevision !== remountRevision ||
                     !matches(current, bridgeName, subrId)) return {};
 
-                const subr = change.type === 'delete' ? childs.at(-1) : { ...current.code.subr, state: change.state };
+                const subr = change.type === 'delete'
+                    ? childs.at(-1)
+                    : withSubscriberState(current.code.subr, change.state, change.stateUnavailable);
                 const fields = subscriberFields(change.type === 'delete' ? owner.bridge : current.code.bridge, subr);
                 return { boards: boards.map(board => board === current ? { ...board, ...fields } : board) };
             }, { intent: 'save' });
@@ -92,7 +114,8 @@ export function useSubscriberTabActions() {
             const result = await commandSubr(command, owner.subrId);
             if (getStateSnapshot().meta.sessionRevision !== owner.session) return;
             const info = await getSubrItem(owner.subrId);
-            applyChange(owner, { type: 'state', state: info?.success ? info.data.state : 'UNKNWON' });
+            const ok = Boolean(info?.success);
+            applyChange(owner, { type: 'state', state: ok ? info.data.state : 'UNKNOWN', stateUnavailable: !ok });
             return result;
         });
     }

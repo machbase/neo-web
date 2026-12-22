@@ -1,3 +1,5 @@
+import { getLanguage } from '@/i18n/languages';
+import { useTranslation } from 'react-i18next';
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { IconButton, Modal, Input, Dropdown, TextHighlight, Badge } from '@/design-system/components';
 import { MdPause, MdPlayArrow, MdSkipPrevious, MdSkipNext, MdKeyboardDoubleArrowLeft, MdKeyboardDoubleArrowRight, LuTimerReset } from '@/assets/icons/Icon';
@@ -42,6 +44,7 @@ const EventMediaSection = ({
     chartSlot?: React.ReactNode;
     baseUrl?: string;
 }) => {
+    const { t } = useTranslation();
     const videoRef = useRef<HTMLVideoElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const timelineTrackRef = useRef<HTMLDivElement>(null);
@@ -423,7 +426,7 @@ const EventMediaSection = ({
                     <video ref={videoRef} playsInline muted />
                     {videoPlayer.isLoading && (
                         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--neo-bg-canvas, var(--neo-bg-primary, #1e1e1e))' }}>
-                            <span style={{ fontSize: '12px', color: 'var(--neo-text-primary, #f1f1f1)' }}>Loading...</span>
+                            <span style={{ fontSize: '12px', color: 'var(--neo-text-primary, #f1f1f1)' }}>{t('event-detail.loading.label')}</span>
                         </div>
                     )}
                 </div>
@@ -486,7 +489,7 @@ const EventMediaSection = ({
                                                 style={{ left: `${eventMarkerPercent}%` }}
                                                 onClick={() => void handleJumpToEvent()}
                                                 disabled={videoPlayer.isLoading || videoPlayer.isProbing}
-                                                aria-label={`Jump to event at ${eventTimeDisplayLabel}`}
+                                                aria-label={t('event-detail.jump-time.label', { time: eventTimeDisplayLabel })}
                                                 title={eventTimeDisplayLabel}
                                             >
                                                 <span className="timeline-event-marker__arrow" />
@@ -505,7 +508,7 @@ const EventMediaSection = ({
                                         <IconButton
                                             icon={<MdKeyboardDoubleArrowLeft size={18} />}
                                             onClick={handlePrevChunk}
-                                            aria-label="Previous seek step"
+                                            aria-label={t('event-detail.previous-step.label')}
                                             variant="ghost"
                                             size="xsm"
                                             className="seek-btn"
@@ -523,9 +526,9 @@ const EventMediaSection = ({
                                         />
                                         <Dropdown.Root
                                             options={[
-                                                { label: 'FRAME', value: 'frame' },
-                                                { label: 'SEC', value: 'sec' },
-                                                { label: 'MIN', value: 'min' },
+                                                { label: t('video-seek-unit.frame.label'), value: 'frame' },
+                                                { label: t('video-seek-unit.sec.label'), value: 'sec' },
+                                                { label: t('video-seek-unit.min.label'), value: 'min' },
                                             ]}
                                             value={seekUnit}
                                             onChange={(val) => setSeekUnit(val as EventSeekUnit)}
@@ -538,7 +541,7 @@ const EventMediaSection = ({
                                         <IconButton
                                             icon={<MdKeyboardDoubleArrowRight size={18} />}
                                             onClick={handleNextChunk}
-                                            aria-label="Next seek step"
+                                            aria-label={t('event-detail.next-step.label')}
                                             variant="ghost"
                                             size="xsm"
                                             className="seek-btn"
@@ -552,7 +555,7 @@ const EventMediaSection = ({
                                     onClick={() => handleShiftWindow('prev')}
                                     variant="none"
                                     className="nav-btn"
-                                    aria-label="Previous window"
+                                    aria-label={t('event-detail.previous-window.label')}
                                 />
                                 <IconButton
                                     icon={<MdKeyboardDoubleArrowLeft size={20} />}
@@ -560,7 +563,7 @@ const EventMediaSection = ({
                                     disabled={videoPlayer.isProbing || videoPlayer.isLoading}
                                     variant="none"
                                     className="nav-btn quick-seek-btn"
-                                    aria-label="Back 1 second"
+                                    aria-label={t('event-detail.back-second.label')}
                                     isToolTip
                                     toolTipContent="-1s"
                                 />
@@ -570,7 +573,7 @@ const EventMediaSection = ({
                                     disabled={videoPlayer.isProbing}
                                     variant="none"
                                     className="play-btn"
-                                    aria-label={videoPlayer.isPlaying ? 'Pause' : 'Play'}
+                                    aria-label={t(videoPlayer.isPlaying ? 'event-detail.pause.label' : 'event-detail.play.label')}
                                 />
                                 <IconButton
                                     icon={<MdKeyboardDoubleArrowRight size={20} />}
@@ -578,11 +581,11 @@ const EventMediaSection = ({
                                     disabled={videoPlayer.isProbing || videoPlayer.isLoading}
                                     variant="none"
                                     className="nav-btn quick-seek-btn"
-                                    aria-label="Forward 1 second"
+                                    aria-label={t('event-detail.forward-second.label')}
                                     isToolTip
                                     toolTipContent="+1s"
                                 />
-                                <IconButton icon={<MdSkipNext size={24} />} onClick={() => handleShiftWindow('next')} variant="none" className="nav-btn" aria-label="Next window" />
+                                <IconButton icon={<MdSkipNext size={24} />} onClick={() => handleShiftWindow('next')} variant="none" className="nav-btn" aria-label={t('event-detail.next-window.label')} />
                             </div>
                             <div className="timeline-right-controls event-right-controls">
                                 <IconButton
@@ -590,9 +593,9 @@ const EventMediaSection = ({
                                     onClick={() => void handleJumpToEvent()}
                                     disabled={videoPlayer.isProbing || videoPlayer.isLoading}
                                     variant="secondary"
-                                    aria-label="Jump to event timestamp"
+                                    aria-label={t('event-detail.jump.label')}
                                     isToolTip
-                                    toolTipContent={`EVENT ${eventTimeDisplayLabel}`}
+                                    toolTipContent={t('event-detail.event-time.label', { time: eventTimeDisplayLabel })}
                                 />
                                 {hasChartData && (
                                     <IconButton
@@ -602,7 +605,7 @@ const EventMediaSection = ({
                                             setShowChart(next);
                                             onChartToggle?.(next);
                                         }}
-                                        aria-label="Toggle Chart"
+                                        aria-label={t('event-detail.toggle-chart.label')}
                                         variant={showChart ? 'primary' : 'secondary'}
                                     />
                                 )}
@@ -650,6 +653,7 @@ const EventMediaSection = ({
 // 10 minutes before and after event timestamp
 const rangeMs = 10 * 60 * 500;
 export const EventDetailModal = ({ isOpen, onClose, event, baseUrl }: EventDetailModalProps) => {
+    const { t, i18n } = useTranslation();
     const [cameraDetail, setCameraDetail] = useState<CameraInfo | null>(null);
     const [isChartOpen, setIsChartOpen] = useState(false);
 
@@ -676,29 +680,29 @@ export const EventDetailModal = ({ isOpen, onClose, event, baseUrl }: EventDetai
 
     if (!event) return null;
 
-    const eventTypeLabel = normalizeEventTypeLabel(event.valueLabel);
+    const eventTypeLabel = t(`camera-events.${normalizeEventTypeLabel(event.valueLabel)}.label`);
     const eventTypeStyleSuffix = getEventTypeStyleSuffix(event.valueLabel);
 
     const metadataContent = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
             <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <TextHighlight variant="muted">Camera</TextHighlight>
+                    <TextHighlight variant="muted">{t('camera-events.camera.label')}</TextHighlight>
                     <TextHighlight>{event.cameraId}</TextHighlight>
                 </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <TextHighlight variant="muted">Time</TextHighlight>
-                    <TextHighlight>{event.timestamp.toLocaleString()}</TextHighlight>
+                    <TextHighlight variant="muted">{t('camera-events.time.label')}</TextHighlight>
+                    <TextHighlight>{event.timestamp.toLocaleString(getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US')}</TextHighlight>
                 </span>
                 {event.rule_name && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <TextHighlight variant="muted">Rule</TextHighlight>
+                        <TextHighlight variant="muted">{t('camera-events.rule.label')}</TextHighlight>
                         <TextHighlight>{event.rule_name}</TextHighlight>
                     </span>
                 )}
                 {event.expressionText && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <TextHighlight variant="muted">Condition</TextHighlight>
+                        <TextHighlight variant="muted">{t('event-detail.condition.label')}</TextHighlight>
                         <TextHighlight variant="warning" style={{ fontFamily: 'monospace' }}>
                             {event.expressionText}
                         </TextHighlight>
@@ -707,10 +711,10 @@ export const EventDetailModal = ({ isOpen, onClose, event, baseUrl }: EventDetai
             </div>
             {event.usedCountsSnapshot && Object.keys(event.usedCountsSnapshot).length > 0 && (
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <TextHighlight variant="muted">Detected</TextHighlight>
+                    <TextHighlight variant="muted">{t('event-detail.detected.label')}</TextHighlight>
                     {Object.entries(event.usedCountsSnapshot).map(([obj, count]) => (
                         <Badge key={obj} variant="primary" size="sm">
-                            <TextHighlight variant="neutral">
+                            <TextHighlight variant="neutral" style={{ textTransform: 'none' }}>
                                 {obj}: {String(count)}
                             </TextHighlight>
                         </Badge>
@@ -731,7 +735,7 @@ export const EventDetailModal = ({ isOpen, onClose, event, baseUrl }: EventDetai
                     >
                         {eventTypeLabel}
                     </Badge>
-                    Event <TextHighlight style={{ fontSize: '12px' }}>{event.name}</TextHighlight>
+                    {t('event-detail.event.label')} <TextHighlight style={{ fontSize: '12px' }}>{event.name}</TextHighlight>
                 </Modal.Title>
                 <Modal.Close />
             </Modal.Header>

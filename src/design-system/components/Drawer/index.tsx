@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './index.module.scss';
@@ -104,8 +105,9 @@ const DrawerBody = ({ children, className, style }: DrawerBodyProps) => {
 };
 
 const DrawerClose = ({ onClick, children, className, style }: DrawerCloseProps) => {
+    const { t } = useTranslation();
     return (
-        <button className={`${styles.drawer__close} ${className ?? ''}`} onClick={onClick} style={style} aria-label="Close drawer">
+        <button className={`${styles.drawer__close} ${className ?? ''}`} onClick={onClick} style={style} aria-label={t('common-controls.close-drawer.label')}>
             {children ?? (
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M12 4L4 12M4 4L12 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

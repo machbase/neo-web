@@ -1,9 +1,11 @@
+import { DataViewerLocalError } from './dataViewerError';
+
 /** ARRAY JSON rows carry DATETIME as integer nanoseconds, regardless of digit count. */
 export type ArrayTimeUnit = 'ns';
 
 export function arrayTimestampNanoseconds(value: unknown): bigint {
     if (typeof value === 'bigint') return value;
-    if (typeof value !== 'string' || !/^-?\d+$/.test(value)) throw new Error('Invalid ARRAY nanosecond timestamp.');
+    if (typeof value !== 'string' || !/^-?\d+$/.test(value)) throw new DataViewerLocalError('Invalid ARRAY nanosecond timestamp.', 'array-invalid-timestamp');
     return BigInt(value);
 }
 

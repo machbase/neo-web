@@ -1,5 +1,5 @@
 import request from '@/api/core';
-import { rpcCall, RpcMethod } from '@/api/repository/rpc';
+import { rpcCall, rpcFailure, RpcMethod } from '@/api/repository/rpc';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
 import { fetchQuery } from '@/api/repository/database';
@@ -7,7 +7,7 @@ import { findDatabaseByName, LEGACY_DATABASE } from '@/utils/currentDatabaseStat
 import { DATABASE_PERMISSION } from '@/components/side/DBExplorer/utils';
 import type { BackupRequest } from '@/components/database/backup/backupPayload';
 import { buildFilesUrl } from '@/utils/filePath';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
 import { queueFileWrite, type FileWriteOptions } from './fileWriteQueue';
 import {deleteFile} from './fileTree';
 import { sqlIdentifierPath, sqlQueryUrl, sqlString } from '@/utils/queryText';
@@ -215,8 +215,8 @@ const getTutorial = (aUrl: any) => {
 const shellRpcEnvelope = async (method: string, params: any[]) => {
     try {
         const res = await rpcCall<any>(method, params);
-        const msg = res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-        if (msg) return { success: false, elapse: '', statusText: msg, data: { reason: msg } };
+        const err = rpcFailure(res, reason => ({ success: false, elapse: '', statusText: reason, data: { reason } }));
+        if (err) return err;
         return { success: true, reason: 'success', elapse: '', data: res?.result };
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -236,8 +236,7 @@ const copyShell = (aId: string) => shellRpcEnvelope(RpcMethod.shell.copy, [aId])
 const removeShell = async (aId: string) => {
     try {
         const res = await rpcCall(RpcMethod.shell.delete, [aId]);
-        const msg = res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-        return msg ? { success: false, reason: msg, statusText: msg } : { success: true, reason: 'success' };
+        return rpcFailure(res, reason => ({ success: false, reason, statusText: reason })) ?? { success: true, reason: 'success' };
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         return { success: false, reason: msg, statusText: msg };
@@ -321,7 +320,14 @@ export const postSplitter = async (txt: string, signal?: AbortSignal) => {
         // The request layer resolves a failed request (offline, HTTP error) instead of rejecting it. That value is not a
         // JSON-RPC body — read as an empty script it ran nothing and said nothing (F-102).
         if (!res || typeof res !== 'object' || !('result' in res)) {
-            return { success: false, reason: getFileRequestFailure(res, 'Request failed.')?.reason ?? 'Request failed.', elapse: '', data: { statements: undefined } };
+            const failure = getFileRequestFailureDetails(res);
+            return {
+                success: false,
+                reason: failure?.reason ?? 'Request failed.',
+                fallbackUsed: failure?.fallbackUsed ?? true,
+                elapse: '',
+                data: { statements: undefined },
+            };
         }
         return { success: true, reason: 'success', elapse: '', data: { statements: res?.result ?? [] } };
     } catch (e) {

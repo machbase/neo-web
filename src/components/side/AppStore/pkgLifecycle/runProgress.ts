@@ -5,26 +5,41 @@
 // phase list per command. There is no byte-level progress inside a phase: `pkg copy`
 // answers once, when it is done, so a percentage within the download would be made up.
 
-import type { PkgSource } from '@/utils/version/utils';
+import type { LifecycleContext, LocalLogLine, StepFailure, StepResult } from './types';
+
+// Record the source before joining log entries. A command can print the exact
+// same words as the browser, even in the middle of a multiline response.
+export function addLocalLog(ctx: LifecycleContext, diagnostic: string, message: LocalLogLine) {
+    ctx.localLogs?.set(ctx.logs.length, message);
+    ctx.logs.push(diagnostic);
+}
+
+// Only these two fallbacks write a browser message into the command's output.
+// Other failures can have both an issue for the UI and actual output to keep.
+export function addCommandLog(ctx: LifecycleContext, result: StepResult) {
+    if (!result.ok && (result.issue?.kind === 'shell-error' || result.issue?.kind === 'script-error')) {
+        addLocalLog(ctx, result.log, { kind: 'error', issue: result.issue });
+    } else {
+        ctx.logs.push(result.log);
+    }
+}
 
 export type RunKind = 'install' | 'update' | 'uninstall';
 
-/** The phases a command goes through, in order — the segments it draws. */
-export const RUN_PHASES: Record<RunKind, string[]> = {
-    install: ['Download', 'Verify', 'Read package.json', 'Install script'],
+/** Stable phase IDs in segment order. The dialog supplies the display text. */
+export const RUN_PHASES = {
+    install: ['download', 'verify', 'read-manifest', 'install-script'],
     // stop / start fold into the first and last phase: the bar keeps one shape for
     // both install and update, which is what a mixed plan shows side by side.
-    update: ['Download', 'Verify', 'Read package.json', 'Install script'],
-    uninstall: ['Uninstall script', 'Remove files', 'Verify'],
-};
+    update: ['download', 'verify', 'read-manifest', 'install-script'],
+    uninstall: ['uninstall-script', 'remove-files', 'verify'],
+} as const;
 
 /**
- * The names the window shows for a step's phases. A version taken from a server
- * archive is unpacked from `/public`, not downloaded: its first phase says so.
+ * A version taken from a server archive is unpacked from `/public`.
  */
-export function phaseLabels(kind: RunKind, source?: PkgSource): string[] {
-    const labels = RUN_PHASES[kind];
-    return kind !== 'uninstall' && source === 'local' ? ['Unpack', ...labels.slice(1)] : labels;
+export function phaseId({ kind, phase }: StepProgress, source?: 'hub' | 'local') {
+    return kind !== 'uninstall' && source === 'local' && phase === 0 ? 'unpack' : RUN_PHASES[kind][phase];
 }
 
 /**
@@ -47,14 +62,12 @@ export function phaseOfLabel(kind: RunKind, label: string, current: number): num
 
 export type StepRunState = 'pending' | 'running' | 'done' | 'failed';
 
-export interface StepProgress {
+export interface StepProgress extends Partial<StepFailure> {
     name: string;
     kind: RunKind;
     state: StepRunState;
     /** Index into `RUN_PHASES[kind]` of the phase running (or failed) now. */
     phase: number;
-    /** Why it failed. */
-    reason?: string;
 }
 
 /** One bar segment. */

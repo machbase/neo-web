@@ -6,6 +6,9 @@ import { TabsTestRoot, withConfirmedBaseline } from '@/features/tabs/runtime/tes
 // window.confirm. It missed files the filter hides or that appeared meanwhile, and after an
 // overwrite its tab filter (`name !== x && path !== y`) dropped unrelated tabs (issue-1544).
 
+import i18n from '@/i18n';
+import { AxiosError } from 'axios';
+import { Toast } from '@/design-system/components';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { useRecoilState } from 'recoil';
 import { SaveModal } from './SaveModal';
@@ -487,7 +490,14 @@ it.each(['closed', 'renamed'])('Save As refuses to save an opening tab that was 
     typeName('q.sql', 'copy.sql');
     await clickApply();
     expect(postFileList).not.toHaveBeenCalled();
-    expect(screen.getByTestId('save-modal-error')).toHaveTextContent('The source tab was closed or changed');
+    const alert = screen.getByTestId('save-modal-error');
+    expect(alert).toHaveTextContent('The source tab was closed or changed');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(alert).toHaveTextContent('원본 탭이 닫혔거나 변경되었습니다.');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    expect(alert).toHaveTextContent('The source tab was closed or changed');
+    expect(postFileList).not.toHaveBeenCalled();
     expect(sLatestBoards).toEqual(current);
 });
 
@@ -666,4 +676,202 @@ it('rejects the old dialog after moving the source away and back to the same pat
     await clickApply();
     expect(postFileList).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue('fresh.sql')).toBeInTheDocument();
+});
+
+it('switches save controls to Korean without altering the file or SQL', async () => {
+    jest.clearAllMocks();
+    mockListing([], []);
+    (postFileList as jest.Mock).mockResolvedValue({ success: true });
+    renderSave([SQL_TAB], 't1');
+    await screen.findByDisplayValue('q.sql');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('apply')).toHaveTextContent('저장');
+        expect(screen.getByDisplayValue('q.sql')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('apply'));
+        await waitFor(() => expect(postFileList).toHaveBeenCalledWith('SELECT 1', '/', 'q.sql'));
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates a blocked retry as the language changes and keeps the original draft', async () => {
+    jest.clearAllMocks();
+    mockListing([], []);
+    // The request interceptor resolves network errors. The write queue then blocks a second POST.
+    postFileList.mockResolvedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+    const toast = jest.spyOn(Toast, 'error').mockImplementation(() => undefined as never);
+    try {
+        renderSave([SQL_TAB], SQL_TAB.id);
+        await screen.findByDisplayValue('q.sql');
+        typeName('q.sql', 'copy.sql');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByTestId('apply'));
+        await waitFor(() => expect(toast).toHaveBeenCalledWith('파일 저장에 실패했습니다. 다시 시도해 주세요.', { content: expect.anything() }));
+        fireEvent.click(screen.getByTestId('apply'));
+        const alert = await screen.findByTestId('save-modal-error');
+        expect(alert).toHaveTextContent('이전 저장 요청의 처리 결과를 확인할 수 없습니다. 초안을 다른 경로에 저장하세요.');
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(alert).toHaveTextContent('The earlier file request is not confirmed. Save the draft to a different path.');
+        expect(screen.getByDisplayValue('copy.sql')).toBeInTheDocument();
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        expect(postFileList).toHaveBeenCalledWith('SELECT 1', '/', 'copy.sql');
+        expect(sLatestBoards).toEqual([SQL_TAB]);
+    } finally {
+        toast.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('preserves the exact server message even when it matches a locally blocked retry', async () => {
+    jest.clearAllMocks();
+    mockListing([], []);
+    const reason = 'The earlier file request is not confirmed. Save the draft to a different path.';
+    postFileList.mockResolvedValueOnce({ success: false, reason, fileMutationBlocked: true });
+    try {
+        renderSave([SQL_TAB], SQL_TAB.id);
+        await screen.findByDisplayValue('q.sql');
+        typeName('q.sql', 'copy.sql');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByTestId('apply'));
+        expect(await screen.findByTestId('save-modal-error')).toHaveTextContent(reason);
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        expect(sLatestBoards).toEqual([SQL_TAB]);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('labels the open action in Korean without changing the selected file', async () => {
+    jest.clearAllMocks();
+    mockListing([], [{ name: 'q.sql', type: '.sql' }]);
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(<TabsTestRoot><SaveModal setIsOpen={jest.fn()} pIsSave={false} /></TabsTestRoot>);
+        expect(await screen.findByText('q.sql')).toBeInTheDocument();
+        expect(screen.getByTestId('apply')).toHaveTextContent('열기');
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([
+    ['original.sql', 'SELECT * FROM SAMPLE WHERE VALUE > 3;'],
+    ['original.tql', 'FAKE( csv(`a,b\\n1,2`) )\nCSV()'],
+])('opens %s with its original content when the Korean open button is clicked', async (name, content) => {
+    jest.clearAllMocks();
+    mockListing([], [{ name, type: `.${name.split('.').at(-1)}` }]);
+    (getFiles as jest.Mock).mockResolvedValue(content);
+    const close = jest.fn();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(<TabsTestRoot initialBoards={[SQL_TAB]} initialSelectedTab={SQL_TAB.id}>
+            <SaveModal setIsOpen={close} pIsSave={false} /><BoardSpy />
+        </TabsTestRoot>);
+        fireEvent.click(await screen.findByTestId(`row-${encodeURIComponent(name)}`), { detail: 1 });
+        fireEvent.click(screen.getByRole('button', { name: '열기' }));
+        await waitFor(() => expect(sLatestBoards).toHaveLength(2));
+        expect(sLatestBoards[0]).toMatchObject(SQL_TAB);
+        expect(sLatestBoards[1]).toMatchObject({ name, path: '/', code: content, savedCode: content });
+        expect(getFiles).toHaveBeenCalledWith(`/${name}`, { rawText: true });
+        expect(postFileList).not.toHaveBeenCalled();
+        expect(close).toHaveBeenCalledWith(false);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('translates a folder conflict and preserves the real case without writing', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.clearAllMocks();
+        mockListing([], [{ name: 'Dup.sql', type: 'dir', isDir: true }]);
+        renderSave([SQL_TAB], 't1');
+        await screen.findByDisplayValue('q.sql');
+        typeName('q.sql', 'dup.sql');
+        await act(async () => { fireEvent.click(screen.getByTestId('apply')); });
+        expect(await screen.findByTestId('save-modal-error')).toHaveTextContent("'Dup.sql' 이름의 폴더가 이미 있습니다.");
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('updates a folder conflict after a language change without writing', async () => {
+    jest.clearAllMocks();
+    mockListing([], [{ name: 'Dup.sql', type: 'dir', isDir: true }]);
+    renderSave([SQL_TAB], 't1');
+    try {
+        await screen.findByDisplayValue('q.sql');
+        typeName('q.sql', 'dup.sql');
+        await act(async () => { fireEvent.click(screen.getByTestId('apply')); });
+        expect(await screen.findByTestId('save-modal-error')).toHaveTextContent("A folder named 'Dup.sql' already exists.");
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('save-modal-error')).toHaveTextContent("'Dup.sql' 이름의 폴더가 이미 있습니다.");
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('leaves a server lookup error unchanged even when it matches a local conflict', async () => {
+    jest.clearAllMocks();
+    mockListing([], []);
+    const reason = "A folder named 'Dup.sql' already exists.";
+    (getFiles as jest.Mock).mockResolvedValue({ status: 500, headers: {}, data: { success: false, reason } });
+    renderSave([SQL_TAB], 't1');
+    try {
+        await screen.findByDisplayValue('q.sql');
+        typeName('q.sql', 'dup.sql');
+        await clickApply();
+        expect(await screen.findByTestId('save-modal-error')).toHaveTextContent(reason);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('save-modal-error')).toHaveTextContent(reason);
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([false, true])('updates only a local lookup fallback and preserves an identical server reason (server=%s)', async (server) => {
+    jest.clearAllMocks();
+    mockListing([], []);
+    const reason = 'Failed to read the target folder.';
+    (getFiles as jest.Mock).mockResolvedValue(server ? { success: false, reason } : undefined);
+    renderSave([SQL_TAB], 't1');
+    try {
+        await screen.findByDisplayValue('q.sql');
+        typeName('q.sql', 'fresh.sql');
+        await clickApply();
+        expect(await screen.findByTestId('save-modal-error')).toHaveTextContent(reason);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('save-modal-error')).toHaveTextContent(server ? reason : '대상 폴더를 읽지 못했습니다.');
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('uses the first gap in default folder names even when the button is translated', async () => {
+    jest.clearAllMocks();
+    mockListing([], ['new', 'new-1', 'new-3'].map(name => ({ name, isDir: true, type: 'dir' })));
+    postFileList.mockResolvedValueOnce({ success: true });
+    renderSave([SQL_TAB], SQL_TAB.id);
+    await screen.findByText('new-3');
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByRole('button', { name: '새 폴더' }));
+        await waitFor(() => expect(postFileList).toHaveBeenCalledWith(undefined, '/', 'new-2'));
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        expect(sLatestBoards).toEqual([SQL_TAB]);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([false, true])('updates only an empty-reason save fallback and preserves an identical server reason (server=%s)', async (server) => {
+    jest.clearAllMocks();
+    mockListing([], []);
+    postFileList.mockResolvedValueOnce({
+        status: 500,
+        statusText: '',
+        headers: {},
+        data: { success: false, reason: server ? 'Request failed.' : '' },
+    });
+    renderSave([SQL_TAB], SQL_TAB.id);
+    try {
+        await screen.findByDisplayValue('q.sql');
+        typeName('q.sql', 'empty-reason.sql');
+        await clickApply();
+        expect(await screen.findByTestId('save-modal-error')).toHaveTextContent('Request failed.');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('save-modal-error')).toHaveTextContent(server ? 'Request failed.' : '요청에 실패했습니다.');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

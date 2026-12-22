@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo, useRef, useState, useEffect } from 'react';
 import { useRecoilState } from 'recoil';
 import { gTables } from '@/recoil/recoil';
@@ -21,6 +22,7 @@ interface TagSelectDialogProps {
 }
 
 const TagSelectDialog = ({ pTable, pCallback, pBlockOption, pIsOpen, pCloseModal, pInitialTag }: TagSelectDialogProps) => {
+    const { t } = useTranslation();
     const [sTables] = useRecoilState(gTables);
     const [sSelectedTable, setSelectedTable] = useState<string>(pTable || '');
     const [sTagList, setTagList] = useState<string[]>([]);
@@ -133,7 +135,7 @@ const TagSelectDialog = ({ pTable, pCallback, pBlockOption, pIsOpen, pCloseModal
             <Modal.Header className="tag-select-header">
                 <Modal.Title>
                     <BiSolidChart />
-                    Select
+                    {t('tag-picker.select.label')}
                     <Modal.TitleSub>{sSelectedTable}</Modal.TitleSub>
                 </Modal.Title>
                 <Modal.Close />
@@ -149,15 +151,15 @@ const TagSelectDialog = ({ pTable, pCallback, pBlockOption, pIsOpen, pCloseModal
                             setSearchText(e.target.value);
                         }}
                         autoFocus
-                        label={`Tag(${sTagTotal})`}
+                        label={t('tag-picker.tag-count.label', { count: sTagTotal })}
                         labelPosition="left"
                         onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                        placeholder="Search tags..."
+                        placeholder={t('tag-picker.search.label')}
                         fullWidth
                         size="md"
-                        rightIcon={<Button isToolTip toolTipContent="Clear" icon={<IoBackspaceOutline size={16} />} variant="ghost" size="icon" onClick={handleClear} />}
+                        rightIcon={<Button isToolTip toolTipContent={t('tag-picker.clear.label')} aria-label={t('tag-picker.clear.label')} icon={<IoBackspaceOutline size={16} />} variant="ghost" size="icon" onClick={handleClear} />}
                     />
-                    <Button icon={<Search size={16} />} isToolTip toolTipContent="Search" variant="primary" size="sm" onClick={handleSearch} />
+                    <Button icon={<Search size={16} />} isToolTip toolTipContent={t('tag-picker.search-button.label')} aria-label={t('tag-picker.search-button.label')} variant="primary" size="sm" onClick={handleSearch} />
                 </div>
 
                 <List
@@ -168,7 +170,7 @@ const TagSelectDialog = ({ pTable, pCallback, pBlockOption, pIsOpen, pCloseModal
                         testId: `option-${encodeURIComponent(aItem[1])}`,
                     }))}
                     onItemClick={(itemId) => setTag(itemId as string)}
-                    emptyMessage="no-data"
+                    emptyMessage={t('tag-picker.empty.label')}
                     maxHeight="100%"
                 />
 
@@ -203,7 +205,7 @@ const TagSelectDialog = ({ pTable, pCallback, pBlockOption, pIsOpen, pCloseModal
                 />
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Cancel onClick={pCloseModal}>Cancel</Modal.Cancel>
+                <Modal.Cancel onClick={pCloseModal}>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

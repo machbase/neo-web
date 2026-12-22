@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
 import { getTqlChart } from '@/api/repository/machiot';
@@ -92,6 +93,21 @@ describe('Worksheet SQL cell: a run with nothing to run (#1606)', () => {
         expect(screen.getByText('result of a')).toBeTruthy();
         expect(screen.getByText('env directive ignored: unknown env: foo')).toBeTruthy();
         expect(fetchTql).toHaveBeenCalledTimes(1);
+    });
+
+    test('translates an existing notice without running the query or clearing its result', async () => {
+        render(cell());
+        await runAt(2);
+        await runAt(1);
+        expect(notice()).toBe(COMMENT);
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(notice()).toBe('커서가 주석에 있어 실행하지 않았습니다.');
+            expect(screen.getByText('result of a')).toBeTruthy();
+            expect(fetchTql).toHaveBeenCalledTimes(1);
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
     });
 
     test('the first run shows the reason, and the next run removes it', async () => {

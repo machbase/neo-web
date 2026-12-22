@@ -1,5 +1,5 @@
 import { CheckPlgChart, DefaultCommonOption, chartTypeConverter, getDefaultSeriesOption } from '@/utils/eChartHelper';
-import { validateAndRepairDashboardPanel } from '@/utils/panelValidator';
+import { requireDashboardPanel } from '@/utils/panelValidator';
 import { geomapAggregatorList } from '@/utils/dashboardUtil';
 import { VARIABLE_REGEX } from '@/utils/CheckDataCompatibility';
 import { CalcBlockTotal, CalcBlockTotalType } from '@/utils/helpers/Dashboard/BlockHelper';
@@ -64,7 +64,7 @@ export const buildPanelOptionForType = (aPrev: any, aTypeKey: string, aPanelMode
     // type-specific deep fields. MUST run before the blockList.map/block.values[0] accesses below —
     // those crash on an un-backfilled (e.g. blockList-undefined) TQL/legacy panel.
     //
-    // validateAndRepairDashboardPanel mutates in place, but sResVal is only a shallow copy of the
+    // requireDashboardPanel mutates in place, but sResVal is only a shallow copy of the
     // previous panel (deep-frozen once it has been through Recoil) and chartOptions is a shared
     // default-option constant. Deep-clone the structures the repair writes to, so its in-place
     // mutations land on fresh, extensible objects — otherwise validateBlockItem's
@@ -75,7 +75,7 @@ export const buildPanelOptionForType = (aPrev: any, aTypeKey: string, aPanelMode
         sResVal.chartOptions = structuredClone(sResVal.chartOptions);
         sResVal.chartInfo = sResVal.chartOptions;
     }
-    validateAndRepairDashboardPanel(sResVal);
+    requireDashboardPanel(sResVal);
     // The loader patches xAxisOptions[0].useBlockList in a separate phase (not part of validateAndRepair);
     // YAxisOptions reads it, so ensure it for axis types here.
     if (Array.isArray(sResVal.xAxisOptions) && sResVal.xAxisOptions[0] && !Array.isArray(sResVal.xAxisOptions[0].useBlockList)) {

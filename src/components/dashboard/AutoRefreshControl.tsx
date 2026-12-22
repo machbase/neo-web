@@ -1,3 +1,5 @@
+import { refreshTimeLabel } from '@/i18n/refreshOptions';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BiAlarmOff } from 'react-icons/bi';
@@ -81,6 +83,7 @@ const withAlpha = (aColor: string, aAlpha: number) => {
 };
 
 const AutoRefreshControl = ({ pValue, pOnChange, pReadOnly = false, pCycleId, pCompact = false, pInk, pTitle, pMenuTestIdPrefix = '' }: AutoRefreshControlProps) => {
+    const { t } = useTranslation();
     const [sOpen, setOpen] = useState<boolean>(false);
     // Menu is right-anchored to the trigger; { top, right } are viewport coords for the fixed portal.
     const [sPos, setPos] = useState<{ top: number; right: number } | null>(null);
@@ -149,18 +152,18 @@ const AutoRefreshControl = ({ pValue, pOnChange, pReadOnly = false, pCycleId, pC
                 type="button"
                 data-testid="auto-refresh"
                 className={`${styles.control} ${pReadOnly ? styles.controlReadOnly : ''} ${pCompact ? styles.controlCompact : ''}`}
-                title={pTitle ?? 'Auto refresh'}
+                title={pTitle ?? t('dashboard-refresh.button.label')}
                 aria-haspopup={pReadOnly ? undefined : 'menu'}
                 aria-expanded={pReadOnly ? undefined : sOpen}
                 aria-disabled={pReadOnly || undefined}
-                aria-label="Auto refresh"
+                aria-label={t('dashboard-refresh.button.label')}
                 tabIndex={pReadOnly ? -1 : undefined}
                 onClick={() => {
                     if (pReadOnly) return;
                     setOpen((aPrev) => !aPrev);
                 }}
             >
-                {!pCompact && <span className={styles.label}>auto refresh:</span>}
+                {!pCompact && <span className={styles.label}>{t('dashboard-refresh.caption.label')}</span>}
                 <span className={`${styles.ring} ${pCompact ? styles.ringCompact : ''}`}>
                     {/* One viewBox, two rendered sizes: the geometry below is in viewBox units, so the
                         compact ring is the same drawing scaled by the <svg> box. */}
@@ -190,7 +193,7 @@ const AutoRefreshControl = ({ pValue, pOnChange, pReadOnly = false, pCycleId, pC
                 sPos &&
                 createPortal(
                     <div ref={sMenuRef} className={styles.menu} role="menu" style={{ top: sPos.top, right: sPos.right }} data-testid={`${pMenuTestIdPrefix}auto-refresh-menu`}>
-                        <div className={styles.menuHeader}>AUTO-REFRESH</div>
+                        <div className={styles.menuHeader}>{t('dashboard-refresh.header.label')}</div>
                         {AUTO_REFRESH_OPTIONS.map((aItem) => {
                             const sSelected = aItem.value === sCurrent.value;
                             return (
@@ -202,7 +205,7 @@ const AutoRefreshControl = ({ pValue, pOnChange, pReadOnly = false, pCycleId, pC
                                     data-testid={`option-${encodeURIComponent(aItem.value)}`}
                                     onClick={() => handleSelect(aItem.value)}
                                 >
-                                    <span>{aItem.value}</span>
+                                    <span>{refreshTimeLabel(aItem.value, t)}</span>
                                     {sSelected && <VscCheck className={styles.check} size={12} />}
                                 </button>
                             );

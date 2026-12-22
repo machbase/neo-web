@@ -5,6 +5,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { RecoilRoot, useSetRecoilState, type MutableSnapshot } from 'recoil';
 import { gCatalogAll, gCatalogStatus, gPkgBusy, gServerVersion } from '@/recoil/appStore';
+import i18n from '@/i18n';
 import { PkgPlanDialog } from './PkgPlanDialog';
 import type { PlanRequest } from './pkgPlan';
 import type { StepProgress } from './pkgLifecycle/runProgress';
@@ -134,6 +135,66 @@ test('a failed run keeps what finished and offers Retry, which plans again', asy
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     });
     expect(mockRun).toHaveBeenCalledTimes(2);
+});
+
+test('an empty download is explained in both the failed row and the alert as the language changes', async () => {
+    const name = 'neo-pkg-media';
+    const source = 'github.com/machbase/neo-pkg-media@3.3.2';
+    const path = '/public/neo-pkg-media';
+    const reason = `pkg copy could not download ${source} — ${path} has no files`;
+    const failure = { name, reason, issue: { kind: 'empty-copy', source, path } };
+    mockRun.mockImplementation(async (_plan, report) => {
+        report([{ ...failure, kind: 'update', phase: 1, state: 'failed' }]);
+        return { ok: false, failed: failure, completed: 0, log: '' };
+    });
+    renderDialog({ kind: 'update', name, version: '3.3.2' });
+    try {
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update' })); });
+        expect(rowTexts()[0][4]).toContain(reason);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        for (const message of [rowTexts()[0][4], screen.getByRole('alert').textContent]) {
+            expect(message).toContain(source);
+            expect(message).toContain(path);
+            expect(message).toContain('파일이 없습니다');
+            expect(message).not.toContain('could not download');
+        }
+        expect(mockRun).toHaveBeenCalledTimes(1);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+test('changing language during a run keeps the plan, progress and server error intact', async () => {
+    const name = 'neo-pkg-media';
+    const reason = 'E_COPY: /public/Media.bin — {{name}} $t(common.close.label)';
+    let report: (s: StepProgress[]) => void = () => undefined;
+    let finish: (result: unknown) => void = () => undefined;
+    mockRun.mockImplementation((_plan, onProgress) => {
+        report = onProgress;
+        return new Promise((resolve) => (finish = resolve));
+    });
+    renderDialog({ kind: 'update', name, version: '3.3.2' });
+    try {
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update' })); });
+        act(() => report([{ name, kind: 'update', phase: 1, state: 'running' }]));
+        const plan = JSON.stringify(mockRun.mock.calls[0][0]);
+        expect(screen.getByTestId('pkg-plan-progress')).toHaveTextContent('Updating neo-pkg-media — Verify');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('pkg-plan-progress')).toHaveTextContent('neo-pkg-media 업데이트 중 — 검증');
+        expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+        await act(async () => {
+            report([{ name, kind: 'update', phase: 1, state: 'failed', reason }]);
+            finish({ ok: false, completed: 0, failed: { name, reason }, log: '' });
+        });
+        expect(rowTexts()[0][4]).toBe('실패 — ' + reason);
+        await act(async () => { await i18n.changeLanguage('ja'); });
+        expect(screen.getByRole('alert').textContent).toContain(name + ': ' + reason);
+        expect(rowTexts()[0][4]).toBe('失敗 — ' + reason);
+        expect(mockRun).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(mockRun.mock.calls[0][0])).toBe(plan);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });
 
 test('a request that changes nothing else still asks first', () => {
@@ -282,7 +343,7 @@ test('Retry runs the confirmed steps from the one that failed — not a fresh pl
 });
 
 test('a run refused before its first step still says why in the window', async () => {
-    mockRun.mockResolvedValue({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'services_running' }, log: '' });
+    mockRun.mockResolvedValue({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'services_running', issue: { kind: 'services-running' } }, log: '' });
     renderDialog({ kind: 'uninstall', name: 'neo-pkg-media' });
     await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Uninstall anyway' }));
@@ -304,6 +365,47 @@ const renderRepair = (catalog: any[]) => {
         </RecoilRoot>
     );
 };
+
+test.each([
+    ['ko', 'auth-core 3.0.0 설치', '설치되지 않음', '설치 예정', '다시 작동'],
+    ['ja', 'auth-core 3.0.0 をインストール', '未インストール', 'インストール予定', '再び動作します'],
+    ['zh', '安装 auth-core 3.0.0', '未安装', '将安装', '恢复运行'],
+])('the open repair dialog translates the action and status in %s without running it', async (language, action, missing, pending, repaired) => {
+    renderRepair([
+        { name: 'neo-pkg-auth-core', github: { description: '' }, versions: [hub('3.0.0')] },
+        {
+            name: 'neo-pkg-dash', github: { description: '' }, versions: [hub('1.0.0')],
+            installed_frontend: true, installed_version: '1.0.0', installed_neoDependencies: { 'neo-pkg-auth-core': '^3.0.0' },
+        },
+    ]);
+    try {
+        expect(screen.getByRole('button', { name: 'Install auth-core 3.0.0' })).toBeEnabled();
+        await act(async () => { await i18n.changeLanguage(language); });
+        expect(screen.getByRole('button', { name: action })).toBeEnabled();
+        expect(rowTexts()).toEqual([
+            ['neo-pkg-dash', 'v1.0.0', 'v1.0.0', repaired],
+            ['neo-pkg-auth-core', missing, 'v3.0.0', pending],
+        ]);
+        expect(mockRun).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+test.each([
+    ['ko', '작동 중단', 'media 없이는 실행할 수 없습니다 (필요한 버전: >=3.2.0 <3.4.0)'],
+    ['ja', '動作停止', 'media がないと実行できません (必要なバージョン: >=3.2.0 <3.4.0)'],
+    ['zh', '停止运行', '没有 media 将无法运行（需要 >=3.2.0 <3.4.0）'],
+])('the uninstall warning in %s preserves the package and version range', async (language, status, why) => {
+    renderDialog({ kind: 'uninstall', name: 'neo-pkg-media' });
+    try {
+        await act(async () => { await i18n.changeLanguage(language); });
+        expect(rowTexts()[1]).toEqual([status, 'neo-pkg-player', 'v2.1.0', 'v2.1.0', why]);
+        expect(mockRun).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
 
 test('a repair of several dependencies: the missing ones in one clause, the one out of range after', () => {
     renderRepair([
@@ -379,7 +481,7 @@ test('the rows are what holds now until it runs, and what was confirmed from the
 });
 
 test('a Retry that cannot start (another command holds the package) leaves the failed run as it was', async () => {
-    mockRun.mockResolvedValueOnce({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'services_running' }, log: '' }).mockResolvedValueOnce(null);
+    mockRun.mockResolvedValueOnce({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'services_running', issue: { kind: 'services-running' } }, log: '' }).mockResolvedValueOnce(null);
     renderDialog({ kind: 'uninstall', name: 'neo-pkg-media' });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Uninstall anyway' })));
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
@@ -400,7 +502,7 @@ test('the server changed in between: nothing ran, the window says so and asks ag
 });
 
 test('what is installed could not be read: said in words, with a Retry', async () => {
-    mockRun.mockResolvedValueOnce({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'server_unread' }, log: '' });
+    mockRun.mockResolvedValueOnce({ ok: false, completed: 0, failed: { name: 'neo-pkg-media', reason: 'server_unread', issue: { kind: 'server-unread' } }, log: '' });
     renderDialog({ kind: 'update', name: 'neo-pkg-media', version: '3.3.2' });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Update' })));
     expect(screen.getByRole('alert')).toHaveTextContent('What is installed on this server could not be read, so nothing was changed. Try again.');
@@ -503,6 +605,31 @@ describe('what the button would do changes while the window is open', () => {
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
         await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Install' }), { detail: 1 }));
         expect(mockRun.mock.calls[0][0].steps[0]).toMatchObject({ name: 'neo-pkg-media', to: '3.3.5' });
+    });
+
+    test('changing language never counts as accepting a different version', async () => {
+        mockRun.mockResolvedValue({ ok: true, completed: 2, log: '' });
+        const live = renderLive({ kind: 'install', name: 'neo-pkg-dashboard-video', version: '1.2.0' });
+        act(() => live.catalog(withMedia([hub('3.3.5'), hub('3.3.2')])));
+        try {
+            for (const [language, accept] of [['ko', '변경 수락'], ['ja', '変更を承認'], ['zh', '接受更改']]) {
+                await act(async () => { await i18n.changeLanguage(language); });
+                const status = screen.getByRole('status');
+                expect(status).toHaveTextContent('neo-pkg-media');
+                expect(status).toHaveTextContent('v3.3.2');
+                expect(status).toHaveTextContent('v3.3.5');
+                expect(status).not.toHaveTextContent('This changed while');
+                expect(screen.getByRole('button', { name: accept })).toBeEnabled();
+            }
+            fireEvent.click(screen.getByRole('button', { name: '接受更改' }));
+            expect(mockRun).not.toHaveBeenCalled();
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            await act(async () => void fireEvent.click(screen.getByRole('button', { name: '설치' })));
+            expect(mockRun).toHaveBeenCalledTimes(1);
+            expect(mockRun.mock.calls[0][0].steps[0]).toMatchObject({ name: 'neo-pkg-media', to: '3.3.5', origin: { from: 'hub', ref: '3.3.5' } });
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
     });
 
     test('Accept change also takes away the notice of an earlier change', async () => {

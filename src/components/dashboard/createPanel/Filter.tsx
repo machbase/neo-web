@@ -1,8 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import { Close, GoPencil, PlusCircle } from '@/assets/icons/Icon';
 import { Page, Button, InputSelect, Input as DSInput } from '@/design-system/components';
 import { FILTER_OPERATORS, normalizeFilterOperator } from '@/utils/dashboardFilterOperators';
 
 const Filter = ({ pFilterInfo, pChangeValueOption, pAddFilter, pRemoveFilter, pIdx, pBlockInfo, pColumnList }: any) => {
+    const { t } = useTranslation();
     const sIsVarchar = pColumnList.find((aItem: any) => aItem[0] === pFilterInfo.column)?.[1] === 5;
     // A board saved before the defaults carried an operator - and a block the column repair never
     // reached - still holds `''` here. `??` let that through as a blank select; the normalizer shows
@@ -17,7 +19,7 @@ const Filter = ({ pFilterInfo, pChangeValueOption, pAddFilter, pRemoveFilter, pI
                         data-testid="typing-value"
                         label={
                             <>
-                                Filter
+                                {t('panel-editor-ui.filter.label')}
                                 {pIdx === pBlockInfo.filter.length - 1 ? (
                                     <>
                                         {pIdx !== 0 && <Button size="icon" variant="ghost" icon={<Close />} onClick={() => pRemoveFilter(pFilterInfo.id)} data-testid="remove" />}
@@ -44,7 +46,7 @@ const Filter = ({ pFilterInfo, pChangeValueOption, pAddFilter, pRemoveFilter, pI
                         menuTestId="dashboard-panel-editor-select-menu"
                         label={
                             <>
-                                Filter
+                                {t('panel-editor-ui.filter.label')}
                                 {pIdx === pBlockInfo.filter.length - 1 ? (
                                     <>
                                         {pIdx !== 0 && <Button size="icon" variant="ghost" icon={<Close />} onClick={() => pRemoveFilter(pFilterInfo.id)} data-testid="remove" />}
@@ -102,7 +104,7 @@ const Filter = ({ pFilterInfo, pChangeValueOption, pAddFilter, pRemoveFilter, pI
                 onClick={() => pChangeValueOption('useTyping', { target: { value: !pFilterInfo.useTyping } }, pFilterInfo.id, 'filter')}
                 data-testid="typing-toggle"
                 isToolTip
-                toolTipContent={pFilterInfo.useTyping ? 'Selecting' : 'Typing'}
+                toolTipContent={t(pFilterInfo.useTyping ? 'panel-block.selecting.label' : 'panel-block.typing.label')}
             />
         </Page.DpRow>
     );

@@ -1,14 +1,17 @@
-import { createContext, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { createContext, createElement, useRef } from 'react';
 import { Toast } from '@/design-system/components';
+import { LiveText } from '@/i18n/LiveText';
 import { useTabOwner, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { extractionExtension } from '@/utils';
 import { TAZ_FORMAT_VERSION } from '@/components/tagAnalyzer/persistence/tazFormat';
 import { replacementKey, useBeginOpen, type NewTabOwner } from '@/components/side/FileExplorer/useOpenFileTab';
-import { OPENABLE_EXTENSIONS, parseOpenedFile } from './openFileContent';
+import { OPENABLE_EXTENSIONS, localizeOpenFileError, parseOpenedFile } from './openFileContent';
 
 export const NewBoardOwner = createContext<NewTabOwner | undefined>(undefined);
 
 export function useNewBoardOpen(ownerTabId: string) {
+    const { i18n } = useTranslation();
     const owner = useTabOwner(ownerTabId);
     const commands = useTabRuntimeCommands();
     const begin = useBeginOpen();
@@ -50,23 +53,42 @@ export function useNewBoardOpen(ownerTabId: string) {
             if (!file || !request.current()) return;
             const extension = extractionExtension(file.name);
             if (!OPENABLE_EXTENSIONS.includes(extension)) {
-                Toast.error(`Cannot open .${extension} files here. Use ${OPENABLE_EXTENSIONS.map(ext => '.' + ext).join(' ')}.`);
+                const extensions = OPENABLE_EXTENSIONS.map(ext => '.' + ext).join(' ');
+                Toast.error(i18n.t('new-board.file-unsupported.error', { extension, extensions }), {
+                    content: createElement(LiveText, {
+                        render: (translate) => translate('new-board.file-unsupported.error', { extension, extensions }),
+                    }),
+                });
                 return;
             }
             const text = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = event => resolve(String(event.target?.result ?? ''));
-                reader.onerror = () => reject(reader.error ?? new Error('Failed to read the file.'));
+                reader.onerror = () => reject(reader.error);
                 reader.readAsText(file);
             });
             if (!request.current()) return;
             const opened = parseOpenedFile(extension, text, file.name, owner.ownerTabId);
-            if (!opened.ok) throw new Error(opened.error);
+            if (!opened.ok) {
+                Toast.error(localizeOpenFileError(opened, i18n.t.bind(i18n)), {
+                    testId: 'new-board-open-file-error-toast',
+                    content: createElement(LiveText, {
+                        render: (translate) => localizeOpenFileError(opened, translate),
+                    }),
+                });
+                return;
+            }
             owner.update(board => opened.mode === 'replace'
                 ? { ...opened.board, id: board.id } as typeof board
                 : { ...board, ...opened.fields });
         } catch (error) {
-            if (request.current()) Toast.error(error instanceof Error ? error.message : 'Failed to read the file.', { testId: 'new-board-open-file-error-toast' });
+            if (request.current()) {
+                const isError = error instanceof Error;
+                Toast.error(isError ? error.message : i18n.t('new-board.file-read-error.error'), {
+                    testId: 'new-board-open-file-error-toast',
+                    ...(!isError ? { content: createElement(LiveText, { render: (translate) => translate('new-board.file-read-error.error') }) } : {}),
+                });
+            }
         } finally {
             request.release();
         }

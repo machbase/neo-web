@@ -1,3 +1,5 @@
+import { useDatePickerLocale } from '@/i18n/datePickerLocale';
+import { useTranslation } from 'react-i18next';
 import './index.scss';
 import { ArrowDown, Calendar, LuFlipVertical, VscWarning } from '../../assets/icons/Icon';
 import { IconButton } from '../buttons/IconButton';
@@ -212,6 +214,8 @@ const Group = ({ children }: { children: React.ReactNode }) => {
 };
 
 const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTime: any }) => {
+    const { t, i18n } = useTranslation();
+    const pickerLocale = useDatePickerLocale(i18n.resolvedLanguage);
     const [sOpenDate, setOpenDate] = useState<boolean>(false);
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sHours, setHours] = useState<any>(0);
@@ -253,7 +257,7 @@ const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTi
             </div>
             {sOpenDate && (
                 <div className="extention-tab-date-time-picker">
-                    <LocalizationProvider dateAdapter={AdapterDayjs}>
+                    <LocalizationProvider dateAdapter={AdapterDayjs} {...pickerLocale}>
                         <div className={`extention-tab-date-time-picker-content${isVertical ? '-verti' : ''}`}>
                             <div
                                 style={{
@@ -304,7 +308,7 @@ const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTi
                                 />
                                 <ExtensionTab.Hr />
                                 <div className="action">
-                                    <TextButton pText="Apply" pType="CREATE" pCallback={apply} />
+                                    <TextButton pText={t('common.apply.label')} pType="CREATE" pCallback={apply} />
                                 </div>
                             </div>
                         </div>
@@ -316,6 +320,8 @@ const DateTimePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTi
 };
 
 const DatePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTime: any }) => {
+    const { i18n } = useTranslation();
+    const pickerLocale = useDatePickerLocale(i18n.resolvedLanguage, 'moment');
     const [sOpenDate, setOpenDate] = useState<boolean>(false);
     const sOptionRef = useRef(null);
 
@@ -353,7 +359,7 @@ const DatePicker = ({ pSetApply, pTime }: { pSetApply: (e: any) => void; pTime: 
             </div>
             {sOpenDate && (
                 <div className="extention-tab-date-picker">
-                    <LocalizationProvider dateAdapter={AdapterMoment}>
+                    <LocalizationProvider dateAdapter={AdapterMoment} {...pickerLocale}>
                         <div className={`extention-tab-date-picker-content`}>
                             <div
                                 style={{
@@ -605,20 +611,21 @@ const Collapse = ({ pInitOpen = false, pTrigger, pChildren }: { pInitOpen?: bool
 };
 
 const CopyButton = ({ pContent }: { pContent: string }) => {
-    const [sTooltipTxt, setTooltipTxt] = useState<string>('Copy');
+    const { t } = useTranslation();
+    const [sCopied, setCopied] = useState(false);
 
     /** copy clipboard */
     const handleCopy = () => {
-        setTooltipTxt('Copied!');
+        setCopied(true);
         ClipboardCopy(pContent);
     };
     const handleMouseout = () => {
-        sTooltipTxt === 'Copied!' && setTooltipTxt('Copy');
+        setCopied(false);
     };
 
     return (
         <div className="extension-tab-copy-warpper">
-            <TextButton pText={sTooltipTxt} pType="COPY" pWidth="60px" pCallback={handleCopy} onMouseOut={handleMouseout} mr="0px" />
+            <TextButton pText={sCopied ? t('copy-button.copied.success') : t('common.copy.label')} pType="COPY" pWidth="60px" pCallback={handleCopy} onMouseOut={handleMouseout} mr="0px" />
         </div>
     );
 };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ConfirmModal } from '@/components/modal/ConfirmModal';
-import { cloneReplaceMessage, overwriteMessage } from '@/utils/fileExistence';
 
 /**
  * Promise-based name question backed by ConfirmModal. `ask(name)` resolves true on OK, false on Cancel/close.
@@ -61,7 +61,13 @@ const useNamePrompt = (aMessage: (aName: string) => string, aTestId: string) => 
 };
 
 /** The overwrite question of every file save/create dialog (`data-testid="file-overwrite-dialog"`). */
-export const useOverwritePrompt = () => useNamePrompt(overwriteMessage, 'file-overwrite-dialog');
+export const useOverwritePrompt = () => {
+    const { t } = useTranslation();
+    return useNamePrompt((name) => t('file-prompt.overwrite.body', { name }), 'file-overwrite-dialog');
+};
 
 /** The clone-replaces-folder question of every clone entry point (`data-testid="clone-replace-dialog"`, r14). */
-export const useClonePrompt = () => useNamePrompt(cloneReplaceMessage, 'clone-replace-dialog');
+export const useClonePrompt = () => {
+    const { t } = useTranslation();
+    return useNamePrompt((name) => t('file-prompt.clone.body', { name }), 'clone-replace-dialog');
+};

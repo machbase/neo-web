@@ -118,3 +118,22 @@ test('Cancel also invalidates authentication retry for a pending directory listi
     await act(async()=>finish([file]));
     expect(onClose).toHaveBeenCalledTimes(1);expect(screen.queryByTestId('tag-analyzer-save-as-item-existing.taz')).toBeNull();
 });
+
+test('switches language without refetching or changing the typed path and filename', async () => {
+    const i18n = (await import('@/i18n')).default;
+    fetchFiles.mockResolvedValue([file]);
+    const save = jest.fn().mockResolvedValue(true);
+    render(<SaveAsModal initialDirectoryPath="/boards/" initialFileName="Plant.TAZ" onClose={jest.fn()} onSaveAs={save} />);
+    await screen.findByTestId('tag-analyzer-save-as-file-name-input');
+    const calls = fetchFiles.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('tag-analyzer-save-as-title')).toHaveTextContent('다른 이름으로 저장');
+        expect(screen.getByTestId('tag-analyzer-save-as-file-name-input')).toHaveValue('Plant.TAZ');
+        expect(fetchFiles).toHaveBeenCalledTimes(calls);
+        fireEvent.click(screen.getByTestId('tag-analyzer-save-as-submit-button'));
+        await waitFor(() => expect(save).toHaveBeenCalledWith('/boards/', 'Plant.TAZ', false, undefined, expect.any(Function), expect.any(Function)));
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});

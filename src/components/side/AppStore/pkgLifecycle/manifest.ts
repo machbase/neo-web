@@ -4,10 +4,10 @@
 
 import { getFileList } from '@/api/repository/api';
 import type { APP_INFO } from '@/api/repository/appStore';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
-import { readNeoDependencies, readVersionMeta } from '@/utils/version/utils';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
+import { readNeoDependencies, readVersionMeta, type ManifestReadReason } from '@/utils/version/utils';
 import { readNeoTypes } from '../pkgTypes';
-import { answerWithin, READ_TIMEOUT_MS } from './answerWithin';
+import { answerWithin, NoAnswerError, READ_TIMEOUT_MS } from './answerWithin';
 import type { PkgManifest } from './types';
 
 /**
@@ -33,6 +33,12 @@ export function installedMeta(
 /** The installed version. Empty when package.json is missing or states no usable one. */
 export const installedVersionOf = (manifest: PkgManifest | null | undefined): string => (typeof manifest?.version === 'string' ? manifest.version : '');
 
+export function manifestReadReason(error: unknown): ManifestReadReason {
+    if (error instanceof NoAnswerError) return { kind: 'no-answer', seconds: error.seconds };
+    const message = error && typeof error === 'object' && 'message' in error ? error.message : error;
+    return message ? String(message) : { kind: 'no-answer' };
+}
+
 /**
  * The installed copy's package.json — `null` when there is none, or it is not JSON.
  *
@@ -44,7 +50,8 @@ export const installedVersionOf = (manifest: PkgManifest | null | undefined): st
 export async function readManifest(appName: string): Promise<PkgManifest | null> {
     const res: any = await answerWithin(READ_TIMEOUT_MS, Promise.resolve(getFileList('', `/public/${appName}/`, 'package.json')));
     if (res?.status === 404) return null;
-    const failure = getFileRequestFailure(res, 'no answer');
+    const failure = getFileRequestFailureDetails(res);
+    if (failure?.fallbackUsed) throw new NoAnswerError();
     if (failure) throw new Error(failure.reason);
     const payload = res?.data ?? res;
 

@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
 import { Modal } from '@/design-system/components/Modal';
 import { TableHeader } from '@/assets/icons/Icon';
@@ -11,6 +13,7 @@ interface StatzTableModalProps {
 }
 
 export const StatzTableModal = ({ isOpen, onClose }: StatzTableModalProps) => {
+    const { t } = useTranslation();
     const [sTableName, setTableName] = useState<string>('');
     const [sIsLoading, setIsLoading] = useState<boolean>(false);
 
@@ -22,30 +25,26 @@ export const StatzTableModal = ({ isOpen, onClose }: StatzTableModalProps) => {
             if (result && result.success) {
                 onClose();
             } else {
-                Toast.error('Failed to set statz config');
+                showTranslatedToast(Toast.error, t => t('statz.set-failed.label'));
             }
         } catch (error) {
-            Toast.error('Error setting statz config');
+            showTranslatedToast(Toast.error, t => t('statz.set-error.label'));
         } finally {
             setIsLoading(false);
         }
     };
 
-    const loadCurrentConfig = async () => {
-        try {
-            const result: any = await getStatzConfig();
-            if (result && result.success && result.data && result.data.out) {
-                setTableName(result.data.out);
-            }
-        } catch (error) {
-            Toast.error('Error loading statz config');
-        }
-    };
-
     useEffect(() => {
-        if (isOpen) {
-            loadCurrentConfig();
-        }
+        if (!isOpen) return;
+        const loadCurrentConfig = async () => {
+            try {
+                const result: any = await getStatzConfig();
+                if (result?.success && result.data?.out) setTableName(result.data.out);
+            } catch {
+                showTranslatedToast(Toast.error, t => t('statz.load-error.label'));
+            }
+        };
+        void loadCurrentConfig();
     }, [isOpen]);
 
     const handleTableNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,16 +71,16 @@ export const StatzTableModal = ({ isOpen, onClose }: StatzTableModalProps) => {
             <Modal.Header>
                 <Modal.Title>
                     <TableHeader />
-                    Statz Table
+                    {t('settings.statz-table.label')}
                 </Modal.Title>
                 {!sIsLoading && <Modal.Close />}
             </Modal.Header>
             <Modal.Body>
                 <Input
                     autoFocus
-                    label="Table name"
+                    label={t('statz.table.label')}
                     labelPosition="left"
-                    placeholder="Enter table name"
+                    placeholder={t('statz.placeholder.label')}
                     value={sTableName}
                     onChange={handleTableNameChange}
                     onKeyDown={handleEnter}
@@ -89,9 +88,9 @@ export const StatzTableModal = ({ isOpen, onClose }: StatzTableModalProps) => {
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Confirm onClick={handleApply} disabled={sIsLoading} loading={sIsLoading}>
-                    Apply
+                    {t('common.apply.label')}
                 </Modal.Confirm>
-                <Modal.Cancel onClick={handleClose}>Cancel</Modal.Cancel>
+                <Modal.Cancel onClick={handleClose}>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

@@ -1,0 +1,99 @@
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import { DEFAULT_LANGUAGE, getLanguage, LANGUAGE_KEY } from './languages';
+import en from './locales/en.json';
+import ko from './locales/ko.json';
+import ja from './locales/ja.json';
+import zh from './locales/zh.json';
+
+export { DEFAULT_LANGUAGE, getAvailableLanguages } from './languages';
+
+function readLanguage() {
+    try {
+        return getLanguage(localStorage.getItem(LANGUAGE_KEY))?.code ?? DEFAULT_LANGUAGE;
+    } catch {
+        return undefined;
+    }
+}
+
+void i18n.use(initReactI18next).init({
+    resources: {
+        en: { translation: en },
+        ko: { translation: ko },
+        ja: { translation: ja },
+        zh: { translation: zh },
+    },
+    lng: readLanguage() ?? DEFAULT_LANGUAGE,
+    fallbackLng: DEFAULT_LANGUAGE,
+    interpolation: { escapeValue: false },
+    load: 'currentOnly',
+    initAsync: false,
+});
+
+type PreferenceError = { code: string; reason: 'preference-full' | 'preference-failed' };
+let preferenceError: PreferenceError | undefined;
+const listeners = new Set<() => void>();
+
+export function subscribePreferenceError(listener: () => void) {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+}
+
+export const getPreferenceError = () => preferenceError;
+
+function setPreferenceError(error?: PreferenceError) {
+    if (preferenceError?.code === error?.code && preferenceError?.reason === error?.reason) return;
+    preferenceError = error;
+    for (const notify of listeners) notify();
+}
+
+function saveLanguage(code: string) {
+    try {
+        if (localStorage.getItem(LANGUAGE_KEY) !== code) localStorage.setItem(LANGUAGE_KEY, code);
+    } catch (error) {
+        const full = error instanceof DOMException && error.name === 'QuotaExceededError';
+        setPreferenceError({ code, reason: full ? 'preference-full' : 'preference-failed' });
+        return;
+    }
+    setPreferenceError();
+}
+
+export async function selectLanguage(code: string) {
+    if (!getLanguage(code)) throw new Error('Unknown language: ' + code);
+    // Selecting the active row retries a failed save without rerendering the app.
+    if (i18n.language === code) saveLanguage(code);
+    else await i18n.changeLanguage(code);
+}
+
+function updateDocument(code: string) {
+    document.documentElement.lang = getLanguage(code)?.htmlLang ?? code;
+}
+
+let applyingStoredChoice = false;
+updateDocument(i18n.language);
+i18n.on('languageChanged', code => {
+    updateDocument(code);
+    if (!applyingStoredChoice) saveLanguage(code);
+});
+
+// Read the latest choice instead of replaying an older event. All translations are
+// bundled, so the languageChanged event fires synchronously without a network load.
+function syncLanguage() {
+    const code = readLanguage();
+    if (!code) return;
+    setPreferenceError();
+    if (code === i18n.language) return;
+    applyingStoredChoice = true;
+    try { void i18n.changeLanguage(code); }
+    finally { applyingStoredChoice = false; }
+}
+
+window.addEventListener('storage', ({ storageArea, key }) => {
+    if (key !== LANGUAGE_KEY && key !== null) return;
+    try {
+        if (storageArea === localStorage) syncLanguage();
+    } catch { /* Storage may have been disabled. */ }
+});
+syncLanguage();
+
+export default i18n;

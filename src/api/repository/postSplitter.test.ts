@@ -17,6 +17,16 @@ describe('postSplitter', () => {
         (rpcCall as jest.Mock).mockResolvedValue({ status: 502, statusText: 'Bad Gateway', headers: {}, data: '{"success":false,"reason":"upstream down"}' });
         expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'upstream down' });
     });
+    it('distinguishes a missing message from the same text sent by the server', async () => {
+        const httpError = { status: 503, statusText: '', headers: {} };
+        (rpcCall as jest.Mock)
+            .mockResolvedValueOnce({ ...httpError, data: '' })
+            .mockResolvedValueOnce({ ...httpError, data: { reason: 'Request failed.' } });
+        const missing = await postSplitter('select 1');
+        const provided = await postSplitter('select 1');
+        expect(missing).toMatchObject({ success: false, reason: 'Request failed.', fallbackUsed: true });
+        expect(provided).toMatchObject({ success: false, reason: 'Request failed.', fallbackUsed: false });
+    });
     it('an empty script (result null) is still an empty success', async () => {
         (rpcCall as jest.Mock).mockResolvedValue({ jsonrpc: '2.0', id: 1, result: null });
         expect(await postSplitter('  ')).toMatchObject({ success: true, data: { statements: [] } });

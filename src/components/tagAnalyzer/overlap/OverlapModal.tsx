@@ -1,3 +1,4 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import './OverlapModal.scss';
 import { EChart } from '@/components/chart/EChart';
 import {
@@ -8,6 +9,8 @@ import {
 } from '@/assets/icons/Icon';
 import { useMemo, useState } from 'react';
 import { useThemeVersion } from '@/design-system/theme';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { Modal } from '@/design-system/components/Modal';
 import { Button, Dropdown, Input, Page, Toast } from '@/design-system/components';
 import { formatAxisRange } from '../format/axisFormat';
@@ -24,6 +27,8 @@ import {
     type OverlapPanelInput,
 } from './overlapModel';
 import { useOverlapData } from './useOverlapData';
+import { localizeOverlapLoadError } from './localizeOverlapError';
+import { localizeSeriesError } from '../format/localizeSeriesError';
 import { recolorTagAnalyzerOption, resolveTagAnalyzerChartColors } from '../chart/chartThemeColors';
 import { Inline, Stack, Surface, Text } from '../ui/Presentation';
 import controls from '../ui/Controls.module.scss';
@@ -34,13 +39,27 @@ export default function OverlapModal({
     includeZeroInYAxisRange,
     onClose,
 }: OverlapModalProps): JSX.Element {
+    const { t, i18n } = useTranslation();
     const {
         seriesGroups,
         isLoading,
         loadError,
         refreshOverlapData,
         shiftPanelRange,
-    } = useOverlapData(initialPanels);
+    } = useOverlapData(initialPanels, {
+        onSeriesErrors: (errors) => {
+            const seen = new Set<string>();
+            for (const error of errors) {
+                const message = localizeSeriesError(error, i18n.t.bind(i18n));
+                if (seen.has(message)) continue;
+                seen.add(message);
+                showTranslatedToast(Toast.error, t => localizeSeriesError(error, t));
+            }
+        },
+        onLoadError: (error) => {
+            showTranslatedToast(Toast.error, t => localizeOverlapLoadError(error, t));
+        },
+    });
 
     // the panel charts' colours under the theme, as the panels themselves get them (chartThemeColors)
     const themeVersion = useThemeVersion();
@@ -61,7 +80,7 @@ export default function OverlapModal({
             <Modal.Header>
                 <Modal.Title>
                     <MdOutlineStackedLineChart size={16} />
-                    <span>Overlap Chart</span>
+                    <span>{t('overlap.header.title')}</span>
                 </Modal.Title>
                 <Modal.Close data-testid="tag-analyzer-overlap-close" />
             </Modal.Header>
@@ -75,21 +94,21 @@ export default function OverlapModal({
                         disabled={isLoading}
                         onClick={refreshOverlapData}
                         isToolTip
-                        toolTipContent="Refresh data"
-                        aria-label="Refresh data"
+                        toolTipContent={t('overlap.refresh.label')}
+                        aria-label={t('overlap.refresh.label')}
                     />
                     <div
                         data-testid="tag-analyzer-overlap-chart"
                         role="region"
-                        aria-label="Overlap chart"
+                        aria-label={t('overlap.chart.label')}
                         aria-busy={isLoading}
                     >
                         {isLoading ? (
-                            <Page.ContentText pContent="Loading overlap data..." />
+                            <Page.ContentText pContent={t('overlap.loading.label')} />
                         ) : loadError ? (
-                            <Page.ContentText pContent={loadError} />
+                            <Page.ContentText pContent={localizeOverlapLoadError(loadError, t)} />
                         ) : !option ? (
-                            <Page.ContentText pContent="No overlap data." />
+                            <Page.ContentText pContent={t('overlap.empty.label')} />
                         ) : (
                             <EChart
                                 data-testid="viewport-surface"
@@ -114,7 +133,7 @@ export default function OverlapModal({
                 </Page.ContentBlock>
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Cancel data-testid="close-button">Close</Modal.Cancel>
+                <Modal.Cancel data-testid="close-button">{t('overlap.close.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );
@@ -123,13 +142,29 @@ export default function OverlapModal({
 // -------------------- Local --------------------
 
 const OVERLAP_SHIFT_UNIT_OPTIONS = [
-    { label: 'ms', value: TimeUnit.Millisecond, testId: 'tag-analyzer-overlap-shift-unit-millisecond' },
-    { label: 'sec', value: TimeUnit.Second, testId: 'tag-analyzer-overlap-shift-unit-sec' },
-    { label: 'min', value: TimeUnit.Minute, testId: 'tag-analyzer-overlap-shift-unit-min' },
-    { label: 'hour', value: TimeUnit.Hour, testId: 'tag-analyzer-overlap-shift-unit-hour' },
-    { label: 'day', value: TimeUnit.Day, testId: 'tag-analyzer-overlap-shift-unit-day' },
-];
-const OVERLAP_SHIFT_ERROR_MESSAGE = 'Shift amount must be 0 or greater.';
+    { value: TimeUnit.Millisecond, testId: 'tag-analyzer-overlap-shift-unit-millisecond' },
+    { value: TimeUnit.Second, testId: 'tag-analyzer-overlap-shift-unit-sec' },
+    { value: TimeUnit.Minute, testId: 'tag-analyzer-overlap-shift-unit-min' },
+    { value: TimeUnit.Hour, testId: 'tag-analyzer-overlap-shift-unit-hour' },
+    { value: TimeUnit.Day, testId: 'tag-analyzer-overlap-shift-unit-day' },
+] as const;
+
+type OverlapShiftUnit = (typeof OVERLAP_SHIFT_UNIT_OPTIONS)[number]['value'];
+
+function localizeOverlapUnit(unit: OverlapShiftUnit, t: TFunction): string {
+    switch (unit) {
+        case TimeUnit.Millisecond:
+            return t('overlap.unit.millisecond.label');
+        case TimeUnit.Second:
+            return t('overlap.unit.sec.label');
+        case TimeUnit.Minute:
+            return t('overlap.unit.min.label');
+        case TimeUnit.Hour:
+            return t('overlap.unit.hour.label');
+        case TimeUnit.Day:
+            return t('overlap.unit.day.label');
+    }
+}
 
 type OverlapModalProps = {
     initialPanels: OverlapPanelInput[];
@@ -147,6 +182,7 @@ function OverlapPanelRow({
     isNumericXAxis: boolean;
     onShiftRange: (panelKey: string, delta: number) => void;
 }): JSX.Element {
+    const { t } = useTranslation();
     const [shiftAmount, setShiftAmount] = useState('1');
     const [shiftUnit, setShiftUnit] = useState(TimeUnit.Second);
 
@@ -156,13 +192,13 @@ function OverlapPanelRow({
             ? amount
             : getTimeUnitMilliseconds(shiftUnit, amount)) * direction;
         if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(delta)) {
-            Toast.error(OVERLAP_SHIFT_ERROR_MESSAGE, undefined);
+            showTranslatedToast(Toast.error, t => t('overlap.shift-error.error'));
             return;
         }
         if (delta === 0) return;
 
         if (!Number.isFinite(seriesGroup.shiftValue + delta)) {
-            Toast.error(OVERLAP_SHIFT_ERROR_MESSAGE, undefined);
+            showTranslatedToast(Toast.error, t => t('overlap.shift-error.error'));
             return;
         }
         onShiftRange(seriesGroup.panelKey, delta);
@@ -177,7 +213,7 @@ function OverlapPanelRow({
                 <Text variant="caption" tone="default" weight="semibold" truncate>
                     {seriesGroup.name}
                 </Text>
-                <Text variant="caption" tone="secondary">Original</Text>
+                <Text variant="caption" tone="secondary">{t('overlap.original.label')}</Text>
                 <Text variant="caption" tone="secondary" truncate
                     data-testid="original-range"
                 >
@@ -187,7 +223,7 @@ function OverlapPanelRow({
                         false,
                     )}
                 </Text>
-                <Text variant="caption" tone="secondary">Altered</Text>
+                <Text variant="caption" tone="secondary">{t('overlap.altered.label')}</Text>
                 <Text variant="caption" tone="secondary" truncate
                     data-testid="altered-range"
                 >
@@ -206,12 +242,12 @@ function OverlapPanelRow({
                     icon={<VscChevronLeft size={14} />}
                     onClick={() => shiftPanelRange(-1)}
                     isToolTip
-                    toolTipContent="Shift altered range left"
-                    aria-label={`Shift altered range left for ${seriesGroup.name}`}
+                    toolTipContent={t('overlap.shift-left.label')}
+                    aria-label={t('overlap.shift-left-aria.aria-label', { name: seriesGroup.name })}
                 />
                 <Input
                     data-testid="shift-amount"
-                    aria-label={`Shift amount for ${seriesGroup.name}`}
+                    aria-label={t('overlap.amount-aria.aria-label', { name: seriesGroup.name })}
                     type="number"
                     min={0}
                     step="any"
@@ -222,7 +258,7 @@ function OverlapPanelRow({
                 />
                 {!isNumericXAxis && (
                     <Dropdown.Root
-                        options={OVERLAP_SHIFT_UNIT_OPTIONS}
+                        options={OVERLAP_SHIFT_UNIT_OPTIONS.map((option) => ({ ...option, label: localizeOverlapUnit(option.value, t) }))}
                         value={shiftUnit}
                         onChange={(unit) => setShiftUnit(unit as TimeUnit)}
                         style={{ width: 72 }}
@@ -240,8 +276,8 @@ function OverlapPanelRow({
                     icon={<VscChevronRight size={14} />}
                     onClick={() => shiftPanelRange(1)}
                     isToolTip
-                    toolTipContent="Shift altered range right"
-                    aria-label={`Shift altered range right for ${seriesGroup.name}`}
+                    toolTipContent={t('overlap.shift-right.label')}
+                    aria-label={t('overlap.shift-right-aria.aria-label', { name: seriesGroup.name })}
                 />
             </Inline>
         </Surface>

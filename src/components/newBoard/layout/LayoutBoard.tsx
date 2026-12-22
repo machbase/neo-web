@@ -1,5 +1,8 @@
 import { Component, Fragment, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
+    defaultSectionKind,
+    defaultSectionNote,
     clampSectionHeight,
     createSection,
     findNode,
@@ -7,6 +10,7 @@ import {
     SECTION_MIN_HEIGHT,
     LayoutNode,
     LayoutResult,
+    type LayoutReason,
     moveNode,
     insertNode,
     resizeColumns,
@@ -185,7 +189,6 @@ const useDragAutoScroll = (aOn: boolean, aRootRef: React.RefObject<HTMLElement>)
     }, [aOn, aRootRef]);
 };
 
-const SIZE_TITLES: Record<WidgetSize, string> = { 1: '1 of 4 columns', 2: '2 of 4 columns', 3: '3 of 4 columns', 4: 'The whole row' };
 
 interface LayoutBoardProps {
     pNodes: SectionNode[];
@@ -195,7 +198,7 @@ interface LayoutBoardProps {
     /** `automatic`: a change the board made by itself (fitting heights), not an edit of the user's. */
     pOnChange: (aNodes: SectionNode[], aOptions?: { automatic?: boolean }) => void;
     pOnRemove: (aId: string) => void;
-    pOnRefused: (aReason: string) => void;
+    pOnRefused: (aReason: LayoutReason) => void;
     pRenderWidget: (aNode: WidgetNode) => React.ReactNode;
     pWidgetLabel: (aNode: WidgetNode) => string;
     /** Widgets with options get a settings button while editing. */
@@ -205,6 +208,7 @@ interface LayoutBoardProps {
 }
 
 export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChange, pOnRemove, pOnRefused, pRenderWidget, pWidgetLabel, pOnConfigure, pUnavailable }: LayoutBoardProps) => {
+    const { t } = useTranslation();
     const [sDropMark, setDropMark] = useState<string | undefined>(undefined);
     // Height while a section's bottom edge is being dragged; written to the layout on release.
     // `holders`: sections with a set height that grow along when this one outgrows them.
@@ -676,14 +680,14 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
 
     const sizeControl = (aNode: LayoutNode, aSizes: WidgetSize[]) =>
         aSizes.length > 1 ? (
-            <span className="nb-sizes" role="group" aria-label="Size">
+            <span className="nb-sizes" role="group" aria-label={t('layout-board.size.label')}>
                 {aSizes.map((aSize) => (
                     <button
                         type="button"
                         key={aSize}
                         data-testid={`size-${aSize}`}
                         aria-pressed={aNode.size === aSize}
-                        title={SIZE_TITLES[aSize]}
+                        title={aSize === 4 ? t('layout-board.whole-row.label') : t('layout-board.columns.label', { count: aSize })}
                         onClick={() => pOnChange(resizeColumns(pNodes, aNode.id, aSize))}
                     >
                         {aSize}
@@ -715,9 +719,9 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                 type="button"
                 className="nb-icon-btn nb-ctl-more-btn"
                 data-testid="more"
-                aria-label={`More for ${aLabel}`}
+                aria-label={t('layout-board.more-aria.aria-label', { name: aLabel })}
                 aria-expanded={sMoreId === aNode.id}
-                title="Size and settings"
+                title={t('layout-board.size-settings.label')}
                 onClick={(aEvent) => {
                     const sButton = aEvent.currentTarget.getBoundingClientRect();
                     const sBoard = sRootRef.current?.getBoundingClientRect();
@@ -761,7 +765,7 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
     );
 
     const removeButton = (aNode: LayoutNode, aLabel: string, aTestId = 'remove') => (
-        <button type="button" className="nb-icon-btn nb-remove" data-testid={aTestId} aria-label={`Remove ${aLabel}`} title={aNode.kind === 'section' ? 'Remove this section and what is in it' : 'Remove from the New tab'} onClick={() => pOnRemove(aNode.id)}>
+        <button type="button" className="nb-icon-btn nb-remove" data-testid={aTestId} aria-label={t('layout-board.remove-aria.aria-label', { name: aLabel })} title={t(aNode.kind === 'section' ? 'layout-board.remove-section.label' : 'layout-board.remove-widget.label')} onClick={() => pOnRemove(aNode.id)}>
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                 <path d="M1.5 5h7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
@@ -795,14 +799,14 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                 >
                     {pEditing ? (
                         <span className="nb-widget-ctl" data-testid="bar">
-                            <span className="nb-grip" data-testid="grip" title="Drag onto another widget to put it before that one" aria-hidden="true">
+                            <span className="nb-grip" data-testid="grip" title={t('layout-board.drag-widget.label')} aria-hidden="true">
                                 ⋮⋮
                             </span>
                             <span className="nb-widget-label">{sLabel}</span>
-                            <button type="button" className="nb-icon-btn nb-move" data-testid="move-earlier" aria-label={`Move ${sLabel} earlier`} title="Move earlier in this section" onClick={() => apply(shiftNode(pNodes, aNode.id, -1))}>
+                            <button type="button" className="nb-icon-btn nb-move" data-testid="move-earlier" aria-label={t('layout-board.earlier-aria.aria-label', { name: sLabel })} title={t('layout-board.earlier.label')} onClick={() => apply(shiftNode(pNodes, aNode.id, -1))}>
                                 ←
                             </button>
-                            <button type="button" className="nb-icon-btn nb-move" data-testid="move-later" aria-label={`Move ${sLabel} later`} title="Move later in this section" onClick={() => apply(shiftNode(pNodes, aNode.id, 1))}>
+                            <button type="button" className="nb-icon-btn nb-move" data-testid="move-later" aria-label={t('layout-board.later-aria.aria-label', { name: sLabel })} title={t('layout-board.later.label')} onClick={() => apply(shiftNode(pNodes, aNode.id, 1))}>
                                 →
                             </button>
                             {sSizes.length > 1 || (pOnConfigure && CONFIGURABLE.has(aNode.type))
@@ -812,7 +816,7 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                                       <>
                                           {sizeControl(aNode, sSizes)}
                                           {pOnConfigure && CONFIGURABLE.has(aNode.type) ? (
-                                              <button type="button" className="nb-icon-btn" data-testid="settings" aria-label={`Settings for ${sLabel}`} title="Settings" onClick={() => pOnConfigure(aNode)}>
+                                              <button type="button" className="nb-icon-btn" data-testid="settings" aria-label={t('layout-board.settings-aria.aria-label', { name: sLabel })} title={t('layout-board.settings.label')} onClick={() => pOnConfigure(aNode)}>
                                                   ⚙
                                               </button>
                                           ) : null}
@@ -823,7 +827,7 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                         </span>
                     ) : null}
                     <div className="nb-widget-body" ref={(aEl) => setInert(aEl, pEditing)}>
-                        {sUnavailable ? <p className="nb-widget-unavailable">Not shown to this account. {sUnavailable}.</p> : <WidgetBoundary>{pRenderWidget(aNode)}</WidgetBoundary>}
+                        {sUnavailable ? <p className="nb-widget-unavailable">{t('layout-board.unavailable.error', { reason: sUnavailable })}</p> : <WidgetBoundary pMessage={t('layout-board.widget-failed.error')}>{pRenderWidget(aNode)}</WidgetBoundary>}
                     </div>
                     {pEditing ? (
                         <div
@@ -831,10 +835,10 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                             data-testid="widget-resize"
                             role="separator"
                             aria-orientation="horizontal"
-                            aria-label={`Height of ${sLabel}`}
+                            aria-label={t('layout-board.height-aria.aria-label', { name: sLabel })}
                             aria-valuenow={aNode.height}
                             tabIndex={0}
-                            title={aNode.height ? `${aNode.height}px · drag to change, double-click for automatic height` : 'Drag to set the height of this widget'}
+                            title={aNode.height ? t('layout-board.height-set.label', { height: aNode.height }) : t('layout-board.widget-height-auto.label')}
                             onPointerDown={(aEvent) => startWidgetResize(aEvent, aNode)}
                             onDoubleClick={() => pOnChange(updateNode(pNodes, aNode.id, { height: undefined }))}
                             onKeyDown={(aEvent) => {
@@ -854,7 +858,11 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
             );
         }
 
-        const sLabel = aNode.title || 'Untitled section';
+        const defaultType = defaultSectionKind(aNode);
+        const noteType = defaultSectionNote(aNode);
+        const displayTitle = defaultType ? t(`widget-panel.builtin.${defaultType}.title`) : aNode.title;
+        const displayNote = noteType ? t(`new-board.default-section-note.${noteType}.description`) : aNode.note;
+        const sLabel = displayTitle || t('new-board.untitled-section.label');
         const sSelected = pEditing && pSelectedId === aNode.id;
         const sHeight = sLive?.id === aNode.id ? sLive.height : (sLive?.holders.find((aHolder) => aHolder.id === aNode.id)?.height ?? aNode.height);
         return (
@@ -863,7 +871,7 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                     className={`nb-section nb-depth-${Math.min(aDepth, 2)}${aNode.title || pEditing ? '' : ' is-untitled'}${sSelected ? ' is-selected' : ''}${sHeight ? ' has-own-height' : ''}${sDropMark === `end:${aNode.id}` ? ' is-drop-into' : ''}`}
                     data-testid={`section-${encodeURIComponent(aNode.id)}`}
                     data-section-id={aNode.id}
-                    aria-label={aNode.title || undefined}
+                    aria-label={displayTitle || undefined}
                     onClick={
                         pEditing
                             ? (aEvent) => {
@@ -876,32 +884,32 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                     <div className="nb-section-head" data-testid="head">
                         {pEditing ? (
                             <>
-                                <span className="nb-grip" data-testid="grip" title="Drag to move this section" aria-hidden="true">
+                                <span className="nb-grip" data-testid="grip" title={t('layout-board.drag-section.label')} aria-hidden="true">
                                     ⋮⋮
                                 </span>
                                 <input
                                     className="nb-section-title-input"
                                     data-testid="title"
-                                    aria-label="Section title"
-                                    value={aNode.title}
-                                    placeholder="Untitled section"
+                                    aria-label={t('layout-board.section.title')}
+                                    value={displayTitle}
+                                    placeholder={t('new-board.untitled-section.label')}
                                     maxLength={60}
                                     onFocus={() => pOnSelect(aNode.id)}
                                     onChange={(aEvent) => pOnChange(updateNode(pNodes, aNode.id, { title: aEvent.target.value, note: undefined }))}
                                 />
                             </>
                         ) : (
-                            <h2>{aNode.title}</h2>
+                            <h2>{displayTitle}</h2>
                         )}
                         <span className="nb-section-side">
-                            {!pEditing && aNode.note ? <small>{aNode.note}</small> : null}
+                            {!pEditing && displayNote ? <small>{displayNote}</small> : null}
                             {pEditing ? (
                                 <span className="nb-section-ctl">
                                     {aDepth > 0 ? moreMenu(aNode, sLabel, sizeControl(aNode, sizesIn(aNode, aParent))) : null}
-                                    <button type="button" className="nb-icon-btn nb-move" data-testid="move-up" aria-label={`Move ${sLabel} up`} title="Move up" onClick={() => apply(shiftNode(pNodes, aNode.id, -1))}>
+                                    <button type="button" className="nb-icon-btn nb-move" data-testid="move-up" aria-label={t('layout-board.up-aria.aria-label', { name: sLabel })} title={t('layout-board.up.label')} onClick={() => apply(shiftNode(pNodes, aNode.id, -1))}>
                                         ↑
                                     </button>
-                                    <button type="button" className="nb-icon-btn nb-move" data-testid="move-down" aria-label={`Move ${sLabel} down`} title="Move down" onClick={() => apply(shiftNode(pNodes, aNode.id, 1))}>
+                                    <button type="button" className="nb-icon-btn nb-move" data-testid="move-down" aria-label={t('layout-board.down-aria.aria-label', { name: sLabel })} title={t('layout-board.down.label')} onClick={() => apply(shiftNode(pNodes, aNode.id, 1))}>
                                         ↓
                                     </button>
                                     {removeButton(aNode, sLabel)}
@@ -918,7 +926,7 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                             data-testid="body"
                             className={`nb-section-body nb-cols-${sSizeClass}${sHeight ? ' has-height' : ''}${aNode.children.length ? '' : ' is-empty'}${endsWithSection(aNode) ? ' ends-with-section' : ''}`}
                             style={sHeight ? { height: sHeight + (pEditing ? extraOf(aNode) : 0), gridTemplateRows: rowTracks(aNode, sHeight, pEditing && aDepth === 0 ? EDIT_BAR_ROOM : 0), ['--nb-row-h' as string]: `${widgetRowHeight(aNode, sHeight)}px` } : undefined}
-                            data-empty-hint={pEditing && !aNode.children.length ? 'Empty section. Drop a widget here, or select it and press + in the panel.' : undefined}
+                            data-empty-hint={pEditing && !aNode.children.length ? t('layout-board.empty-section.label') : undefined}
                             {...dropProps(`end:${aNode.id}`, aNode.id, undefined, aNode)}
                         >
                             {aNode.children.map((aChild, aChildIndex) => renderNode(aChild, aNode, aChildIndex, aDepth + 1))}
@@ -929,10 +937,10 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                                 data-testid="resize"
                                 role="separator"
                                 aria-orientation="horizontal"
-                                aria-label={`Height of ${sLabel}`}
+                                aria-label={t('layout-board.height-aria.aria-label', { name: sLabel })}
                                 aria-valuenow={sHeight}
                                 tabIndex={0}
-                                title={sHeight ? `${sHeight}px · drag to change, double-click for automatic height` : 'Drag down to make this section taller'}
+                                title={sHeight ? t('layout-board.height-set.label', { height: sHeight }) : t('layout-board.height-auto.label')}
                                 onPointerDown={(aEvent) => startResize(aEvent, aNode)}
                                 onDoubleClick={() => pOnChange(updateNode(pNodes, aNode.id, { height: undefined }))}
                                 onKeyDown={(aEvent) => {
@@ -969,7 +977,7 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
                         }
                     }}
                 >
-                    + Add section here
+                    + {t('layout-board.add-section.label')}
                 </button>
             </div>
         ) : null;
@@ -989,12 +997,12 @@ export const LayoutBoard = ({ pNodes, pEditing, pSelectedId, pOnSelect, pOnChang
 };
 
 /** One widget that fails to draw shows a note in its own tile; the board and the app keep going. */
-class WidgetBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class WidgetBoundary extends Component<{ children: ReactNode; pMessage: string }, { failed: boolean }> {
     state = { failed: false };
     static getDerivedStateFromError() {
         return { failed: true };
     }
     render() {
-        return this.state.failed ? <p className="nb-widget-unavailable" data-testid="widget-failed">This widget could not be shown. Check its settings, or remove it.</p> : this.props.children;
+        return this.state.failed ? <p className="nb-widget-unavailable" data-testid="widget-failed">{this.props.pMessage}</p> : this.props.children;
     }
 }

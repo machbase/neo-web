@@ -9,6 +9,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { Bridge } from './index';
+import i18n from '@/i18n';
 import { delBridge } from '@/api/repository/bridge';
 import { Toast } from '@/design-system/components';
 import { gBridgeList } from '@/recoil/recoil';
@@ -96,4 +97,16 @@ describe('Bridge delete failure', () => {
         await waitFor(() => expect(Toast.success).toHaveBeenCalled());
         expect(Toast.error).not.toHaveBeenCalled();
     });
+});
+
+it('keeps the bridge name and server error unchanged in Korean', async () => {
+    (delBridge as jest.Mock).mockResolvedValue({ success: false, reason: 'MACHCLI-ERR-2840' });
+    renderBridge();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    expect(screen.getByText('my-bridge')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('삭제'));
+    await act(async () => { fireEvent.click(screen.getByTestId('confirm')); });
+    expect(delBridge).toHaveBeenCalledWith('my-bridge');
+    expect(Toast.error).toHaveBeenCalledWith('MACHCLI-ERR-2840', expect.anything());
+    await act(async () => { await i18n.changeLanguage('en'); });
 });

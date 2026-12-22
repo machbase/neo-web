@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
+import i18n from '@/i18n';
 import { createTestPanel, renderPanelEditor } from './editorTestUtils';
 
 describe('PanelEditor General tab', () => {
@@ -70,4 +71,14 @@ describe('PanelEditor General tab', () => {
             'Save and Save As will include the current visible range.',
         );
     });
+});
+
+test('switching language keeps the unsaved chart title unchanged', async () => {
+    const { onApply } = renderPanelEditor('general');
+    fireEvent.change(screen.getByTestId('editor-title-input'), { target: { value: 'SELECT 품질' } });
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    expect(screen.getByRole('textbox', { name: '차트 제목' })).toHaveValue('SELECT 품질');
+    fireEvent.click(screen.getByTestId('editor-apply'));
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ title: 'SELECT 품질' }));
+    await act(async () => { await i18n.changeLanguage('en'); });
 });

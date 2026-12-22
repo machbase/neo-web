@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { RecoilRoot } from 'recoil';
 import Tql from './index';
+import i18n from '@/i18n';
 import { getTqlChart } from '@/api/repository/machiot';
 
 // Heavy / canvas-bound dependencies are stubbed so the test stays focused on the
@@ -284,4 +285,30 @@ describe('Tql JSON text result', () => {
         await waitFor(() => expect(resultText()).toBe(sDeep));
         expect(screen.getByRole('button', { name: 'JSON format' })).toBeDisabled();
     });
+});
+
+test('localizes processing but preserves identical text returned by the server', async () => {
+    let resolve!: (value: any) => void;
+    jest.mocked(getTqlChart).mockReturnValue(new Promise((done) => { resolve = done; }) as any);
+    renderTql();
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    fireEvent.click(screen.getByRole('button', { name: '코드 실행' }));
+    expect(screen.getByTestId('tql-result-text')).toHaveTextContent('처리 중...');
+    await act(async () => { resolve({ status: 200, headers: { 'content-type': 'text/plain' }, data: 'Processing...' }); });
+    expect(screen.getByTestId('tql-result-text')).toHaveTextContent('Processing...');
+    await act(async () => { await i18n.changeLanguage('en'); });
+});
+
+test.each(['', 'Error'])('TQL keeps the original error %p and translates only the fallback without re-running', async message => {
+    jest.mocked(getTqlChart).mockReset().mockRejectedValue(new Error(message));
+    renderTql();
+    runQuery();
+    await waitFor(() => expect(screen.getByTestId('tql-result-text')).toHaveTextContent('Error'));
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('tql-result-text')).toHaveTextContent(message || '오류');
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByTestId('tql-result-text')).toHaveTextContent('Error');
+        expect(getTqlChart).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

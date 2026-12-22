@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import './PkgVersionMenu.scss';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { VscEdit, VscDebugDisconnect } from 'react-icons/vsc';
@@ -58,6 +59,7 @@ const OTHER = '__other__';
  * catalog, and the same bottom button acts on it. Such a tag always asks first.
  */
 export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online = true, card, rows, onPick, onClose }: Props) => {
+    const { t } = useTranslation();
     const { getExperiment } = useExperiment();
     const state = usePlanState(card);
     const [custom, setCustom] = useState('');
@@ -112,18 +114,20 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
     const typedPlan = other && typed ? planPackageChange(state, { kind: mode, name: card.name, tag: typed }) : undefined;
     const canRun = other ? !!typedPlan && !typedPlan.blocked : !!row && !!plan && row.selectable && !plan.blocked;
     const target = other ? typed : row ? stripVPrefix(row.version) : '';
-    const label = target ? (mode === 'install' ? `Install ${target}` : `Update to ${target}`) : mode === 'install' ? 'Install' : 'Update';
+    const label = target
+        ? t(mode === 'install' ? 'pkg-version.target-install.label' : 'pkg-version.target-update.label', { version: target })
+        : t(mode === 'install' ? 'app-card.install.label' : 'app-card.update.label');
     const hint = other
         ? typedPlan && !typedPlan.unlisted
-            ? planHint(typedPlan, serverVersion)
-            : 'Downloads this tag from GitHub after you confirm in the next step.'
+            ? planHint(typedPlan, serverVersion, t)
+            : t('pkg-version.confirm.hint')
         : !row || !plan
           ? ''
           : row.state === 'current'
-            ? 'This is the installed version.'
+            ? t('pkg-version.installed.hint')
             : row.state === 'belowCurrent'
-              ? 'Older than the installed version.'
-              : planHint(plan, serverVersion);
+              ? t('pkg-version.older.hint')
+              : planHint(plan, serverVersion, t);
     const run = () => {
         if (!canRun) return;
         if (other) onPick({ kind: mode, name: card.name, tag: typed });
@@ -136,24 +140,23 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
             <div className="pkg-version-menu" ref={rootRef}>
                 <div className="pkg-version-menu-header">
                     <span>
-                        {card.name} · {mode}
+                        {card.name} · {t(`pkg-version.${mode}.label`)}
                     </span>
                     <span>
-                        server <strong>{serverName(serverVersion)}</strong>
+                        {t('pkg-version.server.label')} <strong>{serverName(serverVersion, t)}</strong>
                     </span>
                 </div>
                 {!online && (
                     <div className="pkg-version-menu-offline">
                         <VscDebugDisconnect size={12} />
-                        <span>Hub unreachable — only versions on this server can be installed.</span>
+                        <span>{t('pkg-version.offline-help.label')}</span>
                     </div>
                 )}
                 <div className="pkg-version-menu-panes" onClick={(e) => e.stopPropagation()}>
                     <div className="pkg-version-menu-list">
                         {rows.length === 0 && (
                             <div className="pkg-version-menu-empty">
-                                No published version in the catalog
-                                {experiment ? ' — use Other version.' : '.'}
+                                {t(experiment ? 'pkg-version.empty-experiment.label' : 'pkg-version.empty.label')}
                             </div>
                         )}
                         {/* `row.version` is a safe key: it is the version's id, and the catalog has
@@ -170,13 +173,17 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                 >
                                     <span className="pkg-version-menu-ver" title={`v${stripVPrefix(r.version)}`}>v{stripVPrefix(r.version)}</span>
                                     <span className="pkg-version-menu-tags">
-                                        {r.version === planDefault && <span className="pkg-version-menu-badge pkg-version-menu-badge--default">default</span>}
-                                        {r.state === 'current' && <span className="pkg-version-menu-badge pkg-version-menu-badge--current">current</span>}
+                                        {r.version === planDefault && <span className="pkg-version-menu-badge pkg-version-menu-badge--default">{t('pkg-version.default.label')}</span>}
+                                        {r.state === 'current' && <span className="pkg-version-menu-badge pkg-version-menu-badge--current">{t('pkg-version.current.label')}</span>}
                                         {/* Shown online too: with a local archive present the menu
                                             mixes "local 1.2.0" and "hub 1.3.0" in one list, and the
                                             user should see which one is on this machine. */}
-                                        {r.origin.from === 'local' && <span className="pkg-version-menu-badge pkg-version-menu-badge--local">local</span>}
-                                        <span className={`pkg-version-menu-dot pkg-version-menu-dot--${r.state === 'current' ? 'ok' : fit}`} aria-label={fit} />
+                                        {r.origin.from === 'local' && <span className="pkg-version-menu-badge pkg-version-menu-badge--local">{t('pkg-version.local.label')}</span>}
+                                        <span
+                                            className={`pkg-version-menu-dot pkg-version-menu-dot--${r.state === 'current' ? 'ok' : fit}`}
+                                            role="img"
+                                            aria-label={t(`pkg-version.fit.${fit}.aria-label`)}
+                                        />
                                     </span>
                                 </button>
                             );
@@ -188,9 +195,9 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                 onClick={() => setPicked(OTHER)}
                             >
                                 <VscEdit size={12} />
-                                <span>Other version…</span>
+                                <span>{t('pkg-version.custom.label')}…</span>
                                 <span className="pkg-version-menu-tags">
-                                    <span className="pkg-version-menu-dev">DEV</span>
+                                    <span className="pkg-version-menu-dev">{t('pkg-version.development.label')}</span>
                                 </span>
                             </button>
                         )}
@@ -198,13 +205,13 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                     <div className="pkg-version-menu-side">
                         {other ? (
                             <>
-                                <div className="pkg-version-menu-side-title">Other version</div>
+                                <div className="pkg-version-menu-side-title">{t('pkg-version.custom.label')}</div>
                                 <Input
                                     fullWidth
                                     size="sm"
                                     autoFocus
-                                    placeholder="e.g. 1.0.6-dev"
-                                    aria-label={`${mode} another version`}
+                                    placeholder={t('pkg-version.example.label')}
+                                    aria-label={t(mode === 'install' ? 'pkg-version.custom-install.label' : 'pkg-version.custom-update.label')}
                                     value={custom}
                                     onChange={(e) => setCustom(e.target.value)}
                                     onKeyDown={(e) => {
@@ -217,8 +224,8 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                 />
                                 <div className="pkg-version-menu-checks">
                                     {(typedPlan && !typedPlan.unlisted && typedPlan.target
-                                        ? planChecks(typedPlan, state)
-                                        : [{ mark: 'off' as const, text: 'Not in the catalog — server range and dependencies unknown' }]
+                                        ? planChecks(typedPlan, state, t)
+                                        : [{ mark: 'off' as const, text: t('pkg-version.unknown-checks.message') }]
                                     ).map((c, i) => (
                                         <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
                                             <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
@@ -230,9 +237,9 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                         ) : row && plan ? (
                             <>
                                 <div className="pkg-version-menu-side-title">v{stripVPrefix(row.version)}</div>
-                                <div className="pkg-version-menu-side-sect">Checks on this server</div>
+                                <div className="pkg-version-menu-side-sect">{t('pkg-version.checks.title')}</div>
                                 <div className="pkg-version-menu-checks">
-                                    {planChecks(plan, state).map((c, i) => (
+                                    {planChecks(plan, state, t).map((c, i) => (
                                         <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
                                             <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
                                             <span>{c.text}</span>
@@ -241,7 +248,7 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                 </div>
                             </>
                         ) : (
-                            <div className="pkg-version-menu-empty">Pick a version.</div>
+                            <div className="pkg-version-menu-empty">{t('pkg-version.pick.hint')}</div>
                         )}
                     </div>
                 </div>

@@ -2,11 +2,57 @@
 
 import { useRef, useCallback, useState } from 'react';
 import { getCamera } from '@/api/repository/mediaSvr';
+import type { TFunction } from 'i18next';
+
+export type LiveStartFailureReason =
+    | { kind: 'no-url'; cameraId: string }
+    | { kind: 'whep'; status: number; response: string }
+    | { kind: 'external'; message: string };
+
+export type LiveFailure =
+    | { kind: 'no-camera' | 'connection-lost' }
+    | { kind: 'start-failed'; reason: LiveStartFailureReason };
+
+export type LiveStatusEvent =
+    | { kind: 'no-camera' | 'connecting' | 'playing' | 'playback-failed' | 'webrtc-lost' | 'recording' }
+    | { kind: 'start-failed'; reason: LiveStartFailureReason };
+
+class LiveConnectionError extends Error {
+    constructor(readonly reason: LiveStartFailureReason) { super(); }
+}
+
+const formatLiveStartReason = (reason: LiveStartFailureReason, t: TFunction): string => {
+    switch (reason.kind) {
+        case 'no-url': return t('video-live.no-url.label', { cameraId: reason.cameraId });
+        case 'whep': return t('video-live.whep-failed.error', { status: reason.status, response: reason.response });
+        case 'external': return reason.message;
+    }
+};
+
+export const localizeLiveFailure = (failure: LiveFailure, t: TFunction): string => {
+    switch (failure.kind) {
+        case 'no-camera': return t('video-live.no-camera.label');
+        case 'connection-lost': return t('video-live.connection-lost.label');
+        case 'start-failed': return t('video-live.start-failed.error', { reason: formatLiveStartReason(failure.reason, t) });
+    }
+};
+
+export const localizeLiveStatus = (event: LiveStatusEvent, t: TFunction): string => {
+    switch (event.kind) {
+        case 'no-camera': return t('video-live.no-camera.label');
+        case 'connecting': return t('video-live.connecting.label');
+        case 'playing': return t('video-live.playing.label');
+        case 'playback-failed': return t('video-live.playback-failed.error');
+        case 'webrtc-lost': return t('video-live.webrtc-lost.label');
+        case 'recording': return t('video-live.recording.label');
+        case 'start-failed': return t('video-live.start-failed.error', { reason: formatLiveStartReason(event.reason, t) });
+    }
+};
 
 interface LiveModeState {
     isLive: boolean;
     isConnecting: boolean;
-    error: string | null;
+    error: LiveFailure | null;
 }
 
 const INITIAL_LIVE_MODE_STATE: LiveModeState = {
@@ -15,8 +61,15 @@ const INITIAL_LIVE_MODE_STATE: LiveModeState = {
     error: null,
 };
 
-export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraId: string | null, onStatusChange?: (status: string, isError?: boolean) => void, baseUrl?: string) {
+export function useLiveMode(
+    videoRef: React.RefObject<HTMLVideoElement>,
+    cameraId: string | null,
+    onStatusChange?: (event: LiveStatusEvent, isError?: boolean) => void,
+    baseUrl?: string,
+) {
     const [state, setState] = useState<LiveModeState>(INITIAL_LIVE_MODE_STATE);
+    const onStatusChangeRef = useRef(onStatusChange);
+    onStatusChangeRef.current = onStatusChange;
 
     const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
     const connectionTokenRef = useRef(0);
@@ -70,13 +123,13 @@ export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraI
             const isStaleConnection = (pc?: RTCPeerConnection | null) => connectionTokenRef.current !== connectionToken || (!!pc && peerConnectionRef.current !== pc);
 
             if (!cameraId) {
-                onStatusChange?.('No camera selected', true);
-                setLiveState({ isLive: false, isConnecting: false, error: 'No camera selected' });
+                onStatusChangeRef.current?.({ kind: 'no-camera' }, true);
+                setLiveState({ isLive: false, isConnecting: false, error: { kind: 'no-camera' } });
                 return;
             }
 
             setLiveState({ isLive: false, isConnecting: true, error: null });
-            onStatusChange?.('Connecting WebRTC...');
+            onStatusChangeRef.current?.({ kind: 'connecting' });
 
             let pc: RTCPeerConnection | null = null;
 
@@ -88,7 +141,7 @@ export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraI
                 const webrtcUrl = cameraRes?.data?.webrtc_url;
 
                 if (!webrtcUrl) {
-                    throw new Error(`Camera "${cameraId}" has no webrtc_url configured`);
+                    throw new LiveConnectionError({ kind: 'no-url', cameraId });
                 }
 
 
@@ -116,11 +169,11 @@ export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraI
                                 .play()
                                 .then(() => {
                                     if (!pc || isStaleConnection(pc)) return;
-                                    onStatusChange?.('Playing live stream (WebRTC)');
+                                    onStatusChangeRef.current?.({ kind: 'playing' });
                                 })
                                 .catch(() => {
                                     if (!pc || isStaleConnection(pc)) return;
-                                    onStatusChange?.('Playback failed', true);
+                                    onStatusChangeRef.current?.({ kind: 'playback-failed' }, true);
                                 });
                         };
 
@@ -138,8 +191,8 @@ export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraI
                 pc.oniceconnectionstatechange = () => {
                     if (!pc || isStaleConnection(pc)) return;
                     if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
-                        onStatusChange?.('WebRTC connection lost', true);
-                        setLiveState((prev) => ({ ...prev, error: 'Connection lost' }));
+                        onStatusChangeRef.current?.({ kind: 'webrtc-lost' }, true);
+                        setLiveState((prev) => ({ ...prev, error: { kind: 'connection-lost' } }));
                     }
                 };
 
@@ -176,7 +229,7 @@ export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraI
 
                 if (!response.ok) {
                     const responseText = await response.text();
-                    throw new Error(`WHEP request failed: ${response.status}. ${responseText}`);
+                    throw new LiveConnectionError({ kind: 'whep', status: response.status, response: responseText });
                 }
 
                 // Get answer from Mediamtx
@@ -192,13 +245,13 @@ export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraI
                     return;
                 }
 
-                const errorMessage = `WebRTC start failed: ${err.message}`;
-                onStatusChange?.(errorMessage, true);
-                setLiveState({ isLive: false, isConnecting: false, error: errorMessage });
+                const failure: LiveFailure = { kind: 'start-failed', reason: err instanceof LiveConnectionError ? err.reason : { kind: 'external', message: err?.message } };
+                onStatusChangeRef.current?.(failure, true);
+                setLiveState({ isLive: false, isConnecting: false, error: failure });
                 closeLiveResources();
             }
         },
-        [baseUrl, cameraId, closeLiveResources, closePeerConnection, onStatusChange, setLiveState, videoRef],
+        [baseUrl, cameraId, closeLiveResources, closePeerConnection, setLiveState, videoRef],
     );
 
     // Start live mode via WebRTC WHEP
@@ -215,8 +268,8 @@ export function useLiveMode(videoRef: React.RefObject<HTMLVideoElement>, cameraI
         connectionTokenRef.current += 1;
         closeLiveResources();
         setLiveState({ isLive: false, isConnecting: false, error: null });
-        onStatusChange?.('Recording mode');
-    }, [closeLiveResources, onStatusChange, setLiveState]);
+        onStatusChangeRef.current?.({ kind: 'recording' });
+    }, [closeLiveResources, setLiveState]);
 
     const restartLive = useCallback(async () => {
         await openLiveConnection({ forceRestart: true });

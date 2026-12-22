@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, FolderOpen, Home, TreeFolder, Play } from '@/assets/icons/Icon';
 import { elapsedSize, elapsedTime } from '@/utils';
 import { getTypedFileList } from '@/utils/fileExistence';
@@ -9,6 +10,7 @@ import { Button, Modal, FileListHeader } from '@/design-system/components';
 import './SelectFileBtn.scss';
 
 export const SelectFileBtn = ({ btnTxt, pType, pCallback }: { pType: string; btnTxt?: string; pCallback: (aTqlPath: string) => void }) => {
+    const { t } = useTranslation();
     const [sOpen, setOpen] = useState<boolean>(false);
     const [sSelectedDir, setSelectedDir] = useState<string[]>([]);
     const [sSelectedFile, setSelectedFile] = useState<any>();
@@ -104,7 +106,7 @@ export const SelectFileBtn = ({ btnTxt, pType, pCallback }: { pType: string; btn
     return (
         <>
             <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-                {btnTxt ?? 'Select file'}
+                {btnTxt ?? t('file-picker.select.label')}
             </Button>
 
             {sOpen && (
@@ -112,7 +114,7 @@ export const SelectFileBtn = ({ btnTxt, pType, pCallback }: { pType: string; btn
                     <Modal.Header>
                         <Modal.Title>
                             <FolderOpen />
-                            <span>Open</span>
+                            <span>{t('file-picker.open.label')}</span>
                         </Modal.Title>
                         <Modal.Close />
                     </Modal.Header>
@@ -124,7 +126,8 @@ export const SelectFileBtn = ({ btnTxt, pType, pCallback }: { pType: string; btn
                             variant="ghost"
                             active={sSelectedDir.length > 0}
                             isToolTip
-                            toolTipContent="Backward"
+                            toolTipContent={t('file-picker.back.label')}
+                            aria-label={t('file-picker.back.label')}
                             icon={<ArrowLeft size={16} />}
                             onClick={() => handleBackPath()}
                         />
@@ -133,7 +136,8 @@ export const SelectFileBtn = ({ btnTxt, pType, pCallback }: { pType: string; btn
                             variant="ghost"
                             active={sDeletePath.length > 0}
                             isToolTip
-                            toolTipContent="Forward"
+                            toolTipContent={t('file-picker.forward.label')}
+                            aria-label={t('file-picker.forward.label')}
                             icon={<ArrowRight size={16} />}
                             onClick={() => handleForwardPath()}
                         />
@@ -180,7 +184,7 @@ export const SelectFileBtn = ({ btnTxt, pType, pCallback }: { pType: string; btn
                                                 )}
                                                 <span>{aItem.name}</span>
                                             </div>
-                                            <span className="select-file-btn__file-modified">{elapsedTime(aItem.lastModifiedUnixMillis)}</span>
+                                            <span className="select-file-btn__file-modified">{elapsedTime(aItem.lastModifiedUnixMillis, t)}</span>
                                             <span className="select-file-btn__file-size">{elapsedSize(aItem.size)}</span>
                                         </div>
                                     );
@@ -191,8 +195,8 @@ export const SelectFileBtn = ({ btnTxt, pType, pCallback }: { pType: string; btn
                     {/* Footer */}
                     <Modal.Footer>
                         <Button.Group>
-                            <Modal.Confirm onClick={handleSave}>OK</Modal.Confirm>
-                            <Modal.Cancel>Cancel</Modal.Cancel>
+                            <Modal.Confirm onClick={handleSave}>{t('file-picker.ok.label')}</Modal.Confirm>
+                            <Modal.Cancel>{t('file-picker.cancel.label')}</Modal.Cancel>
                         </Button.Group>
                     </Modal.Footer>
                 </Modal.Root>

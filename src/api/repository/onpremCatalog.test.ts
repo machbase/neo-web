@@ -959,7 +959,9 @@ describe('fetchLocalCatalog — one bad archive costs exactly itself', () => {
 
         const entries = (await fetchLocalCatalog()).pkgs;
         expect(entries.map((e) => e.name)).toEqual(['pkg-a']);
-        expect(getLastArchiveScanErrors()).toEqual([{ archive: 'half.zip', error: 'incomplete package.json (name/version missing)' }]);
+        expect(getLastArchiveScanErrors()).toEqual([
+            { archive: 'half.zip', error: 'incomplete package.json (name/version missing)', issue: { kind: 'incomplete-manifest' } },
+        ]);
     });
 
     // A package.json carries no github block at all, so this is the NORMAL path,

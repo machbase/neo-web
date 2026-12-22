@@ -1,8 +1,11 @@
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
 import {act, renderHook} from '@testing-library/react';
 import { exitTabSession, SessionExitReason, useTabBoards, useTabRuntimeCommands, useTabsRuntimeStore } from '@/features/tabs/runtime';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import request from '@/api/core';
 import { subscribeFileOperations } from '@/api/repository/fileWriteQueue';
+import { loadTazBoard } from '@/components/tagAnalyzer/board/boardDocuments';
 import { useDashboardVariables } from '@/components/dashboard/variable/useDashboardVariables';
 import {useBoardFileSave} from './useBoardFileSave';
 import {saveBoardFile} from '@/utils/boardFileSave';
@@ -40,10 +43,13 @@ for (const manualSucceeds of [false, true]) {
                 if (outcome === 'success' || outcome === 'rejected-after-write') disk = bytes;
                 return (outcome === 'success' ? {success: true} : {status: 500, headers: {}, data: {success: false, reason: outcome}}) as any;
             });
-            const view = renderHook(() => ({ automatic: useBoardFileSave(), boards: [useTabBoards(), useTabRuntimeCommands().updateBoards] as const }), {
+            const view = renderHook(() => ({
+                automatic: useBoardFileSave({ onSaveFailed: () => Toast.error(i18n.t('markdown-copy.save-failed.error')) }),
+                boards: [useTabBoards(), useTabRuntimeCommands().updateBoards] as const,
+            }), {
                 wrapper: ({children}) => <TabsTestRoot initialBoards={[original, draft] as any}>{children}</TabsTestRoot>,
             });
-            let manual!: Promise<boolean>, automatic!: Promise<void>;
+            let manual!: Promise<boolean>, automatic!: Promise<boolean>;
             act(() => {manual = saveBoardFile({board: original, getSaveBoards: () => view.result.current.boards[0],
                 onSuccess: submitted => view.result.current.boards[1](boards => applyFileSaveResult(boards, original, 'dsh', submitted)),
                 onRead: loaded => view.result.current.boards[1](boards => applyFileReadResult(boards, loaded)),
@@ -54,7 +60,15 @@ for (const manualSucceeds of [false, true]) {
             act(() => { view.result.current.boards[1](() => [edited, draft, {...draft, id: 'later-draft'}] as any); });
             act(() => {automatic = view.result.current.automatic(edited);});
             expect(posts).toBe(1);
-            await act(async () => {release(); await manual; await automatic;});
+            // A pending save must use the language chosen after it started.
+            jest.mocked(Toast.error).mockClear();
+            try {
+                await act(async () => {await i18n.changeLanguage('ko');});
+                let autoOk = false;
+                await act(async () => {release(); await manual; autoOk = await automatic;});
+                expect(autoOk).toBe(outcome === 'success');
+                if (outcome !== 'success') expect(Toast.error).toHaveBeenCalledWith('파일 저장에 실패했습니다. 다시 시도해 주세요.');
+            } finally { await act(async () => {await i18n.changeLanguage('en');}); }
             const current = view.result.current.boards[0][0] as typeof original;
             const persisted = JSON.parse(disk);
             const automaticStored = outcome === 'success' || outcome === 'rejected-after-write';
@@ -113,3 +127,14 @@ it.each(['store.subscribe', 'subscribeFileOperations', 'none'] as const)(
         }
     },
 );
+
+it('does not replay a TAZ load warning when acknowledging a snapshot after a later edit', () => {
+    const submitted = loadTazBoard({ version: '2.0.4', panels: [] }, 'owner', 'A.TAZ', '/');
+    const current = { ...submitted, boardTimeRange: { start: 'now-1h', end: 'now' } };
+    const [updated] = applyFileSaveResult([current], submitted, 'taz', submitted);
+    expect(updated.loadWarning).toBeUndefined();
+    expect(updated.boardTimeRange).toBe(current.boardTimeRange);
+    expect(updated.savedCode).toBe(submitted.savedCode);
+    expect(current.loadWarning).toEqual({ code: 'outdated-format', params: { version: '2.0.4' } });
+    expect(isBoardSaved(updated)).toBe(false);
+});

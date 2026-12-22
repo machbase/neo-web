@@ -2,10 +2,49 @@
 // constants that are part of the `StepResult` contract rather than of any one
 // module (see below).
 
-import type { PkgSource } from '@/utils/version/utils';
+import type { ManifestReadReason, PkgSource } from '@/utils/version/utils';
 
-/** `gone`: an uninstall that failed on the way, but took the package's files off all the same — there is nothing left to retry. */
-export type StepResult = { ok: true; log: string } | { ok: false; log: string; reason: string; gone?: true };
+/** Why a directory removal was refused before any server call. */
+export type StrayRemoveRefusal = 'unsafe_directory_name' | 'known_package_directory';
+
+export type PkgIssue =
+    | { kind: StrayRemoveRefusal; dir: string }
+    | { kind: 'no-version'; name: string }
+    | { kind: 'unexpected' | 'services-running' | 'hub-unreachable' | 'server-unread' }
+    | { kind: 'shell-not-run'; command: string }
+    | { kind: 'exit-code'; exit: string }
+    | { kind: 'copy-failed'; source: string; detail: StepFailure }
+    | { kind: 'command-failed'; script: string; detail: StepFailure }
+    | { kind: 'manifest-read'; detail: ManifestReadReason }
+    | { kind: 'missing-script'; script: 'start' | 'stop' }
+    | { kind: 'empty-copy'; source: string; path: string }
+    | { kind: 'package-remains' | 'directory-remains' | 'archive-missing'; path: string }
+    | { kind: 'script-no-output' | 'script-aborted' | 'script-failed' | 'script-error' }
+    | { kind: 'shell-failed' | 'shell-error' }
+    | { kind: 'archive-scan-failed' | 'incomplete-manifest' };
+
+export interface StepFailure {
+    /** An uninstall removed the files even though one of the steps failed. */
+    gone?: true;
+    /** Original diagnostic. Only browser checks provide structured details for display. */
+    reason: string;
+    issue?: PkgIssue;
+}
+
+export type LocalLogLine =
+    | { kind: 'install' | 'update' | 'uninstall'; name: string }
+    | { kind: 'read' | 'verify' | 'verify-removed' | 'extract-archive'; path: string }
+    | { kind: 'extract' | 'merge'; name: string; version: string; path: string }
+    | { kind: 'files-found' | 'files-missing' | 'directory-found' | 'directory-missing' | 'removed' | 'still-present' | 'unreadable' | 'nothing-running' }
+    | { kind: 'failure' | 'error'; issue: PkgIssue };
+
+export interface PackageLog {
+    /** Preserve the diagnostic string for non-UI callers. Raw entries can contain multiple lines. */
+    log: string;
+    entries?: (string | LocalLogLine)[];
+}
+
+export type StepResult = PackageLog & ({ ok: true } | ({ ok: false } & StepFailure));
 
 /**
  * The row prefix a server-side script uses to say "I failed, and here is why"
@@ -92,5 +131,6 @@ export interface LifecycleContext {
     source?: PkgSource;
     manifest?: PkgManifest;
     logs: string[];
+    localLogs?: Map<number, LocalLogLine>;
     onProgress?: (label: string) => void;
 }

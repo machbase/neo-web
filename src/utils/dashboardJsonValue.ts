@@ -1,5 +1,12 @@
+import type { Issue } from './domainIssue';
 import { sqlString } from './queryText';
 import { toSqlColumnName } from './dashboardSqlName';
+
+export type JsonPathIssue = Issue<'invalid-path' | 'whole-document' | 'numeric-key'> | Issue<'unsupported-key', { key: string }>;
+
+export class JsonPathError extends Error {
+    constructor(message: string, readonly issue: JsonPathIssue) { super(message); }
+}
 
 export const JSON_COLUMN_TYPE = 61;
 
@@ -15,7 +22,7 @@ const stripJsonRoot = (aPath: string) => {
 // A key needs quoting when a bare reader could not find its end, or when the quote character
 // itself would be ambiguous. Keys that need none keep their historical spelling exactly, so every
 // path already stored in a .taz or .dsh round-trips unchanged.
-const needsQuoting = (aSegment: string) => aSegment.length === 0 || aSegment.trim() !== aSegment || aSegment.startsWith('"') || /[\[\]\\']/.test(aSegment);
+const needsQuoting = (aSegment: string) => aSegment.length === 0 || aSegment.trim() !== aSegment || aSegment.startsWith('"') || /[[\]\\']/.test(aSegment);
 
 export const jsonPathSegment = (aSegment: string) => {
     const sSegment = String(aSegment ?? '');
@@ -43,7 +50,7 @@ const readPathSegments = (aPath: string, strict = false): string[] => {
     while (sIndex < sPath.length) {
         const sOpen = sPath.indexOf('[', sIndex);
         if (sOpen !== sIndex) {
-            if (strict) throw new Error(`Invalid JSON path: ${sPath}`);
+            if (strict) throw new JsonPathError(`Invalid JSON path: ${sPath}`, { code: 'invalid-path' });
             break;
         }
 
@@ -64,7 +71,7 @@ const readPathSegments = (aPath: string, strict = false): string[] => {
                 sCursor += 1;
             }
             if (sPath[sCursor] !== sQuote || sPath[sCursor + 1] !== ']') {
-                if (strict) throw new Error(`Invalid JSON path: ${sPath}`);
+                if (strict) throw new JsonPathError(`Invalid JSON path: ${sPath}`, { code: 'invalid-path' });
                 break;
             }
             sSegments.push(sValue);
@@ -74,7 +81,7 @@ const readPathSegments = (aPath: string, strict = false): string[] => {
 
         const sClose = sPath.indexOf(']', sOpen + 1);
         if (sClose < 0) {
-            if (strict) throw new Error(`Invalid JSON path: ${sPath}`);
+            if (strict) throw new JsonPathError(`Invalid JSON path: ${sPath}`, { code: 'invalid-path' });
             break;
         }
         const sValue = sPath.slice(sOpen + 1, sClose);
@@ -149,7 +156,10 @@ export const jsonPathToSqlPath = (aPath: string) => {
     // cannot address a key containing both quotes and a closing bracket. Fail clearly
     // instead of returning NULL for a different key.
     const unsupported = readPathSegments(sPath).find((segment) => segment === '' || (segment.includes("'") && segment.includes('"') && (segment.includes(']') || /^["']/.test(segment))));
-    if (unsupported !== undefined) throw new Error(`This JSON key cannot be queried: ${JSON.stringify(unsupported)}`);
+    if (unsupported !== undefined) {
+        const key = JSON.stringify(unsupported);
+        throw new JsonPathError(`This JSON key cannot be queried: ${key}`, { code: 'unsupported-key', params: { key } });
+    }
     return sPath ? `$${sPath}` : '';
 };
 

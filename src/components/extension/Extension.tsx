@@ -1,5 +1,7 @@
-import { exitTabSession, SessionExitReason, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { exitTabSession, SessionExitReason, useTabRuntimeCommands, useTabTransaction } from '@/features/tabs/runtime';
+import { useExperimentEnabled } from '@/hooks/useExperiment';
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Cmd, VscSymbolFile, VscThreeBars, VscNote, VscGraphLine, Gear, VscFiles, Logout, Key, VscLibrary, GoDatabase, VscKey, GoTerminal, TableHeader } from '@/assets/icons/Icon';
 import { useRecoilState, useRecoilValue } from 'recoil';
 import { BADGE_KEYWORD, gExtensionList, gLicense, gSelectedExtension } from '@/recoil/recoil';
@@ -18,20 +20,28 @@ import { BadgeStatus } from '../badge';
 import { useWebSocket } from '@/context/WebSocketContext';
 import { LicenseModal } from '../modal/LicenseModal';
 import { StatzTableModal } from '../modal/StatzTableModal';
+import { LanguageMenuItem, LanguageModal } from './LanguageModal';
 
 interface GNBPanelProps {
     pOpenSideBar: () => void;
     pCloseSideBar: () => void;
     pIsSidebar: boolean;
     pSetEula: (open: boolean) => void;
+    pLoginChecked: boolean;
 }
 
-const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPanelProps) => {
+const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula, pLoginChecked }: GNBPanelProps) => {
+    const { t } = useTranslation();
     const sNavigate = useNavigate();
     const [sExtensionList] = useRecoilState<any>(gExtensionList);
     const sSelectedExtension = useRecoilValue(gSelectedExtension);
     const { selectSidePanel } = useTabRuntimeCommands();
     const [sIsLicenseModal, setIsLicenseModal] = useState<boolean>(false);
+    const [sIsLanguageModal, setIsLanguageModal] = useState(false);
+    const experiment = useExperimentEnabled();
+    // The cached flag can belong to the previous session until /api/check returns.
+    const showLanguageSettings = pLoginChecked && experiment;
+    const run = useTabTransaction();
     const [sIsPWDModal, setIsPWDModal] = useState<boolean>(false);
     const [sIsStatzTableModal, setIsStatzTableModal] = useState<boolean>(false);
     const { open } = useManagementTabs();
@@ -138,6 +148,16 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
         if (!pIsSidebar) selectSidePanel('');
     }, [pIsSidebar, selectSidePanel]);
 
+    useEffect(() => {
+        if (showLanguageSettings) return;
+        setIsLanguageModal(false);
+        run(tx => {
+            const { order, tabById } = tx.getState();
+            const id = order.find(id => tabById[id]?.payload.kind === 'language');
+            if (id) tx.closeTab(id, false);
+        });
+    }, [showLanguageSettings, run]);
+
     return (
         <>
             <GNB.Root
@@ -165,7 +185,7 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
                                 <GNB.Item
                                     key={aIdx}
                                     id={aItem.id}
-                                    label={aItem.label}
+                                    label={['EXPLORER', 'DBEXPLORER', 'SHELL', 'BRIDGE', 'TIMER', 'KEY', 'APPSTORE', 'REFERENCE'].includes(aItem.id) ? t(`navigation.${aItem.id.toLowerCase()}.label`) : aItem.label}
                                     icon={setIcon(aItem.id)}
                                 />
                             );
@@ -175,25 +195,32 @@ const GNBPanel = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEula }: GNBPane
                 <GNB.Container position="bottom">
                     <Menu.Root>
                         <Menu.Trigger>
-                            <GNB.Item id="SETTINGS" label="Settings" icon={<Gear />} badge={getGLicense?.licenseStatus !== BADGE_KEYWORD ? <BadgeStatus /> : undefined} />
+                            <GNB.Item id="SETTINGS" label={t('settings.menu.label')} icon={<Gear />} badge={getGLicense?.licenseStatus !== BADGE_KEYWORD ? <BadgeStatus /> : undefined} />
                         </Menu.Trigger>
                         <Menu.Content align="left">
                             <Menu.Item icon={<Key />} rightIcon={getGLicense?.licenseStatus !== BADGE_KEYWORD && <BadgeStatus />} onClick={handleLicense}>
-                                <span>License</span>
+                                <span>{t('settings.license.label')}</span>
                             </Menu.Item>
                             <Menu.Item icon={<VscKey />} onClick={handleSSHKeys}>
-                                SSH Keys
+                                {t('settings.ssh-keys.label')}
                             </Menu.Item>
                             <Menu.Item icon={<TableHeader />} onClick={handleStatzTable}>
-                                Statz Table
+                                {t('settings.statz-table.label')}
                             </Menu.Item>
                             <Menu.Item icon={<RiLockPasswordLine />} onClick={handlePWD}>
-                                Change password
+                                {t('settings.password.label')}
                             </Menu.Item>
+                            {showLanguageSettings && <LanguageMenuItem onOpen={() => setIsLanguageModal(true)} />}
                             <Menu.Item icon={<Logout />} onClick={logout}>
-                                Logout
+                                {t('settings.logout.label')}
                             </Menu.Item>
                         </Menu.Content>
+                        {showLanguageSettings && sIsLanguageModal && (
+                            <LanguageModal
+                                onClose={() => setIsLanguageModal(false)}
+                                onOpenPage={() => open('language', { name: t('settings.language.label'), code: '', savedCode: '' })}
+                            />
+                        )}
                     </Menu.Root>
                 </GNB.Container>
             </GNB.Root>

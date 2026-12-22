@@ -124,6 +124,22 @@ it.each(['timer', 'camera'] as const)('파일 x.%s을 열고 닫아도 관리 �
     expect(store.getTab('second' as TabId)?.payload.kind).toBe('unknown');
 });
 
+it('언어 설정을 다시 열면 같은 탭을 선택하고 저장하지 않은 SQL을 그대로 둔다', () => {
+    const result = setup([{ ...board('draft', 'sql', '/'), code: 'SELECT 2', savedCode: 'SELECT 1' }]);
+    const { commands, management, store } = result.current;
+    const original = store.getActiveTab();
+    const fields = { name: 'Language', code: '', savedCode: '' };
+    act(() => management.open('language', fields));
+    const page = store.getActiveTab();
+    expect(page.payload.kind).toBe('language');
+    act(() => commands.selectTab('draft'));
+    act(() => management.open('language', { ...fields, name: '언어' }));
+    expect(store.getActiveTab().meta.id).toBe(page.meta.id);
+    expect(result.current.order).toHaveLength(2);
+    expect(store.getTab(original.meta.id)?.payload).toEqual(original.payload);
+    expect(result.current.item?.isSaved).toBe(false);
+});
+
 it('제목이 같은 생성 화면과 이름이 create인 0번 타이머 상세 화면을 구분한다', () => {
     const result = setup([{ ...board('a', 'timer'), ...detailFields('TIMER') }]);
     for (const item of [result.current.item, result.current.row]) {
@@ -270,7 +286,7 @@ it('저장 시 같은 워크시트를 복사해도 새 편집으로 세지 않�
     expect(store.contentSaved(store.getActiveTab())).toBe(true);
 });
 
-it('실제 저장소가 31종의 저장 상태와 확인되지 않은 이동을 구분한다', () => {
+it('실제 저장소가 32종의 저장 상태와 확인되지 않은 이동을 구분한다', () => {
     const { contentSaved } = setup().current.store;
     const seen = new Set<TabKind>();
     function check(kind: TabKind, fields: Partial<GBoardListType>, isSaved: boolean, isUnconfirmed = false) {
@@ -307,9 +323,10 @@ it('실제 저장소가 31종의 저장 상태와 확인되지 않은 이동을 
     check('appStore', { code: { app: { name: 'test' }, status: 'EXACT' } }, true);
     for (const kind of ['camera', 'event', 'blackboxsvr'] as const) check(kind, { code: { alias: 'a' } }, true);
     check('ssh-key', { savedCode: '' }, true);
+    check('language', { savedCode: '' }, true);
     check('term', { shell: { id: 's', label: 'shell', icon: 'term' } }, true);
     check('new', {}, true);
-    expect(seen.size).toBe(31);
+    expect(seen.size).toBe(32);
     expect([...seen].sort()).toEqual(Object.keys(TAB_KIND_RULES).sort());
 });
 

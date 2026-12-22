@@ -81,8 +81,24 @@ export const hasPendingBoardSave = (ownerId: string) => [...actions].some(action
     action.pending && action.session === getRequestSession() && action.ownerId === ownerId);
 
 type FileOperationFailure = {success: boolean; reason: string; fileMutationBlocked?: boolean; fileOperationCancelled?: boolean};
-const cancelledResult = (): FileOperationFailure => ({success: false, reason: 'File operation cancelled because its owner or login changed.', fileOperationCancelled: true});
-const blockedResult = (): FileOperationFailure => ({success: false, reason: 'The earlier file request is not confirmed. Save the draft to a different path.', fileMutationBlocked: true});
+const CANCELLED_RESULTS = new WeakSet<object>();
+const BLOCKED_RESULTS = new WeakSet<object>();
+export const createCancelledFileResult = (reason = 'File operation cancelled because its owner or login changed.'): FileOperationFailure => {
+    const result: FileOperationFailure = {success: false, reason, fileOperationCancelled: true};
+    CANCELLED_RESULTS.add(result);
+    return result;
+};
+export const createBlockedFileResult = (reason = 'The earlier file request is not confirmed. Save the draft to a different path.'): FileOperationFailure => {
+    const result: FileOperationFailure = {success: false, reason, fileMutationBlocked: true};
+    BLOCKED_RESULTS.add(result);
+    return result;
+};
+export const isCancelledFileResult = (value: unknown): boolean =>
+    typeof value === 'object' && value !== null && CANCELLED_RESULTS.has(value);
+export const isBlockedFileResult = (value: unknown): boolean =>
+    typeof value === 'object' && value !== null && BLOCKED_RESULTS.has(value);
+const cancelledResult = (): FileOperationFailure => createCancelledFileResult();
+const blockedResult = (): FileOperationFailure => createBlockedFileResult();
 const active = (operation: Operation) => !['finished', 'cancelled'].includes(operation.phase);
 const affected = (operation: Operation, path: string) => operation.scope(path) !== undefined;
 const overlapping = (a: Operation, b: Operation) => a.paths.some(left => b.paths.some(right => {
@@ -146,6 +162,7 @@ export const isUncertainFileResult = (value: any): boolean => {
     const failure = getFileRequestFailure(value);
     if (!failure) return false;
     if (failure.transport || [502,503,504].includes(value?.status)) return true;
+    if (value && typeof value === 'object' && value.success === false) return false;
     const body = getFileResponseBody(value);
     return body?.success !== false;
 };

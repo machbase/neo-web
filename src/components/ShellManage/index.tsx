@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
@@ -12,7 +14,9 @@ import { addShell, copyShell, postShell, removeShell } from '@/api/repository/ap
 import icons from '@/utils/icons';
 import { ConfirmModal } from '../modal/ConfirmModal';
 import { SHELL_ICON_LIST } from './constants';
-import { resMessage } from '@/utils/resMessage';
+import { inlineErrorText, inlineResponseError, resMessage, type InlineResponseError } from '@/utils/resMessage';
+
+type ShellError = InlineResponseError | { kind: 'validation'; key: 'name-required' | 'command-required' };
 
 interface ShellAttrType {
     [key: number]: any;
@@ -28,17 +32,23 @@ interface ShellItemType {
 }
 
 export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: ShellItemType }) => {
+    const { t } = useTranslation();
     const setShellList = useSetRecoilState<any>(gShellList);
     const { owner, edited, write, close } = useManagementForm(ownerTabId);
     const read = useReadTabsTransaction();
     const getShowShellList = useRecoilValue<any>(gShowShellList);
     const { sGroupWidth, setGroupWidth } = useTabSplitLayout();
     const [sPayload, setPayload] = useState<any>(pCode);
-    const [sResMessage, setResMessage] = useState<string | undefined>(undefined);
+    const [sResMessage, setResMessage] = useState<ShellError>();
     const sIconList = SHELL_ICON_LIST;
     const sThemeList = ['default', 'white', 'dark', 'indigo', 'gray', 'galaxy'];
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
     const sIsCreateMode = mode === 'create' || sPayload?.id == null;
+
+    const errorText = (error: ShellError) => {
+        if (error.kind === 'validation') return t(`shell-ui.${error.key}.label`);
+        return inlineErrorText(error, t(sIsCreateMode ? 'shell-ui.create-error.label' : 'shell-ui.save-error.label'), t);
+    };
 
     const deleteShell = () => write(async ({ current, unchanged }) => {
         const startSession = read.getSessionRevision();
@@ -54,11 +64,11 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                 else close(false);
             }
             setResMessage(undefined);
-            Toast.success(`Shell '${sPayload.label}' deleted`, { id: 'shell-delete' });
+            showTranslatedToast(Toast.success, t => t('shell-ui.delete-success.label', { name: sPayload.label }), { id: 'shell-delete' });
         } else if (current()) {
             // toast, not inline: the delete happens from a confirm modal, and on success this board
             // is torn down entirely — there is no reliable place left to render an inline error
-            Toast.error(resMessage(sRes, `Failed to delete shell '${sPayload.label}'`), { id: 'shell-delete', testId: 'shell-delete-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('shell-ui.delete-error.label', { name: sPayload.label }), t), { id: 'shell-delete', testId: 'shell-delete-error-toast' });
         }
         if (current()) setIsDeleteModal(false);
     });
@@ -78,10 +88,10 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
             await shellList(startSession);
             if (!current()) return;
             setResMessage(undefined);
-            Toast.success(`Shell '${sPayload.label}' saved`, { id: 'shell-save' });
+            showTranslatedToast(Toast.success, t => t('shell-ui.save-success.label', { name: sPayload.label }), { id: 'shell-save' });
         } else if (current()) {
             // failure stays inline under the form — name/command are what have to change
-            setResMessage(resMessage(sResult, 'Failed to save shell'));
+            setResMessage(inlineResponseError(sResult));
         }
     });
     const shellList = async (session = owner.sessionRevision) => {
@@ -95,7 +105,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
             return sTermTypeList;
         } else {
             // keep the current list rather than blanking the side tree on a transport failure
-            Toast.error(resMessage(sResShellList, 'Failed to load shells'), { id: 'shell-list' });
+            showTranslatedToast(Toast.error, t => resMessage(sResShellList, t('shell-ui.list-error.label'), t), { id: 'shell-list' });
             return undefined;
         }
     };
@@ -114,11 +124,11 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
     const createShell = () => write(async ({ current, unchanged }) => {
         // the server validates command (non-empty) and label length (≤16) but accepts an empty label
         if (!sPayload.label || sPayload.label.trim() === '') {
-            setResMessage('name is required');
+            setResMessage({ kind: 'validation', key: 'name-required' });
             return;
         }
         if (!sPayload.command || sPayload.command.trim() === '') {
-            setResMessage('command is required');
+            setResMessage({ kind: 'validation', key: 'command-required' });
             return;
         }
         // The icon/theme write belongs to the submitted shell, even if its form has gone away.
@@ -127,7 +137,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
         if (read.getSessionRevision() !== startSession) return;
         if (!sAddRes.success) {
             // failure stays inline next to the form fields
-            if (current()) setResMessage(resMessage(sAddRes, 'Failed to create shell'));
+            if (current()) setResMessage(inlineResponseError(sAddRes));
             return;
         }
         const sNewId = String(sAddRes.data ?? '');
@@ -156,10 +166,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                 // keep going — the shell itself was created; the edit page opens with icon/theme
                 // unset and the user can re-apply them with Save. Warning rather than error, and it
                 // has to be said: silently dropping the icon looked like the form ignored the input.
-                Toast.warning(
-                    `Shell '${sPayload.label}' created, but its icon and theme were not saved: ${resMessage(sUpdateRes, 'shell.update failed')}`,
-                    { id: 'shell-create' }
-                );
+                showTranslatedToast(Toast.warning, t => t('shell-ui.style-warning.label', { name: sPayload.label, reason: resMessage(sUpdateRes, t('shell-ui.style-error.label'), t) }), { id: 'shell-create' });
                 sStyleFailed = true;
             }
         }
@@ -179,7 +186,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
         }));
         setResMessage(undefined);
         // the style-failure warning above already reported the create; don't stack a second toast
-        if (!sStyleFailed) Toast.success(`Shell '${sTargetItem.label}' created`, { id: 'shell-create' });
+        if (!sStyleFailed) showTranslatedToast(Toast.success, t => t('shell-ui.create-success.label', { name: sTargetItem.label }), { id: 'shell-create' });
     });
     /** Handle create shell */
     const handleCreateShell = () => write(async ({ current, unchanged }) => {
@@ -198,11 +205,11 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
             await shellList(startSession);
             if (!current()) return;
             if (unchanged()) owner.commitSave(board => ({ ...board, ...detailFields('SHELL', sTargetItem) }));
-            Toast.success(`Shell '${sTargetItem.label}' copied`, { id: 'shell-copy' });
+            showTranslatedToast(Toast.success, t => t('shell-ui.copy-success.label', { name: sTargetItem.label }), { id: 'shell-copy' });
             return;
         } else if (current()) {
             // was entirely silent: the copy button simply did nothing on failure
-            Toast.error(resMessage(sCopyRes, `Failed to copy shell '${sTempTarget.label}'`), { id: 'shell-copy' });
+            showTranslatedToast(Toast.error, t => resMessage(sCopyRes, t('shell-ui.copy-error.label', { name: sTempTarget.label }), t), { id: 'shell-copy' });
         }
     });
     const Resizer = () => {
@@ -228,7 +235,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                             <Page.Body>
                                 <Page.ContentBlock>
                                     <Page.DpRow>
-                                        <Page.ContentTitle>name</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('shell-ui.name.label')}</Page.ContentTitle>
                                         {sIsCreateMode && (
                                             <Page.ContentDesc>
                                                 <span
@@ -240,9 +247,9 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                         )}
                                     </Page.DpRow>
                                     <Page.ContentDesc>
-                                        Display name (max 16 characters)
+                                        {t('shell-ui.name-help.label')}
                                     </Page.ContentDesc>
-                                    <Page.ContentDesc>Reserved name: SHELL</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('shell-ui.reserved.label')}</Page.ContentDesc>
                                     <Page.Input
                                         pCallback={(event: React.FormEvent<HTMLInputElement>) =>
                                             handlePayload('label', event)
@@ -254,7 +261,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
                                     <Page.DpRow>
-                                        <Page.ContentTitle>command</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('shell-ui.command.label')}</Page.ContentTitle>
                                         {sIsCreateMode && (
                                             <Page.ContentDesc>
                                                 <span
@@ -266,7 +273,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                         )}
                                     </Page.DpRow>
                                     <Page.ContentDesc>
-                                        Any executable command in full path with arguments
+                                        {t('shell-ui.command-help.label')}
                                     </Page.ContentDesc>
                                     <Page.ContentDesc>
                                         cmd.exe · /bin/bash · psql postgres
@@ -281,13 +288,13 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                     />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>theme</Page.ContentTitle>
-                                    <Page.ContentDesc>Terminal color theme</Page.ContentDesc>
+                                    <Page.ContentTitle>{t('shell-ui.theme.label')}</Page.ContentTitle>
+                                    <Page.ContentDesc>{t('shell-ui.theme-help.label')}</Page.ContentDesc>
                                     <Page.Selector
                                         pList={sThemeList.map((theme) => {
-                                            return { name: theme, data: theme };
+                                            return { name: t(`shell-edit-theme.${theme}.label`), data: theme };
                                         })}
-                                        pSelectedItem={sPayload.theme || 'default'}
+                                        pSelectedItem={sThemeList.includes(sPayload.theme || 'default') ? t(`shell-edit-theme.${sPayload.theme || 'default'}.label`) : sPayload.theme}
                                         pCallback={(eTarget: string) =>
                                             handlePayload('theme', {
                                                 target: { value: eTarget },
@@ -296,7 +303,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                     />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>icon</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('shell-ui.icon.label')}</Page.ContentTitle>
                                     <Page.DpRow>
                                         {sIconList.map((aItem: any, aIdx: number) => {
                                             return (
@@ -321,13 +328,13 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                             <>
                                                 <Page.DpRow>
                                                     <Page.TextButton
-                                                        data-testid="shell-create-submit" pText="Create"
+                                                        data-testid="shell-create-submit" pText={t('shell-ui.create.label')}
                                                         pType="CREATE"
                                                         pCallback={createShell}
                                                     />
                                                 </Page.DpRow>
                                                 {sResMessage && (
-                                                    <Page.TextResErr pText={sResMessage} />
+                                                    <Page.TextResErr pText={errorText(sResMessage)} />
                                                 )}
                                             </>
                                         ) : (
@@ -335,25 +342,25 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                                                 <Page.DpRowBetween>
                                                     <Page.DpRow>
                                                         <Page.TextButton
-                                                            data-testid="shell-delete" pText="Delete"
+                                                            data-testid="shell-delete" pText={t('shell-ui.delete.label')}
                                                             pType="DELETE"
                                                             pCallback={handleDelete}
                                                         />
                                                         <Page.TextButton
-                                                            pText="Save"
+                                                            pText={t('shell-ui.save.label')}
                                                             pType="CREATE"
                                                             pCallback={editShell}
                                                         />
                                                     </Page.DpRow>
                                                     <Page.TextButton
-                                                        pText="Make a copy"
+                                                        pText={t('shell-ui.copy.label')}
                                                         pType="COPY"
                                                         pCallback={handleCreateShell}
                                                         pWidth={'120px'}
                                                     />
                                                 </Page.DpRowBetween>
                                                 {sResMessage && (
-                                                    <Page.TextResErr pText={sResMessage} />
+                                                    <Page.TextResErr pText={errorText(sResMessage)} />
                                                 )}
                                             </>
                                         )}
@@ -365,25 +372,22 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                             <Page.Header />
                             <Page.Body>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Custom shell</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('shell-ui.custom.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>
-                                        Register a shell that launches an executable of your choice
-                                        from a terminal tab. Set the display name, the command to
-                                        run, and an optional color theme and icon on the left, then
-                                        Create to add it.
+                                        {t('shell-ui.custom-help.label')}
                                     </Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>name</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('shell-ui.name.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>
-                                        Display name shown on the terminal tab (max 16 characters).
+                                        {t('shell-ui.name-long-help.label')}
                                     </Page.ContentDesc>
-                                    <Page.ContentDesc>Reserved name: SHELL</Page.ContentDesc>
+                                    <Page.ContentDesc>{t('shell-ui.reserved.label')}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>command</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('shell-ui.command.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>
-                                        Any executable command in full path with arguments.
+                                        {t('shell-ui.command-long-help.label')}
                                     </Page.ContentDesc>
                                     <Page.ContentDesc>
                                         cmd.exe · /bin/bash · psql postgres
@@ -400,7 +404,7 @@ export const ShellManage = ({ pCode, ownerTabId, mode }: ManagementProps & { pCo
                     setIsOpen={setIsDeleteModal}
                     pCallback={deleteShell}
                     pContents={
-                        <div className="body-content">{`Do you want to delete this shell?`}</div>
+                        <div className="body-content">{t('shell-ui.delete-question.label')}</div>
                     }
                 />
             )}

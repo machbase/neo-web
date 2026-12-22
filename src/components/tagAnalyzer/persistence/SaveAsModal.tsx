@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
+import { localizeFileDecision } from '@/utils/localizeFileDecision';
 import {
     ArrowLeft,
     ArrowRight,
@@ -44,6 +47,7 @@ export function SaveAsModal({
     onSaveAs: (directoryPath: string, fileName: string, overwritten?: boolean, before?: ReadonlyMap<string, BoardInfo>, prepare?: (canWrite: () => boolean) => Promise<OverwriteDecision>, canWrite?: () => boolean) => Promise<boolean>;
     getSaveBoards?: () => BoardInfo[];
 }) {
+    const { t } = useTranslation();
     // A move of the original file must not silently retarget an open dialog.
     // Browsing and editing the destination leave this source link alone.
     const source = useRef({ path: initialDirectoryPath, name: initialFileName }).current;
@@ -70,7 +74,7 @@ export function SaveAsModal({
         onClose();
     }, [onClose]);
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
-    const [sSaveError, setSaveError] = useState<string | undefined>(undefined);
+    const [sSaveError, setSaveError] = useState<Extract<OverwriteDecision, { reason: string }> | undefined>(undefined);
 
     const openDirectory = useCallback(async (
         directorySegments: string[],
@@ -93,7 +97,7 @@ export function SaveAsModal({
         } catch {
             if (!canRead()) return;
             setIsDirectoryLoading(false);
-            Toast.error(SAVE_AS_OPEN_ERROR_MESSAGE);
+            showTranslatedToast(Toast.error, t => t('taz-save.open-error.error'));
             if (closeOnError) handleClose();
         }
     }, [handleClose]);
@@ -172,7 +176,7 @@ export function SaveAsModal({
                 const decision = await resolveTrackedOverwrite(sDirectoryPath, sSaveFileName, name =>
                     canPrepare() ? askOverwrite(name) : Promise.resolve(false), canPrepare);
                 if (!canPrepare()) return {status: 'cancel'};
-                if (decision.status === 'folder' || decision.status === 'failed') setSaveError(decision.reason);
+                if (decision.status === 'folder' || decision.status === 'failed') setSaveError(decision);
                 return decision;
             };
             const sDidSave = await onSaveAs(sDirectoryPath, sSaveFileName, false, before, prepare, canSave);
@@ -200,7 +204,7 @@ export function SaveAsModal({
                 <Modal.Title>
                     <SaveAs />
                     <span data-testid="tag-analyzer-save-as-title">
-                        Save As
+                        {t('taz-save.header.title')}
                     </span>
                 </Modal.Title>
                 <Modal.Close />
@@ -212,7 +216,8 @@ export function SaveAsModal({
                     variant="ghost"
                     active={sSelectedDir.length > 0}
                     isToolTip
-                    toolTipContent="Backward"
+                    toolTipContent={t('file-picker.back.label')}
+                    aria-label={t('file-picker.back.label')}
                     icon={<ArrowLeft size={16} />}
                     onClick={handleBackPath}
                 />
@@ -222,7 +227,8 @@ export function SaveAsModal({
                     variant="ghost"
                     active={sForwardDirStack.length > 0}
                     isToolTip
-                    toolTipContent="Forward"
+                    toolTipContent={t('file-picker.forward.label')}
+                    aria-label={t('file-picker.forward.label')}
                     icon={<ArrowRight size={16} />}
                     onClick={handleForwardPath}
                 />
@@ -265,7 +271,7 @@ export function SaveAsModal({
                                 <Text truncate>{fileItem.name}</Text>
                             </Inline>
                             <Text truncate tone="secondary" className="taz-save-as-modal__column">
-                                {elapsedTime(fileItem.lastModifiedUnixMillis)}
+                                {elapsedTime(fileItem.lastModifiedUnixMillis, t)}
                             </Text>
                             <Text truncate tone="secondary" className="taz-save-as-modal__column">
                                 {elapsedSize(fileItem.size)}
@@ -276,14 +282,14 @@ export function SaveAsModal({
             </Modal.Body>
             {sSaveError ? (
                 <div data-testid="tag-analyzer-save-as-error">
-                    <Alert variant="error" message={sSaveError} />
+                    <Alert variant="error" message={localizeFileDecision(sSaveError, t)} />
                 </div>
             ) : null}
             <Modal.Footer style={{ justifyContent: 'space-between' }}>
                 <Inline className="taz-save-as-modal__column">
                     <Input
                         data-testid="tag-analyzer-save-as-file-name-input"
-                        label="File name"
+                        label={t('taz-save.filename.label')}
                         labelPosition="left"
                         value={sSaveFileName}
                         onChange={(event) => setSaveFileName(event.target.value)}
@@ -291,7 +297,7 @@ export function SaveAsModal({
                 </Inline>
                 <Button.Group>
                     <Modal.Cancel data-testid="tag-analyzer-save-as-cancel-button">
-                        Cancel
+                        {t('taz-save.cancel.label')}
                     </Modal.Cancel>
                     <Modal.Confirm
                         data-testid="tag-analyzer-save-as-submit-button"
@@ -303,7 +309,7 @@ export function SaveAsModal({
                         }
                         onClick={() => void handleSave()}
                     >
-                        Save
+                        {t('taz-save.save.label')}
                     </Modal.Confirm>
                 </Button.Group>
             </Modal.Footer>
@@ -313,8 +319,6 @@ export function SaveAsModal({
 }
 
 // -------------------- Local --------------------
-
-const SAVE_AS_OPEN_ERROR_MESSAGE = 'Failed to open Save As. Please try again.';
 
 function buildDirectoryPath(directorySegments: string[]): string {
     return directorySegments.length === 0

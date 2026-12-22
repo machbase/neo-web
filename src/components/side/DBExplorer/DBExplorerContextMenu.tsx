@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Delete } from '@/assets/icons/Icon';
 import { ContextMenu } from '@/design-system/components';
 
@@ -31,6 +32,7 @@ export const DBExplorerContextMenu = ({
     pContextInfo: DB_EXPLORER_CONTEXT_MENU_TYPE;
     pCallback: (key: E_DB_DDL | '', options: typeof TABLE_CONTEXT_MENU_INITIAL_VALUE.options) => void;
 }) => {
+    const { t } = useTranslation();
     try {
         const dropTable = (e: React.MouseEvent<HTMLButtonElement>) => {
             e.stopPropagation();
@@ -44,7 +46,7 @@ export const DBExplorerContextMenu = ({
             <ContextMenu isOpen={pContextInfo.open} position={{ x: pContextInfo.x, y: pContextInfo.y }} onClose={closeContextMenu}>
                 <ContextMenu.Item onClick={dropTable}>
                     <Delete />
-                    <span>Drop table</span>
+                    <span>{t('database-ui.drop-table.label')}</span>
                 </ContextMenu.Item>
             </ContextMenu>
         );

@@ -53,10 +53,10 @@ export function rebuildCatalog(set: Set): { local: Promise<LocalCatalogResult | 
             landed(read);
         },
     })
-        .then(({ all, hub, mode, hubError, lastSyncAt, scanWarnings, serverError }) => {
+        .then(({ all, hub, mode, hubError, hubIssue, lastSyncAt, scanWarnings, serverError }) => {
             if (!isLatest()) return !!hub;
             lastHub = hub;
-            set(gCatalogStatus, (prev) => ({ mode, hubError, lastSyncAt, serverError, serverReadAt: serverError ? prev.serverReadAt : Date.now() }));
+            set(gCatalogStatus, (prev) => ({ mode, hubError, ...(hubIssue && { hubIssue }), lastSyncAt, serverError, serverReadAt: serverError ? prev.serverReadAt : Date.now() }));
             if (serverError) return !!hub;
             // issue #1452 — written on EVERY build, the empty case included: a rescan
             // that finds the directories cleaned up must clear the list, not leave the

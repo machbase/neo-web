@@ -3,11 +3,14 @@
 // a second `timer.add` while the first is still in flight.
 
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { detailFields, exitTabSession, SessionExitReason, useManagementTabs, useTabBoards } from '@/features/tabs/runtime';
+import { detailFields, exitTabSession, SessionExitReason, useManagementTabs, useTabBoards, useTabListItem, useActiveTimer } from '@/features/tabs/runtime';
 import { useRecoilValue } from 'recoil';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
+import { useTranslation } from 'react-i18next';
+import { localizeTabTitle } from '@/i18n/tabTitle';
 import { Timer } from './index';
-import { CONTINUE_ON_ERROR_DESC } from './content';
+import i18n from '@/i18n';
+import en from '@/i18n/locales/en.json';
 import { genTimer, getTimer } from '@/api/repository/timer';
 import { gTimerList } from '@/recoil/recoil';
 
@@ -33,8 +36,15 @@ const CREATED: any = { id: 42, name: 'nightly', type: 'TIMER', state: 'STOP', ta
 
 // the tab body re-reads its code from the board list, as MainContent does
 const Host = () => {
-    const sBoards = useTabBoards();
-    return <Timer ownerTabId={sBoards[0].id} mode={sBoards[0].mode} pCode={sBoards[0].code} />;
+    const [board] = useTabBoards();
+    const item = useTabListItem(board.id, 'tabBar')!;
+    const { t } = useTranslation();
+    return (
+        <>
+            <output data-testid="timer-title" data-key={item.titleKey}>{localizeTabTitle(item, t)}</output>
+            <Timer ownerTabId={board.id} mode={board.mode} pCode={board.code} />
+        </>
+    );
 };
 
 const renderCreate = () =>
@@ -70,17 +80,22 @@ test('로그아웃 뒤 도착한 타이머 생성 응답은 새 목록을 요청
     expect(getTimer).not.toHaveBeenCalled();
 });
 
-test('타이머 생성 중 다른 항목을 열면 목록만 새로 읽고 선택을 유지한다', async () => {
-    const other = { ...CREATED, id: 0, name: 'other' };
+test.each([
+    { ...CREATED, id: 0, name: 'other' },
+    { ...CREATED, id: 7, name: 'create', task: '/b.tql', schedule: '@every 5m' },
+])('타이머 생성 중 $name 항목을 열면 목록만 새로 읽고 선택을 유지한다', async (other) => {
     let finish!: () => void;
     (genTimer as jest.Mock).mockImplementationOnce(() => new Promise(resolve => {
         finish = () => resolve({ success: true, reason: 'success', elapse: '', id: CREATED.id });
     }));
     (getTimer as jest.Mock).mockResolvedValueOnce({ success: true, data: [other, CREATED] });
     let tabs!: ReturnType<typeof useManagementTabs>, list!: unknown;
+    let active: ReturnType<typeof useActiveTimer>, board!: ReturnType<typeof useTabBoards>[number];
     function Workspace() {
         tabs = useManagementTabs();
         list = useRecoilValue(gTimerList);
+        active = useActiveTimer();
+        [board] = useTabBoards();
         return <Host />;
     }
     render(<TabsTestRoot initialBoards={[{ id: 'form', type: 'timer', mode: 'create' }] as any}>
@@ -92,7 +107,14 @@ test('타이머 생성 중 다른 항목을 열면 목록만 새로 읽고 선�
     await act(async () => finish());
     expect(getTimer).toHaveBeenCalledTimes(1);
     expect(list).toEqual([other, CREATED]);
-    expect(screen.getByText('other')).toBeInTheDocument();
+    expect(screen.getByText(other.name)).toBeInTheDocument();
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(active).toBe(other.id);
+        expect(board).toMatchObject({ mode: 'detail', code: other, savedCode: other });
+        expect(screen.getByTestId('timer-title')).toHaveAttribute('data-key', 'tabs.timer.detail');
+        expect(screen.getByTestId('timer-title')).toHaveTextContent('타이머: ' + other.name);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
 
 test('타이머 생성이 완료돼도 대기 중인 다른 타이머 조회를 취소하지 않고 중복 생성도 막는다', async () => {
@@ -168,6 +190,7 @@ test('a successful create opens the created timer', async () => {
 
     expect(screen.queryByTestId('timer-create-submit')).not.toBeInTheDocument();
     expect(screen.getByText('nightly')).toBeInTheDocument();
+    expect(screen.getByTestId('timer-title')).toHaveAttribute('data-key', 'tabs.timer.detail');
     expect(genTimer).toHaveBeenCalledWith(expect.objectContaining({ continueOnError: true }), 'nightly');
 });
 
@@ -205,7 +228,7 @@ test('create defaults to continue-on-error and can disable it', async () => {
     (getTimer as jest.Mock).mockResolvedValue({ success: true, data: [] });
     renderCreate();
     fill();
-    const option = screen.getByRole('checkbox', { name: CONTINUE_ON_ERROR_DESC });
+    const option = screen.getByRole('checkbox', { name: en['timer-ui']['continue-on-error'].description });
     expect(option).toBeChecked();
     fireEvent.click(option);
     await act(async () => fireEvent.click(screen.getByTestId('timer-create-submit')));
@@ -214,7 +237,7 @@ test('create defaults to continue-on-error and can disable it', async () => {
 
 test('create and detail describe continue-on-error with the same text', async () => {
     renderCreate();
-    expect(screen.getByRole('checkbox', { name: CONTINUE_ON_ERROR_DESC })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: en['timer-ui']['continue-on-error'].description })).toBeInTheDocument();
     const sTimer: any = { id: 7, name: 'nightly', type: 'TIMER', state: 'STOP', task: '/a.tql', schedule: '@every 1h', autoStart: false, continueOnError: true };
     render(
         <TabsTestRoot
@@ -224,5 +247,16 @@ test('create and detail describe continue-on-error with the same text', async ()
             <Timer ownerTabId="board-2" pCode={sTimer} />
         </TabsTestRoot>
     );
-    expect(screen.getAllByRole('checkbox', { name: CONTINUE_ON_ERROR_DESC })).toHaveLength(2);
+    expect(screen.getAllByRole('checkbox', { name: en['timer-ui']['continue-on-error'].description })).toHaveLength(2);
+});
+
+test('keeps the create title when the refreshed list omits the new timer', async () => {
+    (genTimer as jest.Mock).mockResolvedValue({ success: true, reason: 'success', elapse: '', id: 99 });
+    (getTimer as jest.Mock).mockResolvedValue({ success: true, data: [], reason: 'success', elapse: '' });
+    renderCreate();
+    fill();
+    await act(async () => { fireEvent.click(screen.getByTestId('timer-create-submit')); });
+
+    expect(screen.getByTestId('timer-title')).toHaveAttribute('data-key', 'tabs.timer.create');
+    expect(screen.getByTestId('timer-schedule')).toHaveValue('@every 1h');
 });

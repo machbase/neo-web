@@ -1,3 +1,4 @@
+import { showStrayRemoveNotice } from '../pkgPlanNotice';
 // issue #1452 — the hook behind the stray card's `Remove directory`.
 //
 // Two things are asserted here and nowhere else:
@@ -8,7 +9,10 @@
 //      is dropped and the catalog rebuilt — otherwise the card stays on screen
 //      describing a directory that is gone.
 
-import { renderHook, act } from '@testing-library/react';
+import i18n from '@/i18n';
+import { SCRIPT_NO_OUTPUT_REASON } from './types';
+import { Toast } from '@/design-system/components';
+import { render, renderHook, act } from '@testing-library/react';
 import { RecoilRoot, useRecoilValue, useSetRecoilState } from 'recoil';
 import type { ReactNode } from 'react';
 import { useStrayRemove } from './useStrayRemove';
@@ -51,7 +55,7 @@ const CATALOG = [
 const renderRemove = () =>
     renderHook(
         () => ({
-            remove: useStrayRemove(),
+            remove: useStrayRemove(showStrayRemoveNotice),
             setAll: useSetRecoilState(gCatalogAll),
             warnings: useRecoilValue(gCatalogScanWarnings),
             pkgs: useRecoilValue(gPossiblePkgs),
@@ -149,4 +153,40 @@ test('a failure leaves the cache and the catalog alone', async () => {
     expect(mockInvalidate).not.toHaveBeenCalled();
     expect(mockBuild).not.toHaveBeenCalled();
     expect(r.result.current.pkgs).toEqual(CATALOG);
+});
+
+test('a silent script uses the same localized explanation when removing a directory', async () => {
+    const r = renderRemove();
+    await seed(r);
+    mockRun.mockResolvedValueOnce({ ok: false, log: '', reason: SCRIPT_NO_OUTPUT_REASON, issue: { kind: 'script-no-output' } });
+    await act(async () => { await r.result.current.remove('neo-pkg-foo-main'); });
+    const [message, options] = (Toast.error as jest.Mock).mock.calls[0];
+    const notice = render(options.content);
+    expect(message).toContain(SCRIPT_NO_OUTPUT_REASON);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(notice.container).toHaveTextContent('neo-pkg-foo-main 제거 실패: 스크립트가 결과를 출력하기 전에 오류로 중단된 것 같습니다.');
+        expect(mockRun).toHaveBeenCalledTimes(1);
+        expect(mockInvalidate).not.toHaveBeenCalled();
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+test('translates the removal failure while keeping directory and server reason', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const r = renderRemove();
+        await seed(r);
+        mockRun.mockResolvedValueOnce({ ok: false, reason: 'SERVER DENIED' } as never);
+        await act(async () => { await r.result.current.remove('neo-pkg-foo-main'); });
+        expect(Toast.error).toHaveBeenCalledTimes(1);
+        const [message, options] = (Toast.error as jest.Mock).mock.calls[0];
+        expect(message).toBe('neo-pkg-foo-main 제거 실패: SERVER DENIED');
+        const notice = render(options?.content ?? message);
+        await act(async () => { await i18n.changeLanguage('ja'); });
+        expect(notice.container.textContent).toBe('neo-pkg-foo-mainを削除できませんでした：SERVER DENIED');
+        expect(mockRun).toHaveBeenCalledTimes(1);
+        expect(mockInvalidate).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

@@ -1,6 +1,6 @@
 import request from '@/api/core';
 import { getLogin } from '@/api/repository/login';
-import { isExperimentOn, storeExperiment } from '@/hooks/useExperiment';
+import { beginExperimentCheck, isExperimentOn } from '@/hooks/useExperiment';
 import { isPkgName, pkgVersionId, readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
 import { readNeoTypes, type PkgType } from '@/components/side/AppStore/pkgTypes';
 
@@ -66,6 +66,18 @@ export const HUB_FETCH_TIMEOUT_MS = 4000;
 export const HUB_FAILURE_BACKOFF_MS = 30000;
 /** Thrown (not fetched) while the backoff window is open. */
 export const HUB_BACKOFF_MESSAGE = 'pkg hub unreachable (backoff)';
+
+export type PkgHubIssue =
+    | { kind: 'http'; status: number }
+    | { kind: 'malformed'; url: string }
+    | { kind: 'backoff' | 'unreachable' };
+
+/** Only errors created here carry an issue. Preserve the original diagnostic for callers. */
+export class PkgHubError extends Error {
+    constructor(message: string, readonly issue: PkgHubIssue) {
+        super(message);
+    }
+}
 
 let hubBackoffUntil = 0;
 /** Which request is the latest: one that fails after a newer one was made says nothing about now (issue #1587). */
@@ -200,9 +212,9 @@ const fetchHubEntries = async (url: string): Promise<unknown[]> => {
     const timer = setTimeout(() => controller.abort(), HUB_FETCH_TIMEOUT_MS);
     try {
         const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) throw new Error(`Failed to fetch pkg hub: ${res.status}`);
+        if (!res.ok) throw new PkgHubError(`Failed to fetch pkg hub: ${res.status}`, { kind: 'http', status: res.status });
         const json = await res.json();
-        if (!Array.isArray(json)) throw new Error(`Malformed pkg hub payload at ${url}`);
+        if (!Array.isArray(json)) throw new PkgHubError(`Malformed pkg hub payload at ${url}`, { kind: 'malformed', url });
         return json;
     } finally {
         clearTimeout(timer);
@@ -212,19 +224,19 @@ const fetchHubEntries = async (url: string): Promise<unknown[]> => {
 /**
  * Whether the server runs in experiment mode, asked now (issue #1584).
  *
- * The answer is stored through `storeExperiment`, the same write sign-in and the
- * 30s login check make, so the theme and the rest of the app follow it at once.
+ * The answer shares the ordering of the home and periodic login checks.
  * When the server does not answer — or not in time: the list waits for this — the last
  * stored value decides.
  */
 const readExperimentMode = async (): Promise<boolean> => {
+    const applyExperiment = beginExperimentCheck();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tooLate = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), HUB_FETCH_TIMEOUT_MS)));
     const res: any = await Promise.race([getLogin().catch(() => undefined), tooLate]);
     clearTimeout(timer);
     // `request` resolves a failed call with the error response (or the network
     // error) instead of rejecting, so only a body that says success is an answer.
-    if (res?.success === true) storeExperiment(res.experimentMode === true);
+    if (res?.success === true) applyExperiment(res.experimentMode === true);
     return isExperimentOn();
 };
 
@@ -246,7 +258,7 @@ const readExperimentMode = async (): Promise<boolean> => {
  *                   said its mode: known without the hub (issue #1587).
  */
 export const fetchPkgHubList = async (onSource?: (url: string) => void): Promise<APP_INFO[]> => {
-    if (isPkgHubBackedOff()) throw new Error(HUB_BACKOFF_MESSAGE);
+    if (isPkgHubBackedOff()) throw new PkgHubError(HUB_BACKOFF_MESSAGE, { kind: 'backoff' });
     const url = (await readExperimentMode()) ? PKG_HUB_ALL_URL : PKG_HUB_URL;
     onSource?.(url);
     const ask = ++hubAsk;
@@ -309,7 +321,7 @@ export interface APP_INFO {
     installed_maxServer?: string;
     installed_neoDependencies?: Record<string, string>;
     /** Why the installed package.json's `maxServerVersion` / `neoDependencies` cannot be read. */
-    installed_invalid?: string;
+    installed_invalid?: PkgVersionInfo['invalid'];
     /** Which packages the installed copy needs could not be read. `installed_invalid` alone may be about the server range. */
     installed_needsUnread?: boolean;
     // issue #1587: what the package is — `neoTypes`, known values only (pkgTypes.ts). The

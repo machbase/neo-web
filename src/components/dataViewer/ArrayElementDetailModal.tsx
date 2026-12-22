@@ -1,15 +1,33 @@
+import type en from '@/i18n/locales/en.json';
+import { ArrayValueError, type ArrayColumnMetadata } from '@/utils/arrayValue';
+import { localizeDataViewerHandoffError, type DataViewerHandoffError } from './handoffError';
 import ValueDetailDialog, { ValueDetailPager } from './ValueDetailDialog';
 import { useEffect, useMemo, useState } from 'react';
-import type { ArrayColumnMetadata } from '@/utils/arrayValue';
+import { useTranslation } from 'react-i18next';
 import { PANEL_TAG_LIMIT } from '@/components/tagAnalyzer/seriesModel';
 import { queryTagArrayElementData, queryTagArrayBoundaryRange, type DataViewerTableParams } from './dataViewerApi';
 import TagEChart, { type DataViewerTimeRange } from './TagEChart';
 import { formatDataViewerBaseValue, parseDataViewerDistanceValue, toDataViewerDate, type DataViewerBaseKind } from './dataViewerModel';
 import { arrayTimestampMilliseconds, arrayTimestampIso, type ArrayTimeUnit } from './arrayTimestamp';
 import './arrayElements.scss';
+import { DataViewerLocalError, localizeViewerError, type DataViewerLocalErrorKey } from './dataViewerError';
 
 type Row = { base: unknown; values: unknown[] };
 type Range = { from?: string | number; to?: string | number; timeUnit?: ArrayTimeUnit };
+type DetailError =
+    | { kind: 'viewer'; key: DataViewerLocalErrorKey }
+    | { kind: 'local'; key: 'load-error' | 'chart-limit' | 'chart-error' | 'invalid-range' | 'too-many' }
+    | { kind: 'external'; message: string }
+    | { kind: 'handoff'; error: DataViewerHandoffError };
+
+function detailFailure(error: unknown, fallback: 'load-error' | 'chart-error'): DetailError {
+    if (error instanceof DataViewerLocalError) return { kind: 'viewer', key: error.localKey };
+    if (error instanceof ArrayValueError && error.code === 'invalid-response') return { kind: 'local', key: fallback };
+    if (error instanceof Error) return { kind: 'external', message: error.message };
+    if (typeof error === 'string') return { kind: 'external', message: error };
+    return { kind: 'local', key: fallback };
+}
+
 // Conservative safeguard until the target server/browser performance has been measured.
 const CHART_ROW_BUDGET = 20_000;
 const COLUMN_WIDTH = 170;
@@ -45,10 +63,11 @@ export interface ArrayElementDetailProps extends DataViewerTableParams {
     tagColumn: string; timeColumn: string; valueColumn: string; baseKind: DataViewerBaseKind;
     formatBase: (value: unknown) => string; timeFormat: string; timeZone: string;
     onBack: () => void; onClose: () => void;
-    onOpenTagAnalyzer: (indexes: number[], range: Range) => string | void;
+    onOpenTagAnalyzer: (indexes: number[], range: Range) => string | DataViewerHandoffError | void;
 }
 
 export default function ArrayElementDetailModal(props: ArrayElementDetailProps) {
+    const { t } = useTranslation();
     const { dbName, userName, tableName, tagName, indexes, metadata, from, to, tagColumn, timeColumn, valueColumn, baseKind, formatBase, timeFormat, timeZone, onBack, onClose, onOpenTagAnalyzer } = props;
     const [page, setPage] = useState(0);
     const [pageSize, setPageSize] = useState(50);
@@ -59,9 +78,9 @@ export default function ArrayElementDetailModal(props: ArrayElementDetailProps) 
     const [zoom, setZoom] = useState<Range>();
     const [tableLoading, setTableLoading] = useState(true);
     const [chartLoading, setChartLoading] = useState(true);
-    const [tableError, setTableError] = useState('');
-    const [chartError, setChartError] = useState('');
-    const [handoffError, setHandoffError] = useState('');
+    const [tableError, setTableError] = useState<DetailError>();
+    const [chartError, setChartError] = useState<DetailError>();
+    const [handoffError, setHandoffError] = useState<DetailError>();
     const [retry, setRetry] = useState(0);
     const [scrollLeft, setScrollLeft] = useState(0);
     const [gridElement, setGridElement] = useState<HTMLDivElement | null>(null);
@@ -87,8 +106,8 @@ export default function ArrayElementDetailModal(props: ArrayElementDetailProps) 
 
     useEffect(() => {
         let alive = true; const abort = new AbortController();
-        setTableLoading(true); setTableError(''); setTable({ rows: [], hasMore: false }); setBoundaryRange(undefined);
-        setChartRows([]); setChartError(''); setChartLoading(true);
+        setTableLoading(true); setTableError(undefined); setTable({ rows: [], hasMore: false }); setBoundaryRange(undefined);
+        setChartRows([]); setChartError(undefined); setChartLoading(true);
         queryTagArrayElementData({ ...query, indexes, from, to, page, pageSize, signal: abort.signal })
             .then(async (result) => {
                 if (!alive) return;
@@ -101,7 +120,7 @@ export default function ArrayElementDetailModal(props: ArrayElementDetailProps) 
                 }
                 setTable({ ...result, request: tableRequest });
             })
-            .catch((error) => { if (alive) { setTableError(error instanceof Error ? error.message : 'Unable to load array elements'); setChartLoading(false); } })
+            .catch((error) => { if (alive) { setTableError(detailFailure(error, 'load-error')); setChartLoading(false); } })
             .finally(() => { if (alive) setTableLoading(false); });
         return () => { alive = false; abort.abort(); };
     }, [query, indexes, from, to, page, pageSize, retry, tableRequest]);
@@ -130,15 +149,15 @@ export default function ArrayElementDetailModal(props: ArrayElementDetailProps) 
     useEffect(() => {
         if (tableLoading || tableError) return;
         let alive = true; const abort = new AbortController();
-        setChartLoading(true); setChartError(''); setChartRows([]);
+        setChartLoading(true); setChartError(undefined); setChartRows([]);
         if (!shown.length || !table.rows.length) { setChartLoading(false); return; }
         queryTagArrayElementData({ ...query, indexes: shown, from: actualRange.from, to: actualRange.to, timeUnit: actualRange.timeUnit, page: 0, pageSize: CHART_ROW_BUDGET, signal: abort.signal })
             .then((result) => {
                 if (!alive) return;
-                if (result.hasMore) setChartError('This range exceeds the temporary chart limit. The chart is not shown in full. Use the table or choose a smaller range; identical timestamps cannot be separated by narrowing the range.');
+                if (result.hasMore) setChartError({ kind: 'local', key: 'chart-limit' });
                 else setChartRows(result.rows);
             })
-            .catch((error) => { if (alive) setChartError(error instanceof Error ? error.message : 'Unable to load chart'); })
+            .catch((error) => { if (alive) setChartError(detailFailure(error, 'chart-error')); })
             .finally(() => { if (alive) setChartLoading(false); });
         return () => { alive = false; abort.abort(); };
     }, [query, shown, actualRange.from, actualRange.to, actualRange.timeUnit, tableLoading, tableError, table.rows.length, retry]);
@@ -147,37 +166,42 @@ export default function ArrayElementDetailModal(props: ArrayElementDetailProps) 
         const base = at(row.base, baseKind, 'ns'); return base === null ? [] : [[base, numberValue(row.values[slot])]];
     }) })), [shown, chartRows, valueColumn, baseKind]);
     const noValues = series.filter((entry) => !entry.data.some((point) => point[1] !== null)).map((entry) => entry.name);
-    const goPage = (next: number) => { if (next < 0 || next === page || tableLoading || (next > page && !table.hasMore)) return; setZoom(undefined); setPage(next); setHandoffError(''); };
+    const goPage = (next: number) => { if (next < 0 || next === page || tableLoading || (next > page && !table.hasMore)) return; setZoom(undefined); setPage(next); setHandoffError(undefined); };
     const firstColumn = Math.max(0, Math.floor(Math.max(0, scrollLeft - BASE_WIDTH) / columnWidth) - 1);
     const visibleIndexes = indexes.slice(firstColumn, firstColumn + 9);
     const beforeWidth = firstColumn * columnWidth;
     const afterWidth = Math.max(0, indexes.length - firstColumn - visibleIndexes.length) * columnWidth;
     const openAnalyzer = () => {
         if (!canOpenAnalyzer) return;
-        if (!validHandoff) { setHandoffError('Choose a range whose start is before its end.'); return; }
-        if (indexes.length > PANEL_TAG_LIMIT) { setHandoffError(`Tag Analyzer supports up to ${PANEL_TAG_LIMIT} elements. Reduce the selection.`); return; }
-        setHandoffError(onOpenTagAnalyzer(indexes, displayRange) || '');
+        if (!validHandoff) { setHandoffError({ kind: 'local', key: 'invalid-range' }); return; }
+        if (indexes.length > PANEL_TAG_LIMIT) { setHandoffError({ kind: 'local', key: 'too-many' }); return; }
+        const error = onOpenTagAnalyzer(indexes, displayRange);
+        setHandoffError(error ? typeof error === 'string' ? { kind: 'external', message: error } : { kind: 'handoff', error } : undefined);
     };
     const windowText = `${formatDataViewerBaseValue(displayRange.from, baseKind, timeFormat, timeZone)} → ${formatDataViewerBaseValue(displayRange.to, baseKind, timeFormat, timeZone)}`;
-    const message = handoffError || tableError || chartError || (!tableLoading && !chartLoading && noValues.length ? `No values to plot: ${noValues.join(', ')}` : '');
+    const activeError = handoffError || tableError || chartError;
+    const message = activeError?.kind === 'viewer' ? localizeViewerError({ code: activeError.key }, t)
+        : activeError?.kind === 'local' ? t(`array-detail.${activeError.key satisfies keyof (typeof en)['array-detail']}.error`, { limit: PANEL_TAG_LIMIT })
+        : activeError?.kind === 'handoff' ? localizeDataViewerHandoffError(activeError.error, t)
+        : activeError?.message ?? (!tableLoading && !chartLoading && noValues.length ? t('array-detail.no-values.label', { names: noValues.join(', ') }) : '');
     const names = indexes.map(index => `${valueColumn}[${index}]`);
-    return <ValueDetailDialog className="array-element-modal" label={`Array detail for ${tagName}`}
+    return <ValueDetailDialog className="array-element-modal" label={t('array-detail.field.label', { name: tagName })}
         title={names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]} titleTooltip={names.join(', ')}
-        meta={<>{tagName} · {table.rows.length} rows · {shown.length} series {indexes.length > 4 ? <span className="array-chart-selection">{shown.map((index, slot) => <select className="json-key-detail-chip" key={slot} aria-label={`Chart element ${slot + 1}`} value={index} onChange={(event) => setShown(old => old.map((value, position) => position === slot ? Number(event.target.value) : value))}>{indexes.map(value => <option key={value} value={value} disabled={shown.includes(value) && value !== index}>{valueColumn}[{value}]</option>)}</select>)}</span> : null}</>}
-        windowLabel={{text: windowText, full: windowText}} onClose={onClose} onBack={onBack} backLabel="Back to elements"
+        meta={<>{tagName} · {t('array-detail.rows.label', { total: table.rows.length })} · {t('array-detail.series.label', { total: shown.length })} {indexes.length > 4 ? <span className="array-chart-selection">{shown.map((index, slot) => <select className="json-key-detail-chip" key={slot} aria-label={t('array-detail.chart-element.label', { index: slot + 1 })} value={index} onChange={(event) => setShown(old => old.map((value, position) => position === slot ? Number(event.target.value) : value))}>{indexes.map(value => <option key={value} value={value} disabled={shown.includes(value) && value !== index}>{valueColumn}[{value}]</option>)}</select>)}</span> : null}</>}
+        windowLabel={{text: windowText, full: windowText}} onClose={onClose} onBack={onBack} backLabel={t('array-detail.back.label')}
         analyzer={{onClick: openAnalyzer, disabled: !canOpenAnalyzer}}
-        error={message ? <>{message}{tableError || chartError ? <button className="btn btn-sm btn-ghost" onClick={() => setRetry(value => value + 1)}>Retry</button> : null}</> : undefined}
+        error={message ? <>{message}{tableError || chartError ? <button className="btn btn-sm btn-ghost" onClick={() => setRetry(value => value + 1)}>{t('array-detail.retry.label')}</button> : null}</> : undefined}
         chart={<div className="array-detail-chart"><TagEChart arrayElements series={series} timeFormat={timeFormat} timeZone={timeZone} baseKind={baseKind} timeRange={singleton ? plotRange : { from, to }} displayRange={plotRange} pending={chartLoading || tableLoading || Boolean(chartError)}
                 onDisplayRangeChange={singleton ? undefined : (range: DataViewerTimeRange) => setZoom({ from: range.from, to: range.to })}
                 onShiftMainRange={(direction) => goPage(page + (direction === 'forward' ? 1 : -1))} /></div>}
-        grid={tableLoading ? <div className="json-key-detail-grid empty-state" role="status">Loading...</div> : <div ref={setGridElement} className="array-detail-grid json-key-detail-grid" onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}>
+        grid={tableLoading ? <div className="json-key-detail-grid empty-state" role="status">{t('array-detail.loading.label')}</div> : <div ref={setGridElement} className="array-detail-grid json-key-detail-grid" onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}>
                 <table style={{ width: BASE_WIDTH + indexes.length * columnWidth }}><colgroup><col style={{ width: BASE_WIDTH }} />{beforeWidth ? <col style={{ width: beforeWidth }} /> : null}{visibleIndexes.map((index) => <col key={index} style={{ width: columnWidth }} />)}{afterWidth ? <col style={{ width: afterWidth }} /> : null}</colgroup>
                     <thead><tr><th>{timeColumn}</th>{beforeWidth ? <th aria-hidden /> : null}{visibleIndexes.map((index) => <th className="is-numeric" key={index}>{valueColumn}[{index}]</th>)}{afterWidth ? <th aria-hidden /> : null}</tr></thead>
                     <tbody>{table.rows.map((row, position) => <tr key={position}><td className="mono">{formatBase(row.base)}</td>{beforeWidth ? <td aria-hidden /> : null}{visibleIndexes.map((index, slot) => <td className="mono is-numeric" key={index}>{row.values[firstColumn + slot] === null ? 'NULL' : String(row.values[firstColumn + slot] ?? '')}</td>)}{afterWidth ? <td aria-hidden /> : null}</tr>)}</tbody>
-                </table>{!table.rows.length ? <p>No data in this range.</p> : null}
+                </table>{!table.rows.length ? <p>{t('array-detail.no-data.label')}</p> : null}
             </div>}
         pager={<ValueDetailPager page={page} pageSize={pageSize} loading={tableLoading} hasMore={table.hasMore}
-            count={table.rows.length ? `${page * pageSize + 1}–${page * pageSize + table.rows.length} rows` : '0 rows'}
+            count={table.rows.length ? t('array-detail.rows-range.label', { start: page * pageSize + 1, end: page * pageSize + table.rows.length }) : t('array-detail.rows.label', { total: 0 })}
             onPage={goPage} onPageSize={size => { setPageSize(size); setPage(0); setZoom(undefined); }} />}
     />;
 }

@@ -1,3 +1,5 @@
+import { chartMessage, type ChartMessage } from '@/components/dashboard/panels/chart/chartMessage';
+import { useTranslation } from 'react-i18next';
 import './LineChart.scss';
 import { fetchBlockTimeMinMax, getTqlChart, getTqlScripts } from '../../../api/repository/machiot';
 import { useOverlapTimeout } from '../../../hooks/useOverlapTimeout';
@@ -27,16 +29,18 @@ import { CommonTable } from '@/design-system/components';
 import { TqlCsvParser, tqlCsvColumnTypes } from '../../../utils/tqlCsvParser';
 import { FakeTextBlock } from '../../../utils/helpers/Dashboard/BlockHelper';
 import { replaceVariablesInTql } from '../../../utils/TqlVariableReplacer';
-import { getChartRequestFailureReason } from '../../../../utils/fileRequestResult';
+import { getChartRequestFailureDetails } from '../../../../utils/fileRequestResult';
 
 // Parent-width changes arrive from a ResizeObserver, i.e. once per frame while dragging. Wait for
 // them to settle for this long before re-running the query.
 const PARENT_WIDTH_DEBOUNCE_MS = 150;
 
 const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, pPanelInfo, pParentWidth, pIsHeader, pBoardTimeMinMax, pBoardInfo, pOnResolveTheme, pOnRefreshTick }: any) => {
+    const { t } = useTranslation();
     const ChartRef = useRef<HTMLDivElement>(null);
     const [sChartData, setChartData] = useState<any>(undefined);
-    const [sIsMessage, setIsMessage] = useState<any>('Please set up a Query.');
+    const [sMessage, setMessage] = useState<ChartMessage>();
+    const sIsMessage = chartMessage(sMessage, t);
     const [sIsError, setIsError] = useState<boolean>(false);
     const [sIsLoading, setIsLoading] = useState<boolean>(false);
     const [sIsMounted, setIsMounted] = useState<boolean>(false);
@@ -179,7 +183,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
 
             if (!parsedStatus) {
                 setTqlData(undefined);
-                setIsMessage(parsedData);
+                setMessage(sResult?.diagnostic ?? { reason: parsedData });
                 return;
             }
             if (parsedType === TqlResType.VISUAL) {
@@ -264,7 +268,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                     sAliasList = sTmpAliasList;
                 }
             } catch (aError) {
-                setIsMessage(`Cannot build the panel query: ${aError instanceof Error ? aError.message : String(aError)}`);
+                setMessage({ kind: 'query', reason: aError instanceof Error ? aError.message : String(aError) });
                 setIsError(true);
                 setIsChartData(false);
                 setIsLoading(false);
@@ -291,7 +295,7 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                     pPanelInfo.yAxisOptions
                 );
             } catch (aError) {
-                setIsMessage(`Cannot apply the chart options: ${aError instanceof Error ? aError.message : String(aError)}`);
+                setMessage({ kind: 'options', reason: aError instanceof Error ? aError.message : String(aError) });
                 setIsError(true);
                 setIsChartData(false);
                 setIsLoading(false);
@@ -359,13 +363,13 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
                 sResult = await getTqlChart(sFinalTql, 'dsh');
             }
 
-            const sFailureReason = getChartRequestFailureReason(sResult);
-            if (!sFailureReason) {
+            const sFailure = getChartRequestFailureDetails(sResult);
+            if (!sFailure) {
                 setChartData(sResult.data);
                 setIsError(false);
                 setIsChartData(true);
             } else {
-                setIsMessage(sFailureReason);
+                setMessage(sResult?.diagnostic ?? (sFailure.fallbackUsed ? { kind: 'load-failed', reason: sFailure.reason } : { reason: sFailure.reason }));
                 setIsError(true);
                 setIsChartData(false);
             }
@@ -460,9 +464,9 @@ const LineChart = ({ ownerBasePath, pIsActiveTab, pLoopMode, pChartVariableId, p
 
     return (
         <div ref={ChartRef} className={`chart-form ${sIsError ? 'chart-message-error' : 'chart-message-success'} ${!pIsHeader ? 'chart-non-header' : ''}`}>
-            {sIsLoading && !sIsChartData ? <div className="loading">Loading...</div> : null}
+            {sIsLoading && !sIsChartData ? <div className="loading">{t('viewer-controls.loading.label')}</div> : null}
             {!sIsLoading && sIsError && sIsMessage ? <div>{sIsMessage}</div> : null}
-            {!sIsLoading && !sIsError && !sIsChartData && !sTqlData ? <div>{sIsMessage}</div> : null}
+            {!sIsLoading && !sIsError && !sIsChartData && !sTqlData ? <div>{sIsMessage === undefined ? t('line-chart.query-required.error') : sIsMessage}</div> : null}
             {!sIsError && sChartData && sIsChartData && sTqlResultType === TqlResType.VISUAL ? (
                 <ShowVisualization
                     pLoopMode={pLoopMode}

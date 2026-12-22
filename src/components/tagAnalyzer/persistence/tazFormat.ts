@@ -1,3 +1,6 @@
+import type { Issue } from '@/utils/domainIssue';
+import { TazPanelError } from './tazPanelError';
+import { TazDocumentError } from './tazDocumentError';
 import { prepareSeriesDefinitions } from '../seriesModel';
 import type { RangeState } from '../panel/rangeControl/rangeControlModel';
 import { asRecord, isFiniteNumber, isPlainObject } from '../objectGuards';
@@ -88,9 +91,8 @@ export function normalizePersistedTazVersion(version: unknown): TazVersion {
         return sVersion;
     }
 
-    throw new Error(
-        `Unsupported TagAnalyzer .taz version: ${JSON.stringify(version) ?? String(version)}`,
-    );
+    const value = JSON.stringify(version) ?? String(version);
+    throw new TazDocumentError(`Unsupported TagAnalyzer .taz version: ${value}`, { key: 'version', value });
 }
 
 // Returns a user-facing warning when a board was loaded from an older .taz
@@ -98,7 +100,7 @@ export function normalizePersistedTazVersion(version: unknown): TazVersion {
 export function getOutdatedTazFormatWarning(
     version: string | undefined,
     panelCount: number,
-): string | undefined {
+): Issue<'outdated-format', { version: string }> | undefined {
     if (version === TazVersion.V210 || version === TazVersion.V220) {
         return undefined;
     }
@@ -108,8 +110,7 @@ export function getOutdatedTazFormatWarning(
         return undefined;
     }
 
-    const sDisplayVersion = version ?? TazVersion.Legacy;
-    return `Loaded older TAZ format (${sDisplayVersion}). Current format is ${TAZ_FORMAT_VERSION}. Save the board to update it.`;
+    return { code: 'outdated-format', params: { version: version ?? TazVersion.Legacy } };
 }
 
 export type PersistedTimedMarkupInput = {
@@ -166,11 +167,13 @@ export function normalizePersistedValueRangeOrAuto(
 
 export function parsePersistedValueRangeOrThrow(
     valueRange: unknown,
-    errorMessage: string,
+    key: 'axis-v21' | 'axis',
 ): ValueRange {
     const sValueRange = normalizePersistedValueRange(valueRange);
     if (!sValueRange) {
-        throw new Error(errorMessage);
+        throw new TazPanelError(key === 'axis-v21'
+            ? 'Invalid TagAnalyzer .taz v2.1 panel axis range structure.'
+            : 'Invalid TagAnalyzer .taz panel axis range structure.', { key });
     }
     return sValueRange;
 }
@@ -249,16 +252,16 @@ export function decodePanelTazVer210(
     supportsArray = false,
 ): PanelRestoreInput {
     if (!isPersistedPanelInfoV210(panelInfo)) {
-        throw new Error('Invalid TagAnalyzer .taz v2.1 panel structure.');
+        throw new TazPanelError('Invalid TagAnalyzer .taz v2.1 panel structure.', { key: 'panel-structure', version: 'v2.1' });
     }
 
     const { tagSet: sTagSet, isNumericAxis } = prepareSeriesDefinitions(panelInfo.query.tagSet, {
         validation: 'strict',
         source: 'TagAnalyzer .taz v2.1 panel',
-        invalidSeriesMessage: 'Invalid TagAnalyzer .taz v2.1 panel series structure.',
+        invalidSeriesError: () => new TazPanelError('Invalid TagAnalyzer .taz v2.1 panel series structure.', { key: 'series-v21' }),
     });
     if (!supportsArray && sTagSet.some((series) => series.sourceColumns.arrayIndex !== undefined)) {
-        throw new Error('ARRAY series require TagAnalyzer .taz version 2.2.0.');
+        throw new TazPanelError('ARRAY series require TagAnalyzer .taz version 2.2.0.', { key: 'array-version' });
     }
 
     const sRangeInput = normalizePersistedPanelRangeInput(
@@ -266,7 +269,7 @@ export function decodePanelTazVer210(
         isNumericAxis,
     );
     if (!sRangeInput) {
-        throw new Error('Invalid TagAnalyzer .taz v2.1 panel timeRange structure.');
+        throw new TazPanelError('Invalid TagAnalyzer .taz v2.1 panel timeRange structure.', { key: 'time-v21' });
     }
     const navigatorRangeInput = panelInfo.timeRange.navigatorRangeInput === undefined
         ? undefined
@@ -275,7 +278,7 @@ export function decodePanelTazVer210(
               isNumericAxis,
           );
     if (panelInfo.timeRange.navigatorRangeInput !== undefined && !navigatorRangeInput) {
-        throw new Error('Invalid TagAnalyzer .taz v2.1 panel navigator range structure.');
+        throw new TazPanelError('Invalid TagAnalyzer .taz v2.1 panel navigator range structure.', { key: 'navigator-v21' });
     }
     const lastViewedRange: RangeState | undefined =
         decodePersistedPanelRangeState(panelInfo.timeRange.lastViewedRange);
@@ -627,9 +630,6 @@ function encodePanelAnnotation(
     };
 }
 
-const INVALID_AXIS_RANGE_MESSAGE =
-    'Invalid TagAnalyzer .taz v2.1 panel axis range structure.';
-
 function isPersistedPanelInfoV210(
     panelInfo: unknown,
 ): panelInfo is PersistedPanelInfoV210 {
@@ -681,11 +681,11 @@ function parsePersistedYAxis(value: unknown, path: string): PanelYAxis {
         showTickline: requireBoolean(axis.showTickline, `${path}.showTickline`),
         valueRange: parsePersistedValueRangeOrThrow(
             axis.valueRange,
-            INVALID_AXIS_RANGE_MESSAGE,
+            'axis-v21',
         ),
         rawValueRange: parsePersistedValueRangeOrThrow(
             axis.rawValueRange,
-            INVALID_AXIS_RANGE_MESSAGE,
+            'axis-v21',
         ),
         upperControlLimit: parseAxisThreshold(
             axis.upperControlLimit,
@@ -826,7 +826,7 @@ function optionalPositiveNumber(
 }
 
 function throwInvalidPanelValue(path: string): never {
-    throw new Error(`Invalid TagAnalyzer .taz v2.1 panel value: ${path}.`);
+    throw new TazPanelError(`Invalid TagAnalyzer .taz v2.1 panel value: ${path}.`, { key: 'value', path });
 }
 
 const LEGACY_RAW_ROW_LIMIT = 20000;

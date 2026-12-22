@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import './index.scss';
 import { MdRefresh } from 'react-icons/md';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,6 +31,7 @@ import { PkgTypeFilter, PkgTypeFilterSummary } from './PkgTypeFilter';
 import { matchesTypes, readTypeFilter, toggleType, typeOptions, writeTypeFilter, type PkgTypeKey } from './pkgTypes';
 
 export const AppStoreSide = () => {
+    const { t } = useTranslation();
     // RECOIL var
     const sPossiblePkgList = useRecoilValue(gPossiblePkgs);
     const [sSearchName, setSearchPkgName] = useRecoilState(gSearchPkgName);
@@ -255,14 +257,14 @@ export const AppStoreSide = () => {
                             is answering — so the title must not depend on it for spacing. */}
                         <span className="app-store-title-lead">
                             <CatalogStatusIcon pStatus={sCatalogStatus} pEntryCount={sPossiblePkgList.length} />
-                            PACKAGES
+                            {t('archive-warnings.packages.label')}
                         </span>
                         <Button.Group>
                             <Button
                                 size="side"
                                 variant="none"
                                 isToolTip
-                                toolTipContent="Refresh"
+                                toolTipContent={t('dashboard-controls.refresh.label')}
                                 icon={<MdRefresh size={16} />}
                                 onClick={handleRefresh}
                             />
@@ -329,7 +331,7 @@ export const AppStoreSide = () => {
                         {sCatalogStatus.serverError && (
                             <Side.LoadError
                                 data-testid="packages-load-error"
-                                pReason={sCatalogStatus.serverError}
+                                pReason={t('pkg-plan.server-unread.error')}
                                 pLastLoadedAt={(sPossiblePkgList ?? []).length > 0 ? sCatalogStatus.serverReadAt : undefined}
                                 pRetrying={sCatalogLoading}
                                 pOnRetry={handleRefresh}
@@ -339,18 +341,18 @@ export const AppStoreSide = () => {
                         {/* the search matched nothing: an empty panel would read as an empty store */}
                         {sSearchName && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
                             <div className="pkg-type-filter-empty" data-testid="packages-search-empty">
-                                <span className="pkg-type-filter-empty-text">No package matches “{sSearchName}”.</span>
+                                <span className="pkg-type-filter-empty-text">{t('pkg-version.no-results.message', { query: sSearchName })}</span>
                                 <button type="button" className="pkg-type-menu-link" onClick={() => setSearchTxt('')}>
-                                    Clear search
+                                    {t('pkg-version.clear-search.label')}
                                 </button>
                             </div>
                         )}
                         {/* the filter hid every package: say so where the list was, with the way back */}
                         {sTypeFilter.length > 0 && sShownPkgList.length === 0 && (sPossiblePkgList ?? []).length > 0 && (
                             <div className="pkg-type-filter-empty" data-testid="packages-type-empty">
-                                <span className="pkg-type-filter-empty-text">No package of the selected types.</span>
+                                <span className="pkg-type-filter-empty-text">{t('pkg-type.empty.message')}</span>
                                 <button type="button" className="pkg-type-menu-link" onClick={() => setTypeFilter([])}>
-                                    Clear filter
+                                    {t('pkg-type.clear-filter.label')}
                                 </button>
                             </div>
                         )}
@@ -361,7 +363,7 @@ export const AppStoreSide = () => {
                     // `.app-store-scroll`: an iframe in a scroll container gets a
                     // second scrollbar wrapped around the one it already has.
                     <div className="app-frame">
-                        {sSideUrl && <iframe ref={sideIframeRef} src={sSideUrl} title={`App Side: ${activeView}`} />}
+                        {sSideUrl && <iframe ref={sideIframeRef} src={sSideUrl} title={t('app-frame.side.title', { name: activeView })} />}
                         <AppFrameStatus pAppName={activeView} pHealth={sSideHealth} pCompact />
                     </div>
                 )}

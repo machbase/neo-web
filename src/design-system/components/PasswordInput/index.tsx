@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, forwardRef } from 'react';
 import { Input, InputProps } from '../Input';
 import { Button } from '../Button';
@@ -10,6 +11,7 @@ export interface PasswordInputProps extends Omit<InputProps, 'type' | 'rightIcon
 }
 
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(({ defaultVisible = false, onVisibilityChange, className, ...inputProps }, ref) => {
+    const { t } = useTranslation();
     const [isVisible, setIsVisible] = useState(defaultVisible);
 
     const handleToggle = () => {
@@ -33,7 +35,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(({
                     icon={isVisible ? <VscEye size={14} /> : <VscEyeClosed size={14} />}
                     className={styles['password-input__toggle']}
                     tabIndex={-1}
-                    aria-label={isVisible ? 'Hide password' : 'Show password'}
+                    aria-label={t(isVisible ? 'password-input.hide.label' : 'password-input.show.label')}
                 />
             }
         />

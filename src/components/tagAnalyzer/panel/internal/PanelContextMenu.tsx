@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {
     ContextMenu,
     type ContextMenuPosition,
@@ -14,9 +15,10 @@ export function PanelContextMenu({
     onClose,
     onAction,
 }: PanelContextMenuProps) {
+    const { t } = useTranslation();
     return (
         <ContextMenu isOpen position={position} onClose={onClose} data-testid="tag-analyzer-panel-context-menu">
-            {buildPanelActions(actionState)
+            {buildPanelActions(actionState, t)
                 .filter((action) => action.showInContextMenu)
                 .map((sAction) => (
                     <ContextMenu.Item

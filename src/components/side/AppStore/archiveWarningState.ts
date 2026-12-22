@@ -27,10 +27,11 @@ export const MAX_VISIBLE_WARNINGS = 4;
 export interface ArchiveWarningLine {
     /** React key. Index-based on purpose — see `resolveArchiveWarnings`. */
     key: string;
-    /** The file or directory at fault, already substituted when the scan named none. */
-    subject: string;
-    /** The scan's own message. It ALREADY contains the remedy; do not rewrite it. */
+    /** The file or directory at fault, absent if the scan itself failed. */
+    subject?: string;
+    /** Original diagnostic, including any remedy supplied by the server. */
     message: string;
+    issue?: LocalArchiveScanError['issue'];
 }
 
 /** The folded view of the whole warning list. */
@@ -42,16 +43,6 @@ export interface ArchiveWarningView {
     /** Every renderable warning, so the header can state the real total. */
     total: number;
 }
-
-/**
- * What to call a warning with no `archive`.
- *
- * An empty `archive` is the scan's way of saying the scan ITSELF failed (TQL
- * unreachable, script error) rather than one file — see `LocalArchiveScanError`.
- * Rendering an empty subject there would read as a missing value; naming the
- * scan says which of the two happened.
- */
-export const SCAN_SUBJECT_FALLBACK = 'Local archive scan';
 
 /**
  * Fold the scan's warning records into a renderable list.
@@ -78,17 +69,8 @@ export const resolveArchiveWarnings = (pWarnings: LocalArchiveScanError[] | unde
         const message = typeof warning?.error === 'string' ? warning.error.trim() : '';
         if (!message) continue;
         const archive = typeof warning?.archive === 'string' ? warning.archive.trim() : '';
-        lines.push({ key: `${lines.length}`, subject: archive || SCAN_SUBJECT_FALLBACK, message });
+        lines.push({ key: `${lines.length}`, subject: archive || undefined, message, issue: warning.issue });
     }
     const visible = pExpanded ? lines : lines.slice(0, MAX_VISIBLE_WARNINGS);
     return { visible, hiddenCount: lines.length - visible.length, total: lines.length };
 };
-
-/**
- * Header copy. Singular/plural matters here because the count IS the summary —
- * "1 archive problems" reads as a bug in the reporter and undermines the report.
- */
-export const formatWarningTitle = (pTotal: number): string => `${pTotal} archive ${pTotal === 1 ? 'problem' : 'problems'}`;
-
-/** Label of the disclosure control. Collapsed states how much is hidden; expanded offers the way back. */
-export const formatWarningToggle = (pHiddenCount: number): string => (pHiddenCount > 0 ? `+${pHiddenCount} more` : 'Show less');

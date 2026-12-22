@@ -1,17 +1,20 @@
 import './PkgPlanDialog.scss';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Fragment, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useRecoilValue } from 'recoil';
 import { Button, Modal } from '@/design-system/components';
 import type { APP_INFO } from '@/api/repository/appStore';
 import { isRefused, planPackageChange, type Plan, type PlanRequest, type PlanState } from './pkgPlan';
-import { andList, blockText, dependentWhy, planChanges, shortName, ver } from './pkgPlanText';
+import { andList, blockText, dependentWhy, planChanges, shortName, stepFailureText, ver } from './pkgPlanText';
 import { gPkgBusy } from '@/recoil/appStore';
 import { satisfiesPkgRange } from '@/utils/version/utils';
 import { ignoreHeldEnter } from './heldKey';
 import { usePlanState } from './usePlanState';
+import { showPkgPlanNotice } from './pkgPlanNotice';
 import { usePkgPlanRunner, type PlanRunOutcome } from './pkgLifecycle/usePkgCommand';
 import type { Redo } from './pkgLifecycle/stillAsPlanned';
-import { phaseLabels, segmentsOf, type StepProgress } from './pkgLifecycle/runProgress';
+import { phaseId, RUN_PHASES, segmentsOf, type StepProgress } from './pkgLifecycle/runProgress';
 
 // issue #1587 — THE ONE WINDOW for install, update and uninstall: what changes
 // (now → after, with a reason per package), then, in the same window, the run.
@@ -48,68 +51,59 @@ type Run = {
     redo?: Redo;
 };
 
-const KIND_LABEL = { install: 'Install', update: 'Update', uninstall: 'Remove' } as const;
-
-const titleOf = (request: PlanRequest, plan: Plan): string => {
-    if (request.kind === 'uninstall') return `Uninstall ${request.name}`;
-    if (request.kind === 'repair') return `Repair ${request.name}`;
-    const v = plan.target?.version ?? request.tag ?? request.version;
-    return request.kind === 'install' ? `Install ${request.name}${v ? ` ${ver(v)}` : ''}` : `Update ${request.name}${v ? ` to ${ver(v)}` : ''}`;
+const titleOf = (request: PlanRequest, plan: Plan, t: TFunction): string => {
+    const { name, kind } = request;
+    if (request.kind === 'uninstall' || request.kind === 'repair') return t(`pkg-plan.${kind}.title`, { name });
+    const version = plan.target?.version ?? request.tag ?? request.version;
+    return version ? t(`pkg-plan.${kind}-version.title`, { name, version: ver(version) }) : t(`pkg-plan.${kind}.title`, { name });
 };
 
-/** Who might need what this removes or moves, when that could not be read. Never left out — not knowing is not "nobody". */
-const unreadText = (plan: Plan): string | undefined => {
+const unreadText = (plan: Plan, t: TFunction): string | undefined => {
     if (!plan.unread) return undefined;
-    const many = plan.unread.length > 1;
-    const lead = `The package.json of ${andList(plan.unread)} cannot be read, so whether`;
-    if (plan.request.kind === 'uninstall') return `${lead} ${many ? 'they need' : 'it needs'} ${plan.request.name} is not known.`;
+    const names = andList(plan.unread, t);
+    const count = plan.unread.length;
+    if (plan.request.kind === 'uninstall') return t('pkg-plan.unread-users.message', { names, count, name: plan.request.name });
     const moved = plan.steps.filter((s) => s.kind === 'update').map((s) => `${s.name} ${ver(s.to ?? '')}`);
-    return `${lead} ${many ? 'they work' : 'it works'} with ${andList(moved)} is not known.`;
+    return t('pkg-plan.unread-updates.message', { names, count, versions: andList(moved, t) });
 };
 
-/** The first few in words; the rows below have them all. */
-const changesText = (changes: string[]): string => {
+const changesText = (changes: ReturnType<typeof planChanges>, t: TFunction): string => {
     const rest = changes.length - 3;
-    return rest > 1 ? `${changes.slice(0, 3).join('; ')}; and ${rest} more changes, all listed below` : changes.join('; ');
+    const shown = rest > 1 ? changes.slice(0, 3) : changes;
+    const descriptions = shown.map(describe => describe(t));
+    if (rest > 1) descriptions.push(t('pkg-change.more.message', { amount: rest }));
+    return descriptions.join('; ');
 };
 
-const BLOCKED_LEAD = "This can't be done right now.";
-
-const leadOf = (plan: Plan): string => {
-    if (plan.blocked?.code === 'waiting') return blockText(plan.blocked, '').text;
-    if (plan.blocked) return BLOCKED_LEAD;
+const leadOf = (plan: Plan, t: TFunction): string => {
+    if (plan.blocked?.code === 'waiting') return blockText(plan.blocked, '', t).text;
+    if (plan.blocked) return t('pkg-plan.blocked.message');
     if (plan.request.kind === 'uninstall') {
-        const n = plan.dependents.length;
-        if (n === 0) return plan.unread ? '' : 'No installed package needs it.';
-        return n > 1 ? `${n} installed packages need it. They stay installed but won't run without it.` : "1 installed package needs it. It stays installed but won't run without it.";
+        const count = plan.dependents.length;
+        if (count) return t('pkg-plan.dependents.message', { count });
+        return plan.unread ? '' : t('pkg-plan.independent.message');
     }
-    const others = plan.steps.filter((s) => s.name !== plan.request.name).length;
-    if (plan.unlisted) return 'This version is not in the catalog: which server it runs on and what it needs is not known.';
-    if (others === 0) return 'Only this package changes.';
-    return `${others} other package${others > 1 ? 's also change' : ' also changes'}. Dependencies are installed first.`;
+    if (plan.unlisted) return t('pkg-plan.unlisted.message');
+    const count = plan.steps.filter((s) => s.name !== plan.request.name).length;
+    return count ? t('pkg-plan.related.message', { count }) : t('pkg-plan.single.message');
 };
 
-/**
- * Why a step failed. The two refusals the runner makes before the first step carry a
- * code, not a sentence; anything else is the server's own reason, shown as it came.
- */
-const failText = (failed: { name: string; reason: string }): string => {
-    if (failed.reason === 'services_running') return `${failed.name} still has services running. Stop them first, then try again.`;
-    if (failed.reason === 'hub_unreachable') return `${failed.name} comes from the hub, which is unreachable. Try again online, or put its archive in /public and press Refresh.`;
-    if (failed.reason === 'server_unread') return 'What is installed on this server could not be read, so nothing was changed. Try again.';
-    return `${failed.name}: ${failed.reason}`;
+const refusalText = (failed: NonNullable<PlanRunOutcome['failed']>, t: TFunction): string => {
+    if (failed.issue?.kind === 'services-running') return t('pkg-plan.running.warning', { name: failed.name });
+    if (failed.issue?.kind === 'hub-unreachable') return t('pkg-plan.unreachable.warning', { name: failed.name });
+    if (failed.issue?.kind === 'server-unread') return t('pkg-plan.server-unread.warning');
+    return `${failed.name}: ${stepFailureText(failed, t)}`;
 };
 
 type Dot = 'ok' | 'bad' | 'add';
-/** "Now" / "After" of a package that is not there — words, not a version: drawn in the text face, dimmed. */
-const NONE = 'Not installed';
 type Row = {
     key: string;
     tone: 'change' | 'remove' | 'affect' | 'check' | 'fix';
     kind: string;
     name: string;
-    now: string;
-    after: string;
+    /** A missing version is displayed as a localized "Not installed". */
+    now?: string;
+    after?: string;
     why: string;
     nowDot?: Dot;
     afterDot?: Dot;
@@ -129,10 +123,10 @@ const needsOf = (state: PlanState, name: string) =>
     });
 
 /** The sentence over a repair: what is wrong with `name` (names in bold), and what the run does about it. */
-const fixLeadOf = (state: PlanState, name: string, plan: Plan): ReactNode => {
-    if (plan.blocked) return leadOf(plan);
+const fixLeadOf = (state: PlanState, name: string, plan: Plan, t: TFunction): ReactNode => {
+    if (plan.blocked) return leadOf(plan, t);
     const wrong = needsOf(state, name).filter((n) => !n.ok);
-    if (wrong.length === 0) return `${name} has everything it needs.`;
+    if (wrong.length === 0) return t('pkg-plan.ready.message', { name });
     // as the card's tooltip: the missing ones in one clause, then each one out of range
     const missing = wrong.filter((n) => !n.have);
     const off = wrong.filter((n) => n.have);
@@ -141,29 +135,28 @@ const fixLeadOf = (state: PlanState, name: string, plan: Plan): ReactNode => {
             {n.dep} {n.range}
         </b>
     );
-    const verb = off.length === 0 ? 'Installing' : missing.length === 0 ? 'Updating' : 'Getting';
+    const action = off.length === 0 ? 'pkg-plan.add.message' : missing.length === 0 ? 'pkg-plan.upgrade.message' : 'pkg-plan.get.message';
     return (
         <>
-            <b>{name}</b> needs{' '}
+            <b>{name}</b> {t('pkg-plan.needs.label')}{' '}
             {missing.length > 0 && (
                 <>
                     {missing.map((n, i) => (
                         <Fragment key={n.dep}>
-                            {i > 0 && (i === missing.length - 1 ? ' and ' : ', ')}
+                            {i > 0 && (i === missing.length - 1 ? ` ${t('pkg-plan.and.label')} ` : ', ')}
                             {bold(n)}
                         </Fragment>
                     ))}
-                    {`, which ${missing.length > 1 ? 'are' : 'is'} not installed`}
+                    {t('pkg-plan.missing.label', { count: missing.length })}
                 </>
             )}
             {off.map((n, i) => (
                 <Fragment key={n.dep}>
-                    {(missing.length > 0 || i > 0) && (i === off.length - 1 ? ', and ' : ', ')}
-                    {bold(n)}
-                    {` — ${ver(n.have)} is installed`}
+                    {(missing.length > 0 || i > 0) && (i === off.length - 1 ? `, ${t('pkg-plan.and.label')} ` : ', ')}
+                    {bold(n)} — {t('pkg-plan.have.label', { version: ver(n.have) })}
                 </Fragment>
             ))}
-            . {verb} {wrong.length > 1 ? 'them' : 'it'} makes {name} work again.
+            . {t(action, { count: wrong.length, name })}
         </>
     );
 };
@@ -174,7 +167,7 @@ const fixLeadOf = (state: PlanState, name: string, plan: Plan): ReactNode => {
  * to each. `opened` is the state the run started in (the "Now" column keeps saying what
  * was wrong); `current` gives the versions a retry already brought in.
  */
-const fixRowsOf = (plan: Plan, opened: PlanState, current: PlanState, name: string): Row[] => {
+const fixRowsOf = (plan: Plan, opened: PlanState, current: PlanState, name: string, t: TFunction): Row[] => {
     const rows: Row[] = [];
     const needs = needsOf(opened, name);
     const afterOf = (dep: string) => plan.steps.find((s) => s.name === dep)?.to ?? current.packages[dep]?.installed?.version;
@@ -192,7 +185,7 @@ const fixRowsOf = (plan: Plan, opened: PlanState, current: PlanState, name: stri
         after: ver(version),
         nowDot: needs.every((n) => n.ok) ? 'ok' : 'bad',
         afterDot: worksAfter ? 'ok' : 'bad',
-        why: worksAfter ? 'Works again' : `Still needs ${andList(needs.filter((n) => !n.ok).map((n) => shortName(n.dep)))}`,
+        why: worksAfter ? t('pkg-plan.restored.label') : t('pkg-plan.still-needs.label', { names: andList(needs.filter((n) => !n.ok).map((n) => shortName(n.dep)), t) }),
     });
     for (const n of needs) {
         const step = plan.steps.find((s) => s.name === n.dep);
@@ -203,22 +196,22 @@ const fixRowsOf = (plan: Plan, opened: PlanState, current: PlanState, name: stri
             kind: '',
             name: n.dep,
             indent: true,
-            now: n.have ? ver(n.have) : NONE,
+            now: n.have ? ver(n.have) : undefined,
             nowDot: n.have ? (n.ok ? 'ok' : 'bad') : undefined,
-            after: after ? ver(after) : NONE,
+            after: after ? ver(after) : undefined,
             afterDot: step ? 'add' : undefined,
             // no step for one that is wrong: the plan is blocked — it is what can't be done
             why: step
                 ? step.kind === 'install'
-                    ? 'Will be installed'
-                    : 'Will be updated'
+                    ? t('pkg-plan.will-install.label')
+                    : t('pkg-plan.will-update.label')
                 : n.ok
-                  ? 'No change'
+                  ? t('pkg-plan.unchanged.label')
                   : plan.blocked?.code === 'waiting'
-                    ? 'Looking on the hub…'
+                    ? t('pkg-plan.looking.hint')
                     : n.have
-                      ? "Can't be updated"
-                      : "Can't be installed",
+                      ? t('pkg-plan.cannot-update.label')
+                      : t('pkg-plan.cannot-install.label'),
             changed: !step && after !== n.have,
         });
     }
@@ -231,10 +224,10 @@ const fixRowsOf = (plan: Plan, opened: PlanState, current: PlanState, name: stri
             kind: '',
             name: s.name,
             indent: true,
-            now: s.from ? ver(s.from) : NONE,
+            now: s.from ? ver(s.from) : undefined,
             after: ver(s.to),
             afterDot: 'add',
-            why: `${s.kind === 'install' ? 'Will be installed' : 'Will be updated'} — ${s.neededBy.map((r) => `${r.by} needs ${r.range}`).join(', ')}`,
+            why: stepReason(s, t, false),
         });
     }
     // Other installed packages that use what the run changes.
@@ -248,48 +241,54 @@ const fixRowsOf = (plan: Plan, opened: PlanState, current: PlanState, name: stri
             name: d.name,
             now: ver(d.version),
             after: ver(d.version),
-            why: dependentWhy(d, opened),
+            why: dependentWhy(d, opened, t),
         });
     }
     return rows;
 };
 
 /** A repair's button: what it does when that is one thing ("Install mailer 1.1.0"), a count otherwise. */
-const repairLabel = (plan: Plan): string => {
-    const steps = plan.steps;
-    if (steps.length === 1) return `${steps[0].kind === 'install' ? 'Install' : 'Update'} ${shortName(steps[0].name)} ${steps[0].to ?? ''}`.trim();
-    if (steps.length > 1 && steps.every((s) => s.kind === 'install')) return `Install ${steps.length} packages`;
-    if (steps.length > 1 && steps.every((s) => s.kind === 'update')) return `Update ${steps.length} packages`;
-    return 'Repair';
+const repairLabel = ({ steps }: Plan, t: TFunction): string => {
+    if (steps.length === 1) {
+        const { kind, name, to } = steps[0];
+        const target = [shortName(name), to].filter(Boolean).join(' ');
+        return t(kind === 'install' ? 'pkg-plan.install.title' : 'pkg-plan.update.title', { name: target });
+    }
+    if (steps.length > 1 && steps.every((s) => s.kind === 'install')) return t('pkg-plan.install-many.label', { count: steps.length });
+    if (steps.length > 1 && steps.every((s) => s.kind === 'update')) return t('pkg-plan.update-many.label', { count: steps.length });
+    return t('pkg-plan.repair.label');
+};
+
+const stepReason = (step: Plan['steps'][number], t: TFunction, abbreviate: boolean) => {
+    const change = t(`pkg-plan.will-${step.kind}.label`);
+    if (step.reason === 'requested' || !step.neededBy.length) return change;
+    const needs = step.neededBy.map(({ by, range }) => t('pkg-plan.requires.label', { name: abbreviate ? shortName(by) : by, range }));
+    return `${change} — ${needs.join(', ')}`;
 };
 
 /** The rows of the table: what changes, what is kept, who is affected. */
-const rowsOf = (plan: Plan, opened: PlanState): Row[] => {
+const rowsOf = (plan: Plan, opened: PlanState, t: TFunction): Row[] => {
     const rows: Row[] = [];
     for (const s of plan.steps) {
-        // What will happen to it — and, for a package the user did not pick, who needs it.
-        const will = s.kind === 'install' ? 'Will be installed' : s.kind === 'update' ? 'Will be updated' : 'Will be removed';
-        const needs = s.neededBy.map((r) => `${shortName(r.by)} needs ${r.range}`).join(', ');
-        const why = s.reason === 'requested' || !needs ? will : `${will} — ${needs}`;
         rows.push({
             key: `step-${s.name}`,
             tone: s.kind === 'uninstall' ? 'remove' : 'change',
-            kind: KIND_LABEL[s.kind],
+            kind: t(s.kind === 'uninstall' ? 'pkg-plan.remove.label' : s.kind === 'install' ? 'app-card.install.label' : 'app-card.update.label'),
             name: s.name,
             now: s.from ? ver(s.from) : '—',
             after: s.kind === 'uninstall' ? '—' : ver(s.to),
-            why,
+            why: stepReason(s, t, true),
         });
     }
     for (const k of plan.keeps) {
         rows.push({
             key: `keep-${k.name}`,
             tone: 'check',
-            kind: 'No change',
+            kind: t('pkg-plan.unchanged.label'),
             name: k.name,
             now: ver(k.version),
             after: ver(k.version),
-            why: 'Installed version already fits',
+            why: t('pkg-plan.fits.label'),
         });
     }
     for (const d of plan.dependents) {
@@ -297,19 +296,20 @@ const rowsOf = (plan: Plan, opened: PlanState): Row[] => {
             key: `dep-${d.name}-${d.uses}`,
             uses: d.uses,
             tone: d.ok ? 'check' : 'affect',
-            kind: d.ok ? 'Uses it' : 'Stops working',
+            kind: t(d.ok ? 'pkg-plan.uses.label' : 'pkg-plan.stops.label'),
             name: d.name,
             now: ver(d.version),
             after: ver(d.version),
-            why: dependentWhy(d, opened),
+            why: dependentWhy(d, opened, t),
         });
     }
     return rows;
 };
 
 export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => {
+    const { t } = useTranslation();
     const state = usePlanState(card);
-    const runPlan = usePkgPlanRunner();
+    const runPlan = usePkgPlanRunner(showPkgPlanNotice);
     const [run, setRun] = useState<Run | null>(null);
     // The button was pressed, but the server is not what the window said: it says what is
     // true now, and asks again (issue #1587).
@@ -375,12 +375,12 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
     // about them can be started, and what the rows say of them is about to change.
     const busy = useRecoilValue(gPkgBusy);
     const settling = plan.steps.some((s) => busy[s.name]);
-    const unread = phase === 'confirm' ? unreadText(live) : undefined;
+    const unread = phase === 'confirm' ? unreadText(live, t) : undefined;
     // A repair (the card's and the detail page's Repair) is about the package being
     // repaired: "Repair <name>", it on top, the packages it needs under it.
     const fixing = request.kind === 'repair' && !!opened.packages[request.name]?.installed;
     const fixFor = request.name;
-    const allRows = fixing ? fixRowsOf(plan, opened, state, fixFor) : rowsOf(plan, opened);
+    const allRows = fixing ? fixRowsOf(plan, opened, state, fixFor, t) : rowsOf(plan, opened, t);
     // A repair, once it runs (final design B): what changes first, then the repaired
     // package — flat, without the dots; the packages it needs that stay as they are drop out.
     const rows =
@@ -394,15 +394,18 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                   ...allRows.filter((r) => r.key.startsWith('dep-')),
               ].map((r) => ({ ...r, indent: false, nowDot: undefined, afterDot: undefined }))
             : allRows;
-    const VERB_ING = { install: 'Installing', update: 'Updating', uninstall: 'Removing' } as const;
+    const notInstalled = t('pkg-plan.not-installed.label');
     // (waiting for the hub is not a refusal: the sentence on top says it)
-    const blocked = plan.blocked && isRefused(plan) ? blockText(plan.blocked, state.serverVersion) : null;
+    const blocked = plan.blocked && isRefused(plan) ? blockText(plan.blocked, state.serverVersion, t) : null;
     const forced = plan.request.kind === 'uninstall' && plan.dependents.length > 0;
     const segments = segmentsOf(progress);
     const doneCount = segments.filter((s) => s === 'done').length;
     const current = progress.find((p) => p.state === 'running' || p.state === 'failed');
     /** A step's phase names — "Unpack" instead of "Download" for a server archive. */
-    const labelsOf = (p: StepProgress) => phaseLabels(p.kind, plan.steps.find((s) => s.name === p.name)?.origin?.from);
+    const phaseLabel = (p: StepProgress) => {
+        const id = phaseId(p, plan.steps.find((s) => s.name === p.name)?.origin?.from);
+        return t(`pkg-plan.phase-${id}.label`);
+    };
     const stepIndex = current ? progress.indexOf(current) : progress.length;
 
     return (
@@ -420,7 +423,7 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
             style={{ minWidth: '360px', width: '600px', maxWidth: '92vw', height: 'auto', maxHeight: '86vh' }}
         >
             <Modal.Header>
-                <Modal.Title>{fixing ? `Repair ${fixFor}` : titleOf(request, plan)}</Modal.Title>
+                <Modal.Title>{titleOf(request, plan, t)}</Modal.Title>
                 {!running && <Modal.Close />}
             </Modal.Header>
             <Modal.Body>
@@ -428,18 +431,18 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                     <div className="pkg-plan" onClick={(e) => e.stopPropagation()}>
                         {phase === 'confirm' && changes.length > 0 && (
                             <div className="pkg-plan-changed" role="status">
-                                This changed while the window was open: {changesText(changes)}.
+                                {t('pkg-change.summary.message', { changes: changesText(changes, t) })}
                             </div>
                         )}
                         {phase === 'confirm' && outdated && changes.length === 0 && (
                             <p className="pkg-plan-lead pkg-plan-lead--note" role="status">
-                                Something changed on this server since this window was opened. This is how it is now:
+                                {t('pkg-change.outdated.message')}
                             </p>
                         )}
-                        {phase === 'confirm' && <p className="pkg-plan-lead">{fixing ? fixLeadOf(opened, fixFor, plan) : leadOf(plan)}</p>}
+                        {phase === 'confirm' && <p className="pkg-plan-lead">{fixing ? fixLeadOf(opened, fixFor, plan, t) : leadOf(plan, t)}</p>}
                         {phase === 'confirm' && settling && (
                             <p className="pkg-plan-lead pkg-plan-lead--note" role="status">
-                                Another command is still working on {andList(plan.steps.filter((s) => busy[s.name]).map((s) => s.name))}. This can go on once it has finished.
+                                {t('pkg-plan.busy.message', { names: andList(plan.steps.filter((s) => busy[s.name]).map((s) => s.name), t) })}
                             </p>
                         )}
                         {unread && <p className="pkg-plan-lead pkg-plan-lead--note">{unread}</p>}
@@ -454,17 +457,17 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                                 <div className="pkg-plan-progress-top">
                                     <span>
                                         {phase === 'done' || doneCount === segments.length
-                                            ? 'Done'
+                                            ? t('pkg-plan.done.label')
                                             : current
-                                              ? current.state === 'failed'
-                                                  ? outcome?.failed?.gone
-                                                      ? `${current.name} was removed, but not cleanly`
-                                                      : `${current.name} failed — ${labelsOf(current)[current.phase]}`
-                                                  : `${VERB_ING[current.kind]} ${current.name} — ${labelsOf(current)[current.phase]}`
-                                              : 'Starting'}
+                                              ? current.state === 'failed' && outcome?.failed?.gone
+                                                  ? t('pkg-plan.gone.message', { name: current.name })
+                                                  : t(`pkg-plan.progress-${current.state === 'failed' ? 'failed' : current.kind}.label`, {
+                                                        name: current.name, phase: phaseLabel(current),
+                                                    })
+                                              : t('pkg-plan.starting.label')}
                                     </span>
                                     <span className="pkg-plan-progress-count">
-                                        {Math.min(stepIndex + 1, progress.length)} of {progress.length}
+                                        {t('pkg-plan.progress.label', { index: Math.min(stepIndex + 1, progress.length), total: progress.length })}
                                         {!fixing && ` · ${Math.round((doneCount / Math.max(segments.length, 1)) * 100)}%`}
                                     </span>
                                 </div>
@@ -476,17 +479,17 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                                 {/* Which package each run of segments belongs to — one segment per phase. */}
                                 <div className="pkg-plan-bar-names">
                                     {progress.map((p) => (
-                                        <span key={p.name} style={{ flex: labelsOf(p).length }}>
+                                        <span key={p.name} style={{ flex: RUN_PHASES[p.kind].length }}>
                                             {p.name}
                                         </span>
                                     ))}
                                 </div>
                                 {phase === 'failed' && outcome?.failed && (
                                     <div className="pkg-plan-blocked" role="alert">
-                                        <div>{failText(outcome.failed)}</div>
+                                        <div>{outcome.failed.name}: {stepFailureText(outcome.failed, t)}</div>
                                         <div className="pkg-plan-blocked-hint">
-                                            {outcome.completed > 0 ? 'Packages that finished before it stay installed. ' : ''}
-                                            {outcome.failed.gone ? 'Nothing is left to try again.' : 'Retry picks up from this step.'}
+                                            {outcome.completed > 0 && `${t('pkg-plan.completed.hint')} `}
+                                            {t(outcome.failed.gone ? 'pkg-plan.gone.hint' : 'pkg-plan.retry.hint')}
                                         </div>
                                     </div>
                                 )}
@@ -496,7 +499,7 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                             unreachable) has no progress to sit under — say why here. */}
                         {phase === 'failed' && outcome?.failed && progress.length === 0 && (
                             <div className="pkg-plan-blocked" role="alert">
-                                <div>{failText(outcome.failed)}</div>
+                                <div>{refusalText(outcome.failed, t)}</div>
                             </div>
                         )}
                         {rows.length > 0 && (
@@ -504,44 +507,34 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                                 <thead>
                                     <tr>
                                         {!fixing && <th />}
-                                        <th>Package</th>
-                                        <th>Now</th>
-                                        <th>After</th>
-                                        <th>Status</th>
+                                        <th>{t('pkg-plan.package.label')}</th>
+                                        <th>{t('pkg-plan.now.label')}</th>
+                                        <th>{t('pkg-plan.after.label')}</th>
+                                        <th>{t('pkg-plan.status.label')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {rows.map((r) => {
                                         const p = progress.find((x) => `step-${x.name}` === r.key);
-                                        // The repaired package itself while the run goes, and a dependency an
-                                        // earlier attempt already brought in.
-                                        const fixStatus =
-                                            r.tone === 'fix' && phase === 'running'
-                                                ? `Waits for ${plan.steps.map((s) => shortName(s.name)).join(', ')}`
-                                                : r.tone === 'fix' && phase === 'failed'
-                                                  ? 'Still not working'
-                                                  : r.changed && phase !== 'confirm'
-                                                    ? // an earlier attempt brought it in: the same word as a step of this run
-                                                      r.now === NONE
-                                                        ? 'Installed'
-                                                        : 'Updated'
-                                                    : // a package that uses what the run changes: what the plan says holds
-                                                      // only once that package is done ("Also gets mailer" is not true yet)
-                                                      r.uses && phase !== 'confirm' && progress.find((x) => x.name === r.uses)?.state !== 'done'
-                                                      ? phase === 'failed'
-                                                          ? 'Not changed'
-                                                          : 'Waiting'
-                                                      : r.why;
-                                        const doneWord = fixing ? (p?.kind === 'update' ? 'Updated' : p?.kind === 'uninstall' ? 'Removed' : 'Installed') : 'Done';
-                                        const status = !p
-                                            ? fixStatus
-                                            : p.state === 'done'
-                                              ? doneWord
-                                              : p.state === 'running'
-                                                ? labelsOf(p)[p.phase]
-                                                : p.state === 'failed'
-                                                  ? `Failed — ${p.reason ?? ''}`
-                                                  : 'Waiting';
+                                        const status = () => {
+                                            if (phase === 'confirm') return r.why;
+                                            if (p) {
+                                                if (p.state === 'done') return fixing ? t(`pkg-plan.completed-${p.kind}.label`) : t('pkg-plan.done.label');
+                                                if (p.state === 'running') return phaseLabel(p);
+                                                if (p.state === 'failed') return t('pkg-plan.failed.label', { reason: stepFailureText(p, t) });
+                                                return t('pkg-plan.waiting.label');
+                                            }
+                                            if (r.tone === 'fix') {
+                                                if (running) return t('pkg-plan.waits-for.label', { names: plan.steps.map((s) => shortName(s.name)).join(', ') });
+                                                if (phase === 'failed') return t('pkg-plan.still-broken.label');
+                                            }
+                                            // A dependency brought in by an earlier attempt.
+                                            if (r.changed) return t(r.now === undefined ? 'pkg-plan.completed-install.label' : 'pkg-plan.completed-update.label');
+                                            if (r.uses && progress.find((x) => x.name === r.uses)?.state !== 'done') {
+                                                return t(phase === 'failed' ? 'pkg-plan.not-changed.label' : 'pkg-plan.waiting.label');
+                                            }
+                                            return r.why;
+                                        };
                                         return (
                                             <tr
                                                 key={r.key}
@@ -551,15 +544,15 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                                                 <td className={`pkg-plan-name${r.indent ? ' pkg-plan-name--indent' : ''}`} title={r.name}>
                                                     <span className="pkg-plan-clip">{r.name}</span>
                                                 </td>
-                                                <td className="pkg-plan-ver" title={r.now}>
+                                                <td className="pkg-plan-ver" title={r.now ?? notInstalled}>
                                                     {r.nowDot && <span className={`pkg-plan-dot pkg-plan-dot--${r.nowDot}`} />}
-                                                    {r.now === NONE ? <span className="pkg-plan-none">{NONE}</span> : <span className="pkg-plan-clip pkg-plan-clip--scroll">{r.now}</span>}
+                                                    {r.now === undefined ? <span className="pkg-plan-none">{notInstalled}</span> : <span className="pkg-plan-clip pkg-plan-clip--scroll">{r.now}</span>}
                                                 </td>
-                                                <td className="pkg-plan-ver" title={r.after}>
+                                                <td className="pkg-plan-ver" title={r.after ?? notInstalled}>
                                                     {r.afterDot && <span className={`pkg-plan-dot pkg-plan-dot--${r.afterDot}`} />}
-                                                    {r.after === NONE ? <span className="pkg-plan-none">{NONE}</span> : <span className="pkg-plan-clip pkg-plan-clip--scroll">{r.after}</span>}
+                                                    {r.after === undefined ? <span className="pkg-plan-none">{notInstalled}</span> : <span className="pkg-plan-clip pkg-plan-clip--scroll">{r.after}</span>}
                                                 </td>
-                                                <td className="pkg-plan-why">{phase === 'confirm' ? r.why : status}</td>
+                                                <td className="pkg-plan-why">{status()}</td>
                                             </tr>
                                         );
                                     })}
@@ -575,11 +568,11 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                         <Modal.Cancel onClick={onClose} />
                         {changes.length > 0 ? (
                             <Button variant="primary" onClick={onConfirm} autoFocus>
-                                Accept change
+                                {t('pkg-change.accept.label')}
                             </Button>
                         ) : forced ? (
                             <Button key={settling ? 'not-ready' : 'ready'} variant="danger" onClick={onConfirm} disabled={settling} autoFocus>
-                                Uninstall anyway
+                                {t('pkg-plan.force.label')}
                             </Button>
                         ) : (
                             <Button
@@ -591,26 +584,26 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                                 autoFocus
                             >
                                 {fixing
-                                    ? repairLabel(plan)
-                                    : { install: 'Install', update: 'Update', uninstall: 'Uninstall', repair: 'Repair' }[request.kind]}
+                                    ? repairLabel(plan, t)
+                                    : request.kind === 'repair' ? t('pkg-plan.repair.label') : t(`app-card.${request.kind}.label`)}
                             </Button>
                         )}
                     </>
                 )}
                 {running && (
                     <Button variant="secondary" disabled>
-                        Working…
+                        {t('pkg-plan.working.label')}
                     </Button>
                 )}
-                {phase === 'done' && <Modal.Confirm onClick={onClose}>Close</Modal.Confirm>}
+                {phase === 'done' && <Modal.Confirm onClick={onClose}>{t('common.close.label')}</Modal.Confirm>}
                 {phase === 'failed' && (
                     <>
                         <Button variant="secondary" onClick={onClose}>
-                            Close
+                            {t('common.close.label')}
                         </Button>
                         {!outcome?.failed?.gone && (
                             <Modal.Confirm onClick={retry} disabled={settling}>
-                                Retry
+                                {t('pkg-plan.retry.label')}
                             </Modal.Confirm>
                         )}
                     </>

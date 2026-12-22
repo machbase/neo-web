@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
 import { FolderModal } from './FolderModal';
@@ -215,4 +216,58 @@ describe('FolderModal — git clone name from url (nameFromUrl)', () => {
         expect((postFileList as jest.Mock).mock.calls[0][1]).toBe(aFolder);
         expect((postFileList as jest.Mock).mock.calls[0][0]).toEqual({ url: aUrl, command: 'clone' });
     });
+});
+
+it('translates an existing folder warning without posting or changing its name', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.clearAllMocks();
+        (getFiles as jest.Mock).mockResolvedValue({ success: true, data: { isDir: true, children: [{ name: 'docs', isDir: true }] } });
+        renderModal('/docs');
+        await clickOk();
+        expect(await screen.findByTestId('folder-new-error')).toHaveTextContent("'docs'이(가) 이미 있습니다.");
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('updates an existing folder warning after changing language and preserves the name', async () => {
+    jest.clearAllMocks();
+    (getFiles as jest.Mock).mockResolvedValue({ success: true, data: { isDir: true, children: [{ name: 'Docs', isDir: true }] } });
+    renderModal('/Docs');
+    try {
+        await clickOk();
+        expect(screen.getByTestId('folder-new-error')).toHaveTextContent("'Docs' already exists.");
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('folder-new-error')).toHaveTextContent("'Docs'이(가) 이미 있습니다.");
+        expect(screen.getByTestId('folder-new-path-input')).toHaveValue('/Docs');
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([false, true])('switches only the local folder failure, preserving an identical server reason (server=%s)', async (server) => {
+    jest.clearAllMocks();
+    (getFiles as jest.Mock).mockResolvedValue({ success: true, data: { isDir: true, children: [] } });
+    (postFileList as jest.Mock).mockResolvedValue(server ? { success: false, reason: 'Failed to create the folder.' } : { success: false });
+    renderModal('/Docs');
+    try {
+        await clickOk();
+        expect(screen.getByTestId('folder-new-error')).toHaveTextContent('Failed to create the folder.');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('folder-new-error')).toHaveTextContent(server ? 'Failed to create the folder.' : '폴더를 만들지 못했습니다.');
+        expect(postFileList).toHaveBeenCalledWith(undefined, '/Docs', '');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('updates an invalid Git URL name error while keeping the original URL', async () => {
+    jest.clearAllMocks();
+    renderModal('/', true);
+    const url = 'https://example.com/a%2Fb.git';
+    try {
+        fireEvent.change(screen.getByTestId('folder-new-git-url-input'), { target: { value: url } });
+        await waitFor(() => expect(screen.getByTestId('folder-new-error')).toHaveTextContent('Invalid folder name'));
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('folder-new-error')).toHaveTextContent('URL의 폴더 이름');
+        expect(screen.getByTestId('folder-new-git-url-input')).toHaveValue(url);
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

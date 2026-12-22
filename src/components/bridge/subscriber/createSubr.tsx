@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
+import { DEFAULT_LANGUAGE } from '@/i18n/languages';
 import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
@@ -8,19 +11,22 @@ import { SashContent } from 'split-pane-react';
 import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
 import { subscriberFields } from './useSubscriberTabActions';
 import { LuFlipVertical } from 'react-icons/lu';
-import { Page, CommonTable } from '@/design-system/components';
+import { Page, CommonTable, type TableData } from '@/design-system/components';
 import { SelectFileBtn } from '@/components/buttons/SelectFileBtn';
 import { OpenFileBtn } from '@/components/buttons/OpenFileBtn';
+import { localizeLoadedBoardError, type LoadBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { genSubr, getBridge, getSubr } from '@/api/repository/bridge';
-import { resMessage } from '@/utils/resMessage';
-import {
-    SUBR_AUTO_START_DESC,
-    SUBR_FORMAT_TABLE,
-    SUBR_METHOD_TABLE,
-    SUBR_OPTIONS_TABLE,
-} from './content';
+import { resMessage, inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 
 export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any }) => {
+    const { t } = useTranslation();
+    const completeTable = (value: unknown, fallback: unknown): TableData => {
+        const table = value as Partial<TableData> | undefined;
+        return table && Array.isArray(table.columns) && Array.isArray(table.rows) ? (table as TableData) : (fallback as TableData);
+    };
+    const optionsTable = completeTable(t('subscriber-reference.options', { returnObjects: true }), t('subscriber-reference.options', { returnObjects: true, lng: DEFAULT_LANGUAGE }));
+    const methodTable = completeTable(t('subscriber-reference.method', { returnObjects: true }), t('subscriber-reference.method', { returnObjects: true, lng: DEFAULT_LANGUAGE }));
+    const formatTable = completeTable(t('subscriber-reference.format', { returnObjects: true }), t('subscriber-reference.format', { returnObjects: true, lng: DEFAULT_LANGUAGE }));
     const { owner, edited, write } = useManagementForm(ownerTabId);
     const read = useReadTabsTransaction();
     const [sBridgeList, setBridge] = useRecoilState(gBridgeList);
@@ -29,7 +35,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
         'Writing Descriptor',
     );
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
-    const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
+    const [sResErrMessage, setResErrMessage] = useState<InlineResponseError>();
     const [sCreatePayload, setCreatePayload] = useState<any>({
         autoStart: false,
         name: '',
@@ -46,7 +52,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
         QoS: 0,
         queue: '',
     });
-    const [sResOpenFile, setResOpenFile] = useState<string | undefined>(undefined);
+    const [sResOpenFile, setResOpenFile] = useState<LoadBoardError | undefined>(undefined);
 
     /** create item */
     const createItem = () => write(async ({ current, unchanged }) => {
@@ -81,12 +87,12 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
         const sGenRes = await genSubr(sParsedPayload);
         if (read.getSessionRevision() !== startSession) return;
         if (!sGenRes.success) {
-            if (current()) setResErrMessage(resMessage(sGenRes, 'Failed to create subscriber'));
+            if (current()) setResErrMessage(inlineResponseError(sGenRes));
             return;
         }
         if (current()) {
             setResErrMessage(undefined);
-            Toast.success(`Subscriber '${sParsedPayload.name}' created`, { id: 'subr-create' });
+            showTranslatedToast(Toast.success, t => t('subscriber-ui.created.label', { name: sParsedPayload.name }), { id: 'subr-create' });
         }
 
         // The sidebar belongs to the session even after a different subscriber replaces the form.
@@ -119,7 +125,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
         } else if (current()) {
             // keep the tree it already shows — blanking it reads as "every bridge was deleted" — and
             // say why it is not refreshed (same as the side panel's Refresh)
-            Toast.error(resMessage(sResBridge, 'Failed to load bridges'), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
         }
     });
     /** handle info */
@@ -162,18 +168,18 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                     <Page.Header />
                     <Page.Body>
                         <Page.ContentBlock>
-                            <Page.SubTitle>Subscriber</Page.SubTitle>
+                            <Page.SubTitle>{t('subscriber-ui.title.label')}</Page.SubTitle>
                             <Page.Hr />
                         </Page.ContentBlock>
                         {/* Subr name */}
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>name</Page.ContentTitle>
+                                <Page.ContentTitle>{t('subscriber-ui.name.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
-                            <Page.ContentDesc>{`The name of the subscriber.`}</Page.ContentDesc>
+                            <Page.ContentDesc>{t('subscriber-ui.name-help.label')}</Page.ContentDesc>
                             <Page.Input
                                 pValue={sCreatePayload.name}
                                 pCallback={(event: React.FormEvent<HTMLInputElement>) =>
@@ -184,10 +190,10 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                         </Page.ContentBlock>
                         {/* Auto start */}
                         <Page.ContentBlock>
-                            <Page.ContentTitle>Auto start</Page.ContentTitle>
+                            <Page.ContentTitle>{t('subscriber-ui.auto.label')}</Page.ContentTitle>
                             <Page.DpRow>
                                 <Page.Checkbox
-                                    label={SUBR_AUTO_START_DESC}
+                                    label={t('subscriber-ui.auto-help.label')}
                                     pValue={sCreatePayload.autoStart}
                                     pCallback={(value: boolean) =>
                                         handlePayload('autoStart', { target: { value } } as any)
@@ -198,12 +204,12 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                         {/* Bridge name */}
                         {/* <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>bridge</Page.ContentTitle>
+                                <Page.ContentTitle>{t('subscriber-ui.bridge.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
-                            <Page.ContentDesc>{`The name of the subscriber.`}</Page.ContentDesc>
+                            <Page.ContentDesc>{t('subscriber-ui.name-help.label')}</Page.ContentDesc>
                             <Page.Selector
                                 pList={sBridgeNameList}
                                 pSelectedItem={sCreatePayload.bridge}
@@ -216,7 +222,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                         <Page.ContentBlock>
                             <Page.DpRow>
                                 <Page.ContentTitle>
-                                    {sCreatePayload.bridge_type === 'mqtt' ? 'Topic' : 'Subject'}
+                                    {t(sCreatePayload.bridge_type === 'mqtt' ? 'subscriber-ui.topic-title.label' : 'subscriber-ui.subject.label')}
                                 </Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
@@ -224,8 +230,8 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                             </Page.DpRow>
                             <Page.ContentDesc>
                                 {sCreatePayload.bridge_type === 'mqtt'
-                                    ? 'Topic name to subscribe. it supports standard MQTT topic syntax includes # and +.'
-                                    : 'Subject name to subscribe. it should be in NATS subject syntax.'}
+                                    ? t('subscriber-ui.topic-help.label')
+                                    : t('subscriber-ui.subject-help.label')}
                             </Page.ContentDesc>
                             <Page.Input
                                 pValue={sCreatePayload.topic}
@@ -240,7 +246,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                 <Page.ContentTitle>QoS</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     {
-                                        'Specify the QoS level for the subscription. MQTT supports 0 and 1 (default 0).'
+                                        t('subscriber-ui.qos-help.label')
                                     }
                                 </Page.ContentDesc>
                                 <Page.Selector
@@ -260,9 +266,9 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                         {/* Queue - NATS */}
                         {sCreatePayload.bridge_type === 'nats' && (
                             <Page.ContentBlock>
-                                <Page.ContentTitle>Queue</Page.ContentTitle>
+                                <Page.ContentTitle>{t('subscriber-ui.queue.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
-                                    {'If the bridge is NATS type, it specifies the Queue Group.'}
+                                    {t('subscriber-ui.queue-help.label')}
                                 </Page.ContentDesc>
                                 <Page.Input
                                     pValue={sCreatePayload.queue}
@@ -275,14 +281,14 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                         {/* Task (writing descriptor vs tql path) */}
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>Destination</Page.ContentTitle>
+                                <Page.ContentTitle>{t('subscriber-ui.destination.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
                             <Page.DpRow>
                                 <Page.ContentDesc>
-                                    {'The path of tql script or writing descriptor.'}
+                                    {t('subscriber-ui.destination-help.label')}
                                 </Page.ContentDesc>
                                 <span
                                     style={{
@@ -291,15 +297,16 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                         fontSize: '12px',
                                     }}
                                 >
-                                    Check the example on the right
+                                    {t('subscriber-ui.example-hint.label')}
                                 </span>
                             </Page.DpRow>
                             <Page.Selector
+                                data-testid="subscriber-destination-kind"
                                 pList={[
-                                    { name: 'Writing Descriptor', data: 'Writing Descriptor' },
-                                    { name: 'TQL Script', data: 'TQL Script' },
+                                    { name: t('subscriber-ui.descriptor.label'), data: 'Writing Descriptor' },
+                                    { name: t('subscriber-ui.tql-script.label'), data: 'TQL Script' },
                                 ]}
-                                pSelectedItem={sTaskSelect}
+                                pSelectedItem={t(sTaskSelect === 'TQL Script' ? 'subscriber-ui.tql-script.label' : 'subscriber-ui.descriptor.label')}
                                 pCallback={(aSelectedItem: any) => {
                                     setTaskSelect(aSelectedItem);
                                     handleSavedCode(false);
@@ -311,7 +318,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                 <>
                                     <Page.ContentBlock>
                                         <Page.DpRow>
-                                            <Page.ContentTitle>Tql path</Page.ContentTitle>
+                                            <Page.ContentTitle>{t('subscriber-ui.tql-path.label')}</Page.ContentTitle>
                                             <Page.ContentDesc>
                                                 <span
                                                     style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}
@@ -321,7 +328,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                             </Page.ContentDesc>
                                         </Page.DpRow>
                                         <Page.ContentDesc>
-                                            The tql script as a task
+                                            {t('subscriber-ui.tql-help.label')}
                                         </Page.ContentDesc>
                                         <Page.DpRow>
                                             <Page.Input
@@ -348,11 +355,11 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                                     pFileInfo={{ path: sCreatePayload.task }}
                                                     btnWidth={'80px'}
                                                     btnHeight="26px"
-                                                    pErrorCallback={setResOpenFile}
+                                                    pFailureCallback={setResOpenFile}
                                                 />
                                             </div>
                                         </Page.DpRow>
-                                        {sResOpenFile && <Page.TextResErr pText={sResOpenFile} />}
+                                        {sResOpenFile && <Page.TextResErr pText={localizeLoadedBoardError(sResOpenFile, t)} />}
                                     </Page.ContentBlock>
                                 </>
                             )}
@@ -362,7 +369,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                     {/* DESTINATION - method */}
                                     <Page.ContentBlock>
                                         <Page.DpRow>
-                                            <Page.ContentTitle>Method</Page.ContentTitle>
+                                            <Page.ContentTitle>{t('subscriber-ui.method.label')}</Page.ContentTitle>
                                             <Page.ContentDesc>
                                                 <span
                                                     style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}
@@ -388,7 +395,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                     {/* DESTINATION - table_name */}
                                     <Page.ContentBlock>
                                         <Page.DpRow>
-                                            <Page.ContentTitle>Table name</Page.ContentTitle>
+                                            <Page.ContentTitle>{t('subscriber-ui.table.label')}</Page.ContentTitle>
                                             <Page.ContentDesc>
                                                 <span
                                                     style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}
@@ -408,7 +415,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                     {/* DESTINATION - format */}
                                     <Page.ContentBlock>
                                         <Page.DpRow>
-                                            <Page.ContentTitle>Format</Page.ContentTitle>
+                                            <Page.ContentTitle>{t('subscriber-ui.format.label')}</Page.ContentTitle>
                                             <Page.ContentDesc>
                                                 <span
                                                     style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}
@@ -433,14 +440,14 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                     </Page.ContentBlock>
                                     {/* DESTINATION - compress */}
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>Compress</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('subscriber-ui.compress.label')}</Page.ContentTitle>
                                         <Page.Selector
                                             pWidth={'364px'}
                                             pList={[
-                                                { name: 'no compress', data: 'no compress' },
+                                                { name: t('subscriber-ui.no-compress.label'), data: 'no compress' },
                                                 { name: 'gzip', data: 'gzip' },
                                             ]}
-                                            pSelectedItem={sCreatePayload.compress}
+                                            pSelectedItem={sCreatePayload.compress === 'no compress' ? t('subscriber-ui.no-compress.label') : sCreatePayload.compress}
                                             pCallback={(aSelectedItem: string) => {
                                                 handlePayload('compress', {
                                                     target: { value: aSelectedItem },
@@ -458,7 +465,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                     </Page.ContentBlock>
                                     {/* DESTINATION - options */}
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>Options</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('subscriber-ui.options.label')}</Page.ContentTitle>
                                         <Page.Input
                                             pWidth={'364px'}
                                             pValue={sCreatePayload.options}
@@ -472,12 +479,12 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                         </Page.ContentBlock>
                         {sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('subscriber-ui.create-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                         {/* Create btn */}
                         <Page.ContentBlock>
-                            <Page.TextButton pText="Create" pType="CREATE" pCallback={createItem} />
+                            <Page.TextButton pText={t('subscriber-ui.create.label')} pType="CREATE" pCallback={createItem} />
                         </Page.ContentBlock>
                     </Page.Body>
                 </Pane>
@@ -489,7 +496,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Vertical"
+                                toolTipContent={t('dashboard-variable.vertical.label')}
                                 icon={
                                     <LuFlipVertical
                                         size={16}
@@ -503,7 +510,7 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Horizontal"
+                                toolTipContent={t('dashboard-variable.horizontal.label')}
                                 icon={<LuFlipVertical size={16} />}
                                 active={!isVertical}
                                 onClick={() => setIsVertical(false)}
@@ -512,66 +519,66 @@ export const CreateSubr = ({ pInit, ownerTabId }: ManagementProps & { pInit: any
                     </Page.Header>
                     <Page.Body>
                         <Page.ContentBlock>
-                            <Page.SubTitle>Destination</Page.SubTitle>
+                            <Page.SubTitle>{t('subscriber-ui.destination.label')}</Page.SubTitle>
                         </Page.ContentBlock>
                         {/* Writing Descriptor */}
                         <Page.ContentBlock>
-                            <Page.ContentTitle>Writing Descriptor</Page.ContentTitle>
+                            <Page.ContentTitle>{t('subscriber-ui.descriptor.label')}</Page.ContentTitle>
                             <Page.ContentDesc>
-                                Parses the message and writes it into the specified table.
+                                {t('subscriber-ui.descriptor-help.label')}
                             </Page.ContentDesc>
                             <Page.ContentDesc>
-                                The syntax of writing descriptor is …
+                                {t('subscriber-ui.syntax-help.label')}
                             </Page.ContentDesc>
                             <Page.CopyBlock
                                 pContent={'db/{method}/{table_name}:{format}:{compress}?{options}'}
                             />
                             <Page.ContentBlock pHoverNone>
                                 {/* method */}
-                                <Page.ContentDesc>Method</Page.ContentDesc>
+                                <Page.ContentDesc>{t('subscriber-ui.method.label')}</Page.ContentDesc>
                                 <Page.ContentText
-                                    pContent={`There are two methods append and write. The append is recommended on the stream environment like MQTT.`}
+                                    pContent={t('subscriber-ui.method-help.label')}
                                 />
-                                <CommonTable data={SUBR_METHOD_TABLE} dotted />
+                                <CommonTable data={methodTable} dotted />
                                 {/* table_name */}
                                 <Page.Space pHeight="16px" />
-                                <Page.ContentDesc>Table name</Page.ContentDesc>
+                                <Page.ContentDesc>{t('subscriber-ui.table.label')}</Page.ContentDesc>
                                 <Page.ContentText
-                                    pContent={`Specify the destination table name, case insensitive.`}
+                                    pContent={t('subscriber-ui.table-help.label')}
                                 />
                                 {/* format */}
                                 <Page.Space pHeight="16px" />
-                                <Page.ContentDesc>Format</Page.ContentDesc>
-                                <CommonTable data={SUBR_FORMAT_TABLE} dotted />
+                                <Page.ContentDesc>{t('subscriber-ui.format.label')}</Page.ContentDesc>
+                                <CommonTable data={formatTable} dotted />
                                 {/* compress */}
                                 <Page.Space pHeight="16px" />
-                                <Page.ContentDesc>Compress</Page.ContentDesc>
+                                <Page.ContentDesc>{t('subscriber-ui.compress.label')}</Page.ContentDesc>
                                 <Page.ContentText
-                                    pContent={`Currently gzip is supported, If :{compress} part is omitted, it means the data is not compressed.`}
+                                    pContent={t('subscriber-ui.compress-help.label')}
                                 />
                                 {/* Options */}
                                 <Page.Space pHeight="16px" />
-                                <Page.ContentDesc>Options</Page.ContentDesc>
-                                <Page.ContentText pContent="The writing description can contain an optional question-mark-separated URL-encoded parameters." />
+                                <Page.ContentDesc>{t('subscriber-ui.options.label')}</Page.ContentDesc>
+                                <Page.ContentText pContent={t('subscriber-ui.options-help.label')} />
                                 <Page.Space pHeight="16px" />
                                 <Page.Hr />
                                 <Page.Space pHeight="12px" />
-                                <CommonTable data={SUBR_OPTIONS_TABLE} />
+                                <CommonTable data={optionsTable} />
                             </Page.ContentBlock>
                         </Page.ContentBlock>
                         {/* TQL SCRIPT */}
                         <Page.ContentBlock>
-                            <Page.ContentTitle>TQL script</Page.ContentTitle>
+                            <Page.ContentTitle>{t('subscriber-ui.tql-script-title.label')}</Page.ContentTitle>
                             <Page.ContentDesc>
                                 {
-                                    'The place of writing descriptor can be replaced with a file path of TQL script.'
+                                    t('subscriber-ui.tql-script-help.label')
                                 }
                             </Page.ContentDesc>
                             <Page.ContentDesc>
-                                {'Pass the message to payload() in the TQL script.'}
+                                {t('subscriber-ui.payload-help.label')}
                             </Page.ContentDesc>
                             <Page.Space pHeight="16px" />
-                            <Page.ContentDesc>Data writing TQL script example)</Page.ContentDesc>
+                            <Page.ContentDesc>{t('subscriber-ui.tql-example.label')}</Page.ContentDesc>
                             <Page.CopyBlock
                                 pContent={
                                     'CSV(payload())\nMAPVALUE(1, parseTime(value(1), "ns"))\nMAPVALUE(2, parseFloat(value(2)))\nAPPEND( table("example") )'

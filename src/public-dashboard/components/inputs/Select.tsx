@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useRef, useEffect } from 'react';
 import './Select.scss';
 import { ArrowDown } from '../../assets/icons/Icon';
@@ -21,6 +22,7 @@ export interface SelectProps {
 }
 
 export const Select = (props: SelectProps) => {
+    const { t } = useTranslation();
     const {
         pWidth = 120,
         pNoneValue,
@@ -87,7 +89,7 @@ export const Select = (props: SelectProps) => {
             }}
         >
             <div className="select-input" onClick={handleClick}>
-                <input disabled={pIsDisabled} readOnly={pIsReadonly} value={selectValue} style={{ fontSize: pFontSize, cursor: 'inherit' }} placeholder="Select..." />
+                <input disabled={pIsDisabled} readOnly={pIsReadonly} value={selectValue} style={{ fontSize: pFontSize, cursor: 'inherit' }} placeholder={t('select-ui.input.placeholder')} />
                 <ArrowDown />
             </div>
             <div

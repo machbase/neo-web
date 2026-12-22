@@ -6,6 +6,7 @@ import { Children, isValidElement, useState, useMemo, useEffect } from 'react';
 import { Tooltip } from 'react-tooltip';
 import { Button } from '../Button';
 import { NEO_RELEASES_URL, type NeoUpdateStatus } from '@/api/repository/neoUpdate';
+import { useTranslation } from 'react-i18next';
 
 export interface SideWrapperProps {
     pServer?: any;
@@ -126,6 +127,7 @@ const CheckGlyph = () => (
 );
 
 const SideVersion = ({ pServer, pNeoUpdateStatus }: SideVersionProps) => {
+    const { t } = useTranslation();
     const latestVersion = pNeoUpdateStatus?.latestVersion;
     const showLatest = pNeoUpdateStatus?.state === 'latest';
     const showUpdate = pNeoUpdateStatus?.state === 'update-available' && latestVersion;
@@ -143,7 +145,7 @@ const SideVersion = ({ pServer, pNeoUpdateStatus }: SideVersionProps) => {
                 {showLatest && (
                     <span className={styles.sideVersionLatest}>
                         <CheckGlyph />
-                        latest
+                        {t('side-version.latest.label')}
                     </span>
                 )}
                 {showUpdate && (
@@ -379,17 +381,18 @@ export interface SideLoadErrorProps {
  * One 22px line, the height of a section header, so it costs the list as little as possible.
  */
 const SideLoadError = ({ 'data-testid': testId = 'side-load-error', pReason, pLastLoadedAt, pRetrying, pOnRetry }: SideLoadErrorProps) => {
+    const { t } = useTranslation();
     const sAsOf = pLastLoadedAt !== undefined ? moment(pLastLoadedAt).format('HH:mm:ss') : undefined;
     return (
-        <div className={styles.sideLoadError} role="alert" data-testid={testId} title={sAsOf ? `${pReason}\nShowing the list read at ${sAsOf}` : pReason}>
+        <div className={styles.sideLoadError} role="alert" data-testid={testId} title={sAsOf ? t('side-error.last-read.label', { reason: pReason, time: sAsOf }) : pReason}>
             <VscWarning size={12} className={styles.sideLoadErrorIcon} aria-hidden />
             <span className={styles.sideLoadErrorText}>
-                {sAsOf ? 'Not refreshed' : "Couldn't load"}
+                {sAsOf ? t('side-error.not-refreshed.label') : t('side-error.load-failed.error')}
                 <span className={styles.sideLoadErrorReason}>{` · ${pReason}`}</span>
-                {sAsOf && <span className={styles.sideLoadErrorTime}>{` · as of ${sAsOf}`}</span>}
+                {sAsOf && <span className={styles.sideLoadErrorTime}> · {t('side-error.as-of.label', { time: sAsOf })}</span>}
             </span>
             <button type="button" className={styles.sideLoadErrorRetry} disabled={pRetrying} onClick={pOnRetry} data-testid={`${testId}-retry`}>
-                Retry
+                {t('error-card.retry.label')}
             </button>
         </div>
     );

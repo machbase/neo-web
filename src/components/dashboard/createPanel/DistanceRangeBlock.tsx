@@ -1,6 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Dropdown, Page } from '@/design-system/components';
-import { refreshTimeOptions } from '@/utils/dashboardUtil';
+import { useRefreshTimeOptions } from '@/i18n/refreshOptions';
 import { fetchBlockBaseMinMax } from '@/utils/dashboardBaseMinMax';
 import { isDistanceEdgeSet } from '@/utils/distanceRange';
 import DistanceRangeTab, { DistanceQuickWindows } from '@/components/modal/DistanceRangeTab';
@@ -25,6 +26,8 @@ interface DistanceRangeBlockProps {
  * as milliseconds.
  */
 export const DistanceRangeBlock = ({ pPanelOption, pSetPanelOption }: DistanceRangeBlockProps) => {
+    const { t } = useTranslation();
+    const refreshTimeOptions = useRefreshTimeOptions();
     const sBlock = pPanelOption.blockList?.[0];
     const [sBounds, setBounds] = useState<{ min: number; max: number }>({ min: 0, max: 0 });
     // What actually identifies the extent: change the table, the tag or the base column and the
@@ -74,19 +77,19 @@ export const DistanceRangeBlock = ({ pPanelOption, pSetPanelOption }: DistanceRa
     return (
         <>
             <Page.ContentBlock pHoverNone style={{ padding: 0, margin: 0 }}>
-                <Page.ContentTitle>Custom distance range</Page.ContentTitle>
+                <Page.ContentTitle>{t('range-editor.custom-distance.label')}</Page.ContentTitle>
             </Page.ContentBlock>
             <Page.DpRow style={{ alignItems: 'start', padding: 0 }}>
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                     <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                         <Dropdown.Root
-                            label="Refresh"
+                            label={t('public-time-range.refresh.label')}
                             labelPosition="left"
                             fullWidth
                             options={refreshTimeOptions}
                             value={pPanelOption.timeRange?.refresh ?? 'Off'}
                             onChange={setRefresh}
-                            placeholder="Select refresh time"
+                            placeholder={t('public-time-range.refresh.placeholder')}
                         >
                             <Dropdown.Trigger data-testid="refresh" />
                             <Dropdown.Menu data-testid="dashboard-panel-editor-dropdown-menu">
@@ -103,9 +106,9 @@ export const DistanceRangeBlock = ({ pPanelOption, pSetPanelOption }: DistanceRa
                             pTo={sTo}
                             pOnChange={handleChange}
                             pOnResetToFull={handleClear}
-                            pResetLabel="Clear"
+                            pResetLabel={t('range-editor.clear.label')}
                             pResetDisabled={!sIsOverride}
-                            pBadge={sIsOverride ? 'Panel' : 'Board'}
+                            pBadge={t(sIsOverride ? 'range-editor.panel.label' : 'range-editor.board.label')}
                             pMuted={!sIsOverride}
                             pHideQuickWindows
                         />

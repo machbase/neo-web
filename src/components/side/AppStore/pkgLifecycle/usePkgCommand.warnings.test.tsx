@@ -1,3 +1,4 @@
+import { showPkgPlanNotice } from '../pkgPlanNotice';
 // issue #1452 — THE REBUILD AFTER A COMMAND.
 //
 // Installing, updating or removing something is the ONE moment the archive directory
@@ -8,6 +9,9 @@
 // Everything below the hook is stubbed: the point is the wiring between
 // buildCatalog's result and the recoil atom, not the lifecycle steps.
 
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
+import { runInstall, checkPkgHealth } from '.';
 import { renderHook, act } from '@testing-library/react';
 import { useRecoilValue } from 'recoil';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
@@ -54,7 +58,7 @@ const UNINSTALL: Plan = { request: { kind: 'uninstall', name: 'neo-pkg-foo' }, s
 const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot>{children}</TabsTestRoot>;
 
 /** Renders the hook next to a reader of the atom it is supposed to write. */
-const renderCommand = () => renderHook(() => ({ run: usePkgPlanRunner(), warnings: useRecoilValue(gCatalogScanWarnings) }), { wrapper });
+const renderCommand = () => renderHook(() => ({ run: usePkgPlanRunner(showPkgPlanNotice), warnings: useRecoilValue(gCatalogScanWarnings) }), { wrapper });
 
 const catalogResult = (scanWarnings: { archive: string; error: string }[]) => ({
     all: [],
@@ -110,4 +114,44 @@ test('a rebuild that finds nothing wrong clears previously shown findings', asyn
     });
     await settle();
     expect(result.current.warnings).toEqual([]);
+});
+
+test('translates package failure and preserves app name, reason and result', async () => {
+    const { result } = renderCommand();
+    mockBuildCatalog.mockResolvedValue(catalogResult([]));
+    let finish!: () => void;
+    jest.mocked(runInstall).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ ok: false, log: '', reason: 'SERVER SQL ERROR' });
+    }));
+    try {
+        let response: unknown;
+        await act(async () => {
+            const pending = result.current.run(INSTALL);
+            await i18n.changeLanguage('ko');
+            finish();
+            response = await pending;
+        });
+        expect(Toast.error).toHaveBeenCalledWith('neo-pkg-foo 설치 실패: SERVER SQL ERROR', expect.objectContaining({ content: expect.anything() }));
+        expect(response).toMatchObject({ ok: false, failed: { reason: 'SERVER SQL ERROR' } });
+        await settle();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates the running-service warning and does not uninstall', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.mocked(checkPkgHealth).mockResolvedValueOnce({ reachable: true, running: true, serviceSummary: { scope: 'replication', total: 2, running: 2, errors: [] } } as never);
+        const { result } = renderCommand();
+        await act(async () => { await result.current.run(UNINSTALL); });
+        expect(Toast.warning).toHaveBeenCalledWith('neo-pkg-foo의 서비스 2개가 실행 중입니다. 먼저 중지한 뒤 다시 시도하세요.', expect.objectContaining({ content: expect.anything() }));
+        expect(mockBuildCatalog).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('shows a single running service when the controller omits the summary', async () => {
+    jest.mocked(checkPkgHealth).mockResolvedValueOnce({ reachable: true, running: true });
+    const { result } = renderCommand();
+    await act(async () => { await result.current.run(UNINSTALL); });
+    expect(Toast.warning).toHaveBeenCalledWith('1 service(s) of neo-pkg-foo are still running. Stop them first and try again.', expect.objectContaining({ content: expect.anything() }));
+    expect(mockBuildCatalog).not.toHaveBeenCalled();
 });

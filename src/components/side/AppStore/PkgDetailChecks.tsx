@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import './PkgDetailChecks.scss';
 import { useMemo, useState } from 'react';
 import { useRecoilValue } from 'recoil';
@@ -25,6 +26,7 @@ const MARK = { ok: '✓', bad: '✕', add: '+', up: '↑', off: '·' } as const;
 
 /** What the detail page shows for `tabApp` with `picked` in the version picker. */
 function usePkgDetail(tabApp: APP_INFO, picked: string | undefined) {
+    const { t } = useTranslation();
     const serverVersion = useRecoilValue(gServerVersion);
     const listed = useListedCard(tabApp.name);
     const app = useCardNow(tabApp) as APP_INFO;
@@ -51,10 +53,10 @@ function usePkgDetail(tabApp: APP_INFO, picked: string | undefined) {
     );
     const options = useMemo(
         () => [
-            ...(installedVersion ? [{ label: `${ver(installedVersion)} · installed`, value: installedVersion }] : []),
-            ...choices.map((r) => ({ label: `${ver(r.version)}${r.origin.from === 'local' ? ' · local' : ''}`, value: r.version })),
+            ...(installedVersion ? [{ label: `${ver(installedVersion)} · ${t('pkg-version.installed.label')}`, value: installedVersion }] : []),
+            ...choices.map((r) => ({ label: `${ver(r.version)}${r.origin.from === 'local' ? ` · ${t('pkg-version.local.label')}` : ''}`, value: r.version })),
         ],
-        [installedVersion, choices]
+        [installedVersion, choices, t]
     );
     // Not installed: the version the Install button would take. Installed: what is there —
     // unless it no longer runs on this server and a version that does exists (the picker
@@ -86,6 +88,7 @@ export const PkgDetailActions = ({
     onPick: (version: string) => void;
     onFinished?: (outcome: PlanRunOutcome) => void;
 }) => {
+    const { t } = useTranslation();
     const isAdmin = isCurUserEqualAdmin();
     // (as on the card: not while a command works on it, nor before its result is on the page)
     const isBusy = !!useRecoilValue(gPkgBusy)[app.name];
@@ -106,12 +109,12 @@ export const PkgDetailActions = ({
             {isAdmin &&
                 (isCurrent ? (
                     <Button variant="secondary" size="sm" disabled={isBusy} onClick={() => open({ kind: 'uninstall', name: app.name })}>
-                        Uninstall
+                        {t('app-card.uninstall.label')}
                     </Button>
                 ) : (
                     version && (
                         <Button variant="primary" size="sm" disabled={!plan || !!plan.blocked || isBusy} onClick={() => open({ kind: mode, name: app.name, version })}>
-                            {installed ? 'Update' : 'Install'}
+                            {t(installed ? 'app-card.update.label' : 'app-card.install.label')}
                         </Button>
                     )
                 ))}
@@ -133,6 +136,7 @@ const Lines = ({ lines }: { lines: CheckLine[] }) => (
 
 /** The box under the header: the checks for the version in the picker, and the fix. */
 export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; picked?: string; onFinished?: (outcome: PlanRunOutcome) => void }) => {
+    const { t } = useTranslation();
     const isAdmin = isCurUserEqualAdmin();
     const isBusy = !!useRecoilValue(gPkgBusy)[app.name];
     const { serverVersion, state, installed, installedVersion, status, version, isCurrent, plan } = usePkgDetail(app, picked);
@@ -140,10 +144,11 @@ export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; pi
     const [dialog, setDialog] = useState<{ request: PlanRequest; key: number } | null>(null);
     const open = (request: PlanRequest) => setDialog({ request, key: Date.now() });
 
-    const now = installed ? installedChecks(state, app.name) : [];
-    const picks = plan ? planChecks(plan, state) : [];
-    const hint = plan ? planHint(plan, serverVersion) : undefined;
-    const server = serverName(serverVersion);
+    const now = installed ? installedChecks(state, app.name, t) : [];
+    const picks = plan ? planChecks(plan, state, t) : [];
+    const hint = plan ? planHint(plan, serverVersion, t) : undefined;
+    const server = serverName(serverVersion, t);
+    const checkedVersion = installed ? installedVersion : version;
 
     let left: CheckLine[];
     let right: React.ReactNode;
@@ -153,21 +158,21 @@ export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; pi
         left = now.filter((c) => c.group !== 'users');
         right = isCurrent ? (
             <>
-                <div className="pkg-detail-checks-sect">Used by</div>
+                <div className="pkg-detail-checks-sect">{t('pkg-version.used-by.title')}</div>
                 <Lines lines={now.filter((c) => c.group === 'users')} />
             </>
         ) : (
             <>
-                <div className="pkg-detail-checks-note">{`Selected version: ${ver(version)}`}</div>
+                <div className="pkg-detail-checks-note">{t('pkg-version.selected.label', { version: ver(version) })}</div>
                 <Lines lines={picks} />
                 {hint && <Lines lines={[{ mark: 'off', text: hint }]} />}
             </>
         );
     } else {
         left = picks.filter((c) => c.group !== 'users');
-        if (plan && !left.some((c) => c.group === 'deps')) left = [...left, { mark: 'ok', text: 'No dependencies', group: 'deps' }];
+        if (plan && !left.some((c) => c.group === 'deps')) left = [...left, { mark: 'ok', text: t('pkg-version.no-deps.label'), group: 'deps' }];
         // as the window's rows: one that was missing the package gets it, it does not "keep" working
-        const affected: CheckLine[] = (plan?.dependents ?? []).map((d) => ({ mark: d.ok ? 'ok' : 'bad', text: `${d.name} ${ver(d.version)}: ${dependentWhy(d, state)}` }));
+        const affected: CheckLine[] = (plan?.dependents ?? []).map((d) => ({ mark: d.ok ? 'ok' : 'bad', text: `${d.name} ${ver(d.version)}: ${dependentWhy(d, state, t)}` }));
         right = (
             <>
                 <Lines lines={[...picks.filter((c) => c.group === 'users'), ...affected]} />
@@ -177,18 +182,18 @@ export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; pi
     }
 
     // An installed package that is missing something: the sentence, and the fix.
-    const words = statusText(status, serverVersion);
+    const words = statusText(status, serverVersion, t);
     const fix = status.level === 'err' ? status.fix : undefined;
     // "Repair", as on the card: it opens the window that repairs this package and lists what that takes.
-    const fixLabel = fix ? 'Repair' : undefined;
+    const fixLabel = fix ? t('pkg-plan.repair.label') : undefined;
     const showStatus = installed && (status.level === 'err' || (status.level === 'warn' && status.code === 'invalid'));
 
     return (
         <div className="pkg-detail-checks" data-testid="package-checks" onClick={(e) => e.stopPropagation()}>
             <div className="pkg-detail-checks-title">
                 {/* installed: the checks are about what is installed; the picker's version gets its own column */}
-                {installed ? (installedVersion ? `Checks for ${ver(installedVersion)}` : 'Checks') : version ? `Checks for ${ver(version)}` : 'Checks'}
-                <span>{installed ? `installed${installedVersion ? '' : ' · version unknown'} · server ${server}` : `on this server · ${server}`}</span>
+                {checkedVersion ? t('pkg-version.checks-for.title', { version: ver(checkedVersion) }) : t('pkg-version.checks.label')}
+                <span>{t(installed ? installedVersion ? 'pkg-version.installed-server.label' : 'pkg-version.unknown-server.label' : 'pkg-version.this-server.label', { server })}</span>
             </div>
             {version || installed ? (
                 <div className="pkg-detail-checks-cols">
@@ -198,7 +203,7 @@ export const PkgDetailChecks = ({ app, picked, onFinished }: { app: APP_INFO; pi
                     <div className="pkg-detail-checks-col">{right}</div>
                 </div>
             ) : (
-                <div className="pkg-detail-checks-note">{state.hub === 'offline' ? 'The hub is unreachable, and no version on this server can be installed here. Press Refresh to try the hub again.' : 'No version in the catalog can be installed here.'}</div>
+                <div className="pkg-detail-checks-note">{t(state.hub === 'offline' ? 'pkg-version.no-local.message' : 'pkg-version.no-match.message')}</div>
             )}
             {showStatus && (
                 <div className={`pkg-detail-checks-status pkg-detail-checks-status--${status.level}`} data-testid="package-checks-status">

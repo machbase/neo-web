@@ -156,3 +156,37 @@ describe('tagAnalyzer SaveAsModal — type list (r19)', () => {
         expect(listRequestFilters().every((aF) => !String(aF).includes('?filter='))).toBe(true);
     });
 });
+
+test('translates the overwrite question and preserves both existing and typed names', async () => {
+    const i18n = (await import('@/i18n')).default;
+    (getFileList as jest.Mock).mockResolvedValue({ success: true, data: { children: [] } });
+    (getFiles as jest.Mock).mockImplementation(async path => ({ success: true, data: { isDir: true, children: path === '/' ? [{ name: 'd', isDir: true }] : [{ name: 'b.TAZ', isDir: false }] } }));
+    const save = jest.fn().mockResolvedValue(true);
+    try {
+        renderSaveAs(save);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await typeAndSave('B.taz');
+        const dialog = await screen.findByTestId('file-overwrite-dialog');
+        expect(dialog).toHaveTextContent("'b.TAZ' 파일이 이미 있습니다");
+        fireEvent.click(within(dialog).getByTestId('confirm'));
+        await waitFor(() => expect(save).toHaveBeenCalledWith('/d/', 'B.taz', true));
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('updates a folder conflict after changing language without saving the board', async () => {
+    const i18n = (await import('@/i18n')).default;
+    jest.clearAllMocks();
+    (getFileList as jest.Mock).mockResolvedValue({ success: true, data: { children: [] } });
+    (getFiles as jest.Mock).mockImplementation(async path => ({ success: true, data: { isDir: true, children: path === '/' ? [{ name: 'd', isDir: true }] : [{ name: 'B.TAZ', isDir: true }] } }));
+    const onSave = jest.fn();
+    renderSaveAs(onSave);
+    try {
+        await typeAndSave('b.taz');
+        expect(await screen.findByTestId('tag-analyzer-save-as-error')).toHaveTextContent("A folder named 'B.TAZ' already exists.");
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('tag-analyzer-save-as-error')).toHaveTextContent("'B.TAZ' 이름의 폴더가 이미 있습니다.");
+        expect(onSave).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});

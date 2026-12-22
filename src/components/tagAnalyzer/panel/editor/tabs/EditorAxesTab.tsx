@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Duplicate } from '@/assets/icons/Icon';
 import { Button, Checkbox, Dropdown } from '@/design-system/components';
 import {
@@ -30,6 +31,7 @@ export default function EditorAxesTab({
     pOnChangeTagSet: (tagSet: PanelSeriesDefinition[]) => void;
     pIsActive: boolean;
 }) {
+    const { t } = useTranslation();
     if (!pIsActive) return null;
     const patchAxis = <K extends AxisKey>(key: K, patch: Partial<PanelAxes[K]>) =>
         pOnChangeAxesConfig({ ...pAxesConfig, [key]: { ...pAxesConfig[key], ...patch } });
@@ -67,7 +69,7 @@ export default function EditorAxesTab({
                         data-testid="min"
                         value={axis[rangeKey].min}
                         error={error}
-                        placeholder="Auto"
+                        placeholder={t('tag-editor.auto.label')}
                         onChange={(value) => setEdge('min', value)}
                         width="compact"
                     />
@@ -76,14 +78,14 @@ export default function EditorAxesTab({
                         data-testid="max"
                         value={axis[rangeKey].max}
                         error={error}
-                        placeholder="Auto"
+                        placeholder={t('tag-editor.auto.label')}
                         onChange={(value) => setEdge('max', value)}
                         width="compact"
                     />
                 </Inline>
                 {error && (
                     <Text variant="caption" tone="danger">
-                        Minimum must be less than maximum.
+                        {t('tag-editor.range-error.label')}
                     </Text>
                 )}
             </Stack>
@@ -177,8 +179,8 @@ export default function EditorAxesTab({
                             data-testid="enable-axis"
                             checked={pAxesConfig.rightY.enabled}
                             onChange={(event) => setRightEnabled(event.target.checked)}
-                            label="Enable"
-                            aria-label="Enable right Y-axis"
+                            label={t('tag-editor.enable.label')}
+                            aria-label={t('tag-editor.enable-right.label')}
                             size="sm"
                         />
                         {pAxesConfig.rightY.enabled && (
@@ -188,8 +190,8 @@ export default function EditorAxesTab({
                                 variant="ghost"
                                 size="xsm"
                                 isToolTip
-                                toolTipContent="Copy left Y-axis settings"
-                                aria-label="Copy left Y-axis settings"
+                                toolTipContent={t('tag-editor.copy-left.label')}
+                                aria-label={t('tag-editor.copy-left.label')}
                                 icon={<Duplicate size={14} />}
                                 onClick={copyLeftYAxisToRight}
                             />
@@ -199,11 +201,11 @@ export default function EditorAxesTab({
             >
                 {disabled ? (
                     <Text as="p" variant="caption" tone="muted">
-                        Enable the right Y axis to configure it.
+                        {t('tag-editor.enable-hint.label')}
                     </Text>
                 ) : (
                     <>
-                        {AXIS_FLAGS.map(([field, label]) => (
+                        {AXIS_FLAGS.map((field) => (
                             <Checkbox
                                 key={field}
                                 data-testid={field}
@@ -213,20 +215,20 @@ export default function EditorAxesTab({
                                         [field]: event.target.checked,
                                     })
                                 }
-                                label={label}
+                                label={t(field === 'showTickline' ? 'tag-editor.y-tick.label' : `tag-editor.${field}.label`)}
                                 size="sm"
                             />
                         ))}
-                        {RANGES.map(([rangeKey, label]) =>
-                            renderRange(axisKey, axis, rangeKey, label),
+                        {RANGES.map((rangeKey) =>
+                            renderRange(axisKey, axis, rangeKey, t(`tag-editor.${rangeKey}.label`)),
                         )}
                         <Inline wrap>
-                            {THRESHOLDS.map(([thresholdKey, label]) =>
+                            {THRESHOLDS.map((thresholdKey) =>
                                 renderThreshold(
                                     axisKey,
                                     axis,
                                     thresholdKey,
-                                    label,
+                                    t(`tag-editor.${thresholdKey}.label`),
                                 ),
                             )}
                         </Inline>
@@ -240,22 +242,22 @@ export default function EditorAxesTab({
     return (
         <div className={styles.axesGrid}>
             <Section
-                title="Y axes"
+                title={t('tag-editor.y-axes.label')}
                 gap={8}
             >
                 <div className={`${controls.twoColumns} ${styles.yAxesGroup}`}>
-                    {renderYAxis('Left Y axis', 'leftY')}
-                    {renderYAxis('Right Y axis', 'rightY')}
+                    {renderYAxis(t('tag-editor.left-y.label'), 'leftY')}
+                    {renderYAxis(t('tag-editor.right-y.label'), 'rightY')}
                 </div>
             </Section>
-            <Section title="X axis" gap={8} testId="axis-x">
+            <Section title={t('tag-editor.x-axis.label')} gap={8} testId="axis-x">
                 <Checkbox
                     data-testid="showTickline"
                     checked={pAxesConfig.x.showTickline}
                     onChange={(event) =>
                         patchAxis('x', { showTickline: event.target.checked })
                     }
-                    label="Show X-axis tick marks"
+                    label={t('tag-editor.x-tick.label')}
                     size="sm"
                 />
             </Section>
@@ -271,14 +273,14 @@ type RangeKey = 'valueRange' | 'rawValueRange';
 type ThresholdKey = 'upperControlLimit' | 'lowerControlLimit';
 
 const AXIS_FLAGS = [
-    ['zeroBase', 'Start the Y-axis at zero'],
-    ['showTickline', 'Show Y-axis tick marks'],
+    'zeroBase',
+    'showTickline',
 ] as const;
 const RANGES = [
-    ['valueRange', 'Custom scale'],
-    ['rawValueRange', 'Custom scale for raw data chart'],
+    'valueRange',
+    'rawValueRange',
 ] as const;
 const THRESHOLDS = [
-    ['lowerControlLimit', 'Use LCL'],
-    ['upperControlLimit', 'Use UCL'],
+    'lowerControlLimit',
+    'upperControlLimit',
 ] as const;

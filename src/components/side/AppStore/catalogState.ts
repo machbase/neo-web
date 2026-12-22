@@ -52,36 +52,8 @@ export const resolveCatalogState = (pStatus: CatalogStatus | undefined, pEntryCo
  * can be printed as-is. A server that has never reached the hub has no value at
  * all — that is not an error, it is a fresh install on a closed network.
  */
-export const formatLastSync = (lastSyncAt?: number): string => {
-    if (typeof lastSyncAt !== 'number' || !Number.isFinite(lastSyncAt) || lastSyncAt <= 0) return 'never';
+export const formatLastSync = (lastSyncAt?: number): string | undefined => {
+    if (typeof lastSyncAt !== 'number' || !Number.isFinite(lastSyncAt) || lastSyncAt <= 0) return undefined;
     const m = moment(lastSyncAt);
-    return m.isValid() ? m.format('YYYY-MM-DD HH:mm:ss') : 'never';
-};
-
-/**
- * The short name for every non-silent state, in ONE table. Carried over verbatim
- * from the banner this replaced — the wording was already reviewed and tested.
- */
-export const CATALOG_STATUS_LABEL = {
-    offline: 'Offline — hub unreachable',
-    failed: 'Catalog unavailable',
-} as const;
-
-/** Said when the hub failed AND the merge produced no cards at all. */
-export const FAILED_DESC = 'The package hub could not be reached and no local archive was found.';
-
-/**
- * The whole explanation, as one `title` string — the indicator is a single icon,
- * so its tooltip is the ONLY channel and the banner's title line and description
- * line are joined here rather than one of them being dropped.
- *
- * Both states end by pointing at Refresh: that is where the retry went, and
- * naming it is what makes removing the duplicate button safe.
- */
-export const formatCatalogTooltip = (pState: Exclude<CatalogState, 'online'>, pStatus: CatalogStatus | undefined): string => {
-    const hubError = typeof pStatus?.hubError === 'string' ? pStatus.hubError.trim() : '';
-    if (pState === 'failed') return `${CATALOG_STATUS_LABEL.failed} — ${hubError || FAILED_DESC} Press Refresh to try the hub again.`;
-    return `${CATALOG_STATUS_LABEL.offline} — showing local archives and installed packages. Last synced ${formatLastSync(pStatus?.lastSyncAt)}.${
-        hubError ? ` (${hubError})` : ''
-    } Press Refresh to try the hub again.`;
+    return m.isValid() ? m.format('YYYY-MM-DD HH:mm:ss') : undefined;
 };

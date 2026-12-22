@@ -105,20 +105,22 @@ export async function runScript(body: string, params?: Record<string, string>): 
             // sentinel are the trace of how far it got.
             const failure = lines.find((line) => line.startsWith(SCRIPT_ERROR_SENTINEL));
             if (failure !== undefined) {
-                const reason = failure.slice(SCRIPT_ERROR_SENTINEL.length).trim() || 'script aborted';
-                return { ok: false, log, reason };
+                const reason = failure.slice(SCRIPT_ERROR_SENTINEL.length).trim();
+                if (reason) return { ok: false, log, reason };
+                return { ok: false, log, reason: 'script aborted', issue: { kind: 'script-aborted' } };
             }
             // It never got to speak.
-            if (lines.length === 0) return { ok: false, log, reason: SCRIPT_NO_OUTPUT_REASON };
+            if (lines.length === 0) return { ok: false, log, reason: SCRIPT_NO_OUTPUT_REASON, issue: { kind: 'script-no-output' } };
 
             return { ok: true, log };
         }
 
         const log = typeof data === 'string' ? data : JSON.stringify(data);
-        const reason = extractReason(data) ?? 'script failed';
-        return { ok: false, log, reason };
+        const reason = extractReason(data);
+        if (reason !== undefined) return { ok: false, log, reason };
+        return { ok: false, log, reason: 'script failed', issue: { kind: 'script-failed' } };
     } catch (e: any) {
-        const msg = e?.message ?? 'script error';
-        return { ok: false, log: msg, reason: msg };
+        if (e?.message != null) return { ok: false, log: e.message, reason: e.message };
+        return { ok: false, log: 'script error', reason: 'script error', issue: { kind: 'script-error' } };
     }
 }

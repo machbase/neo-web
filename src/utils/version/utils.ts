@@ -287,6 +287,18 @@ export interface PkgOrigin {
     ref: string;
 }
 
+export type ManifestReadReason = string | { kind: 'no-answer'; seconds?: number };
+
+/** Keep local validation data separate from plain diagnostics supplied by a catalog. */
+export type VersionMetaIssue =
+    | { field: 'maxServerVersion'; value?: string }
+    | { field: 'neoDependencies' }
+    | { field: 'manifest'; reason?: ManifestReadReason }
+    | { field: 'dependencyName'; name: string }
+    | { field: 'dependencyRange'; name: string; range: string };
+
+export type VersionMetaError = VersionMetaIssue | string;
+
 /** One version a package can be installed at — one per version, whatever its sources call it. */
 export interface PkgVersionInfo {
     /** `pkgVersionId` of the source's spelling. */
@@ -307,7 +319,7 @@ export interface PkgVersionInfo {
      * issue #1587 — set when `maxServerVersion` or `neoDependencies` cannot be read.
      * Such a version is never offered for install; this is the reason shown instead.
      */
-    invalid?: string;
+    invalid?: VersionMetaError;
 }
 
 export type PkgVersionState = 'default' | 'current' | 'belowCurrent' | 'eligible' | 'ineligible';
@@ -406,14 +418,14 @@ export function serverFit(minServer: string | undefined, maxServer: string | und
 export const isPkgName = (name: unknown): name is string => typeof name === 'string' && name !== '' && !(name in {});
 
 /** `neoDependencies` checked: the map, or why it cannot be used. Absent is an empty map. */
-export function readNeoDependencies(value: unknown): { deps: Record<string, string> } | { error: string } {
+export function readNeoDependencies(value: unknown): { deps: Record<string, string> } | { error: VersionMetaIssue } {
     if (value === undefined || value === null) return { deps: {} };
-    if (typeof value !== 'object' || Array.isArray(value)) return { error: 'neoDependencies is not an object' };
+    if (typeof value !== 'object' || Array.isArray(value)) return { error: { field: 'neoDependencies' } };
     const deps: Record<string, string> = {};
     for (const [name, range] of Object.entries(value as Record<string, unknown>)) {
-        if (!isPkgName(name)) return { error: `neoDependencies "${name}" is not a package name` };
+        if (!isPkgName(name)) return { error: { field: 'dependencyName', name } };
         if (typeof range !== 'string' || semverValidRange(range.trim()) === null) {
-            return { error: `neoDependencies "${name}": "${String(range)}" is not a version range` };
+            return { error: { field: 'dependencyRange', name, range: String(range) } };
         }
         deps[name] = range.trim();
     }
@@ -429,9 +441,9 @@ export function readVersionMeta(maxServer: unknown, neoDependencies: unknown): P
     const meta: Pick<PkgVersionInfo, 'maxServer' | 'neoDependencies' | 'invalid'> = {};
     if (typeof maxServer === 'string' && maxServer.trim()) {
         meta.maxServer = maxServer.trim();
-        if (maxServerRange(meta.maxServer) === null) meta.invalid = `maxServerVersion "${meta.maxServer}" is not a version`;
+        if (maxServerRange(meta.maxServer) === null) meta.invalid = { field: 'maxServerVersion', value: meta.maxServer };
     } else if (maxServer !== undefined && maxServer !== null && maxServer !== '') {
-        meta.invalid = 'maxServerVersion is not a version';
+        meta.invalid = { field: 'maxServerVersion' };
     }
     const deps = readNeoDependencies(neoDependencies);
     if ('error' in deps) meta.invalid = meta.invalid ?? deps.error;

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { TimeUnit } from '../../rangeExpression/intervalResolver';
 import {
     PanelSeriesCalculationMode,
@@ -10,6 +11,7 @@ import {
 import type { SeriesRowsQuery } from '../../api/seriesDataApi';
 import {
     buildPanelSeriesQuery,
+    localizePanelSeriesRequestError,
     createSeriesRowsQueryKeys,
     resolvePanelSeriesRequest,
 } from './panelSeriesRequest';
@@ -379,5 +381,19 @@ describe('createSeriesRowsQueryKeys', () => {
             expect(changedKeys.familyKey).toBe(originalKeys.familyKey);
             expect(changedKeys.exactKey).not.toBe(originalKeys.exactKey);
         }
+    });
+});
+
+describe('panel request error localization', () => {
+    it('translates locally generated errors while preserving identical external messages', () => {
+        const translate = ((key: string) => `translated:${key}`) as TFunction;
+        let localError: unknown;
+        try {
+            buildPanelSeriesQuery('main', createPanelConfig(), { start: 1, end: 1 }, 300, {});
+        } catch (error) {
+            localError = error;
+        }
+        expect(localizePanelSeriesRequestError(localError, translate, 'fallback')).toBe('translated:panel-request-error.range.error');
+        expect(localizePanelSeriesRequestError(new Error('Panel data requests require a valid range.'), translate, 'fallback')).toBe('Panel data requests require a valid range.');
     });
 });

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { VscQuestion } from 'react-icons/vsc';
 import { Modal } from '@/design-system/components';
@@ -12,6 +13,7 @@ export interface DeleteModalProps {
 }
 
 export const ConfirmModal = (props: DeleteModalProps) => {
+    const { t } = useTranslation();
     const { setIsOpen, pContents, pCallback, pState, 'data-testid': testId } = props;
 
     const handleClose = () => {
@@ -27,7 +29,7 @@ export const ConfirmModal = (props: DeleteModalProps) => {
             <Modal.Header>
                 <Modal.Title>
                     <VscQuestion />
-                    <span>Confirm</span>
+                    <span>{t('common.confirm.title')}</span>
                 </Modal.Title>
                 <Modal.Close data-testid="close" />
             </Modal.Header>
@@ -36,10 +38,10 @@ export const ConfirmModal = (props: DeleteModalProps) => {
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Confirm data-testid="confirm" loading={pState} onClick={handleCallback}>
-                    OK
+                    {t('common.ok.label')}
                 </Modal.Confirm>
                 <Modal.Cancel data-testid="cancel" autoFocus onClick={handleClose}>
-                    Cancel
+                    {t('common.cancel.label')}
                 </Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>

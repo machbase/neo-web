@@ -35,22 +35,22 @@ export interface STATEMENT_TYPE {
  */
 export type SqlStatementEnv = STATEMENT_TYPE['env'];
 
-/** envDirectiveWarning
+/** envDirectiveReasons
  * The splitter (`sql.split`) reports every `-- env:` directive it could not apply through
  * `env.error` — an older server that does not know `use=` answers `unknown env: use`.
  * The statement itself still runs (only the directive is dropped), so this is a warning,
  * never a reason to block execution.
  * @argument aStatements  statements returned by the splitter
- * @returns one line joining the distinct errors, or null when every directive was applied
+ * @returns the distinct server messages without a UI label, or null when every directive was applied
  */
-export const envDirectiveWarning = (aStatements?: readonly { env?: { error?: string } | null }[] | null): string | null => {
+export const envDirectiveReasons = (aStatements?: readonly { env?: { error?: string } | null }[] | null): string | null => {
     if (!aStatements || aStatements.length === 0) return null;
     const sReasons: string[] = [];
     aStatements.forEach((aStatement) => {
         const sReason = aStatement?.env?.error;
         if (sReason && !sReasons.includes(sReason)) sReasons.push(sReason);
     });
-    return sReasons.length === 0 ? null : `env directive ignored: ${sReasons.join(', ')}`;
+    return sReasons.length === 0 ? null : sReasons.join(', ');
 };
 
 /**

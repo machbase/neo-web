@@ -1,5 +1,5 @@
 import * as Parse from 'papaparse';
-import { isNumericValue } from '@/design-system/components/Table/CommonTable';
+import { isNumericValue } from './isNumericValue';
 
 /** @ref https://www.papaparse.com/docs#strings */
 const sParseOption: any = {

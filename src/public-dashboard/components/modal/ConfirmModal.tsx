@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import './ConfirmModal.scss';
 import { Close } from '../../assets/icons/Icon';
 import { TextButton } from '../buttons/TextButton';
@@ -13,6 +14,7 @@ export interface DeleteModalProps {
 }
 
 export const ConfirmModal = (props: DeleteModalProps) => {
+    const { t } = useTranslation();
     const { setIsOpen, pIsDarkMode, pContents, pCallback } = props;
 
     const handleClose = () => {
@@ -32,7 +34,7 @@ export const ConfirmModal = (props: DeleteModalProps) => {
                             <div className="confirm-modal-title-icon">
                                 <VscQuestion />
                             </div>
-                            <span>Confirm</span>
+                            <span>{t('common.confirm.title')}</span>
                         </div>
                         <Close className="close" onClick={handleClose} />
                     </div>
@@ -42,9 +44,9 @@ export const ConfirmModal = (props: DeleteModalProps) => {
                 </Modal.Body>
                 <Modal.Footer>
                     <div className="button-group">
-                        <TextButton pText="OK" pBackgroundColor="var(--neo-accent-main, #4199ff)" pFontColor="var(--neo-text-on-accent, #f8f8f8)" onClick={() => handleCallback()} />
+                        <TextButton pText={t('common.ok.label')} pBackgroundColor="var(--neo-accent-main, #4199ff)" pFontColor="var(--neo-text-on-accent, #f8f8f8)" onClick={() => handleCallback()} />
                         <div style={{ width: '10px' }}></div>
-                        <TextButton pText="Cancel" pBackgroundColor="var(--neo-neutral-main, #6f7173)" onClick={handleClose} />
+                        <TextButton pText={t('common.cancel.label')} pBackgroundColor="var(--neo-neutral-main, #6f7173)" onClick={handleClose} />
                     </div>
                 </Modal.Footer>
             </Modal>

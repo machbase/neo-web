@@ -1,4 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import Modal from './Modal';
 import './SaveDashboardModal.scss';
@@ -29,6 +31,7 @@ export interface PanelDataDownloadModalProps {
 }
 
 export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
+    const { t } = useTranslation();
     const { setIsOpen, pIsDarkMode, pPanelInfo, pDashboardTime, pBoardInfo } = props;
     const [sSaveFileName, setSaveFileName] = useState<string>('');
     const sRollupTableList = useRecoilValue(gRollupTableList);
@@ -98,7 +101,7 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
         setBlockList(sAliasList as any);
         // Set first block as default selection
         if (sAliasList && sAliasList.length > 0) {
-            setSelectedBlock({ idx: 0, name: sAliasList[0].name, value: sAliasList[0].name });
+            setSelectedBlock({ idx: 0, name: sAliasList[0].name, value: '0' });
         }
     };
 
@@ -114,13 +117,13 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
 
     const HandleBlockSelection = (aEvent: any) => {
         const selectedValue = aEvent.target.value;
-        if (selectedValue === 'All') {
-            setSelectedBlock({ idx: -1, name: 'All', value: 'All' });
+        if (selectedValue === 'all') {
+            setSelectedBlock({ idx: -1, name: 'All', value: 'all' });
         } else {
-            const blockIndex = sBlockList.findIndex((block: any) => block.name === selectedValue);
+            const blockIndex = Number(selectedValue);
             setSelectedBlock({
                 idx: blockIndex,
-                name: selectedValue,
+                name: sBlockList[blockIndex]?.name ?? '',
                 value: selectedValue,
             });
         }
@@ -170,7 +173,7 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
                 try {
                     const blockInfo = sBlockList[blockIndex];
                     if (!blockInfo) {
-                        Toast.error(`Block not found at index ${blockIndex}`);
+                        showTranslatedToast(Toast.error, t => t('panel-download.block-not-found.error', { index: blockIndex }));
                         errorCount++;
                         continue;
                     }
@@ -209,14 +212,14 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
                         await new Promise((resolve) => setTimeout(resolve, 200));
                     }
                 } catch (error) {
-                    Toast.error(`Failed to download block ${blockIndex + 1}`);
+                    showTranslatedToast(Toast.error, t => t('panel-download.block-failed.error', { index: blockIndex + 1 }));
                     errorCount++;
                 }
             }
 
             // Don't show toast messages
         } catch (error) {
-            Toast.error('Download failed. Please try again.');
+            showTranslatedToast(Toast.error, t => t('panel-download.failed.error'));
         } finally {
             setIsDownloading(false);
             if (successCount > 0 || (errorCount > 0 && successCount === 0)) {
@@ -239,7 +242,7 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
                     <div className="title">
                         <div className="title-content">
                             <Download />
-                            <span>Download Panel Data (CSV)</span>
+                            <span>{t('panel-download.header.title')}</span>
                         </div>
                         <Close onClick={handleClose} />
                     </div>
@@ -248,7 +251,7 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
                     <div className="save-option">
                         <div className="save-file-name" style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
                             <div style={{ flex: 1 }}>
-                                <span>File Name</span>
+                                <span>{t('panel-download.filename.label')}</span>
                                 <div className={`input-wrapper ${pIsDarkMode ? 'input-wrapper-dark' : ''}`}>
                                     <input autoFocus onChange={changeSaveFileName} value={sSaveFileName}></input>
                                 </div>
@@ -256,7 +259,7 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
                             <span style={{ color: 'var(--neo-text-primary, #f1f1f1)', fontSize: '12px', paddingBottom: '8px' }}> .csv</span>
                         </div>
                         <div className="save-file-block">
-                            <span>Block</span>
+                            <span>{t('panel-download.block.label')}</span>
                             <Select
                                 pFontSize={12}
                                 pAutoChanged={true}
@@ -265,21 +268,22 @@ export const PanelDataDownloadModal = (props: PanelDataDownloadModalProps) => {
                                 pInitValue={sSelectedBlock.value}
                                 pHeight={33}
                                 onChange={HandleBlockSelection}
-                                pOptions={[...sBlockList.map((aAlias: any) => aAlias.name), 'All']}
+                                pOptions={[...sBlockList.map((_: any, aIdx: number) => String(aIdx)), 'all']}
+                                pOptionLabels={[...sBlockList.map((aAlias: any) => aAlias.name), t('panel-download.all-count.label', { count: sBlockList.length })]}
                                 pIsToolTip={true}
                             />
                         </div>
                     </div>
                     <div className="button-group">
                         <TextButton
-                            pText={sIsDownloading ? 'Downloading...' : 'Download'}
+                            pText={t(sIsDownloading ? 'panel-download.downloading.label' : 'panel-download.download.label')}
                             pBackgroundColor="var(--neo-button-primary-bg, #005fb8)"
                             pFontColor="var(--neo-text-on-accent, #ffffff)"
                             pIsDisabled={sBlockList.length === 0 || sIsDownloading}
                             onClick={handleDownload}
                         />
                         <div style={{ width: '10px' }}></div>
-                        <TextButton pText="Cancel" pBackgroundColor="var(--neo-neutral-main, #6f7173)" onClick={handleClose} />
+                        <TextButton pText={t('panel-download.cancel.label')} pBackgroundColor="var(--neo-neutral-main, #6f7173)" onClick={handleClose} />
                     </div>
                 </Modal.Footer>
             </Modal>

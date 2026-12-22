@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Current weather from Open-Meteo (no account or key). The browser calls it directly, so the
@@ -26,16 +27,16 @@ interface Current {
 
 // WMO weather interpretation codes, grouped the way people describe the sky.
 const describe = (aCode: number): { text: string; icon: 'sun' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm' | 'partly' } => {
-    if (aCode === 0) return { text: 'Clear', icon: 'sun' };
-    if (aCode <= 2) return { text: 'Partly cloudy', icon: 'partly' };
-    if (aCode === 3) return { text: 'Overcast', icon: 'cloud' };
-    if (aCode === 45 || aCode === 48) return { text: 'Fog', icon: 'fog' };
-    if (aCode >= 51 && aCode <= 67) return { text: aCode >= 61 ? 'Rain' : 'Drizzle', icon: 'rain' };
-    if (aCode >= 71 && aCode <= 77) return { text: 'Snow', icon: 'snow' };
-    if (aCode >= 80 && aCode <= 82) return { text: 'Showers', icon: 'rain' };
-    if (aCode === 85 || aCode === 86) return { text: 'Snow showers', icon: 'snow' };
-    if (aCode >= 95) return { text: 'Thunderstorm', icon: 'storm' };
-    return { text: 'Unknown', icon: 'cloud' };
+    if (aCode === 0) return { text: 'clear', icon: 'sun' };
+    if (aCode <= 2) return { text: 'partly-cloudy', icon: 'partly' };
+    if (aCode === 3) return { text: 'overcast', icon: 'cloud' };
+    if (aCode === 45 || aCode === 48) return { text: 'fog', icon: 'fog' };
+    if (aCode >= 51 && aCode <= 67) return { text: aCode >= 61 ? 'rain' : 'drizzle', icon: 'rain' };
+    if (aCode >= 71 && aCode <= 77) return { text: 'snow', icon: 'snow' };
+    if (aCode >= 80 && aCode <= 82) return { text: 'showers', icon: 'rain' };
+    if (aCode === 85 || aCode === 86) return { text: 'snow-showers', icon: 'snow' };
+    if (aCode >= 95) return { text: 'thunderstorm', icon: 'storm' };
+    return { text: 'unknown', icon: 'cloud' };
 };
 
 const WeatherIcon = ({ pIcon, pIsDay }: { pIcon: ReturnType<typeof describe>['icon']; pIsDay: boolean }) => {
@@ -85,10 +86,11 @@ const WeatherIcon = ({ pIcon, pIsDay }: { pIcon: ReturnType<typeof describe>['ic
 };
 
 export const WeatherWidget = ({ pSettings, pActive, pOnConfigure }: { pSettings?: WeatherSettings; pActive: boolean; pOnConfigure: () => void }) => {
+    const { t } = useTranslation();
     const sPlace = pSettings?.place;
     const sFahrenheit = pSettings?.unit === 'f';
     const [sCurrent, setCurrent] = useState<Current | undefined>(undefined);
-    const [sError, setError] = useState<string | undefined>(undefined);
+    const [sError, setError] = useState(false);
 
     const sLatitude = sPlace?.latitude;
     const sLongitude = sPlace?.longitude;
@@ -121,9 +123,9 @@ export const WeatherWidget = ({ pSettings, pActive, pOnConfigure }: { pSettings?
                         isDay: sJson.hourly.is_day?.[aIndex + 1] !== 0,
                     })),
                 });
-                setError(undefined);
+                setError(false);
             } catch (aError) {
-                if ((aError as Error)?.name !== 'AbortError') setError('Weather could not be loaded. The browser may have no internet access.');
+                if ((aError as Error)?.name !== 'AbortError') setError(true);
             }
         };
         load();
@@ -137,9 +139,9 @@ export const WeatherWidget = ({ pSettings, pActive, pOnConfigure }: { pSettings?
     if (!sPlace) {
         return (
             <div className="nb-tile nb-weather nb-weather--empty" data-testid="new-board-weather">
-                <span>Weather for a place you choose.</span>
+                <span>{t('weather-ui.empty.label')}</span>
                 <button type="button" className="nb-link-btn" onClick={pOnConfigure}>
-                    Choose a place
+                    {t('weather-ui.choose.label')}
                 </button>
             </div>
         );
@@ -161,24 +163,24 @@ export const WeatherWidget = ({ pSettings, pActive, pOnConfigure }: { pSettings?
                     <small>{sUnit}</small>
                 </span>
             </div>
-            <span className="nb-weather-condition">{sError ? sError : sWhat?.text ?? ''}</span>
+            <span className="nb-weather-condition">{sError ? t('weather-ui.error.error') : sWhat ? t(`weather-ui.${sWhat.text}.label`) : ''}</span>
             {sCurrent && !sError ? (
                 <span className="nb-weather-stats">
-                    <span title="Today's high and low">
+                    <span title={t('weather-ui.high-low.label')}>
                         <b>{deg(sCurrent.high)}</b> / {deg(sCurrent.low)}
                     </span>
-                    <span title="Humidity">
+                    <span title={t('weather-ui.humidity.label')}>
                         <svg width="9" height="11" viewBox="0 0 9 11" aria-hidden="true">
                             <path d="M4.5 0.5C3 3 1 4.8 1 7a3.5 3.5 0 0 0 7 0c0-2.2-2-4-3.5-6.5z" fill="#4d95f2" />
                         </svg>
                         {Math.round(sCurrent.humidity)}%
                     </span>
-                    <span title="Wind">{Math.round(sCurrent.wind)} km/h</span>
+                    <span title={t('weather-ui.wind.label')}>{Math.round(sCurrent.wind)} km/h</span>
                 </span>
             ) : null}
             </div>
             {sCurrent && !sError && sCurrent.hours.length ? (
-                <ol className="nb-weather-hours" aria-label="Next hours">
+                <ol className="nb-weather-hours" aria-label={t('weather-ui.next-hours.label')}>
                     {sCurrent.hours.map((aHour) => (
                         <li key={aHour.time}>
                             <span className="nb-weather-hour-time">{aHour.time}</span>

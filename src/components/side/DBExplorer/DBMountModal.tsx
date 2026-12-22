@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { mountDB } from '@/api/repository/api';
 import { IsKeyword, MountNameRegEx } from '@/utils/database';
@@ -5,6 +6,7 @@ import { Modal, Input, Alert } from '@/design-system/components';
 import styles from './DBMountModal.module.scss';
 
 export const DBMountModal = ({ setIsOpen, pRefresh }: { setIsOpen: (status: boolean) => void; pRefresh: () => void }) => {
+    const { t } = useTranslation();
     const [mountDBInfo, setMountDBInfo] = useState<{ name: string; path: string }>({ name: '', path: '' });
     const [mountState, setMountState] = useState<undefined | string>(undefined);
     const [mountLoad, setMountLoad] = useState<boolean>(false);
@@ -46,26 +48,26 @@ export const DBMountModal = ({ setIsOpen, pRefresh }: { setIsOpen: (status: bool
     return (
         <Modal.Root isOpen={true} onClose={handleClose} className={styles['db-mount-modal']}>
             <Modal.Header>
-                <Modal.Title>Database Mount</Modal.Title>
+                <Modal.Title>{t('database-ui.mount-title.label')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>
                 <Input
-                    label="Name"
+                    label={t('database-ui.name.label')}
                     autoFocus
                     value={mountDBInfo.name}
                     onChange={(e) => handleMountDBInfo('name', e)}
-                    error={IsKeyword(mountDBInfo.name) ? 'Mount name cannot be a keyword.' : undefined}
+                    error={IsKeyword(mountDBInfo.name) ? t('database-ui.keyword-error.label') : undefined}
                     fullWidth
                 />
-                <Input label="Path" value={mountDBInfo.path} onChange={(e) => handleMountDBInfo('path', e)} onKeyDown={handleEnter} fullWidth />
+                <Input label={t('database-ui.path.label')} value={mountDBInfo.path} onChange={(e) => handleMountDBInfo('path', e)} onKeyDown={handleEnter} fullWidth />
                 {mountState && <Alert variant="error" message={mountState} />}
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Confirm onClick={handleMount} disabled={mountLoad || IsKeyword(mountDBInfo.name)} loading={mountLoad}>
-                    OK
+                    {t('common.ok.label')}
                 </Modal.Confirm>
-                <Modal.Cancel onClick={handleClose}>Cancel</Modal.Cancel>
+                <Modal.Cancel onClick={handleClose}>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

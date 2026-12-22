@@ -1,4 +1,4 @@
-import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
+import { CheckDataCompatibility, getPanelLoadError } from '@/utils/CheckDataCompatibility';
 import { FileDshDfltVal } from '@/utils/FileExtansion';
 import { DEFAULT_VARIABLE_LIST, VARIABLE_DEFAULT_TYPE } from '@/components/dashboard/variable';
 import * as defaults from '@/components/dashboard/variable/defaultVariables';
@@ -30,6 +30,18 @@ it('saves only the dashboard and preserves its title, extensions and panel data'
     expect(JSON.parse(encodeDsh(document))).toEqual({ dashboard });
     expect(decodeDsh(encodeDsh(document)).document).toEqual(document);
     expect(isDshContentEqual({ ...document, title: 'Edited' }, rawDashboardJson)).toBe(false);
+});
+
+it('keeps unreadable panels intact while the viewer obtains structured validation issues', () => {
+    const panels = [{ id: 0, title: 'Keep' }, { id: 'p', type: 'SQL_custom', extra: [1, 2] }];
+    const raw = JSON.stringify({ dashboard: { ...createEmptyDshDocument(), panels } });
+    const { document, rawDashboardJson } = decodeDsh(raw);
+    expect(getPanelLoadError(document.panels[0])).toEqual({ kind: 'validation', issues: [{ code: 'missing-type' }] });
+    expect(getPanelLoadError(document.panels[1])).toEqual({
+        kind: 'validation', issues: [{ code: 'unknown-chart', params: { value: 'SQL_custom' } }],
+    });
+    expect(encodeDsh(document)).toBe(raw);
+    expect(isDshContentEqual(document, rawDashboardJson)).toBe(true);
 });
 
 it('takes the baseline before repairs, then compares against the submitted dashboard', () => {

@@ -58,6 +58,8 @@ const icons = (aType: string, aIsHome?: boolean) => {
     switch (aType) {
         case 'fish':
             return <IoFishOutline />;
+        case 'language':
+            return <VscGlobe />;
         case 'url':
             return <BiLink />;
         case 'sql':

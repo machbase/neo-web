@@ -1,23 +1,41 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { continueOnErrorText } from './content';
+import { useTranslation } from 'react-i18next';
+import { DEFAULT_LANGUAGE } from '@/i18n/languages';
 import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import { useRef, useState } from 'react';
 import { useSetRecoilState } from 'recoil';
-import { SplitPane, Pane, Page, Alert, Checkbox, Button, CommonTable, Toast } from '@/design-system/components';
+import { SplitPane, Pane, Page, Alert, Checkbox, Button, CommonTable, type TableData, Toast } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
 import { CreatePayloadType, TimerItemType, genTimer, getTimer } from '@/api/repository/timer';
 import { gTimerList } from '@/recoil/recoil';
 import { LuFlipVertical } from 'react-icons/lu';
-import { AUTO_START_DESC, CONTINUE_ON_ERROR_DESC, CRON_EXPRESSION, CRON_EXPRESSION_HINT, INTERVAL, INTERVAL_DESC, PREDEFINED_SCHEDULES, TIMER_SPEC } from './content';
 import { SelectFileBtn } from '../buttons/SelectFileBtn';
 import { OpenFileBtn } from '../buttons/OpenFileBtn';
-import { resMessage } from '@/utils/resMessage';
+import { localizeLoadedBoardError, type LoadBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
+import { inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 
 export const EditTimer = ({ ownerTabId }: ManagementProps) => {
+    const { t } = useTranslation();
+    const completeTable = (value: unknown, fallback: unknown): TableData => {
+        const table = value as Partial<TableData> | undefined;
+        return table && Array.isArray(table.columns) && Array.isArray(table.rows) ? (table as TableData) : (fallback as TableData);
+    };
+    const continueText = continueOnErrorText(t);
+    const timerSpec = completeTable(t('timer-reference.spec', { returnObjects: true }), t('timer-reference.spec', { returnObjects: true, lng: DEFAULT_LANGUAGE }));
+    const cronExpression = completeTable(t('timer-reference.cron', { returnObjects: true }), t('timer-reference.cron', { returnObjects: true, lng: DEFAULT_LANGUAGE }));
+    const predefinedSchedules = completeTable(t('timer-reference.predefined', { returnObjects: true }), t('timer-reference.predefined', { returnObjects: true, lng: DEFAULT_LANGUAGE }));
+    const intervals = completeTable(t('timer-reference.interval', { returnObjects: true }), t('timer-reference.interval', { returnObjects: true, lng: DEFAULT_LANGUAGE }));
+    const rawHints = t('timer-reference.hints', { returnObjects: true }) as Array<Partial<{ name: string; content: string }>> | undefined;
+    const cronHints = Array.isArray(rawHints) && rawHints.every(item => typeof item?.name === 'string' && typeof item?.content === 'string')
+        ? (rawHints as Array<{ name: string; content: string }>)
+        : (t('timer-reference.hints', { returnObjects: true, lng: DEFAULT_LANGUAGE }) as Array<{ name: string; content: string }>);
     const setTimerList = useSetRecoilState<TimerItemType[]>(gTimerList);
     const sBodyRef: any = useRef(null);
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
-    const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
+    const [sResErrMessage, setResErrMessage] = useState<InlineResponseError>();
     const { owner, write, edited } = useManagementForm(ownerTabId);
     const read = useReadTabsTransaction();
     const [sCreateName, setCreateName] = useState<string>('');
@@ -27,7 +45,7 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
         schedule: '', //@every 1h30m
         path: '', ///sql_select_log.tql
     });
-    const [sResOpenFile, setResOpenFile] = useState<string | undefined>(undefined);
+    const [sResOpenFile, setResOpenFile] = useState<LoadBoardError | undefined>(undefined);
     const [sIsCreating, setIsCreating] = useState<boolean>(false);
 
     /** create timer */
@@ -40,9 +58,9 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
             if (current()) {
                 if (response?.success) {
                     setResErrMessage(undefined);
-                    Toast.success("Timer '" + sCreateName + "' created", { id: 'timer-create' });
+                    showTranslatedToast(Toast.success, t => t('timer-ui.created.label', { name: sCreateName }), { id: 'timer-create' });
                 } else {
-                    setResErrMessage(resMessage(response, 'Failed to create timer'));
+                    setResErrMessage(inlineResponseError(response));
                 }
             }
             const list = await getTimer();
@@ -76,29 +94,29 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
                     <Page.Body>
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>Timer id</Page.ContentTitle>
+                                <Page.ContentTitle>{t('timer-ui.timer-id.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
-                            <Page.ContentDesc>Task’s name</Page.ContentDesc>
+                            <Page.ContentDesc>{t('timer-ui.task-name.label')}</Page.ContentDesc>
                             <Page.Input pAutoFocus data-testid="timer-name" pValue={sCreateName} pCallback={(event: React.FormEvent<HTMLInputElement>) => handlePayload('name', event)} />
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.ContentTitle>Auto start</Page.ContentTitle>
+                            <Page.ContentTitle>{t('timer-ui.auto-start.label')}</Page.ContentTitle>
                             <Checkbox
                                 size="sm"
-                                label={<Page.ContentDesc>{AUTO_START_DESC}</Page.ContentDesc>}
+                                label={<Page.ContentDesc>{t('timer-ui.auto-help.label')}</Page.ContentDesc>}
                                 checked={sCreatePayload.autoStart}
                                 onChange={(e: any) => handlePayload('autoStart', { target: { value: e.target.checked } } as any)}
                             />
                         </Page.ContentBlock>
                         <Page.ContentBlock>
-                            <Page.ContentTitle>Continue on error</Page.ContentTitle>
+                            <Page.ContentTitle>{continueText.title}</Page.ContentTitle>
                             <Checkbox
                                 size="sm"
-                                label={<Page.ContentDesc>{CONTINUE_ON_ERROR_DESC}</Page.ContentDesc>}
+                                label={<Page.ContentDesc>{continueText.description}</Page.ContentDesc>}
                                 checked={sCreatePayload.continueOnError}
                                 onChange={(e: any) => handlePayload('continueOnError', { target: { value: e.target.checked } } as any)}
                             />
@@ -106,14 +124,14 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
 
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>timer spec</Page.ContentTitle>
+                                <Page.ContentTitle>{t('timer-ui.spec.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
                             <Page.ContentDesc>
-                                Specifies when this task runs.
-                                <span style={{ marginLeft: '8px', color: 'var(--neo-accent-text, #4199ff)', fontSize: '12px' }}>Check the example on the right</span>
+                                {t('timer-ui.spec-help.label')}
+                                <span style={{ marginLeft: '8px', color: 'var(--neo-accent-text, #4199ff)', fontSize: '12px' }}>{t('timer-ui.spec-example.label')}</span>
                             </Page.ContentDesc>
                             <Page.Input
                                 data-testid="timer-schedule" pValue={sCreatePayload.schedule}
@@ -124,30 +142,30 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
 
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>tql path</Page.ContentTitle>
+                                <Page.ContentTitle>{t('timer-ui.path.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
                             </Page.DpRow>
-                            <Page.ContentDesc>The tql script as a task</Page.ContentDesc>
+                            <Page.ContentDesc>{t('timer-ui.path-help.label')}</Page.ContentDesc>
                             <Page.DpRow>
                                 <Page.Input data-testid="timer-path" pValue={sCreatePayload.path} pCallback={(event: React.FormEvent<HTMLInputElement>) => handlePayload('path', event)} />
                                 <Button.Group>
                                     <div />
                                     <SelectFileBtn pType="tql" pCallback={(aKey: string) => handlePayload('path', { target: { value: aKey } } as any)} />
-                                    <OpenFileBtn pType="tql" pFileInfo={{ path: sCreatePayload.path }} pErrorCallback={setResOpenFile} canApply={() => !!owner.read()} />
+                                    <OpenFileBtn pType="tql" pFileInfo={{ path: sCreatePayload.path }} pFailureCallback={setResOpenFile} canApply={() => !!owner.read()} />
                                 </Button.Group>
                             </Page.DpRow>
-                            {sResOpenFile && <Page.TextResErr pText={sResOpenFile} />}
+                            {sResOpenFile && <Page.TextResErr pText={localizeLoadedBoardError(sResOpenFile, t)} />}
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.TextButton data-testid="timer-create-submit" pText="Create" pType="CREATE" pCallback={createTimer} pIsDisable={sIsCreating} pLoad={sIsCreating} />
+                            <Page.TextButton data-testid="timer-create-submit" pText={t('timer-ui.create.label')} pType="CREATE" pCallback={createTimer} pIsDisable={sIsCreating} pLoad={sIsCreating} />
                         </Page.ContentBlock>
 
                         {sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('timer-ui.create-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>
@@ -160,7 +178,7 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Vertical"
+                                toolTipContent={t('dashboard-variable.vertical.label')}
                                 icon={<LuFlipVertical size={16} style={{ transform: 'rotate(90deg)' }} />}
                                 active={isVertical}
                                 onClick={() => setIsVertical(true)}
@@ -169,7 +187,7 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Horizontal"
+                                toolTipContent={t('dashboard-variable.horizontal.label')}
                                 icon={<LuFlipVertical size={16} />}
                                 active={!isVertical}
                                 onClick={() => setIsVertical(false)}
@@ -178,19 +196,19 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
                     </Page.Header>
                     <Page.Body>
                         <Page.ContentBlock>
-                            <Page.SubTitle>{'Timer Spec'}</Page.SubTitle>
+                            <Page.SubTitle>{t('timer-ui.spec-title.label')}</Page.SubTitle>
                             <Page.Space pHeight="4px" />
-                            <Page.ContentDesc>{'There three possible examples)'}</Page.ContentDesc>
+                            <Page.ContentDesc>{t('timer-ui.spec-intro.label')}</Page.ContentDesc>
                             <div style={{ margin: '10px 20px', padding: '12px 16px 12px 0' }}>
-                                <CommonTable data={TIMER_SPEC} dotted />
+                                <CommonTable data={timerSpec} dotted />
                             </div>
                         </Page.ContentBlock>
                         <Page.ContentBlock>
-                            <Page.ContentTitle>CRON expression</Page.ContentTitle>
+                            <Page.ContentTitle>{t('timer-ui.cron.label')}</Page.ContentTitle>
                             <Page.ContentBlock pHoverNone>
-                                <CommonTable data={CRON_EXPRESSION} />
+                                <CommonTable data={cronExpression} />
                             </Page.ContentBlock>
-                            {CRON_EXPRESSION_HINT.map((aHint, aIdx: number) => {
+                            {cronHints.map((aHint, aIdx: number) => {
                                 return (
                                     <Page.ContentBlock key={aHint.name + aIdx + ''}>
                                         <Page.ContentDesc>{aHint.name}</Page.ContentDesc>
@@ -201,17 +219,17 @@ export const EditTimer = ({ ownerTabId }: ManagementProps) => {
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.ContentTitle>Predefined schedules</Page.ContentTitle>
+                            <Page.ContentTitle>{t('timer-ui.predefined.label')}</Page.ContentTitle>
                             <Page.ContentBlock pHoverNone>
-                                <CommonTable data={PREDEFINED_SCHEDULES} />
+                                <CommonTable data={predefinedSchedules} />
                             </Page.ContentBlock>
                         </Page.ContentBlock>
 
                         <Page.ContentBlock>
-                            <Page.ContentTitle>Intervals</Page.ContentTitle>
+                            <Page.ContentTitle>{t('timer-ui.intervals.label')}</Page.ContentTitle>
                             <Page.ContentBlock pHoverNone>
-                                <Page.ContentDesc>{INTERVAL_DESC}</Page.ContentDesc>
-                                <CommonTable data={INTERVAL} />
+                                <Page.ContentDesc>{t('timer-reference.interval-format.description')}</Page.ContentDesc>
+                                <CommonTable data={intervals} />
                             </Page.ContentBlock>
                         </Page.ContentBlock>
                     </Page.Body>

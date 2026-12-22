@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Input, Checkbox, Page } from '@/design-system/components';
 
 interface PieOptionProps {
@@ -6,6 +7,7 @@ interface PieOptionProps {
 }
 
 export const PieOptions = (props: PieOptionProps) => {
+    const { t } = useTranslation();
     const { pPanelOption, pSetPanelOption } = props;
 
     const handlePieOption = (aEvent: any, aKey: any, aIsCheckbox: boolean) => {
@@ -23,7 +25,7 @@ export const PieOptions = (props: PieOptionProps) => {
     return (
         <Page.DpRow style={{ display: 'flex', flexDirection: 'column', alignItems: 'start', gap: '8px' }}>
             <Input
-                label="Doughnut ratio"
+                label={t('dashboard-chart-options.doughnut-ratio.label')}
                 type="number"
                 fullWidth
                 value={pPanelOption.chartOptions?.doughnutRatio ?? 0}
@@ -32,7 +34,7 @@ export const PieOptions = (props: PieOptionProps) => {
             />
             <Checkbox
                 size="sm"
-                label="Nightingale mode"
+                label={t('dashboard-chart-options.nightingale-mode.label')}
                 defaultChecked={pPanelOption.chartOptions?.roseType ?? false}
                 onChange={(aEvent: any) => handlePieOption(aEvent, 'roseType', true)}
                 data-testid="nightingale-mode"

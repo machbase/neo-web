@@ -1,7 +1,7 @@
 // Tests for the uninstall pre-flight guard. The hook itself (useRecoilCallback)
 // is hard to unit-test in isolation, so the guard predicate is exported as a
 // pure function (`servicesRunning`) and exercised here. We also assert the
-// guard message shape (`buildBlockedMessage`) so the Toast copy stays stable.
+// guard message shape (`runningNotice`) so the Toast copy stays stable.
 //
 // Predicate contract:
 //   - serviceSummary present → only `running > 0` blocks (errors-only does NOT)
@@ -9,7 +9,9 @@
 //     `status === 'running'`
 //   - reachable=false → never block (don't punish unreachable controllers)
 
-import { buildBlockedMessage, buildHubBlockedMessage } from './usePkgCommand';
+import i18n from '@/i18n';
+import { runningNotice } from './usePkgCommand';
+import { localizePkgCommandNotice } from '../pkgPlanNotice';
 import { servicesRunning, type PkgHealthStatus } from './steps/pkgHealth';
 
 describe('servicesRunning', () => {
@@ -68,7 +70,7 @@ describe('servicesRunning', () => {
     });
 });
 
-describe('buildBlockedMessage', () => {
+describe('runningNotice', () => {
     test('uses serviceSummary.running count when available', () => {
         const fresh: PkgHealthStatus = {
             reachable: true,
@@ -76,7 +78,7 @@ describe('buildBlockedMessage', () => {
             status: 'running',
             serviceSummary: { scope: 'replication', total: 3, running: 2, errors: [] },
         };
-        const msg = buildBlockedMessage('demo-app', fresh);
+        const msg = localizePkgCommandNotice(runningNotice('demo-app', fresh), i18n.t).message;
         expect(msg).toContain('demo-app');
         expect(msg).toContain('2 service');
     });
@@ -87,15 +89,15 @@ describe('buildBlockedMessage', () => {
             running: true,
             status: 'running',
         };
-        const msg = buildBlockedMessage('demo-app', fresh);
+        const msg = localizePkgCommandNotice(runningNotice('demo-app', fresh), i18n.t).message;
         expect(msg).toContain('demo-app');
         expect(msg).toContain('1 service');
     });
 });
 
-describe('buildHubBlockedMessage', () => {
+describe('hub unavailable notice', () => {
     test('names the package and says the hub is unreachable', () => {
-        const msg = buildHubBlockedMessage('demo-app');
+        const msg = localizePkgCommandNotice({ kind: 'hub-blocked', name: 'demo-app' }, i18n.t).message;
 
         expect(msg).toContain('demo-app');
         expect(msg).toMatch(/unreachable/i);

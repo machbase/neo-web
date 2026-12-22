@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { detailFields, type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
@@ -16,20 +18,23 @@ import { SUBSCRIBER_TYPE, bridgeTypeHelper } from './content';
 import { useSubscriberTabActions } from './subscriber/useSubscriberTabActions';
 import { resMessage } from '@/utils/resMessage';
 
+type CommandResult = { message?: string; data?: any; rpcErrorCode?: number };
+
 export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: BridgeItemType }) => {
+    const { t } = useTranslation();
     const { owner, write, edited } = useManagementForm(ownerTabId);
     const read = useReadTabsTransaction();
     const detail = mode !== 'create' && pCode?.name != null;
     const [sPayload, setPayload] = useState<any>(pCode);
     const sBodyRef: any = useRef(null);
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
-    const [sCommandRes, setCommandRes] = useState<{
-        command: { message: string; data: any };
-        test: { message: string; data: any };
-    }>({
-        command: { message: '', data: undefined },
-        test: { message: '', data: undefined },
-    });
+    const [results, setCommandRes] = useState<Record<'command' | 'test', CommandResult>>({ command: {}, test: {} });
+    const displayResult = ({ rpcErrorCode, message = '', data }: CommandResult) => {
+        if (rpcErrorCode === undefined) return { message, data };
+        const reason = t('common.rpc-error.error', { code: rpcErrorCode });
+        return { message: reason, data: { reason } };
+    };
+    const sCommandRes = { command: displayResult(results.command), test: displayResult(results.test) };
     const [sBridgeList, setBridgeList] = useRecoilState<BridgeItemType[] | undefined>(gBridgeList);
     const [sIsDeleteModal, setIsDeleteModal] = useState<boolean>(false);
     const { openSubscriber } = useSubscriberTabActions();
@@ -44,11 +49,11 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
             setBridgeList(list => list?.filter(item => item.name !== pCode.name));
             if (!current()) return;
             if (unchanged()) owner.commitSave(board => ({ ...board, ...detailFields('BRIDGE', remaining[0]) }));
-            Toast.success(`Bridge '${pCode.name}' deleted`, { id: 'bridge-delete' });
+            showTranslatedToast(Toast.success, t => t('bridge-ui.deleted.label', { name: pCode.name }), { id: 'bridge-delete' });
         } else if (current()) {
             // the confirm modal closes either way, so a failure has to speak for itself — the list
             // simply staying put reads as "nothing happened"
-            Toast.error(resMessage(sRes, `Failed to delete bridge '${pCode.name}'`), { id: 'bridge-delete', testId: 'bridge-delete-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sRes, t('bridge-ui.delete-error.label', { name: pCode.name }), t), { id: 'bridge-delete', testId: 'bridge-delete-error-toast' });
         }
         if (current()) setIsDeleteModal(false);
     });
@@ -79,11 +84,10 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
 
         const sResCommand = await commandBridge(sState, pCode.name, sCommand);
         if (aState === 'test' ? !current() : !unchanged()) return;
+        const { data, statusText, rpcErrorCode } = sResCommand as CommandResult & { statusText?: string };
         const nextEntry = sResCommand.success
-            ? { message: '', data: sResCommand.data ? (sResCommand as any).data : (sResCommand as any) }
-            : sResCommand.data && (sResCommand as any).data?.reason
-                ? { data: (sResCommand as any).data, message: (sResCommand as any).data?.reason }
-                : { data: (sResCommand as any).statusText, message: (sResCommand as any).statusText };
+            ? { data: data || sResCommand }
+            : { rpcErrorCode, message: data?.reason || statusText, data: data?.reason ? data : statusText };
         setCommandRes(prev => ({ ...prev, [aState]: nextEntry }));
     }, aState);
     const Resizer = () => {
@@ -92,7 +96,7 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
 
     useEffect(() => {
         setPayload(pCode);
-        setCommandRes({ command: { message: '', data: undefined }, test: { message: '', data: undefined } });
+        setCommandRes({ command: {}, test: {} });
     }, [pCode]);
 
     return (
@@ -107,28 +111,28 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
                             <Page.Header />
                             <Page.Body>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Bridge name</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('bridge-ui.bridge-name.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{sPayload.name}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Type</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('bridge-ui.type-title.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{bridgeTypeHelper(sPayload.type)}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>Connection string</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('bridge-ui.connection.label')}</Page.ContentTitle>
                                     <Page.ContentDesc>{sPayload.path}</Page.ContentDesc>
                                 </Page.ContentBlock>
                                 {/* Test  */}
                                 <Page.ContentBlock>
-                                    <Page.ContentTitle>bridge connection</Page.ContentTitle>
+                                    <Page.ContentTitle>{t('bridge-ui.bridge-connection.label')}</Page.ContentTitle>
                                     <div style={{ marginTop: '8px' }}>
-                                        <Page.TextButton data-testid="bridge-delete" pText="Delete" pType="DELETE" pCallback={handleDelete} pIsDisable={sPayload?.childs?.length > 0} />
-                                        <Page.TextButton data-testid="bridge-test" pText="Test" pType="CREATE" pCallback={() => handleCommand('test')} />
+                                        <Page.TextButton data-testid="bridge-delete" pText={t('bridge-ui.delete.label')} pType="DELETE" pCallback={handleDelete} pIsDisable={sPayload?.childs?.length > 0} />
+                                        <Page.TextButton data-testid="bridge-test" pText={t('bridge-ui.test.label')} pType="CREATE" pCallback={() => handleCommand('test')} />
                                         {SUBSCRIBER_TYPE.includes(sPayload.type) && (
-                                            <Page.TextButton pWidth="120px" pText="New subscriber" pType="CREATE" pCallback={handleNewSubr} />
+                                            <Page.TextButton pWidth="120px" pText={t('bridge-ui.subscriber.label')} pType="CREATE" pCallback={handleNewSubr} />
                                         )}
                                     </div>
-                                    {sCommandRes.test?.data && sCommandRes.test?.data?.success && <Page.TextResSuccess pText={'success'} />}
+                                    {sCommandRes.test?.data && sCommandRes.test?.data?.success && <Page.TextResSuccess pText={t('bridge-ui.success.label')} />}
                                     {sCommandRes.test.message !== '' && <Page.TextResErr pText={sCommandRes.test.message} />}
                                 </Page.ContentBlock>
 
@@ -136,13 +140,13 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
                                     <>
                                         {/* Command */}
                                         <Page.ContentBlock>
-                                            <Page.Collapse pTrigger={<Page.ContentTitle>Command</Page.ContentTitle>}>
+                                            <Page.Collapse pTrigger={<Page.ContentTitle>{t('bridge-ui.command.label')}</Page.ContentTitle>}>
                                                 {/* key=bridge name: Page.TextArea is uncontrolled (defaultValue),
                                                     so remount it on bridge switch to clear the previous command. */}
                                                 <Page.TextArea key={pCode.name} pContent={''} pHeight={100} pCallback={(event) => handlePayload(event)} />
                                                 <Page.Space />
-                                                <Page.TextButton pText="Send" pType="CREATE" pCallback={() => handleCommand('command')} />
-                                                {sCommandRes.command.message === '' && sCommandRes.command?.data && <Page.TextResSuccess pText={'success'} />}
+                                                <Page.TextButton pText={t('bridge-ui.send.label')} pType="CREATE" pCallback={() => handleCommand('command')} />
+                                                {sCommandRes.command.message === '' && sCommandRes.command?.data && <Page.TextResSuccess pText={t('bridge-ui.success.label')} />}
                                                 {sCommandRes.command.message !== '' && <Page.TextResErr pText={sCommandRes.command.message} />}
                                             </Page.Collapse>
                                         </Page.ContentBlock>
@@ -158,7 +162,7 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
                                         size="icon"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Vertical"
+                                        toolTipContent={t('dashboard-variable.vertical.label')}
                                         icon={<LuFlipVertical size={16} style={{ transform: 'rotate(90deg)' }} />}
                                         active={isVertical}
                                         onClick={() => setIsVertical(true)}
@@ -167,7 +171,7 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
                                         size="icon"
                                         variant="ghost"
                                         isToolTip
-                                        toolTipContent="Horizontal"
+                                        toolTipContent={t('dashboard-variable.horizontal.label')}
                                         icon={<LuFlipVertical size={16} />}
                                         active={!isVertical}
                                         onClick={() => setIsVertical(false)}
@@ -177,13 +181,13 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
                             <Page.Body>
                                 {sCommandRes.test.data && (
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>{'test response'}</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('bridge-ui.test-response.label')}</Page.ContentTitle>
                                         <pre style={{ overflow: 'auto', whiteSpace: 'pre-wrap' }}>{JSON.stringify(sCommandRes.test.data, null, 4)}</pre>
                                     </Page.ContentBlock>
                                 )}
                                 {sCommandRes.command.data && (
                                     <Page.ContentBlock>
-                                        <Page.ContentTitle>{'Command response'}</Page.ContentTitle>
+                                        <Page.ContentTitle>{t('bridge-ui.command-response.label')}</Page.ContentTitle>
                                         {sCommandRes.command.data.column && sCommandRes.command.data.rows ? (
                                             <div style={{ margin: '10px 20px', padding: '12px 16px 12px 0' }}>
                                                 <CommonTable data={{ columns: sCommandRes.command.data.column, rows: sCommandRes.command.data.rows }} />
@@ -205,7 +209,7 @@ export const Bridge = ({ pCode, ownerTabId, mode }: ManagementProps & { pCode: B
                     pIsDarkMode
                     setIsOpen={setIsDeleteModal}
                     pCallback={deleteItem}
-                    pContents={<div className="body-content">{`Do you want to delete this bridge?`}</div>}
+                    pContents={<div className="body-content">{t('bridge-ui.delete-question.label')}</div>}
                 />
             )}
         </>

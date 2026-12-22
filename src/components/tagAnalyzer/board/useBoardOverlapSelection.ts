@@ -1,3 +1,4 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import type { ResolvedRangeState } from '../panel/rangeControl/rangeControlModel';
 import {
     useCallback,
@@ -5,11 +6,12 @@ import {
     useState,
 } from 'react';
 import { Toast } from '@/design-system/components';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { PanelInfo } from '../panel/panelModel';
-import { buildPanelSeriesQuery } from '../panel/series/panelSeriesRequest';
+import { buildPanelSeriesQuery, PanelSeriesRequestError } from '../panel/series/panelSeriesRequest';
 import {
     getSeriesListAxisKind,
-    MIXED_X_AXIS_KIND_WARNING,
 } from '../seriesModel';
 import {
     type AxisKind,
@@ -25,6 +27,7 @@ export function useBoardOverlapSelection(
     >,
     onSelectionChange: (panelKey: string, isSelected: boolean) => void,
 ) {
+    const { t } = useTranslation();
     const [sOpenSession, setOpenSession] = useState<OpenOverlapSession>();
     const sSelection = deriveOverlapSelection(panels, panelRanges);
 
@@ -64,7 +67,7 @@ export function useBoardOverlapSelection(
             sSelection.axisKind,
         );
         if (sError) {
-            Toast.warning(sError, undefined);
+            showTranslatedToast(Toast.warning, t => t(`overlap-selection.${sError}.error`));
             return;
         }
 
@@ -73,13 +76,13 @@ export function useBoardOverlapSelection(
 
     const openOverlapChart = useStableCallback((): void => {
         if (sSelection.compatibilityMessage) {
-            Toast.warning(sSelection.compatibilityMessage, undefined);
+            showTranslatedToast(Toast.warning, t => t(`overlap-selection.${sSelection.compatibilityMessage}.error`));
             return;
         }
         if (!sSelection.axisKind) return;
 
         setOpenSession({
-            panels: sSelection.panels.map(prepareOverlapPanel),
+            panels: sSelection.panels.map((panel) => prepareOverlapPanel(panel, t)),
             isNumericXAxis: sSelection.axisKind === 'numeric',
             includeZeroInYAxisRange: sSelection.panels.some(
                 ({ panelInfo }) => panelInfo.axes.leftY.zeroBase,
@@ -92,7 +95,7 @@ export function useBoardOverlapSelection(
     return {
         canOpenOverlapChart: sSelection.axisKind !== undefined,
         openSession: sOpenSession,
-        compatibilityMessage: sSelection.compatibilityMessage,
+        compatibilityMessage: sSelection.compatibilityMessage ? t(`overlap-selection.${sSelection.compatibilityMessage}.error`) : undefined,
         closeOverlapChart,
         togglePanelOverlap,
         openOverlapChart,
@@ -101,10 +104,6 @@ export function useBoardOverlapSelection(
 
 // -------------------- Local --------------------
 
-const OVERLAP_AXIS_MISMATCH_MESSAGE =
-    'Overlap can only compare panels with the same x-axis type.';
-const OVERLAP_AXIS_REQUIRED_MESSAGE =
-    'Overlap requires a panel with one x-axis type.';
 const OVERLAP_CHART_FETCH_WIDTH_PX = 1000;
 
 type SelectedOverlapPanel = {
@@ -121,7 +120,7 @@ type OpenOverlapSession = {
 function prepareOverlapPanel({
     panelInfo,
     visibleRange,
-}: SelectedOverlapPanel): OverlapPanelInput {
+}: SelectedOverlapPanel, t: TFunction): OverlapPanelInput {
     const panel = { key: panelInfo.key, title: panelInfo.title, visibleRange };
     try {
         return {
@@ -138,9 +137,8 @@ function prepareOverlapPanel({
         // Keep preparation errors in the dialog's existing async error flow.
         return {
             ...panel,
-            error: error instanceof Error && error.message
-                ? error.message
-                : 'Failed to load overlap data.',
+            error: error instanceof Error && error.message ? error.message : t('overlap.load-error.error'),
+            ...(error instanceof PanelSeriesRequestError ? { errorKey: error.key } : {}),
         };
     }
 }
@@ -151,17 +149,17 @@ function getOverlapSelectionError(
     selectedAxisKind?: AxisKind,
 ): string | undefined {
     if (!rangeState) {
-        return 'Overlap requires a loaded chart range.';
+        return 'range-required';
     }
     const sPanelAxisKind = getSeriesListAxisKind(panel.query.tagSet);
     if (!sPanelAxisKind) {
         return panel.query.tagSet.length === 0
-            ? OVERLAP_AXIS_REQUIRED_MESSAGE
-            : `${MIXED_X_AXIS_KIND_WARNING} Overlap is disabled for this panel.`;
+            ? 'axis-required'
+            : 'panel-mixed';
     }
 
     return selectedAxisKind && selectedAxisKind !== sPanelAxisKind
-        ? OVERLAP_AXIS_MISMATCH_MESSAGE
+        ? 'axis-mismatch'
         : undefined;
 }
 
@@ -191,9 +189,9 @@ function deriveOverlapSelection(
     );
     let sCompatibilityMessage: string | undefined;
     if (sSelectedAxisKinds.has(undefined)) {
-        sCompatibilityMessage = `${MIXED_X_AXIS_KIND_WARNING} Overlap is disabled.`;
+        sCompatibilityMessage = 'mixed';
     } else if (sSelectedAxisKinds.size > 1) {
-        sCompatibilityMessage = OVERLAP_AXIS_MISMATCH_MESSAGE;
+        sCompatibilityMessage = 'axis-mismatch';
     }
 
     return {

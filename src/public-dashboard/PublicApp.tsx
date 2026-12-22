@@ -2,12 +2,14 @@ import { RecoilRoot, useSetRecoilState } from 'recoil';
 import { PublicRoutes } from './PublicRoutes';
 import { Toaster } from 'react-hot-toast';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { fetchRollupVersion, getRollupTableList } from './api/repository/machiot';
 import { gRollupTableList } from './recoil/recoil';
 import { ErrorBoundary, ErrorCard } from '@/design-system/components';
 import { useShareAvailability } from '@/hooks/useShareAvailability';
 
 const PublicAppContent = () => {
+    const { t } = useTranslation();
     const setRollupTabls = useSetRecoilState(gRollupTableList);
 
     const init = async () => {
@@ -23,12 +25,15 @@ const PublicAppContent = () => {
 
     useEffect(() => {
         init();
+    }, []);
+
+    useEffect(() => {
         const originalTitle = document.title;
-        document.title = `${originalTitle} - Public View`;
+        document.title = `${originalTitle} - ${t('common-controls.public-view.title')}`;
         return () => {
             document.title = originalTitle;
         };
-    }, []);
+    }, [t]);
 
     return (
         <div id="public-app-root">
@@ -46,10 +51,11 @@ const PublicApp = () => {
     // A shared board reads `/db/*` without a login, which a server with HTTP token auth on answers with 401
     // (#1576, until #1559). Asked before anything is read: then only this notice, and no board, rollup or
     // license request goes out. Nothing is drawn while asking.
+    const { t } = useTranslation();
     const sShareAvailable = useShareAvailability();
     if (sShareAvailable === undefined) return null;
     if (!sShareAvailable) {
-        return <ErrorCard name="region:public-board-unavailable" variant="region" title="Shared links are not available on this server." message="" fallbackStyle={{ width: '100vw', height: '100vh' }} />;
+        return <ErrorCard name="region:public-board-unavailable" variant="region" title={t('common-controls.public-view-unavailable.error')} message="" fallbackStyle={{ width: '100vw', height: '100vh' }} />;
     }
     return (
         <RecoilRoot>

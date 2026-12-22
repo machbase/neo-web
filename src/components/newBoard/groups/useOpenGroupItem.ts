@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import type { TFunction } from 'i18next';
+import { localizeLoadedBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { useCallback, useContext } from 'react';
@@ -13,8 +16,8 @@ import { useAppStoreTabs } from '@/components/side/AppStore/appTabs';
 import { probePkgHtml } from '@/components/side/AppStore/pkgHtml';
 import { useOpenPkgView } from '@/components/side/AppStore/pkgViews';
 import { recordRecentFile } from '@/utils/recentFiles';
-import { GroupItem, splitFilePath } from './groupModel';
-import { KIND_LABELS, resolveItem } from './groupResources';
+import { GroupItem, isKnownGroupKind, splitFilePath } from './groupModel';
+import { resolveItem } from './groupResources';
 
 /**
  * Open a group item the way its own panel opens it, in a tab of its own so the New tab stays.
@@ -36,8 +39,9 @@ export const useOpenGroupItem = () => {
         async (aItem: GroupItem): Promise<boolean> => {
             const ownerIsLive = () => !owner || !!owner.read();
             if (!ownerIsLive()) return true;
+            const kindLabel = (t: TFunction) => (isKnownGroupKind(aItem.kind) ? t(`group-kind.${aItem.kind}.one.label`) : t('group-shortcut.item.label'));
             const notFound = () => {
-                Toast.error(`${KIND_LABELS[aItem.kind].one} "${aItem.label}" was not found. It may have been renamed or removed.`, { id: 'group-item-open' });
+                showTranslatedToast(Toast.error, t => t('group-shortcut.not-found-message.error', { kind: kindLabel(t), name: aItem.label }), { id: 'group-item-open' });
                 return false;
             };
 
@@ -48,9 +52,13 @@ export const useOpenGroupItem = () => {
                 if (result.status === 'failed') {
                     const sLoaded = result.failure;
                     if (sLoaded.transport) return true;
+                    if (sLoaded.blocked) {
+                        showTranslatedToast(Toast.error, t => localizeLoadedBoardError(sLoaded, t), { id: 'group-item-open' });
+                        return true;
+                    }
                     if (sLoaded.invalid) {
                         // exists but damaged: do not mark it missing
-                        Toast.error(`${KIND_LABELS[aItem.kind].one} "${aItem.label}" is damaged and cannot be opened: ${sLoaded.error}`, { id: 'group-item-open' });
+                        showTranslatedToast(Toast.error, t => t('group-shortcut.damaged.error', { kind: kindLabel(t), name: aItem.label, reason: localizeLoadedBoardError(sLoaded, t) }), { id: 'group-item-open' });
                         return true;
                     }
                     return notFound();
@@ -116,7 +124,7 @@ export const useOpenGroupItem = () => {
                     const showSide = side && requests.isCurrent(side);
                     if (main) openAppViewTab(aItem.ref, request.canFocus() && (!hasSide || !!showSide));
                     if (hasSide && showSide) openPkgView(aItem.ref);
-                    if (!main && !hasSide) Toast.info(`${aItem.ref} has no screen of its own. Open App Store to see its details.`, { id: 'group-item-open' });
+                    if (!main && !hasSide) showTranslatedToast(Toast.info, t => t('group-shortcut.no-screen.label', { name: aItem.ref }), { id: 'group-item-open' });
                 } else if (aItem.kind === 'shell') {
                     const { label, icon, theme, id: shellId } = entry.raw;
                     const id = commands.allocateTabId();

@@ -1,6 +1,8 @@
+import { useTranslation } from 'react-i18next';
 import { Page, Input as DSInput } from '@/design-system/components';
 
 export const Duration = ({ pBlockInfo, pSetPanelOption }: { pBlockInfo: any; pSetPanelOption: any }) => {
+    const { t } = useTranslation();
     const sDurationRegex = /^[0-9smhdwMy+-]+$/;
     const handleOption = (e: any, target: string) => {
         if (!sDurationRegex.test(e.target.value) && e.target.value !== '') return;
@@ -21,9 +23,9 @@ export const Duration = ({ pBlockInfo, pSetPanelOption }: { pBlockInfo: any; pSe
             <Page.ContentBlock style={{ padding: '4px' }} pHoverNone>
                 <Page.DpRow style={{ gap: '4px', flexFlow: 'wrap' }}>
                     <DSInput
-                        label="Duration From"
+                        label={t('panel-block.duration-from.label')}
                         labelPosition="left"
-                        placeholder="From  ex) -30s"
+                        placeholder={t('panel-block.duration-from.placeholder')}
                         type="text"
                         value={pBlockInfo?.duration?.from ?? ''}
                         onChange={(aEvent: any) => handleOption(aEvent, 'from')}
@@ -32,9 +34,9 @@ export const Duration = ({ pBlockInfo, pSetPanelOption }: { pBlockInfo: any; pSe
                         data-testid="duration-from"
                     />
                     <DSInput
-                        label="Duration To"
+                        label={t('panel-block.duration-to.label')}
                         labelPosition="left"
-                        placeholder="To  ex) +30s"
+                        placeholder={t('panel-block.duration-to.placeholder')}
                         type="text"
                         value={pBlockInfo?.duration?.to ?? ''}
                         onChange={(aEvent: any) => handleOption(aEvent, 'to')}

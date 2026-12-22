@@ -10,7 +10,6 @@ import {
     isMountedDatabaseName,
 } from '@/utils/currentDatabaseState';
 import { fetchDashboardJsonColumnSamples } from '@/api/repository/machiot';
-import { Toast } from '@/design-system/components';
 import { parseDashboardTables } from '@/utils';
 import { ADMIN_ID } from '@/utils/constants';
 import { extractJsonPathsFromSamples } from '@/utils/dashboardJsonValue';
@@ -18,12 +17,33 @@ import { isPlainObject, parseFiniteNumber } from '../objectGuards';
 import { sqlContains, sqlIdentifier, sqlIdentifierPath, sqlString } from '@/utils/queryText';
 import type { RollupDefinition, RollupTableMap } from './rollupMetadata';
 import {
-    getUnknownErrorMessage,
+    LocalQueryError,
     parseQueryResponse,
     requestSqlQuery,
     type QueryResponse,
 } from './machbaseClient';
 import { joinSqlLines } from './sql';
+
+type MetadataTarget = 'columns' | 'tag-search' | 'json-path' | 'rollup';
+export type TableMetadataErrorKey = 'request-http' | `${MetadataTarget}-${'failed' | 'malformed'}`;
+
+export class TableMetadataLocalError extends Error {
+    constructor(message: string, readonly key: TableMetadataErrorKey, readonly status?: number) { super(message); }
+}
+
+function parseMetadataResponse(response: unknown, requestMessage: string, malformedMessage: string, prefix: MetadataTarget): QueryResponse {
+    try { return parseQueryResponse(response, requestMessage, malformedMessage); }
+    catch (error) {
+        if (!(error instanceof LocalQueryError)) throw error;
+        throw new TableMetadataLocalError(error.message, error.kind === 'http' ? 'request-http' : `${prefix}-${error.kind === 'request' ? 'failed' : 'malformed'}`, error.status);
+    }
+}
+
+export class TableListLocalError extends Error {
+    constructor(message: string, readonly key: 'table-list-failed' | 'table-list-malformed') {
+        super(message);
+    }
+}
 
 export type TableColumn = {
     arrayMetadata?: ArrayColumnMetadata;
@@ -152,7 +172,12 @@ async function fetchTableNamesUncached(): Promise<string[]> {
     await ensureCurrentDatabase();
     const response: unknown = await getTableList();
     if (!isPlainObject(response) || response.success !== true) {
-        throw new Error(TABLE_LIST_REQUEST_FAILED_MESSAGE);
+        const reason = isPlainObject(response) && typeof response.reason === 'string' && response.reason
+            ? response.reason
+            : isPlainObject(response) && isPlainObject(response.data) && typeof response.data.reason === 'string' && response.data.reason
+                ? response.data.reason : undefined;
+        if (reason) throw new Error(reason);
+        throw new TableListLocalError(TABLE_LIST_REQUEST_FAILED_MESSAGE, 'table-list-failed');
     }
     const data: unknown = response.data;
     if (
@@ -160,14 +185,14 @@ async function fetchTableNamesUncached(): Promise<string[]> {
         !Array.isArray(data.columns) ||
         !Array.isArray(data.rows)
     ) {
-        throw new Error(MALFORMED_TABLE_LIST_MESSAGE);
+        throw new TableListLocalError(MALFORMED_TABLE_LIST_MESSAGE, 'table-list-malformed');
     }
 
     const columns: unknown[] = data.columns;
     const typeIndex: number = columns.indexOf('TABLE_TYPE');
     const nameIndex: number = columns.indexOf('TABLE_NAME');
     if (typeIndex < 0 || nameIndex < 0) {
-        throw new Error(MALFORMED_TABLE_LIST_MESSAGE);
+        throw new TableListLocalError(MALFORMED_TABLE_LIST_MESSAGE, 'table-list-malformed');
     }
 
     const rows: unknown[] = parseDashboardTables({
@@ -231,10 +256,11 @@ async function fetchTableColumns(tableName: string): Promise<TableColumn[]> {
     const sql: string = buildTableColumnsSql(
         resolveTableColumnsTarget(tableName),
     );
-    const response: QueryResponse = parseQueryResponse(
+    const response: QueryResponse = parseMetadataResponse(
         await requestSqlQuery(sql),
         TABLE_COLUMNS_REQUEST_FAILED_MESSAGE,
         MALFORMED_TABLE_COLUMNS_MESSAGE,
+        'columns',
     );
 
     const columns = parseTableColumns(response.rows);
@@ -290,10 +316,11 @@ async function fetchTags(
     ]);
     const [response, totalResponse]: QueryResponse[] = await Promise.all(
         [listSql, totalSql].map(async (sql): Promise<QueryResponse> =>
-            parseQueryResponse(
+            parseMetadataResponse(
                 await requestSqlQuery(sql),
                 TAG_SEARCH_REQUEST_FAILED_MESSAGE,
                 MALFORMED_TAG_SEARCH_MESSAGE,
+                'tag-search',
             ),
         ),
     );
@@ -308,10 +335,11 @@ async function fetchJsonColumnPaths(
     tableName: string,
     valueColumnName: string,
 ): Promise<string[]> {
-    const response: QueryResponse = parseQueryResponse(
+    const response: QueryResponse = parseMetadataResponse(
         await fetchDashboardJsonColumnSamples(tableName, valueColumnName),
         JSON_PATH_REQUEST_FAILED_MESSAGE,
         MALFORMED_JSON_PATH_MESSAGE,
+        'json-path',
     );
 
     return extractJsonPathsFromSamples(
@@ -365,31 +393,19 @@ GROUP BY root_table, interval_time, user_name, column_name, ext_type
 ORDER BY user_name, root_table ASC, interval_time DESC`;
     }
 
-    const rawResponse: unknown = await requestSqlQuery(sql);
-    let response: QueryResponse;
-
-    try {
-        response = parseQueryResponse(
-            rawResponse,
-            ROLLUP_METADATA_REQUEST_FAILED_MESSAGE,
-            MALFORMED_ROLLUP_METADATA_MESSAGE,
-        );
-    } catch (error) {
-        const message: string = getUnknownErrorMessage(
-            error,
-            ROLLUP_METADATA_REQUEST_FAILED_MESSAGE,
-        );
-        Toast.error(message);
-        throw new Error(message);
-    }
+    const response = parseMetadataResponse(
+        await requestSqlQuery(sql),
+        ROLLUP_METADATA_REQUEST_FAILED_MESSAGE,
+        MALFORMED_ROLLUP_METADATA_MESSAGE,
+        'rollup',
+    );
 
     const rollupMap: RollupTableMap = {};
     for (const row of response.rows) {
         const rollupRow: RollupMetadataRow | undefined =
             parseRollupMetadataRow(row);
         if (!rollupRow) {
-            Toast.error(MALFORMED_ROLLUP_METADATA_MESSAGE);
-            throw new Error(MALFORMED_ROLLUP_METADATA_MESSAGE);
+            throw new TableMetadataLocalError(MALFORMED_ROLLUP_METADATA_MESSAGE, 'rollup-malformed');
         }
 
         const [

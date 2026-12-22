@@ -1,11 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import i18n from '@/i18n';
 import { DEFAULT_PANEL_SERIES_SOURCE_COLUMNS, createPanelSeriesDefinition, PanelSeriesCalculationMode } from '../seriesModel';
 import { createNewPanelInfo, type PanelInfo } from '../panel/panelModel';
 import { seriesDataApi } from '../api/seriesDataApi';
 import { useOverlapData } from './useOverlapData';
+import { localizeOverlapLoadError } from './localizeOverlapError';
 import { useBoardOverlapSelection } from '../board/useBoardOverlapSelection';
-
-jest.mock('@/design-system/components', () => ({ Toast: { error: jest.fn() } }));
 
 function renderOverlap(panel: PanelInfo) {
     const { result: selection } = renderHook(() => useBoardOverlapSelection(
@@ -64,6 +64,7 @@ it('keeps invalid settings in the dialog error flow', async () => {
     const fetch = jest.spyOn(seriesDataApi, 'fetchSeriesRows');
     const { result } = renderOverlap(panelInfo);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.loadError).toBe('Raw panel sampling requires a positive sample count.');
+    expect(result.current.loadError?.kind).toBe('request');
+    expect(localizeOverlapLoadError(result.current.loadError!, i18n.t)).toBe('Raw panel sampling requires a positive sample count.');
     expect(fetch).not.toHaveBeenCalled();
 });

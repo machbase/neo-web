@@ -4,7 +4,7 @@ import { sqlContains, sqlIdentifier, sqlIdentifierPath, sqlQueryUrl, sqlString, 
 import { qualifyTableName, qualifySiblingObject } from '@/utils/qualifiedTableName';
 import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
 import { getCurrentDatabaseId, hasLogicalDatabases } from '@/utils/currentDatabaseState';
-import { Toast } from '@/design-system/components';
+import { Toast } from '@/design-system/components/Toast';
 import { getRollupMatch, getUserName, isCurUserEqualAdmin } from '@/utils';
 import { ADMIN_ID } from '@/utils/constants';
 import { getInterval } from '@/utils/DashboardQueryParser';

@@ -1,3 +1,5 @@
+import { formatRelativeTime } from '@/utils/relativeTime';
+import { useTranslation } from 'react-i18next';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
 import './info.scss';
 import { LuFlipVertical, LuScale } from 'react-icons/lu';
@@ -14,33 +16,27 @@ import { Tooltip } from 'react-tooltip';
 import { comparePkgVersions, stripVPrefix } from '@/utils/version/utils';
 import { PkgIcon } from './PkgIcon';
 import { PkgDetailActions, PkgDetailChecks } from './PkgDetailChecks';
-import { typesLine } from './pkgTypes';
+import { typeKeysOf } from './pkgTypes';
+import { pkgLogText, pkgTypeNames } from './pkgPlanText';
+import type { PackageLog } from './pkgLifecycle/types';
 import { defaultTarget } from './pkgPlan';
 import { useCardNow, usePlanState } from './usePlanState';
 import type { APP_INFO } from '@/api/repository/appStore';
 import { readLocalReadme } from '@/api/repository/onpremCatalog';
 import { openExternalUrl } from '@/utils/externalUrl';
 
-/**
- * Shown for an INSTALLED package whose tree ships no README.md.
- *
- * Deliberately NOT the generic 'No repository information available.' / 'Failed to
- * load README.' wording: those describe something that went wrong and invite a
- * retry. Nothing went wrong — an installed package is read from disk and nowhere
- * else, and this one simply has no README there.
- */
-const NO_LOCAL_README_MSG = 'This package has no README.md installed on this server.';
-
 export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveTab?: boolean }) => {
     // What the page says, all of it, is about the package as the catalog has it now.
+    const { t, i18n } = useTranslation();
     const appName: string = pCode?.app?.name ?? '';
     const app: APP_INFO | undefined = useCardNow(pCode?.app);
 
     // Scoped
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout('appStore');
     const [sReadme, setReadme] = useState<string | undefined>(undefined);
-    const [sReadmeError, setReadmeError] = useState<string | undefined>(undefined);
-    const [sCommandResLog, setCommandResLog] = useState<string | undefined>(undefined);
+    const [sReadmeError, setReadmeError] = useState<{ key?: string; value?: string } | undefined>(undefined);
+    const [sCommandResLog, setCommandResLog] = useState<PackageLog>();
+    const showLog = ({ log, entries }: PackageLog) => setCommandResLog(log || entries?.length ? { log, entries } : undefined);
     // issue #1587 — the detail's version picker: the header actions and the check box both read it.
     const [sPickedVersion, setPickedVersion] = useState<string | undefined>(undefined);
     // The detail tab is reused for the next package opened: what was picked for the
@@ -65,7 +61,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
         if (!time) return '';
         const m = moment(time);
         if (!m.isValid()) return '';
-        return m.fromNow(); // 'A year ago'
+        return formatRelativeTime(time, i18n.language);
     };
     const tzTimeFormatter = (time?: string) => {
         if (!time) return '';
@@ -106,14 +102,15 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
             // its icon (`pkgIconSources`). Falling through to GitHub made this pane
             // follow the network rather than what is installed, and showed the
             // default branch's README instead of the installed version's.
-            setReadmeError(NO_LOCAL_README_MSG);
+            // An installed package can legitimately omit README.md. There is no remote fetch to retry.
+            setReadmeError({ key: 'app-info.no-local-readme.label' });
             return;
         }
 
         const sFullName = app?.github?.full_name;
         const sBranch = app?.github?.default_branch;
         if (!sFullName || !sBranch) {
-            setReadmeError('No repository information available.');
+            setReadmeError({ key: 'app-info.no-repository.label' });
             return;
         }
         const sFullPath = `${sFullName}/${sBranch}/README.md`;
@@ -140,11 +137,12 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                 });
                 setReadme(updateTxt.join('\n'));
             } else {
-                setReadmeError(res?.data?.reason ?? res?.statusText ?? 'README is empty.');
+                const reason = res?.data?.reason ?? res?.statusText;
+                setReadmeError(reason != null ? { value: reason } : { key: 'app-info.empty-readme.label' });
             }
         } catch (e: any) {
             if (!isCurrent()) return;
-            setReadmeError(e?.message ?? 'Failed to load README.');
+            setReadmeError(e?.message ? { value: e.message } : { key: 'app-info.readme-failed.error' });
         }
     };
     useEffect(() => {
@@ -163,7 +161,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                 <Page.Header />
                 <Page.Body>
                     <Page.ContentBlock pHoverNone>
-                        <Page.ContentDesc>No package selected.</Page.ContentDesc>
+                        <Page.ContentDesc>{t('pkg-version.none.label')}</Page.ContentDesc>
                     </Page.ContentBlock>
                 </Page.Body>
             </Page>
@@ -198,7 +196,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                             ? `v${stripVPrefix(app.installed_version)}`
                                                             : target ?? app?.latest_version
                                                             ? `v${stripVPrefix(target ?? app?.latest_version ?? '')}`
-                                                            : 'N/A'}
+                                                            : t('common.unavailable.label')}
                                                     </span>
                                                 </div>
                                                 {isUncomparable && (
@@ -208,12 +206,12 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                             data-tooltip-id="pkg-version-uncomparable"
                                                             style={{ marginLeft: 4, fontSize: 12, opacity: 0.7, cursor: 'help' }}
                                                         />
-                                                        <Tooltip id="pkg-version-uncomparable" content="Version format not comparable (non-SemVer)" />
+                                                        <Tooltip id="pkg-version-uncomparable" content={t('app-info.version-not-comparable.label')} />
                                                     </>
                                                 )}
                                                 {hasUpdate && (
                                                     <div className="app-store-item-info-contents-top-update">
-                                                        <span>Update available</span>
+                                                        <span>{t('pkg-version.update-available.label')}</span>
                                                     </div>
                                                 )}
                                             </Page.DpRow>
@@ -222,14 +220,16 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                             {/* issue #1587 — what the package is (neoTypes) */}
                                             {app && (
                                                 <Page.ContentDesc>
-                                                    <span data-testid="package-types">{typesLine(app)}</span>
+                                                    <span data-testid="package-types">
+                                                        {t('pkg-type.detail.label', { types: pkgTypeNames(typeKeysOf(app), t) })}
+                                                    </span>
                                                 </Page.ContentDesc>
                                             )}
                                             {/* ORGANIZ & PUBS TIME */}
                                             <div style={{ display: 'flex', alignItems: 'center', marginRight: '8px' }}>
                                                 <Page.ContentDesc>
                                                     <div className="pkg-published-time-tooltip">
-                                                        Published {app?.published_at ? tzTimeConverter(app?.published_at) : ''}
+                                                        {t('app-info.published.label', { time: app?.published_at ? tzTimeConverter(app?.published_at) : '' })}
                                                     </div>
                                                     <Tooltip anchorSelect={`.pkg-published-time-tooltip`} content={tzTimeFormatter(app?.published_at)} />
                                                 </Page.ContentDesc>
@@ -249,7 +249,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                         }
                                                         style={{ fontSize: '13px', cursor: 'pointer' }}
                                                     >
-                                                        Documentation
+                                                        {t('app-info.documentation.label')}
                                                     </a>
                                                 </div>
                                             )}
@@ -260,7 +260,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                                 app={app}
                                                 picked={sPickedVersion}
                                                 onPick={setPickedVersion}
-                                                onFinished={(outcome) => setCommandResLog(outcome.log || undefined)}
+                                                onFinished={showLog}
                                             />
                                         )}
                                     </div>
@@ -269,7 +269,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                     {/* PUBLISHED BY */}
                                     {app?.github?.organization && (
                                         <div style={{ display: 'flex', alignItems: 'center', marginRight: '8px', overflow: 'hidden', minWidth: 0 }}>
-                                            <Page.ContentText pContent={`Published by ${app.github.organization}`} pWrap />
+                                            <Page.ContentText pContent={t('app-info.published-by.label', { name: app.github.organization })} pWrap />
                                         </div>
                                     )}
                                     {/* HOMEPAGE */}
@@ -337,19 +337,19 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                     {/* FORKS COUNT */}
                                     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}>
                                         <VscRepoForked style={{ marginRight: '4px', minWidth: '14px', minHeight: '14px' }} />
-                                        <Page.ContentText pContent={app?.github?.forks_count + ' forks'} />
+                                        <Page.ContentText pContent={t('app-info.forks.label', { count: String(app?.github?.forks_count) })} />
                                     </div>
                                 </div>
                                 {/* issue #1587 — the checks for the version in the picker */}
                                 {app && (
-                                    <PkgDetailChecks app={app} picked={sPickedVersion} onFinished={(outcome) => setCommandResLog(outcome.log || undefined)} />
+                                    <PkgDetailChecks app={app} picked={sPickedVersion} onFinished={showLog} />
                                 )}
                                 <Page.Space />
                                 <Page.Hr />
                             </Page.ContentBlock>
-                            {sReadmeError ? (
+                            {sReadmeError && (sReadmeError.key || sReadmeError.value) ? (
                                 <Page.ContentBlock pHoverNone>
-                                    <Page.ContentDesc>{sReadmeError}</Page.ContentDesc>
+                                    <Page.ContentDesc>{sReadmeError.key ? t(sReadmeError.key) : sReadmeError.value}</Page.ContentDesc>
                                 </Page.ContentBlock>
                             ) : (
                                 <Markdown pIdx={1} pContents={sReadme ?? ''} pType="mrk" isActiveTab={pIsActiveTab} />
@@ -365,7 +365,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                     variant="ghost"
                                     active={isVertical}
                                     isToolTip
-                                    toolTipContent="Vertical"
+                                    toolTipContent={t('backup-ui.vertical.label')}
                                     icon={<LuFlipVertical size={16} style={{ transform: 'rotate(90deg)' }} />}
                                     onClick={() => setIsVertical(true)}
                                 />
@@ -374,7 +374,7 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                                     variant="ghost"
                                     active={!isVertical}
                                     isToolTip
-                                    toolTipContent="Horizontal"
+                                    toolTipContent={t('backup-ui.horizontal.label')}
                                     icon={<LuFlipVertical size={16} />}
                                     onClick={() => setIsVertical(false)}
                                 />
@@ -384,7 +384,9 @@ export const AppInfo = ({ pCode, pIsActiveTab = true }: { pCode: any; pIsActiveT
                             {sCommandResLog && (
                                 <Page.ContentBlock>
                                     <div style={{ display: 'flex' }}>
-                                        <pre style={{ width: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sCommandResLog}</pre>
+                                        <pre style={{ width: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                            {pkgLogText(sCommandResLog, t)}
+                                        </pre>
                                     </div>
                                 </Page.ContentBlock>
                             )}

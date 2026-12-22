@@ -156,6 +156,21 @@ describe('fetchPkgHubList', () => {
             expect(fetchMock).toHaveBeenCalledWith(HUB_ALL_URL, withSignal);
         });
 
+        test.each([true, false])('a newer check supersedes a pending hub answer only on success (success: %s)', async success => {
+            localStorage.setItem('experimentMode', 'false');
+            let release!: () => void;
+            mockCheck.mockReturnValueOnce(new Promise(resolve => { release = () => resolve(checkAnswer(true)); }))
+                .mockResolvedValueOnce(success ? checkAnswer(false) : checkFailure());
+            fetchMock.mockResolvedValue(okResponse([]));
+            const pending = fetchPkgHubList();
+            await fetchPkgHubList();
+            expect(fetchMock).toHaveBeenCalledWith(HUB_URL, withSignal);
+            release();
+            await pending;
+            expect(fetchMock).toHaveBeenLastCalledWith(success ? HUB_URL : HUB_ALL_URL, withSignal);
+            expect(localStorage.getItem('experimentMode')).toBe(String(!success));
+        });
+
         test('the answer is stored the way the rest of the app stores it, and a change is announced', async () => {
             const heard = jest.fn();
             window.addEventListener(EXPERIMENT_CHANGE_EVENT, heard);

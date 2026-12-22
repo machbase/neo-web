@@ -1,7 +1,9 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { VARIABLE_ITEM_TYPE, VARIABLE_TYPE } from '.';
 import { useDashboardVariables } from './useDashboardVariables';
-import { Page, Dropdown, Button } from '@/design-system/components';
+import { Page, Dropdown, Button, Toast } from '@/design-system/components';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface VariableHeaderProps {
     pBoardInfo: any;
@@ -14,7 +16,9 @@ export const VariableHeader = (props: VariableHeaderProps) =>
     props.pViewMode ? <VariableChoices {...props} /> : <OwnedVariableHeader {...props} />;
 
 function OwnedVariableHeader(props: VariableHeaderProps) {
-    const updateVariables = useDashboardVariables(props.pBoardInfo.id);
+    const updateVariables = useDashboardVariables(props.pBoardInfo.id, {
+        onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')),
+    });
     const apply = (variables: VARIABLE_TYPE[]) => {
         if (updateVariables(() => variables)) props.callback?.(variables);
     };
@@ -22,6 +26,7 @@ function OwnedVariableHeader(props: VariableHeaderProps) {
 }
 
 function VariableChoices({ pBoardInfo, pSelectVariable, callback }: VariableHeaderProps) {
+    const { t } = useTranslation();
     const [sUpdateVarList, setUpdateVarList] = useState<VARIABLE_TYPE[]>(pBoardInfo?.dashboard?.variables ?? []);
 
     // Built on the choices made so far in this window: starting again from the board's saved
@@ -66,7 +71,7 @@ function VariableChoices({ pBoardInfo, pSelectVariable, callback }: VariableHead
                 })}
             <Page.ContentBlock pHoverNone style={{ padding: '12px 0 0 0' }}>
                 <Button variant="primary" onClick={() => callback?.(sUpdateVarList)} style={{ width: '100%' }} data-testid="variables-apply">
-                    Apply
+                    {t('common.apply.label')}
                 </Button>
             </Page.ContentBlock>
         </Page.Body>

@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { type ManagementProps, useManagementForm } from '@/features/tabs/runtime/managementTabs';
 import { useReadTabsTransaction } from '@/features/tabs/runtime';
 import { useTabSplitLayout } from '@/features/tabs/runtime/TabSplitLayoutContext';
@@ -9,13 +11,14 @@ import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
 import { LuFlipVertical } from 'react-icons/lu';
 import { BridgeItemType, CreatePayloadType, bridgeServerName, genBridge, getBridge } from '@/api/repository/bridge';
 import { SELECTE_TYPE } from './content';
-import { resMessage } from '@/utils/resMessage';
+import { resMessage, inlineResponseError, inlineErrorText, type InlineResponseError } from '@/utils/resMessage';
 
 export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
+    const { t } = useTranslation();
     const setBridgeList = useSetRecoilState<BridgeItemType[]>(gBridgeList);
     const sBodyRef: any = useRef(null);
     const { sGroupWidth, setGroupWidth, isVertical, setIsVertical } = useTabSplitLayout();
-    const [sResErrMessage, setResErrMessage] = useState<string | undefined>(undefined);
+    const [sResErrMessage, setResErrMessage] = useState<InlineResponseError>();
     const { owner, write, edited } = useManagementForm(ownerTabId);
     const read = useReadTabsTransaction();
     const [sCreatePayload, setCreatePayload] = useState<CreatePayloadType>({
@@ -37,16 +40,16 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
             if (refreshed.success) {
                 setBridgeList(list => setBridgeTree(refreshed.data, list.flatMap(bridge => bridge.childs ?? [])));
             } else {
-                Toast.error(resMessage(refreshed, 'Failed to load bridges'), { id: 'bridge-list' });
+                showTranslatedToast(Toast.error, t => resMessage(refreshed, t('service-side.load-bridge.error'), t), { id: 'bridge-list' });
             }
             if (!current()) return;
             if (unchanged()) owner.update(board => ({ ...board, savedCode: true }));
             setResErrMessage(undefined);
-            Toast.success(`Bridge '${sName}' created`, { id: 'bridge-create' });
+            showTranslatedToast(Toast.success, t => t('bridge-ui.created.label', { name: sName }), { id: 'bridge-create' });
         } else if (current()) {
             // failure stays inline: the fix is in the form right next to it, and a 3s toast would be
             // gone before the user finished reading the reason
-            setResErrMessage(resMessage(sRes, 'Failed to create bridge'));
+            setResErrMessage(inlineResponseError(sRes));
         }
     });
     /** handle info */
@@ -70,7 +73,7 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
                     <Page.Body>
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>name</Page.ContentTitle>
+                                <Page.ContentTitle>{t('bridge-ui.name.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
@@ -80,7 +83,7 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
 
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>type</Page.ContentTitle>
+                                <Page.ContentTitle>{t('bridge-ui.type.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
@@ -96,7 +99,7 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
 
                         <Page.ContentBlock>
                             <Page.DpRow>
-                                <Page.ContentTitle>Connection string</Page.ContentTitle>
+                                <Page.ContentTitle>{t('bridge-ui.connection.label')}</Page.ContentTitle>
                                 <Page.ContentDesc>
                                     <span style={{ marginLeft: '4px', color: 'var(--neo-error-text, #fa6464)' }}>*</span>
                                 </Page.ContentDesc>
@@ -104,12 +107,12 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
                             <Page.Input data-testid="bridge-path" pValue={sCreatePayload.path} pWidth={'400px'} pCallback={(event: React.FormEvent<HTMLInputElement>) => handlePayload('path', event)} />
                         </Page.ContentBlock>
                         <Page.ContentBlock>
-                            <Page.TextButton data-testid="bridge-create-submit" pText="Create" pType="CREATE" pCallback={createItem} />
+                            <Page.TextButton data-testid="bridge-create-submit" pText={t('bridge-ui.create.label')} pType="CREATE" pCallback={createItem} />
                         </Page.ContentBlock>
 
                         {sResErrMessage && (
                             <Page.ContentBlock>
-                                <Alert variant="error" message={sResErrMessage} />
+                                <Alert variant="error" message={inlineErrorText(sResErrMessage, t('bridge-ui.create-error.label'), t)} />
                             </Page.ContentBlock>
                         )}
                     </Page.Body>
@@ -122,7 +125,7 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Vertical"
+                                toolTipContent={t('dashboard-variable.vertical.label')}
                                 icon={<LuFlipVertical size={16} style={{ transform: 'rotate(90deg)' }} />}
                                 active={isVertical}
                                 onClick={() => setIsVertical(true)}
@@ -131,7 +134,7 @@ export const CreateBridge = ({ ownerTabId }: ManagementProps) => {
                                 size="icon"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Horizontal"
+                                toolTipContent={t('dashboard-variable.horizontal.label')}
                                 icon={<LuFlipVertical size={16} />}
                                 active={!isVertical}
                                 onClick={() => setIsVertical(false)}

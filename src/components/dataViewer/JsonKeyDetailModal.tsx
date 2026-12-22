@@ -1,6 +1,12 @@
+import type en from '@/i18n/locales/en.json';
+import { JsonPathError, type JsonPathIssue } from '@/utils/dashboardJsonValue';
+import { localizeJsonPathIssue } from '@/utils/dashboardJsonValueMessages';
+import { localizeDataViewerHandoffError, type DataViewerHandoffError } from './handoffError';
 import ValueDetailDialog, { ValueDetailPager } from './ValueDetailDialog';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { queryTagJsonKeyData, type DataViewerTableParams, type JsonKeyCycleRow } from './dataViewerApi';
+import { getViewerIssue, localizeViewerError, type ViewerIssue } from './dataViewerError';
 import {
     DEFAULT_TIME_FORMAT,
     DEFAULT_TIME_ZONE,
@@ -88,7 +94,7 @@ export interface JsonKeyDetailModalProps extends DataViewerTableParams {
      * over the page's range instead would open a board showing a different span than the chart the
      * user was looking at when they asked for it.
      */
-    onOpenTagAnalyzer?: (paths: string[], window: { from?: string | number; to?: string | number }) => string | void;
+    onOpenTagAnalyzer?: (paths: string[], window: { from?: string | number; to?: string | number }) => string | DataViewerHandoffError | void;
     onClose: () => void;
 }
 
@@ -117,9 +123,21 @@ export const JsonKeyDetailModal = ({
     onOpenTagAnalyzer,
     onClose,
 }: JsonKeyDetailModalProps) => {
+    const { t } = useTranslation();
     const [rows, setRows] = useState<JsonKeyCycleRow[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<
+        | { kind: 'path'; issue: JsonPathIssue }
+        | { kind: 'viewer'; issue: ViewerIssue }
+        | { kind: 'local'; key: 'too-many' }
+        | { kind: 'external'; message: string }
+        | { kind: 'handoff'; error: DataViewerHandoffError }
+    >();
+    const errorText = error?.kind === 'path' ? localizeJsonPathIssue(error.issue, t)
+        : error?.kind === 'viewer' ? localizeViewerError(error.issue, t)
+        : error?.kind === 'local' ? t(`json-detail.${error.key satisfies keyof (typeof en)['json-detail']}.error`, { limit: PANEL_TAG_LIMIT })
+        : error?.kind === 'handoff' ? localizeDataViewerHandoffError(error.error, t)
+        : error?.message ?? '';
     const [pageSize, setPageSize] = useState(25);
     const [page, setPage] = useState(0);
     // A drag that began inside and ended past the edge is still that gesture, not a click
@@ -141,7 +159,7 @@ export const JsonKeyDetailModal = ({
         // answer from landing; aborting stops the server from finishing a read nobody will read.
         const abort = new AbortController();
         setLoading(true);
-        setError('');
+        setError(undefined);
         queryTagJsonKeyData({
             dbName,
             userName,
@@ -163,7 +181,9 @@ export const JsonKeyDetailModal = ({
             })
             .catch((reason) => {
                 if (!alive) return;
-                setError(reason instanceof Error ? reason.message : 'Failed to load data');
+                setError(reason instanceof JsonPathError
+                    ? { kind: 'path', issue: reason.issue }
+                    : { kind: 'viewer', issue: getViewerIssue(reason, 'json-data-failed') });
                 setRows([]);
             })
             .finally(() => {
@@ -314,8 +334,8 @@ export const JsonKeyDetailModal = ({
     const title = paths.length > 1 ? `${fullNames[0]} +${paths.length - 1}` : fullNames[0] || tagName;
     // Say `4 of 200` rather than `4` when the cap has bitten: the picker counted the keys that could
     // be drawn, and arriving at four lines with no arithmetic to explain it reads as data missing.
-    const seriesLabel = chartableCount > series.length ? `${series.length} of ${chartableCount} series` : `${series.length} series`;
-    const meta = [tagName, `${valueRows.length} rows`, seriesLabel, zoomRange ? 'zoomed' : ''].filter(Boolean).join(' · ');
+    const seriesLabel = chartableCount > series.length ? t('json-detail.series-part.label', { shown: series.length, total: chartableCount }) : t('json-detail.series.label', { total: series.length });
+    const meta = [tagName, t('json-detail.rows.label', { total: valueRows.length }), seriesLabel, zoomRange ? t('json-detail.zoomed.label') : ''].filter(Boolean).join(' · ');
     // The header centres this, so every character it keeps is a character taken off the key name on
     // its left. When both edges fall on the same day the date is printed twice for no reader — drop
     // the repeat and the label loses about a third of its width. Written as a prefix comparison
@@ -346,18 +366,18 @@ export const JsonKeyDetailModal = ({
 
     const openTagAnalyzer = () => {
         if (analyzableAll.length > PANEL_TAG_LIMIT) {
-            setError(`Tag Analyzer supports up to ${PANEL_TAG_LIMIT} keys. Reduce the selection and try again.`);
+            setError({ kind: 'local', key: 'too-many' });
             return;
         }
         const handoffError = onOpenTagAnalyzer?.(analyzableAll, analyzeWindow);
-        if (handoffError) setError(handoffError);
+        if (handoffError) setError(typeof handoffError === 'string' ? { kind: 'external', message: handoffError } : { kind: 'handoff', error: handoffError });
     };
 
     return <ValueDetailDialog
-        label={`Key detail for ${tagName}`} title={title} titleTooltip={fullNames.join(', ')} meta={meta} windowLabel={windowLabel}
-        onClose={onClose} onBack={onBack} error={error}
+        label={t('json-detail.field.label', { name: tagName })} title={title} titleTooltip={fullNames.join(', ')} meta={meta} windowLabel={windowLabel}
+        onClose={onClose} onBack={onBack} error={errorText}
         analyzer={onOpenTagAnalyzer ? { onClick: openTagAnalyzer, disabled: analyzableAll.length === 0,
-            title: analyzableAll.length === 0 ? 'Nothing numeric to analyze' : analyzableAll.length > PANEL_TAG_LIMIT ? `Tag Analyzer supports up to ${PANEL_TAG_LIMIT} keys` : 'Open in Tag Analyzer' } : undefined}
+            title: analyzableAll.length === 0 ? t('json-detail.no-numeric.label') : analyzableAll.length > PANEL_TAG_LIMIT ? t('json-detail.limit.title', { limit: PANEL_TAG_LIMIT }) : t('value-detail.analyzer.label') } : undefined}
         chart={<TagEChart
                                     series={series.map((entry) => ({ name: entry.name, data: entry.data }))}
                                     timeFormat={timeFormat}
@@ -373,16 +393,16 @@ export const JsonKeyDetailModal = ({
                                 />}
         grid={<div className="json-key-detail-grid">
                                 {!loading && !error ? paths.map((path, index) => rows.every(row => row.values[index] === null || row.values[index] === undefined)
-                                    ? <div key={path} className="json-key-manual-hint" role="status">{fullNames[index]}: No confirmed values in this range (missing or NULL).</div> : null) : null}
-                                {loading ? <div className="empty-state">Loading...</div> : null}
-                                {!loading && valueRows.length === 0 && !error ? <div className="empty-state">No data in this range.</div> : null}
+                                    ? <div key={path} className="json-key-manual-hint" role="status">{t('json-detail.no-confirmed.label', { name: fullNames[index] })}</div> : null) : null}
+                                {loading ? <div className="empty-state">{t('json-detail.loading.label')}</div> : null}
+                                {!loading && valueRows.length === 0 && !error ? <div className="empty-state">{t('json-detail.no-data.label')}</div> : null}
                                 {!loading && valueRows.length > 0 ? (
                                     <table>
                                         <thead>
                                             <tr>
                                                 <th>{baseLabel}</th>
-                                                <th>KEY</th>
-                                                <th className="is-numeric">VALUE</th>
+                                                <th>{t('json-detail.key.label')}</th>
+                                                <th className="is-numeric">{t('json-detail.value.label')}</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -404,7 +424,7 @@ export const JsonKeyDetailModal = ({
                                 ) : null}
                             </div>}
         pager={<ValueDetailPager page={currentPage} pageCount={pageCount} pageSize={pageSize} hasMore={currentPage < pageCount - 1}
-            count={valueRows.length === 0 ? '0 rows' : `${firstRow + 1}–${Math.min(firstRow + pageSize, valueRows.length)} of ${valueRows.length} rows`}
+            count={valueRows.length === 0 ? t('json-detail.rows.label', { total: 0 }) : t('json-detail.rows-range.label', { start: firstRow + 1, end: Math.min(firstRow + pageSize, valueRows.length), total: valueRows.length })}
             onPage={goToPage} onPageSize={(size) => { setPageSize(size); setPage(0); setZoomRange(undefined); }} />}
     />;
 };

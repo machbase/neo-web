@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { createContext, useContext, ReactNode, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDropdown, type UseDropdownProps, type UseDropdownReturn, type DropdownOption } from '../../hooks/useDropdown';
@@ -30,7 +31,8 @@ interface DropdownRootProps extends UseDropdownProps {
 }
 
 const DropdownRoot = ({ children, className, label, labelPosition = 'top', fullWidth = false, style, ...props }: DropdownRootProps) => {
-    const dropdown = useDropdown(props);
+    const { t } = useTranslation();
+    const dropdown = useDropdown({ ...props, placeholder: props.placeholder ?? t('selection-controls.select-option.label') });
 
     // Close dropdown when clicking outside
     const handleOutsideClick = React.useCallback(() => {

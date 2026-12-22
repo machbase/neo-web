@@ -43,6 +43,10 @@ export const toolPageTabs = {
         kind: 'ssh-key', openPolicy: 'singleton',
         resolveTitle: () => createI18nTitle('tabs.sshKeys.title'),
     },
+    language: {
+        kind: 'language', openPolicy: 'singleton',
+        resolveTitle: () => createI18nTitle('tabs.language.title'),
+    },
     backupdb: {
         kind: 'backupdb', openPolicy: 'singleton',
         resolveTitle: () => createI18nTitle('tabs.database.backup'),

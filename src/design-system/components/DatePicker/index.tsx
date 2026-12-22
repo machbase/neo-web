@@ -1,3 +1,6 @@
+import { LiveText } from '@/i18n/LiveText';
+import { useDatePickerLocale } from '@/i18n/datePickerLocale';
+import { useTranslation } from 'react-i18next';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -39,6 +42,8 @@ export const DatePicker = ({
     pLabel = '',
     labelPosition = 'left',
 }: DatePickerProps) => {
+    const { t, i18n } = useTranslation();
+    const pickerLocale = useDatePickerLocale(i18n.resolvedLanguage);
     const [isOpen, setIsOpen] = useState<boolean>(false);
     const [hours, setHours] = useState<number>(0);
     const [minute, setMinute] = useState<number>(0);
@@ -77,7 +82,9 @@ export const DatePicker = ({
         }
 
         // No date selected and no special value
-        Toast.error('Please select date.');
+        Toast.error(t('common-controls.date-required.error'), {
+            content: <LiveText render={t => t('common-controls.date-required.error')} />,
+        });
     };
 
     const handleCancel = () => {
@@ -194,8 +201,8 @@ export const DatePicker = ({
                         icon={<Calendar />}
                         onClick={handleCalendarOpen}
                         disabled={disabled}
-                        aria-label="Open date picker"
-                        title={isSpecialValue ? "Opening calendar will clear the current special value" : undefined}
+                        aria-label={t('common-controls.open-date.label')}
+                        title={isSpecialValue ? t('common-controls.special-warning.warning') : undefined}
                         className={styles['date-picker__icon-button']}
                     />
                 }
@@ -211,7 +218,7 @@ export const DatePicker = ({
                 >
                     <div className={styles['date-picker__content']}>
                         <div className={styles['date-picker__form']}>
-                            <LocalizationProvider dateAdapter={AdapterDayjs}>
+                            <LocalizationProvider dateAdapter={AdapterDayjs} {...pickerLocale}>
                                 <DateCalendar
                                     className={styles['date-picker__calendar']}
                                     value={selectedDate}
@@ -233,10 +240,10 @@ export const DatePicker = ({
                         </div>
                         <div className={styles['date-picker__actions']}>
                             <Button size="md" variant="primary" onClick={handleApply}>
-                                Apply
+                                {t('common.apply.label')}
                             </Button>
                             <Button size="md" variant="secondary" onClick={handleCancel}>
-                                Cancel
+                                {t('common.cancel.label')}
                             </Button>
                         </div>
                     </div>

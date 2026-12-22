@@ -1,5 +1,6 @@
 import './Shell.scss';
 import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -17,16 +18,7 @@ import { GoDotFill } from '@/assets/icons/Icon';
 /** `default`: the app theme's colours (appTerminalTheme); the others are fixed palettes. */
 type ThemeKey = keyof typeof Theme | 'default';
 
-const THEME_OPTIONS: { label: string; value: ThemeKey }[] = [
-    { label: 'Default', value: 'default' },
-    { label: 'Dark', value: 'dark' },
-    { label: 'Indigo', value: 'indigo' },
-    { label: 'Gray', value: 'gray' },
-    { label: 'Ollie', value: 'ollie' },
-    { label: 'Warm Neon', value: 'warmNeon' },
-    { label: 'Galaxy', value: 'galaxy' },
-    { label: 'White', value: 'white' },
-];
+const THEME_OPTIONS: ThemeKey[] = ['default', 'dark', 'indigo', 'gray', 'ollie', 'warmNeon', 'galaxy', 'white'];
 
 const MIN_FONT_SIZE = 10;
 const MAX_FONT_SIZE = 24;
@@ -58,6 +50,7 @@ interface ShellProps {
 }
 
 export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
+    const { t } = useTranslation();
     // ref ele
     const term_view: Element | any = useRef();
     const sTermUIDRef = useRef<any>(undefined);
@@ -67,7 +60,7 @@ export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
         if (pInfo.shell.theme && pInfo.shell.theme !== 'default' && pInfo.shell.theme in Theme) return pInfo.shell.theme;
         return 'default';
     });
-    const [sWsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
+    const [sWsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'closed'>('connecting');
     // Keep latest pSelectedTab in ref for ResizeObserver closure
     const selectedTabRef = useRef(pSelectedTab);
     selectedTabRef.current = pSelectedTab;
@@ -155,14 +148,16 @@ export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
             setWsStatus('connected');
             defer(() => { try { fitter.fit(); } catch { /* Wait for layout. */ } }, 100);
         }, { signal });
+        // AttachAddon already prints server messages. Keep the local status out of
+        // the transcript so changing the language never needs to rewrite a line.
+        let serverSentClose = false;
         socket.addEventListener('close', () => {
-            setWsStatus('disconnected');
-            if (!(socket as any).CUSTOM_CLOSE_CEHCK) terminal.writeln('closed.');
+            setWsStatus(pType === 'bottom' && !serverSentClose ? 'closed' : 'disconnected');
         }, { signal });
         socket.addEventListener('error', () => setWsStatus('disconnected'), { signal });
         socket.addEventListener('message', (message) => {
             if (typeof message.data === 'string' && message.data.replace(/\n|\r|\s*/g, '') === 'closed.') {
-                (socket as any).CUSTOM_CLOSE_CEHCK = true;
+                serverSentClose = true;
                 setWsStatus('disconnected');
             }
         }, { signal });
@@ -307,7 +302,7 @@ export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
 
     // the theme's signal colours; the dark terminal's own greens and ambers as fallbacks
     const wsStatusColor = sWsStatus === 'connected' ? 'var(--neo-success-main, #37aa3b)' : sWsStatus === 'connecting' ? 'var(--neo-warning-main, #d67f00)' : 'var(--neo-error-main, rgb(255, 83, 83))';
-    const wsStatusLabel = sWsStatus === 'connected' ? 'Connected' : sWsStatus === 'connecting' ? 'Connecting' : 'Disconnected';
+    const wsStatusLabel = t(`shell-status.${sWsStatus}.label`);
 
     useEffect(() => {
         const lifetime = new AbortController();
@@ -348,7 +343,7 @@ export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
                         <span style={{ fontSize: '12px', color: 'var(--neo-text-tertiary, #a3a3a3)' }}>{wsStatusLabel}</span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Dropdown.Root options={THEME_OPTIONS} value={sCurrentTheme} onChange={handleThemeChange}>
+                        <Dropdown.Root options={THEME_OPTIONS.map(value => ({ value, label: t(`shell-theme.${value}.label`) }))} value={sCurrentTheme} onChange={handleThemeChange}>
                             <Dropdown.Trigger />
                             <Dropdown.Menu>
                                 <Dropdown.List />
@@ -366,7 +361,12 @@ export const Shell = ({ pId, pInfo, pType, pSelectedTab }: ShellProps) => {
                     </div>
                 </Page.Header>
             ) : null}
-            <div ref={term_view} id={'term_view' + pId} style={pType === 'bottom' ? { height: 'calc(100% - 1px)' } : { height: 'calc(100% - 40px)' }} />
+            <div ref={term_view} id={'term_view' + pId} style={pType === 'bottom' ? { minHeight: 0, height: 'calc(100% - 1px)' } : { height: 'calc(100% - 40px)' }} />
+            {sWsStatus === 'closed' && (
+                <div role="status" style={{ flexShrink: 0, padding: '2px 8px', fontSize: '12px', color: wsStatusColor }}>
+                    {wsStatusLabel}
+                </div>
+            )}
         </Page>
     );
 };

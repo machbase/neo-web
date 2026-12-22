@@ -1,4 +1,6 @@
 import { defineConfig } from 'vite';
+import { DEFAULT_LANGUAGE, getAvailableLanguages } from './src/i18n/languages';
+import { validateBundle } from './src/i18n/schema';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import svgr from 'vite-plugin-svgr';
@@ -38,6 +40,16 @@ const themeTokens = (): Plugin => {
 export default defineConfig({
     plugins: [
         react(),
+        {
+            name: 'validate-translations',
+            buildStart() {
+                const read = (code: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, 'src/i18n/locales', code + '.json'), 'utf8'));
+                const reference = read(DEFAULT_LANGUAGE);
+                for (const { code, locale } of getAvailableLanguages()) {
+                    if (code !== DEFAULT_LANGUAGE) validateBundle(read(code), reference, locale);
+                }
+            },
+        },
         themeTokens(),
         svgr({
             svgrOptions: {
@@ -82,13 +94,13 @@ export default defineConfig({
                 ws: false,
                 configure: (proxy, options) => {
                     console.log(options);
-                    proxy.on('proxyReq', (proxyReq, req, res) => {
+                    proxy.on('proxyReq', (proxyReq, req) => {
                         console.log(`geomap - Proxying request to: ${req.url}`);
                     });
-                    proxy.on('proxyRes', (proxyRes, req, res) => {
+                    proxy.on('proxyRes', (proxyRes, req) => {
                         console.log(`geomap - Received response from: ${req.url}`);
                     });
-                    proxy.on('error', (err, req, res) => {
+                    proxy.on('error', (err) => {
                         console.error(`geomap - Proxy error: ${err.message}`);
                     });
                 },
@@ -100,13 +112,13 @@ export default defineConfig({
                 ws: false,
                 configure: (proxy, options) => {
                     console.log(options);
-                    proxy.on('proxyReq', (proxyReq, req, res) => {
+                    proxy.on('proxyReq', (proxyReq, req) => {
                         console.log(`echarts - Proxying request to: ${req.url}`);
                     });
-                    proxy.on('proxyRes', (proxyRes, req, res) => {
+                    proxy.on('proxyRes', (proxyRes, req) => {
                         console.log(`echarts - Received response from: ${req.url}`);
                     });
-                    proxy.on('error', (err, req, res) => {
+                    proxy.on('error', (err) => {
                         console.error(`echarts - Proxy error: ${err.message}`);
                     });
                 },
@@ -122,10 +134,9 @@ export default defineConfig({
                 changeOrigin: true,
                 secure: false,
                 ws: false,
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                configure: (proxy, options) => {
+                configure: (proxy) => {
                     proxy.on('error', function (err, req, res) {
-                        if (req.url === '/web/api/tql' && req.method === 'POST') {
+                        if (req.url === '/web/api/tql' && req.method === 'POST' && 'writeHead' in res) {
                             res.writeHead(401, {
                                 'Content-Type': 'application/json; charset=utf-8',
                             });

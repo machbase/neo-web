@@ -1,7 +1,7 @@
 import request from '@/api/core';
 import { getTableList } from '@/api/repository/api';
 import { resetCurrentDatabase, setCurrentDatabase } from '@/utils/currentDatabaseState';
-import { tableMetadataApi } from './tableMetadataApi';
+import { TableMetadataLocalError, TableListLocalError, tableMetadataApi } from './tableMetadataApi';
 
 jest.mock('@/api/core', () => jest.fn());
 jest.mock('@/api/repository/api', () => ({
@@ -19,6 +19,16 @@ const mockedGetTableList = getTableList as jest.MockedFunction<
 describe('tableMetadataApi.fetchTableNames', () => {
     beforeEach(() => {
         mockedGetTableList.mockReset();
+    });
+
+    it('marks missing and malformed table responses while preserving server reasons', async () => {
+        mockedGetTableList.mockResolvedValueOnce({ success: false } as never)
+            .mockResolvedValueOnce({ success: true, data: {} } as never)
+            .mockResolvedValueOnce({ success: false, reason: 'Failed to fetch table names.' } as never);
+        await expect(tableMetadataApi.fetchTableNames()).rejects.toMatchObject({ key: 'table-list-failed', message: 'Failed to fetch table names.' });
+        await expect(tableMetadataApi.fetchTableNames()).rejects.toBeInstanceOf(TableListLocalError);
+        try { await tableMetadataApi.fetchTableNames(); throw new Error('expected rejection'); }
+        catch (error) { expect(error).not.toBeInstanceOf(TableListLocalError); expect((error as Error).message).toBe('Failed to fetch table names.'); }
     });
 
     it('retains database-qualified tag tables from the repository list', async () => {
@@ -57,6 +67,15 @@ describe('tableMetadataApi.fetchTableColumns', () => {
     });
 
     afterEach(() => resetCurrentDatabase());
+
+    it('distinguishes app-generated column errors from the same server reason', async () => {
+        mockedRequest.mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: true, data: {} })
+            .mockResolvedValueOnce({ success: false, reason: 'Table columns request failed.' });
+        await expect(tableMetadataApi.fetchTableColumns('SYS.TAG')).rejects.toMatchObject({ key: 'columns-failed' });
+        await expect(tableMetadataApi.fetchTableColumns('SYS.TAG')).rejects.toBeInstanceOf(TableMetadataLocalError);
+        try { await tableMetadataApi.fetchTableColumns('SYS.TAG'); throw new Error('expected rejection'); }
+        catch (error) { expect(error).not.toBeInstanceOf(TableMetadataLocalError); expect((error as Error).message).toBe('Table columns request failed.'); }
+    });
 
     it.each(['MACHBASEDB.SYS.TAG', 'machbasedb.SYS.TAG', 'SYS.TAG', 'TAG'])('uses the current database id for the legacy table %s', async (tableName) => {
         await tableMetadataApi.fetchTableColumns(tableName);
@@ -128,4 +147,34 @@ LIMIT 0, 10`);
         expect(requestedSql(0)).toContain("AND SYSTEM_USERS.NAME = UPPER('o''brien')");
         expect(requestedSql(0)).toContain("AND SYSTEM_TABLES.NAME = 'Q-1545'");
     });
+});
+
+test('tag search keeps server reasons distinct from local malformed responses', async () => {
+    mockedRequest.mockReset();
+    mockedRequest.mockResolvedValue({ success: true, data: {} });
+    await expect(tableMetadataApi.fetchTags('SYS.TAG', 'NAME', '', 1, 10)).rejects.toMatchObject({ key: 'tag-search-malformed' });
+    mockedRequest.mockResolvedValue({ success: false, reason: 'Tag search response was unsuccessful.' });
+    try { await tableMetadataApi.fetchTags('SYS.TAG', 'NAME', '', 1, 10); throw new Error('expected rejection'); }
+    catch (error) {
+        expect(error).not.toBeInstanceOf(TableMetadataLocalError);
+        expect((error as Error).message).toBe('Tag search response was unsuccessful.');
+    }
+    const urls = mockedRequest.mock.calls.map(([arg]) => decodeURIComponent(arg.url));
+    expect(urls.every(url => url.includes('SYS._TAG_META'))).toBe(true);
+});
+
+test('evicts each failed rollup request and keeps identical server text external', async () => {
+    mockedRequest.mockReset()
+        .mockResolvedValueOnce({ success: false })
+        .mockResolvedValueOnce({ success: false, reason: 'Rollup metadata request failed.' })
+        .mockResolvedValueOnce({ success: true, data: { rows: [['bad']] } })
+        .mockResolvedValueOnce({ success: true, data: { rows: [] } });
+    await expect(tableMetadataApi.fetchRollupMetadata()).rejects.toMatchObject({ key: 'rollup-failed' });
+    const server = await tableMetadataApi.fetchRollupMetadata().catch(error => error);
+    expect(server).not.toBeInstanceOf(TableMetadataLocalError);
+    expect(server.message).toBe('Rollup metadata request failed.');
+    await expect(tableMetadataApi.fetchRollupMetadata()).rejects.toMatchObject({ key: 'rollup-malformed' });
+    await expect(tableMetadataApi.fetchRollupMetadata()).resolves.toEqual({});
+    await expect(tableMetadataApi.fetchRollupMetadata()).resolves.toEqual({});
+    expect(mockedRequest).toHaveBeenCalledTimes(4);
 });

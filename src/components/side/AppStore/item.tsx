@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useTabSelector, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import './item.scss';
 import { APP_INFO, PKG_STATUS } from '@/api/repository/appStore';
@@ -12,6 +13,7 @@ import { Side } from '@/design-system/components';
 import { applyOfflineEligibility, computeEligibility, resolveActionSource, stripVPrefix } from '@/utils/version/utils';
 import { useExperiment } from '@/hooks/useExperiment';
 import { usePkgCommand } from './pkgLifecycle/usePkgCommand';
+import { showPkgPlanNotice, showStrayRemoveNotice } from './pkgPlanNotice';
 import { useStrayRemove } from './pkgLifecycle/useStrayRemove';
 import { strayDisplayPath } from './pkgLifecycle/strayRemove';
 import { ConfirmCommandModal, type ConfirmableCommand } from './ConfirmCommandModal';
@@ -32,18 +34,21 @@ type RunSwitchProps = {
     disabled?: boolean;
 };
 
-const RunSwitch = ({ on, onClick, loading, disabled }: RunSwitchProps) => (
-    <button
-        type="button"
-        title={on ? 'Stop' : 'Start'}
-        className={`app-store-item-switch${on ? ' app-store-item-switch--on' : ''}${loading ? ' app-store-item-switch--loading' : ''}`}
-        onClick={onClick}
-        disabled={disabled || loading}
-        aria-pressed={on}
-    >
-        <span className="app-store-item-switch-thumb">{loading ? <Loader width="6px" height="6px" /> : null}</span>
-    </button>
-);
+const RunSwitch = ({ on, onClick, loading, disabled }: RunSwitchProps) => {
+    const { t } = useTranslation();
+    return (
+        <button
+            type="button"
+            title={t(on ? 'app-card.stop.label' : 'app-card.start.label')}
+            className={`app-store-item-switch${on ? ' app-store-item-switch--on' : ''}${loading ? ' app-store-item-switch--loading' : ''}`}
+            onClick={onClick}
+            disabled={disabled || loading}
+            aria-pressed={on}
+        >
+            <span className="app-store-item-switch-thumb">{loading ? <Loader width="6px" height="6px" /> : null}</span>
+        </button>
+    );
+};
 
 type TextActionProps = {
     label: string;
@@ -81,18 +86,22 @@ type SplitActionProps = {
 
 // Install/Update split button (issue #1369): primary applies the default target,
 // the caret opens the version-selection menu.
-const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDisabled, variant = 'primary', title }: SplitActionProps) => (
-    <div className={`app-store-item-split app-store-item-split--${variant}`}>
-        <button type="button" className="app-store-item-split-main" onClick={onPrimary} disabled={disabled || loading || primaryDisabled} title={title}>
-            {loading ? <Loader width="12px" height="12px" /> : label}
-        </button>
-        <button type="button" className="app-store-item-split-caret" onClick={onToggle} disabled={disabled || loading} aria-label="Select version">
-            <VscChevronDown size={12} />
-        </button>
-    </div>
-);
+const SplitAction = ({ label, onPrimary, onToggle, loading, disabled, primaryDisabled, variant = 'primary', title }: SplitActionProps) => {
+    const { t } = useTranslation();
+    return (
+        <div className={`app-store-item-split app-store-item-split--${variant}`}>
+            <button type="button" className="app-store-item-split-main" onClick={onPrimary} disabled={disabled || loading || primaryDisabled} title={title}>
+                {loading ? <Loader width="12px" height="12px" /> : label}
+            </button>
+            <button type="button" className="app-store-item-split-caret" onClick={onToggle} disabled={disabled || loading} aria-label={t('app-card.select-version.label')}>
+                <VscChevronDown size={12} />
+            </button>
+        </div>
+    );
+};
 
 export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: PlanRequest) => void }) => {
+    const { t } = useTranslation();
     const isInstalled = !!pItem?.installed_frontend;
     const sServerVersion = useRecoilValue(gServerVersion);
 
@@ -142,7 +151,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
     // `incompatible` chip, which said only the server half of this.
     const planState = usePlanState(pItem);
     const status: PkgStatus = useMemo(() => (pItem?.stray || !pItem?.name ? { level: 'ok' } : packageStatus(planState, pItem.name)), [planState, pItem]);
-    const statusWords = statusText(status, sServerVersion);
+    const statusWords = statusText(status, sServerVersion, t);
     // The version the card's button goes to — the one its window opens with, and not just
     // the newest this server could run. The card names no other (issue #1587).
     const target = useMemo(() => (pItem?.name ? defaultTarget(planState, isInstalled ? 'update' : 'install', pItem.name) : undefined), [planState, isInstalled, pItem?.name]);
@@ -158,11 +167,11 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
 
     const sBusy = useRecoilValue(gPkgBusy);
     const sHealth = useRecoilValue(gPkgHealth);
-    const runCommand = usePkgCommand();
+    const runCommand = usePkgCommand(showPkgPlanNotice);
     // issue #1452 — the stray path. Both hooks are called unconditionally (the
     // stray branch returns further down, after every hook has run) because a card
     // can flip between stray and installed across a rebuild.
-    const removeStrayDir = useStrayRemove();
+    const removeStrayDir = useStrayRemove(showStrayRemoveNotice);
     const [sRemoving, setRemoving] = useState<boolean>(false);
 
     const busyCmd = sBusy[pItem?.name] ?? null;
@@ -297,17 +306,17 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
         // copy, so it is left alone…" is how the original grew.
         const strayNote =
             [
-                'Not installed by the App Store — still served from this path',
-                stray.duplicate ? 'a managed copy is installed separately' : '',
-                stray.removable ? '' : 'a git clone, so it is left as is',
+                t('app-card.stray-note.label'),
+                stray.duplicate ? t('app-card.duplicate-note.label') : '',
+                stray.removable ? '' : t('app-card.git-note.label'),
             ]
                 .filter(Boolean)
                 .join('; ') + '.';
 
         const strayNoteDetail = [
-            `Its install script never ran, so nothing is registered — but ${strayDisplayPath(stray.dir)} is still served, so this unmanaged copy can answer requests.`,
-            stray.duplicate ? `A separate, properly installed copy of ${pItem?.name ?? 'this package'} also exists.` : '',
-            stray.removable ? '' : 'It looks like a git working copy, so it is left alone — remove it from the file explorer if you meant to.',
+            t('app-card.stray-detail.label', { path: strayDisplayPath(stray.dir) }),
+            stray.duplicate ? t('app-card.duplicate-detail.label', { name: pItem?.name ?? t('app-card.this-package.label') }) : '',
+            stray.removable ? '' : t('app-card.git-detail.label'),
         ]
             .filter(Boolean)
             .join(' ');
@@ -334,9 +343,9 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                                 {pItem?.latest_version ? <span>v{stripVPrefix(pItem.latest_version)}</span> : null}
                                 <span
                                     className="stray"
-                                    title="This directory was not installed through the App Store, so its install script never ran and it has no registered services."
+                                    title={t('app-card.stray.title')}
                                 >
-                                    <VscWarning size={11} /> not installed
+                                    <VscWarning size={11} /> {t('app-card.not-installed.label')}
                                 </span>
                             </div>
                         </div>
@@ -354,7 +363,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
                         {sIsAdmin && stray.removable && (
                             <TextAction
-                                label="Remove directory"
+                                label={t('app-card.remove-directory.label')}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     if (sRemoving) return;
@@ -407,14 +416,14 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                         </div>
                         <div className="app-store-item-version">
                             {isInstalled ? (
-                                <span className="install">{pItem?.installed_version ? `v${stripVPrefix(pItem.installed_version)}` : 'version unknown'}</span>
+                                <span className="install">{pItem?.installed_version ? `v${stripVPrefix(pItem.installed_version)}` : t('pkg-version.unknown-version.label')}</span>
                             ) : (
-                                <span>{shownVersion ? `v${stripVPrefix(shownVersion)}` : 'N/A'}</span>
+                                <span>{shownVersion ? `v${stripVPrefix(shownVersion)}` : t('common.unavailable.label')}</span>
                             )}
                             {hasUpdate && shownVersion && <span className="update">↑v{stripVPrefix(shownVersion)}</span>}
                             {isLocalSource && (
-                                <span className="local" title="This version comes from the server's local package archive — installing it needs no network access.">
-                                    <VscArchive size={11} /> local
+                                <span className="local" title={t('app-card.local.title')}>
+                                    <VscArchive size={11} /> {t('app-card.local.label')}
                                 </span>
                             )}
                         </div>
@@ -422,7 +431,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     <div className="app-store-item-head-publisher">
                         <div className="app-store-item-head-publisher-name">
                             {pItem?.github?.organization === 'machbase' && (
-                                <MdVerified size={12} className="app-store-item-verified" title="Verified publisher" />
+                                <MdVerified size={12} className="app-store-item-verified" title={t('app-card.verified.label')} />
                             )}
                             <span>{pItem?.github?.organization ?? ''}</span>
                         </div>
@@ -481,7 +490,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                 <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
                     {showInstall && canInstall && (
                         <SplitAction
-                            label="Install"
+                            label={t('app-card.install.label')}
                             onPrimary={handlePrimary('install')}
                             onToggle={handleToggleMenu('install')}
                             loading={busyCmd === 'install'}
@@ -492,7 +501,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     )}
                     {showInstall && !canInstall && canPickCustomVersion && (
                         <SplitAction
-                            label="Install"
+                            label={t('app-card.install.label')}
                             onPrimary={(e) => e.stopPropagation()}
                             onToggle={handleToggleMenu('install')}
                             primaryDisabled
@@ -503,7 +512,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     )}
                     {showInstall && !canInstall && !canPickCustomVersion && (
                         <TextAction
-                            label="Install"
+                            label={t('app-card.install.label')}
                             onClick={(e) => e.stopPropagation()}
                             disabled
                             variant="primary"
@@ -516,7 +525,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                         this one) is not offered — the status line says why (issue #1587) */}
                     {showUpdate && !statusFix && !(status.level === 'mute' && status.code === 'updateBlocked') && (
                         <SplitAction
-                            label="Update"
+                            label={t('app-card.update.label')}
                             onPrimary={handlePrimary('update')}
                             onToggle={handleToggleMenu('update')}
                             loading={busyCmd === 'update'}
@@ -526,7 +535,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                     )}
                     {showUninstall && (
                         <TextAction
-                            label="Uninstall"
+                            label={t('app-card.uninstall.label')}
                             onClick={handleUninstall}
                             loading={busyCmd === 'uninstall'}
                             disabled={isBusy}

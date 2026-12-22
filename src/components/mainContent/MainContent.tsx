@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import type { TabId } from '@/features/tabs/core';
 import { revisions } from '@/features/tabs/runtime/boardTransaction';
 import { EDITABLE_FILE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
@@ -11,7 +13,8 @@ import { Fragment, memo, useCallback, useMemo, useState, useRef, useEffect, useL
 import useSaveCommand from '@/hooks/useSaveCommand';
 import { useAbortController } from '@/hooks/useAbortController';
 import { applyFileReadResult, applyFileSaveResult, invalidateFileSaveResult } from '@/utils/boardSaveResult';
-import { saveBoardFile, type BoardFileSaveContext } from '@/utils/boardFileSave';
+import { saveBoardFile, type BoardFileSaveContext, type FileSaveErrorCode } from '@/utils/boardFileSave';
+import { showFileSaveError } from '../side/FileExplorer/fileSaveError';
 import useMoveTab from '@/hooks/useMoveTab';
 import { extractionExtension } from '@/utils';
 import { Close, PlusCircle, VscMultipleWindows } from '@/assets/icons/Icon';
@@ -29,6 +32,7 @@ const DEFAULT_CONTEXT_MENU_STATE = {
 
 // Keep each title's error boundary independent from its panel and other tabs.
 const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab> & { tabId: string }) {
+    const { t } = useTranslation();
     const { tabId, pIdx, pOnCloseTab } = props;
     const resetKeys = useTabShallowSelector(({ tabById }) => {
         const meta = revisions(tabById[tabId as TabId]);
@@ -41,7 +45,7 @@ const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab
                     name={`tab-title:${tabId}`}
                     variant="inline"
                     resetKeys={resetKeys}
-                    actions={[{ label: 'Close', testId: 'close-tab', onClick: () => pOnCloseTab(tabId) }]}
+                    actions={[{ label: t('common.close.label'), testId: 'close-tab', onClick: () => pOnCloseTab(tabId) }]}
                     fallbackStyle={{ width: 200, height: 40 }}
                 >
                     <Tab {...props} />
@@ -59,6 +63,7 @@ type PanelProps = Omit<React.ComponentProps<TabContentRenderer>, 'board' | 'exte
 };
 
 const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, setSaveOwner, ...props }: PanelProps) {
+    const { t } = useTranslation();
     const board = useTabById(tabId);
     const tabMeta = useTabMetaById(tabId);
     const { getStateSnapshot } = useReadTabsTransaction();
@@ -82,7 +87,7 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
                     name={`tab:${board.type}:${board.name || tabId}`}
                     variant="tab"
                     resetKeys={[tabMeta.remountRevision, tabMeta.selectedTableRevision, tabMeta.externalSyncRevision]}
-                    actions={[{ label: 'Close tab', testId: 'close-tab', onClick: () => onClose(tabId) }]}
+                    actions={[{ label: t('worksheet-result.close-tab.label'), testId: 'close-tab', onClick: () => onClose(tabId) }]}
                 >
                     <Renderer
                         {...props}
@@ -101,6 +106,7 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
 const isSaveCheck = (type: string) => type !== 'taz' && EDITABLE_FILE_EXTENSIONS.some(ext => ext === type);
 
 const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, pSetDragStat, pDragStat }: any) => {
+    const { t, i18n } = useTranslation();
     const tabIds: readonly string[] = useTabOrder();
     const sSelectedTab = useSelectedTabId();
     const panelIds = useTabPanelIds();
@@ -148,20 +154,27 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                     );
                 };
                 let failureReason: string | undefined;
+                let failureCode: FileSaveErrorCode | undefined;
                 try {
                     const success = await saveBoardFile({
                         board: sFilterBoard, fileType: sFileType, sessionRevision: meta.sessionRevision,
                         beforeWrite: async () => isCurrentLifetime(sSignal),
                         canApply: () => isCurrentLifetime(sSignal),
                         getSaveBoards,
-                        onFailure: reason => {failureReason = reason;},
+                        onFailure: (reason, details) => {
+                            if (details?.fallbackUsed) failureCode = details.code;
+                            else failureReason = reason;
+                        },
                         onSuccess: applySavedResult,
                         onRead: (loaded, observation) => updateBoards(boards => applyFileReadResult(boards, loaded, observation)),
                         onUncertain: (target = sFilterBoard) => updateBoards(boards => invalidateFileSaveResult(boards, target)),
                     });
-                    if (!success && !sSignal.aborted) Toast.error(failureReason ?? 'save file fail retry please');
+                    if (!success && !sSignal.aborted) {
+                        if (failureCode) showFileSaveError(failureCode);
+                        else showTranslatedToast(Toast.error, t => failureReason || t('markdown-copy.save-failed.error'));
+                    }
                 } catch {
-                    if (!sSignal.aborted) Toast.error('save file fail retry please');
+                    if (!sSignal.aborted) showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error'));
                 } finally {
                     releaseSignal(sSignal, sFilterBoard.id);
                 }
@@ -169,11 +182,11 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                 setSaveOwner(current => current ?? sFilterBoard);
             }
         }
-    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal]);
+    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal, i18n]);
 
     const closeFailedDialog = (aClose: (aOpen: boolean) => void, aError: Error) => {
         aClose(false);
-        Toast.error(`The file dialog failed to open: ${aError?.message ?? aError}`);
+        showTranslatedToast(Toast.error, t => t('dialog-errors.file.error', { reason: aError?.message ?? aError }));
     };
     const handleIsSaveModal = (aBool: boolean, aPath: string) => {
         if (!aBool) setSaveOwner(undefined);
@@ -298,7 +311,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                     <Tabs.Actions>
                         <Button
                             data-testid="new-tab-button"
-                            aria-label="New tab"
+                            aria-label={t('worksheet-result.new-tab.label')}
                             size="icon"
                             variant="ghost"
                             icon={<PlusCircle size={14} />}
@@ -334,7 +347,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                 >
                     <ContextMenu.Item onClick={() => closeTabById(sTabContextMenu.targetTabId)}>
                         <Close size={12} />
-                        <span>Close</span>
+                        <span>{t('common.close.label')}</span>
                     </ContextMenu.Item>
                     <ContextMenu.Item
                         onClick={() => {
@@ -344,7 +357,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                         disabled={tabIds.length <= 1}
                     >
                         <VscMultipleWindows size={12} />
-                        <span>Close Other Tabs</span>
+                        <span>{t('worksheet-result.close-other.label')}</span>
                     </ContextMenu.Item>
                 </ContextMenu>
             </Tabs.Root>

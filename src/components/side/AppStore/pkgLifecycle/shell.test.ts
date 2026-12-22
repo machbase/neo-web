@@ -45,6 +45,13 @@ describe('shellQuote', () => {
 
 describe('runShell', () => {
     test.each([
+        ['{"success":false,"reason":"shell command failed"}', 'shell command failed'],
+        ['Server offline {{name}}', 'Server offline {{name}}'],
+    ])('keeps the original reason and log of an HTTP failure with body %s', async (data, reason) => {
+        mockTql.mockResolvedValueOnce({ status: 503, data } as any);
+        expect(await runShell('pkg', 'list')).toEqual({ ok: false, log: data, reason });
+    });
+    test.each([
         ['plain', ['pkg', 'copy', 'github.com/a/b', '/work/public/b']],
         ['hostile', ['pkg', 'copy', 'github.com/a/b@1.0 `x` $(id); rm -rf /work', "it's", '"q"\\']],
     ])('%s arguments reach the command one by one, and never as TQL text', async (_name, argv) => {

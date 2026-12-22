@@ -1,3 +1,4 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useState, useEffect, useRef } from 'react';
 import { rpcMarkdownRender } from '@/api/repository/markdown';
 import setMermaid, { redrawMermaid } from '@/plugin/mermaid';
@@ -167,7 +168,7 @@ export const Markdown = (props: MarkdownProps) => {
     };
     const handleCopy = (aText: string) => {
         ClipboardCopy(aText);
-        Toast.success('copied content');
+        showTranslatedToast(Toast.success, t => t('markdown-copy.copied.success'));
     };
 
     return (

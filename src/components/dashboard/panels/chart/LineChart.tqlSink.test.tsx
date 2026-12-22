@@ -10,8 +10,11 @@
  * - A JSON text result is indented, unless it is nested too deeply to print back — then the raw text
  *   is shown instead of the panel failing to render (#1553).
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { cloneElement } from 'react';
+import i18n from '@/i18n';
 import LineChart from './LineChart';
+import { getTqlChart } from '@/api/repository/machiot';
 
 const mockGetTqlScripts = jest.fn();
 const mockMarkdownMount = jest.fn();
@@ -162,4 +165,111 @@ describe('TQL text sink panel with a JSON result', () => {
         render(chart('id-1', { min: 1000, max: 2000 }));
         await waitFor(() => expect(sinkText()).toBe(sDeep));
     });
+});
+
+it('translates the empty query prompt and switches language without changing the panel', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const panel = { ...PANEL, type: 'Line', blockList: [] };
+        render(cloneElement(chart('id-empty', { min: 1000, max: 2000 }), { pPanelInfo: panel }));
+        expect(await screen.findByTestId('chart-message')).toHaveTextContent('쿼리를 설정하세요.');
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByTestId('chart-message')).toHaveTextContent('Please set up a Query.');
+        expect(panel.blockList).toEqual([]);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('preserves an identical message when it comes from the server', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        mockGetTqlScripts.mockResolvedValue({ status: 400, headers: {}, data: { reason: 'Please set up a Query.' } });
+        render(chart('id-error', { min: 1000, max: 2000 }));
+        expect(await screen.findByTestId('chart-error')).toHaveTextContent('Please set up a Query.');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it.each([false, true])('translates empty-reason chart load fallback while preserving identical server reason (server=%s)', async (server) => {
+    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'DashboardQueryParser').mockReturnValue([[], [], '']);
+    const options = jest.spyOn(await import('@/utils/DashboardChartOptionParser'), 'DashboardChartOptionParser').mockReturnValue({});
+    const code = jest.spyOn(await import('@/utils/DashboardChartCodeParser'), 'DashboardChartCodeParser').mockReturnValue('');
+    (getTqlChart as jest.Mock).mockClear().mockResolvedValue({
+        status: 500,
+        statusText: '',
+        headers: {},
+        data: { success: false, reason: server ? 'Failed to load the chart.' : '' },
+    });
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(cloneElement(chart('id-empty-reason', { min: 1000, max: 2000 }), {
+            pPanelInfo: { ...PANEL, type: 'Line', blockList: [{}] },
+        }));
+        expect(await screen.findByTestId('chart-error')).toHaveTextContent(
+            server ? 'Failed to load the chart.' : '차트를 불러오지 못했습니다.'
+        );
+    } finally {
+        parser.mockRestore();
+        options.mockRestore();
+        code.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('changes the chart option error prefix in place, preserving the parser reason', async () => {
+    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'DashboardQueryParser').mockReturnValue([[], [], '']);
+    const options = jest.spyOn(await import('@/utils/DashboardChartOptionParser'), 'DashboardChartOptionParser').mockImplementation(() => {
+        throw new Error('SQL {{name}}');
+    });
+    try {
+        render(cloneElement(chart('test', { min: 1000, max: 2000 }), { pPanelInfo: { ...PANEL, type: 'Line', blockList: [{}] } }));
+        const notice = await screen.findByTestId('chart-error');
+        expect(notice).toHaveTextContent('Cannot apply the chart options: SQL {{name}}');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(notice).toHaveTextContent('차트 옵션을 적용할 수 없습니다: SQL {{name}}');
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(notice).toHaveTextContent('Cannot apply the chart options: SQL {{name}}');
+    } finally {
+        parser.mockRestore();
+        options.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('clears a previous TQL error and shows the query-required prompt when switching to an empty blockList', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        mockGetTqlScripts.mockResolvedValue({ status: 400, headers: {}, data: { reason: 'Server error' } });
+        const view = render(chart('id-recover', { min: 1000, max: 2000 }));
+        expect(await screen.findByTestId('chart-error')).toHaveTextContent('Server error');
+        view.rerender(cloneElement(chart('id-recover', { min: 1000, max: 2000 }), {
+            pPanelInfo: { ...PANEL, type: 'Line', blockList: [] },
+            pModifyState: 'next',
+        }));
+        expect(await screen.findByTestId('chart-message')).toHaveTextContent('쿼리를 설정하세요.');
+        expect(screen.queryByTestId('chart-error')).not.toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('keeps dashboard chart TQL strictly English-invariant across language changes and refreshes', async () => {
+    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'DashboardQueryParser').mockReturnValue([[], [], '']);
+    const options = jest.spyOn(await import('@/utils/DashboardChartOptionParser'), 'DashboardChartOptionParser').mockReturnValue({});
+    const request = (getTqlChart as jest.Mock).mockClear().mockResolvedValue(VISUAL_RES);
+    const panel = { ...PANEL, type: 'Line', blockList: [{}] };
+    const range = { min: 1000, max: 2000 };
+    const renderPanel = (id: string) => cloneElement(chart(id, range), { pPanelInfo: panel });
+    try {
+        const view = render(renderPanel('same'));
+        await screen.findByTestId('visual');
+        expect(request.mock.calls[0][0]).toContain('No data available');
+        expect(request.mock.calls[0][0]).not.toMatch(/globalThis|__neo/);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(request).toHaveBeenCalledTimes(1);
+        view.rerender(cloneElement(chart('same', { min: 1000, max: 2000 }), { pPanelInfo: panel, pModifyState: 'next' }));
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+        expect(request.mock.calls[1][0]).toBe(request.mock.calls[0][0]);
+        expect(options).toHaveBeenLastCalledWith(panel, [], expect.any(Object));
+    } finally {
+        parser.mockRestore();
+        options.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

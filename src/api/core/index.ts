@@ -1,7 +1,6 @@
 import axios, { AxiosError, AxiosResponse } from 'axios';
 import { reLogin } from '@/api/repository/login';
 import { isImage } from '@/utils';
-import { Toast } from '@/design-system/components';
 import { parseArrayJsonLosslessly } from '@/utils/arrayValue';
 import { RASTER_IMAGE_EXTENSIONS } from '@/utils/fileName';
 import { getRequestSession } from './requestSession';
@@ -155,9 +154,11 @@ const isJsonString = (aString: string) => {
 const sTqlFilePattern = /^\/api\/tql\/.*\.tql/;
 // Singleton reLogin promise to prevent concurrent refresh calls
 let reLoginPromise: { session: number; promise: Promise<any> } | null = null;
-// Prevent duplicate session-expired toasts
+// Prevent duplicate session-expired notices
+export type SessionExpiredReason = 'session-expired' | 'unable-to-connect';
 let isSessionExpired = false;
 let isUserInitiatedLogout = false;
+let sessionExpiredHandler: ((reason: SessionExpiredReason) => void) | undefined;
 
 export const setUserInitiatedLogout = (value: boolean) => {
     isUserInitiatedLogout = value;
@@ -165,11 +166,15 @@ export const setUserInitiatedLogout = (value: boolean) => {
 
 export const getUserInitiatedLogout = () => isUserInitiatedLogout;
 
-export const showSessionExpiredToast = (message: string) => {
+export const setSessionExpiredHandler = (handler?: (reason: SessionExpiredReason) => void) => {
+    sessionExpiredHandler = handler;
+};
+
+export const notifySessionExpired = (reason: SessionExpiredReason = 'session-expired') => {
     if (isUserInitiatedLogout) return;
     if (isSessionExpired) return;
     isSessionExpired = true;
-    Toast.error(message);
+    sessionExpiredHandler?.(reason);
     setTimeout(() => {
         isSessionExpired = false;
     }, 3000);
@@ -243,7 +248,7 @@ request.interceptors.response.use(
                         return error.response;
                     }
                 } else {
-                    showSessionExpiredToast('Session expired. Please log in again.');
+                    notifySessionExpired();
                     if (!isUserInitiatedLogout) window.dispatchEvent(new Event('logoutEvent'));
                     return error.response;
                 }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useRef } from 'react';
 import { Menu } from '../../components/contextMenu/Menu';
 import { Modal } from '../../components/modal/Modal';
@@ -13,6 +14,7 @@ interface TableProps {
     pTabOption?: string;
 }
 export const Table = (props: TableProps) => {
+    const { t } = useTranslation();
     const { items, headers /*pType, pTimezone*/ } = props;
     const MenuRef = useRef<HTMLDivElement>(null);
     const [sCellValue, setCellValue] = useState<string>('');
@@ -62,11 +64,11 @@ export const Table = (props: TableProps) => {
                 <Menu isOpen={sIsContextMenu}>
                     <Menu.Item onClick={showFullContent}>
                         <Monitor />
-                        <span>Show full contents</span>
+                        <span>{t('sql-result.full-content.label')}</span>
                     </Menu.Item>
                     <Menu.Item onClick={() => handleCopy(sCellValue)}>
                         <Copy />
-                        <span>Copy</span>
+                        <span>{t('common.copy.label')}</span>
                     </Menu.Item>
                 </Menu>
             </div>
@@ -74,7 +76,7 @@ export const Table = (props: TableProps) => {
                 <Modal pIsDarkMode className="show-content-modal">
                     <Modal.Header>
                         <div className="show-content-modal-header">
-                            <span>SHOW CONTENT</span>
+                            <span>{t('public-table.content.title')}</span>
                             <Close onClick={closeShowContent} />
                         </div>
                     </Modal.Header>

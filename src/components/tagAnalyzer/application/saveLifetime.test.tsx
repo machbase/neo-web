@@ -13,7 +13,13 @@ const owner:any={id:'owner',type:'taz',name:'a.taz',path:'/',code:'',panels:[],b
 const draft:any={id:'draft',type:'sql',name:'draft.sql',path:'',code:'KEEP DRAFT',savedCode:false};
 let state:any,live:any;
 function App(){
- const boards=useTabBoards();live=boards;const board:any=boards.find(b=>b.id==='owner');const app=useTagAnalyzerAppState(board);
+ const boards = useTabBoards();
+ live = boards;
+ const board = boards.find(b => b.id === 'owner');
+ return board ? <OwnerTab board={board} /> : null;
+}
+function OwnerTab({ board }: { board: any }) {
+ const app = useTagAnalyzerAppState(board);
  const hook=useBoardSave({board,isActive:true,applySaveResult:()=>{},onSavedBoard:app.updateSavedBoard,onFileSaved:app.handleFileSaved,getSaveBoards:app.getSaveBoards});state=hook;
  return <><button onClick={hook.openSaveAs}>Open Save As</button>{hook.isSaveAsOpen&&<SaveAsModal initialDirectoryPath={board.path} initialFileName={board.name} onClose={hook.closeSaveAs} onSaveAs={hook.saveAs} getSaveBoards={app.getSaveBoards}/>}</>;
 }

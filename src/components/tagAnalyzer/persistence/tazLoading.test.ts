@@ -102,7 +102,8 @@ describe('public TAZ loading and reconstruction', () => {
             sourceColumns: { time: 'ODOMETER', timeType: 4, timeBaseTime: true },
         });
         expect(loaded.version).toBe(version);
-        expect(loaded.loadWarning).toContain(`(${version})`);
+        expect(loaded.loadWarning).toEqual({ code: 'outdated-format', params: { version } });
+        expect(loaded.savedCode).not.toContain('loadWarning');
         expect(isTazBoardSaved(loaded)).toBe(true);
     });
 
@@ -144,7 +145,7 @@ describe('public TAZ loading and reconstruction', () => {
         expect(keys.every((key) => key.trim().length > 0)).toBe(true);
         expect(panels.map(({ data }) => data.index_key)).toEqual(['numeric-panel', 'numeric-panel', '']);
         expect(loaded.version).toBe('2.0.4');
-        expect(loaded.loadWarning).toContain('(2.0.4)');
+        expect(loaded.loadWarning).toEqual({ code: 'outdated-format', params: { version: '2.0.4' } });
         expect(isTazBoardSaved(loaded)).toBe(true);
         expect(isTazBoardSaved({
             ...loaded,
@@ -168,7 +169,7 @@ describe('public TAZ loading and reconstruction', () => {
         expect(reopened.loadWarning).toBeUndefined();
         expect(isTazBoardSaved(reopened)).toBe(true);
         expect(loaded.version).toBe('2.0.4');
-        expect(loaded.loadWarning).toContain('(2.0.4)');
+        expect(loaded.loadWarning).toEqual({ code: 'outdated-format', params: { version: '2.0.4' } });
     });
 });
 
@@ -319,7 +320,7 @@ describe('Board document lifecycle', () => {
         expect(writeFile).toHaveBeenCalledTimes(1);
         expect(JSON.stringify(board)).toBe(original);
         expect(board.version).toBe('2.0.4');
-        expect(board.loadWarning).toContain('(2.0.4)');
+        expect(board.loadWarning).toEqual({ code: 'outdated-format', params: { version: '2.0.4' } });
     });
 
     it('returns undefined without writing or mutating when serialization fails', async () => {

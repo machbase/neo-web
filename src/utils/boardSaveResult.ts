@@ -24,7 +24,8 @@ export const applyBoardSaveResult = <T extends { code: any; savedCode: any }>(
             ...board,
             version: submitted.version,
             code: submitted.code,
-            loadWarning: submitted.loadWarning,
+            // Loading a document can warn once. A confirmed save clears the load warning; read-back uses applyFileReadResult.
+            loadWarning: undefined,
             savedCode: submitted.savedCode,
         };
     }

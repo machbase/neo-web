@@ -11,6 +11,7 @@ import { SaveDashboardModal } from './SaveDashboardModal';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { queueFileWrite } from '@/api/repository/fileWriteQueue';
 import { getFiles } from '@/api/repository/fileTree';
+import { DashboardChartOptionParser } from '@/utils/DashboardChartOptionParser';
 
 jest.mock('@/api/repository/api', () => ({
     getFileList: jest.fn(),
@@ -292,4 +293,35 @@ describe('SaveDashboardModal — type list (r19)', () => {
         expect(listRequestFilters().length).toBeGreaterThan(0);
         expect(listRequestFilters().every((aF) => !String(aF).includes('?filter='))).toBe(true);
     });
+});
+
+it('shows Korean save controls while keeping the typed filename and generated TQL', async () => {
+    const i18n = (await import('@/i18n')).default;
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        (getFileList as jest.Mock).mockResolvedValue({ success: true, data: { children: [] } });
+        (getFiles as jest.Mock).mockResolvedValue({ success: true, data: { isDir: true, children: [] } });
+        (postFileList as jest.Mock).mockResolvedValue({ success: true });
+        renderSave();
+        const name = await screen.findByLabelText('파일 이름');
+        fireEvent.change(name, { target: { value: 'My_SQL.TQL' } });
+        await act(async () => { fireEvent.click(screen.getByText('확인')); });
+        await waitFor(() => expect(postFileList).toHaveBeenCalledWith(expect.stringContaining('CHART('), '', 'My_SQL.TQL', { canRetry: expect.any(Function) }));
+        expect(DashboardChartOptionParser).toHaveBeenCalledWith(PANEL, expect.any(Array), expect.any(Object));
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('updates a folder conflict after changing language without saving the chart', async () => {
+    const i18n = (await import('@/i18n')).default;
+    jest.clearAllMocks();
+    (getFileList as jest.Mock).mockResolvedValue({ success: true, data: { children: [] } });
+    (getFiles as jest.Mock).mockResolvedValue({ success: true, data: { isDir: true, children: [{ name: 'X.TQL', isDir: true }] } });
+    renderSave();
+    try {
+        await typeAndSave('x.tql');
+        expect(await screen.findByTestId('save-dashboard-error')).toHaveTextContent("A folder named 'X.TQL' already exists.");
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('save-dashboard-error')).toHaveTextContent("'X.TQL' 이름의 폴더가 이미 있습니다.");
+        expect(postFileList).not.toHaveBeenCalled();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

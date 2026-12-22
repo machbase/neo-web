@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next';
+import { localizeFileDecision } from '@/utils/localizeFileDecision';
+import { nameVerdictError } from '@/utils/fileNameMessages';
 import { useRecoilState, useRecoilValue } from 'recoil';
 import { gFileTree, gRecentDirectory } from '@/recoil/fileTree';
 import { useState, useEffect, useRef } from 'react';
@@ -5,30 +8,45 @@ import { postFileList } from '@/api/repository/api';
 import useDebounce from '@/hooks/useDebounce';
 import { FileDshDfltVal, FileWrkDfltVal } from '@/utils/FileExtansion';
 import { createEmptyTazDocument, encodeTaz } from '@/features/tabs/codecs/tazCodec';
-import { isTypingPath, validatePath } from '@/utils/fileName';
+import { isTypingPath, validatePath, type NameVerdict } from '@/utils/fileName';
 import { TreeFetchDrilling } from '@/utils/UpdateTree';
 import { extractionExtension } from '@/utils';
 import { Alert, FileListHeader, Input, Modal, Page } from '@/design-system/components';
-import { resolveOverwrite } from '@/utils/fileExistence';
+import { resolveOverwrite, type OverwriteDecision } from '@/utils/fileExistence';
 import { useOverwritePrompt } from '@/components/modal/useOverwritePrompt';
 import { useExternalOverwrite } from '@/features/tabs/runtime/useExternalOverwrite';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { fileMutationMessage, getFileMutationFailure, type FileMutationFailure } from '@/utils/fileMutationFailure';
+
+type FileError =
+    | { kind: 'name'; verdict: Extract<NameVerdict, { ok: false }> }
+    | { kind: 'decision'; decision: Extract<OverwriteDecision, { reason: string }> }
+    | FileMutationFailure;
 
 export interface FileModalProps {
     setIsOpen: any;
 }
 
 export const FileModal = (props: FileModalProps) => {
+    const { t } = useTranslation();
     const { setIsOpen } = props;
     const sRecentDirectory = useRecoilValue(gRecentDirectory);
     const [sFilePath, setFilePath] = useState<string>('');
     const [sValResult, setValResut] = useState<boolean>(true);
     const [sFileTree, setFileTree] = useRecoilState(gFileTree);
     const sInputRef = useRef<HTMLInputElement>(null);
-    const [sErrorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+    const [sErrorMessage, setErrorMessage] = useState<FileError>();
     const captureOverwrite = useExternalOverwrite();
     const { ask: askOverwrite, prompt: sOverwritePrompt } = useOverwritePrompt();
     const [sIsSaving, setIsSaving] = useState<boolean>(false);
+
+    const errorMessage = () => {
+        if (!sErrorMessage) return t('file-create.check-path.message');
+        switch (sErrorMessage.kind) {
+            case 'name': return nameVerdictError(sErrorMessage.verdict, t);
+            case 'decision': return localizeFileDecision(sErrorMessage.decision, t);
+            default: return fileMutationMessage(sErrorMessage, t, t('file-create.failed.error'));
+        }
+    };
 
     const handleClose = () => {
         setIsOpen(false);
@@ -39,7 +57,7 @@ export const FileModal = (props: FileModalProps) => {
         // Re-validate synchronously: during the 200ms debounce sValResult is still the initial true.
         const sVerdict = validatePath(sFilePath, { kind: 'file' });
         if (!sVerdict.ok) {
-            setErrorMessage(sVerdict.reason);
+            setErrorMessage({ kind: 'name', verdict: sVerdict });
             setValResut(false);
             return;
         }
@@ -65,7 +83,7 @@ export const FileModal = (props: FileModalProps) => {
             // case-insensitive name → overwrite ConfirmModal; problems shown in this modal
             const sDecision = await resolveOverwrite(sDirPath, sName, askOverwrite);
             if (sDecision.status === 'folder' || sDecision.status === 'failed') {
-                setErrorMessage(sDecision.reason);
+                setErrorMessage({ kind: 'decision', decision: sDecision });
                 setValResut(false);
                 return;
             }
@@ -73,10 +91,10 @@ export const FileModal = (props: FileModalProps) => {
             const publish = captureOverwrite(sDirPath, sName, sDecision.status === 'confirmed');
             // r20 M1: written under the name the user typed (the server's file system decides the case)
             const sResult: any = await postFileList(sPayload, sDir, sName);
-            const sFailure = getFileRequestFailure(sResult, 'Failed to create the file.');
+            const sFailure = getFileMutationFailure(sResult);
             if (sFailure) {
                 // the server's reason instead of the generic "check name and path"
-                setErrorMessage(sFailure.reason);
+                setErrorMessage(sFailure);
                 setValResut(false);
                 return;
             }
@@ -92,7 +110,7 @@ export const FileModal = (props: FileModalProps) => {
 
     const handlefileName = () => {
         const sVerdict = validatePath(sFilePath, { kind: 'file' });
-        setErrorMessage(sVerdict.ok ? undefined : sVerdict.reason);
+        setErrorMessage(sVerdict.ok ? undefined : { kind: 'name', verdict: sVerdict });
         setValResut(sVerdict.ok);
     };
 
@@ -129,7 +147,7 @@ export const FileModal = (props: FileModalProps) => {
     return (
         <Modal.Root isOpen={true} onClose={handleClose} size="md" style={{ height: 'auto' }} data-testid="file-new-dialog">
             <Modal.Header>
-                <Modal.Title>New File</Modal.Title>
+                <Modal.Title>{t('file-explorer.new-file.title')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Page>
@@ -137,18 +155,18 @@ export const FileModal = (props: FileModalProps) => {
                 <FileListHeader columns={[sFilePath]} />
             </Page>
             <Modal.Body>
-                <Input label="Name" data-testid="file-new-path-input" onChange={pathHandler} value={sFilePath} onKeyDown={handleEnter} />
+                <Input label={t('common.name.label')} data-testid="file-new-path-input" onChange={pathHandler} value={sFilePath} onKeyDown={handleEnter} />
                 {sValResult ? null : (
                     <div data-testid="file-new-error">
-                        <Alert variant="error" message={sErrorMessage ?? `Please check name and path.`} />
+                        <Alert variant="error" message={errorMessage()} />
                     </div>
                 )}
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Confirm data-testid="file-new-confirm" onClick={handleSave} disabled={!sValResult} loading={false}>
-                    OK
+                    {t('common.ok.label')}
                 </Modal.Confirm>
-                <Modal.Cancel data-testid="file-new-cancel" onClick={handleClose}>Cancel</Modal.Cancel>
+                <Modal.Cancel data-testid="file-new-cancel" onClick={handleClose}>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
             {sOverwritePrompt}
         </Modal.Root>

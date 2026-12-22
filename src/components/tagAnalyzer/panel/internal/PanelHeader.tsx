@@ -11,6 +11,8 @@ import {
     VscThreeBars,
 } from '@/assets/icons/Icon';
 import { Button, Menu } from '@/design-system/components';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useExperiment } from '@/hooks/useExperiment';
 import { formatAxisRange } from '../../format/axisFormat';
 import { formatNumericInterval } from '../../format/numericFormat';
@@ -44,6 +46,7 @@ export function PanelHeader({
     onOpenMainRangeModal,
     menuCloseKey,
 }: PanelHeaderProps) {
+    const { t } = useTranslation();
     const { getExperiment } = useExperiment();
     const [titleDraft, setTitleDraft] = useState<string | undefined>();
     const isRenamingTitle = titleDraft !== undefined;
@@ -51,26 +54,27 @@ export function PanelHeader({
     const titleRenameClosingRef = useRef(false);
     const sFormattedRange = state.mainRange &&
         formatAxisRange(state.mainRange, state.isNumericXAxis);
-    const sInterval = getHeaderInterval(state);
+    const sInterval = getHeaderInterval(state, t);
     const sTimeText = sFormattedRange
         ? `${sFormattedRange.start} ~ ${sFormattedRange.end}`
         : '';
     const sRangeLabel = sFormattedRange && state.isNumericXAxis
-        ? 'Set current visible main chart value range'
-        : 'Set current visible main chart range';
+        ? t('panel-header.value-range.label')
+        : t('panel-header.range.label');
     const sIntervalText = sInterval?.label ?? '';
     const sTimeSummaryText =
         sTimeText && sIntervalText
-            ? `${sTimeText} (${sInterval?.kind === 'numeric' ? 'numeric interval' : 'interval'}: ${sIntervalText})`
+            ? t(sInterval?.kind === 'numeric' ? 'panel-header.numeric-summary.label' : 'panel-header.time-summary.label', { range: sTimeText, interval: sIntervalText })
             : sTimeText;
     const sActions = buildPanelActions(
         state.actionState,
+        t,
         getExperiment() && state.canExportCsv,
     );
     const sDirectActions = sActions.filter((action) => !action.showInExtraMenu);
     const sOverlapLabel = state.isOverlapSelected
-        ? 'Remove from overlap chart'
-        : 'Add to overlap chart';
+        ? t('panel-header.overlap-remove.label')
+        : t('panel-header.overlap-add.label');
 
     useEffect(() => {
         if (!isRenamingTitle) {
@@ -130,7 +134,7 @@ export function PanelHeader({
                         ref={titleInputRef}
                         className={`${controls.input} panel-header__title-input`}
                         value={titleDraft}
-                        aria-label="Chart title"
+                        aria-label={t('panel-header.chart.title')}
                         onChange={(event) => setTitleDraft(event.target.value)}
                         onBlur={() => closeTitleRename(titleDraft)}
                         onKeyDown={handleTitleRenameKeyDown}
@@ -140,7 +144,7 @@ export function PanelHeader({
                         data-testid="title-button"
                         type="button"
                         className={`${controls.textAction} panel-header__title-button`}
-                        title="Rename chart"
+                        title={t('panel-header.rename.label')}
                         onClick={openTitleRename}
                     >
                         <Text truncate tone="warning"
@@ -166,7 +170,7 @@ export function PanelHeader({
                 </button>
                 {sIntervalText && (
                     <Text variant="caption" tone="secondary" className="panel-header__interval">
-                        {` (interval: ${sIntervalText})`}
+                        {t('panel-header.interval.label', { interval: sIntervalText })}
                     </Text>
                 )}
             </Inline>
@@ -225,10 +229,11 @@ const HEADER_MENU_ACTIVE_ITEM_CLASS: Record<PanelHeaderMenuVariant, string> = {
 
 function getHeaderInterval(
     state: PanelHeaderState,
+    t: TFunction,
 ): { label: string; kind: 'time' | 'numeric' } | undefined {
     if (state.intervalInfo?.kind === 'time') {
         return {
-            label: formatTimeInterval(state.intervalInfo.interval),
+            label: formatTimeInterval(state.intervalInfo.interval, t),
             kind: 'time',
         };
     }
@@ -253,6 +258,7 @@ function PanelHeaderMenu({
     actions: PanelActionDescriptor[];
     onAction: (actionKey: PanelActionKey) => void;
 }) {
+    const { t } = useTranslation();
     const sIsExtra = variant === 'extra';
     const sIsActive = sIsExtra && actions.some((action) => action.active === true);
     return (
@@ -267,11 +273,11 @@ function PanelHeaderMenu({
                 <Menu.Trigger>
                     <Button
                         data-testid={`${variant}-actions-trigger`}
-                        aria-label={`${sIsExtra ? 'Extra' : 'More'} panel actions`}
+                        aria-label={t(sIsExtra ? 'panel-header.extra-aria.aria-label' : 'panel-header.more-aria.aria-label')}
                         size="xsm"
                         variant="ghost"
                         isToolTip={!sIsExtra}
-                        toolTipContent={sIsExtra ? undefined : 'More'}
+                        toolTipContent={sIsExtra ? undefined : t('panel-header.more.label')}
                         active={sIsExtra ? sIsActive : undefined}
                         aria-pressed={sIsExtra ? sIsActive : undefined}
                         icon={sIsExtra
@@ -279,7 +285,7 @@ function PanelHeaderMenu({
                             : <VscThreeBars size={15} />}
                         iconPosition={sIsExtra ? 'right' : undefined}
                     >
-                        {sIsExtra ? 'Extra' : undefined}
+                        {sIsExtra ? t('panel-header.extra.label') : undefined}
                     </Button>
                 </Menu.Trigger>
                 <Menu.Content align="right" data-testid={`tag-analyzer-panel-${variant}-menu`}>

@@ -158,16 +158,18 @@ export function formatDataViewerBaseValue(value: unknown, baseKind: DataViewerBa
  * set" while the resolved caption beside it spelled out the very window being queried. An anchored
  * edge keeps its expression here, the same way the dashboard's DIST chip shows it.
  */
-export function formatDataViewerBaseRangeLabel(from: unknown, to: unknown, baseKind: DataViewerBaseKind = 'time') {
-    if (baseKind !== 'distance') return formatTimeRangeLabel(from, to);
+export type DataViewerRangeLabels = { timeNotSet: string; distanceNotSet: string; start: string; end: string };
+
+export function formatDataViewerBaseRangeLabel(from: unknown, to: unknown, baseKind: DataViewerBaseKind = 'time', labels?: DataViewerRangeLabels) {
+    if (baseKind !== 'distance') return formatTimeRangeLabel(from, to, labels);
 
     const start = parseDataViewerDistanceValue(from);
     const end = parseDataViewerDistanceValue(to);
     const fromAnchored = isDistanceAnchorEdge(from);
     const toAnchored = isDistanceAnchorEdge(to);
-    if (start === null && end === null && !fromAnchored && !toAnchored) return 'Distance range not set';
-    const startText = fromAnchored ? formatDistanceEdgeLabel(from) : start === null ? 'Start' : formatDataViewerDistance(start);
-    const endText = toAnchored ? formatDistanceEdgeLabel(to) : end === null ? 'End' : formatDataViewerDistance(end);
+    if (start === null && end === null && !fromAnchored && !toAnchored) return labels?.distanceNotSet ?? 'Distance range not set';
+    const startText = fromAnchored ? formatDistanceEdgeLabel(from) : start === null ? (labels?.start ?? 'Start') : formatDataViewerDistance(start);
+    const endText = toAnchored ? formatDistanceEdgeLabel(to) : end === null ? (labels?.end ?? 'End') : formatDataViewerDistance(end);
     return `${startText} ~ ${endText}`;
 }
 
@@ -218,33 +220,6 @@ export const TIME_ZONE_OPTIONS = [
     { value: 'UTC', label: 'UTC' },
     { value: 'LOCAL', label: 'LOCAL' },
     ...supportedTimeZones.filter((zone) => zone !== 'UTC').map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') })),
-];
-
-export const QUICK_TIME_RANGE_GROUPS = [
-    [
-        { key: 'now-5s', name: 'Last 5 seconds', value: ['now-5s', 'now'] },
-        { key: 'now-10s', name: 'Last 10 seconds', value: ['now-10s', 'now'] },
-        { key: 'now-5m', name: 'Last 5 minutes', value: ['now-5m', 'now'] },
-        { key: 'now-10m', name: 'Last 10 minutes', value: ['now-10m', 'now'] },
-        { key: 'now-1h', name: 'Last 1 hour', value: ['now-1h', 'now'] },
-        { key: 'now-3h', name: 'Last 3 hour', value: ['now-3h', 'now'] },
-        { key: 'now-1d', name: 'Last 1 days', value: ['now-1d', 'now'] },
-        { key: 'now-3d', name: 'Last 3 days', value: ['now-3d', 'now'] },
-        { key: 'now-1M', name: 'Last 1 months', value: ['now-1M', 'now'] },
-        { key: 'now-1y', name: 'Last 1 year', value: ['now-1y', 'now'] },
-    ],
-    [
-        { key: 'last-5s', name: 'Last 5 seconds of data', value: ['last-5s', 'last'] },
-        { key: 'last-10s', name: 'Last 10 seconds of data', value: ['last-10s', 'last'] },
-        { key: 'last-5m', name: 'Last 5 minutes of data', value: ['last-5m', 'last'] },
-        { key: 'last-10m', name: 'Last 10 minutes of data', value: ['last-10m', 'last'] },
-        { key: 'last-1h', name: 'Last 1 hour of data', value: ['last-1h', 'last'] },
-        { key: 'last-3h', name: 'Last 3 hour of data', value: ['last-3h', 'last'] },
-        { key: 'last-1d', name: 'Last 1 days of data', value: ['last-1d', 'last'] },
-        { key: 'last-3d', name: 'Last 3 days of data', value: ['last-3d', 'last'] },
-        { key: 'last-1M', name: 'Last 1 months of data', value: ['last-1M', 'last'] },
-        { key: 'last-1y', name: 'Last 1 year of data', value: ['last-1y', 'last'] },
-    ],
 ];
 
 export function getTimeFormatLabel(value: string) {
@@ -659,9 +634,9 @@ export function hasDataViewerRawNextPage({
     return Math.max(0, Math.floor(Number(rowCount) || 0)) >= safePageSize;
 }
 
-export function formatTimeRangeLabel(from: unknown, to: unknown) {
-    if ((from === '' || from == null) && (to === '' || to == null)) return 'Time range not set';
-    return `${formatTimeRangeBoundaryLabel(from, 'Start')} ~ ${formatTimeRangeBoundaryLabel(to, 'End')}`;
+export function formatTimeRangeLabel(from: unknown, to: unknown, labels?: DataViewerRangeLabels) {
+    if ((from === '' || from == null) && (to === '' || to == null)) return labels?.timeNotSet ?? 'Time range not set';
+    return `${formatTimeRangeBoundaryLabel(from, labels?.start ?? 'Start')} ~ ${formatTimeRangeBoundaryLabel(to, labels?.end ?? 'End')}`;
 }
 
 export function toDataViewerTimeRangeModalValue(value: unknown) {

@@ -1,6 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import styles from './Table.module.scss';
 import React, { useRef } from 'react';
-import { TableVirtuoso } from 'react-virtuoso';
+import { TableVirtuoso, type TableComponents } from 'react-virtuoso';
 import { VscCircleFilled } from 'react-icons/vsc';
 import { MdDelete } from 'react-icons/md';
 import { BiEdit, BiInfoCircle } from 'react-icons/bi';
@@ -9,6 +10,7 @@ import { PiFileSqlThin } from 'react-icons/pi';
 import { Play, Save } from '@/assets/icons/Icon';
 import { MuiTagAnalyzer } from '@/assets/icons/Mui';
 import { isObject } from '@/utils';
+import { isNumericValue } from '@/utils/isNumericValue';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { IconButton } from '@/components/buttons/IconButton';
 import { Button } from '../Button';
@@ -18,24 +20,11 @@ import { useCellWidthFix } from './hooks/useCellWidthFix';
 import { useInfiniteScroll } from './hooks/useInfiniteScroll';
 import { useRowSelection } from './hooks/useRowSelection';
 import { useInlineEdit } from './hooks/useInlineEdit';
-import { CommonTableProps } from './types';
+import type { CommonTableProps, TableData } from './types';
 
 const EMPTY_DATA = { columns: [] as string[], rows: [] as any[][] };
 
-// Check if a value is a displayable number (not undefined, null, empty string, or NaN)
-// Also handles locale-formatted numbers with commas (e.g. "5,295")
-export const isNumericValue = (value: any): boolean => {
-    if (value === undefined || value === null || value === '') return false;
-    if (typeof value === 'number') return isFinite(value);
-    if (typeof value === 'string') {
-        const trimmed = value.trim();
-        if (trimmed === '') return false;
-        // Strip commas for locale-formatted numbers (e.g. "1,234,567.89")
-        const stripped = trimmed.replace(/,/g, '');
-        return stripped !== '' && isFinite(Number(stripped));
-    }
-    return false;
-};
+export { isNumericValue };
 
 // Right-align is reserved for true numeric columns. Match against the backend's
 // declared column type so functions that emit string output (e.g. TO_HEX(BIN))
@@ -120,7 +109,31 @@ const renderCellText = (cellData: any) =>
 // Nothing to put on the clipboard for a NULL or an empty cell.
 const hasCopyableValue = (cellData: any) => !isNullish(cellData) && formatCellValue(cellData).trim() !== '';
 
+type VirtualRow = TableData['rows'][number];
+type VirtualTableContext = {
+    tableFixedStyle: React.CSSProperties;
+    getRowProps: (row: VirtualRow, index: number) => React.HTMLAttributes<HTMLTableRowElement>;
+};
+
+// Virtuoso remounts the table when a component type changes. Keep the types stable
+// so a language change preserves text selection and focus. Pass live props via context.
+const virtualTableComponents: TableComponents<VirtualRow, VirtualTableContext> = {
+    Table: ({ context, style, ...props }) => (
+        <table {...props} className={styles['table']} style={{ ...style, ...context.tableFixedStyle }} />
+    ),
+    TableHead: React.forwardRef(({ context: _context, ...props }, ref) => (
+        <thead {...props} ref={ref} className={styles['table-header']} />
+    )),
+    TableBody: React.forwardRef(({ context: _context, ...props }, ref) => (
+        <tbody {...props} ref={ref} className={styles['table-body']} />
+    )),
+    TableRow: ({ context, item, ...props }) => (
+        <tr {...props} {...context.getRowProps(item, props['data-index'])} />
+    ),
+};
+
 const CommonTable = (props: CommonTableProps) => {
+    const { t } = useTranslation();
     const {
         showRowNumber = false,
         showCopyButton = false,
@@ -522,7 +535,7 @@ const CommonTable = (props: CommonTableProps) => {
     }
 
     // =========================================================================
-    // VIRTUALIZED TABLE MODE (Page.Table with >50 rows)
+    // VIRTUALIZED TABLE MODE (at or above the threshold)
     // =========================================================================
     if (useVirtualization) {
         return (
@@ -545,7 +558,7 @@ const CommonTable = (props: CommonTableProps) => {
                                             pIsToopTip
                                             pToolTipMaxWidth={helpMaxWidth}
                                             pToolTipContent={helpText}
-                                            pToolTipFooter="Click to copy query"
+                                            pToolTipFooter={t('common-table.copy-query.hint')}
                                             pToolTipId="sql-result-tab"
                                             pIcon={
                                                 <div style={{ width: '16px', height: '16px', cursor: 'pointer' }}>
@@ -625,32 +638,14 @@ const CommonTable = (props: CommonTableProps) => {
                             )}
                         </>
                     )}
-                    components={{
-                        Table: ({ style: tStyle, ...props }) => (
-                            <table
-                                {...props}
-                                className={styles['table']}
-                                style={{ ...tStyle, ...tableFixedStyle }}
-                            />
-                        ),
-                        TableHead: React.forwardRef(({ style: hStyle, ...props }, ref) => (
-                            <thead {...props} ref={ref} className={styles['table-header']} style={hStyle} />
-                        )),
-                        TableBody: React.forwardRef(({ style: bStyle, ...props }, ref) => (
-                            <tbody {...props} ref={ref} className={styles['table-body']} style={bStyle} />
-                        )),
-                        TableRow: ({ item, ...props }) => {
-                            const rowList = item as any;
-                            const rowIdx = data.rows.indexOf(rowList);
-                            return (
-                                <tr
-                                    {...props}
-                                    data-testid={getRowTestId?.(rowList)}
-                                    className={activeRow ? checkActiveRow(rowList, rowIdx) : getRowClass(rowIdx)}
-                                    onClick={activeRow ? (e) => handleRowClick(e, rowList) : undefined}
-                                />
-                            );
-                        },
+                    components={virtualTableComponents}
+                    context={{
+                        tableFixedStyle,
+                        getRowProps: (row, index) => ({
+                            'data-testid': getRowTestId?.(row),
+                            className: activeRow ? checkActiveRow(row, index) : getRowClass(index),
+                            onClick: activeRow ? (event) => handleRowClick(event, row) : undefined,
+                        }),
                     }}
                 />
             </div>
@@ -658,7 +653,7 @@ const CommonTable = (props: CommonTableProps) => {
     }
 
     // =========================================================================
-    // STANDARD TABLE MODE (Page.Table with <=50 rows OR TABLE replacement)
+    // STANDARD TABLE MODE (below the threshold or virtualization disabled)
     // =========================================================================
     return (
         <div ref={setRef} className={[styles['table-wrapper'], 'scrollbar-dark', className].filter(Boolean).join(' ')} style={{ ...scrollXStyle, ...style }}>
@@ -678,7 +673,7 @@ const CommonTable = (props: CommonTableProps) => {
                                             pIsToopTip
                                             pToolTipMaxWidth={helpMaxWidth}
                                             pToolTipContent={helpText}
-                                            pToolTipFooter="Click to copy query"
+                                            pToolTipFooter={t('common-table.copy-query.hint')}
                                             pToolTipId="sql-result-tab"
                                             pIcon={
                                                 <div style={{ width: '16px', height: '16px', cursor: 'pointer' }}>

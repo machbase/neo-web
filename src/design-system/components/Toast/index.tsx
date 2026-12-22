@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { VscCheck, VscClose } from 'react-icons/vsc';
 import styles from './index.module.scss';
@@ -14,6 +15,8 @@ export interface ToastOptions {
      * Give every repeatable action a stable id (e.g. 'timer-delete').
      */
     id?: string;
+    /** Optional reactive content node rendered in place of the static message string (e.g. live i18n text). */
+    content?: ReactNode;
 }
 
 /**
@@ -25,7 +28,7 @@ export interface ToastOptions {
 
 const showToast = (message: string, variant: ToastVariant = 'info', options?: ToastOptions) => {
     if (!message || !message.trim()) return;
-    const { duration = 3000, position = 'top-right', testId, id } = options || {};
+    const { duration = 3000, position = 'top-right', testId, id, content } = options || {};
 
     const icons = {
         success: <VscCheck size={16} />,
@@ -47,7 +50,9 @@ const showToast = (message: string, variant: ToastVariant = 'info', options?: To
                 <div className={`${styles['toast__icon']} ${iconClasses[variant]}`} onClick={() => toast.remove(t.id)}>
                     {icons[variant]}
                 </div>
-                <div data-testid={testId} className={styles['toast__message']}>{message}</div>
+                <div data-testid={testId} className={styles['toast__message']}>
+                    {content ?? message}
+                </div>
             </div>
         ),
         {

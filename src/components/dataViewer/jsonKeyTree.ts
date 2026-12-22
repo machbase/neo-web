@@ -45,8 +45,9 @@ export type JsonKeyTreeNode = {
     numeric: boolean;
     /** False when Machbase cannot address this key (for example an empty key). */
     queryable: boolean;
-    /** `object · 4` on a branch; the value itself on a leaf. */
-    preview: string;
+    branch?: 'array' | 'object';
+    /** Only a leaf has a preview. */
+    preview?: string;
     /** Present on non-leaf nodes so the tree can be folded. */
     childCount: number;
 };
@@ -76,9 +77,6 @@ const entriesOf = (value: object): (readonly [string, unknown])[] =>
  * of the depth well before that. Nothing chartable lives this deep.
  */
 export const JSON_KEY_TREE_MAX_DEPTH = 100;
-
-/** What a branch holds, said in the row rather than left to be counted by opening it. */
-const branchPreview = (value: object, count: number) => `${Array.isArray(value) ? 'array' : 'object'} · ${count}`;
 
 /** A leaf's value as one line. Never truncated here — the column ellipsises, the tooltip carries it whole. */
 const leafPreview = (value: unknown): string => {
@@ -138,7 +136,7 @@ export const buildJsonKeyTree = (document: unknown, rootLabel = 'VALUE'): JsonKe
                 dataType: '',
                 numeric: false,
                 queryable: false,
-                preview: branchPreview(value as object, entries.length),
+                branch: Array.isArray(value) ? 'array' : 'object',
                 childCount: entries.length,
             });
             if (depth >= JSON_KEY_TREE_MAX_DEPTH) return;

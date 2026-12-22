@@ -6,6 +6,7 @@ import {
     filterVisibleTableRows,
     buildDataViewerColumnConfigFromColumnRows,
     buildDisplayColumnInfo,
+    decodeColumns,
     buildDropObjectQuery,
     buildQualifiedTableName,
     buildRetentionQuery,
@@ -207,7 +208,7 @@ describe('GettColumnFlag', () => {
 
 describe('buildDisplayColumnInfo', () => {
     test('shows base distance for a double basetime-flagged column (odometer base distance)', () => {
-        const displayColumnInfo = buildDisplayColumnInfo({
+        const displayColumnInfo = buildDisplayColumnInfo(decodeColumns({
             columns: ['NAME', 'TYPE', 'LENGTH', 'DESC'],
             rows: [
                 ['NAME', 5, 32, E_COLUMN_FLAG.TAGNAME],
@@ -215,7 +216,7 @@ describe('buildDisplayColumnInfo', () => {
                 ['VALUE', DOUBLE_TYPE, 8, E_COLUMN_FLAG.SUMMARIZED],
             ],
             types: ['string', 'number', 'number', 'number'],
-        });
+        }));
 
         const descByName = new Map(displayColumnInfo.rows.map((row) => [String(row[0]), row[4]]));
         expect(descByName.get('ODOMETER_M')).toBe('base distance');
@@ -223,11 +224,11 @@ describe('buildDisplayColumnInfo', () => {
     });
 
     test('still shows base time for a datetime basetime-flagged column', () => {
-        const displayColumnInfo = buildDisplayColumnInfo({
+        const displayColumnInfo = buildDisplayColumnInfo(decodeColumns({
             columns: ['NAME', 'TYPE', 'LENGTH', 'DESC'],
             rows: [['TS', DATETIME_TYPE, 8, E_COLUMN_FLAG.BASETIME]],
             types: ['string', 'number', 'number', 'number'],
-        });
+        }));
 
         expect(displayColumnInfo.rows[0][4]).toBe('base time');
     });
@@ -254,8 +255,8 @@ describe('catalog column types and lengths', () => {
             ['V', 'vector[32]', 32, 128, ''], ['W', 'vector[1024]', 1024, 4096, ''],
             ['ID', 'integer', haveDesc ? 11 : 4, 4, ''], ['BODY', 'varchar', 32, 32, ''], ['A', 'integer[]', 32, 32, ''],
         ];
-        expect(buildDisplayColumnInfo(raw, haveDesc ? desc : undefined).rows).toEqual(expected);
-        const resolved = resolveDisplayColumnInfo(raw, haveDesc ? [desc] : [], { includeMeta: false, hideHidden: true });
+        expect(buildDisplayColumnInfo(decodeColumns(raw), haveDesc ? desc : undefined).rows).toEqual(expected);
+        const resolved = resolveDisplayColumnInfo(decodeColumns(raw), haveDesc ? [desc] : [], { includeMeta: false, hideHidden: true });
         expect(resolved.columnInfo.rows).toEqual(expected);
         expect(resolved.status).toBe(haveDesc ? 'complete' : 'missing');
         expect(raw).toEqual(original);
@@ -264,7 +265,7 @@ describe('catalog column types and lengths', () => {
     test.each(['', '   ', null, undefined, 0, -1, NaN, Infinity, 1.5])(
         'uses the description dimension when the catalog VECTOR length is %p', (length) => {
             const column = { ...raw, rows: [['V', 173, length, 0]] };
-            expect(buildDisplayColumnInfo(column, desc).rows).toEqual([['V', 'vector[32]', 32, 128, '']]);
+            expect(buildDisplayColumnInfo(decodeColumns(column), desc).rows).toEqual([['V', 'vector[32]', 32, 128, '']]);
         }
     );
 
@@ -272,16 +273,16 @@ describe('catalog column types and lengths', () => {
         ['', ''], ['   ', ''], [null, ''], [undefined, ''], [0, 0], [-1, -1], [NaN, ''], [Infinity, ''], [1.5, 1.5],
     ])('leaves VECTOR bytes empty when dimension %p has no valid description', (length, logicalLength) => {
         const column = { ...raw, rows: [['V', 173, length, 0]] };
-        expect(buildDisplayColumnInfo(column).rows).toEqual([['V', 'vector', logicalLength, '', '']]);
+        expect(buildDisplayColumnInfo(decodeColumns(column)).rows).toEqual([['V', 'vector', logicalLength, '', '']]);
     });
 
     test('uses the catalog dimension for type and bytes when both sources provide one', () => {
         const column = { ...raw, rows: [['V', 173, 1024, 0]] };
-        expect(buildDisplayColumnInfo(column, desc).rows).toEqual([['V', 'vector[1024]', 32, 4096, '']]);
+        expect(buildDisplayColumnInfo(decodeColumns(column), desc).rows).toEqual([['V', 'vector[1024]', 32, 4096, '']]);
     });
 
     test('decodes numeric strings, preserves unknown codes and lowercases text types', () => {
-        const { rows } = buildDisplayColumnInfo({ ...raw, rows: [['V', '173', '32', 0], ['X', 999, 8, 0], ['S', 'CUSTOM', 12, 0]] });
+        const { rows } = buildDisplayColumnInfo(decodeColumns({ ...raw, rows: [['V', '173', '32', 0], ['X', 999, 8, 0], ['S', 'CUSTOM', 12, 0]] }));
         expect(rows).toEqual([['V', 'vector[32]', 32, 128, ''], ['X', 'unknown (999)', 8, 8, ''], ['S', 'custom', 12, 12, '']]);
     });
 
@@ -540,6 +541,14 @@ describe('buildDatabaseNodeList ordering', () => {
  * timestamps, and 999990 ns is a millisecond past the epoch.
  */
 describe('formatTableBaseExtent', () => {
+    test('uses the active empty label only for missing values, including an invalid timestamp', () => {
+        for (const value of [null, undefined, '', 'nope', 0, -1]) {
+            expect(formatTableBaseExtent(value, false, '정보 없음')).toBe('정보 없음');
+        }
+        expect(formatTableBaseExtent(null, true, '정보 없음')).toBe('정보 없음');
+        expect(formatTableBaseExtent(0, true, '정보 없음')).toBe('0');
+    });
+
     test('renders a base distance as the number it is', () => {
         expect(formatTableBaseExtent(999990, true)).toBe('999,990');
         // 0 is the first metre of the odometer, not "no data" — the bug this replaced showed N/A.

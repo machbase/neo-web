@@ -748,7 +748,7 @@ test('B 조회 대기 중 A 저장이 실패해도 A가 열려 있으면 오류 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     const finishB = await selectCameraB();
     await act(async () => finishSave());
-    expect(Toast.error).toHaveBeenCalledWith('bad rtsp');
+    expect(Toast.error).toHaveBeenCalledWith('bad rtsp', { content: expect.anything() });
     await act(async () => finishB());
 });
 

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useCallback } from 'react';
 import { needsLegacyBrowserNotice } from './featureDetection';
 import './index.scss';
@@ -19,6 +20,7 @@ const LegacyBrowserNotice = () => {
     // wrap the entire body in try/catch and silently render nothing on error.
     /* eslint-disable react-hooks/rules-of-hooks */
     try {
+        const { t } = useTranslation();
         const [needsNotice] = useState<boolean>(() => needsLegacyBrowserNotice());
         const [collapsed, setCollapsed] = useState<boolean>(() => isInitiallyCollapsed());
 
@@ -48,8 +50,8 @@ const LegacyBrowserNotice = () => {
                     type="button"
                     className="legacy-browser-notice-chip"
                     onClick={handleExpand}
-                    aria-label="Show browser compatibility notice"
-                    title="Browser not fully supported — click for details"
+                    aria-label={t('browser-notice.show.label')}
+                    title={t('browser-notice.details.label')}
                 >
                     <span aria-hidden="true">⚠</span>
                 </button>
@@ -59,14 +61,14 @@ const LegacyBrowserNotice = () => {
         return (
             <div className="legacy-browser-notice" role="alert">
                 <span className="legacy-browser-notice__text">
-                    Your browser is not fully supported. Please update to Chrome/Edge 105+, Firefox 121+, or Safari 15.4+. Some features may not work correctly.
+                    {t('browser-notice.notice.message')}
                 </span>
                 <button
                     type="button"
                     className="legacy-browser-notice__dismiss"
                     onClick={handleCollapse}
-                    aria-label="Collapse notice"
-                    title="Collapse"
+                    aria-label={t('browser-notice.collapse-aria.aria-label')}
+                    title={t('browser-notice.collapse.label')}
                 >
                     ×
                 </button>

@@ -9,7 +9,7 @@
 //   update→timer.update({id, …}), start/stop→timer.start|stop(id), delete→timer.delete(id).
 // Passing a name string where an id is expected fails loudly with `-32602 unmarshal to int64`,
 // so a missed call site can never silently act on the wrong entry.
-import { rpcCall, RpcMethod, JsonRpcResponse } from './rpc';
+import { rpcCall, rpcFailure, RpcMethod } from './rpc';
 
 export interface TimerItemType {
     /** Server-assigned identity. Every mutating RPC addresses the timer by this, never by name. */
@@ -65,9 +65,6 @@ interface DelTimerResType {
     success: boolean;
 }
 
-const rpcErrMessage = (res: JsonRpcResponse<unknown>): string | null =>
-    res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-
 /**
  * Map one `timer.*` RPC row (backend `timer.Info`) into TimerItemType.
  *
@@ -111,8 +108,8 @@ const errEnvelope = (msg: string): any => ({
 export const getTimer = async (): Promise<TimerListResType> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.timer.list, []);
-        const err = rpcErrMessage(res);
-        if (err) return { success: false, reason: err, elapse: '', data: [] };
+        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
+        if (err) return err;
         const rows = (res?.result ?? []) as any[];
         return { success: true, reason: 'success', elapse: '', data: rows.map(toTimerItem) };
     } catch (e) {
@@ -127,8 +124,8 @@ export const getTimer = async (): Promise<TimerListResType> => {
 export const getTimerItem = async (aTimerId: number): Promise<TimerItemResType> => {
     try {
         const res = await rpcCall<any>(RpcMethod.timer.get, [aTimerId]);
-        const err = rpcErrMessage(res);
-        if (err) return errEnvelope(err);
+        const err = rpcFailure(res, errEnvelope);
+        if (err) return err;
         return { success: true, reason: 'success', elapse: '', data: toTimerItem(res?.result) };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
@@ -152,8 +149,8 @@ export const genTimer = async (aData: CreatePayloadType, aTimerName: string): Pr
         const res = await rpcCall<number>(RpcMethod.timer.add, [
             { name: aTimerName, spec: aData.schedule, command: aData.path, autoStart: Boolean(aData.autoStart), continueOnError: Boolean(aData.continueOnError) },
         ]);
-        const err = rpcErrMessage(res);
-        if (err) return errEnvelope(err);
+        const err = rpcFailure(res, errEnvelope);
+        if (err) return err;
         return { success: true, reason: 'success', elapse: '', id: Number(res?.result ?? 0) };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
@@ -177,8 +174,8 @@ export const modTimer = async (aData: EditPayloadType, aTimerId: number): Promis
         const res = await rpcCall(RpcMethod.timer.update, [
             { id: aTimerId, spec: aData.schedule, command: aData.path, autoStart: Boolean(aData.autoStart), continueOnError: Boolean(aData.continueOnError) },
         ]);
-        const err = rpcErrMessage(res);
-        return err ? errEnvelope(err) : { success: true, reason: 'success', elapse: '' };
+        const err = rpcFailure(res, errEnvelope);
+        return err ?? { success: true, reason: 'success', elapse: '' };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
     }
@@ -191,8 +188,8 @@ export const sendTimerCommand = async (aCommand: string, aTimerId: number): Prom
     const method = /stop/i.test(aCommand) ? RpcMethod.timer.stop : RpcMethod.timer.start;
     try {
         const res = await rpcCall(method, [aTimerId]);
-        const err = rpcErrMessage(res);
-        return err ? { success: false, reason: err } : { success: true, reason: 'success' };
+        const err = rpcFailure(res, reason => ({ success: false, reason }));
+        return err ?? { success: true, reason: 'success' };
     } catch (e) {
         return { success: false, reason: e instanceof Error ? e.message : String(e) };
     }
@@ -204,8 +201,8 @@ export const sendTimerCommand = async (aCommand: string, aTimerId: number): Prom
 export const delTimer = async (aTimerId: number): Promise<DelTimerResType> => {
     try {
         const res = await rpcCall(RpcMethod.timer.delete, [aTimerId]);
-        const err = rpcErrMessage(res);
-        return err ? { success: false, reason: err, elapse: '' } : { success: true, reason: 'success', elapse: '' };
+        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '' }));
+        return err ?? { success: true, reason: 'success', elapse: '' };
     } catch (e) {
         return { success: false, reason: e instanceof Error ? e.message : String(e), elapse: '' };
     }

@@ -1,7 +1,11 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { Page, Toast, CommonTable } from '@/design-system/components';
 import { isDatabaseWritable, normalizeDatabaseId } from '@/utils/currentDatabaseState';
 import { isMountedTableName } from '@/utils/qualifiedTableName';
 import { createTagAnalyzerBoardFromDatabaseSeries } from '@/components/tagAnalyzer/application/adapters';
+import { SeriesSchemaError, SeriesRangeLocalError, SeriesMetadataLocalError } from '@/components/tagAnalyzer/api/seriesSchemaError';
+import { localizeSeriesError } from '@/components/tagAnalyzer/format/localizeSeriesError';
 import { canOpenTagAnalyzerFromMetaColumns, createTagAnalyzerColumnsFromDbExplorer, getTagNameFromMetaRow } from './TagAnalyzerUtil';
 import { buildQualifiedTableName, CheckTableFlag, DATA_NUMBER_TYPE, E_TABLE_INFO, E_TABLE_TYPE, FetchCommonType, STR_NUM_ARR_TYPE } from './utils';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +42,7 @@ export const MetaTablePage = ({
     pMMetaColInfo?: any;
     pMetaView?: 'table' | 'hierarchy';
 }) => {
+    const { t } = useTranslation();
     const commands = useTabRuntimeCommands();
     const owner = useTabDialog(ownerTabId ?? '');
     const [sIsComponentLoad, setIsComponentLoad] = useState<boolean>(false);
@@ -335,7 +340,7 @@ export const MetaTablePage = ({
             });
 
             if (!sTagName) {
-                Toast.error('Cannot open Tag Analyzer because tag name is empty.');
+                showTranslatedToast(Toast.error, t => t('meta-table.no-tag.error'));
                 return;
             }
 
@@ -349,14 +354,15 @@ export const MetaTablePage = ({
                     sourceColumns: sSourceColumns,
                 });
                 if (!current()) return;
-                commands.appendAndSelectTab({ ...sTazBoard, id: commands.allocateTabId(), range_bgn: '', range_end: '' });
+                // A board created from a database series has no file migration warning.
+                commands.appendAndSelectTab({ ...sTazBoard, id: commands.allocateTabId(), range_bgn: '', range_end: '', loadWarning: undefined });
             } catch (error) {
                 if (!current()) return;
-                Toast.error(
-                    error instanceof Error
+                showTranslatedToast(Toast.error, t => (error instanceof SeriesSchemaError || error instanceof SeriesRangeLocalError || error instanceof SeriesMetadataLocalError)
+                        ? localizeSeriesError(error, t)
+                        : error instanceof Error
                         ? error.message
-                        : 'Failed to open Tag Analyzer.',
-                );
+                        : t('meta-table.analyzer-failed.error'));
             } finally {
                 controller.release(focus);
             }
@@ -457,12 +463,12 @@ export const MetaTablePage = ({
                     <>
                                 <Page.Body fixed={!sModUpdateInfo.isOpen} fullHeight={sModUpdateInfo.isOpen}>
                                     <Page.ContentBlock pHoverNone>
-                                        <Page.SubTitle>Meta Table</Page.SubTitle>
+                                        <Page.SubTitle>{t('db-table-detail.meta-table.label')}</Page.SubTitle>
                                     </Page.ContentBlock>
                                     {sModUpdateInfo.isOpen ? (
                                         <>
                                             <Page.ContentBlock>
-                                                <Page.ContentTitle>Input of tag meta</Page.ContentTitle>
+                                                <Page.ContentTitle>{t('meta-table.input.label')}</Page.ContentTitle>
                                             </Page.ContentBlock>
                                             {mMetaColumnListWithoutID?.map((column: string, colIdx: number) => {
                                                 return (
@@ -491,8 +497,8 @@ export const MetaTablePage = ({
                                             })}
                                             <Page.ContentBlock>
                                                 <Page.DpRow>
-                                                    <Page.TextButton data-testid="save" pIsDisable={!sModUpdateInfo?.values?.[0]} pText="SAVE" pType="CREATE" pCallback={handleInsertMeta} />
-                                                    <Page.TextButton data-testid="cancel" pText="CANCEL" pType="DELETE" pCallback={() => setModUpdateInfo({ isOpen: false, values: [], msg: undefined })} />
+                                                    <Page.TextButton data-testid="save" pIsDisable={!sModUpdateInfo?.values?.[0]} pText={t('meta-table.save.label')} pType="CREATE" pCallback={handleInsertMeta} />
+                                                    <Page.TextButton data-testid="cancel" pText={t('meta-table.cancel.label')} pType="DELETE" pCallback={() => setModUpdateInfo({ isOpen: false, values: [], msg: undefined })} />
                                                 </Page.DpRow>
                                                 {sModUpdateInfo?.msg ? <Page.TextResErr pText={sModUpdateInfo?.msg} /> : null}
                                             </Page.ContentBlock>
@@ -501,7 +507,7 @@ export const MetaTablePage = ({
                                     ) : null}
                                     <Page.ContentBlock pHoverNone>
                                         <Page.DpRowBetween>
-                                            <Page.ContentDesc data-testid="count">count: {sMetaTableCnt?.toLocaleString() ?? 0}</Page.ContentDesc>
+                                            <Page.ContentDesc data-testid="count">{t('meta-table.count.label', { value: sMetaTableCnt?.toLocaleString() ?? 0 })}</Page.ContentDesc>
                                             {sModUpdateInfo.isOpen ? (
                                                 <div />
                                             ) : (
@@ -512,20 +518,20 @@ export const MetaTablePage = ({
                                                     {allowedV$() ? (
                                                         <Page.TextButton
                                                             data-testid="info"
-                                                            pText="Info"
+                                                            pText={t('meta-table.info.label')}
                                                             mr={mCanEditMeta ? '8px' : '0'}
                                                             pType="STATUS"
                                                             pIcon={<BiInfoCircle style={{ marginRight: '4px' }} />}
                                                             pCallback={() => handleVirtualModal(sFilter, 'search')}
                                                         />
                                                     ) : null}
-                                                    {mCanEditMeta ? <Page.TextButton data-testid="insert" pText="+ Insert" mr="0" pType="CREATE" pCallback={handleInsertBlock} /> : null}
+                                                    {mCanEditMeta ? <Page.TextButton data-testid="insert" pText={t('meta-table.insert.label')} mr="0" pType="CREATE" pCallback={handleInsertBlock} /> : null}
                                                 </Page.DpRow>
                                             )}
                                         </Page.DpRowBetween>
                                         <Page.Input
                                             data-testid="search"
-                                            pPlaceholder={'Search'}
+                                            pPlaceholder={t('meta-table.search.label')}
                                             pValue={sFilter}
                                             pWidth={'100%'}
                                             pCallback={(event: React.FormEvent<HTMLInputElement>) => handleSearchTxt(event)}
@@ -561,7 +567,7 @@ export const MetaTablePage = ({
                                         pCallback={() => ModMeta('DELETE', sDelInfo)}
                                         pContents={
                                             <div className="body-content">
-                                                <span>{`Do you want to delete this meta (${sDelInfo ?? ''})?`}</span>
+                                                <span>{t('meta-table.delete-confirm.body', { name: sDelInfo ?? '' })}</span>
                                             </div>
                                         }
                                     />

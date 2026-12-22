@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Checkbox, Input } from '@/design-system/components';
 import type { PanelInfo } from '../../panelModel';
 import { Section, Stack, Text } from '../../../ui/Presentation';
@@ -14,12 +15,13 @@ export default function EditorGeneralTab({
     pOnChangeTimeConfig,
     pIsActive,
 }: EditorGeneralTabProps) {
+    const { t } = useTranslation();
     if (!pIsActive) return null;
     return (
-        <Section title="Chart title">
+        <Section title={t('tag-editor.chart-title.label')}>
             <Input
                 data-testid="editor-title-input"
-                aria-label="Chart title"
+                aria-label={t('tag-editor.chart-title.label')}
                 value={pTitle}
                 onChange={(event) => pOnChangeTitle(event.target.value)}
                 size="md"
@@ -35,14 +37,14 @@ export default function EditorGeneralTab({
                             useZoom: event.target.checked,
                         })
                     }
-                    label="Use Zoom when dragging"
+                    label={t('tag-editor.zoom.label')}
                     size="sm"
                 />
                 <span
                     title={
                         pModeConfig.isRaw
                             ? undefined
-                            : 'This option is only for raw data.'
+                            : t('tag-editor.raw-only.label')
                     }
                 >
                     <Checkbox
@@ -56,7 +58,7 @@ export default function EditorGeneralTab({
                                 isOrderBy: event.target.checked,
                             })
                         }
-                        label="Order raw data by time"
+                        label={t('tag-editor.order-raw.label')}
                         size="sm"
                     />
                 </span>
@@ -69,7 +71,7 @@ export default function EditorGeneralTab({
                             useNormalize: event.target.checked,
                         })
                     }
-                    label="Normalize values"
+                    label={t('tag-editor.normalize.label')}
                     size="sm"
                 />
                 <Checkbox
@@ -84,13 +86,13 @@ export default function EditorGeneralTab({
                                 : undefined,
                         })
                     }
-                    label="Save current visible range in TAZ"
+                    label={t('tag-editor.save-range.label')}
                     size="sm"
                 />
                 <Text as="div" variant="caption" tone="subtle" className={styles.savedRangeNote}>
                     {pTimeConfig.useLastViewedRange
-                        ? 'Save and Save As will include the current visible range.'
-                        : 'Save and Save As will use the configured panel range.'}
+                        ? t('tag-editor.range-visible.label')
+                        : t('tag-editor.range-configured.label')}
                 </Text>
             </Stack>
         </Section>

@@ -35,6 +35,15 @@ export interface JsonRpcResponse<T> {
     error?: JsonRpcError;
 }
 
+/** Keep the repository-specific response shape. Only a missing message calls for a
+ * localized explanation. A server can send the exact same words as the fallback. */
+export function rpcFailure<T extends object>(response: JsonRpcResponse<unknown>, encode: (reason: string) => T) {
+    const error = response?.error;
+    if (!error) return null;
+    if (error.message) return encode(error.message);
+    return { ...encode(`JSON-RPC error ${error.code}`), rpcErrorCode: error.code };
+}
+
 export interface JsonRpcOptions {
     signal?: AbortSignal;
 }
@@ -50,7 +59,7 @@ export interface JsonRpcOptions {
  * as a DOMException-like `AbortError` to align with fetch() semantics.
  */
 export class RpcTransportError extends Error {
-    constructor(message: string) {
+    constructor(message: string, readonly issue?: { kind: 'caller-unregistered'; method: string }) {
         super(message);
         this.name = 'RpcTransportError';
     }
@@ -122,7 +131,7 @@ export const callJsonRpc = async <T>(
         }
 
         if (!sWebSocketCaller) {
-            throw new RpcTransportError('WebSocket JSON-RPC caller is not registered');
+            throw new RpcTransportError('WebSocket JSON-RPC caller is not registered', { kind: 'caller-unregistered', method });
         }
 
         const rpcRequest: JsonRpcRequest = {

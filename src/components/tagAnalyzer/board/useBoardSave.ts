@@ -1,8 +1,7 @@
 import { useReadTabsTransaction, useTabOwner } from '@/features/tabs/runtime';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { Toast } from '@/design-system/components';
 import { useAbortController } from '@/hooks/useAbortController';
-import { saveBoardFile } from '@/utils/boardFileSave';
+import { saveBoardFile, type FileSaveErrorCode } from '@/utils/boardFileSave';
 import type { OverwriteDecision } from '@/utils/fileExistence';
 import { applyBoardSaveResult } from '@/utils/boardSaveResult';
 import { isTabOnFile } from '@/utils/boardAfterOverwrite';
@@ -17,9 +16,12 @@ export function useBoardSave({
     applySaveResult,
     onSavedBoard,
     onFileSaved,
+    onSaveNotice,
     getSaveBoards,
 }: UseBoardSaveParams) {
     useTabFileQueueState(board.id, board.path ? board.path + board.name : '');
+    const onSaveNoticeRef = useRef(onSaveNotice);
+    onSaveNoticeRef.current = onSaveNotice;
     const [isSaveAsOpen, setIsSaveAsOpen] = useState(false);
     const { createSignal, releaseSignal, isCurrentLifetime, abort } = useAbortController();
     const currentBoard = useRef(board);
@@ -70,7 +72,7 @@ export function useBoardSave({
         try {
             let overwritten = !!destination?.overwritten;
             let latestAction = true;
-            let failureReason: string | undefined;
+            let failure: BoardSaveNotice = { kind: 'save-error' };
             const success = await saveBoardFile({
                 board,
                 target,
@@ -86,14 +88,16 @@ export function useBoardSave({
                     }
                     return canWrite();
                 },
-                onFailure: reason => {failureReason = reason;},
+                onFailure: (reason, details) => {
+                    failure = details?.fallbackUsed ? { kind: 'save-error', code: details.code } : { kind: 'save-error', reason };
+                },
                 canApply: () => isCurrentLifetime(signal),
                 canWrite,
                 getSaveBoards,
                 onRead: (loaded, observation) => {
-                    const actualOwner = onSavedBoard(loaded, { overwritten: false, acknowledgementOnly: true, observation });
+                    const actualOwner = onSavedBoard(loaded, { overwritten: false, acknowledgementOnly: true, readOnly: true, observation });
                     if (alive() && isTabOnFile(currentBoard.current, loaded, true)) {
-                        applySaveResult(actualOwner || applyBoardSaveResult(currentBoard.current, 'taz', loaded));
+                        applySaveResult(actualOwner || { ...currentBoard.current, savedCode: loaded.savedCode });
                     }
                 },
                 onSuccess: (savedBoard, context) => {
@@ -127,24 +131,24 @@ export function useBoardSave({
                 },
             });
             if (!success || !canFinishSave() || !latestAction) {
-                if (!success && !signal.aborted && canWrite()) Toast.error(failureReason ?? SAVE_ERROR_MESSAGE);
+                if (!success && !signal.aborted && canWrite()) {
+                    onSaveNoticeRef.current?.(failure);
+                }
                 return false;
             }
-            Toast.success(SAVE_SUCCESS_MESSAGE, {
-                testId: 'tag-analyzer-save-success-toast',
-            });
+            onSaveNoticeRef.current?.({ kind: 'save-success' });
 
             if (destination) {
                 try {
                     await onFileSaved(destination.directoryPath, destination.fileName, canFinishSave);
                 } catch {
-                    if (canFinishSave()) Toast.error(FILE_TREE_REFRESH_ERROR_MESSAGE);
+                    if (canFinishSave()) onSaveNoticeRef.current?.({ kind: 'tree-refresh-error' });
                 }
             }
             return canFinishSave();
         } catch {
             if (!isCurrentLifetime(signal)) return false;
-            if (!signal.aborted) Toast.error(SAVE_ERROR_MESSAGE);
+            if (!signal.aborted) onSaveNoticeRef.current?.({ kind: 'save-error' });
             return false;
         } finally {
             releaseSignal(signal);
@@ -207,11 +211,6 @@ export function useBoardSave({
 
 // -------------------- Local --------------------
 
-const SAVE_ERROR_MESSAGE = 'Failed to save TAZ file. Please try again.';
-const SAVE_SUCCESS_MESSAGE = 'TAZ file saved successfully.';
-const FILE_TREE_REFRESH_ERROR_MESSAGE =
-    'TAZ file saved, but file tree refresh failed.';
-
 type SaveDestination = {
     directoryPath: string;
     fileName: string;
@@ -221,6 +220,11 @@ type SaveDestination = {
     canWrite?: () => boolean;
 };
 
+export type BoardSaveNotice =
+    | { kind: 'save-success' }
+    | { kind: 'save-error'; reason?: string; code?: FileSaveErrorCode }
+    | { kind: 'tree-refresh-error' };
+
 type UseBoardSaveParams = {
     board: BoardInfo;
     isActive: boolean;
@@ -229,6 +233,7 @@ type UseBoardSaveParams = {
     onSavedBoard: (savedBoard: BoardInfo, opts: SavedBoardOptions) => BoardInfo | void;
     getSaveBoards?: () => BoardInfo[];
     onFileSaved: (directoryPath: string, fileName: string, canApply?: () => boolean) => Promise<void>;
+    onSaveNotice?: (notice: BoardSaveNotice) => void;
 };
 
 
@@ -236,6 +241,7 @@ export type SavedBoardOptions = {
     observation?: FileObservation;
     overwritten: boolean;
     acknowledgementOnly?: boolean;
+    readOnly?: boolean;
     isSaving?: (board: {id: string}) => boolean;
     saveAs?: boolean;
     owner?: Pick<BoardInfo, 'id' | 'name' | 'path'>;

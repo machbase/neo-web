@@ -74,6 +74,11 @@ export const useModalDialog = <T extends HTMLElement>(label: string) => {
         };
     }, []);
 
+    // Update the accessible name without resetting focus when the language or title changes.
+    useEffect(() => {
+        anchorRef.current?.closest('.modal')?.setAttribute('aria-label', label);
+    }, [label]);
+
     return anchorRef;
 };
 

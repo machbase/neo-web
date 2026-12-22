@@ -10,7 +10,7 @@
 // The external signatures and return envelopes ({ data, success, reason, elapse }) are kept as-is so
 // the bridge components render unchanged; only the internals are swapped to RPC + adapters.
 import { resMessage } from '@/utils/resMessage';
-import { rpcCall, RpcMethod, JsonRpcResponse } from './rpc';
+import { rpcCall, rpcFailure, RpcMethod } from './rpc';
 
 export type BridgeType = 'SQLite' | 'PostgreSQL' | 'MySQL' | 'MSSQL' | 'MQTT' | 'NATS';
 interface SubrItemType {
@@ -74,10 +74,6 @@ interface CommandRedType extends RES_COMM {
     };
 }
 
-// Extract a human-readable message from a JSON-RPC error envelope (null when there is no error).
-const rpcErrMessage = (res: JsonRpcResponse<unknown>): string | null =>
-    res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-
 // Build the failure envelope the call sites expect. The bridge/subscriber components read either
 // `.data.reason` or `.statusText` on failure, so fill both. Returned as `any` because the same shape
 // is reused across several distinct return types (GenKeyResType / CommandRedType / RES_COMM) whose
@@ -98,12 +94,12 @@ const errEnvelope = (msg: string): any => ({
 export const getBridge = async (): Promise<BridgeListResType> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.bridge.list, []);
-        const err = rpcErrMessage(res);
-        if (err) return { success: false, reason: err, elapse: '', data: [] };
+        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
+        if (err) return err;
         // the api core RESOLVES with the axios error (network failure) or the error response (HTTP
         // error) instead of rejecting, so a body that is not JSON-RPC is a failed read, not an empty
         // list (issue #1570 F-29)
-        if ((res as any)?.jsonrpc !== '2.0') return { success: false, reason: resMessage(res, (res as any)?.message || 'Failed to load bridges'), elapse: '', data: [] };
+        if ((res as any)?.jsonrpc !== '2.0') return { success: false, reason: resMessage(res, (res as any)?.message || ''), elapse: '', data: [] };
         const rows = (res?.result ?? []) as any[];
         const data: BridgeItemType[] = rows.map((it) => ({
             name: it?.name ?? it?.Name ?? '',
@@ -136,8 +132,8 @@ export const bridgeServerName = (aName: string) => aName.toLowerCase();
 export const genBridge = async (aData: CreatePayloadType): Promise<GenKeyResType> => {
     try {
         const res = await rpcCall(RpcMethod.bridge.add, [bridgeServerName(aData.name), aData.type.toLowerCase(), aData.path]);
-        const err = rpcErrMessage(res);
-        return err ? errEnvelope(err) : ({ success: true, reason: 'success', elapse: '' } as GenKeyResType);
+        const err = rpcFailure(res, errEnvelope);
+        return err ?? ({ success: true, reason: 'success', elapse: '' } as GenKeyResType);
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
     }
@@ -149,8 +145,8 @@ export const genBridge = async (aData: CreatePayloadType): Promise<GenKeyResType
 export const delBridge = async (aTargetName: string): Promise<DelResType> => {
     try {
         const res = await rpcCall(RpcMethod.bridge.delete, [aTargetName]);
-        const err = rpcErrMessage(res);
-        return err ? errEnvelope(err) : { success: true, reason: 'success', elapse: '' };
+        const err = rpcFailure(res, errEnvelope);
+        return err ?? { success: true, reason: 'success', elapse: '' };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
     }
@@ -173,8 +169,8 @@ const FETCH_COUNT = 50;
  */
 const queryBridge = async (aBridgeName: string, aQuery: string): Promise<CommandRedType> => {
     const queryRes = await rpcCall<any>(RpcMethod.bridge.query, [aBridgeName, aQuery]);
-    const queryErr = rpcErrMessage(queryRes);
-    if (queryErr) return errEnvelope(queryErr);
+    const queryErr = rpcFailure(queryRes, errEnvelope);
+    if (queryErr) return queryErr;
 
     const result = queryRes?.result ?? {};
     const handle: string = result?.handle ?? result?.Handle ?? '';
@@ -185,8 +181,8 @@ const queryBridge = async (aBridgeName: string, aQuery: string): Promise<Command
     try {
         while (rows.length < MAX_QUERY_ROWS) {
             const fetchRes = await rpcCall<any>(RpcMethod.bridge.result.fetch, [handle, FETCH_COUNT]);
-            const fetchErr = rpcErrMessage(fetchRes);
-            if (fetchErr) return errEnvelope(fetchErr);
+            const fetchErr = rpcFailure(fetchRes, errEnvelope);
+            if (fetchErr) return fetchErr;
             const r = fetchRes?.result ?? {};
             if (r?.hasNoRows ?? r?.HasNoRows ?? false) break;
             // Accept both shapes: a batch (`rows`: array of rows, count-aware backend) or a single row
@@ -225,17 +221,17 @@ export const commandBridge = async (aState: CommandBridgeStateType, aBridgeName:
     try {
         if (aState === 'test') {
             const res = await rpcCall<boolean>(RpcMethod.bridge.test, [aBridgeName]);
-            const err = rpcErrMessage(res);
+            const err = rpcFailure(res, errEnvelope);
             // No `data` on success so the caller stores the whole envelope and reads `.data.success`.
-            return err ? errEnvelope(err) : { success: true, reason: 'success', elapse: '' };
+            return err ?? { success: true, reason: 'success', elapse: '' };
         }
         if (aState === 'query') {
             return await queryBridge(aBridgeName, aCommand ?? '');
         }
         // exec: non-SELECT statement → return the exec result inside the success envelope.
         const res = await rpcCall<any>(RpcMethod.bridge.exec, [aBridgeName, aCommand ?? '']);
-        const err = rpcErrMessage(res);
-        if (err) return errEnvelope(err);
+        const err = rpcFailure(res, errEnvelope);
+        if (err) return err;
         const r = res?.result ?? {};
         return {
             success: true,
@@ -288,8 +284,8 @@ const toSubrItem = (s: any): SubrItemType => {
 export const getSubr = async (): Promise<SUBR_RES_TYPE> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.subscriber.list, []);
-        const err = rpcErrMessage(res);
-        if (err) return { success: false, reason: err, elapse: '', data: [] };
+        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
+        if (err) return err;
         const rows = (res?.result ?? []) as any[];
         return { success: true, reason: 'success', elapse: '', data: rows.map(toSubrItem) };
     } catch (e) {
@@ -304,8 +300,8 @@ export const getSubr = async (): Promise<SUBR_RES_TYPE> => {
 export const getSubrItem = async (aSubrId: number): Promise<SUBR_ITEM_RES_TYPE> => {
     try {
         const res = await rpcCall<any>(RpcMethod.subscriber.get, [aSubrId]);
-        const err = rpcErrMessage(res);
-        if (err) return errEnvelope(err);
+        const err = rpcFailure(res, errEnvelope);
+        if (err) return err;
         return { success: true, reason: 'success', elapse: '', data: toSubrItem(res?.result) };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
@@ -346,8 +342,8 @@ export const genSubr = async (aData: any): Promise<RES_COMM & { id?: number }> =
             req.mqtt = { topic: aData?.topic, qos: Number(aData?.QoS ?? 0) };
         }
         const res = await rpcCall<number>(RpcMethod.subscriber.add, [req]);
-        const err = rpcErrMessage(res);
-        return err ? errEnvelope(err) : { success: true, reason: 'success', elapse: '', id: Number(res?.result ?? 0) };
+        const err = rpcFailure(res, errEnvelope);
+        return err ?? { success: true, reason: 'success', elapse: '', id: Number(res?.result ?? 0) };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
     }
@@ -361,8 +357,8 @@ export const genSubr = async (aData: any): Promise<RES_COMM & { id?: number }> =
 export const delSubr = async (aSubrId: number): Promise<RES_COMM> => {
     try {
         const res = await rpcCall(RpcMethod.subscriber.delete, [aSubrId]);
-        const err = rpcErrMessage(res);
-        return err ? errEnvelope(err) : { success: true, reason: 'success', elapse: '' };
+        const err = rpcFailure(res, errEnvelope);
+        return err ?? { success: true, reason: 'success', elapse: '' };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
     }
@@ -378,8 +374,8 @@ export const commandSubr = async (aState: CommandSubrStateType, aSubrId: number)
     const method = aState === 'stop' ? RpcMethod.subscriber.stop : RpcMethod.subscriber.start;
     try {
         const res = await rpcCall(method, [aSubrId]);
-        const err = rpcErrMessage(res);
-        return err ? errEnvelope(err) : { success: true, reason: 'success', elapse: '' };
+        const err = rpcFailure(res, errEnvelope);
+        return err ?? { success: true, reason: 'success', elapse: '' };
     } catch (e) {
         return errEnvelope(e instanceof Error ? e.message : String(e));
     }

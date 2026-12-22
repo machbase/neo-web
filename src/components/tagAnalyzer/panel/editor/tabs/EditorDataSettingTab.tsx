@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Checkbox } from '@/design-system/components';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Tooltip } from 'react-tooltip';
@@ -25,6 +26,7 @@ export default function EditorDataSettingTab({
     pOnChangeDisplayConfig: (config: PanelDisplay) => void;
     pIsActive: boolean;
 }) {
+    const { t } = useTranslation();
     if (!pIsActive) return null;
     if (!pAxisKind) {
         return <Text variant="caption" tone="danger">{pDataValidationMessage}</Text>;
@@ -59,12 +61,12 @@ export default function EditorDataSettingTab({
                 />
                 <Tooltip
                     anchorSelect={`.data-density-${field}-tooltip`}
-                    content={DATA_DENSITY_DESCRIPTION}
+                    content={t('tag-editor.density-tooltip.label')}
                 />
                 {sPixelsPerTick !== undefined &&
                     !isValidPositiveNumber(sPixelsPerTick) && (
                     <Text variant="caption" tone="danger">
-                        Points and pixels must be greater than 0.
+                        {t('tag-editor.density-error.label')}
                     </Text>
                 )}
             </Stack>
@@ -108,39 +110,39 @@ export default function EditorDataSettingTab({
     };
 
     const rawNavigatorTooltip = pAxisKind === 'numeric'
-        ? 'Raw numeric navigator data requires database sampling.'
-        : 'Raw navigator data uses average buckets by default. Enable sampling to use database sampling.';
+        ? t('tag-editor.numeric-tooltip.label')
+        : t('tag-editor.time-tooltip.label');
     const sUseRawNavigatorSampling = pDisplayConfig.rawNavigatorSampling.enabled;
     return (
         <div className={styles.dataSettingGrid}>
-            <Section title="Calculation Mode" testId="calculated-settings">
+            <Section title={t('tag-editor.calculation-mode.label')} testId="calculated-settings">
                 <Text as="h5" variant="section" tone="secondary" className="data-density-calculated-tooltip">
-                    Main Chart Data Density
+                    {t('tag-editor.main-density.label')}
                 </Text>
                 {renderDataDensityInput('calculated')}
                 <Text as="h5" variant="section" tone="secondary" className="data-density-calculatedNavigator-tooltip">
-                    Nav Bar Data Density
+                    {t('tag-editor.nav-density.label')}
                 </Text>
                 {renderDataDensityInput('calculatedNavigator')}
             </Section>
-            <Section title="Raw Mode" testId="raw-settings">
-                <Text as="h5" variant="section" tone="secondary">Main Chart</Text>
+            <Section title={t('tag-editor.raw-mode.label')} testId="raw-settings">
+                <Text as="h5" variant="section" tone="secondary">{t('tag-editor.main-chart.label')}</Text>
                 <TooltipRow
                     anchorClass="main-chart-sampling-tooltip"
-                    label="Use main chart sampling"
-                    content="Main raw chart data uses this database sampling value instead of the fixed 20,000-row query."
+                    label={t('tag-editor.main-sampling.label')}
+                    content={t('tag-editor.main-sampling-help.label')}
                 >
                     {renderSamplingInput('mainChartSampling')}
                 </TooltipRow>
-                <Text as="h5" variant="section" tone="secondary">Nav Bar</Text>
+                <Text as="h5" variant="section" tone="secondary">{t('tag-editor.nav-bar.label')}</Text>
                 <TooltipRow
                     anchorClass="navigation-sampling-tooltip"
-                    label="Use navigation sampling"
+                    label={t('tag-editor.nav-sampling.label')}
                     content={rawNavigatorTooltip}
                 >
                     {renderSamplingInput('rawNavigatorSampling')}
                     <Text variant="body" tone="secondary" truncate className={controls.chip}>
-                        {sUseRawNavigatorSampling ? 'Sampled' : 'Average'}
+                        {t(sUseRawNavigatorSampling ? 'tag-editor.sampled.label' : 'tag-editor.average.label')}
                     </Text>
                 </TooltipRow>
             </Section>
@@ -152,8 +154,6 @@ export default function EditorDataSettingTab({
 
 type PixelsPerTickField = 'calculated' | 'calculatedNavigator';
 
-const DATA_DENSITY_DESCRIPTION =
-    'Sets point density. Rollup may use a coarser interval.';
 const DATA_DENSITY_VALUE_PRECISION = 6;
 const DEFAULT_DATA_DENSITY_POINTS = 1;
 const MIN_READABLE_DATA_DENSITY_PIXELS = 1;
@@ -195,6 +195,7 @@ function DataDensityRatioInput({
     pixelsPerTick: number | undefined;
     onChange: (value: number | undefined) => void;
 }) {
+    const { t } = useTranslation();
     const [sDraft, setDraft] = useState<DataDensityDraft>(() =>
         toDataDensityDraft(pixelsPerTick),
     );
@@ -240,7 +241,7 @@ function DataDensityRatioInput({
         <Inline gap={12} className={styles.dataSettingRow}>
             {(['points', 'pixels'] as const).map((field) => (
                 <Fragment key={field}>
-                    {field === 'pixels' && <Text variant="label" tone="muted">per</Text>}
+                    {field === 'pixels' && <Text variant="label" tone="muted">{t('tag-editor.per.label')}</Text>}
                     <Inline>
                         <NumberInput
                             data-testid={field}
@@ -249,16 +250,16 @@ function DataDensityRatioInput({
                             onChange={(value) => patchDraft({ [field]: value })}
                             width="compact"
                         />
-                        <Text variant="label" tone="muted">{field}</Text>
+                        <Text variant="label" tone="muted">{t(`tag-editor.${field}.label`)}</Text>
                     </Inline>
                 </Fragment>
             ))}
             <Text variant="body" tone="secondary" truncate className={controls.chip}>
                 {sIsAutomatic
-                    ? 'Automatic density'
+                    ? t('tag-editor.automatic-density.label')
                     : isValidPositiveNumber(sDataDensity)
-                      ? `${sDataDensity} points/pixel`
-                      : 'Invalid density'}
+                      ? t('tag-editor.ratio.label', { value: sDataDensity })
+                      : t('tag-editor.invalid-density.label')}
             </Text>
         </Inline>
     );

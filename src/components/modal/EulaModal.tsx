@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { SetStateAction, useEffect, useState } from 'react';
 import { Key } from '@/assets/icons/Icon';
 import { apiGetEula, apiPostEulaAccept } from '@/api/repository/api';
@@ -11,6 +12,7 @@ export interface modalProps {
 }
 
 export const EulaModal = ({ set }: { set: React.Dispatch<SetStateAction<boolean>> }) => {
+    const { t } = useTranslation();
     const [svrState, setSvrState] = useState<boolean>(false);
     const [sEulaInfo, setEulaInfo] = useState<string>('');
     const [sErrMsg, setErrMsg] = useState<string | undefined>(undefined);
@@ -49,7 +51,7 @@ export const EulaModal = ({ set }: { set: React.Dispatch<SetStateAction<boolean>
             <Modal.Header>
                 <Modal.Title>
                     <Key />
-                    <span>LICENSE</span>
+                    <span>{t('eula.header.title')}</span>
                 </Modal.Title>
                 <Modal.Close />
             </Modal.Header>
@@ -63,10 +65,10 @@ export const EulaModal = ({ set }: { set: React.Dispatch<SetStateAction<boolean>
             )}
             <Modal.Footer>
                 <Button data-testid="agree" variant="primary" onClick={handleAccept} loading={svrState}>
-                    Agree
+                    {t('eula.agree.label')}
                 </Button>
                 <Button variant="danger" onClick={() => set(false)}>
-                    Decline
+                    {t('eula.decline.label')}
                 </Button>
             </Modal.Footer>
         </Modal.Root>

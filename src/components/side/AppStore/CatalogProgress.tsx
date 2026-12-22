@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // The catalog's loading indicator: a 2px indeterminate bar on the seam between
 // the pinned controls and the card list.
 //
@@ -19,5 +20,7 @@ export interface CatalogProgressProps {
     pLoading: boolean;
 }
 
-export const CatalogProgress = ({ pLoading }: CatalogProgressProps) =>
-    pLoading ? <div data-testid="catalog-progress" className="app-store-catalog-progress" role="progressbar" aria-label="Loading catalog" /> : null;
+export const CatalogProgress = ({ pLoading }: CatalogProgressProps) => {
+    const { t } = useTranslation();
+    return pLoading ? <div data-testid="catalog-progress" className="app-store-catalog-progress" role="progressbar" aria-label={t('appstore.loading-catalog.label')} /> : null;
+};

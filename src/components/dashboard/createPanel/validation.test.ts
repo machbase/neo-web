@@ -1,14 +1,9 @@
 import {
     TAG_INDEPENDENT_PANEL_TYPES,
-    TAG_SELECTION_REQUIRED_MESSAGE,
+    getPanelEditorIssue,
     getFirstMissingTagSelectionBlockId,
     getFirstMissingTimeFieldBlockId,
-    getTagSelectionValidationMessage,
-    getTimeFieldValidationMessage,
-    TIME_FIELD_REQUIRED_MESSAGE,
     getFirstMissingValueFieldBlockId,
-    getValueFieldValidationMessage,
-    VALUE_FIELD_REQUIRED_MESSAGE,
 } from './validation';
 
 const createTagBlock = (overrides: Record<string, any> = {}) => ({
@@ -30,43 +25,36 @@ describe('getFirstMissingTagSelectionBlockId', () => {
         name: string;
         panelOption: any;
         expectedBlockId: string | undefined;
-        expectedMessage: string | undefined;
     }> = [
         {
             name: 'excludes Tql chart panels even with an empty default tag block',
             panelOption: createPanelOption('Tql chart', [createTagBlock({ id: 'b1', tag: '' })]),
             expectedBlockId: undefined,
-            expectedMessage: undefined,
         },
         {
             name: 'excludes Video panels with an empty tag block (regression)',
             panelOption: createPanelOption('Video', [createTagBlock({ id: 'b1', tag: '' })]),
             expectedBlockId: undefined,
-            expectedMessage: undefined,
         },
         {
             name: 'flags tag-dependent Line panels with an unselected tag',
             panelOption: createPanelOption('Line', [createTagBlock({ id: 'b1', tag: '' })]),
             expectedBlockId: 'b1',
-            expectedMessage: TAG_SELECTION_REQUIRED_MESSAGE,
         },
         {
             name: 'skips blocks that use custom query (useCustom)',
             panelOption: createPanelOption('Line', [createTagBlock({ id: 'b1', tag: '', useCustom: true })]),
             expectedBlockId: undefined,
-            expectedMessage: undefined,
         },
         {
             name: 'skips blocks that use full typing (customFullTyping.use)',
             panelOption: createPanelOption('Line', [createTagBlock({ id: 'b1', tag: '', customFullTyping: { use: true, text: 'select 1' } })]),
             expectedBlockId: undefined,
-            expectedMessage: undefined,
         },
         {
             name: 'accepts a tag-dependent panel with a selected tag',
             panelOption: createPanelOption('Line', [createTagBlock({ id: 'b1', tag: 'SENSOR-1' })]),
             expectedBlockId: undefined,
-            expectedMessage: undefined,
         },
         {
             name: 'returns the first missing block among multiple blocks',
@@ -75,19 +63,18 @@ describe('getFirstMissingTagSelectionBlockId', () => {
                 createTagBlock({ id: 'b2', tag: '' }),
             ]),
             expectedBlockId: 'b2',
-            expectedMessage: TAG_SELECTION_REQUIRED_MESSAGE,
         },
     ];
 
-    test.each(cases)('$name', ({ panelOption, expectedBlockId, expectedMessage }) => {
+    test.each(cases)('$name', ({ panelOption, expectedBlockId }) => {
         expect(getFirstMissingTagSelectionBlockId(panelOption)).toBe(expectedBlockId);
-        expect(getTagSelectionValidationMessage(panelOption)).toBe(expectedMessage);
+        expect(getPanelEditorIssue(panelOption)).toEqual(expectedBlockId == null ? undefined : { code: 'tag-required', params: { blockId: expectedBlockId } });
     });
 
     test('handles undefined / empty panel options without throwing', () => {
         expect(getFirstMissingTagSelectionBlockId(undefined)).toBeUndefined();
         expect(getFirstMissingTagSelectionBlockId({})).toBeUndefined();
-        expect(getTagSelectionValidationMessage(undefined)).toBeUndefined();
+        expect(getPanelEditorIssue(undefined)).toBeUndefined();
     });
 
     test('TAG_INDEPENDENT_PANEL_TYPES matches the ChartTypeList keys used for exclusion', () => {
@@ -115,12 +102,12 @@ describe('getFirstMissingTimeFieldBlockId', () => {
     // DEMO_TRANSACTION is exactly this: ORDER_ID / ITEM / QTY, no DATETIME column anywhere.
     test('a block whose table has no time column is caught', () => {
         expect(getFirstMissingTimeFieldBlockId(panel([block()]))).toBe('b1');
-        expect(getTimeFieldValidationMessage(panel([block()]))).toBe(TIME_FIELD_REQUIRED_MESSAGE);
+        expect(getPanelEditorIssue(panel([block()]))).toEqual({ code: 'missing-time', params: { blockId: 'b1' } });
     });
 
     test('a block that resolved a time column is fine', () => {
         expect(getFirstMissingTimeFieldBlockId(panel([block({ time: 'TS' })]))).toBeUndefined();
-        expect(getTimeFieldValidationMessage(panel([block({ time: 'TS' })]))).toBeUndefined();
+        expect(getPanelEditorIssue(panel([block({ time: 'TS' })]))).toBeUndefined();
     });
 
     test('it names the first offending block, not just any', () => {
@@ -150,7 +137,7 @@ describe('getFirstMissingTimeFieldBlockId', () => {
     test('a malformed panel is not an error', () => {
         expect(getFirstMissingTimeFieldBlockId(undefined)).toBeUndefined();
         expect(getFirstMissingTimeFieldBlockId({})).toBeUndefined();
-        expect(getTimeFieldValidationMessage(undefined)).toBeUndefined();
+        expect(getPanelEditorIssue(undefined)).toBeUndefined();
     });
 });
 
@@ -166,6 +153,7 @@ describe('getFirstMissingValueFieldBlockId', () => {
     const blockWith = (columns: any[], overrides: Record<string, any> = {}) => ({
         id: 'b1',
         type: 'view',
+        time: 'TS',
         useCustom: true,
         customFullTyping: { use: false, text: '' },
         tableInfo: columns,
@@ -218,12 +206,27 @@ describe('getFirstMissingValueFieldBlockId', () => {
     });
 
     test('the message is returned only when a block is missing one', () => {
-        expect(getValueFieldValidationMessage(createPanelOption('Line', [blockWith([VARCHAR, DATETIME])]))).toBe(VALUE_FIELD_REQUIRED_MESSAGE);
-        expect(getValueFieldValidationMessage(createPanelOption('Line', [blockWith([DOUBLE])]))).toBeUndefined();
+        expect(getPanelEditorIssue(createPanelOption('Line', [blockWith([VARCHAR, DATETIME])]))).toEqual({ code: 'missing-value', params: { blockId: 'b1' } });
+        expect(getPanelEditorIssue(createPanelOption('Line', [blockWith([DOUBLE])]))).toBeUndefined();
     });
 
     test('a malformed panel is not an error', () => {
         expect(getFirstMissingValueFieldBlockId(undefined)).toBeUndefined();
         expect(getFirstMissingValueFieldBlockId({ type: 'Line' })).toBeUndefined();
     });
+});
+
+test('returns only the first issue in save order and accepts block ID zero', () => {
+    const block = { ...createTagBlock(), tag: '', id: 0, tableInfo: [['NAME', 5]], time: '' };
+    const panel = { type: 'Line', blockList: [block, createTagBlock()], useCustomTime: true, timeRange: { start: 2000, end: 1000 } };
+    expect(getPanelEditorIssue(panel)).toEqual({ code: 'tag-required', params: { blockId: 0 } });
+    panel.blockList = [block];
+    block.tag = 'A';
+    expect(getPanelEditorIssue(panel)).toEqual({ code: 'missing-time', params: { blockId: 0 } });
+    block.time = 'TS';
+    expect(getPanelEditorIssue(panel)).toEqual({ code: 'missing-value', params: { blockId: 0 } });
+    block.tableInfo.push(['VAL', 20]);
+    expect(getPanelEditorIssue(panel)).toEqual({ code: 'start-before-end' });
+    expect(getPanelEditorIssue({ ...panel, useCustomTime: false })).toBeUndefined();
+    expect(getPanelEditorIssue({ ...panel, timeRange: { start: 1000, end: 2000 } })).toBeUndefined();
 });

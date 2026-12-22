@@ -1,5 +1,7 @@
+import type en from '@/i18n/locales/en.json';
 import type { RangeState } from '../rangeControl/rangeControlModel';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     Button,
     Page,
@@ -46,6 +48,7 @@ export default function PanelEditor({
     pPreviewEditorRange?: (config: PanelInfo) => RangeState | undefined;
     pRollupTableList: RollupTableMap;
 }) {
+    const { t } = useTranslation();
     const sOriginalAxisKind = getSeriesListAxisKind(pPanelInfo.query.tagSet);
     const chartRange = { mainRange: pMainRange, navigatorRange: pNavigatorRange };
     const [sObservedChartRange, setObservedChartRange] = useState(chartRange);
@@ -102,13 +105,18 @@ export default function PanelEditor({
     const sAxisKind = getSeriesListAxisKind(
         sEditorConfig.query.tagSet,
     );
-    const sTabMessages = validatePanelEditorDraft(sEditorConfig, {
+    const sTabIssues = validatePanelEditorDraft(sEditorConfig, {
         lockedAxisKind: sOriginalAxisKind,
         dataRange: pDataRange,
         mainRange: pMainRange,
         navigatorRange: pNavigatorRange,
         referenceTimeMs: Date.now(),
     });
+    const sTabMessages = Object.fromEntries(PANEL_EDITOR_TABS.map((tab) => {
+        const issue = sTabIssues[tab];
+        const key: keyof (typeof en)['panel-editor']['validation'] | undefined = issue?.code;
+        return [tab, key && t(`panel-editor.validation.${key}.error`)];
+    })) as Record<PanelEditorTab, string | undefined>;
     const sRangeInput = sEditorConfig.time.rangeInput;
     const sInvalidTab = PANEL_EDITOR_TABS.find(
         (tab) => sTabMessages[tab] !== undefined,
@@ -184,12 +192,13 @@ export default function PanelEditor({
             <Page className={styles.editorPage}>
                 <Inline gap={12} justify="between" wrap className={styles.header}>
                     <Inline gap={12} className={styles.headerMain}>
-                        <Text as="h3" variant="title" tone="default" className={styles.headerTitle}>Edit panel</Text>
+                        <Text as="h3" variant="title" tone="default" className={styles.headerTitle}>{t('panel-editor.header.title')}</Text>
                         <Inline className={styles.tabContainer}>
                             <Page.TabList className={styles.tabList}>
                                 {PANEL_EDITOR_TABS.map((item) => {
                                     const sTabIsInvalid =
                                         sTabMessages[item] !== undefined;
+                                    const sTabLabel = t(`panel-editor.tabs.${item.toLowerCase().replace(' ', '-')}.label`);
                                     return (
                                         <Page.TabItem
                                             key={item}
@@ -215,16 +224,16 @@ export default function PanelEditor({
                                                 }
                                                 aria-label={
                                                     sTabIsInvalid
-                                                        ? `${item}, invalid settings`
-                                                        : item
+                                                        ? t('panel-editor.invalid-tab.label', { name: sTabLabel })
+                                                        : sTabLabel
                                                 }
                                                 title={
                                                     sTabIsInvalid
-                                                        ? `${item}: ${sTabMessages[item]}`
+                                                        ? `${sTabLabel}: ${sTabMessages[item]}`
                                                         : undefined
                                                 }
                                             >
-                                                {item}
+                                                {sTabLabel}
                                             </button>
                                         </Page.TabItem>
                                     );
@@ -235,7 +244,7 @@ export default function PanelEditor({
                     <Inline
                         title={
                             !sHasEditorChanges
-                                ? 'There are no changes to apply'
+                                ? t('panel-editor.no-changes.label')
                                 : sValidationMessage
                         }
                         className={styles.actions}
@@ -255,12 +264,12 @@ export default function PanelEditor({
                                 .join(' ')}
                         >
                             {sHasEditorChanges ? (
-                                'You have unapplied changes.'
+                                t('panel-editor.unapplied.label')
                             ) : (
                                 <>
-                                    Changes applied to this session.
+                                    {t('panel-editor.applied.success')}
                                     <br />
-                                    Save to TAZ to keep changes.
+                                    {t('panel-editor.save.hint')}
                                 </>
                             )}
                         </Text>
@@ -270,7 +279,7 @@ export default function PanelEditor({
                             size="sm"
                             onClick={pOnClose}
                         >
-                            Close
+                            {t('panel-editor.close.label')}
                         </Button>
                         <Button
                             data-testid="editor-apply"
@@ -279,7 +288,7 @@ export default function PanelEditor({
                             disabled={!sCanApplyEditorChanges}
                             onClick={applyEditorChanges}
                         >
-                            Apply
+                            {t('panel-editor.apply.label')}
                         </Button>
                     </Inline>
                 </Inline>

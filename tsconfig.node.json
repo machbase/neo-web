@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
-    "composite": true,
+    "target": "ES2021",
+    "noEmit": true,
     "skipLibCheck": true,
     "module": "ESNext",
     "moduleResolution": "bundler",

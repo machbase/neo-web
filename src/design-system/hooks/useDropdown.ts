@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useRef, useCallback, useEffect, KeyboardEvent } from 'react';
 
 export interface DropdownOption {
@@ -68,7 +69,9 @@ export interface UseDropdownReturn {
 }
 
 export const useDropdown = (props: UseDropdownProps): UseDropdownReturn => {
-    const { options, value, defaultValue, onChange, onOpenChange, disabled = false, placeholder = 'Select an option' } = props;
+    const { t } = useTranslation();
+    const { options, value, defaultValue, onChange, onOpenChange, disabled = false } = props;
+    const placeholder = props.placeholder ?? t('selection-controls.select-option.label');
 
     // State
     const [isOpen, setIsOpen] = useState(false);

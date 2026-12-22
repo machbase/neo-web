@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // The README drawer inside a package's `APP:` tab.
 //
 // AN INSTALLED PACKAGE'S README DOES NOT GET A TAB. Before install it does — the
@@ -56,6 +57,7 @@ const DRAWER_MD_CSS = `
 `;
 
 export const AppReadmePanel = ({ pAppName, pReadme, pVersion, onClose }: AppReadmePanelProps) => {
+    const { t } = useTranslation();
     const { width: sWidth, setWidth, persist } = useReadmePanelWidth();
     const [sDragging, setDragging] = useState<boolean>(false);
     const panelRef = useRef<HTMLElement | null>(null);
@@ -185,7 +187,7 @@ export const AppReadmePanel = ({ pAppName, pReadme, pVersion, onClose }: AppRead
                 className={`app-readme-panel-resizer${sDragging ? ' app-readme-panel-resizer--active' : ''}`}
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Resize README panel"
+                aria-label={t('app-readme.resize.label')}
                 aria-valuenow={Math.round(sShownWidth)}
                 aria-valuemin={README_PANEL_MIN_WIDTH}
                 aria-valuemax={README_PANEL_MAX_WIDTH}
@@ -212,7 +214,7 @@ export const AppReadmePanel = ({ pAppName, pReadme, pVersion, onClose }: AppRead
             <div className="app-readme-panel-head">
                 <span className="app-readme-panel-title">README</span>
                 {pVersion ? <span className="app-readme-panel-version">v{stripVPrefix(pVersion)}</span> : null}
-                <button type="button" className="app-readme-panel-close" aria-label="Close README" title="Close README" onClick={onClose}>
+                <button type="button" className="app-readme-panel-close" aria-label={t('app-readme.close.label')} title={t('app-readme.close.label')} onClick={onClose}>
                     <VscClose size={14} />
                 </button>
             </div>

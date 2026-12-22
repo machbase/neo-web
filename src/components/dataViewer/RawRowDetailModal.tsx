@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { VscCheck, VscChevronDown, VscChevronUp, VscClose, VscCopy, VscError } from 'react-icons/vsc';
 import Modal from '@/components/modal/Modal';
 import DataViewerModalPortal from './DataViewerModalPortal';
@@ -94,6 +95,8 @@ const writeClipboard = async (text: string, host: HTMLElement | null): Promise<b
 export type RawRowDetailField = {
     key: string;
     label: string;
+    /** Language-invariant column name used when exporting/copying JSON keys. Defaults to `label`. */
+    exportLabel?: string;
     /** Column type, written under the label rather than encoded as a colour. */
     typeLabel?: string;
     value: unknown;
@@ -101,6 +104,8 @@ export type RawRowDetailField = {
 
 export interface RawRowDetailModalProps {
     title: string;
+    /** Stable row identity so language changes to `position` do not reset scroll or copy hints. */
+    rowKey?: string | number;
     /** `row 4 of 303` — position in the page, so moving through rows has a sense of place. */
     position?: string;
     subtitle?: string;
@@ -115,6 +120,7 @@ export interface RawRowDetailModalProps {
 
 export const RawRowDetailModal = ({
     title,
+    rowKey,
     position,
     subtitle,
     fields,
@@ -127,22 +133,23 @@ export const RawRowDetailModal = ({
 }: RawRowDetailModalProps) => {
     // A drag that began inside and ended past the edge is still that gesture, not a click
     // outside — see `useOutsideCloseGuard`.
+    const { t } = useTranslation();
     const closeOnOutside = useOutsideCloseGuard(onClose);
-    const [copied, setCopied] = useState<{ key: string; label: string; ok: boolean } | null>(null);
+    const [copied, setCopied] = useState<{ key: string; ok: boolean } | null>(null);
     const copyTimer = useRef<number>(0);
     const headRef = useRef<HTMLDivElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
     const dialogOf = () => headRef.current?.closest('.modal') as HTMLElement | null;
     // Names the dialog, puts focus in it and keeps Tab inside. This behaviour was written here
     // first; the picker and the detail view needed the same, so it lives in the hook now.
-    const dialogRef = useModalDialog<HTMLDivElement>(`Row detail — ${title}`);
+    const dialogRef = useModalDialog<HTMLDivElement>(t('raw-row.field.label', { name: title }));
 
     useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
-    const copy = useCallback((key: string, label: string, text: string) => {
+    const copy = useCallback((key: string, text: string) => {
         writeClipboard(text, dialogOf()).then((ok) => {
             window.clearTimeout(copyTimer.current);
-            setCopied({ key, label, ok });
+            setCopied({ key, ok });
             copyTimer.current = window.setTimeout(() => setCopied(null), COPY_HINT_MS);
         });
     }, []);
@@ -186,13 +193,14 @@ export const RawRowDetailModal = ({
     // A new row is a new set of values, so a copy hint from the previous one has to go — and the
     // body is the same DOM node between rows, so its scroll offset would otherwise carry over and
     // open the next row halfway down, with its first field off screen.
+    const activeRowIdentity = rowKey ?? position;
     useEffect(() => {
         window.clearTimeout(copyTimer.current);
         setCopied(null);
         // Assigning rather than `scrollTo`: the jump is instant either way, and the property is
         // there in every environment the tests run in.
         if (bodyRef.current) bodyRef.current.scrollTop = 0;
-    }, [position, title]);
+    }, [activeRowIdentity, title]);
 
     const readable = useMemo(
         () =>
@@ -205,9 +213,13 @@ export const RawRowDetailModal = ({
     );
 
     const rowJson = useMemo(
-        () => JSON.stringify(Object.fromEntries(readable.map((field) => [field.label, field.empty ? null : field.text])), null, 2),
+        () => JSON.stringify(Object.fromEntries(readable.map((field) => [field.exportLabel ?? field.label, field.empty ? null : field.text])), null, 2),
         [readable]
     );
+
+    const copiedLabel = copied
+        ? (copied.key === '__row' ? 'JSON' : (readable.find((field) => field.key === copied.key)?.label ?? copied.key))
+        : '';
 
     const copyIcon = (key: string) => {
         if (copied?.key !== key) return <VscCopy />;
@@ -227,14 +239,14 @@ export const RawRowDetailModal = ({
                             {position ? <span className="raw-row-modal-position">{position}</span> : null}
                         </div>
                         <div className="raw-row-modal-nav">
-                            <button type="button" onClick={onPrevious} disabled={!hasPrevious} title="Previous row (↑)" aria-label="Previous row">
+                            <button type="button" onClick={onPrevious} disabled={!hasPrevious} title={t('raw-row.previous.hint')} aria-label={t('raw-row.previous.label')}>
                                 <VscChevronUp />
                             </button>
-                            <button type="button" onClick={onNext} disabled={!hasNext} title="Next row (↓)" aria-label="Next row">
+                            <button type="button" onClick={onNext} disabled={!hasNext} title={t('raw-row.next.hint')} aria-label={t('raw-row.next.label')}>
                                 <VscChevronDown />
                             </button>
                             <span className="raw-row-modal-divider" />
-                            <button type="button" onClick={onClose} title="Close (Esc)" aria-label="Close">
+                            <button type="button" onClick={onClose} title={t('raw-row.close.hint')} aria-label={t('raw-row.close.label')}>
                                 <VscClose />
                             </button>
                         </div>
@@ -262,9 +274,9 @@ export const RawRowDetailModal = ({
                                 <button
                                     type="button"
                                     className={`raw-row-modal-copy${copied?.key === field.key ? (copied.ok ? ' is-copied' : ' is-failed') : ''}`}
-                                    onClick={() => copy(field.key, field.label, field.text)}
-                                    aria-label={`Copy ${field.label}`}
-                                    title={`Copy ${field.label}`}
+                                    onClick={() => copy(field.key, field.text)}
+                                    aria-label={t('raw-row.copy-field.label', { name: field.label })}
+                                    title={t('raw-row.copy-field.label', { name: field.label })}
                                 >
                                     {copyIcon(field.key)}
                                 </button>
@@ -277,16 +289,16 @@ export const RawRowDetailModal = ({
                     {/* A toast per copy would shake the page on every value read; it is said here. */}
                     <span className="raw-row-modal-hint">
                         {copied
-                            ? `${copied.label} ${copied.ok ? 'copied' : 'copy failed — select the value manually'}`
-                            : '↑ ↓ to move between rows · Esc to close'}
+                            ? t(copied.ok ? 'raw-row.copied-field.label' : 'raw-row.failed-field.error', { name: copiedLabel })
+                            : t('raw-row.navigation.label')}
                     </span>
                     <div className="raw-row-modal-actions">
-                        {onSelectKeys ? <button type="button" className="btn btn-sm btn-primary" onClick={onSelectKeys}>Select keys</button> : null}
-                        <button type="button" className="btn btn-sm btn-ghost" onClick={() => copy('__row', 'JSON', rowJson)}>
-                            {copied?.key === '__row' ? (copied.ok ? 'Copied' : 'Failed') : 'Copy JSON'}
+                        {onSelectKeys ? <button type="button" className="btn btn-sm btn-primary" onClick={onSelectKeys}>{t('raw-row.select-keys.label')}</button> : null}
+                        <button type="button" className="btn btn-sm btn-ghost" onClick={() => copy('__row', rowJson)}>
+                            {copied?.key === '__row' ? t(copied.ok ? 'raw-row.copied.success' : 'raw-row.failed.error') : t('raw-row.copy-json.label')}
                         </button>
                         <button type="button" className="btn btn-sm btn-secondary" onClick={onClose}>
-                            Close
+                            {t('raw-row.close.label')}
                         </button>
                     </div>
                 </div>

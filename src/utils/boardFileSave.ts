@@ -4,15 +4,20 @@ import { postFileList } from '@/api/repository/api';
 import { saveTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
 import { isTabOnFile } from './boardAfterOverwrite';
 import { getBoardSaveData, applyBoardSaveResult } from './boardSaveResult';
-import { getFileRequestFailure, isSuccessfulFileWrite } from './fileRequestResult';
+import { getFileRequestFailureDetails, isSuccessfulFileWrite } from './fileRequestResult';
 import { observeFileIdentity, observeFileAccess } from './fileTargetInspection';
 import { getFileLookupKey, hasFileIdentity } from './fileIdentity';
 import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
-import { captureFileObservation, type FileObservation, beginBoardSave, hasPendingBoardSave, type FileWriteContext, type FileWriteOptions } from '@/api/repository/fileWriteQueue';
+import { captureFileObservation, type FileObservation, beginBoardSave, hasPendingBoardSave, isBlockedFileResult, isCancelledFileResult, type FileWriteContext, type FileWriteOptions } from '@/api/repository/fileWriteQueue';
 export {hasPendingBoardSave};
 
 type SaveOwner = { id: string; name: string; path: string; type: string };
 type SaveTarget = {name: string; path: string};
+export type FileSaveErrorCode = 'request-failed' | 'save-failed' | 'unconfirmed' | 'cancelled';
+export type BoardFileSaveFailureDetails = {
+    fallbackUsed: boolean;
+    code: FileSaveErrorCode;
+};
 export type BoardFileSaveContext = {
     observation?: FileObservation;
     isSaving: (board: {id: string; path?: string; name?: string}) => boolean;
@@ -35,7 +40,7 @@ export const saveBoardFile = async (options: {
     onSuccess: (submitted: any, context: BoardFileSaveContext) => void;
     onUncertain: (target?: SaveTarget) => void;
     onRead?: (loaded: any, observation?: FileObservation) => void;
-    onFailure?: (reason: string) => void;
+    onFailure?: (reason: string, details?: BoardFileSaveFailureDetails) => void;
 }): Promise<boolean> => {
     const {target = options.board, fileType = options.board.type, canApply = () => true} = options;
     const session = getRequestSession();
@@ -104,7 +109,9 @@ export const saveBoardFile = async (options: {
         canRetry: canWrite,
         prepare: write => observeFileAccess(target.path + target.name, () => write.isCurrent() && isCurrentSession() && canApply() && (options.canWrite?.() ?? true)),
         onBlocked: reason => {
-            if (isCurrentSession() && canApply() && (options.canWrite?.() ?? true)) options.onFailure?.(reason);
+            if (isCurrentSession() && canApply() && (options.canWrite?.() ?? true)) {
+                options.onFailure?.(reason, { fallbackUsed: true, code: 'unconfirmed' });
+            }
         },
         beforeWrite: async write => {
             if (options.beforeWrite && !await options.beforeWrite()) return false;
@@ -143,7 +150,17 @@ export const saveBoardFile = async (options: {
         }
         const result = await postFileList(submitted, target.path, target.name, writeOptions);
         const success = isSuccessfulFileWrite(result);
-        if (!success && !result?.fileMutationBlocked && isCurrentSession() && canApply() && (options.canWrite?.() ?? true)) options.onFailure?.(getFileRequestFailure(result)?.reason ?? 'Failed to save the file.');
+        if (!success && !isBlockedFileResult(result) && isCurrentSession() && canApply() && (options.canWrite?.() ?? true)) {
+            if (isCancelledFileResult(result)) {
+                options.onFailure?.(result.reason, { fallbackUsed: true, code: 'cancelled' });
+                return false;
+            }
+            const failure = getFileRequestFailureDetails(result);
+            options.onFailure?.(
+                failure?.reason ?? 'Failed to save the file.',
+                failure ? { fallbackUsed: failure.fallbackUsed, code: 'request-failed' } : { fallbackUsed: true, code: 'save-failed' },
+            );
+        }
         return success;
     } finally {
         action.finish();

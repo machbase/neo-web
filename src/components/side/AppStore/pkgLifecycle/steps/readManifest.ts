@@ -1,9 +1,11 @@
-import { readManifest } from '../manifest';
+import { manifestReadReason, readManifest } from '../manifest';
+import { addLocalLog } from '../runProgress';
 import type { LifecycleContext, PkgManifest, StepResult } from '../types';
 
 export async function stepReadManifest(ctx: LifecycleContext): Promise<StepResult> {
     ctx.onProgress?.('read package.json');
-    ctx.logs.push(`== read /public/${ctx.appName}/package.json ==`);
+    const path = `/public/${ctx.appName}/package.json`;
+    addLocalLog(ctx, `== read ${path} ==`, { kind: 'read', path });
 
     let m: PkgManifest | null;
     try {
@@ -11,11 +13,12 @@ export async function stepReadManifest(ctx: LifecycleContext): Promise<StepResul
     } catch (e: any) {
         // its scripts are unknown: going on would skip them without a word (issue #1587)
         const reason = `its package.json could not be read — ${e?.message ?? e}`;
-        ctx.logs.push(`(fail) ${reason}`);
-        return { ok: false, log: reason, reason };
+        const issue = { kind: 'manifest-read', detail: manifestReadReason(e) } as const;
+        addLocalLog(ctx, `(fail) ${reason}`, { kind: 'failure', issue });
+        return { ok: false, log: reason, reason, issue };
     }
     if (!m) {
-        ctx.logs.push('(no package.json, or it is not JSON)');
+        addLocalLog(ctx, '(no package.json, or it is not JSON)', { kind: 'unreadable' });
         return { ok: true, log: '(no manifest)' };
     }
 

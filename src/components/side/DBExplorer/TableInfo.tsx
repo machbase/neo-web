@@ -1,7 +1,9 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import './TableInfo.scss';
 import { isMountedDatabaseName, normalizeDatabaseId } from '@/utils/currentDatabaseState';
 import { getTableInfo, getColumnIndexInfo, getRecordCount, unMountDB, mountDB } from '@/api/repository/api';
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FaDatabase, TfiLayoutColumn3Alt, FaUser } from '@/assets/icons/Icon';
 import MaterialIcon from '@/components/common/MaterialIcon';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
@@ -29,6 +31,7 @@ import { TableTypeFilterMenu } from './TableTypeFilterMenu';
 const TYPE_MENU_WIDTH = 200;
 
 export const BackupTableInfo = ({ pValue, pRefresh, pBackupRefresh }: any) => {
+    const { t } = useTranslation();
     const [sBkCollapseTree, setBkCollapseTree] = useState(true);
     const { openBackup } = useExplorerTabs();
 
@@ -40,9 +43,9 @@ export const BackupTableInfo = ({ pValue, pRefresh, pBackupRefresh }: any) => {
     return (
         <>
             <Side.Collapse pCallback={() => setBkCollapseTree(!sBkCollapseTree)} pCollapseState={sBkCollapseTree}>
-                <span>BACKUPS</span>
+                <span>{t('db-tree.backups.label')}</span>
                 <Button.Group>
-                    <Button size="side" variant="ghost" isToolTip toolTipContent="Database backup" icon={<LuDatabaseBackup size={12} />} onClick={handleBackup} />
+                    <Button size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.backup.label')} aria-label={t('db-tree.backup.label')} icon={<LuDatabaseBackup size={12} />} onClick={handleBackup} />
                 </Button.Group>
             </Side.Collapse>
             <Side.List>
@@ -59,6 +62,7 @@ export const BackupTableInfo = ({ pValue, pRefresh, pBackupRefresh }: any) => {
     );
 };
 const BACKUP_DB_DIV = ({ backupInfo, pUpdate }: { backupInfo: { path: string; isMount: boolean; mountName: string }; pUpdate: any }) => {
+    const { t } = useTranslation();
     const [isUnmount, setIsUnmount] = useState<boolean>(false);
     const [isMount, setIsMount] = useState<boolean>(false);
     const [sMountState, setMountState] = useState<string>('');
@@ -111,7 +115,8 @@ const BACKUP_DB_DIV = ({ backupInfo, pUpdate }: { backupInfo: { path: string; is
                         size="side"
                         variant="ghost"
                         isToolTip
-                        toolTipContent={backupInfo.isMount ? 'Database unmount' : 'Database mount'}
+                        toolTipContent={t(backupInfo.isMount ? 'db-tree.unmount.label' : 'db-tree.mount.label')}
+                        aria-label={t(backupInfo.isMount ? 'db-tree.unmount.label' : 'db-tree.mount.label')}
                         icon={backupInfo.isMount ? <TbDatabaseMinus size={13} /> : <TbDatabasePlus size={13} />}
                         onClick={backupInfo.isMount ? handleUnmountModal : handleMountModal}
                     />
@@ -129,7 +134,7 @@ const BACKUP_DB_DIV = ({ backupInfo, pUpdate }: { backupInfo: { path: string; is
                     pCallback={unmountDB}
                     pContents={
                         <Page.ContentBlock>
-                            <span>{`Do you want to unmount this database (${backupInfo.path} = ${backupInfo.mountName ?? ''})?`}</span>
+                            <span>{t('db-tree.unmount-backup-confirm.body', { path: backupInfo.path, name: backupInfo.mountName ?? '' })}</span>
                         </Page.ContentBlock>
                     }
                 />
@@ -142,10 +147,10 @@ const BACKUP_DB_DIV = ({ backupInfo, pUpdate }: { backupInfo: { path: string; is
                     pCallback={mountBackupDB}
                     pContents={
                         <Page.ContentBlock>
-                            <span>Do you want to mount this database?</span>
+                            <span>{t('db-tree.mount-confirm.body')}</span>
                             <Page.Space />
-                            <Input ref={sMountAliasRef} type="text" autoFocus label="Name" value={sMountAliasRef?.current?.value ?? sMountAlias} onChange={handleMountName} />
-                            {IsKeyword(sMountAliasRef?.current?.value) && <Alert variant="error" message={'Mount name cannot be a keyword.'} />}
+                            <Input ref={sMountAliasRef} type="text" autoFocus label={t('db-tree.name.label')} value={sMountAliasRef?.current?.value ?? sMountAlias} onChange={handleMountName} />
+                            {IsKeyword(sMountAliasRef?.current?.value) && <Alert variant="error" message={t('db-tree.keyword-error.error')} />}
                         </Page.ContentBlock>
                     }
                 />
@@ -167,6 +172,7 @@ export const TableInfo = ({
     pOnSelectAllTypes,
     pOnClearTypes,
 }: any) => {
+    const { t } = useTranslation();
     const { openTable, openDataViewer } = useExplorerTabs();
     const [sCollapseTree, setCollapseTree] = useState(true);
     const [isUnmount, setIsUnmount] = useState<boolean>(false);
@@ -223,7 +229,7 @@ export const TableInfo = ({
         // own unmount already did.
         setIsUnmount(false);
         if (sRes && sRes?.success) pUpdate();
-        else Toast.error(sRes?.data?.reason ?? sRes?.statusText ?? 'Unmount failed.');
+        else showTranslatedToast(Toast.error, t => sRes?.data?.reason ?? sRes?.statusText ?? t('db-tree.unmount-error.error'));
     };
 
     return (
@@ -246,7 +252,7 @@ export const TableInfo = ({
                                 type="button"
                                 className={`db-explorer-filter-trigger ${sHasFilter ? 'is-active' : ''}`}
                                 data-testid="type-filter"
-                                aria-label={sHasFilter ? `Table type filter (${sSelectedCount} selected)` : 'Filter table types'}
+                                aria-label={sHasFilter ? t('db-tree.filter-selected.label', { count: sSelectedCount }) : t('db-tree.filter.label')}
                                 aria-haspopup="true"
                                 aria-expanded={sFilterMenu.open}
                                 onClick={handleOpenFilterMenu}
@@ -266,7 +272,7 @@ export const TableInfo = ({
                                 becomes wrong the moment a server holds a second *active* database: FACTORY_A
                                 would be offered an unmount it cannot perform. KIND names the distinction. */}
                             {isCurUserEqualAdmin() && isMountedDatabaseName(pValue.dbName) && (
-                            <Button size="side" variant="ghost" isToolTip toolTipContent="Database unmount" icon={<TbDatabaseMinus size={13} />} onClick={handleUnmountModal} />
+                            <Button size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.unmount.label')} aria-label={t('db-tree.unmount.label')} icon={<TbDatabaseMinus size={13} />} onClick={handleUnmountModal} />
                         )}
                     </Side.ItemAction>
                 </Side.Item>
@@ -275,10 +281,10 @@ export const TableInfo = ({
                 empty, and the dropdown that caused it is the one place the filter can be seen. */}
             {sHiddenByFilter && sIsExpanded && (
                 <div className={`db-explorer-filter-blocked ${pIsNarrow ? 'is-narrow' : ''}`}>
-                    <span className="db-explorer-filter-blocked-text">{formatCount(sStat!.total)} hidden by type filter</span>
+                    <span className="db-explorer-filter-blocked-text">{t('db-tree.hidden-by-type.label', { countText: formatCount(sStat!.total) })}</span>
                     <span>·</span>
                     <button type="button" className="db-explorer-inline-link" onClick={() => pOnClearTypes?.(pValue.dbName)}>
-                        Clear
+                        {t('db-tree.clear-filter.label')}
                     </button>
                 </div>
             )}
@@ -302,7 +308,7 @@ export const TableInfo = ({
                     pCallback={unmountDB}
                     pContents={
                         <div className="body-content">
-                            <span>{`Do you want to unmount this database (${pValue?.dbName})?`}</span>
+                            <span>{t('db-tree.unmount-confirm.body', { name: pValue?.dbName })}</span>
                         </div>
                     }
                 />
@@ -425,6 +431,7 @@ interface TableDivPropsType {
 const DISABLED_TABLE_TYPES = ['exception'];
 
 const TableDiv = (props: TableDivPropsType): JSX.Element => {
+    const { t } = useTranslation();
     const [sIsOpen, setIsOpen] = useState<boolean>(false);
     const [sRecordCount, setRecordCount] = useState<number>(0);
     // v8.7 sends PRIV as an int64 bitmask, so the old `split('|')[1]` threw here and took the
@@ -495,7 +502,7 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
                         place="top"
                         positionStrategy="fixed"
                         anchorSelect={`.tooltip-table-type-${props.pTable[E_TABLE_INFO.TB_ID]}`}
-                        content={props.pTableType + ' table ' + sPriv}
+                        content={t('db-tree.table-info.label', { type: props.pTableType, privilege: sPriv })}
                         delayShow={700}
                         style={{ zIndex: 9999 }}
                     />
@@ -504,13 +511,13 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
                 <div className="db-explorer-row-tail">
                     {!sIsDisabled && <span className="r-txt">{sRecordCount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</span>}
                     <div className="db-explorer-row-actions">
-                        <Button.Copy size="side" variant="ghost" isToolTip toolTipContent="Copy table name" onClick={handleCopyTableName} />
+                        <Button.Copy size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.copy-table.label')} aria-label={t('db-tree.copy-table.label')} onClick={handleCopyTableName} />
                         {sIsTagTable && !sIsDisabled && (
                             <Button
                                 size="side"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Open Data Viewer"
+                                toolTipContent={t('db-tree.open-viewer.label')} aria-label={t('db-tree.open-viewer.label')}
                                 icon={<MaterialIcon name="query_stats" size={14} />}
                                 onClick={(e) => props.pHandleOpenDataViewer(e, props.pTable)}
                             />
@@ -566,6 +573,7 @@ const ColumnNameText = ({ columnName }: { columnName: string }) => {
 // Columns / index rows follow the table row layout: the trailing meta text (data type,
 // index type) is swapped for the copy button while the row is hovered.
 const ColumnRow = ({ pColumn, pIsLast }: { pColumn: (string | number)[]; pIsLast: boolean }): JSX.Element => {
+    const { t } = useTranslation();
     const sColumnName = pColumn[0].toString();
 
     return (
@@ -580,7 +588,7 @@ const ColumnRow = ({ pColumn, pIsLast }: { pColumn: (string | number)[]; pIsLast
                     {Number(pColumn[1]) === 5 && ` (${pColumn[2]})`}
                 </span>
                 <div className="db-explorer-row-actions">
-                    <Button.Copy size="side" variant="ghost" isToolTip toolTipContent="Copy column name" onClick={() => ClipboardCopy(sColumnName)} />
+                    <Button.Copy size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.copy-column.label')} aria-label={t('db-tree.copy-column.label')} onClick={() => ClipboardCopy(sColumnName)} />
                 </div>
             </div>
         </Side.Item>
@@ -588,6 +596,7 @@ const ColumnRow = ({ pColumn, pIsLast }: { pColumn: (string | number)[]; pIsLast
 };
 
 const IndexRow = ({ pIndex, pTableType, pIsLast }: { pIndex: (string | number)[]; pTableType: number; pIsLast: boolean }): JSX.Element => {
+    const { t } = useTranslation();
     const sIndexName = pIndex[1].toString();
 
     return (
@@ -601,7 +610,7 @@ const IndexRow = ({ pIndex, pTableType, pIsLast }: { pIndex: (string | number)[]
                     {CheckIndexFlag(Number(pIndex[2]), pTableType)} ({pIndex[0]})
                 </span>
                 <div className="db-explorer-row-actions">
-                    <Button.Copy size="side" variant="ghost" isToolTip toolTipContent="Copy index name" onClick={() => ClipboardCopy(sIndexName)} />
+                    <Button.Copy size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.copy-index.label')} aria-label={t('db-tree.copy-index.label')} onClick={() => ClipboardCopy(sIndexName)} />
                 </div>
             </div>
         </Side.Item>
@@ -638,6 +647,7 @@ const LabelSkeleton = () => {
 };
 
 const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
+    const { t } = useTranslation();
     const [sColOpen, setColOpen] = useState<boolean>(false);
     const [sIndexOpen, setIndexOpen] = useState<boolean>(false);
     const [sColumnList, setColumnList] = useState<(string | number)[][]>([]);
@@ -718,7 +728,7 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                     {/* Columns Section */}
                     <Side.Item data-testid="columns-toggle" paddingLeft={52} onClick={handleColumnsToggle}>
                         <Side.ItemArrow isOpen={sColOpen} />
-                        <Side.ItemText>columns</Side.ItemText>
+                        <Side.ItemText>{t('db-tree.columns.label')}</Side.ItemText>
                     </Side.Item>
                     {sColOpen && (
                         <>
@@ -746,7 +756,7 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                         <>
                             <Side.Item data-testid="indexes-toggle" paddingLeft={52} onClick={handleIndexToggle}>
                                 <Side.ItemArrow isOpen={sIndexOpen} />
-                                <Side.ItemText>index</Side.ItemText>
+                                <Side.ItemText>{t('db-tree.index.label')}</Side.ItemText>
                             </Side.Item>
                             {sIndexOpen && (
                                 <>

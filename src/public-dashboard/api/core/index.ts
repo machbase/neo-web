@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosResponse } from 'axios';
-import { executeReLogin, showSessionExpiredToast } from '@/api/core';
+import { executeReLogin, notifySessionExpired } from '@/api/core';
 import { isImage } from '../../utils';
 
 // Define custom type for headers
@@ -159,7 +159,7 @@ request.interceptors.response.use(
                     }
                 } else {
                     // As the signed-in view does: say the session is over, rather than leave blank panels (F-47).
-                    showSessionExpiredToast('Session expired. Please log in again.');
+                    notifySessionExpired();
                     window.dispatchEvent(new Event('logoutEvent'));
                     return error;
                 }

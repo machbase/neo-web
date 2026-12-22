@@ -2,7 +2,7 @@
 // (issue-1544). loadBoardFromFile tells the two apart with `invalid`.
 
 import { renderHook, act } from '@testing-library/react';
-import { RecoilRoot } from 'recoil';
+import i18n from '@/i18n';
 import { ReactNode } from 'react';
 import { useOpenGroupItem } from './useOpenGroupItem';
 import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
@@ -12,12 +12,14 @@ import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { probePkgHtml } from '@/components/side/AppStore/pkgHtml';
 import { resolveItem } from './groupResources';
 
-jest.mock('@/components/side/FileExplorer/loadBoardFromFile', () => ({ loadBoardFromFile: jest.fn() }));
+jest.mock('@/components/side/FileExplorer/loadBoardFromFile', () => ({
+    ...jest.requireActual('@/components/side/FileExplorer/loadBoardFromFile'),
+    loadBoardFromFile: jest.fn(),
+}));
 jest.mock('@/components/side/AppStore/pkgHtml', () => ({ probePkgHtml: jest.fn() }));
 const mockOpenPkgView = jest.fn();
 jest.mock('@/components/side/AppStore/pkgViews', () => ({ useOpenPkgView: () => mockOpenPkgView }));
 jest.mock('./groupResources', () => ({
-    KIND_LABELS: { file: { one: 'File', many: 'Files', action: 'Open' } },
     resolveItem: jest.fn(),
 }));
 jest.mock('@/utils/recentFiles', () => ({ recordRecentFile: jest.fn() }));
@@ -29,7 +31,7 @@ jest.mock('@/design-system/components/Toast', () => ({
     warning: jest.fn(),
 }));
 
-const wrapper = ({ children }: { children: ReactNode }) => <RecoilRoot>{children}</RecoilRoot>;
+const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot>{children}</TabsTestRoot>;
 const ITEM = { kind: 'file' as const, ref: '/d/broken.dsh', label: 'broken.dsh' };
 
 test.each(['resolve', 'probe'])('그룹의 앱을 여는 중(%s) 닫은 탭과 옆 패널을 다시 열지 않는다', async step => {
@@ -116,6 +118,15 @@ describe('useOpenGroupItem — damaged file', () => {
         expect(sMessage).not.toContain('not found');
     });
 
+    it('keeps a blocked file available and shows the open-specific notice', async () => {
+        (loadBoardFromFile as jest.Mock).mockResolvedValue({ error: 'local diagnostic', blocked: true, code: 'unconfirmed' });
+        const { result } = renderHook(() => useOpenGroupItem(), { wrapper });
+        await act(async () => { expect(await result.current(ITEM)).toBe(true); });
+        const [message, options] = jest.mocked(Toast.error).mock.calls[0];
+        expect(message).toBe('Cannot open the file until the previous operation is confirmed.');
+        expect(options).toMatchObject({ id: 'group-item-open', content: expect.anything() });
+    });
+
     it('a missing file is still reported as not found', async () => {
         (loadBoardFromFile as jest.Mock).mockResolvedValue({ error: 'not found' });
         const { result } = renderHook(() => useOpenGroupItem(), { wrapper });
@@ -160,4 +171,56 @@ describe('useOpenGroupItem — damaged .taz through the real loader', () => {
         expect(sMessage).toContain('damaged');
         expect(sMessage).not.toContain('not found');
     });
+});
+
+it('translates a damaged file notice while preserving the file name and server reason', async () => {
+    jest.clearAllMocks();
+    (loadBoardFromFile as jest.Mock).mockResolvedValue({ error: 'Unexpected token', invalid: true });
+    const { result } = renderHook(() => useOpenGroupItem(), { wrapper });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await act(async () => { await result.current(ITEM); });
+        expect(Toast.error).toHaveBeenCalledWith(expect.stringContaining('손상되어'), { content: expect.anything(), id: 'group-item-open' });
+        expect((Toast.error as jest.Mock).mock.calls[0][0]).toContain('broken.dsh');
+        expect((Toast.error as jest.Mock).mock.calls[0][0]).toContain('Unexpected token');
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('falls back to a generic item label when opening an unknown shortcut kind', async () => {
+    jest.clearAllMocks();
+    (resolveItem as jest.Mock).mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() => useOpenGroupItem(), { wrapper });
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await act(async () => { await result.current({ kind: 'future' as never, ref: '123', label: 'A' }); });
+        const message = (Toast.error as jest.Mock).mock.calls[0][0] as string;
+        expect(message).not.toContain('group-kind.future');
+        expect(message).toContain('"A"');
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates both kind and message in the active language if language switches while opening a missing file', async () => {
+    jest.clearAllMocks();
+    let resolveLoad!: (value: any) => void;
+    (loadBoardFromFile as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { resolveLoad = resolve; }));
+    const { result } = renderHook(() => useOpenGroupItem(), { wrapper });
+    try {
+        let opening!: Promise<boolean>;
+        await act(async () => {
+            opening = result.current(ITEM);
+        });
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await act(async () => {
+            resolveLoad({ error: 'not found', transport: false, invalid: false });
+            await opening;
+        });
+        const message = (Toast.error as jest.Mock).mock.calls[0][0] as string;
+        expect(message).toBe('파일 "broken.dsh"을(를) 찾을 수 없습니다. 이름이 바뀌었거나 삭제되었을 수 있습니다.');
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

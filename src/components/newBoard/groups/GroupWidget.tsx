@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { WidgetSize } from '../layout/layoutModel';
 import { Group, GroupItem, itemKey } from './groupModel';
@@ -46,6 +47,7 @@ export const GroupGlyph = () => (
 );
 
 export const GroupWidget = ({ pGroup, pPartial, pSize, pActive, pOnEdit, pOnAddItems }: GroupWidgetProps) => {
+    const { t } = useTranslation();
     const openItem = useOpenGroupItem();
     const [sMissing, setMissing] = useState<Set<string>>(new Set());
     /** The folded actions' menu (a tile too narrow for + and ⋯ side by side shows one ⋯; index.scss decides). */
@@ -119,12 +121,12 @@ export const GroupWidget = ({ pGroup, pPartial, pSize, pActive, pOnEdit, pOnAddI
     if (!pGroup && pPartial) {
         return (
             <div className="nb-tile nb-group nb-group--gone" data-testid="new-board-group-unread">
-                This group could not be read right now. Reload the page to try again.
+                {t('group-widget.unread.error')}
             </div>
         );
     }
     if (!pGroup) {
-        return <div className="nb-tile nb-group nb-group--gone">This group was deleted.</div>;
+        return <div className="nb-tile nb-group nb-group--gone">{t('group-widget.deleted.label')}</div>;
     }
 
     // Every item is drawn; the size sets how many rows of icons show before the folder scrolls.
@@ -147,20 +149,20 @@ export const GroupWidget = ({ pGroup, pPartial, pSize, pActive, pOnEdit, pOnAddI
                     <b>{pGroup.name}</b>
                     {/* The caption shares the count's line, so a captioned group's items start where any other group's do. */}
                     <small title={pGroup.caption}>
-                        {pGroup.items.length} item{pGroup.items.length === 1 ? '' : 's'}
-                        {sMissingCount ? <span className="nb-warn"> · {sMissingCount} not found</span> : null}
+                        {t('group-widget.items.label', { count: pGroup.items.length })}
+                        {sMissingCount ? <span className="nb-warn"> · {t('group-widget.missing.label', { count: sMissingCount })}</span> : null}
                         {pGroup.caption ? <span className="nb-group-caption"> · {pGroup.caption}</span> : null}
                     </small>
                 </span>
-                <span className="nb-vis" title={pGroup.visibility === 'shared' ? 'Every account on this server can use this group' : 'Only your account sees this group'}>
+                <span className="nb-vis" title={t(pGroup.visibility === 'shared' ? 'group-widget.shared.hint' : 'group-widget.private.hint')}>
                     {pGroup.visibility === 'shared' ? <PeopleIcon /> : <LockIcon />}
-                    <span className="nb-vis-text">{pGroup.visibility === 'shared' ? 'Shared' : 'Only me'}</span>
+                    <span className="nb-vis-text">{t(pGroup.visibility === 'shared' ? 'group-widget.shared.label' : 'group-widget.private.label')}</span>
                 </span>
                 <span className="nb-group-actions">
-                    <button type="button" className="nb-icon-btn" title="Add items" aria-label={`Add items to ${pGroup.name}`} data-testid="new-board-group-add" onClick={() => pOnAddItems(pGroup)}>
+                    <button type="button" className="nb-icon-btn" title={t('group-widget.add-items.label')} aria-label={t('group-widget.add-aria.aria-label', { name: pGroup.name })} data-testid="new-board-group-add" onClick={() => pOnAddItems(pGroup)}>
                         +
                     </button>
-                    <button type="button" className="nb-icon-btn" title="Edit group" aria-label={`Edit ${pGroup.name}`} data-testid="new-board-group-edit" onClick={() => pOnEdit(pGroup, sMissing)}>
+                    <button type="button" className="nb-icon-btn" title={t('group-edit.edit.label')} aria-label={t('group-widget.edit-aria.aria-label', { name: pGroup.name })} data-testid="new-board-group-edit" onClick={() => pOnEdit(pGroup, sMissing)}>
                         ⋯
                     </button>
                 </span>
@@ -168,8 +170,8 @@ export const GroupWidget = ({ pGroup, pPartial, pSize, pActive, pOnEdit, pOnAddI
                     <button
                         type="button"
                         className="nb-icon-btn nb-group-more-btn"
-                        title="Group actions"
-                        aria-label={`Actions for ${pGroup.name}`}
+                        title={t('group-widget.actions.label')}
+                        aria-label={t('group-widget.actions-aria.aria-label', { name: pGroup.name })}
                         aria-haspopup="menu"
                         aria-expanded={sMenuOpen}
                         data-testid="new-board-group-more"
@@ -183,7 +185,7 @@ export const GroupWidget = ({ pGroup, pPartial, pSize, pActive, pOnEdit, pOnAddI
                                   ref={sMenuRef}
                                   className="nb-group-menu"
                                   role="menu"
-                                  aria-label={`Actions for ${pGroup.name}`}
+                                  aria-label={t('group-widget.actions-aria.aria-label', { name: pGroup.name })}
                                   data-testid="new-board-group-menu"
                                   style={{ position: 'fixed', top: sMenuAt.top, right: sMenuAt.right }}
                                   onKeyDown={(aEvent) => {
@@ -201,10 +203,10 @@ export const GroupWidget = ({ pGroup, pPartial, pSize, pActive, pOnEdit, pOnAddI
                                   }}
                               >
                                   <button type="button" role="menuitem" data-testid="new-board-group-add" onClick={() => choose(() => pOnAddItems(pGroup))}>
-                                      Add items
+                                      {t('group-widget.add-items.label')}
                                   </button>
                                   <button type="button" role="menuitem" data-testid="new-board-group-edit" onClick={() => choose(() => pOnEdit(pGroup, sMissing))}>
-                                      Edit group
+                                      {t('group-edit.edit.label')}
                                   </button>
                               </span>,
                               document.body
@@ -228,15 +230,15 @@ export const GroupWidget = ({ pGroup, pPartial, pSize, pActive, pOnEdit, pOnAddI
                             pOnOpen={() => open(aItem)}
                         />
                     ))}
-                    <button type="button" className="nb-app nb-app--add" title="Add items" onClick={() => pOnAddItems(pGroup)}>
+                    <button type="button" className="nb-app nb-app--add" title={t('group-widget.add-items.label')} onClick={() => pOnAddItems(pGroup)}>
                         <span className="nb-app-icon">+</span>
-                        <span className="nb-app-label">Add</span>
+                        <span className="nb-app-label">{t('group-widget.add.label')}</span>
                     </button>
                 </div>
             ) : (
                 <button type="button" className="nb-group-empty" onClick={() => pOnAddItems(pGroup)}>
                     <span className="nb-app-icon nb-app-icon--ghost">+</span>
-                    Add files, folders, packages, timers and more
+                    {t('group-widget.empty.label')}
                 </button>
             )}
         </div>

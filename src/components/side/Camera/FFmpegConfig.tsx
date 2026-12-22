@@ -1,21 +1,14 @@
+import { useTranslation } from 'react-i18next';
 import { Badge, Dropdown, Input, Page, TextHighlight } from '@/design-system/components';
 
 // RTSP Transport options
 const RTSP_TRANSPORT_OPTIONS = [
-    { label: 'TCP', value: 'tcp' },
-    { label: 'UDP', value: 'udp' },
-    { label: 'UDP Multicast', value: 'udp_multicast' },
-    { label: 'HTTP', value: 'http' },
+    'tcp', 'udp', 'udp_multicast', 'http',
 ];
 
 // RTSP Flags options
 const RTSP_FLAGS_OPTIONS = [
-    { label: 'Prefer TCP', value: 'prefer_tcp' },
-    { label: 'Filter Source', value: 'filter_src' },
-    { label: 'Listen', value: 'listen' },
-    { label: 'LATM', value: 'latm' },
-    { label: 'RFC2190', value: 'rfc2190' },
-    { label: 'Skip RTCP', value: 'skip_rtcp' },
+    'prefer_tcp', 'filter_src', 'listen', 'latm', 'rfc2190', 'skip_rtcp',
 ];
 
 // Log level options
@@ -107,6 +100,7 @@ export interface FFmpegConfigProps {
 }
 
 export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly = false }: FFmpegConfigProps) => {
+    const { t } = useTranslation();
     const handleChange = (key: keyof FFmpegConfigType, newValue: string | number | boolean) => {
         if (onChange) {
             onChange({ ...value, [key]: newValue });
@@ -118,26 +112,26 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
             <Page.Collapse
                 pTrigger={
                     <Page.DpRow style={{ textWrap: 'nowrap', gap: '20px', width: '100%' }}>
-                        <Page.ContentTitle>FFmpeg configuration</Page.ContentTitle>
+                        <Page.ContentTitle>{t('ffmpeg-config.header.title')}</Page.ContentTitle>
                         <Page.Divi direction="horizontal" />
                     </Page.DpRow>
                 }
-                // pTrigger={<Page.ContentTitle>FFmpeg configuration</Page.ContentTitle>}
+                // pTrigger={<Page.ContentTitle>{t('ffmpeg-config.header.title')}</Page.ContentTitle>}
             >
                 <Page.Space />
                 <Page.ContentBlock pHoverNone style={{ border: 'solid 0.5px var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', borderRadius: 'calc(4px * var(--neo-radius-scale, 1))', flexDirection: 'column' }}>
                     <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                         {/* Input & Network Settings */}
                         <Page.ContentDesc>
-                            <TextHighlight variant="primary">Input & Network Settings</TextHighlight>
+                            <TextHighlight variant="primary">{t('ffmpeg-config.input.label')}</TextHighlight>
                         </Page.ContentDesc>
                         <Page.Space />
                         <Page.DpRow style={{ gap: '20px' }}>
                             <Dropdown.Root
-                                label="RTSP Transport"
+                                label={t('ffmpeg-config.transport.label')}
                                 fullWidth
-                                options={RTSP_TRANSPORT_OPTIONS}
-                                placeholder="Select transport"
+                                options={RTSP_TRANSPORT_OPTIONS.map((option) => ({ value: option, label: t(`ffmpeg-config.transport-${option}.label`) }))}
+                                placeholder={t('ffmpeg-config.select-transport.label')}
                                 value={value.rtspTransport}
                                 onChange={(val) => handleChange('rtspTransport', val)}
                                 disabled={readOnly}
@@ -148,10 +142,10 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                                 </Dropdown.Menu>
                             </Dropdown.Root>
                             <Dropdown.Root
-                                label="RTSP Flags"
+                                label={t('ffmpeg-config.flags.label')}
                                 fullWidth
-                                options={RTSP_FLAGS_OPTIONS}
-                                placeholder="Select flags"
+                                options={RTSP_FLAGS_OPTIONS.map((option) => ({ value: option, label: t(`ffmpeg-config.${option}.label`) }))}
+                                placeholder={t('ffmpeg-config.select-flags.label')}
                                 value={value.rtspFlags}
                                 onChange={(val) => handleChange('rtspFlags', val)}
                                 disabled={readOnly}
@@ -165,7 +159,7 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                         <Page.Space />
                         <Page.DpRow style={{ gap: '20px' }}>
                             <Input
-                                label="Buffer Size (bytes)"
+                                label={t('ffmpeg-config.buffer.label')}
                                 type="number"
                                 fullWidth
                                 value={value.bufferSize.toString()}
@@ -173,7 +167,7 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                                 disabled={readOnly}
                             />
                             <Input
-                                label="Max Delay (μs)"
+                                label={t('ffmpeg-config.delay.label')}
                                 type="number"
                                 fullWidth
                                 value={value.maxDelay.toString()}
@@ -184,7 +178,7 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                         <Page.Space />
                         <Page.DpRow style={{ gap: '20px' }}>
                             <Input
-                                label="Probe Size (bytes)"
+                                label={t('ffmpeg-config.probe.label')}
                                 type="number"
                                 fullWidth
                                 value={value.probesize.toString()}
@@ -192,7 +186,7 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                                 disabled={readOnly}
                             />
                             <Input
-                                label="Analyze Duration (μs)"
+                                label={t('ffmpeg-config.analyze.label')}
                                 type="number"
                                 fullWidth
                                 value={value.analyzeduration.toString()}
@@ -207,12 +201,12 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
 
                         {/* Output & DASH Settings */}
                         <Page.ContentDesc>
-                            <TextHighlight variant="primary">Output & DASH Settings</TextHighlight>
+                            <TextHighlight variant="primary">{t('ffmpeg-config.output.label')}</TextHighlight>
                         </Page.ContentDesc>
                         <Page.Space />
                         <Page.DpRow style={{ gap: '20px' }}>
                             <Input
-                                label="Segment Duration (sec)"
+                                label={t('ffmpeg-config.duration.label')}
                                 type="number"
                                 fullWidth
                                 value={value.segDuration.toString()}
@@ -220,13 +214,13 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                                 disabled={readOnly}
                             />
                             <Dropdown.Root
-                                label="Use Template"
+                                label={t('ffmpeg-config.template.label')}
                                 fullWidth
                                 options={[
-                                    { label: 'Enable', value: 'true' },
-                                    { label: 'Disable', value: 'false' },
+                                    { label: t('ffmpeg-config.enable.label'), value: 'true' },
+                                    { label: t('ffmpeg-config.disable.label'), value: 'false' },
                                 ]}
-                                placeholder="Select"
+                                placeholder={t('ffmpeg-config.select.label')}
                                 value={value.useTemplate.toString()}
                                 onChange={(val) => handleChange('useTemplate', val === 'true')}
                                 disabled={readOnly}
@@ -237,13 +231,13 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                                 </Dropdown.Menu>
                             </Dropdown.Root>
                             <Dropdown.Root
-                                label="Use Timeline"
+                                label={t('ffmpeg-config.timeline.label')}
                                 fullWidth
                                 options={[
-                                    { label: 'Enable', value: 'true' },
-                                    { label: 'Disable', value: 'false' },
+                                    { label: t('ffmpeg-config.enable.label'), value: 'true' },
+                                    { label: t('ffmpeg-config.disable.label'), value: 'false' },
                                 ]}
-                                placeholder="Select"
+                                placeholder={t('ffmpeg-config.select.label')}
                                 value={value.useTimeline.toString()}
                                 onChange={(val) => handleChange('useTimeline', val === 'true')}
                                 disabled={readOnly}
@@ -261,7 +255,7 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
 
                         {/* Generated FFmpeg params preview */}
                         <Page.ContentDesc>
-                            <TextHighlight variant="primary">Generated parameters</TextHighlight>
+                            <TextHighlight variant="primary">{t('ffmpeg-config.generated.label')}</TextHighlight>
                         </Page.ContentDesc>
                         <Page.Space />
                         <Page.DpRow style={{ border: 'solid 0.5px var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', borderRadius: 'calc(4px * var(--neo-radius-scale, 1))', flexDirection: 'row', margin: 0, flexWrap: 'wrap' }}>
@@ -318,12 +312,12 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
 
                         {/* PATH */}
                         <Page.ContentDesc>
-                            <TextHighlight variant="primary">Path</TextHighlight>
+                            <TextHighlight variant="primary">{t('ffmpeg-config.path.label')}</TextHighlight>
                         </Page.ContentDesc>
                         <Page.Space />
                         <Input
-                            label="FFmpeg Command"
-                            placeholder="Leave empty for server default"
+                            label={t('ffmpeg-config.command.label')}
+                            placeholder={t('ffmpeg-config.server-default.label')}
                             fullWidth
                             value={value.ffmpegCommand}
                             onChange={(e) => handleChange('ffmpegCommand', e.target.value)}
@@ -332,16 +326,16 @@ export const FFmpegConfig = ({ value = FFMPEG_DEFAULT_CONFIG, onChange, readOnly
                         <Page.Space />
                         <Page.DpRow style={{ gap: '20px' }}>
                             <Input
-                                label="Output Directory"
-                                placeholder="Relative path: {data_dir}/{camera_id}/in"
+                                label={t('ffmpeg-config.output-dir.label')}
+                                placeholder={t('ffmpeg-config.output-placeholder.placeholder')}
                                 fullWidth
                                 value={value.outputDir}
                                 onChange={(e) => handleChange('outputDir', e.target.value)}
                                 disabled={readOnly}
                             />
                             <Input
-                                label="Archive Directory"
-                                placeholder="Relative path: {data_dir}/{camera_id}/out"
+                                label={t('ffmpeg-config.archive-dir.label')}
+                                placeholder={t('ffmpeg-config.archive-placeholder.placeholder')}
                                 fullWidth
                                 value={value.archiveDir}
                                 onChange={(e) => handleChange('archiveDir', e.target.value)}

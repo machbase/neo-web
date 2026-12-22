@@ -283,3 +283,95 @@ describe('UrlDownloadModal — file name from url', () => {
         expect(sPostSpy.mock.calls[0][2]).toBe('data.csv');
     });
 });
+
+test('changing language keeps the entered URL and reports the HTTP status', async () => {
+    const i18n = (await import('@/i18n')).default;
+    (request as unknown as jest.Mock).mockImplementation(okRequest);
+    const previousFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ status: 404 });
+    try {
+        renderModal();
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'https://example.test/Plant.csv' } });
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('URL 다운로드')).toBeTruthy();
+        expect(screen.getByRole('textbox')).toHaveProperty('value', 'https://example.test/Plant.csv');
+        await act(async () => { fireEvent.click(screen.getByText('확인')); });
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent("'Plant.csv'");
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('HTTP 404');
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+        global.fetch = previousFetch;
+    }
+});
+
+test('translated invalid-name message preserves the decoded name and rejects the upload', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const post = jest.spyOn(api, 'postFileList');
+    try {
+        renderModal();
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'https://example.test/a%2Fb.csv' } });
+        await act(async () => { fireEvent.click(screen.getByText('확인')); });
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('허용되지 않는 문자');
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('a/b.csv');
+        expect(post).not.toHaveBeenCalled();
+    } finally {
+        post.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+test('updates a download error after changing language without retrying or saving', async () => {
+    const i18n = (await import('@/i18n')).default;
+    (request as unknown as jest.Mock).mockImplementation(okRequest);
+    const previousFetch = global.fetch;
+    const post = jest.spyOn(api, 'postFileList');
+    global.fetch = jest.fn().mockResolvedValue({ status: 404 });
+    try {
+        renderModal();
+        await download('https://example.test/Plant.csv');
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent("Failed to download 'Plant.csv' (HTTP 404)");
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent("'Plant.csv'을(를) 다운로드하지 못했습니다 (HTTP 404)");
+        expect(screen.getByRole('textbox')).toHaveProperty('value', 'https://example.test/Plant.csv');
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(post).not.toHaveBeenCalled();
+    } finally {
+        post.mockRestore(); global.fetch = previousFetch;
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+test('updates a local file-name error while preserving the decoded name', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const post = jest.spyOn(api, 'postFileList');
+    try {
+        renderModal();
+        await download('https://example.test/a%2Fb.csv');
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('Invalid file name');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('허용되지 않는 문자');
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('a/b.csv');
+        expect(post).not.toHaveBeenCalled();
+    } finally { post.mockRestore(); await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('updates a missing save reason without changing the same server-provided message', async () => {
+    const i18n = (await import('@/i18n')).default;
+    (request as unknown as jest.Mock).mockImplementation(okRequest);
+    const previousFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ status: 200, text: async () => 'user content' });
+    const post = jest.spyOn(api, 'postFileList').mockResolvedValueOnce({ success: false } as never).mockResolvedValueOnce({ success: false, reason: 'Failed to save the downloaded file.' } as never);
+    try {
+        const { pCallback } = renderModal();
+        await download('https://example.test/Plant.csv');
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('Failed to save the downloaded file.');
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('다운로드한 파일을 저장하지 못했습니다.');
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(pCallback).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(screen.getByText('확인')); });
+        expect(screen.getByTestId('url-download-error')).toHaveTextContent('Failed to save the downloaded file.');
+        expect(pCallback).not.toHaveBeenCalled();
+    } finally { post.mockRestore(); global.fetch = previousFetch; await act(async () => { await i18n.changeLanguage('en'); }); }
+});

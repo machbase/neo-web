@@ -5,10 +5,10 @@ import { DefaultChartOption, DefaultCommonOption, DefaultXAxisOption, DefaultYAx
 import { legacyToFixedSource } from './Chart/formatters';
 import { E_BLOCK_TYPE } from './Chart/TransformDataParser';
 import { calcInterval, isTimeRangeOutOfOrder } from './dashboardUtil';
-import { CheckDataCompatibility, dashboardShapeError } from './CheckDataCompatibility';
+import { CheckDataCompatibility, DashboardShapeError, dashboardShapeError } from './CheckDataCompatibility';
 import { toDshUrlPath } from './filePath';
 import { upgradeDashboardPanel } from './version/utils';
-import { getPanelTimeRangeValidationMessage } from '@/components/dashboard/createPanel/validation';
+import { getPanelEditorIssue } from '@/components/dashboard/createPanel/validation';
 
 // Formatters are function bodies as text; the chart runtime evaluates them the same way.
 const compile = (aSource: string) => new Function(`return (${aSource});`)();
@@ -124,7 +124,8 @@ describe('upgradeDashboardPanel', () => {
 describe('board files that are not dashboards', () => {
     it.each(['[]', '{}', '[1,2]', '{"foo":1}', '{"dashboard":null}', '{"dashboard":"x"}', '{"dashboard":[]}', '{"dashboard":{"panels":{}}}'])('refuses %s', (aText) => {
         expect(dashboardShapeError(JSON.parse(aText))).toEqual(expect.any(String));
-        expect(() => CheckDataCompatibility(aText, 'dsh')).toThrow('Not a dashboard file');
+        expect(() => CheckDataCompatibility(aText, 'dsh')).toThrow(DashboardShapeError);
+        expect(() => CheckDataCompatibility(aText, 'dsh')).toThrow(dashboardShapeError(JSON.parse(aText))!);
     });
 
     it('still opens a dashboard that is only missing keys', () => {
@@ -141,9 +142,9 @@ describe('time ranges', () => {
 
     it('refuses a reversed panel range the way the board dialog does', () => {
         const sRange = (start: string, end: string) => ({ useCustomTime: true, timeRange: { start, end } });
-        expect(getPanelTimeRangeValidationMessage(sRange('2026-01-01 12:00:00', '2026-01-01 06:00:00'))).toBe('The start time must be earlier than the end time.');
-        expect(getPanelTimeRangeValidationMessage(sRange('2026-01-01 06:00:00', '2026-01-01 12:00:00'))).toBe('');
-        expect(getPanelTimeRangeValidationMessage({ ...sRange('2026-01-01 12:00:00', '2026-01-01 06:00:00'), useCustomTime: false })).toBe('');
+        expect(getPanelEditorIssue(sRange('2026-01-01 12:00:00', '2026-01-01 06:00:00'))).toEqual({ code: 'start-before-end' });
+        expect(getPanelEditorIssue(sRange('2026-01-01 06:00:00', '2026-01-01 12:00:00'))).toBeUndefined();
+        expect(getPanelEditorIssue({ ...sRange('2026-01-01 12:00:00', '2026-01-01 06:00:00'), useCustomTime: false })).toBeUndefined();
     });
 });
 

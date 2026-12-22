@@ -256,7 +256,7 @@ test('TAZ reports the common protection reason when an earlier request is unknow
     await postFileList('HELD','/','protected.taz');
     const onFailure=jest.fn();
     expect(await saveBoardFile({board:{...board('protected','protected.taz',''),type:'taz',version:'2.1.0',panels:[],boardTimeRange:{start:'now-2h',end:'now'},boardNumericRange:{start:'',end:''}},onSuccess:jest.fn(),onUncertain:jest.fn(),onFailure})).toBe(false);
-    expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('earlier file request is not confirmed'));
+    expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('earlier file request is not confirmed'), {fallbackUsed:true, code:'unconfirmed'});
     expect(http.mock.calls.filter(([c])=>(c as any).method==='POST')).toHaveLength(1);
 });
 

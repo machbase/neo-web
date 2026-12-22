@@ -308,8 +308,8 @@ describe('buildCatalog — hub unreachable (the #1452 regression)', () => {
     });
 
     test.each([
-        ['there is none', () => mockManifest.mockResolvedValue(null), 'there is none, or it is not JSON'],
-        ['the server failed', () => mockManifest.mockRejectedValue(new Error('boom')), 'the server did not return it (boom)'],
+        ['there is none', () => mockManifest.mockResolvedValue(null), { field: 'manifest' }],
+        ['the server failed', () => mockManifest.mockRejectedValue(new Error('boom')), { field: 'manifest', reason: 'boom' }],
     ])('an installed package.json that cannot be used keeps its card and says why: %s', async (_, given, problem) => {
         mockGetFiles.mockResolvedValue(publicListing(['neo-pkg-a']));
         given();

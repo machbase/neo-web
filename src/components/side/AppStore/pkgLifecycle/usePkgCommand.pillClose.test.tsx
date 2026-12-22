@@ -1,3 +1,4 @@
+import { showPkgPlanNotice } from '../pkgPlanNotice';
 // A SUCCESSFUL UNINSTALL TAKES THE PILL WITH IT (spec §2).
 //
 // The package view onto an uninstalled package is a dead end — its cgi-bin is
@@ -69,8 +70,8 @@ const renderCommand = (open: string[], active: string | null) => {
     const wrapper = ({ children }: { children: ReactNode }) => <TabsTestRoot initializeState={init}>{children}</TabsTestRoot>;
     return renderHook(
         () => ({
-            run: usePkgPlanRunner(),
-            command: usePkgCommand(),
+            run: usePkgPlanRunner(showPkgPlanNotice),
+            command: usePkgCommand(showPkgPlanNotice),
             ...useAppStoreTabs(),
             boards: useTabBoards(),
             openView: useOpenPkgView(),
@@ -295,7 +296,7 @@ test.each(['uninstall', 'list'])('the tab picked during the %s stays picked, wit
     const draft: GBoardListType = { ...base, id: 'draft', code: 'select 42' };
     const view = { ...base, id: 'view', type: 'appView', code: { appName: 'neo-pkg-b' } };
     const neighbor = { ...base, id: 'neighbor', code: 'select 1' };
-    const { result } = renderHook(() => ({ run: usePkgPlanRunner(), select: useTabRuntimeCommands().selectTab, boards: useTabBoards(), selected: useSelectedTabId() }), {
+    const { result } = renderHook(() => ({ run: usePkgPlanRunner(showPkgPlanNotice), select: useTabRuntimeCommands().selectTab, boards: useTabBoards(), selected: useSelectedTabId() }), {
         wrapper: ({ children }: { children: ReactNode }) => (
             <TabsTestRoot initialBoards={[view, neighbor, draft]} initialSelectedTab={view.id}>
                 {children}

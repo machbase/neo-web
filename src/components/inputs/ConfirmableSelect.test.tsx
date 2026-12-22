@@ -37,6 +37,15 @@ const choose = (aValue: string) => {
 };
 
 describe('ConfirmableSelect', () => {
+    it('uses display labels while confirming and returning the original option value', () => {
+        const change = jest.fn();
+        render(<ConfirmableSelect pOptions={OPTIONS} pOptionLabels={['선', '막대', '지도']} pValue="Line" pConfirmTrigger="Geomap" pConfirmMessage="confirm" pUseConfirmRule onChange={change} data-testid="chart-type" confirmTestId="type-confirm" />);
+        expect(screen.getByTestId('chart-type')).toHaveTextContent('선');
+        choose('Geomap');
+        expect(screen.getByTestId('type-confirm')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('confirm'));
+        expect(change.mock.calls[0][0].target.value).toBe('Geomap');
+    });
     it('changes at once to an option that needs no confirmation', () => {
         const onChange = renderSelect();
         choose('Bar');

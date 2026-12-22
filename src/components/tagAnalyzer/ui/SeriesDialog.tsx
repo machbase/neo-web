@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BiSolidChart } from '@/assets/icons/Icon';
 import { Modal } from '@/design-system/components/Modal';
 import { Stack, Text } from './Presentation';
@@ -19,6 +20,7 @@ export function SeriesDialog({
     bodyClassName?: string;
     'data-testid'?: string;
 }) {
+    const { t } = useTranslation();
     return (
         <Modal.Root isOpen onClose={onClose} className={[styles.modal, className].filter(Boolean).join(' ')} data-testid={testId}>
             <Modal.Header>
@@ -31,9 +33,9 @@ export function SeriesDialog({
             <Modal.Body className={bodyClassName}><Stack>{children}</Stack></Modal.Body>
             <Modal.Footer>
                 {message && <Text variant="caption" tone="danger" className={styles.message} role="status">{message}</Text>}
-                <Modal.Cancel data-testid="cancel">Cancel</Modal.Cancel>
+                <Modal.Cancel data-testid="cancel">{t('common.cancel.label')}</Modal.Cancel>
                 <Modal.Confirm onClick={onApply} disabled={applyDisabled} data-testid={applyTestId ?? 'apply'}>
-                    Apply
+                    {t('common.apply.label')}
                 </Modal.Confirm>
             </Modal.Footer>
         </Modal.Root>

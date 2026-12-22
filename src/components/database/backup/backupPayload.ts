@@ -47,13 +47,15 @@ export type BackupCode = {
 /** An explicit "back up everything", as distinct from `null`'s "not chosen yet". */
 export const ENTIRE_INSTANCE = '';
 
-/**
- * Why "all databases" and a table backup cannot be combined.
- *
- * Exported because the page shows the same sentence next to the table picker before the button is
- * ever pressed — the form should say what it needs, not wait to be asked.
- */
-export const TABLE_BACKUP_NEEDS_ONE_DATABASE = 'Select one target database — a table backup cannot span all databases.';
+export type BackupIssue =
+    | 'select-type'
+    | 'enter-path'
+    | 'select-table'
+    | 'select-duration'
+    | 'enter-previous'
+    | 'select-database'
+    | 'table-requires-database'
+    | 'invalid-database';
 
 /**
  * What goes on the wire.
@@ -120,12 +122,12 @@ const convertTimestamp = (aTime: string) => {
  * The guards are the ones the page already applied — it simply returned and left the button
  * looking broken. Returning the reason instead costs nothing and means a click never does nothing.
  */
-export const buildBackupRequest = (aCode: BackupCode, aOptions?: BackupBuildOptions): { request: BackupRequest } | { error: string } => {
-    if (!aCode?.type) return { error: 'Select a backup type.' };
-    if (!aCode.path) return { error: 'Enter a destination path.' };
-    if (aCode.type === 'table' && !aCode.tableName) return { error: 'Select a table.' };
-    if (!aCode.duration?.type) return { error: 'Select a time duration.' };
-    if (aCode.duration.type === 'incremental' && !aCode.duration.after) return { error: 'Enter the previous backup directory.' };
+export const buildBackupRequest = (aCode: BackupCode, aOptions?: BackupBuildOptions): { request: BackupRequest } | { error: BackupIssue } => {
+    if (!aCode?.type) return { error: 'select-type' };
+    if (!aCode.path) return { error: 'enter-path' };
+    if (aCode.type === 'table' && !aCode.tableName) return { error: 'select-table' };
+    if (!aCode.duration?.type) return { error: 'select-duration' };
+    if (aCode.duration.type === 'incremental' && !aCode.duration.after) return { error: 'enter-previous' };
 
     const sDuration: BackupDuration = { ...aCode.duration };
     if (sDuration.type === 'time range') {
@@ -147,7 +149,7 @@ export const buildBackupRequest = (aCode: BackupCode, aOptions?: BackupBuildOpti
     // An earlier comment here recorded a 400 *database is only supported for database backup* on
     // a table backup. That endpoint has since caught up; the request below is the one that works.
     if (aCode.database === null) {
-        if (aOptions?.requireDatabase) return { error: 'Select a target database.' };
+        if (aOptions?.requireDatabase) return { error: 'select-database' };
         return { request: sRequest };
     }
     if (aCode.database === ENTIRE_INSTANCE) {
@@ -166,11 +168,11 @@ export const buildBackupRequest = (aCode: BackupCode, aOptions?: BackupBuildOpti
         // Only where a choice was actually offered. A pre-v8.7 server has one database and no
         // catalogue to pick from, and there the omitted field is both the legacy request and the
         // correct one.
-        if (aCode.type === 'table' && aOptions?.requireDatabase) return { error: TABLE_BACKUP_NEEDS_ONE_DATABASE };
+        if (aCode.type === 'table' && aOptions?.requireDatabase) return { error: 'table-requires-database' };
         return { request: sRequest };
     }
     // Every name here comes from the server's own catalogue, so this rejects nothing in practice;
     // it exists so a value restored from a stale board cannot reach the backup statement.
-    if (!isDatabaseNameSafe(aCode.database)) return { error: 'Invalid database name.' };
+    if (!isDatabaseNameSafe(aCode.database)) return { error: 'invalid-database' };
     return { request: { ...sRequest, database: aCode.database } };
 };

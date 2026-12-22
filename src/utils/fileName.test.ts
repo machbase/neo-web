@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+import { nameVerdictError } from './fileNameMessages';
 import { FileType, RASTER_IMAGE_EXTENSIONS, SERVER_FILE_EXTENSIONS, isTypingName, isTypingPath, nameFromUrl, validateName, validatePath } from './fileName';
 
 const ok = (v: { ok: boolean }) => v.ok;
@@ -235,4 +237,11 @@ describe('representative inputs of out-of-plan consumers', () => {
         expect(FileNameAndExtensionValidator('x(1).taz')).toBe(true);
         expect(FileNameAndExtensionValidator('x(1).dsh')).toBe(true);
     });
+});
+
+test('wrong-extension names the required extension even when the input is mixed case', () => {
+    const verdict = validateName('Report.TqL', { kind: 'file', type: 'sql' });
+    if (verdict.ok) throw new Error('expected an extension mismatch');
+    expect(nameVerdictError(verdict, i18n.getFixedT('ko'))).toBe("파일 이름은 '.sql'으로 끝나야 합니다.");
+    expect(nameVerdictError(verdict, i18n.getFixedT('en'))).toBe("The file name must end with '.sql'.");
 });

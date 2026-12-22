@@ -31,10 +31,23 @@
 // would promise something the product does not do. It says where the data came
 // from and nothing more.
 
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { MdCloudOff } from 'react-icons/md';
 import { VscWarning } from 'react-icons/vsc';
 import type { CatalogStatus } from '@/recoil/appStore';
-import { CATALOG_STATUS_LABEL, formatCatalogTooltip, resolveCatalogState } from './catalogState';
+import { formatLastSync, resolveCatalogState } from './catalogState';
+
+function hubFailureText(status: CatalogStatus | undefined, t: TFunction): string {
+    const issue = status?.hubIssue;
+    switch (issue?.kind) {
+        case 'http': return t('catalog-status.http.message', { status: issue.status });
+        case 'malformed': return t('catalog-status.malformed.message', { url: issue.url });
+        case 'backoff': return t('catalog-status.backoff.message');
+        case 'unreachable': return t('catalog-status.unreachable.message');
+        default: return typeof status?.hubError === 'string' ? status.hubError.trim() : '';
+    }
+}
 
 export interface CatalogStatusIconProps {
     pStatus: CatalogStatus | undefined;
@@ -52,6 +65,7 @@ export interface CatalogStatusIconProps {
  * src/index.css.
  */
 export const CatalogStatusIcon = ({ pStatus, pEntryCount }: CatalogStatusIconProps) => {
+    const { t } = useTranslation();
     const state = resolveCatalogState(pStatus, pEntryCount);
     if (state === 'online') return null;
 
@@ -62,14 +76,20 @@ export const CatalogStatusIcon = ({ pStatus, pEntryCount }: CatalogStatusIconPro
     // the P. Growing the box or padding the title would move the text off x=20 and
     // break the alignment this sizing exists to protect.
     const icon = state === 'failed' ? <VscWarning size={12} /> : <MdCloudOff size={12} />;
+    const label = t(`catalog-status.${state}.message`);
+    const hubError = hubFailureText(pStatus, t);
+    const sync = formatLastSync(pStatus?.lastSyncAt);
+    const tooltip = state === 'failed'
+        ? t('catalog-status.failed-detail.message', { label, reason: hubError || t('catalog-status.failed-default.message') })
+        : t('catalog-status.offline-detail.message', { label, sync: sync ?? t('catalog-status.never.message'), reason: hubError ? ` (${hubError})` : '' });
 
     return (
         <span
             data-testid="catalog-status"
             className={`app-store-catalog-status app-store-catalog-status--${state}`}
             role="status"
-            aria-label={CATALOG_STATUS_LABEL[state]}
-            title={formatCatalogTooltip(state, pStatus)}
+            aria-label={label}
+            title={tooltip}
         >
             {icon}
         </span>

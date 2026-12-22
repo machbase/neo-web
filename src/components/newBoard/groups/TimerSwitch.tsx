@@ -1,4 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Page, Toast } from '@/design-system/components';
 import { isTimerRunningState, useTimerStateAction } from '@/components/timer/useTimerStateAction';
 import { TimerItemType } from '@/api/repository/timer';
@@ -15,6 +17,7 @@ const TIMER_CHANGED = 'nb-timer-changed';
  * panel. Renders nothing until the timer is found, so a deleted timer shows no switch.
  */
 export const TimerSwitch = ({ pRef, pActive, pOnChange }: { pRef: string; pActive: boolean; pOnChange?: (aTimer: TimerItemType) => void }) => {
+    const { t } = useTranslation();
     const { toggleTimerState } = useTimerStateAction();
     const [sTimer, setTimer] = useState<TimerItemType | undefined>(undefined);
     const [sBusy, setBusy] = useState(false);
@@ -48,7 +51,7 @@ export const TimerSwitch = ({ pRef, pActive, pOnChange }: { pRef: string; pActiv
         try {
             const sResult = await toggleTimerState(sTimer);
             if (!sResult.success) {
-                if (!sResult.ignored) Toast.error(resMessage(sResult, 'Cannot connect to server'), { id: 'timer-command' });
+                if (!sResult.ignored) showTranslatedToast(Toast.error, t => resMessage(sResult, t('group-shortcut.connection-error.error'), t), { id: 'timer-command' });
                 return;
             }
             // Re-read the list, and tell every switch showing this timer, so they all agree (only this
@@ -64,7 +67,7 @@ export const TimerSwitch = ({ pRef, pActive, pOnChange }: { pRef: string; pActiv
     };
 
     return (
-        <span className="nb-timer-switch" title={sOn ? `Stop ${sTimer.name}` : `Start ${sTimer.name}`} data-testid="new-board-timer-switch" onClick={(aEvent) => aEvent.stopPropagation()}>
+        <span className="nb-timer-switch" title={t(sOn ? 'group-shortcut.stop.label' : 'group-shortcut.start.label', { name: sTimer.name })} data-testid="new-board-timer-switch" onClick={(aEvent) => aEvent.stopPropagation()}>
             <Page.Switch pState={sOn} pReadOnly={sBusy} pCallback={toggle} />
         </span>
     );

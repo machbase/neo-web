@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import i18n from '@/i18n';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TableInputSelect, tableSelectOptionOf } from './TableInputSelect';
 
@@ -150,4 +151,17 @@ describe('searching the table list', () => {
         expect(screen.getByPlaceholderText('Search tables...')).toHaveValue('');
         expect(screen.getAllByRole('option')).toHaveLength(3);
     });
+});
+
+it('translates table search while returning the unchanged qualified name', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const onSelectChange = jest.fn();
+        renderField('MACHBASEDB.SYS.STOCK_HISTORY', { onSelectChange });
+        fireEvent.click(screen.getByRole('button', { name: '선택 목록 열기 또는 닫기' }));
+        const search = screen.getByPlaceholderText('테이블 검색...');
+        fireEvent.change(search, { target: { value: 'FACTORY_A' } });
+        fireEvent.click(screen.getByRole('option'));
+        expect(onSelectChange).toHaveBeenCalledWith('FACTORY_A.SYS.STOCK_HISTORY');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

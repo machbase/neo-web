@@ -1,6 +1,5 @@
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { Toast } from '@/design-system/components';
 import type { BoardInfo } from './boardModel';
 import * as boardSave from '@/utils/boardFileSave';
 import * as boardSnapshot from '../persistence/tazBoardSnapshot';
@@ -37,6 +36,7 @@ function renderBoardSave(board = createBoard(), isActive = true) {
     const applySaveResult = jest.fn();
     const onSavedBoard = jest.fn();
     const onFileSaved = jest.fn().mockResolvedValue(undefined);
+    const onSaveNotice = jest.fn();
     const hook = renderHook(
         ({ currentBoard, active }) => useBoardSave({
             board: currentBoard,
@@ -44,6 +44,7 @@ function renderBoardSave(board = createBoard(), isActive = true) {
             applySaveResult,
             onSavedBoard,
             onFileSaved,
+            onSaveNotice,
         }),
         {
             initialProps: { currentBoard: board, active: isActive },
@@ -56,6 +57,7 @@ function renderBoardSave(board = createBoard(), isActive = true) {
         applySaveResult,
         onSavedBoard,
         onFileSaved,
+        onSaveNotice,
     };
 }
 
@@ -95,7 +97,7 @@ it.each([false, true])('observed ambiguous file only acknowledges its baseline, 
     act(() => { saving = hook.result.current.save(); });
     if (unmounted) hook.unmount();
     await act(async () => { options.onRead?.(observed); pending.resolve(false); await saving; });
-    expect(hook.onSavedBoard).toHaveBeenCalledWith(observed, { overwritten: false, acknowledgementOnly: true });
+    expect(hook.onSavedBoard).toHaveBeenCalledWith(observed, { overwritten: false, acknowledgementOnly: true, readOnly: true });
     if (unmounted) expect(hook.applySaveResult).not.toHaveBeenCalled();
     else expect(hook.applySaveResult).toHaveBeenCalledWith(expect.objectContaining({ id: board.id, boardTimeRange: board.boardTimeRange, savedCode: observed.savedCode }));
 });
@@ -161,12 +163,12 @@ describe('useBoardSave', () => {
         const savedBoard = { ...existingBoard, savedCode: 'saved' };
         const saveSpy = spyOnSave()
             .mockResolvedValue(savedBoard);
-        const successToast = jest.spyOn(Toast, 'success');
         const {
             result,
             applySaveResult,
             onSavedBoard,
             onFileSaved,
+            onSaveNotice,
         } = renderBoardSave(existingBoard);
 
         let didSave: boolean | undefined;
@@ -180,10 +182,7 @@ describe('useBoardSave', () => {
         expect(applySaveResult).toHaveBeenCalledWith(savedBoard);
         expect(onSavedBoard).toHaveBeenCalledWith(savedBoard, expect.objectContaining({ overwritten: false, isSaving: expect.any(Function) }));
         expect(onFileSaved).not.toHaveBeenCalled();
-        expect(successToast).toHaveBeenCalledWith(
-            'TAZ file saved successfully.',
-            { testId: 'tag-analyzer-save-success-toast' },
-        );
+        expect(onSaveNotice).toHaveBeenCalledWith({ kind: 'save-success' });
     });
 
     it('refreshes after Save As without failing a completed save', async () => {
@@ -194,7 +193,6 @@ describe('useBoardSave', () => {
         });
         const saveSpy = spyOnSave()
             .mockResolvedValue(savedBoard);
-        const errorToast = jest.spyOn(Toast, 'error');
         const hook = renderBoardSave();
         hook.onFileSaved.mockRejectedValue(new Error('refresh failed'));
 
@@ -220,15 +218,12 @@ describe('useBoardSave', () => {
             'copy.taz',
             expect.any(Function),
         );
-        expect(errorToast).toHaveBeenCalledWith(
-            'TAZ file saved, but file tree refresh failed.',
-        );
+        expect(hook.onSaveNotice).toHaveBeenCalledWith({ kind: 'tree-refresh-error' });
     });
 
     it('does not apply a failed save', async () => {
         spyOnSave()
             .mockResolvedValue(undefined);
-        const errorToast = jest.spyOn(Toast, 'error');
         const hook = renderBoardSave();
 
         let didSave: boolean | undefined;
@@ -239,9 +234,7 @@ describe('useBoardSave', () => {
         expect(didSave).toBe(false);
         expect(hook.applySaveResult).not.toHaveBeenCalled();
         expect(hook.onSavedBoard).not.toHaveBeenCalled();
-        expect(errorToast).toHaveBeenCalledWith(
-            'Failed to save TAZ file. Please try again.',
-        );
+        expect(hook.onSaveNotice).toHaveBeenCalledWith({ kind: 'save-error', reason: undefined });
     });
 
     it('ignores an older save that completes after a newer request', async () => {
@@ -250,8 +243,6 @@ describe('useBoardSave', () => {
         spyOnSave()
             .mockImplementationOnce(() => older.promise)
             .mockImplementationOnce(() => newer.promise);
-        const successToast = jest.spyOn(Toast, 'success');
-        const errorToast = jest.spyOn(Toast, 'error');
         const hook = renderBoardSave();
 
         let olderResult!: Promise<boolean>;
@@ -277,8 +268,8 @@ describe('useBoardSave', () => {
 
         expect(hook.applySaveResult).toHaveBeenCalledTimes(1);
         expect(hook.applySaveResult).toHaveBeenCalledWith(newerBoard);
-        expect(successToast).toHaveBeenCalledTimes(1);
-        expect(errorToast).not.toHaveBeenCalled();
+        expect(hook.onSaveNotice).toHaveBeenCalledTimes(1);
+        expect(hook.onSaveNotice).toHaveBeenCalledWith({ kind: 'save-success' });
     });
 
     it('keeps modal controls stable across board rerenders', () => {
@@ -296,7 +287,6 @@ describe('useBoardSave', () => {
         const pending = createDeferred<BoardInfo | undefined>();
         spyOnSave()
             .mockReturnValue(pending.promise);
-        const successToast = jest.spyOn(Toast, 'success');
         const hook = renderBoardSave();
 
         let saveResult!: Promise<boolean>;
@@ -312,7 +302,7 @@ describe('useBoardSave', () => {
 
         expect(hook.applySaveResult).not.toHaveBeenCalled();
         expect(hook.onSavedBoard).toHaveBeenCalledWith(expect.objectContaining({savedCode:'saved'}), {overwritten:false,acknowledgementOnly:true});
-        expect(successToast).not.toHaveBeenCalled();
+        expect(hook.onSaveNotice).not.toHaveBeenCalled();
     });
 
     it('acknowledges the old file without updating a switched board', async () => {
@@ -395,7 +385,7 @@ it('keeps later TAZ edits and invalidates only the file whose response was lost'
     const hook = renderBoardSave(first);
     let saved!: Promise<boolean>;
     act(() => { saved = hook.result.current.save(); });
-    const later = {...first, boardTimeRange: {start: 'now-4h', end: 'now'}, code: 'later', version: '2.2.0', loadWarning: 'keep'};
+    const later = {...first, boardTimeRange: {start: 'now-4h', end: 'now'}, code: 'later', version: '2.2.0', loadWarning: { kind: 'external' as const, message: 'keep' }};
     hook.rerender({currentBoard: later, active: true});
     await act(async () => {
         pending.reject(new UncertainFileWriteError(new Error('response lost')));

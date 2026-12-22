@@ -33,9 +33,14 @@ const NameCharsRegExp = new RegExp(`^(?:(?![${LINE_TERMINATORS}])[${NAME_CHARS}]
 const LineTerminatorRegExp = new RegExp(`[${LINE_TERMINATORS}]`);
 
 export type NameKind = 'file' | 'folder';
-export type NameVerdict = { ok: true } | { ok: false; reason: string };
+export type NameIssue = 'empty' | 'single-line' | 'leading-dot' | 'invalid-chars' | 'missing-extension' | 'missing-base' | 'unsupported-extension' | 'wrong-extension' | 'path-empty' | 'empty-folder' | 'dot-segment';
+type NameFailure = { ok: false; reason: string; subject?: string } & (
+    | { issue: 'wrong-extension'; expectedExt: string }
+    | { issue: Exclude<NameIssue, 'wrong-extension'> }
+);
+export type NameVerdict = { ok: true } | NameFailure;
 
-const fail = (reason: string): NameVerdict => ({ ok: false, reason });
+const fail = (reason: string, issue: Exclude<NameIssue, 'wrong-extension'>): NameFailure => ({ ok: false, reason, issue });
 
 export type NameOpts = { kind: NameKind; type?: string; extensions?: readonly string[] };
 
@@ -44,33 +49,33 @@ export type NameOpts = { kind: NameKind; type?: string; extensions?: readonly st
  * `extensions` (default FileType — the editor types; URL download passes SERVER_FILE_EXTENSIONS).
  */
 export const validateName = (aName: string, aOpts: NameOpts): NameVerdict => {
-    if (typeof aName !== 'string' || aName.trim().length === 0) return fail('Name is empty.');
-    if (LineTerminatorRegExp.test(aName)) return fail('Name must be a single line.');
-    if (aName.startsWith('.')) return fail(`'${aName}' must not start with '.'.`);
-    if (!NameCharsRegExp.test(aName)) return fail(`'${aName}' contains characters that are not allowed.`);
+    if (typeof aName !== 'string' || aName.trim().length === 0) return fail('Name is empty.', 'empty');
+    if (LineTerminatorRegExp.test(aName)) return fail('Name must be a single line.', 'single-line');
+    if (aName.startsWith('.')) return fail(`'${aName}' must not start with '.'.`, 'leading-dot');
+    if (!NameCharsRegExp.test(aName)) return fail(`'${aName}' contains characters that are not allowed.`, 'invalid-chars');
     if (aOpts.kind === 'file') {
         const sDot = aName.lastIndexOf('.');
-        if (sDot < 0) return fail(`'${aName}' needs a file extension.`);
+        if (sDot < 0) return fail(`'${aName}' needs a file extension.`, 'missing-extension');
         const sBase = aName.slice(0, sDot);
         const sExt = aName.slice(sDot + 1).toLowerCase();
-        if (sBase.trim().length === 0) return fail(`'${aName}' has no name before the extension.`);
-        if (!(aOpts.extensions ?? FileType).includes(sExt)) return fail(`'.${aName.slice(sDot + 1)}' is not a supported file type.`);
-        if (aOpts.type && sExt !== aOpts.type.toLowerCase()) return fail(`The file name must end with '.${aOpts.type}'.`);
+        if (sBase.trim().length === 0) return fail(`'${aName}' has no name before the extension.`, 'missing-base');
+        if (!(aOpts.extensions ?? FileType).includes(sExt)) return fail(`'.${aName.slice(sDot + 1)}' is not a supported file type.`, 'unsupported-extension');
+        if (aOpts.type && sExt !== aOpts.type.toLowerCase()) return { ok: false, reason: `The file name must end with '.${aOpts.type}'.`, issue: 'wrong-extension', expectedExt: aOpts.type };
     }
     return { ok: true };
 };
 
 /** Final check of a path: every non-empty segment is a folder name, the last one is `kind`. */
 export const validatePath = (aPath: string, aOpts: NameOpts): NameVerdict => {
-    if (typeof aPath !== 'string') return fail('Path is empty.');
-    if (aPath.includes('//')) return fail(`'${aPath}' contains an empty folder name.`);
+    if (typeof aPath !== 'string') return fail('Path is empty.', 'path-empty');
+    if (aPath.includes('//')) return { ...fail(`'${aPath}' contains an empty folder name.`, 'empty-folder'), subject: aPath };
     const sSegments = aPath.split('/').filter((aSeg) => aSeg !== '');
-    if (sSegments.some((aSeg) => aSeg === '..' || aSeg === '.')) return fail(`'${aPath}' must not contain '.' or '..'.`);
-    if (sSegments.length === 0) return fail('Path is empty.');
+    if (sSegments.some((aSeg) => aSeg === '..' || aSeg === '.')) return { ...fail(`'${aPath}' must not contain '.' or '..'.`, 'dot-segment'), subject: aPath };
+    if (sSegments.length === 0) return fail('Path is empty.', 'path-empty');
     for (let i = 0; i < sSegments.length; i++) {
         const sLast = i === sSegments.length - 1;
         const sVerdict = validateName(sSegments[i], sLast ? aOpts : { kind: 'folder' });
-        if (!sVerdict.ok) return sVerdict;
+        if (!sVerdict.ok) return { ...sVerdict, subject: sSegments[i] };
     }
     return { ok: true };
 };
@@ -91,7 +96,7 @@ export const isTypingPath = (aPartial: string): boolean => {
     return aPartial.split('/').every((aSeg) => aSeg !== '..' && isTypingName(aSeg));
 };
 
-export type NameFromUrl = { ok: true; name: string } | { ok: false; reason: string };
+export type NameFromUrl = { ok: true; name: string } | (NameFailure & { name: string });
 
 /**
  * Name from a download (`kind:'file'`) or clone (`kind:'repo'`) URL: the last path segment, percent-decoded
@@ -118,6 +123,6 @@ export const nameFromUrl = (aUrl: string, aOpts: { kind: 'file' | 'repo'; extens
     let sName = sDecodeOnce(sSegment);
     if (aOpts.kind === 'repo' && sName.endsWith('.git')) sName = sName.slice(0, -4);
     const sVerdict = aOpts.kind === 'repo' ? validateName(sName, { kind: 'folder' }) : validateName(sName, { kind: 'file', extensions: aOpts.extensions });
-    if (!sVerdict.ok) return { ok: false, reason: `Invalid ${aOpts.kind === 'repo' ? 'folder' : 'file'} name '${sName}' from the url. ${sVerdict.reason}` };
+    if (!sVerdict.ok) return { ...sVerdict, reason: `Invalid ${aOpts.kind === 'repo' ? 'folder' : 'file'} name '${sName}' from the url. ${sVerdict.reason}`, name: sName };
     return { ok: true, name: sName };
 };

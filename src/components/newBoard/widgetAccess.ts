@@ -44,6 +44,3 @@ export const useStatzAccess = (): StatzAccess => {
 
 /** Widgets this account cannot use. While the check runs they count as unavailable, so they never flash in and out. */
 export const isWidgetAvailable = (aWidget: Pick<WidgetNode, 'type'>, aStatz: StatzAccess) => aWidget.type !== 'pulse' || aStatz === 'yes';
-
-/** Why a widget is unavailable, for the panel and the edit view. */
-export const UNAVAILABLE_REASON = 'Needs access to the server metrics (_NEO_STATZ, a SYS table)';

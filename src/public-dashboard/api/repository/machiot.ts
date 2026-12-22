@@ -6,7 +6,7 @@ import { qualifyTableName, qualifySiblingObject } from '@/utils/qualifiedTableNa
 import { ensureCurrentDatabase } from './currentDatabase';
 import { executeQuery } from './publicQuery';
 import { getCurrentDatabaseId, hasLogicalDatabases } from '@/utils/currentDatabaseState';
-import { Toast } from '@/design-system/components';
+import { Toast } from '@/design-system/components/Toast';
 import { getRollupMatch, getUserName, isCurUserEqualAdmin } from '../../utils';
 import { ADMIN_ID } from '../../utils/constants';
 import { getInterval } from '../../utils/DashboardQueryParser';
@@ -63,7 +63,8 @@ const getTqlChart = async (aData: string, _aType?: 'dsh') => {
             };
         }
     } catch (error) {
-        return { data: { reason: `Network error: ${error}` }, success: false };
+        const reason = String(error);
+        return { data: { reason: `Network error: ${reason}` }, success: false, diagnostic: { kind: 'network', reason } };
     }
 };
 
@@ -103,14 +104,17 @@ export const getTqlScripts = async (aFullPath: string) => {
             const text = await response.text().catch(() => response.statusText);
             return {
                 data: `Request failed: ${text}`,
+                diagnostic: { kind: 'request', reason: text },
                 success: false,
                 status: response.status,
                 headers: responseHeaders,
             };
         }
     } catch (error) {
+        const reason = String(error);
         return {
-            data: `Network error: ${error}`,
+            data: `Network error: ${reason}`,
+            diagnostic: { kind: 'network', reason },
             success: false,
             status: 500,
             headers: {},

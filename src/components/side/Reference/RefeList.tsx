@@ -1,12 +1,14 @@
+import { useTranslation } from 'react-i18next';
 import { useOpenTemplate } from '@/components/newBoard/useOpenTemplate';
 import icons from '@/utils/icons';
 import { useState } from 'react';
 import { VscCloudDownload } from 'react-icons/vsc';
 import { Loader } from '../../loader';
 import { Button, Side } from '@/design-system/components';
-import { isQuickInstallable, openReferenceUrl, REFERENCE_ITEM, useQuickInstall } from './referenceActions';
+import { isBuiltinEducationReference, isQuickInstallable, openReferenceUrl, REFERENCE_ITEM, useQuickInstall } from './referenceActions';
 
 const RefList = ({ pValue }: any) => {
+    const { t } = useTranslation();
     const [sCollapseTree, setCollapseTree] = useState(true);
     const openTemplate = useOpenTemplate();
     const { install, isInstalling, prompt: sClonePrompt } = useQuickInstall();
@@ -23,7 +25,7 @@ const RefList = ({ pValue }: any) => {
                             <Side.Item data-testid={`reference-item-${encodeURIComponent(aItem.address)}`} key={aIdx} onClick={() => openReference(aItem)}>
                                 <Side.ItemContent>
                                     <Side.ItemIcon>{icons(aItem?.type)}</Side.ItemIcon>
-                                    <Side.ItemText>{aItem?.title}</Side.ItemText>
+                                    <Side.ItemText>{isBuiltinEducationReference(aItem) ? t('reference-widget.education.label') : aItem?.title}</Side.ItemText>
                                 </Side.ItemContent>
                                 {isQuickInstallable(aItem?.title) ? (
                                     <Side.ItemAction>
@@ -42,6 +44,7 @@ const RefList = ({ pValue }: any) => {
 export default RefList;
 
 const QuickInstall = ({ pItem, pIsProcessing, pQuickInstall }: { pItem: REFERENCE_ITEM; pIsProcessing: boolean; pQuickInstall: (aItem: REFERENCE_ITEM) => Promise<void> }) => {
+    const { t } = useTranslation();
     const handleQuickInstall = async (e: React.MouseEvent<HTMLDivElement>, aItem: REFERENCE_ITEM) => {
         if (pIsProcessing) return;
         e.stopPropagation();
@@ -53,7 +56,7 @@ const QuickInstall = ({ pItem, pIsProcessing, pQuickInstall }: { pItem: REFERENC
             size="side"
             variant="ghost"
             isToolTip
-            toolTipContent="Quick install"
+            toolTipContent={t('reference-install.quick-install.message')}
             data-testid={`quick-install-${encodeURIComponent(pItem.address)}`}
             icon={pIsProcessing ? <Loader width="14px" height="14px" /> : <VscCloudDownload size={16} />}
             onClick={(e: any) => handleQuickInstall(e, pItem)}

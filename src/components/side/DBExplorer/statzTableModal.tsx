@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { TaggedText } from '@/i18n/TaggedText';
 import { fetchQuery } from '@/api/repository/database';
 import { useEffect, useMemo, useState } from 'react';
 import { E_TABLE_INFO, FetchCommonType } from './utils';
@@ -15,6 +17,7 @@ interface VirtualTableProps {
 const FETCH_LIMIT = 10;
 
 export const StatzTableModal = ({ pModalInfo, pSetModalInfo }: VirtualTableProps) => {
+    const { t } = useTranslation();
     const [sStatzList, setStatzInfo] = useState<FetchCommonType>();
     const [sPage, setPage] = useState<number>(1);
     const [sPageInput, setPageInput] = useState<string>('1');
@@ -70,9 +73,9 @@ export const StatzTableModal = ({ pModalInfo, pSetModalInfo }: VirtualTableProps
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', width: '100%' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                         <Modal.Title style={{ fontSize: '24px' }}>
-                            Real-Time Statistics of <p style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--neo-warning-text, #ff9800)' }}>{pModalInfo?.table?.[E_TABLE_INFO.TB_NM]}</p> Table
+                            <TaggedText i18nKey="statz-modal.header.title" tag="name" value={pModalInfo?.table?.[E_TABLE_INFO.TB_NM]} element={<p style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--neo-warning-text, #ff9800)' }} />} />
                         </Modal.Title>
-                        {pModalInfo?.filter && <Modal.TitleSub>Filtered by '{pModalInfo.filter}'</Modal.TitleSub>}
+                        {pModalInfo?.filter && <Modal.TitleSub>{t('statz-modal.filter.label', { filter: pModalInfo.filter })}</Modal.TitleSub>}
                     </div>
                     <Modal.Close />
                 </div>
@@ -83,14 +86,14 @@ export const StatzTableModal = ({ pModalInfo, pSetModalInfo }: VirtualTableProps
                         <CommonTable data={sStatzList} stickyHeader getRowTestId={(aRow) => `row-${encodeURIComponent(String(aRow?.[0] ?? ''))}`} />
                     ) : (
                         <Page.ContentBlock>
-                            <Page.ContentText pContent="N/A" />
+                            <Page.ContentText pContent={t('common.unavailable.label')} />
                         </Page.ContentBlock>
                     )}
                 </Page>
             </Modal.Body>
             <Modal.Footer style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <Page.ContentDesc>Last updated: {moment(sLastUpdated)?.format('YYYY-MM-DD HH:mm:ss')}</Page.ContentDesc>
+                    <Page.ContentDesc>{t('statz-modal.updated.success', { time: moment(sLastUpdated)?.format('YYYY-MM-DD HH:mm:ss') })}</Page.ContentDesc>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                     <Pagination data-testid="pagination" currentPage={sPage} totalPages={getMaxPageNum} onPageChange={handlePageChange} onPageInputChange={handlePageInputChange} inputValue={sPageInput} />

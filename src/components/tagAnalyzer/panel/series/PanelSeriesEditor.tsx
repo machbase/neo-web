@@ -1,5 +1,7 @@
 import {
+    useCallback,
     useEffect,
+    useRef,
     useId,
     useMemo,
     useState,
@@ -7,6 +9,8 @@ import {
     type ReactNode,
 } from 'react';
 import { Tooltip } from 'react-tooltip';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { ArrowDown, Search } from '@/assets/icons/Icon';
 import {
     Badge,
@@ -24,26 +28,25 @@ import {
     jsonPathInputToStoredPath,
 } from '@/utils/dashboardJsonValue';
 import { isTagAnalyzerArrayValue, isTagAnalyzerJsonValue } from '@/utils/tagAnalyzerFields';
-import { tableMetadataApi } from '../../api/tableMetadataApi';
+import { TableMetadataLocalError, tableMetadataApi } from '../../api/tableMetadataApi';
 import {
     createPanelSeriesDefinition,
     getSeriesListAxisKind,
     hasMixedXAxisValueKinds,
-    MIXED_X_AXIS_KIND_WARNING,
-    X_AXIS_KIND_CHANGE_WARNING,
     PANEL_TAG_LIMIT,
     PanelSeriesCalculationMode,
     type PanelSeriesDefinition,
     updatePanelSeriesCalculationMode,
 } from '../../seriesModel';
 import {
-    formatRollupIntervalList,
-    formatRollupRangeLabel,
     getPanelSeriesRollupColumn,
     getPanelSeriesRollupInfo,
-    getPanelSeriesValueSummaryLabel,
     type RollupTableMap,
 } from '../../api/rollupMetadata';
+import {
+    formatLocalizedRollupIntervalList,
+    formatLocalizedRollupRangeLabel,
+} from '../../format/rollupFormat';
 import type { AxisKind } from '../../rangeExpression/rangeModel';
 import { getErrorMessageFromValue } from '../../errorMessage';
 import { useLatestAsyncRequest } from '../../hooks/useLatestAsyncRequest';
@@ -53,6 +56,7 @@ import {
     formatRollupOptionLabel,
     getJsonPathOptionsKey,
     usePanelSeriesSource,
+    type SeriesEditorLocalMessage,
 } from './usePanelSeriesSource';
 import { useSeriesTagSearch } from './useSeriesTagSearch';
 import styles from './PanelSeriesEditor.module.scss';
@@ -62,7 +66,7 @@ export function PanelSeriesEditor({
     seriesList,
     rollupTableList,
     lockedAxisKind,
-    onFooterMessageChange: setFooterMessage,
+    onFooterMessageChange,
     onSeriesListChange,
 }: {
     seriesList: PanelSeriesDefinition[];
@@ -71,10 +75,24 @@ export function PanelSeriesEditor({
     onFooterMessageChange: (message: string | undefined) => void;
     onSeriesListChange: (seriesList: PanelSeriesDefinition[]) => void;
 }) {
-    const tagSearch = useSeriesTagSearch(setFooterMessage);
+    const { t } = useTranslation();
+    const localMessage = useRef<SeriesEditorLocalMessage>();
+    const setFooterMessage = useCallback((message: string | undefined) => {
+        localMessage.current = undefined;
+        onFooterMessageChange(message);
+    }, [onFooterMessageChange]);
+    const setLocalMessage = useCallback((message: SeriesEditorLocalMessage) => {
+        localMessage.current = message;
+        onFooterMessageChange(localizeSeriesEditorMessage(message, t));
+    }, [onFooterMessageChange, t]);
+    useEffect(() => {
+        if (localMessage.current) onFooterMessageChange(localizeSeriesEditorMessage(localMessage.current, t));
+    }, [t, onFooterMessageChange]);
+    const tagSearch = useSeriesTagSearch(setFooterMessage, setLocalMessage);
     const source = usePanelSeriesSource(
         tagSearch.changeSource,
         setFooterMessage,
+        setLocalMessage,
     );
     const {
         selectedTable: sSelectedTable,
@@ -86,7 +104,7 @@ export function PanelSeriesEditor({
         nextSeriesList: PanelSeriesDefinition[],
     ): void {
         if (hasMixedXAxisValueKinds(nextSeriesList)) {
-            setFooterMessage(MIXED_X_AXIS_KIND_WARNING);
+            setLocalMessage({ code: 'mixed-warning' });
             return;
         }
         const sNextAxisKind = getSeriesListAxisKind(nextSeriesList);
@@ -95,7 +113,7 @@ export function PanelSeriesEditor({
             sNextAxisKind &&
             sNextAxisKind !== lockedAxisKind
         ) {
-            setFooterMessage(X_AXIS_KIND_CHANGE_WARNING);
+            setLocalMessage({ code: 'axis-warning' });
             return;
         }
 
@@ -105,35 +123,35 @@ export function PanelSeriesEditor({
 
     function addSelectedTag(tagName: string): void {
         if (seriesList.length >= PANEL_TAG_LIMIT) {
-            setFooterMessage(`The maximum number of tags in a chart is ${PANEL_TAG_LIMIT}.`);
+            setLocalMessage({ code: 'max-tags', count: PANEL_TAG_LIMIT });
             return;
         }
 
         if (!sSelectedTable || !sColumns) {
-            setFooterMessage('Select a table.');
+            setLocalMessage({ code: 'select-table' });
             return;
         }
         if (!sColumns.time) {
-            setFooterMessage('Select a time field.');
+            setLocalMessage({ code: 'select-time' });
             return;
         }
         if (!sColumns.value) {
-            setFooterMessage('Select a value field.');
+            setLocalMessage({ code: 'select-value' });
             return;
         }
         if (isTagAnalyzerJsonValue(sTableColumns, sColumns.value) && !sColumns.jsonKey) {
-            setFooterMessage('Select a JSON key.');
+            setLocalMessage({ code: 'select-json' });
             return;
         }
 
         if (isTagAnalyzerArrayValue(sTableColumns, sColumns.value)) {
             const metadata = sTableColumns.find((column) => column.name === sColumns.value)?.arrayMetadata;
             if (!metadata) {
-                setFooterMessage('Array metadata is unavailable. Select the table again to retry.');
+                setLocalMessage({ code: 'array-retry' });
                 return;
             }
             if (sColumns.arrayIndex === undefined || !Number.isInteger(sColumns.arrayIndex) || sColumns.arrayIndex < 0 || sColumns.arrayIndex >= metadata.cardinality) {
-                setFooterMessage(`Select an array index between 0 and ${metadata.cardinality - 1}.`);
+                setLocalMessage({ code: 'array-range', max: metadata.cardinality - 1 });
                 return;
             }
         }
@@ -150,7 +168,7 @@ export function PanelSeriesEditor({
                     (sColumns.jsonKey ?? '') &&
                 series.sourceColumns.arrayIndex === sColumns.arrayIndex,
         )) {
-            setFooterMessage('This series has already been added.');
+            setLocalMessage({ code: 'duplicate' });
             return;
         }
 
@@ -195,14 +213,15 @@ export function PanelSeriesEditor({
                 source={source}
                 rollupTableList={rollupTableList}
                 onError={setFooterMessage}
+                onLocalError={setLocalMessage}
             />
 
-            <Field label="Tag" htmlFor={sTagInputId}>
+            <Field label={t('series-editor.tag.label')} htmlFor={sTagInputId}>
                 <Input
                     id={sTagInputId}
                     data-testid="tag-analyzer-series-search-input"
                     value={tagSearch.searchInput}
-                    placeholder="Search Tag"
+                    placeholder={t('series-editor.search-tag.label')}
                     onChange={(event) => {
                         setFooterMessage(undefined);
                         tagSearch.setSearchInput(event.target.value);
@@ -224,7 +243,7 @@ export function PanelSeriesEditor({
                                 tagSearch.hasPendingSearch ? styles.tagSearchButtonPending : ''
                             }`}
                             onClick={tagSearch.search}
-                            aria-label="Search tags"
+                            aria-label={t('series-editor.search-tags.label')}
                         />
                     }
                 />
@@ -233,7 +252,7 @@ export function PanelSeriesEditor({
             <div className={`${controls.twoColumns} ${styles.seriesColumns}`}>
                 <Stack gap={8} className={styles.seriesColumn}>
                     <Inline className={styles.columnHeader}>
-                        <Text variant="section" tone="muted">Item list</Text>
+                        <Text variant="section" tone="muted">{t('series-editor.items.label')}</Text>
                         <Badge variant="primary" size="sm">
                             {tagSearch.total}
                         </Badge>
@@ -279,6 +298,34 @@ export function PanelSeriesEditor({
 
 // -------------------- Local --------------------
 
+function localizeSeriesEditorMessage(message: SeriesEditorLocalMessage, t: TFunction): string {
+    switch (message.code) {
+        case 'table-list-failed': return t('series-editor.table-list-failed.error');
+        case 'table-list-malformed': return t('series-editor.table-list-malformed.error');
+        case 'request-http': return t('series-editor.request-http.error', { status: message.status });
+        case 'columns-failed': return t('series-editor.columns-failed.error');
+        case 'columns-malformed': return t('series-editor.columns-malformed.error');
+        case 'tag-search-failed': return t('series-editor.tag-search-failed.error');
+        case 'tag-search-malformed': return t('series-editor.tag-search-malformed.error');
+        case 'json-path-failed': return t('series-editor.json-path-failed.error');
+        case 'json-path-malformed': return t('series-editor.json-path-malformed.error');
+        case 'rollup-failed': return t('series-editor.rollup-failed.error');
+        case 'rollup-malformed': return t('series-editor.rollup-malformed.error');
+        case 'ambiguous-table': return t('series-editor.ambiguous-table.error', { table: message.table, count: message.count, candidates: message.candidates });
+        case 'missing-table': return t('series-editor.missing-table.error', { table: message.table });
+        case 'mixed-warning': return t('series-editor.mixed-warning.warning');
+        case 'axis-warning': return t('panel-data-editor.axis-warning.warning');
+        case 'max-tags': return t('series-editor.max-tags.label', { count: message.count });
+        case 'select-table': return t('series-editor.select-table.error');
+        case 'select-time': return t('series-editor.select-time.error');
+        case 'select-value': return t('series-editor.select-value.error');
+        case 'select-json': return t('series-editor.select-json.error');
+        case 'array-retry': return t('series-editor.array-retry.label');
+        case 'array-range': return t('series-editor.array-range.error', { max: message.max });
+        case 'duplicate': return t('series-editor.duplicate.error');
+    }
+}
+
 function SelectedSeriesList({
     selectedSeries,
     rollupTableList,
@@ -295,6 +342,7 @@ function SelectedSeriesList({
         calculationMode: PanelSeriesCalculationMode,
     ) => void;
 }) {
+    const { t } = useTranslation();
     const sSelectedCount = selectedSeries.length;
 
     function handleSelectedSeriesKeyDown(
@@ -315,7 +363,7 @@ function SelectedSeriesList({
         <Stack gap={8} className={styles.seriesColumn}>
             <Inline justify="between" className={styles.columnHeader}>
                 <Inline data-testid="tag-analyzer-selected-series-count">
-                    <Text variant="section" tone="muted">Selected</Text>
+                    <Text variant="section" tone="muted">{t('series-editor.selected.label')}</Text>
                     <Badge
                         variant={sSelectedCount >= PANEL_TAG_LIMIT ? 'error' : 'primary'}
                         size="sm"
@@ -330,7 +378,7 @@ function SelectedSeriesList({
                     onClick={onClearAll}
                     disabled={sSelectedCount === 0}
                 >
-                    Clear all
+                    {t('series-editor.clear.label')}
                 </Button>
             </Inline>
             <Stack gap={0} className={styles.selectedSeriesList}>
@@ -346,6 +394,7 @@ function SelectedSeriesList({
                                 title={getSelectedSeriesTooltip(
                                     item,
                                     rollupTableList,
+                                    t,
                                 )}
                                 className={`${controls.selectable} ${styles.selectedSeriesItem}`}
                                 onClick={() => onRemoveSeries(item.key)}
@@ -383,7 +432,7 @@ function SelectedSeriesList({
                     </Stack>
                 ) : (
                     <Inline justify="center" className={styles.selectedSeriesEmpty}>
-                        <Text tone="subtle">No series selected.</Text>
+                        <Text tone="subtle">{t('series-editor.empty.label')}</Text>
                     </Inline>
                 )}
             </Stack>
@@ -398,15 +447,16 @@ function SelectedSeriesSourceDetails({
     item: PanelSeriesDefinition;
     rollupTableList: RollupTableMap;
 }) {
+    const { t } = useTranslation();
     return (
         <div className={`${controls.threeColumns} ${styles.selectedSeriesDetails}`}>
             {[
-                ['Table', item.table.split('.').at(-1) ?? item.table],
-                ['Time', item.sourceColumns.time || 'Time not selected'],
-                ['Value', getSourceValueLabel(item, rollupTableList)],
-            ].map(([label, value]) => (
-                <Inline key={label} gap={4}>
-                    <Text variant="caption" tone="subtle" weight="semibold" style={{ flexShrink: 0 }}>{label}</Text>
+                ['series-editor.table.label', item.table.split('.').at(-1) ?? item.table],
+                ['series-editor.time.label', item.sourceColumns.time || t('series-editor.time-empty.label')],
+                ['series-editor.value.label', getSourceValueLabel(item, rollupTableList, t)],
+            ].map(([labelKey, value]) => (
+                <Inline key={labelKey} gap={4}>
+                    <Text variant="caption" tone="subtle" weight="semibold" style={{ flexShrink: 0 }}>{t(labelKey)}</Text>
                     <Text variant="caption" tone="secondary" truncate>{value}</Text>
                 </Inline>
             ))}
@@ -417,6 +467,7 @@ function SelectedSeriesSourceDetails({
 function getSourceValueLabel(
     item: PanelSeriesDefinition,
     rollupTableList: RollupTableMap,
+    t: TFunction,
 ): string {
     if (item.sourceColumns.arrayIndex !== undefined) return `${item.sourceColumns.value}[${item.sourceColumns.arrayIndex}]`;
     if (item.sourceColumns.jsonKey) {
@@ -434,19 +485,20 @@ function getSourceValueLabel(
         return `${item.sourceColumns.value} (${sRollupColumn})`;
     }
 
-    return item.sourceColumns.value || 'Value not selected';
+    return item.sourceColumns.value || t('series-editor.value-empty.label');
 }
 
 function getSelectedSeriesTooltip(
     item: PanelSeriesDefinition,
     rollupTableList: RollupTableMap,
+    t: TFunction,
 ): string {
     return [
-        `Tag: ${item.sourceTagName}`,
-        `Table: ${item.table}`,
-        `Time: ${item.sourceColumns.time || 'Time not selected'}`,
-        `Value: ${getSourceValueLabel(item, rollupTableList)}`,
-        `Mode: ${item.calculationMode}`,
+        `${t('series-editor.tag.label')}: ${item.sourceTagName}`,
+        `${t('series-editor.table.label')}: ${item.table}`,
+        `${t('series-editor.time.label')}: ${item.sourceColumns.time || t('series-editor.time-empty.label')}`,
+        `${t('series-editor.value.label')}: ${getSourceValueLabel(item, rollupTableList, t)}`,
+        `${t('series-editor.mode.label')}: ${item.calculationMode}`,
     ].join('\n');
 }
 
@@ -456,18 +508,30 @@ function SourceSelector({
     source,
     rollupTableList,
     onError,
+    onLocalError,
 }: {
     source: ReturnType<typeof usePanelSeriesSource>;
     rollupTableList: RollupTableMap;
     onError: (message: string) => void;
+    onLocalError: (message: SeriesEditorLocalMessage) => void;
 }) {
+    const { t } = useTranslation();
     const {
         selectedTable, sourceColumns, isTableNameLoading,
         databaseOptions, activeDatabase, ownerOptions, activeOwner,
-        tableOptions, hasOwners, timeColumnOptions, valueColumnOptions,
+        tableOptions, hasOwners, timeColumns, valueColumnOptions,
         isJsonValue, isArrayValue, arrayMetadata, changeDatabase, changeOwner, changeTable,
         patchColumnSelection, changeValueColumn, applyJsonKey,
     } = source;
+    const timeColumnOptions = useMemo<ComboboxOption[]>(
+        () =>
+            timeColumns.map(({ name, isDateTime }) => ({
+                label: `${name} (${isDateTime ? 'DateTime' : t('tag-range.numeric.label')})`,
+                value: name,
+                testId: `source-time-option-${encodeURIComponent(name)}`,
+            })),
+        [timeColumns, t],
+    );
 
     return (
         <>
@@ -475,10 +539,10 @@ function SourceSelector({
                 <div
                     className={`${controls.threeColumns} ${styles.sourceLocation}`}
                     role="group"
-                    aria-label="Source location"
+                    aria-label={t('series-editor.location.label')}
                 >
                     <SourceComboboxField
-                        label="Database"
+                        label={t('series-editor.database.label')}
                         testId="source-database"
                         options={databaseOptions}
                         value={activeDatabase}
@@ -486,12 +550,12 @@ function SourceSelector({
                         disabled={isTableNameLoading}
                     />
                     <SourceComboboxField
-                        label="User"
+                        label={t('series-editor.user.label')}
                         testId="source-user"
                         options={ownerOptions}
                         value={activeOwner}
                         onChange={changeOwner}
-                        placeholder="Select a user"
+                        placeholder={t('series-editor.select-user.label')}
                         disabled={
                             isTableNameLoading ||
                             !activeDatabase ||
@@ -499,7 +563,7 @@ function SourceSelector({
                         }
                     />
                     <SourceComboboxField
-                        label="Table"
+                        label={t('series-editor.table.label')}
                         testId="source-table"
                         options={tableOptions}
                         value={selectedTable}
@@ -516,10 +580,10 @@ function SourceSelector({
                 <div
                     className={`${controls.twoColumns} ${styles.sourceFields}`}
                     role="group"
-                    aria-label="Source fields"
+                    aria-label={t('series-editor.fields.label')}
                 >
                     <SourceComboboxField
-                        label="Time"
+                        label={t('series-editor.time.label')}
                         testId="source-time"
                         options={timeColumnOptions}
                         value={sourceColumns?.time ?? ''}
@@ -529,7 +593,7 @@ function SourceSelector({
                         disabled={isTableNameLoading || !selectedTable}
                     />
                     <SourceComboboxField
-                        label="Value"
+                        label={t('series-editor.value.label')}
                         testId="source-value"
                         options={valueColumnOptions}
                         value={sourceColumns?.value ?? ''}
@@ -547,9 +611,9 @@ function SourceSelector({
             </Stack>
 
             {isArrayValue ? (
-                <Field label="Array index">
+                <Field label={t('series-editor.array-index.label')}>
                     <input
-                        aria-label="Array index"
+                        aria-label={t('series-editor.array-index.label')}
                         type="number"
                         min={0}
                         max={arrayMetadata ? arrayMetadata.cardinality - 1 : undefined}
@@ -558,8 +622,8 @@ function SourceSelector({
                         value={sourceColumns?.arrayIndex ?? ''}
                         onChange={(event) => patchColumnSelection({ arrayIndex: event.target.value === '' ? undefined : Number(event.target.value), jsonKey: '' })}
                     />
-                    <Text>{arrayMetadata ? `0–${arrayMetadata.cardinality - 1}` : 'Array metadata unavailable.'}</Text>
-                    {!arrayMetadata ? <Button onClick={() => changeTable(selectedTable)}>Retry schema</Button> : null}
+                    <Text>{arrayMetadata ? `0–${arrayMetadata.cardinality - 1}` : t('series-editor.array-unavailable.error')}</Text>
+                    {!arrayMetadata ? <Button onClick={() => changeTable(selectedTable)}>{t('series-editor.retry-schema.label')}</Button> : null}
                 </Field>
             ) : null}
             {isJsonValue ? (
@@ -570,6 +634,7 @@ function SourceSelector({
                     rollupTableList={rollupTableList}
                     onApplyJsonKey={applyJsonKey}
                     onError={onError}
+                    onLocalError={onLocalError}
                 />
             ) : null}
         </>
@@ -587,6 +652,7 @@ function ValueRollupStatus({
     valueColumn: string;
     jsonKey?: string;
 }) {
+    const { t } = useTranslation();
     const sTooltipId = `create-panel-value-rollup-${useId().replace(/:/g, '')}`;
     if (!selectedTable || !valueColumn) {
         return null;
@@ -600,12 +666,12 @@ function ValueRollupStatus({
     );
     const sTooltip = sRollupInfo
         ? [
-              `Column: ${sRollupInfo.columnName}`,
-              `Minimum Rollup: ${formatRollupIntervalList([sRollupInfo.minimumInterval])}`,
-              `Maximum Rollup: ${formatRollupIntervalList([sRollupInfo.maximumInterval])}`,
-              `Intervals: ${formatRollupIntervalList(sRollupInfo.intervals)}`,
+              `${t('series-editor.column.label')}: ${sRollupInfo.columnName}`,
+              `${t('series-editor.min-rollup.label')}: ${formatLocalizedRollupIntervalList([sRollupInfo.minimumInterval], t)}`,
+              `${t('series-editor.max-rollup.label')}: ${formatLocalizedRollupIntervalList([sRollupInfo.maximumInterval], t)}`,
+              `${t('series-editor.intervals.label')}: ${formatLocalizedRollupIntervalList(sRollupInfo.intervals, t)}`,
           ].join('\n')
-        : `No rollup intervals found for ${valueColumn}.`;
+        : t('series-editor.no-intervals.label', { column: valueColumn });
 
     return (
         <>
@@ -616,7 +682,12 @@ function ValueRollupStatus({
                 data-tooltip-id={sTooltipId}
                 data-tooltip-content={sTooltip}
             >
-                {sRollupInfo ? `Has Rollup (${formatRollupRangeLabel(sRollupInfo)})` : 'No Rollup'}
+                {sRollupInfo
+                    ? t('series-editor.rollup-range.label', {
+                          status: t('series-editor.has-rollup.label'),
+                          range: formatLocalizedRollupRangeLabel(sRollupInfo, t),
+                      })
+                    : t('series-editor.no-rollup.label')}
             </Text>
             <Tooltip
                 id={sTooltipId}
@@ -637,6 +708,7 @@ function JsonKeyField({
     rollupTableList,
     onApplyJsonKey,
     onError,
+    onLocalError,
 }: {
     selectedTable: string;
     valueColumn: string;
@@ -644,7 +716,9 @@ function JsonKeyField({
     rollupTableList: RollupTableMap;
     onApplyJsonKey: (jsonKey: string) => void;
     onError: (message: string) => void;
+    onLocalError: (message: SeriesEditorLocalMessage) => void;
 }) {
+    const { t } = useTranslation();
     const [sJsonPathOptionsByColumn, setJsonPathOptionsByColumn] = useState<
         Record<string, string[]>
     >({});
@@ -658,29 +732,19 @@ function JsonKeyField({
     const sJsonPathOptions =
         sJsonPathOptionsByColumn[sJsonPathOptionsKey] ??
         EMPTY_JSON_PATH_OPTIONS;
-    const sSelectedJsonKeySummaryLabel = selectedJsonKey
-        ? getPanelSeriesValueSummaryLabel(
-              rollupTableList,
-              selectedTable,
-              valueColumn,
-              selectedJsonKey,
-          )
-        : undefined;
+    const getJsonKeyStatus = useCallback((path: string) => {
+        if (!path || !selectedTable || !valueColumn || !rollupTableList) return undefined;
+        const column = getPanelSeriesRollupColumn(rollupTableList, selectedTable, valueColumn, path);
+        return t(column !== undefined ? 'series-editor.has-rollup.label' : 'series-editor.no-rollup.label');
+    }, [rollupTableList, selectedTable, valueColumn, t]);
+    const sSelectedJsonKeySummaryLabel = getJsonKeyStatus(selectedJsonKey);
     const sJsonKeyOptions = useMemo<ComboboxOption[]>(
         () =>
             sJsonPathOptions.map((path) => ({
-                label: formatRollupOptionLabel(
-                    displayJsonPathLabel(path),
-                    getPanelSeriesValueSummaryLabel(
-                        rollupTableList,
-                        selectedTable,
-                        valueColumn,
-                        path,
-                    ),
-                ),
+                label: formatRollupOptionLabel(displayJsonPathLabel(path), getJsonKeyStatus(path)),
                 value: path,
             })),
-        [rollupTableList, sJsonPathOptions, selectedTable, valueColumn],
+        [getJsonKeyStatus, sJsonPathOptions],
     );
     useEffect(() => {
         setJsonKeyInputDraft(undefined);
@@ -704,7 +768,9 @@ function JsonKeyField({
                 ...previousOptions,
                 [sJsonPathOptionsKey]: paths,
             })),
-        onError: (error) => onError(getErrorMessageFromValue(error)),
+        onError: (error) => error instanceof TableMetadataLocalError
+            ? onLocalError({ code: error.key, status: error.status })
+            : onError(getErrorMessageFromValue(error)),
     });
 
     function applyJsonKeyInput(value: string): void {
@@ -732,7 +798,7 @@ function JsonKeyField({
             </Inline>
             <div style={{ flex: 1, minWidth: 0 }}>
                 <InputSelect
-                    aria-label="JSON key"
+                    aria-label={t('series-editor.json-key.label')}
                     data-testid="source-json-key"
                     type="text"
                     options={sJsonKeyOptions}

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
 import React, { forwardRef, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Tooltip } from 'react-tooltip';
@@ -156,9 +157,9 @@ export const InputSelect = forwardRef<HTMLInputElement, InputSelectProps>(
             options = [],
             selectValue = '',
             onSelectChange,
-            selectPlaceholder = 'Select...',
+            selectPlaceholder,
             searchable = false,
-            searchPlaceholder = 'Search...',
+            searchPlaceholder,
             menuWidth = 'trigger',
             menuMaxWidth = DEFAULT_MENU_MAX_WIDTH,
             menuTestId,
@@ -170,6 +171,8 @@ export const InputSelect = forwardRef<HTMLInputElement, InputSelectProps>(
         },
         ref
     ) => {
+        const { t } = useTranslation();
+        const resolvedSearchPlaceholder = searchPlaceholder ?? t('selection-controls.search.label');
         const [isOpen, setIsOpen] = useState(false);
         const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: 300, showAbove: false });
         const [menuLeftAdjust, setMenuLeftAdjust] = useState<number | null>(null);
@@ -468,7 +471,8 @@ export const InputSelect = forwardRef<HTMLInputElement, InputSelectProps>(
                             onClick={handleToggle}
                             onKeyDown={handleKeyDown}
                             className={styles['input-select-trigger']}
-                            aria-label="Toggle options"
+                            title={selectPlaceholder}
+                            aria-label={t('selection-controls.toggle-options.label')}
                             aria-haspopup="listbox"
                             aria-expanded={isOpen}
                             aria-controls={listboxId}
@@ -515,8 +519,8 @@ export const InputSelect = forwardRef<HTMLInputElement, InputSelectProps>(
                                             className={styles['input-select-search-input']}
                                             type="text"
                                             value={searchQuery}
-                                            placeholder={searchPlaceholder}
-                                            aria-label={searchPlaceholder}
+                                            placeholder={resolvedSearchPlaceholder}
+                                            aria-label={resolvedSearchPlaceholder}
                                             autoComplete="off"
                                             onChange={(event) => {
                                                 setSearchQuery(event.target.value);
@@ -574,7 +578,7 @@ export const InputSelect = forwardRef<HTMLInputElement, InputSelectProps>(
                                             </li>
                                         );
                                     })}
-                                    {searchable && visibleOptions.length === 0 && <li className={styles['input-select-option--empty']}>No match</li>}
+                                    {searchable && visibleOptions.length === 0 && <li className={styles['input-select-option--empty']}>{t('selection-controls.no-match.label')}</li>}
                                 </ul>
                             </div>
                             <Tooltip

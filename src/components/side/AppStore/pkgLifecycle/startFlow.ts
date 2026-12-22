@@ -12,7 +12,7 @@ export async function runStart(ctx: LifecycleContext): Promise<StepResult> {
     if (!read.ok) return { ...read, log: ctx.logs.join('\n') };
 
     if (!hasScript(ctx.manifest, 'start')) {
-        return { ok: false, log: ctx.logs.join('\n'), reason: 'no start script in package.json' };
+        return { ok: false, log: ctx.logs.join('\n'), reason: 'no start script in package.json', issue: { kind: 'missing-script', script: 'start' } };
     }
 
     const r = await stepRunScript(ctx, 'start');

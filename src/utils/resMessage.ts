@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 /**
  * Pull a human-readable message out of a FAILED repository response.
  *
@@ -15,9 +17,24 @@
  *
  * Only meaningful on failures; callers guard with `if (!res.success)`.
  */
-export const resMessage = (aRes: any, aFallback: string): string => {
+export const resMessage = (aRes: any, aFallback: string, t?: TFunction): string => {
+    if (t && typeof aRes?.rpcErrorCode === 'number') return t('common.rpc-error.error', { code: aRes.rpcErrorCode });
     const sRaw = aRes?.reason ?? aRes?.data?.reason ?? aRes?.statusText;
     if (typeof sRaw !== 'string') return aFallback;
     const sMsg = sRaw.trim();
     return sMsg === '' || sMsg === 'success' ? aFallback : sMsg;
+};
+
+/** Keep the origin so an app fallback can follow the selected language. */
+export type InlineResponseError = { kind: 'local' } | { kind: 'rpc'; code: number } | { kind: 'server'; message: string };
+export const inlineResponseError = (response: unknown): InlineResponseError => {
+    const code = (response as { rpcErrorCode?: number } | null)?.rpcErrorCode;
+    if (typeof code === 'number') return { kind: 'rpc', code };
+    const message = resMessage(response, '');
+    return message ? { kind: 'server', message } : { kind: 'local' };
+};
+
+export const inlineErrorText = (error: InlineResponseError, fallback: string, t: TFunction): string => {
+    if (error.kind === 'rpc') return t('common.rpc-error.error', { code: error.code });
+    return error.kind === 'server' ? error.message : fallback;
 };

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { LiveText } from '@/i18n/LiveText';
 import { revisions } from '@/features/tabs/runtime/boardTransaction';
 import { Calendar } from '@/assets/icons/Icon';
 import MaterialIcon from '@/components/common/MaterialIcon';
@@ -5,12 +7,13 @@ import { useState, useEffect } from 'react';
 import { type GBoardListType, useReadTabsTransaction, useSelectedTabId, useTabById, useTabDialog, useTabMetaById } from '@/features/tabs/runtime';
 import moment from 'moment';
 import { Toast } from '@/design-system/components';
-import { isTimeRangeOutOfOrder, refreshTimeOptions } from '@/utils/dashboardUtil';
+import { isTimeRangeOutOfOrder } from '@/utils/dashboardUtil';
+import { useRefreshTimeOptions } from '@/i18n/refreshOptions';
 import { TIME_RANGE } from '@/utils/constants';
 import { DatePicker, Dropdown, Modal, Page, QuickTimeRange, type QuickTimeRangeOption } from '@/design-system/components';
 import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
 import { fetchBlockBaseMinMax } from '@/utils/dashboardBaseMinMax';
-import DistanceRangeTab from './DistanceRangeTab';
+import DistanceRangeTab, { distanceValidityMessage, type DistanceValidityIssue } from './DistanceRangeTab';
 
 interface TimeRangeModalPropsBase {
     ownerTabId?: string;
@@ -110,6 +113,8 @@ type RangeFormProps = TimeRangeModalProps & {
 };
 
 const RangeForm = (props: RangeFormProps) => {
+    const { t } = useTranslation();
+    const refreshTimeOptions = useRefreshTimeOptions();
     const { pSetTimeRangeModal, pSaveCallback, pShowRefresh = false, pUseRecoil = false, pAllowNegativeTime = false, pAllowPointRange = false } = props;
 
     const { canApply, update } = props;
@@ -148,6 +153,7 @@ const RangeForm = (props: RangeFormProps) => {
     // Why the distance tab's typed range cannot be applied, or '' when it can. The tab reports it;
     // Apply is here, so refusing is here too.
     const [sDistNotice, setDistNotice] = useState<string>('');
+    const [sDistNoticeIssue, setDistNoticeIssue] = useState<DistanceValidityIssue>('');
 
     useEffect(() => {
         // An injected extent settles both questions the board answers below: there is nothing to
@@ -256,13 +262,22 @@ const RangeForm = (props: RangeFormProps) => {
         // Distance tab → write the kind-separated dashboard.distanceRange (numeric start/end).
         if (sTab === 'distance') {
             if (sDistNotice) {
-                Toast.error(sDistNotice, { testId: 'time-range-error-toast' });
+                const issue = sDistNoticeIssue;
+                Toast.error(sDistNotice, {
+                    id: 'time-range-error',
+                    testId: 'time-range-error-toast',
+                    ...(issue ? { content: <LiveText render={(translate) => distanceValidityMessage(issue, translate)} /> } : {}),
+                });
                 return;
             }
             // Two equal coordinates are a zero-width window, which the board reads as "no range" and so
             // dropped the range it had (#1561).
             if (!pAllowPointRange && typeof sDistFrom === 'number' && sDistFrom === sDistTo) {
-                Toast.error('The start and end of the range must be different.', { testId: 'time-range-error-toast' });
+                Toast.error(t('range-editor.start-end-different.error'), {
+                    id: 'time-range-error',
+                    testId: 'time-range-error-toast',
+                    content: <LiveText render={(translate) => translate('range-editor.start-end-different.error')} />,
+                });
                 return;
             }
             // Only two coordinates can be put in order; an anchored pair is already ordered by what
@@ -290,7 +305,11 @@ const RangeForm = (props: RangeFormProps) => {
         } else {
             sStart = moment(sStartTime).unix() * 1000;
             if ((!pAllowNegativeTime && sStart < 0) || isNaN(sStart)) {
-                Toast.error('Please check the entered time.', { testId: 'time-range-error-toast' });
+                Toast.error(t('range-editor.invalid-time.label'), {
+                    id: 'time-range-error',
+                    testId: 'time-range-error-toast',
+                    content: <LiveText render={(translate) => translate('range-editor.invalid-time.label')} />,
+                });
                 return;
             }
         }
@@ -299,13 +318,21 @@ const RangeForm = (props: RangeFormProps) => {
         } else {
             sEnd = moment(sEndTime).unix() * 1000;
             if ((!pAllowNegativeTime && sEnd < 0) || isNaN(sEnd)) {
-                Toast.error('Please check the entered time.', { testId: 'time-range-error-toast' });
+                Toast.error(t('range-editor.invalid-time.label'), {
+                    id: 'time-range-error',
+                    testId: 'time-range-error-toast',
+                    content: <LiveText render={(translate) => translate('range-editor.invalid-time.label')} />,
+                });
                 return;
             }
         }
 
         if (isTimeRangeOutOfOrder(sStart, sEnd, { allowEqual: pAllowPointRange })) {
-            Toast.error('The start time must be earlier than the end time.', { testId: 'time-range-error-toast' });
+            Toast.error(t('range-editor.start-before-end.error'), {
+                id: 'time-range-error',
+                testId: 'time-range-error-toast',
+                content: <LiveText render={(translate) => translate('range-editor.start-before-end.error')} />,
+            });
             return;
         }
 
@@ -359,7 +386,7 @@ const RangeForm = (props: RangeFormProps) => {
                     {/* A calendar over an odometer reading is the same category error the axis
                         itself guards against, so the icon follows the locked axis. */}
                     {sLockTab === 'distance' ? <MaterialIcon name="straighten" size={16} /> : <Calendar />}
-                    {sLockTab === 'distance' ? 'Distance Range' : sLockTab === 'time' ? 'Time Range' : sHasDistance ? 'Range' : 'Time Range'}
+                    {t(sLockTab === 'distance' ? 'range-editor.distance-title.label' : sLockTab === 'time' || !sHasDistance ? 'range-editor.time-title.label' : 'range-editor.title.label')}
                 </Modal.Title>
                 <Modal.Close data-testid="close-button" />
             </Modal.Header>
@@ -385,7 +412,7 @@ const RangeForm = (props: RangeFormProps) => {
                                     cursor: 'pointer',
                                 }}
                             >
-                                {aKey === 'time' ? 'Time' : 'Distance'}
+                                {t(aKey === 'time' ? 'range-editor.time.label' : 'range-editor.distance.label')}
                             </button>
                         ))}
                     </div>
@@ -403,20 +430,21 @@ const RangeForm = (props: RangeFormProps) => {
                         pOnResetToFull={handleResetDistanceToFull}
                         pResetDisabled={!pUseRecoil && !sInjectedBounds}
                         pOnValidityChange={setDistNotice}
+                        pOnValidityIssueChange={setDistNoticeIssue}
                     />
                 ) : (
                     <>
-                        <DatePicker pTestId="from-input" pLabel="From" pTopPixel={32} pTimeValue={sStartTime} onChange={(date: any) => handleStartTime(date)} pSetApply={(date: any) => setStartTime(date)} />
-                        <DatePicker pTestId="to-input" pLabel="To" pTopPixel={32} pTimeValue={sEndTime} onChange={(date: any) => handleEndTime(date)} pSetApply={(date: any) => setEndTime(date)} />
+                        <DatePicker pTestId="from-input" pLabel={t('range-editor.from.label')} pTopPixel={32} pTimeValue={sStartTime} onChange={(date: any) => handleStartTime(date)} pSetApply={(date: any) => setStartTime(date)} />
+                        <DatePicker pTestId="to-input" pLabel={t('range-editor.to.label')} pTopPixel={32} pTimeValue={sEndTime} onChange={(date: any) => handleEndTime(date)} pSetApply={(date: any) => setEndTime(date)} />
                         {pShowRefresh && (
                             <Dropdown.Root
-                                label="Refresh"
+                                label={t('public-time-range.refresh.label')}
                                 labelPosition="left"
                                 fullWidth
                                 options={refreshTimeOptions}
                                 value={sRefresh}
                                 onChange={HandleRefresh}
-                                placeholder="Select refresh time"
+                                placeholder={t('public-time-range.refresh.placeholder')}
                             >
                                 <Dropdown.Trigger />
                                 <Dropdown.Menu>
@@ -425,14 +453,14 @@ const RangeForm = (props: RangeFormProps) => {
                             </Dropdown.Root>
                         )}
                         <Page.Space />
-                        <QuickTimeRange options={TIME_RANGE} onSelect={handleQuickTime} title="Quick Range" />
+                        <QuickTimeRange translatePresets options={TIME_RANGE} onSelect={handleQuickTime} title={t('public-time-range.quick-range.title')} />
                     </>
                 )}
             </Modal.Body>
 
             <Modal.Footer>
-                <Modal.Confirm data-testid="apply-button" onClick={setGlobalTime}>Apply</Modal.Confirm>
-                <Modal.Cancel data-testid="cancel-button">Cancel</Modal.Cancel>
+                <Modal.Confirm data-testid="apply-button" onClick={setGlobalTime}>{t('common.apply.label')}</Modal.Confirm>
+                <Modal.Cancel data-testid="cancel-button">{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );

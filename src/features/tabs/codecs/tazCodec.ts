@@ -2,6 +2,7 @@ import { generateUUID } from '@/utils';
 import type { BoardInfo, UnreadableTazPanel } from '@/components/tagAnalyzer/board/boardModel';
 import { restoreBoard } from '@/components/tagAnalyzer/board/boardReconstruction';
 import { isPlainObject } from '@/components/tagAnalyzer/objectGuards';
+import { TazDocumentError } from '@/components/tagAnalyzer/persistence/tazDocumentError';
 import { encodeTazBoard, TazVersion } from '@/components/tagAnalyzer/persistence/tazFormat';
 import { parseTazDocument } from '@/components/tagAnalyzer/persistence/tazMigrations';
 
@@ -25,7 +26,7 @@ export function createEmptyTazDocument(idFactory: () => string = generateUUID): 
 
 export function decodeTaz(raw: unknown): TazDocument {
     const file: unknown = typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw);
-    if (!isPlainObject(file)) throw new Error('Invalid TagAnalyzer .taz board structure.');
+    if (!isPlainObject(file)) throw new TazDocumentError('Invalid TagAnalyzer .taz board structure.', { key: 'board' });
 
     // The migration code spreads its input. Pass only wire fields, never supplied recovery
     // metadata, a runtime tab ID, or a previous savedCode.

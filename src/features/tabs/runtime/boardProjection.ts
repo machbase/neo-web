@@ -64,6 +64,7 @@ export function pagePayload(kind: PageTabKind, fields: PageFields, selectedTable
         }
         case 'DataViewer': return { kind, page: { ...code, selectedTableRevision } };
         case 'DBTable': return { kind, page: code ?? { tableInfo: [] } };
+        case 'language':
         case 'ssh-key': return { kind, page: {} };
         case 'appStore': return { kind, page: code ?? { app: { name: fields.name } } };
         default: return { kind, page: code || {} };
@@ -105,6 +106,7 @@ function pageFields(payload: PageTabPayload): Omit<PageFields, 'name'> {
             const { selectedTableRevision, ...code } = payload.page;
             return { code, savedCode: false };
         }
+        case 'language':
         case 'ssh-key': return { code: '', savedCode: '' };
         case 'DBTable': return { code: payload.page, savedCode: false };
         case 'backupdb': return { code: payload.page, savedCode: undefined };

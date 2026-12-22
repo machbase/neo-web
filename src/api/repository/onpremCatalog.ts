@@ -82,6 +82,7 @@
 import { getFileList } from '@/api/repository/api';
 import { ARCHIVE_SCRIPT_PRELUDE } from '@/components/side/AppStore/pkgLifecycle/archiveScript';
 import { runScript } from '@/components/side/AppStore/pkgLifecycle/script';
+import type { PkgIssue } from '@/components/side/AppStore/pkgLifecycle/types';
 import { comparePkgVersions, isPkgName, pkgVersionId, readVersionMeta, type PkgVersionInfo } from '@/utils/version/utils';
 import { mapHubEntry, type APP_INFO, type PkgHubEntry } from './appStore';
 import { readNeoTypes } from '@/components/side/AppStore/pkgTypes';
@@ -149,6 +150,8 @@ export interface LocalArchiveScanError {
     error: string;
     /** Set when it is one of several archives holding the same version of this package (issue #1587). */
     duplicateOf?: string;
+    /** Set only when the browser supplies the explanation. Server text stays verbatim. */
+    issue?: PkgIssue;
 }
 
 /** Raw result of {@link scanLocalArchives}. */
@@ -572,7 +575,9 @@ export const parseArchiveScan = (log: unknown): LocalArchiveScan => {
         }
         const entry = normalizeArchiveEntry(record);
         if (entry) archives.push(entry);
-        else if (isNonEmptyString(record.archive)) errors.push({ archive: record.archive, error: 'incomplete package.json (name/version missing)' });
+        else if (isNonEmptyString(record.archive)) {
+            errors.push({ archive: record.archive, error: 'incomplete package.json (name/version missing)', issue: { kind: 'incomplete-manifest' } });
+        }
     }
 
     // NO DIRECTORY WARNING IS FILED HERE ANY MORE (issue #1452). A mismatched
@@ -592,6 +597,8 @@ export const parseArchiveScan = (log: unknown): LocalArchiveScan => {
     };
 };
 
+const scanFailure = (): LocalArchiveScanError => ({ archive: '', error: 'archive scan failed', issue: { kind: 'archive-scan-failed' } });
+
 /**
  * Scan the archive directory server-side and return one record per archive.
  *
@@ -606,7 +613,7 @@ export const scanLocalArchives = async (): Promise<LocalArchiveScan> => {
         const res = await runScript(SCAN_SCRIPT, {});
         // A whole-scan failure is reported with an empty `archive` so a caller
         // can tell "nothing is archived here" from "the scan itself broke".
-        if (!res.ok) return { archives: [], errors: [{ archive: '', error: res.reason }], installedDirs: {} };
+        if (!res.ok) return { archives: [], errors: [{ archive: '', error: res.reason, issue: res.issue }], installedDirs: {} };
         return parseArchiveScan(res.log);
     } catch (e) {
         // `installedIcons` stays absent on both failure paths, which is what makes a
@@ -616,7 +623,7 @@ export const scanLocalArchives = async (): Promise<LocalArchiveScan> => {
         // is reclassified and the catalog behaves exactly as it did before.
         return {
             archives: [],
-            errors: [{ archive: '', error: e instanceof Error ? e.message : 'archive scan failed' }],
+            errors: [e instanceof Error ? { archive: '', error: e.message } : scanFailure()],
             installedDirs: {},
         };
     }
@@ -795,7 +802,7 @@ export const fetchLocalCatalog = (): Promise<LocalCatalog> => {
         // throw must not freeze an empty catalog in place for the rest of the session —
         // drop the cache so the next call retries.
         () => {
-            const result: LocalCatalog = { ...NOT_SCANNED, errors: [{ archive: '', error: 'archive scan failed' }] };
+            const result: LocalCatalog = { ...NOT_SCANNED, errors: [scanFailure()] };
             if (cachedCatalog === scan) {
                 landed = result;
                 cachedCatalog = null;

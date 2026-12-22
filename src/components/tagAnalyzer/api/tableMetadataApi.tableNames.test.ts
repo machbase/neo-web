@@ -140,9 +140,14 @@ describe('tableMetadataApi.fetchTableNames', () => {
         await expect(tableMetadataApi.fetchTableNames()).resolves.toContain('EEEEE.SYS.ATABLE');
     });
 
-    test('an unsuccessful response is an error, not an empty list', async () => {
+    test('an unsuccessful response preserves the server reason, rather than returning an empty list', async () => {
         mockedGetTableList.mockResolvedValue({ success: false, reason: 'nope' });
-        await expect(tableMetadataApi.fetchTableNames()).rejects.toThrow('Failed to fetch table names.');
+        await expect(tableMetadataApi.fetchTableNames()).rejects.toThrow('nope');
+    });
+
+    test('an unsuccessful response without a reason uses the local fallback', async () => {
+        mockedGetTableList.mockResolvedValue({ success: false });
+        await expect(tableMetadataApi.fetchTableNames()).rejects.toMatchObject({ message: 'Failed to fetch table names.', key: 'table-list-failed' });
     });
 
     test('a response without the columns it names is malformed', async () => {

@@ -13,6 +13,9 @@ export interface DashboardDocument {
 }
 
 export type TazRange = Readonly<{ start: string; end: string }>;
+export type TazLoadWarning =
+    | Readonly<{ code: 'outdated-format'; params: Readonly<{ version: string }> }>
+    | Readonly<{ kind: 'external'; message: string }>;
 export interface TazDocument {
     readonly documentId: string;
     readonly versionFloor: '2.1.0' | '2.2.0';
@@ -21,7 +24,7 @@ export interface TazDocument {
     readonly panels: readonly unknown[];
     readonly unreadablePanels?: readonly Readonly<{ index: number; raw: unknown; error: string }>[];
     readonly version?: string;
-    readonly loadWarning?: string;
+    readonly loadWarning?: TazLoadWarning;
 }
 
 export interface ShellRef {
@@ -114,6 +117,7 @@ export interface PageStateByKind {
     key: CertificatePageState;
     'shell-manage': ShellManagePageState;
     'ssh-key': SshKeyPageState;
+    language: Readonly<Record<string, never>>;
     backupdb: BackupDbPageState;
     appStore: AppStoreDetailState;
     appView: { readonly appName: string };

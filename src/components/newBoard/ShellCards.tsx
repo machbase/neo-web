@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import XtermTheme from '@/assets/ts/xtermTheme';
 import { isCustomShell, shortenShellCommand } from './shellCommand';
 
@@ -25,6 +26,7 @@ interface ShellCardsProps {
 }
 
 export const ShellCards = ({ pShells, pRenderIcon, pOnOpen, pOnCreate }: ShellCardsProps) => {
+    const { t } = useTranslation();
     const [sHovered, setHovered] = useState<string | undefined>(undefined);
 
     return (
@@ -55,7 +57,7 @@ export const ShellCards = ({ pShells, pRenderIcon, pOnOpen, pOnCreate }: ShellCa
                         <span className="new-board-shell-name">
                             <span className="new-board-chip-icon">{pRenderIcon(aShell)}</span>
                             <span className="new-board-shell-label">{aShell.label}</span>
-                            {isCustomShell(aShell) ? <span className="new-board-ext">custom</span> : null}
+                            {isCustomShell(aShell) ? <span className="new-board-ext">{t('new-board-shell.custom.label')}</span> : null}
                         </span>
                     </button>
                 );
@@ -65,8 +67,8 @@ export const ShellCards = ({ pShells, pRenderIcon, pOnOpen, pOnCreate }: ShellCa
                     +
                 </span>
                 <span className="new-board-shell-name">
-                    <span className="new-board-shell-label">New shell</span>
-                    <span className="new-board-shell-hint">Your own command, icon and theme</span>
+                    <span className="new-board-shell-label">{t('new-board-shell.new.label')}</span>
+                    <span className="new-board-shell-hint">{t('new-board-shell.help.hint')}</span>
                 </span>
             </button>
         </div>

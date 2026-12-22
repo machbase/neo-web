@@ -1,7 +1,9 @@
 import { SaveCricle } from '@/assets/icons/Icon';
 import { useTabListItem, type GBoardListType, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { localizeTabTitle } from '@/i18n/tabTitle';
 import icons from '@/utils/icons';
 import { memo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button, Side } from '@/design-system/components';
 
 type OpenFileProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoard: GBoardListType }) & {
@@ -10,11 +12,13 @@ type OpenFileProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoar
 };
 
 const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
+    const { t } = useTranslation();
     const id = tabId ?? pBoard.id;
     const item = useTabListItem(id, 'openEditors', pBoard);
     const { closeTab } = useTabRuntimeCommands();
     const [sHover, setHover] = useState(false);
     if (!item) return null;
+    const title = localizeTabTitle(item, t);
     const handleClose = (event: React.MouseEvent) => {
         event.stopPropagation();
         closeTab(id);
@@ -24,7 +28,7 @@ const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
         <Side.Item onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} active={item.isActive} onClick={() => pSetSelectedTab(id)}>
             <Side.ItemContent>
                 <Side.ItemIcon>{icons(item.iconKey)}</Side.ItemIcon>
-                <Side.ItemText>{item.title}</Side.ItemText>
+                <Side.ItemText>{title}</Side.ItemText>
             </Side.ItemContent>
             <Side.ItemAction>
                 {sHover ? (

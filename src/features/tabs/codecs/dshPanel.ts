@@ -4,7 +4,7 @@ import {
     NAME_VALUE_VIRTUAL_AGG_LIST, TAG_AGGREGATOR_LIST,
 } from '@/utils/aggregatorConstants';
 import { ChartAxisUnits, findUnitById } from '@/utils/Chart/AxisConstants';
-import { AXIS_CHART_TYPES, BLOCK_CHART_TYPES, validateAndRepairDashboardPanel } from '@/utils/panelValidator';
+import { AXIS_CHART_TYPES, BLOCK_CHART_TYPES, requireDashboardPanel } from '@/utils/panelValidator';
 import { getDefaultTimeFieldColumn } from '@/utils/timeFieldColumns';
 import { getVersionByKey } from '@/utils/version/utils';
 
@@ -69,8 +69,7 @@ function repairBlock(block: ValidatedBlock, chart: string) {
 
 export function repairDshPanel(original: unknown): unknown {
     try {
-        const { valid, panel } = validateAndRepairDashboardPanel(structuredClone(original));
-        if (!valid) return original;
+        const panel = requireDashboardPanel(structuredClone(original));
         refreshUnits(panel);
         panel.version = getVersionByKey(panel);
         if (AXIS_CHART_TYPES.has(panel.type)) {

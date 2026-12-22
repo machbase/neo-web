@@ -43,6 +43,8 @@ export const newGroupId = () => `grp-${Date.now().toString(36)}-${Math.random().
 
 const KINDS = new Set<string>(GROUP_KIND_ORDER);
 
+export const isKnownGroupKind = (kind: unknown): kind is GroupItemKind => typeof kind === 'string' && KINDS.has(kind);
+
 /** Groups read from a file another build may have written: keep what is well formed, drop the rest. */
 export const parseGroups = (aRaw: unknown, aVisibility: GroupVisibility): Group[] => {
     const sGroups = (aRaw as any)?.groups;

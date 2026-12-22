@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useManagementForm, useManagementTabs, useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import type { LatestRequestController, RequestTicket } from '@/features/tabs/core';
 import { cameraDetail, markCameraSaved, type CameraTabCode } from './cameraTab';
@@ -42,6 +44,12 @@ export enum E_CAMERA {
     KEY = 'camera_id',
 }
 
+type PingAlert =
+    | { kind: 'invalid'; url: string }
+    | { kind: 'reachable'; ip: string; latency: string }
+    | { kind: 'unreachable'; ip: string }
+    | { kind: 'failed'; reason?: string };
+
 type StaleDetectEntry = { alias: string; cameraId: string; ticket: RequestTicket };
 const activeDetectRefresh = new WeakMap<LatestRequestController, Map<string, () => void>>();
 const staleLoadDetectSync = new WeakMap<LatestRequestController, Map<string, StaleDetectEntry>>();
@@ -70,6 +78,7 @@ const buildFfmpegPayload = (config: FFmpegConfigType) => ({
 });
 
 export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: CameraPageProps) => {
+    const { t } = useTranslation();
     const isCreateMode = mode === 'create';
     const isEditMode = mode === 'edit';
     const isReadOnlyMode = mode === 'readonly';
@@ -117,10 +126,10 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
     const [saveObjects, setSaveObjects] = useState<boolean>(false);
 
     // Validation state
-    const [cameraNameError, setCameraNameError] = useState<string>('');
+    const [cameraNameError, setCameraNameError] = useState(false);
 
     // Ping state
-    const [pingAlert, setPingAlert] = useState<{ variant: 'success' | 'error' | 'info'; message: string } | null>(null);
+    const [pingAlert, setPingAlert] = useState<PingAlert | null>(null);
     const [isPinging, setIsPinging] = useState(false);
 
     // Camera status state
@@ -136,7 +145,7 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
         setPingAlert(null);
         const ip = extractIpFromRtspUrl(rtspUrl);
         if (!ip) {
-            setPingAlert({ variant: 'error', message: `Invalid RTSP URL. Cannot extract IP from: ${rtspUrl || '(empty)'}` });
+            setPingAlert({ kind: 'invalid', url: rtspUrl });
             return;
         }
 
@@ -144,18 +153,12 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
         try {
             const res = await pingCamera(ip, baseUrl);
             if (res.success && res.data?.alive) {
-                setPingAlert({
-                    variant: 'success',
-                    message: `${ip} is reachable (${res.data.latency})`,
-                });
+                setPingAlert({ kind: 'reachable', ip, latency: res.data.latency });
             } else {
-                setPingAlert({
-                    variant: 'error',
-                    message: `${ip} is unreachable`,
-                });
+                setPingAlert({ kind: 'unreachable', ip });
             }
         } catch (err) {
-            setPingAlert({ variant: 'error', message: `Ping failed: ${err instanceof Error ? err.message : 'Unknown error'}` });
+            setPingAlert({ kind: 'failed', reason: err instanceof Error ? err.message : undefined });
         } finally {
             setIsPinging(false);
         }
@@ -305,7 +308,7 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
     const handleSave = () => write(async ({ current, unchanged }) => {
         if (!pCode || missingDetail || isReadOnlyMode) return;
         if (isCreateMode) {
-            setCameraNameError(!cameraName ? 'Camera name is required' : '');
+            setCameraNameError(!cameraName);
             if (!selectedTable || !cameraName) return;
         }
         const startCode = owner.read()?.code;
@@ -331,7 +334,7 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                 const res = await createCamera(create, baseUrl);
                 if (read.getSessionRevision() !== startSession) return;
                 if (!res.success || !res.data) {
-                    if (current()) Toast.error(res.reason || 'Failed to create camera');
+                    if (current()) showTranslatedToast(Toast.error, t => res.reason || t('camera-page.create-failed.error'));
                     return;
                 }
                 const { server_url: _serverUrl, ...cameraBody } = create;
@@ -342,17 +345,17 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                     [alias]: [...(prev[alias] ?? []), { id: saved.camera_id, label: saved.name }],
                 }));
                 if (!current()) return;
-                Toast.success(`Camera '${cameraName}' created successfully.`);
+                showTranslatedToast(Toast.success, t => t('camera-page.created.success', { name: cameraName }));
             } else {
                 const res = await updateCamera(pCode.camera_id, payload, baseUrl);
                 if (!current()) return;
                 if (!res.success) {
-                    Toast.error(res.reason || 'Failed to save camera');
+                    showTranslatedToast(Toast.error, t => res.reason || t('camera-page.save-failed.error'));
                     return;
                 }
                 markCameraSaved(pCode.alias, pCode.camera_id, getLatestRequestController());
                 saved = { ...pCode, ...payload, ...res.data, camera_id: pCode.camera_id };
-                Toast.success('Camera saved successfully.');
+                showTranslatedToast(Toast.success, t => t('camera-page.saved.success'));
             }
 
             const fields = await cameraDetail(pCode, saved.camera_id, 'readonly', saved);
@@ -368,7 +371,7 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                 owner.commitSave(board => ({ ...board, savedCode: fields.savedCode }));
             }
         } catch {
-            if (current()) Toast.error(isCreateMode ? 'Failed to create camera' : 'Failed to save camera');
+            if (current()) showTranslatedToast(Toast.error, t => t(isCreateMode ? 'camera-page.create-failed.error' : 'camera-page.save-failed.error'));
         } finally {
             pendingEdits.current = undefined;
             if (current()) setIsLoading(false);
@@ -501,7 +504,7 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                                 <Page.DpRow style={{ width: '100%', justifyContent: 'space-between' }}>
                                     {isCreateMode ? (
                                         <Page.DpRow style={{ gap: '8px' }}>
-                                            <Page.SubTitle>New Camera</Page.SubTitle>
+                                            <Page.SubTitle>{t('camera-page.new.label')}</Page.SubTitle>
                                         </Page.DpRow>
                                     ) : missingDetail ? (
                                         <Page.SubTitle>{pCode?.camera_id}</Page.SubTitle>
@@ -511,7 +514,7 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                                             <Page.DpRow style={{ gap: '8px', alignItems: 'center' }}>
                                                 <Page.Switch pState={cameraStatus === 'running'} pCallback={handleToggleCameraStatus} />
                                                 <TextHighlight variant={cameraStatus === 'running' ? 'neutral' : 'muted'} style={{ cursor: 'pointer', fontSize: '12px' }}>
-                                                    {cameraStatus === 'running' ? 'Enabled' : 'Disabled'}
+                                                    {t(cameraStatus === 'running' ? 'camera-page.enabled.label' : 'camera-page.disabled.label')}
                                                 </TextHighlight>
                                             </Page.DpRow>
                                         </Page.DpRow>
@@ -524,11 +527,11 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                                         {baseUrl}
                                     </TextHighlight>
                                 </Page.DpRow>
-                                {missingDetail && <Alert variant="error" message="Could not load camera settings. Reopen the camera to retry before saving." />}
+                                {missingDetail && <Alert variant="error" message={t('camera-page.load-failed.error')} />}
                                 {!isCreateMode && !missingDetail && (
                                     <>
                                         <Page.ContentDesc>
-                                            <TextHighlight variant="primary">TABLE:</TextHighlight> {newTableName}
+                                            <TextHighlight variant="primary">{t('camera-page.table.label')}</TextHighlight> {newTableName}
                                         </Page.ContentDesc>
                                         <Page.Space />
                                         <Page.ContentDesc>{cameraDesc}</Page.ContentDesc>
@@ -540,19 +543,19 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
 
                         {isCreateMode ? (
                             <Page.ContentBlock pHoverNone>
-                                <Page.ContentTitle>Basic information</Page.ContentTitle>
+                                <Page.ContentTitle>{t('camera-page.basic.label')}</Page.ContentTitle>
                                 <Page.ContentBlock pHoverNone>
                                     <Dropdown.Root
                                         disabled
                                         fullWidth
                                         options={tableList.map((table) => ({ label: table, value: table }))}
-                                        placeholder="Select table"
+                                        placeholder={t('camera-page.select-table.label')}
                                         value={selectedTable}
                                         onChange={(val) => {
                                             recordEdit({ table: val });
                                             setSelectedTable(val);
                                         }}
-                                        label={<span style={{ fontSize: '12px', fontWeight: 500 }}>Target table</span>}
+                                        label={<span style={{ fontSize: '12px', fontWeight: 500 }}>{t('camera-page.target-table.label')}</span>}
                                     >
                                         <Dropdown.Trigger />
                                         <Dropdown.Menu>
@@ -565,28 +568,28 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                                         size="md"
                                         label={
                                             <>
-                                                Camera name <span style={{ color: 'var(--color-danger, var(--neo-error-main, rgb(255, 83, 83)))' }}>*</span>
+                                                {t('camera-page.name.label')} <span style={{ color: 'var(--color-danger, var(--neo-error-main, rgb(255, 83, 83)))' }}>*</span>
                                             </>
                                         }
                                         placeholder="CAM-01"
                                         disabled={isLoading}
                                         fullWidth
                                         value={cameraName}
-                                        error={cameraNameError}
+                                        error={cameraNameError ? t('camera-page.required.error') : ''}
                                         onChange={(e) => {
                                             const v = e.target.value;
                                             if (v === '' || /^[^!@#$%^&*()+=[\]{};:'",<>?/\\|`~\s]+$/.test(v)) {
                                                 recordEdit({ name: v });
                                                 setCameraName(v);
-                                                if (cameraNameError) setCameraNameError('');
+                                                if (cameraNameError) setCameraNameError(false);
                                             }
                                         }}
                                     />
                                 </Page.ContentBlock>
                                 <Page.ContentBlock pHoverNone>
                                     <Input
-                                        label="Description"
-                                        placeholder="Enter camera description"
+                                        label={t('camera-page.content.description')}
+                                        placeholder={t('camera-page.enter.description')}
                                         fullWidth
                                         value={cameraDesc}
                                         onChange={(e) => {
@@ -601,13 +604,13 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                         {/* conn info */}
                         <Page.ContentBlock pHoverNone>
                             <Page.DpRow style={{ textWrap: 'nowrap', gap: '20px' }}>
-                                <Page.ContentTitle>Connection parameters</Page.ContentTitle>
+                                <Page.ContentTitle>{t('camera-page.connection.label')}</Page.ContentTitle>
                                 <Page.Divi direction="horizontal" />
                             </Page.DpRow>
                             <Page.ContentBlock pHoverNone>
                                 <Page.DpRow style={{ textWrap: 'nowrap', gap: '8px', alignItems: 'end' }}>
                                     <Input
-                                        label="Camera information"
+                                        label={t('camera-page.camera-information.label')}
                                         placeholder={`rtsp://{USER}:{PASSWORD}@{IP}:{PORT}/live`}
                                         value={rtspUrl}
                                         onChange={(e) => {
@@ -619,13 +622,18 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                                         disabled={isReadOnlyMode || missingDetail}
                                     />
                                     <Button variant="success" size="sm" onClick={handlePing} loading={isPinging} disabled={isPinging || missingDetail} style={{ height: '32px' }}>
-                                        Ping
+                                        {t('camera-page.ping.label')}
                                     </Button>
                                 </Page.DpRow>
                                 {pingAlert && (
                                     <>
                                         <Page.Space />
-                                        <Alert variant={pingAlert.variant} message={pingAlert.message} onClose={() => setPingAlert(null)} />
+                                        <Alert variant={pingAlert.kind === 'reachable' ? 'success' : 'error'} message={
+                                            pingAlert.kind === 'invalid' ? t('camera-page.invalid-rtsp.error', { url: pingAlert.url || t('camera-page.empty.label') })
+                                                : pingAlert.kind === 'reachable' ? t('camera-page.reachable.label', { ip: pingAlert.ip, latency: pingAlert.latency })
+                                                : pingAlert.kind === 'unreachable' ? t('camera-page.unreachable.label', { ip: pingAlert.ip })
+                                                : t('camera-page.ping-failed.error', { reason: pingAlert.reason ?? t('camera-page.unknown.label') })
+                                        } onClose={() => setPingAlert(null)} />
                                     </>
                                 )}
                             </Page.ContentBlock>
@@ -634,15 +642,15 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                         {/* model info */}
                         <Page.ContentBlock pHoverNone>
                             <Page.DpRow style={{ textWrap: 'nowrap', gap: '20px' }}>
-                                <Page.ContentTitle>Detect information</Page.ContentTitle>
+                                <Page.ContentTitle>{t('camera-page.detect-information.label')}</Page.ContentTitle>
                                 <Page.Divi direction="horizontal" />
                             </Page.DpRow>
                             <Page.ContentBlock pHoverNone>
                                 <Page.DpRow style={{ gap: '4px', alignItems: 'center', marginBottom: '8px' }}>
                                     <TextHighlight variant="muted" style={{ fontSize: '12px' }}>
-                                        Detect objects
+                                        {t('camera-page.detect-objects.label')}
                                     </TextHighlight>
-                                    <Button variant="ghost" size="xsm" icon={<MdRefresh size={16} />} onClick={fetchDetects} />
+                                    <Button variant="ghost" size="xsm" icon={<MdRefresh size={16} />} onClick={fetchDetects} aria-label={t('camera-page.refresh.label')} />
                                 </Page.DpRow>
                                 <DetectObjectPicker
                                     items={detectObjects}
@@ -655,8 +663,8 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                             <Page.ContentBlock pHoverNone>
                                 <Checkbox
                                     size="sm"
-                                    label="Save detection results"
-                                    helperText="Enable to save AI detection results to database"
+                                    label={t('camera-page.save-results.label')}
+                                    helperText={t('camera-page.save-results.hint')}
                                     checked={saveObjects}
                                     onChange={(e) => {
                                         recordEdit({ save_objects: e.target.checked });
@@ -687,7 +695,7 @@ export const CameraPage = ({ mode = 'edit', pCode, ownerTabId, isActiveTab }: Ca
                             <Page.DpRow style={{ justifyContent: 'end', width: '100%' }}>
                                 <Button.Group>
                                     <Button size="sm" onClick={handleSave} loading={isLoading} disabled={isLoading || missingDetail}>
-                                        {isCreateMode ? 'Create' : 'Save'}
+                                        {t(isCreateMode ? 'camera-controls.create.label' : 'camera-page.save.label')}
                                     </Button>
                                 </Button.Group>
                             </Page.DpRow>

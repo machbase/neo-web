@@ -11,6 +11,7 @@ import { ErrorBoundary } from '@/design-system/components';
 import DataViewerPage from './DataViewerPage';
 import { buildRawColumnWidths, buildRawResultColumns, buildRawRowNameColors } from './dataViewerModel';
 import { __setEchartsRuntimeForTest } from '@/plugin/echartsRuntime';
+import { DataViewerLocalError } from './dataViewerError';
 
 // TagEChart takes the runtime from the shared loader, not a bundled `import * as echarts`.
 // Seed the global slot with the module mocked above so `echartsMock.init` assertions and the
@@ -3583,6 +3584,25 @@ describe('ARRAY value entry', () => {
         expect(screen.getByRole('dialog', { name: /Array elements/ })).toBeInTheDocument();
         expect(screen.getAllByRole('checkbox').filter((entry) => entry.closest('.array-element-modal'))).toHaveLength(4);
     });
+    test.each([true, false])('updates only local ARRAY metadata errors (local=%s)', async (local) => {
+        const i18n = (await import('@/i18n')).default;
+        const { ArrayMetadataLocalError } = await import('@/api/repository/arrayMetadata');
+        const message = 'Unable to read ARRAY metadata.';
+        dataViewerApi.listTableColumns.mockResolvedValue([['NAME', 5, 0], ['TIME', 6, BASETIME_FLAG], ['VALUE', 165, 0]]);
+        dataViewerApi.fetchDataViewerArrayMetadata.mockRejectedValue(local ? new ArrayMetadataLocalError(message, 'array-metadata-failed') : new Error(message));
+        const { container } = renderPage();
+        await screen.findByText(message);
+        await waitFor(() => expect(getDataRows(container).length).toBeGreaterThan(0));
+        const count = dataViewerApi.fetchDataViewerArrayMetadata.mock.calls.length;
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(screen.getByText(local ? 'ARRAY 열 정보를 읽지 못했습니다.' : message)).toBeInTheDocument();
+            expect(dataViewerApi.fetchDataViewerArrayMetadata).toHaveBeenCalledTimes(count);
+            fireEvent.click(getDataRows(container)[0]);
+            expect(dataViewerApi.queryTagArrayElementData).not.toHaveBeenCalled();
+            expect(screen.queryByRole('dialog', { name: /Array elements/ })).not.toBeInTheDocument();
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
     test.each(['0', '2678400000000000'])('resolves last and raw paging using explicit server ns from %s', async (first) => {
         dataViewerApi.listTableColumns.mockResolvedValue([['NAME', 5, 0], ['TIME', 6, BASETIME_FLAG], ['VALUE', 165, 0]]);
         dataViewerApi.fetchDataViewerArrayMetadata.mockResolvedValue({ kind: 'array', elementType: 20, cardinality: 1 });
@@ -3600,4 +3620,204 @@ describe('ARRAY value entry', () => {
         expect(dataViewerApi.queryTagData.mock.calls[1][0]).toMatchObject({ cursorTime: last, preserveArrayNumbers: true });
         expect(dataViewerApi.queryTagBoundaryTime).toHaveBeenCalledTimes(1);
     });
+});
+
+test('translates tag and result controls while preserving queried tag values', async () => {
+    const i18n = (await import('@/i18n')).default;
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const { container } = renderPage();
+        await waitFor(() => expect(getDataRows(container).length).toBeGreaterThan(0));
+        expect(screen.getByPlaceholderText('태그 필터...')).toBeInTheDocument();
+        expect(screen.getAllByText(TAG_NAME).length).toBeGreaterThan(0);
+        expect(screen.getByLabelText('현재 결과 페이지')).toHaveValue('1');
+        fireEvent.change(screen.getByLabelText('태그당 행 수'), { target: { value: '15' } });
+        fireEvent.blur(screen.getByLabelText('태그당 행 수'));
+        expect(screen.getByLabelText('태그당 행 수')).toHaveValue('15');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test.each([
+    [new DataViewerLocalError('Failed to load tags', 'load-tags-failed'), '태그를 불러오지 못했습니다'],
+    [new Error('Failed to load tags'), 'Failed to load tags'],
+])('distinguishes a local tag-list fallback from an identical server error', async (failure, expected) => {
+    const i18n = (await import('@/i18n')).default;
+    dataViewerApi.listTableTags.mockRejectedValueOnce(failure);
+    renderPage();
+    await screen.findByText('Failed to load tags');
+    const calls = dataViewerApi.listTableTags.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(expected)).toBeInTheDocument();
+        expect(dataViewerApi.listTableTags).toHaveBeenCalledTimes(calls);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates the missing data explanation without querying or altering the tag', async () => {
+    const i18n = (await import('@/i18n')).default;
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        dataViewerApi.queryTagBoundaryTime.mockResolvedValue(null);
+        renderPage();
+        await screen.findByText('선택한 태그에 시간 범위의 기준이 될 데이터가 없습니다.');
+        expect(dataViewerApi.queryTagData).not.toHaveBeenCalled();
+        expect(screen.getAllByText(TAG_NAME).length).toBeGreaterThan(0);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test.each([false, true])('Korean scan labels describe the base axis while preserving query direction (distance=%s)', async (distance) => {
+    const i18n = (await import('@/i18n')).default;
+    if (distance) dataViewerApi.listTableColumns.mockResolvedValue(DISTANCE_BASE_COLUMNS);
+    try {
+        renderPage();
+        await waitFor(() => expect(dataViewerApi.queryTagData).toHaveBeenCalled());
+        const count = dataViewerApi.queryTagData.mock.calls.length;
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByRole('button', { name: distance ? '큰 값부터' : '최신순' })).toHaveAttribute('aria-pressed', 'true');
+        expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(count);
+        fireEvent.click(screen.getByRole('button', { name: distance ? '작은 값부터' : '오래된 순' }));
+        await waitFor(() => expect(queryTagDataArgs().at(-1)).toMatchObject({ direction: 'oldest' }));
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('switching language keeps the frozen range without repeating the data query', async () => {
+    const i18n = (await import('@/i18n')).default;
+    try {
+        const { container } = renderPage();
+        await waitFor(() => expect(getDataRows(container).length).toBeGreaterThan(0));
+        const count = dataViewerApi.queryTagData.mock.calls.length;
+        const boundaryCount = dataViewerApi.queryTagBoundaryTime.mock.calls.length;
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByPlaceholderText('태그 필터...')).toBeInTheDocument();
+        expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(count);
+        expect(dataViewerApi.queryTagBoundaryTime).toHaveBeenCalledTimes(boundaryCount);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates the default chart heading without changing tags or repeating queries', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const { container } = renderPage();
+    await waitFor(() => expect(getDataRows(container).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole('tab', { name: /^Chart/ }));
+    await screen.findByText('Selected Tags');
+    const count = dataViewerApi.queryTagData.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('선택한 태그')).toBeInTheDocument();
+        expect(screen.getAllByText(TAG_NAME).length).toBeGreaterThan(0);
+        expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(count);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates fixed result headers while preserving row data', async () => {
+    const i18n = (await import('@/i18n')).default;
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const { container } = renderPage();
+        await waitFor(() => expect(getDataRows(container).length).toBeGreaterThan(0));
+        expect(Array.from(container.querySelectorAll('thead > tr > th')).map((cell) => cell.textContent)).toEqual(['시간', '이름', '값']);
+        expect(screen.getAllByText(TAG_NAME).length).toBeGreaterThan(0);
+        expect(screen.getByText('10')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test.each([
+    [new DataViewerLocalError('Invalid ARRAY nanosecond timestamp.', 'array-invalid-timestamp'), 'ARRAY 나노초 시간 값이 올바르지 않습니다.'],
+    [new Error('Invalid ARRAY nanosecond timestamp.'), 'Invalid ARRAY nanosecond timestamp.'],
+])('preserves server timestamp errors and translates local timestamp errors', async (failure, expected) => {
+    const i18n = (await import('@/i18n')).default;
+    dataViewerApi.listTableTags.mockRejectedValueOnce(failure);
+    renderPage();
+    await screen.findByText('Invalid ARRAY nanosecond timestamp.');
+    const calls = dataViewerApi.listTableTags.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(expected)).toBeInTheDocument();
+        expect(dataViewerApi.listTableTags).toHaveBeenCalledTimes(calls);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('updates the missing range anchor message without querying again or changing the tag', async () => {
+    const i18n = (await import('@/i18n')).default;
+    dataViewerApi.queryTagBoundaryTime.mockResolvedValue(null);
+    renderPage();
+    await screen.findByText('The selected tag has no data to anchor the time range to.');
+    const count = dataViewerApi.queryTagBoundaryTime.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('선택한 태그에 시간 범위의 기준이 될 데이터가 없습니다.')).toBeInTheDocument();
+        expect(dataViewerApi.queryTagBoundaryTime).toHaveBeenCalledTimes(count);
+        expect(screen.getAllByText(TAG_NAME).length).toBeGreaterThan(0);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('keeps an identical range error supplied by the server in its original language', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const message = 'The selected tag has no data to anchor the time range to.';
+    dataViewerApi.queryTagBoundaryTime.mockRejectedValue(new Error(message));
+    renderPage();
+    await screen.findByText(message);
+    const count = dataViewerApi.queryTagBoundaryTime.mock.calls.length;
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(message)).toBeInTheDocument();
+        expect(dataViewerApi.queryTagBoundaryTime).toHaveBeenCalledTimes(count);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('updates the local analyzer handoff error without changing selected data or retrying', async () => {
+    const i18n = (await import('@/i18n')).default;
+    tagAnalyzerBridge.createTagAnalyzerBoardFromPayload.mockReturnValueOnce({ status: 'error', reason: 'range numeric values are invalid', issue: { code: 'range-numeric' } });
+    const { container } = renderPage();
+    await waitFor(() => expect(getDataRows(container).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole('tab', { name: 'Chart' }));
+    await waitFor(() => expect(container.querySelector('.data-viewer-chart-stack')).not.toBeNull());
+    fireEvent.click(screen.getByLabelText('Chart actions'));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Tag Analyzer/ }));
+    expect(screen.getByText('range numeric values are invalid')).toBeInTheDocument();
+    const calls = dataViewerApi.queryTagData.mock.calls.length;
+    const payload = tagAnalyzerBridge.createTagAnalyzerBoardFromPayload.mock.calls.at(-1)[0];
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('숫자 범위 값이 올바르지 않습니다.')).toBeInTheDocument();
+        expect(dataViewerApi.queryTagData).toHaveBeenCalledTimes(calls);
+        expect(payload.tags[0].tagName).toBe(TAG_NAME);
+        expect(tagAnalyzerBridge.createTagAnalyzerBoardFromPayload).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates hierarchy expand and collapse labels without changing names or selection', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const tags = [{ name: TAG_NAME, dataType: 'double', asset: { site: 'Plant_SQL' } }];
+    dataViewerApi.listTableTags.mockResolvedValue({ tags, assetHierarchy: { column: 'asset', schema: ['site'], tree: [{ key: 'site', value: 'Plant_SQL' }] } });
+    renderPage();
+    try {
+        fireEvent.click(await screen.findByRole('tab', { name: 'Hierarchy' }));
+        const folder = await screen.findByRole('button', { name: 'Plant_SQL collapse' });
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByRole('button', { name: 'Plant_SQL 접기' })).toBe(folder);
+        const tree = folder.closest('.data-viewer-tags') as HTMLElement;
+        expect(within(tree).getByText(TAG_NAME)).toBeInTheDocument();
+        fireEvent.click(folder);
+        expect(screen.getByRole('button', { name: 'Plant_SQL 펼치기' })).toBe(folder);
+        expect(within(tree).queryByText(TAG_NAME)).not.toBeInTheDocument();
+        expect(tags[0].asset.site).toBe('Plant_SQL');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+test('translates the row position without changing the selected row data', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const { container } = renderPage();
+    try {
+        await waitFor(() => expect(getDataRows(container).length).toBeGreaterThan(0));
+        fireEvent.click(getDataRows(container)[0]);
+        const position = await screen.findByText(/row 1 of \d+/);
+        const original = position.textContent!;
+        const count = original.match(/of (\d+)/)![1];
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(`전체 ${count}행 중 1행`)).toBeInTheDocument();
+        expect(screen.getAllByText(TAG_NAME).length).toBeGreaterThan(0);
+        await act(async () => { await i18n.changeLanguage('en'); });
+        expect(screen.getByText(original)).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

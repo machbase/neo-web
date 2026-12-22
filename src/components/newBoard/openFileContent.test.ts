@@ -1,4 +1,6 @@
-import { OPENABLE_EXTENSIONS, OPEN_FILE_ACCEPT, parseOpenedFile, validateBoardContent } from './openFileContent';
+import { applyBoardSaveResult, getBoardSaveData } from '@/utils/boardSaveResult';
+import i18n from '@/i18n';
+import { OPENABLE_EXTENSIONS, OPEN_FILE_ACCEPT, localizeOpenFileError, parseOpenedFile, validateBoardContent } from './openFileContent';
 import { loadTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
 import { LOCAL_UPLOAD_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 
@@ -15,11 +17,20 @@ describe('parseOpenedFile', () => {
             sOut = parseOpenedFile(aExt, '{not json', `x.${aExt}`, 'id1');
         }).not.toThrow();
         expect(sOut.ok).toBe(false);
-        expect(typeof sOut.error).toBe('string');
+        expect(sOut.code).toBe('invalid-json');
+        expect(sOut.detail).toEqual(expect.any(String));
+        expect(sOut.error).toBe(`Invalid file: ${sOut.detail}`);
     });
 
     it('rejects {} as .dsh (no dashboard key)', () => {
         expect(parseOpenedFile('dsh', '{}', 'x.dsh', 'id1').ok).toBe(false);
+    });
+
+    it('distinguishes damaged panels from a missing dashboard', () => {
+        const result = parseOpenedFile('dsh', '{"dashboard":{"panels":{}}}', 'broken.DSH', 'tab');
+        if (result.ok) throw new Error('expected a damaged dashboard');
+        expect(result.code).toBe('dashboard-shape');
+        expect(localizeOpenFileError(result, i18n.getFixedT('en'))).toBe('Not a dashboard file: "panels" is not a list.');
     });
 
     it('rejects a .wrk without a data array', () => {
@@ -94,6 +105,17 @@ describe('parseOpenedFile', () => {
         expect(parseOpenedFile('taz', '{}', 't.taz', 'id1')).toEqual({ ok: false, error: 'unsupported taz' });
     });
 
+    it('classifies only a non-Error TAZ failure as a generic load error', () => {
+        jest.mocked(loadTazBoard).mockImplementationOnce(() => { throw null; });
+        expect(parseOpenedFile('taz', '{}', 'x.taz', 'id')).toMatchObject({ ok: false, code: 'load-taz' });
+    });
+
+    it('keeps worksheet cells and their original order when IDs repeat or a cell is damaged', () => {
+        const data = [{ id: '03', type: 'chat' }, null, { id: '03', type: 'sql', contents: 'SELECT 1' }];
+        const opened = parseOpenedFile('wrk', JSON.stringify({ data }), 'items.WRK', 'id');
+        expect(opened).toMatchObject({ ok: true, mode: 'merge', fields: { name: 'items.WRK', sheet: data } });
+    });
+
     it('merges a valid .wrk sheet', () => {
         const sOut = parseOpenedFile('wrk', JSON.stringify({ data: [{ type: 'mrk' }] }), 'w.wrk', 'id1');
         expect(sOut).toEqual({ ok: true, mode: 'merge', fields: { name: 'w.wrk', sheet: [{ type: 'mrk' }], type: 'wrk' } });
@@ -137,4 +159,19 @@ describe('OPEN_FILE_ACCEPT', () => {
         for (const aExt of ['wrk', 'taz', 'dsh', 'sql', 'tql', 'json', 'csv', 'md', 'txt']) expect(sAccepted).toContain('.' + aExt);
         expect(sAccepted).toHaveLength(OPENABLE_EXTENSIONS.length);
     });
+});
+
+test('DSH saves keep document settings and exclude tab titles without mutating the tab', () => {
+    const dashboard = { panels: [], title: 'Plant', extra: { keep: 0 } };
+    const tab = { type: 'dsh', name: 'new.dsh', dashboard };
+    expect(getBoardSaveData(tab)).toEqual({ dashboard });
+    expect(tab.name).toBe('new.dsh');
+    expect(tab.dashboard).toBe(dashboard);
+});
+
+test('a successful TAZ save clears the load warning while preserving the original tab', () => {
+    const tab = { code: {}, savedCode: false, loadWarning: 'warning' };
+    const saved = applyBoardSaveResult(tab, 'taz', { version: '2.2.0', code: {}, savedCode: '{}' });
+    expect(saved.loadWarning).toBeUndefined();
+    expect(tab.loadWarning).toBe('warning');
 });

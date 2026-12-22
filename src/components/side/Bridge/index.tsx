@@ -1,3 +1,5 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useTranslation } from 'react-i18next';
 import { useActiveBridge, useActiveSubr } from '@/features/tabs/runtime';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
 import { MdRefresh } from 'react-icons/md';
@@ -13,6 +15,7 @@ import { useSubscriberTabActions } from '../../bridge/subscriber/useSubscriberTa
 import { SUBSCRIBER_TYPE } from '../../bridge/content';
 
 export const BridgeSide = () => {
+    const { t } = useTranslation();
     const [sIsCollapse, setIsCollapse] = useState<boolean>(true);
     const [sBridge, setBridge] = useRecoilState<BridgeItemType[]>(gBridgeList);
     const sActiveName = useActiveBridge();
@@ -28,7 +31,7 @@ export const BridgeSide = () => {
         } else {
             // keep whatever the tree already shows: blanking it on a transport failure looks
             // exactly like "every bridge was deleted"
-            Toast.error(resMessage(sResBridge, 'Failed to load bridges'), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
+            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
         }
     };
     const { open } = useManagementTabs();
@@ -58,10 +61,10 @@ export const BridgeSide = () => {
         <Side.Container data-testid="bridge-side">
             <Side.Section>
                 <Side.Collapse pCallback={handleCollapse} pCollapseState={sIsCollapse}>
-                    <span>BRIDGE</span>
+                    <span>{t('service-side.bridge.label')}</span>
                     <Button.Group>
-                        <Button size="side" variant="ghost" icon={<GoPlus size={16} />} isToolTip data-testid="bridge-new" toolTipContent="New bridge" onClick={handleCreate} />
-                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="bridge-refresh" toolTipContent="Refresh" onClick={handleRefresh} />
+                        <Button size="side" variant="ghost" icon={<GoPlus size={16} />} isToolTip data-testid="bridge-new" toolTipContent={t('service-side.new-bridge.label')} aria-label={t('service-side.new-bridge.label')} onClick={handleCreate} />
+                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="bridge-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
                     </Button.Group>
                 </Side.Collapse>
 

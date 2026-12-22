@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { WorkSheetEditor, type WorksheetCellAction } from './WorkSheetEditor';
 import { useTabById, useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue } from '@/features/tabs/runtime';
@@ -9,7 +10,8 @@ import {
 import { Save, SaveAs, IoPlayForwardSharp } from '@/assets/icons/Icon';
 import { FaStop } from 'react-icons/fa';
 import { Button, ErrorBoundary, ErrorCard, Page } from '@/design-system/components';
-import { getWorksheetCellLoadError } from './worksheetCell';
+import { getWorksheetCellIssue, getWorksheetCellLoadError } from './worksheetCell';
+import { localizeWorksheetCellIssue } from './localizeWorksheetCellIssue';
 import { RiTimeZoneLine } from 'react-icons/ri';
 import { TimeZoneModal } from '../modal/TimeZoneModal';
 import { ConfirmModal } from '../modal/ConfirmModal';
@@ -31,6 +33,7 @@ export const WorkSheet = (props: WorkSheetProps) => (
 );
 
 const Sheet = (props: WorkSheetProps & { database: TabTargetDatabaseValue }) => {
+    const { t } = useTranslation();
     const { pIsActiveTab, pId, pSheet, pHandleSaveModalOpen, setIsSaveModal } = props;
     const owner = useTabOwner(pId);
     const board = useTabById(owner.ownerTabId);
@@ -255,7 +258,7 @@ const Sheet = (props: WorkSheetProps & { database: TabTargetDatabaseValue }) => 
                         size="sm"
                         variant="ghost"
                         isToolTip
-                        toolTipContent={sCanStop ? 'Stop code' : 'Run code'}
+                        toolTipContent={t(sCanStop ? 'worksheet-page.stop-code.label' : 'worksheet-page.run-code.label')}
                         data-testid={sCanStop ? 'stop-all' : 'run-all'}
                         icon={sCanStop ? <FaStop /> : <IoPlayForwardSharp />}
                         onClick={sCanStop ? () => setRunQueue([]) : handleAllRun}
@@ -276,15 +279,15 @@ const Sheet = (props: WorkSheetProps & { database: TabTargetDatabaseValue }) => 
                                 size="sm"
                                 variant="ghost"
                                 isToolTip
-                                toolTipContent="Time format / Time zone"
+                                toolTipContent={t('worksheet-page.time-format.label')}
                                 icon={<RiTimeZoneLine size={18} />}
                                 onClick={() => setIsTimeZoneModal(!sIsTimeZoneModal)}
                             />
                         </Button.Group>
                         <span className="editor-header-divider" />
                         <Button.Group>
-                            <Button size="sm" variant="ghost" isToolTip toolTipContent="Save" data-testid="save" icon={<Save size={18} />} onClick={pHandleSaveModalOpen} />
-                            <Button size="sm" variant="ghost" isToolTip toolTipContent="Save as" data-testid="save-as" icon={<SaveAs size={18} />} onClick={() => setIsSaveModal(true)} />
+                            <Button size="sm" variant="ghost" isToolTip toolTipContent={t('taz-board.save.label')} data-testid="save" icon={<Save size={18} />} onClick={pHandleSaveModalOpen} />
+                            <Button size="sm" variant="ghost" isToolTip toolTipContent={t('taz-board.save-as.label')} data-testid="save-as" icon={<SaveAs size={18} />} onClick={() => setIsSaveModal(true)} />
                         </Button.Group>
                     </div>
                 </Page.Header>
@@ -296,15 +299,15 @@ const Sheet = (props: WorkSheetProps & { database: TabTargetDatabaseValue }) => 
                             // As wide as a cell's editor: the cell keeps a 54px column on its right
                             // (24px gap + the 30px collapse button) that the card would otherwise cover.
                             const sCardStyle = { width: 'calc(100% - 54px)' };
-                            const sActions = sWorkSheets.length > 1 ? [{ label: 'Delete cell', testId: 'delete-cell', onClick: () => setDeleteCellKey(viewKey) }] : [];
-                            const sLoadError = getWorksheetCellLoadError(cell);
+                            const sActions = sWorkSheets.length > 1 ? [{ label: t('worksheet-page.delete-cell.label'), testId: 'delete-cell', onClick: () => setDeleteCellKey(viewKey) }] : [];
+                            const sLoadError = localizeWorksheetCellIssue(getWorksheetCellIssue(cell), t);
                             return sLoadError || !aSheetItem ? (
                                 <ErrorCard
                                     key={viewKey}
                                     name={sName}
                                     variant="unit"
-                                    title="Can't load this cell."
-                                    message={`Its saved content can't be read, so it can't be shown or edited here. Delete it, or fix it in the file. (${sLoadError})`}
+                                    title={t('worksheet-page.unreadable.title')}
+                                    message={t('worksheet-page.unreadable-message.label', { reason: sLoadError })}
                                     actions={sActions}
                                     fallbackStyle={sCardStyle}
                                 />
@@ -352,7 +355,7 @@ const Sheet = (props: WorkSheetProps & { database: TabTargetDatabaseValue }) => 
                         handleCellAction(sDeleteCellKey, { event: 'Delete' });
                         setDeleteCellKey(undefined);
                     }}
-                    pContents={<div className="body-content">{`Do you want to delete this panel?`}</div>}
+                    pContents={<div className="body-content">{t('worksheet-result.delete-confirm.body')}</div>}
                 />
             )}
             <TimeZoneModal isOpen={sIsTimeZoneModal} formatInitValue={sTimeRange} zoneInitValue={sTimeZone} onClose={handleTimeZone} />

@@ -14,10 +14,10 @@ export const VARIABLE_CSV_HEADER = ['LABEL', 'VARIABLE NAME', 'VALUES'];
 
 export interface VariableCsvParseResult {
     /** Set when the first row is not the Export header; nothing else is read then. */
-    headerError?: string;
+    headerError?: true;
     variables: VARIABLE_TYPE[];
-    /** Rows left out because the label, the name or the values are empty - `row N` (1-based, header = row 1). */
-    skipped: string[];
+    /** Keep row numbers (header = 1) and raw labels until the dialog is rendered. */
+    skipped: { number: number; label: string }[];
 }
 
 // Only a comma separates values: left to guess, papaparse also split on `;`, `|` or a tab. A line break
@@ -36,21 +36,21 @@ export const parseVariableCsv = (aRows: unknown[][]): VariableCsvParseResult => 
     const [sHeader, ...sRows] = aRows;
     if (!sHeader || sHeader.map((aCell) => String(aCell ?? '')).join(',') !== VARIABLE_CSV_HEADER.join(',')) {
         return {
-            headerError: `The first row must be ${VARIABLE_CSV_HEADER.join(',')} (as Export writes it).`,
+            headerError: true,
             variables: [],
             skipped: [],
         };
     }
 
     const sVariables: VARIABLE_TYPE[] = [];
-    const sSkipped: string[] = [];
+    const sSkipped: VariableCsvParseResult['skipped'] = [];
     sRows.forEach((aRow, aIdx) => {
         const sCells = (aRow ?? []).map((aCell) => String(aCell ?? ''));
         // A blank line (the file's trailing newline included) is not a row.
         if (sCells.every((aCell) => aCell.trim() === '')) return;
         const [sLabel = '', sKey = '', sValueField = ''] = sCells;
         if (!sLabel || !sKey || !sValueField) {
-            sSkipped.push(`row ${aIdx + 2}${sLabel ? ` (${sLabel})` : ''}`);
+            sSkipped.push({ number: aIdx + 2, label: sLabel });
             return;
         }
         const sValueList = parseValueList(sValueField).map((aValue) => ({ id: generateUUID(), type: 'CSV', value: aValue }));

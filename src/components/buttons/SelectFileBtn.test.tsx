@@ -3,6 +3,7 @@
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
+import { gRecentModalPath } from '@/recoil/fileTree';
 import { SelectFileBtn } from './SelectFileBtn';
 import { getFileList } from '@/api/repository/api';
 
@@ -43,4 +44,42 @@ describe('SelectFileBtn — type list (r19)', () => {
         expect(listRequestFilters().length).toBeGreaterThan(0);
         expect(listRequestFilters().every((aF) => !String(aF).includes('?filter='))).toBe(true);
     });
+});
+
+it('translates the picker while returning the original path and mixed-case filename', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const { act } = await import('@testing-library/react');
+    const callback = jest.fn();
+    (getFileList as jest.Mock).mockImplementation(serverListing([{ name: 'X.TQL', isDir: false, type: '.TQL', lastModifiedUnixMillis: 0, size: 1 }]));
+    render(<RecoilRoot initializeState={({ set }) => set(gRecentModalPath, "/factory/")}><SelectFileBtn pType="tql" pCallback={callback} /></RecoilRoot>);
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.click(screen.getByText('파일 선택'));
+        expect(await screen.findByText('X.TQL')).toBeInTheDocument();
+        expect(screen.getByText('마지막 수정')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('X.TQL'), { detail: 1 });
+        fireEvent.click(screen.getByText('확인'));
+        expect(callback).toHaveBeenCalledWith('factory/X.TQL');
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates file modification time on language change without changing the selected path', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const { act } = await import('@testing-library/react');
+    const callback = jest.fn();
+    const item = { name: 'X.TQL', isDir: false, type: '.TQL', lastModifiedUnixMillis: Date.now() - 120_000, size: 42 };
+    (getFileList as jest.Mock).mockImplementation(serverListing([item]));
+    render(<RecoilRoot initializeState={({ set }) => set(gRecentModalPath, '/factory/')}><SelectFileBtn pType="tql" pCallback={callback} /></RecoilRoot>);
+    try {
+        fireEvent.click(screen.getByText('Select file'));
+        expect(await screen.findByText('2min ago')).toBeInTheDocument();
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('2분 전')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('X.TQL'), { detail: 1 });
+        fireEvent.click(screen.getByText('확인'));
+        expect(callback).toHaveBeenCalledWith('factory/X.TQL');
+        expect(item.size).toBe(42);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

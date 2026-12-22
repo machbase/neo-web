@@ -1,13 +1,16 @@
+import { localizeFileDecision } from '@/utils/localizeFileDecision';
+import { useTranslation } from 'react-i18next';
 import { useRecoilState, useRecoilValue } from 'recoil';
 import { gFileTree, gRecentDirectory } from '@/recoil/fileTree';
 import { BsGit } from '@/assets/icons/Icon';
 import { useState, useEffect, useRef } from 'react';
 import { postFileList } from '@/api/repository/api';
 import useDebounce from '@/hooks/useDebounce';
-import { isTypingPath, nameFromUrl, validatePath } from '@/utils/fileName';
-import { resolveCloneTarget, resolveNewFolder } from '@/utils/fileExistence';
+import { isTypingPath, nameFromUrl, validatePath, type NameFromUrl, type NameVerdict } from '@/utils/fileName';
+import { nameVerdictError, urlFileNameError } from '@/utils/fileNameMessages';
+import { resolveCloneTarget, resolveNewFolder, type CloneDecision, type NewFolderDecision } from '@/utils/fileExistence';
 import { useClonePrompt } from '@/components/modal/useOverwritePrompt';
-import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { fileMutationMessage, getFileMutationFailure, type FileMutationFailure } from '@/utils/fileMutationFailure';
 import { TreeFetchDrilling } from '@/utils/UpdateTree';
 import { Alert, FileListHeader, Input, Modal, Page } from '@/design-system/components';
 
@@ -16,7 +19,14 @@ export interface FolderModalProps {
     pIsGit: boolean;
 }
 
+type FolderError =
+    | { kind: 'name'; verdict: Extract<NameVerdict, { ok: false }> }
+    | { kind: 'url'; verdict: Extract<NameFromUrl, { ok: false }> }
+    | { kind: 'decision'; decision: Extract<CloneDecision | NewFolderDecision, { reason: string }> }
+    | FileMutationFailure;
+
 export const FolderModal = (props: FolderModalProps) => {
+    const { t } = useTranslation();
     const { setIsOpen, pIsGit } = props;
     const [sGitUrl, setGitUrl] = useState<string>('');
     const [sIsLoad, setIsLoad] = useState<boolean>(false);
@@ -25,9 +35,19 @@ export const FolderModal = (props: FolderModalProps) => {
     const sGitUrlRef: any = useRef(null);
     const sInputRef = useRef<HTMLInputElement>(null);
     const [sValResult, setValResut] = useState<boolean>(true);
-    const [sErrorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+    const [sErrorMessage, setErrorMessage] = useState<FolderError | undefined>(undefined);
     const [sFileTree, setFileTree] = useRecoilState(gFileTree);
     const { ask: askClone, prompt: sClonePrompt } = useClonePrompt();
+
+    const errorMessage = () => {
+        if (!sErrorMessage) return t(pIsGit ? 'file-create.check-url-path.label' : 'file-create.check-folder-path.label');
+        switch (sErrorMessage.kind) {
+            case 'name': return nameVerdictError(sErrorMessage.verdict, t);
+            case 'url': return `* ${urlFileNameError(sErrorMessage.verdict, t, 'folder')}`;
+            case 'decision': return localizeFileDecision(sErrorMessage.decision, t);
+            default: return fileMutationMessage(sErrorMessage, t, t(pIsGit ? 'file-create.clone-failed.error' : 'file-create.folder-failed.error'));
+        }
+    };
 
     const handleClose = () => {
         setIsOpen(false);
@@ -39,7 +59,7 @@ export const FolderModal = (props: FolderModalProps) => {
         let sPayload: any = {};
         const sVerdict = validatePath(sFolderPath, { kind: 'folder' });
         if (!sVerdict.ok) {
-            setErrorMessage(sVerdict.reason);
+            setErrorMessage({ kind: 'name', verdict: sVerdict });
             setValResut(false);
             return;
         }
@@ -55,7 +75,7 @@ export const FolderModal = (props: FolderModalProps) => {
             // the clone POST creates it (measured).
             const sDecision = await resolveCloneTarget(sParentDir, sTargetName, askClone);
             if (sDecision.status === 'file' || sDecision.status === 'failed') {
-                setErrorMessage(sDecision.reason);
+                setErrorMessage({ kind: 'decision', decision: sDecision });
                 setValResut(false);
                 setIsLoad(false);
                 return;
@@ -71,7 +91,7 @@ export const FolderModal = (props: FolderModalProps) => {
             // does not create intermediate folders, measured).
             const sDecision = await resolveNewFolder(sParentDir, sTargetName);
             if (sDecision.status !== 'none') {
-                setErrorMessage(sDecision.reason);
+                setErrorMessage({ kind: 'decision', decision: sDecision });
                 setValResut(false);
                 setIsLoad(false);
                 return;
@@ -87,7 +107,8 @@ export const FolderModal = (props: FolderModalProps) => {
             handleClose();
         } else {
             // the server's reason (a failed clone, mkdir refused ...) instead of the generic "check name and path"
-            setErrorMessage(getFileRequestFailure(sResult, pIsGit ? 'Clone failed.' : 'Failed to create the folder.')?.reason);
+            const failure = getFileMutationFailure(sResult);
+            setErrorMessage(failure ?? undefined);
             setValResut(false);
         }
         setIsLoad(false);
@@ -100,7 +121,7 @@ export const FolderModal = (props: FolderModalProps) => {
         if (!sRepo.ok) {
             // '%2F' decodes to '/', '%23' to '#': never turn them into a nested or truncated path
             setFolderPath('/');
-            setErrorMessage(`* ${sRepo.reason}`);
+            setErrorMessage({ kind: 'url', verdict: sRepo });
             setValResut(false);
             return;
         }
@@ -150,7 +171,7 @@ export const FolderModal = (props: FolderModalProps) => {
     return (
         <Modal.Root isOpen={true} onClose={handleClose} size="md" style={{ height: 'auto' }} data-testid="folder-new-dialog">
             <Modal.Header>
-                <Modal.Title>{pIsGit ? 'Git Clone' : 'New Folder'}</Modal.Title>
+                <Modal.Title>{t(pIsGit ? 'file-explorer.git-clone.title' : 'file-explorer.new-folder.title')}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Page>
@@ -163,7 +184,7 @@ export const FolderModal = (props: FolderModalProps) => {
                         label={
                             <div style={{ display: 'flex', flexDirection: 'row', gap: '4px' }}>
                                 <BsGit size={16} />
-                                Url
+                                {t('file-explorer.url.label')}
                             </div>
                         }
                         ref={sGitUrlRef}
@@ -172,18 +193,18 @@ export const FolderModal = (props: FolderModalProps) => {
                         value={sGitUrl}
                     />
                 ) : null}
-                <Input label="Name" data-testid="folder-new-path-input" onChange={pathHandler} value={sFolderPath} onKeyDown={handleEnter} />
+                <Input label={t('common.name.label')} data-testid="folder-new-path-input" onChange={pathHandler} value={sFolderPath} onKeyDown={handleEnter} />
                 {sValResult ? null : (
                     <div data-testid="folder-new-error">
-                        <Alert variant="error" message={sErrorMessage ?? `* Please check ${pIsGit ? 'url,' : ''} name and path.`} />
+                        <Alert variant="error" message={errorMessage()} />
                     </div>
                 )}
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Confirm data-testid="folder-new-confirm" onClick={handleSave} disabled={isFormDisabled()} loading={sIsLoad}>
-                    OK
+                    {t('common.ok.label')}
                 </Modal.Confirm>
-                <Modal.Cancel onClick={handleClose}>Cancel</Modal.Cancel>
+                <Modal.Cancel onClick={handleClose}>{t('common.cancel.label')}</Modal.Cancel>
             </Modal.Footer>
             {sClonePrompt}
         </Modal.Root>

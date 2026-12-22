@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Check } from '@/assets/icons/Icon';
 import { Input } from '@/design-system/components';
 import { Field, Inline, Stack, Text } from '../ui/Presentation';
@@ -25,6 +26,7 @@ export function CreatePanelModal({
     onClose: () => void;
     onCreatePanel: (panelInfo: PanelInfo) => void;
 }) {
+    const { t } = useTranslation();
     const [sChartTitle, setChartTitle] = useState(DEFAULT_NEW_PANEL_TITLE);
     const [sSelectedChartType, setSelectedChartType] =
         useState<PanelEChartType>('Line');
@@ -32,17 +34,18 @@ export function CreatePanelModal({
     const [sFooterMessage, setFooterMessage] = useState<string | undefined>();
 
     function applyPanel(): void {
-        onCreatePanel(createNewPanelInfo(
+        const panel = createNewPanelInfo(
             sSelectedTags,
             sChartTitle,
             sSelectedChartType,
-        ));
+        );
+        onCreatePanel(panel);
         onClose();
     }
 
     return (
         <SeriesDialog
-            title="New Chart"
+            title={t('taz-board.new-chart.label')}
             className={styles.modal}
             bodyClassName={styles.body}
             onClose={onClose}
@@ -53,16 +56,16 @@ export function CreatePanelModal({
             data-testid="tag-analyzer-create-panel-dialog"
         >
             <Input
-                label="Chart name"
+                label={t('create-chart.name.label')}
                 data-testid="tag-analyzer-create-panel-name-input"
                 value={sChartTitle}
                 onChange={(event) => setChartTitle(event.target.value)}
                 fullWidth
                 size="md"
             />
-            <Field label="Chart type">
+            <Field label={t('create-chart.type.label')}>
                 <Inline gap={8} justify="between">
-                    {PANEL_CHART_TYPES.map(({ type, Icon, label }) => {
+                    {PANEL_CHART_TYPES.map(({ type, Icon }) => {
                         const isActive = sSelectedChartType === type;
                         return (
                             <button
@@ -76,7 +79,7 @@ export function CreatePanelModal({
                                 <Stack as="span" align="center" gap={8}>
                                     <Icon size={26} />
                                     <Inline as="span" gap={4}>
-                                        <Text variant="label">{label}</Text>
+                                        <Text variant="label">{t(`create-chart.${type}.label`)}</Text>
                                         {isActive ? <Check size={14} /> : null}
                                     </Inline>
                                 </Stack>

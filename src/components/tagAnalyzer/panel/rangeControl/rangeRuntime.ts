@@ -4,10 +4,9 @@ import {
     useState,
 } from 'react';
 import { resolveDistanceRange } from '@/utils/distanceRange';
-import {
-    getAsyncRequestErrorMessage,
-    useLatestAsyncRequest,
-} from '../../hooks/useLatestAsyncRequest';
+import type { Issue } from '@/utils/domainIssue';
+import { getSeriesIssue, type SeriesIssue } from '../../seriesIssue';
+import { useLatestAsyncRequest } from '../../hooks/useLatestAsyncRequest';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { isFiniteNumber } from '../../objectGuards';
 import { getRangeWidth, isSameRange } from '../../rangeExpression/rangeArithmetic';
@@ -67,6 +66,8 @@ export function resolveSetGlobalRangeRequest(
     return { axisKind, range };
 }
 
+export type RangeIssue = Issue<'board' | 'global' | 'load'> | SeriesIssue;
+
 export function usePanelRangeRuntime(
     inputs: PanelRangeRuntimeInputs,
 ) {
@@ -97,18 +98,16 @@ export function usePanelRangeRuntime(
             ));
         },
         onError: (error) => {
-            const message = getAsyncRequestErrorMessage(
-                error,
-                PANEL_RANGE_REQUEST_FAILED_MESSAGE,
-            );
+            const { generation } = rangeReloadRequest;
+            const issue: RangeIssue = getSeriesIssue(error) ?? { code: 'load' };
             setMachine((current) =>
-                current.rangeReloadRequest.generation === rangeReloadRequest.generation
-                    ? { ...current, rangeLoadFailure: { generation: rangeReloadRequest.generation, message } }
+                current.rangeReloadRequest.generation === generation
+                    ? queueRangeIssue(
+                        { ...current, rangeLoadFailure: { generation, issue } },
+                        createRangeReloadErrorKey(rangeReloadRequest),
+                        issue,
+                    )
                     : current,
-            );
-            reportBroadcastError(
-                createRangeReloadErrorKey(rangeReloadRequest),
-                message,
             );
         },
     });
@@ -142,8 +141,8 @@ export function usePanelRangeRuntime(
 
     useEffect(() => {
         if (machine.issues.length === 0) return;
-        for (const issue of machine.issues) {
-            reportBroadcastError(issue.key, issue.message);
+        for (const { key, issue } of machine.issues) {
+            reportBroadcastError(key, issue);
         }
         const reportedCount = machine.issues.length;
         setMachine((current) => ({
@@ -164,7 +163,7 @@ export function usePanelRangeRuntime(
         rangeLoadError:
             !machine.rangeState &&
             machine.rangeLoadFailure?.generation === machine.rangeReloadRequest.generation
-                ? machine.rangeLoadFailure.message
+                ? machine.rangeLoadFailure.issue
                 : undefined,
         rangeOrigin: machine.rangeOrigin,
         chartAreaWidth: machine.chartAreaWidth,
@@ -298,12 +297,7 @@ export function createFullRangeState(
 // -------------------- Local --------------------
 
 const EMPTY_RANGE_INPUT: RangeExpressionInput = { start: '', end: '' };
-const PANEL_RANGE_REQUEST_FAILED_MESSAGE =
-    'Failed to resolve the panel data range.';
-const INVALID_BOARD_RANGE_MESSAGE =
-    'The board range is invalid for this panel.';
-const INVALID_GLOBAL_RANGE_MESSAGE =
-    'The global range is invalid for this panel.';
+type RangeFailure = { generation: number; issue: RangeIssue };
 
 type SetGlobalRangeRequest = { axisKind: AxisKind; range: RangeState };
 
@@ -332,12 +326,12 @@ type RangeReloadRequest = {
 type DirectRangeChange = Exclude<RangeChange, { type: 'replace' }>;
 type FixedRange = DirectRangeChange['type'];
 
-type RangeIssue = { key: string; message: string };
+type RangeNotice = { key: string; issue: RangeIssue };
 
 type ReloadResolution = {
     state: ResolvedRangeState;
     fixedRange: FixedRange;
-    issue?: RangeIssue;
+    notice?: RangeNotice;
 };
 
 type RangeMachineState = {
@@ -351,8 +345,8 @@ type RangeMachineState = {
     handledGlobalVersion: number;
     handledCommandVersions: PanelBroadcastRequests['commandVersions'];
     rangeRevision: number;
-    issues: RangeIssue[];
-    rangeLoadFailure?: { generation: number; message: string };
+    issues: (RangeNotice & RangeFailure)[];
+    rangeLoadFailure?: RangeFailure;
 };
 
 type PanelRangeRuntimeInputs = PanelBroadcastRequests & {
@@ -360,7 +354,7 @@ type PanelRangeRuntimeInputs = PanelBroadcastRequests & {
     rangeState: ResolvedRangeState | undefined;
     isActive: boolean;
     onRangeStateChange: (rangeState: ResolvedRangeState) => void;
-    onBroadcastError: (broadcastKey: string, message: string) => void;
+    onBroadcastError: (broadcastKey: string, issue: RangeIssue) => void;
 };
 
 function createRangeMachine(inputs: PanelRangeRuntimeInputs): RangeMachineState {
@@ -639,9 +633,10 @@ function refreshMachineData(
 function queueRangeIssue(
     state: RangeMachineState,
     key: string,
-    message: string,
+    issue: RangeIssue,
 ): RangeMachineState {
-    return { ...state, issues: [...state.issues, { key, message }] };
+    const generation = state.rangeReloadRequest.generation;
+    return { ...state, issues: [...state.issues, { key, generation, issue }] };
 }
 
 function applyRangeBroadcasts(
@@ -716,7 +711,7 @@ function applyRangeBroadcasts(
                     next = queueRangeIssue(
                         fallback,
                         `board-range:${axisKind}:${boardVersion}`,
-                        INVALID_BOARD_RANGE_MESSAGE,
+                        { code: 'board' },
                     );
                 }
             }
@@ -745,7 +740,7 @@ function applyRangeBroadcasts(
         : queueRangeIssue(
               next,
               `global-range:${axisKind}:${globalRequest.applyVersion}`,
-              INVALID_GLOBAL_RANGE_MESSAGE,
+              { code: 'global' },
           );
 }
 
@@ -839,13 +834,13 @@ function applyFullRangeResult(
             state,
             createRangeReloadErrorKey(request),
             request.intent === 'board'
-                ? INVALID_BOARD_RANGE_MESSAGE
-                : PANEL_RANGE_REQUEST_FAILED_MESSAGE,
+                ? { code: 'board' }
+                : { code: 'load' },
         );
     }
 
-    let next = resolution.issue
-        ? queueRangeIssue(state, resolution.issue.key, resolution.issue.message)
+    let next = resolution.notice
+        ? queueRangeIssue(state, resolution.notice.key, resolution.notice.issue)
         : state;
     next = commitMachineRange(
         next,
@@ -1001,11 +996,11 @@ function resolveReloadedRangeState(
         : {
               state: baseState,
               fixedRange: 'main',
-              issue: {
+              notice: {
                   key: request.intent === 'board'
                       ? createRangeReloadErrorKey(request)
                       : `board-range:${axisKind}:${boardRequest.applyVersion}`,
-                  message: INVALID_BOARD_RANGE_MESSAGE,
+                  issue: { code: 'board' },
               },
           };
 }

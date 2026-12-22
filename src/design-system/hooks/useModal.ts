@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useCallback, useRef, useId } from 'react';
 import { focusables, isShown } from './focusable';
 
@@ -8,6 +9,8 @@ export interface UseModalProps {
     isOpen: boolean;
     onClose: () => void;
     closeOnEscape?: boolean;
+    /** Keep Escape and modified shortcuts from reaching the page behind this dialog. */
+    blockBackgroundShortcuts?: boolean;
     closeOnOutsideClick?: boolean;
 }
 
@@ -37,7 +40,14 @@ export interface UseModalReturn {
     };
 }
 
-export const useModal = ({ isOpen, onClose, closeOnEscape = true, closeOnOutsideClick = true }: UseModalProps): UseModalReturn => {
+export const useModal = ({
+    isOpen,
+    onClose,
+    closeOnEscape = true,
+    blockBackgroundShortcuts = false,
+    closeOnOutsideClick = true,
+}: UseModalProps): UseModalReturn => {
+    const { t } = useTranslation();
     const contentRef = useRef<HTMLDivElement>(null);
     const mouseDownInsideRef = useRef(false);
     const focusStartRef = useRef<HTMLSpanElement>(null);
@@ -65,23 +75,30 @@ export const useModal = ({ isOpen, onClose, closeOnEscape = true, closeOnOutside
         };
     }, [isOpen, modalId]);
 
-    // Handle escape key - only close if this is the topmost modal
     useEffect(() => {
-        if (!isOpen || !closeOnEscape) return;
+        if (!isOpen || (!closeOnEscape && !blockBackgroundShortcuts)) return;
 
-        const handleEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                // Only close if this is the topmost modal in the stack
-                const topModalId = modalStack[modalStack.length - 1];
-                if (topModalId === modalId) {
-                    onClose();
-                }
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (modalStack[modalStack.length - 1] !== modalId) return;
+            const escape = event.key === 'Escape';
+            const command = event.ctrlKey || event.metaKey;
+            if (blockBackgroundShortcuts && (escape || command || event.altKey)) {
+                event.stopPropagation();
+                // Keep native actions such as Copy, but don't open the browser's Save dialog.
+                if (escape || (command && event.key.toLowerCase() === 's')) event.preventDefault();
             }
+            if (escape && closeOnEscape) onClose();
         };
 
-        document.addEventListener('keydown', handleEscape);
-        return () => document.removeEventListener('keydown', handleEscape);
-    }, [isOpen, closeOnEscape, onClose, modalId]);
+        // Save and tab navigation listen in different phases on document, even if focus
+        // has fallen back to the body. Other dialogs let their own controls handle Escape first.
+        if (blockBackgroundShortcuts) {
+            window.addEventListener('keydown', handleKeyDown, true);
+            return () => window.removeEventListener('keydown', handleKeyDown, true);
+        }
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, closeOnEscape, blockBackgroundShortcuts, onClose, modalId]);
 
     // Focus belongs to the dialog while it is open. Without this, keys typed right after it opened
     // (from a shortcut such as Cmd+S) went to the editor behind it, Tab never reached it, and closing
@@ -226,10 +243,10 @@ export const useModal = ({ isOpen, onClose, closeOnEscape = true, closeOnOutside
     const getCloseButtonProps = useCallback(
         () => ({
             onClick: close,
-            'aria-label': 'Close modal',
+            'aria-label': t('common.modal-close.label'),
             type: 'button' as const,
         }),
-        [close]
+        [close, t]
     );
 
     return {

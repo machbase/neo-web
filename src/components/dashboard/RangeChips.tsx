@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { VscAdd, VscChevronLeft, VscChevronRight } from 'react-icons/vsc';
 import { formatDistanceEdgeLabel, formatDistanceReadout, formatDistanceSiShort, isDistanceAnchorEdge, isDistanceEdgeSet } from '@/utils/distanceRange';
 import { formatTimeValue } from '@/utils/dashboardUtil';
@@ -33,10 +34,11 @@ interface ChipProps {
 }
 
 const Chip = ({ axis, mode, value, title, onShift, onEdit }: ChipProps) => {
+    const { t } = useTranslation();
     // Unset axis → empty slot (dashed), prompts to set; no chevrons/value.
     if (mode === 'unset') {
         return (
-            <button type="button" data-testid={axis === 'TIME' ? 'time-edit' : 'distance-edit'} className={`${styles.chip} ${styles.chipUnset}`} onClick={onEdit} aria-label={`Set ${axis} range`}>
+            <button type="button" data-testid={axis === 'TIME' ? 'time-edit' : 'distance-edit'} className={`${styles.chip} ${styles.chipUnset}`} onClick={onEdit} aria-label={t('dashboard-controls.set.label', { axis })}>
                 <span className={`${styles.label} ${styles.labelUnset}`}>{axis}</span>
                 <VscAdd size={12} className={styles.icon} />
             </button>
@@ -50,7 +52,7 @@ const Chip = ({ axis, mode, value, title, onShift, onEdit }: ChipProps) => {
             className={styles.chip}
             role="button"
             tabIndex={0}
-            aria-label={`Edit ${axis} range`}
+            aria-label={t('dashboard-controls.edit.label', { axis })}
             onClick={onEdit}
             onKeyDown={(aEvent) => {
                 if (aEvent.key === 'Enter' || aEvent.key === ' ') {
@@ -63,7 +65,7 @@ const Chip = ({ axis, mode, value, title, onShift, onEdit }: ChipProps) => {
             <button
                 type="button"
                 className={styles.chevron}
-                aria-label={`${axis} previous`}
+                aria-label={t('dashboard-controls.previous.label', { axis })}
                 data-testid="shift-backward"
                 onClick={(aEvent) => {
                     aEvent.stopPropagation();
@@ -74,12 +76,12 @@ const Chip = ({ axis, mode, value, title, onShift, onEdit }: ChipProps) => {
             </button>
             <span className={styles.value} title={title}>
                 <span className={mode === 'default' ? styles.valueDefault : undefined}>{value}</span>
-                {mode === 'default' && <span className={styles.defaultCaption}>default</span>}
+                {mode === 'default' && <span className={styles.defaultCaption}>{t('dashboard-controls.default.label')}</span>}
             </span>
             <button
                 type="button"
                 className={styles.chevron}
-                aria-label={`${axis} next`}
+                aria-label={t('dashboard-controls.next.label', { axis })}
                 data-testid="shift-forward"
                 onClick={(aEvent) => {
                     aEvent.stopPropagation();

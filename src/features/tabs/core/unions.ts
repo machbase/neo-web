@@ -61,6 +61,7 @@ export const TAB_TITLE_MESSAGES = {
     'tabs.shell.create': 'SHELL: create',
     'tabs.shell.detail': ['SHELL: ', 'label'],
     'tabs.sshKeys.title': 'SSH KEYS',
+    'tabs.language.title': 'Language',
     'tabs.database.backup': 'DATABASE: backup',
     'tabs.package.detail': ['PKG: ', 'name'],
     'tabs.app.title': ['APP: ', 'appName'],

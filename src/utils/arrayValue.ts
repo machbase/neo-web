@@ -1,3 +1,9 @@
+export type ArrayValueErrorCode = 'metadata-invalid' | 'metadata-decimal' | 'invalid-column' | 'invalid-index' | 'invalid-response';
+
+export class ArrayValueError extends Error {
+    constructor(readonly code: ArrayValueErrorCode, message: string) { super(message); }
+}
+
 /** DB ARRAY metadata, never inferred from a sampled value. */
 export type ArrayColumnMetadata = {
     kind: 'array';
@@ -16,12 +22,12 @@ export const isArrayColumnType = isArrayTypeColumn;
 export function createArrayColumnMetadata(type: unknown, cardinality: unknown, precision?: unknown, scale?: unknown): ArrayColumnMetadata {
     const elementType = ELEMENT_TYPES[Number(type)];
     const length = Number(cardinality);
-    if (!elementType || !Number.isInteger(length) || length < 1 || length > 1024) throw new Error('Array schema length is unavailable or invalid. Refresh the schema and try again.');
+    if (!elementType || !Number.isInteger(length) || length < 1 || length > 1024) throw new ArrayValueError('metadata-invalid', 'Array schema length is unavailable or invalid. Refresh the schema and try again.');
     const metadata: ArrayColumnMetadata = { kind: 'array', elementType, cardinality: length };
     if (elementType === 132) {
         const p = Number(precision), s = Number(scale);
         if (precision == null || scale == null || !Number.isInteger(p) || p < 1 || p > 65 || !Number.isInteger(s) || s < 0 || s > Math.min(30, p)) {
-            throw new Error('DECIMAL array precision and scale are unavailable.');
+            throw new ArrayValueError('metadata-decimal', 'DECIMAL array precision and scale are unavailable.');
         }
         metadata.precision = p;
         metadata.scale = s;
@@ -30,8 +36,8 @@ export function createArrayColumnMetadata(type: unknown, cardinality: unknown, p
 }
 
 export function buildArrayElementSql(column: string, index: number, metadata?: ArrayColumnMetadata): string {
-    if (!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(column)) throw new Error('Array elements require a simple column name.');
-    if (!Number.isInteger(index) || index < 0 || index >= (metadata?.cardinality ?? 1024)) throw new Error('Array element index is outside the declared length.');
+    if (!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(column)) throw new ArrayValueError('invalid-column', 'Array elements require a simple column name.');
+    if (!Number.isInteger(index) || index < 0 || index >= (metadata?.cardinality ?? 1024)) throw new ArrayValueError('invalid-index', 'Array element index is outside the declared length.');
     return `${column}[${index}]`;
 }
 
@@ -56,9 +62,14 @@ export function parseArrayJsonLosslessly(text: string): unknown {
         } else if (c === '"') { quoted = true; out += c; i++; }
         else if (c === '-' || /[0-9]/.test(c)) {
             const match = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(text.slice(i));
-            if (!match) throw new Error('Invalid ARRAY JSON response.');
+            if (!match) throw new ArrayValueError('invalid-response', 'Invalid ARRAY JSON response.');
             out += JSON.stringify(match[0]); i += match[0].length;
         } else { out += c; i++; }
     }
-    return JSON.parse(out);
+    try {
+        return JSON.parse(out);
+    } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        throw new ArrayValueError('invalid-response', error.message);
+    }
 }

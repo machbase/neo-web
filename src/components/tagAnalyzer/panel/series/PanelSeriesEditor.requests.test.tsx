@@ -1,5 +1,7 @@
+import i18n from '@/i18n';
+import { extractJsonPathsFromSamples, JSON_COLUMN_TYPE } from '@/utils/dashboardJsonValue';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { tableMetadataApi } from '../../api/tableMetadataApi';
+import { TableMetadataLocalError, tableMetadataApi } from '../../api/tableMetadataApi';
 import { PanelSeriesEditor } from './PanelSeriesEditor';
 
 const TABLE_A = 'MACHBASEDB.SYS.TAG_A';
@@ -41,6 +43,19 @@ describe('PanelSeriesEditor requests', () => {
 
     afterEach(() => jest.restoreAllMocks());
 
+    it('updates a local column error on language change without reloading tables', async () => {
+        jest.mocked(tableMetadataApi.fetchTableColumns).mockRejectedValue(new TableMetadataLocalError('Table columns request failed.', 'columns-failed'));
+        const onMessage = jest.fn();
+        render(<PanelSeriesEditor seriesList={[]} rollupTableList={{}} onFooterMessageChange={onMessage} onSeriesListChange={jest.fn()} />);
+        await waitFor(() => expect(onMessage).toHaveBeenLastCalledWith('Table columns request failed.'));
+        const calls = jest.mocked(tableMetadataApi.fetchTableColumns).mock.calls.length;
+        try {
+            await act(async () => { await i18n.changeLanguage('ko'); });
+            expect(onMessage).toHaveBeenLastCalledWith('테이블 열을 불러오지 못했습니다.');
+            expect(tableMetadataApi.fetchTableColumns).toHaveBeenCalledTimes(calls);
+        } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    });
+
     it('enables rollup for an added series when its selected value column has metadata', async () => {
         jest.mocked(tableMetadataApi.fetchTags).mockResolvedValue({ tags: ['ROLLUP_TAG'], total: 1 });
         const onSeriesListChange = jest.fn();
@@ -65,6 +80,65 @@ describe('PanelSeriesEditor requests', () => {
                 sourceColumns: expect.objectContaining({ value: 'VALUE' }),
             }),
         ]);
+    });
+
+    it('translates open JSON options and the selected rollup status without changing paths or series settings', async () => {
+        jest.mocked(tableMetadataApi.fetchTableColumns).mockResolvedValue([
+            COLUMNS[0], COLUMNS[1], { name: 'PAYLOAD', type: JSON_COLUMN_TYPE, flag: 0 },
+        ]);
+        jest.mocked(tableMetadataApi.fetchTags).mockResolvedValue({ tags: ['sensor'], total: 1 });
+        const paths = extractJsonPathsFromSamples(['{"temperature":10,"speed":5}']);
+        const fetchPaths = jest.spyOn(tableMetadataApi, 'fetchJsonColumnPaths').mockResolvedValue(paths);
+        const onChange = jest.fn();
+        render(
+            <PanelSeriesEditor
+                seriesList={[]}
+                rollupTableList={{ SYS: { 'MACHBASEDB.TAG_A': {
+                    'PAYLOAD->$temperature': [{ intervalMs: 1_000, supportsFirstLast: false }],
+                } } }}
+                onFooterMessageChange={jest.fn()}
+                onSeriesListChange={onChange}
+            />,
+        );
+        const input = await screen.findByTestId('source-json-key');
+        const tag = await screen.findByTestId('tag-analyzer-series-option-sensor');
+        const option = (path: string) => screen.findByTestId(`option-${encodeURIComponent(path)}`);
+        const switchTo = (code: string) => act(async () => { await i18n.changeLanguage(code); });
+        try {
+            fireEvent.keyDown(input, { key: 'ArrowDown' });
+            for (const [code, yes, no] of [
+                ['en', 'Has Rollup', 'No Rollup'],
+                ['ko', '롤업 있음', '롤업 없음'],
+                ['ja', 'ロールアップあり', 'ロールアップなし'],
+                ['zh', '有汇总', '无汇总'],
+            ]) {
+                await switchTo(code);
+                expect(await option(paths[0])).toHaveTextContent(`temperature (${yes})`);
+                expect(await option(paths[1])).toHaveTextContent(`speed (${no})`);
+            }
+            fireEvent.click(await option(paths[0]));
+            await switchTo('ko');
+            expect(input).toHaveValue('temperature');
+            expect(screen.getByText('->$').parentElement).toHaveTextContent('롤업 있음');
+            expect(screen.getByText('롤업 있음 (1초)')).toBeVisible();
+            fireEvent.click(tag);
+            expect(onChange.mock.lastCall[0][0]).toMatchObject({
+                sourceColumns: { value: 'PAYLOAD', jsonKey: '[temperature]' }, useRollupTable: true,
+            });
+
+            fireEvent.keyDown(input, { key: 'ArrowDown' });
+            fireEvent.click(await option(paths[1]));
+            await switchTo('ja');
+            expect(input).toHaveValue('speed');
+            expect(screen.getByText('->$').parentElement).toHaveTextContent('ロールアップなし');
+            fireEvent.click(tag);
+            expect(onChange.mock.lastCall[0][0]).toMatchObject({
+                sourceColumns: { value: 'PAYLOAD', jsonKey: '[speed]' }, useRollupTable: false,
+            });
+            expect(fetchPaths).toHaveBeenCalledTimes(1);
+        } finally {
+            await switchTo('en');
+        }
     });
 
     it('ignores source columns that complete after another table is selected', async () => {
@@ -160,4 +234,39 @@ describe('PanelSeriesEditor requests', () => {
         expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled();
     });
+});
+
+it('translates the numeric time-column hint without changing the table or column names', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.spyOn(tableMetadataApi, 'fetchTableNames').mockResolvedValue([TABLE_A]);
+        jest.spyOn(tableMetadataApi, 'fetchTableColumns').mockResolvedValue([COLUMNS[0], { ...COLUMNS[1], name: 'ODOMETER', type: 4 }, COLUMNS[2]]);
+        jest.spyOn(tableMetadataApi, 'fetchTags').mockResolvedValue({ tags: [], total: 0 });
+        renderEditor();
+        expect(await screen.findByDisplayValue('ODOMETER (숫자)')).toBeInTheDocument();
+        expect(tableMetadataApi.fetchTableColumns).toHaveBeenCalledWith(TABLE_A);
+    } finally {
+        jest.restoreAllMocks();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('updates rollup interval display without changing metadata or reloading tables', async () => {
+    const names = jest.spyOn(tableMetadataApi, 'fetchTableNames').mockResolvedValue([TABLE_A]);
+    const columns = jest.spyOn(tableMetadataApi, 'fetchTableColumns').mockResolvedValue(COLUMNS);
+    const tags = jest.spyOn(tableMetadataApi, 'fetchTags').mockResolvedValue({ tags: [], total: 0 });
+    const metadata = { SYS: { 'MACHBASEDB.TAG_A': { VALUE: [{ intervalMs: 1_000, supportsFirstLast: false }, { intervalMs: 60_000, supportsFirstLast: false }] } } };
+    try {
+        render(<PanelSeriesEditor seriesList={[]} rollupTableList={metadata} onFooterMessageChange={jest.fn()} onSeriesListChange={jest.fn()} />);
+        const label = await screen.findByText('Has Rollup (1s - 1min)');
+        const before = columns.mock.calls.length;
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('롤업 있음 (1초 - 1분)')).toBe(label);
+        expect(label).toHaveAttribute('data-tooltip-content', expect.stringContaining('1초, 1분'));
+        expect(columns).toHaveBeenCalledTimes(before);
+        expect(metadata.SYS['MACHBASEDB.TAG_A'].VALUE.map((item) => item.intervalMs)).toEqual([1000, 60000]);
+    } finally {
+        names.mockRestore(); columns.mockRestore(); tags.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

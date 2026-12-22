@@ -14,7 +14,7 @@ import { useMemo } from 'react';
 import type { RecoilState } from 'recoil';
 import { useAtomTransaction } from '@/recoil/useAtomTransaction';
 import { registerTabSessionExit, useTabTransaction } from '@/features/tabs/runtime';
-import { Toast } from '@/design-system/components';
+import type { LocalLogLine, PackageLog, StepFailure } from './types';
 import { resetPkgHubBackoff, type APP_INFO } from '@/api/repository/appStore';
 import { getFiles } from '@/api/repository/fileTree';
 import { getInstalledIcons, invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
@@ -52,17 +52,20 @@ import { stillAsPlanned, type Redo } from './stillAsPlanned';
 
 const TAB_TYPE = 'appStore';
 
-// Toast copy for the blocked path. Kept here (not inline) so tests can pin the
-// shape without re-parsing the call site.
-export function buildBlockedMessage(appName: string, fresh: PkgHealthStatus): string {
-    const count = fresh.serviceSummary?.running ?? 1;
-    return `${count} service(s) of ${appName} are still running. Stop them first and try again.`;
-}
+export type PkgCommandNotice =
+    | { kind: 'hub-blocked'; name: string }
+    | { kind: 'running'; name: string; amount: number }
+    | { kind: 'success'; command: PkgCommand; name: string }
+    | ({ kind: 'failure'; command: PkgCommand; name: string } & Partial<StepFailure>);
 
-/** Toast copy for a plan refused because a step needs the hub and it is out of reach (issue #1452). */
-export function buildHubBlockedMessage(appName: string): string {
-    return `${appName}: the package hub is unreachable. Only locally archived versions can be installed right now.`;
-}
+export type PkgPlanNotice =
+    | PkgCommandNotice
+    | { kind: 'repaired'; name: string }
+    | { kind: 'with-dependencies'; command: PkgCommand; name: string; others: number };
+
+export const runningNotice = (name: string, fresh: PkgHealthStatus): PkgCommandNotice => ({
+    kind: 'running', name, amount: fresh.serviceSummary?.running ?? 1,
+});
 
 type Set = <T>(state: RecoilState<T>, value: T | ((prev: T) => T)) => void;
 
@@ -117,14 +120,17 @@ function useCommandSession(): () => CommandSession {
  * failed result.
  */
 async function executeCommand(command: PkgCommand, ctx: LifecycleContext): Promise<StepResult> {
+    const localLogs = new Map<number, LocalLogLine>();
+    ctx.localLogs = localLogs;
+    const run = { install: runInstall, update: runUpdate, uninstall: runUninstall, start: runStart, stop: runStop }[command];
     try {
-        if (command === 'install') return await runInstall(ctx);
-        if (command === 'update') return await runUpdate(ctx);
-        if (command === 'uninstall') return await runUninstall(ctx);
-        if (command === 'start') return await runStart(ctx);
-        return await runStop(ctx);
+        const result = await run(ctx);
+        if (!localLogs.size) return result;
+        return { ...result, entries: ctx.logs.map((line, index) => localLogs.get(index) ?? line) };
     } catch (e: any) {
-        return { ok: false, log: e?.message ?? String(e), reason: e?.message ?? 'unexpected error' };
+        if (e?.message != null) return { ok: false, log: e.message, reason: e.message };
+        const issue = { kind: 'unexpected' } as const;
+        return { ok: false, log: String(e), reason: 'unexpected error', issue, entries: [{ kind: 'failure', issue }] };
     }
 }
 
@@ -252,14 +258,14 @@ async function refreshAfter({ here, set, tabs }: CommandSession, done: Done[]): 
     }
 }
 
-const VERB: Record<PkgCommand, string> = { install: 'installed', update: 'updated', uninstall: 'uninstalled', start: 'started', stop: 'stopped' };
+
 
 /**
  * Start or stop an installed package's services — the run switch. What puts a version
  * on the server or takes one off goes through a plan (`usePkgPlanRunner`) and nowhere
  * else, so what the window checked is what runs.
  */
-export function usePkgCommand() {
+export function usePkgCommand(onNotice?: (notice: PkgCommandNotice) => void) {
     const begin = useCommandSession();
     return useMemo(
         () =>
@@ -278,11 +284,11 @@ export function usePkgCommand() {
                 release();
                 if (!session.here()) return null;
 
-                if (result.ok) Toast.success(`${appName} ${VERB[command]}`);
-                else Toast.error(`${appName} ${command} failed: ${result.reason}`);
+                if (result.ok) onNotice?.({ kind: 'success', name: appName, command });
+                else onNotice?.({ kind: 'failure', name: appName, command, reason: result.reason, issue: result.issue });
                 return result;
             },
-        [begin]
+        [begin, onNotice]
     );
 }
 
@@ -293,16 +299,14 @@ const askBeforeLeaving = (e: BeforeUnloadEvent) => {
 };
 
 /** How a plan run ended (issue #1587). */
-export interface PlanRunOutcome {
+export interface PlanRunOutcome extends PackageLog {
     ok: boolean;
     /** Steps that finished. A failed run keeps them: each is a working install on its own. */
     completed: number;
     /** `gone`: see `StepResult`. */
-    failed?: { name: string; reason: string; gone?: true };
+    failed?: { name: string } & StepFailure;
     /** Nothing was run: the server is not what the plan was made from any more. The catalog now says what it is. */
     outdated?: boolean;
-    /** Every step's log, one after another. */
-    log: string;
 }
 
 /**
@@ -323,7 +327,7 @@ export interface PlanRunOutcome {
  * `null`: it was not started, or the login it was started in is over — then no further
  * step is run either.
  */
-export function usePkgPlanRunner() {
+export function usePkgPlanRunner(onNotice?: (notice: PkgPlanNotice) => void) {
     const begin = useCommandSession();
     return useMemo(
         () =>
@@ -350,9 +354,9 @@ export function usePkgPlanRunner() {
                     const answered = await rebuildCatalog(set).done;
                     if (!here()) return null;
                     if (!answered) {
-                        Toast.warning(buildHubBlockedMessage(hubStep.name));
+                        onNotice?.({ kind: 'hub-blocked', name: hubStep.name });
                         release();
-                        return { ok: false, completed: 0, failed: { name: hubStep.name, reason: 'hub_unreachable' }, log: '' };
+                        return { ok: false, completed: 0, failed: { name: hubStep.name, reason: 'hub_unreachable', issue: { kind: 'hub-unreachable' } }, log: '' };
                     }
                 }
 
@@ -365,10 +369,10 @@ export function usePkgPlanRunner() {
                     const fresh = await checkPkgHealth(step.name);
                     if (!here()) return null;
                     if (servicesRunning(fresh)) {
-                        Toast.warning(buildBlockedMessage(step.name, fresh));
+                        onNotice?.(runningNotice(step.name, fresh));
                         set(gPkgHealth, (prev) => ({ ...prev, [step.name]: fresh }));
                         release();
-                        return { ok: false, completed: 0, failed: { name: step.name, reason: 'services_running' }, log: '' };
+                        return { ok: false, completed: 0, failed: { name: step.name, reason: 'services_running', issue: { kind: 'services-running' } }, log: '' };
                     }
                 }
 
@@ -377,7 +381,7 @@ export function usePkgPlanRunner() {
                 if (check.now !== 'yes') {
                     release();
                     if (check.now === 'changed') return { ok: false, completed: 0, outdated: true, log: '' };
-                    return { ok: false, completed: 0, failed: { name: plan.request.name, reason: 'server_unread' }, log: '' };
+                    return { ok: false, completed: 0, failed: { name: plan.request.name, reason: 'server_unread', issue: { kind: 'server-unread' } }, log: '' };
                 }
                 const { there } = check;
                 if (there !== undefined)
@@ -392,6 +396,7 @@ export function usePkgPlanRunner() {
 
                 const done: Done[] = [];
                 const logs: string[] = [];
+                const entries: (string | LocalLogLine)[] = [];
                 let failed: PlanRunOutcome['failed'];
                 window.addEventListener('beforeunload', askBeforeLeaving);
                 for (let i = 0; i < plan.steps.length && here(); i++) {
@@ -418,12 +423,14 @@ export function usePkgPlanRunner() {
                             emit();
                         },
                     });
-                    logs.push(`== ${step.kind} ${step.name}${step.to ? ` ${step.to}` : ''} ==`, result.log);
+                    const name = step.to ? `${step.name} ${step.to}` : step.name;
+                    logs.push(`== ${step.kind} ${name} ==`, result.log);
+                    entries.push({ kind: step.kind, name }, ...(result.entries ?? [result.log]));
                     done.push({ app, command: step.kind, ok: result.ok });
                     if (!result.ok) {
-                        progress[i] = { ...progress[i], state: 'failed', reason: result.reason };
+                        progress[i] = { ...progress[i], state: 'failed', reason: result.reason, issue: result.issue, gone: result.gone };
                         emit();
-                        failed = { name: step.name, reason: result.reason, ...(result.gone ? { gone: true as const } : {}) };
+                        failed = { name: step.name, reason: result.reason, ...(result.issue && { issue: result.issue }), ...(result.gone ? { gone: true as const } : {}) };
                         break;
                     }
                     progress[i] = { ...progress[i], state: 'done', phase: RUN_PHASES[step.kind].length - 1 };
@@ -439,15 +446,12 @@ export function usePkgPlanRunner() {
                 const requested = plan.request.name;
                 const others = done.filter((d) => d.ok && d.app.name !== requested).length;
                 const kind = plan.request.kind;
-                if (!failed)
-                    Toast.success(
-                        kind === 'repair'
-                            ? `${requested} repaired`
-                            : `${requested} ${VERB[kind]}${others > 0 ? ` with ${others} other package${others > 1 ? 's' : ''}` : ''}`
-                    );
-                else Toast.error(`${failed.name} ${plan.steps.find((s) => s.name === failed?.name)?.kind ?? ''} failed: ${failed.reason}`);
-                return { ok: !failed, completed: done.filter((d) => d.ok).length, failed, log: logs.join('\n') };
+                if (failed) onNotice?.({ kind: 'failure', command: done[done.length - 1].command, ...failed });
+                else if (kind === 'repair') onNotice?.({ kind: 'repaired', name: requested });
+                else if (others) onNotice?.({ kind: 'with-dependencies', command: kind, name: requested, others });
+                else onNotice?.({ kind: 'success', command: kind, name: requested });
+                return { ok: !failed, completed: done.filter((d) => d.ok).length, failed, log: logs.join('\n'), entries };
             },
-        [begin]
+        [begin, onNotice]
     );
 }

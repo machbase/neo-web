@@ -36,14 +36,23 @@ function dashboardContent(document: Readonly<Record<string, unknown>>) {
     return Object.fromEntries(Object.entries(document).filter(([key]) => !tabFields.has(key)));
 }
 
+export type DshFormatErrorCode = 'missing-dashboard' | 'invalid-panels';
+
+export class DshFormatError extends Error {
+    constructor(readonly code: DshFormatErrorCode, message: string) {
+        super(message);
+        this.name = 'DshFormatError';
+    }
+}
+
 export function decodeDsh(raw: unknown): { document: DashboardDocument; rawDashboardJson: string } {
     const file: unknown = typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw);
     if (!isPlainObject(file) || !isPlainObject(file.dashboard)) {
-        throw new Error('Not a dashboard file: "dashboard" is missing.');
+        throw new DshFormatError('missing-dashboard', 'Not a dashboard file: "dashboard" is missing.');
     }
     const dashboard = file.dashboard;
     if (dashboard.panels != null && !Array.isArray(dashboard.panels)) {
-        throw new Error('Not a dashboard file: "panels" is not a list.');
+        throw new DshFormatError('invalid-panels', 'Not a dashboard file: "panels" is not a list.');
     }
     const rawDashboardJson = JSON.stringify(dashboard);
     const defaults = createEmptyDshDocument();

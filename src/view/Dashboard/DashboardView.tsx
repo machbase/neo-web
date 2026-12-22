@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
+import { useTranslation } from 'react-i18next';
 import { useAuthExpired } from '@/features/tabs/runtime/useAuthExpired';
 import { getFiles } from '@/api/repository/fileTree';
 import { toDshPath } from '@/utils/filePath';
@@ -26,6 +29,7 @@ import { getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGr
 
 const DashboardView = () => {
     useAuthExpired();
+    const { t } = useTranslation();
     const sParams = useParams();
     const sBodyRef = useRef<HTMLDivElement>(null);
     const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean; ownerBasePath: string }>();
@@ -233,14 +237,14 @@ const DashboardView = () => {
     // taking the page down (#1547).
     const closeFailedDialog = (aClose: (aOpen: boolean) => void) => (aError: Error) => {
         aClose(false);
-        Toast.error(`The dialog failed to open: ${aError?.message ?? aError}`);
+        showTranslatedToast(Toast.error, t => t('dashboard-errors.dialog-failed.error', { reason: aError?.message ?? String(aError) }));
     };
     return sNotfound || sUnreadable ? (
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', position: 'fixed', inset: '16px' }}>
             {sUnreadable ? (
-                <span data-testid="dashboard-unreadable">Cannot read this dashboard file. The file may be damaged.</span>
+                <span data-testid="dashboard-unreadable">{t('dashboard-view.damaged-file.error')}</span>
             ) : (
-                <span data-testid="dashboard-not-found">404 not found file name</span>
+                <span data-testid="dashboard-not-found">{t('dashboard-errors.not-found.error')}</span>
             )}
         </div>
     ) : (
@@ -257,14 +261,14 @@ const DashboardView = () => {
                             {sBoardInformation && sBoardInformation?.dashboard && sBoardInformation?.dashboard?.variables && sBoardInformation?.dashboard?.variables?.length > 0 && (
                                 <>
                                     <div ref={variableButtonRef}>
-                                        <Button size="sm" variant="ghost" isToolTip toolTipContent="Variables" icon={<IoMdOptions size={16} />} onClick={() => handleSplitPaneSize()} />
+                                        <Button size="sm" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.variables.label')} icon={<IoMdOptions size={16} />} onClick={() => handleSplitPaneSize()} />
                                     </div>
                                     {!sIsMobile && <VariablePreview pBoardInfo={sBoardInformation} callback={(selectVarId) => handleSplitPaneSize(selectVarId)} />}
                                 </>
                             )}
                         </Button.Group>
                         <div style={{ display: 'flex', alignItems: 'center' }}>
-                            <Button variant="ghost" size="icon" icon={<MdRefresh size={16} />} onClick={handleRefresh} isToolTip toolTipContent="Refresh" data-testid="refresh" />
+                            <Button variant="ghost" size="icon" icon={<MdRefresh size={16} />} onClick={handleRefresh} isToolTip toolTipContent={t('dashboard-controls.refresh.label')} data-testid="refresh" />
                             <Button variant="ghost" size="icon" icon={<VscChevronLeft size={16} />} onClick={() => moveTimeRange('l')} data-testid="shift-backward" />
                             <Button size="sm" variant="ghost" onClick={() => setIsTimeRangeModal(true)} data-testid="time-range">
                                 <Calendar style={{ paddingRight: '8px' }} />
@@ -281,7 +285,7 @@ const DashboardView = () => {
                                                 : moment(sBoardInformation.dashboard.timeRange.end).format('yyyy-MM-DD HH:mm:ss'))}
                                     </>
                                 ) : (
-                                    <span>Time range not set</span>
+                                    <span>{t('dashboard-display.no-time.label')}</span>
                                 )}
                             </Button>
                             <Button variant="ghost" size="icon" icon={<VscChevronRight size={16} />} onClick={() => moveTimeRange('r')} data-testid="shift-forward" />
@@ -324,8 +328,8 @@ const DashboardView = () => {
                                                 <ErrorCard
                                                     name={`dsh-panel:${aItem.id}`}
                                                     variant="unit"
-                                                    title="Can't load this panel."
-                                                    message={`Its saved settings can't be read, so it can't be shown here. (${sLoadError})`}
+                                                    title={t('taz-board.unreadable.title')}
+                                                    message={t('dashboard-errors.unreadable-message.error', { reason: localizePanelLoadError(sLoadError, t) })}
                                                 />
                                             ) : (
                                                 <ErrorBoundary name={`dsh-panel:${aItem.id}`} variant="unit" resetKeys={[aItem]}>
@@ -353,7 +357,7 @@ const DashboardView = () => {
 
                     <Drawer.Root isOpen={sVariableCollapse} onClose={() => setVariableCollapse(false)} position="left" width={300} overlay={false} usePortal={false}>
                         <Drawer.Header>
-                            <span style={{ fontSize: '14px', fontWeight: 600 }}>Variables</span>
+                            <span style={{ fontSize: '14px', fontWeight: 600 }}>{t('dashboard-display.variables.label')}</span>
                             <Drawer.Close onClick={() => setVariableCollapse(false)} />
                         </Drawer.Header>
                         <Drawer.Body>

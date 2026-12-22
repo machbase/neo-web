@@ -1,4 +1,6 @@
+import { TableMetadataLocalError } from './tableMetadataApi';
 import { validateSeriesSchema } from './seriesSchemaValidation';
+import { SeriesSchemaError, SeriesRangeLocalError, SeriesMetadataLocalError, type SeriesMetadataErrorInfo, type SeriesSchemaErrorInfo, type SeriesQueryErrorInfo } from './seriesSchemaError';
 import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
 import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
 import { qualifyThreePart } from '@/utils/qualifiedTableName';
@@ -33,6 +35,7 @@ import {
 import { getEnclosingRange } from '../rangeExpression/rangeArithmetic';
 import {
     getUnknownErrorMessage,
+    LocalQueryError,
     parseQueryResponse,
     requestSqlQuery,
     type QueryResponse,
@@ -98,7 +101,7 @@ function parseChartQueryResponse(apiResponse: unknown): SeriesDataRow[] {
 
     return response.rows.map((row): SeriesDataRow => {
         if (!Array.isArray(row) || row.length < 2) {
-            throw new Error(MALFORMED_CHART_DATA_MESSAGE);
+            throw new LocalQueryError(MALFORMED_CHART_DATA_MESSAGE, 'malformed');
         }
 
         const timestamp: number | undefined = parseFiniteNumber(row[0]);
@@ -112,7 +115,7 @@ function parseChartQueryResponse(apiResponse: unknown): SeriesDataRow[] {
                 ? null
                 : parseFiniteNumber(rawValue);
         if (timestamp === undefined || value === undefined) {
-            throw new Error(MALFORMED_CHART_DATA_MESSAGE);
+            throw new LocalQueryError(MALFORMED_CHART_DATA_MESSAGE, 'malformed');
         }
 
         return [timestamp, value];
@@ -138,12 +141,12 @@ async function fetchChartTimestamps(
 
     return response.rows.map((row): number => {
         if (!Array.isArray(row) || row.length < 1) {
-            throw new Error(MALFORMED_CHART_DATA_MESSAGE);
+            throw new LocalQueryError(MALFORMED_CHART_DATA_MESSAGE, 'malformed');
         }
 
         const timestamp: number | undefined = parseFiniteNumber(row[0]);
         if (timestamp === undefined) {
-            throw new Error(MALFORMED_CHART_DATA_MESSAGE);
+            throw new LocalQueryError(MALFORMED_CHART_DATA_MESSAGE, 'malformed');
         }
 
         return timestamp;
@@ -166,6 +169,9 @@ type PanelSeriesFetchResult = {
     error?: {
         kind: 'no-data' | 'request-failed';
         message: string;
+        local?: SeriesSchemaErrorInfo;
+        queryLocal?: SeriesQueryErrorInfo;
+        metadataLocal?: SeriesMetadataErrorInfo;
     };
 };
 
@@ -189,7 +195,7 @@ async function fetchRawSeriesRowsByQuery(
         async (series) => {
             const tableName: string = assertSqlIdentifierPath(
                 addAdminSchemaIfNeeded(series.table),
-                'SQL table name',
+                'table',
             );
             const columns: ValidatedPanelSeriesSourceColumns =
                 await validateSeriesSchema(series.table, series.sourceColumns, signal);
@@ -263,10 +269,15 @@ function createPanelSeriesErrorResult(
         seriesKey,
         data: [],
         error: {
-            kind: message.trim().startsWith(DATA_DOES_NOT_EXIST_PREFIX)
-                ? 'no-data'
-                : 'request-failed',
+            // The server reports an empty tag as a reason string. This affects row
+            // availability only and must never classify a local diagnostic as a server answer.
+            kind: !(error instanceof SeriesSchemaError || error instanceof LocalQueryError || error instanceof TableMetadataLocalError)
+                && message.trim().startsWith(DATA_DOES_NOT_EXIST_PREFIX) ? 'no-data' : 'request-failed',
             message,
+            ...(error instanceof SeriesSchemaError ? { local: error.local } : {}),
+            ...(error instanceof LocalQueryError ? { queryLocal: { key: error.kind, ...(error.status === undefined ? {} : { status: error.status }) } } : {}),
+            ...(error instanceof TableMetadataLocalError ? { metadataLocal: { key: error.key, ...(error.status === undefined ? {} : { status: error.status }) } } : {}),
+            ...(!getUnknownErrorMessage(error, '') ? { queryLocal: { key: 'fallback' as const } } : {}),
         },
     };
 }
@@ -283,7 +294,7 @@ async function fetchCalculatedSeriesData(
         await validateSeriesSchema(series.table, series.sourceColumns, options?.signal);
     const tableName: string = assertSqlIdentifierPath(
         addAdminSchemaIfNeeded(series.table),
-        'SQL table name',
+        'table',
     );
     const rollupMode: RollupMode | undefined =
         options?.numericBucketWidth === undefined
@@ -534,7 +545,7 @@ async function fetchSeriesFullRange(
     onSeriesError?: (message: string) => void,
 ): Promise<AxisRange> {
     if (seriesList.length === 0) {
-        throw new Error('Cannot resolve a full range without any series.');
+        throw new SeriesRangeLocalError('Cannot resolve a full range without any series.', { key: 'empty-series' });
     }
     // `buildSeriesFullRangeSql` reads the catalogue synchronously to decide whether a table can
     // be read through its statistics view, and the catalogue is filled by an async probe. This
@@ -542,15 +553,21 @@ async function fetchSeriesFullRange(
     // empty list — and a mounted table then gets a `V$<TABLE>_STAT` query that does not exist.
     await ensureCurrentDatabase();
     if (hasMixedXAxisValueKinds(seriesList)) {
-        throw new Error(
-            'Numeric basetime and datetime series cannot be mixed in one panel.',
+        throw new SeriesRangeLocalError(
+            'Numeric basetime and datetime series cannot be mixed in one panel.', { key: 'mixed-axis' },
         );
     }
 
-    const errors: string[] = [];
+    const errors: Error[] = [];
     const reportSeriesError = (series: SeriesFullRangeSource, error: unknown) => {
         const message: string = getSeriesFullRangeErrorMessage(series, error);
-        errors.push(message);
+        const prefix = `${series.table.trim() || '<missing table>'}.${series.sourceTagName.trim() || '<missing tag>'}: `;
+        errors.push(error instanceof SeriesSchemaError ? new SeriesSchemaError(message, error.local, prefix)
+            : error instanceof TableMetadataLocalError ? new SeriesMetadataLocalError(message, { key: error.key, ...(error.status === undefined ? {} : { status: error.status }) }, prefix)
+            : error instanceof SeriesRangeLocalError ? new SeriesRangeLocalError(message, error.rangeLocal, prefix)
+            : error instanceof LocalQueryError ? new SeriesRangeLocalError(message, { key: error.kind, ...(error.status === undefined ? {} : { status: error.status }) }, prefix)
+            : !getUnknownErrorMessage(error, '') ? new SeriesRangeLocalError(message, { key: 'request' }, prefix)
+            : new Error(message));
         onSeriesError?.(message);
         return undefined;
     };
@@ -561,15 +578,15 @@ async function fetchSeriesFullRange(
     for (const [index, series] of seriesList.entries()) {
         try {
             if (!series.table.trim()) {
-                throw new Error('Series table is missing.');
+                throw new SeriesRangeLocalError('Series table is missing.', { key: 'missing-table' });
             }
             if (!series.sourceTagName.trim()) {
-                throw new Error('Series tag is missing.');
+                throw new SeriesRangeLocalError('Series tag is missing.', { key: 'missing-tag' });
             }
 
             const tableName: string = assertSqlIdentifierPath(
                 series.table,
-                'SQL table name',
+                'table',
             );
             const schema = await schemas[index];
             if (!schema.columns) throw schema.error;
@@ -612,10 +629,7 @@ async function fetchSeriesFullRange(
         await Promise.all(rangeRequests.values())
     ).filter((range): range is AxisRange => range !== undefined);
     if (ranges.length === 0) {
-        throw new Error(
-            errors[0] ??
-                'Cannot resolve a full range because no series has a usable data range.',
-        );
+        throw errors[0] ?? new SeriesRangeLocalError('Cannot resolve a full range because no series has a usable data range.', { key: 'unusable' });
     }
     return ranges.reduce(getEnclosingRange);
 }
@@ -629,11 +643,16 @@ async function fetchSeriesFullRange(
  * source table can still answer.
  */
 function isSeriesRangeAnswer(error: unknown): boolean {
-    const message: string = error instanceof Error
-        ? error.message
-        : String(error ?? '');
+    if (error instanceof SeriesRangeLocalError) {
+        return error.rangeLocal.key === 'no-data' || error.rangeLocal.key === 'malformed';
+    }
+    if (error instanceof LocalQueryError) return error.kind === 'malformed';
+
+    // Old servers can return these answers without a code. Never localize them.
+    if (error instanceof SeriesSchemaError || error instanceof SeriesMetadataLocalError || error instanceof TableMetadataLocalError) return false;
+    const message = error instanceof Error ? error.message : error;
     return message === 'Data does not exist.' ||
-        message === MALFORMED_RANGE_MESSAGE;
+        message === 'Series full-range response contained malformed rows.';
 }
 
 /**
@@ -676,10 +695,10 @@ async function resolveSeriesRange(
     const row: unknown = responses.length === 1
         ? responses[0].rows[0]
         : responses.map(getBoundaryValue);
-    const noDataError: Error = new Error('Data does not exist.');
+    const noDataError: Error = new SeriesRangeLocalError('Data does not exist.', { key: 'no-data' });
     if (row === undefined) throw noDataError;
     if (!Array.isArray(row) || row.length < 2) {
-        throw new Error(MALFORMED_RANGE_MESSAGE);
+        throw new SeriesRangeLocalError(MALFORMED_RANGE_MESSAGE, { key: 'malformed' });
     }
 
     const [startValue, endValue]: unknown[] = row;
@@ -687,7 +706,7 @@ async function resolveSeriesRange(
     const start: number | undefined = parseFiniteNumber(startValue);
     const end: number | undefined = parseFiniteNumber(endValue);
     if (start === undefined || end === undefined) {
-        throw new Error(MALFORMED_RANGE_MESSAGE);
+        throw new SeriesRangeLocalError(MALFORMED_RANGE_MESSAGE, { key: 'malformed' });
     }
     const first = start / divisor;
     const second = end / divisor;
@@ -718,7 +737,7 @@ function getBoundaryValue(response: QueryResponse): unknown {
     const row: unknown = response.rows[0];
     if (row === undefined) return null;
     if (!Array.isArray(row) || row.length === 0) {
-        throw new Error(MALFORMED_RANGE_MESSAGE);
+        throw new SeriesRangeLocalError(MALFORMED_RANGE_MESSAGE, { key: 'malformed' });
     }
     return row[0];
 }

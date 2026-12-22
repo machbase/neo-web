@@ -9,6 +9,7 @@
 // command never got to run, and that is a failure too.
 
 import { getTqlChart } from '@/api/repository/machiot';
+import { getFileResponseBody } from '@/utils/fileRequestResult';
 import type { StepResult } from './types';
 
 /**
@@ -47,16 +48,19 @@ export async function runShell(...argv: string[]): Promise<StepResult> {
             const output = rows.slice(exitAt < 0 ? 0 : 1, exitAt < 0 ? undefined : exitAt).filter((r) => r.trim());
             const log = output.join('\n');
             if (exit === '0') return { ok: true, log };
-            if (exit === undefined) return { ok: false, log, reason: `the server did not run "${argv.join(' ')}"` };
+            if (exit === undefined) return { ok: false, log, reason: `the server did not run "${argv.join(' ')}"`, issue: { kind: 'shell-not-run', command: argv.join(' ') } };
             const said = output[output.length - 1]?.trim();
-            return { ok: false, log, reason: said || (/^\d+$/.test(exit) ? `exit code ${exit}` : exit) };
+            if (said || !/^\d+$/.test(exit)) return { ok: false, log, reason: said || exit };
+            return { ok: false, log, reason: `exit code ${exit}`, issue: { kind: 'exit-code', exit } };
         }
 
-        const log = typeof data === 'string' ? data : JSON.stringify(data);
-        const reason = (data && typeof data === 'object' && (data.reason as string)) || 'shell command failed';
-        return { ok: false, log, reason };
+        const log = typeof data === 'string' ? data : JSON.stringify(data) ?? '';
+        const body = getFileResponseBody(res);
+        const reason = typeof body === 'string' ? body : body?.reason;
+        if (typeof reason === 'string' && reason) return { ok: false, log, reason };
+        return { ok: false, log, reason: 'shell command failed', issue: { kind: 'shell-failed' } };
     } catch (e: any) {
-        const msg = e?.message ?? 'shell error';
-        return { ok: false, log: msg, reason: msg };
+        if (e?.message != null) return { ok: false, log: e.message, reason: e.message };
+        return { ok: false, log: 'shell error', reason: 'shell error', issue: { kind: 'shell-error' } };
     }
 }

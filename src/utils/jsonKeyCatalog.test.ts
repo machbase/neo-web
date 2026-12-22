@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+import { localizeDataViewerHandoffError } from '@/components/dataViewer/handoffError';
 import { TAG_ANALYZER_MAX_JSON_KEY_TEXT, jsonKeyPathLabel, jsonKeyPathToSql, jsonKeyTypeLabel, toTagAnalyzerJsonKeyPath } from './jsonKeyCatalog';
 
 describe('jsonKeyTypeLabel', () => {
@@ -72,4 +74,16 @@ describe('toTagAnalyzerJsonKeyPath', () => {
         expect(toTagAnalyzerJsonKeyPath("['']")).toEqual({ ok: true, path: "['']" });
         expect(toTagAnalyzerJsonKeyPath("[' a ']")).toEqual({ ok: true, path: "[' a ']" });
     });
+});
+
+it('translates local JSON key validation while preserving the path and unknown messages', async () => {
+    await i18n.changeLanguage('ko');
+    try {
+        const tooLong = toTagAnalyzerJsonKeyPath(`[${'a'.repeat(257)}]`);
+        if (tooLong.ok) throw new Error('expected a long-key error');
+        expect(localizeDataViewerHandoffError({ kind: 'json-key', issue: tooLong.issue }, i18n.t)).toBe('JSON 키가 Tag Analyzer에 사용하기에는 너무 깁니다 (최대 254자).');
+        expect(tooLong.issue).toEqual({ code: 'too-long', params: { max: 254 } });
+        expect(localizeDataViewerHandoffError({ kind: 'bridge', issue: { kind: 'external', message: 'SERVER SQL ERROR' } }, i18n.t)).toBe('SERVER SQL ERROR');
+        expect(toTagAnalyzerJsonKeyPath('[SQL.tag]')).toEqual({ ok: true, path: '[SQL.tag]' });
+    } finally { await i18n.changeLanguage('en'); }
 });

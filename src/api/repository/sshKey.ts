@@ -2,7 +2,7 @@
 // The external signatures and return shapes (RES_SSHKEY/RES_COMMON) are kept as-is;
 // only the internals are swapped to the `sshkey.list/add/delete` RPCs, adapting the
 // result back into the existing REST envelope.
-import { rpcCall, RpcMethod, JsonRpcResponse } from './rpc';
+import { rpcCall, rpcFailure, RpcMethod } from './rpc';
 
 export interface SSHKEY_ITEM_TYPE {
     keyType: string;
@@ -28,9 +28,6 @@ const errCommon = (msg: string): RES_COMMON & { data: { reason: string }; status
     statusText: msg,
 });
 
-const rpcErrMessage = (res: JsonRpcResponse<unknown>): string | null =>
-    res?.error ? res.error.message || `JSON-RPC error ${res.error.code}` : null;
-
 /**
  * Get ssh key list — `sshkey.list`.
  * The RPC result is `AuthorizedSshKey[]` (may be PascalCase since it has no json tags),
@@ -39,8 +36,8 @@ const rpcErrMessage = (res: JsonRpcResponse<unknown>): string | null =>
 export const getSSHKeys = async (): Promise<RES_SSHKEY> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.sshkey.list, []);
-        const err = rpcErrMessage(res);
-        if (err) return { ...errCommon(err), data: [] };
+        const err = rpcFailure(res, reason => ({ ...errCommon(reason), data: [] }));
+        if (err) return err;
         const rows = (res?.result ?? []) as any[];
         const data: SSHKEY_ITEM_TYPE[] = rows.map((it) => ({
             keyType: it?.keyType ?? it?.KeyType ?? '',
@@ -65,8 +62,8 @@ export const addSSHKey = async (aSSHKeyPub: string): Promise<RES_COMMON> => {
     const comment = parts.slice(2).join(' ');
     try {
         const res = await rpcCall(RpcMethod.sshkey.add, [keyType, key, comment]);
-        const err = rpcErrMessage(res);
-        return err ? errCommon(err) : okCommon();
+        const err = rpcFailure(res, errCommon);
+        return err ?? okCommon();
     } catch (e) {
         return errCommon(e instanceof Error ? e.message : String(e));
     }
@@ -78,8 +75,8 @@ export const addSSHKey = async (aSSHKeyPub: string): Promise<RES_COMMON> => {
 export const delSSHKey = async (aFingerPrt: string): Promise<RES_COMMON> => {
     try {
         const res = await rpcCall(RpcMethod.sshkey.delete, [aFingerPrt]);
-        const err = rpcErrMessage(res);
-        return err ? errCommon(err) : okCommon();
+        const err = rpcFailure(res, errCommon);
+        return err ?? okCommon();
     } catch (e) {
         return errCommon(e instanceof Error ? e.message : String(e));
     }

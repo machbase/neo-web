@@ -2,6 +2,7 @@
 // field was blank right after switching to DATA (`namne`).
 
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import i18n from '@/i18n';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { SaveDashboardModal } from './SaveDashboardModal';
 import { getFileList, postFileList } from '@/api/repository/api';
@@ -74,5 +75,33 @@ describe('SaveDashboardModal — Save to tql block', () => {
         await screen.findByDisplayValue('X.tql');
         await pick('output', 'dashboard-save-tql-output-menu', 'DATA(CSV)');
         expect(await savedScript()).toContain('SELECT first');
+    });
+
+    it.each([
+        { lang: 'ko', labels: ['데이터(JSON)', '데이터(CSV)', '차트'], index: 0, output: 'JSON()' },
+        { lang: 'ja', labels: ['データ（JSON）', 'データ（CSV）', 'グラフ'], index: 1, output: 'CSV()' },
+        { lang: 'zh', labels: ['数据（JSON）', '数据（CSV）', '图表'], index: 2, output: 'CHART(' },
+    ])('translates the open menu in $lang and saves the original $output format after switching back', async ({ lang, labels, index, output }) => {
+        const filename = await screen.findByDisplayValue('X.tql');
+        fireEvent.change(filename, { target: { value: 'My_file.TQL' } });
+        fireEvent.click(screen.getByTestId('output'));
+        await screen.findByTestId('dashboard-save-tql-output-menu');
+        try {
+            await act(async () => { await i18n.changeLanguage(lang); });
+            const menu = within(screen.getByTestId('dashboard-save-tql-output-menu'));
+            for (const label of labels) expect(menu.getByText(label)).toBeInTheDocument();
+            fireEvent.click(menu.getByText(labels[index]));
+            expect(screen.getByTestId('output')).toHaveTextContent(labels[index]);
+            if (index !== 2) await pick('block', 'dashboard-save-tql-block-menu', 'second(avg)');
+        } finally {
+            await act(async () => { await i18n.changeLanguage('en'); });
+        }
+        expect(screen.getByTestId('output')).toHaveTextContent(['DATA(JSON)', 'DATA(CSV)', 'CHART'][index]);
+        expect(postFileList).not.toHaveBeenCalled();
+        const script = await savedScript();
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(postFileList).mock.calls[0][2]).toBe('My_file.TQL');
+        expect(script).toContain(output);
+        if (index !== 2) expect(script).toContain('SELECT second');
     });
 });

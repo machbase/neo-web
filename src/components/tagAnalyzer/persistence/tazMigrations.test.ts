@@ -243,11 +243,14 @@ describe('TagAnalyzer persistence version dispatch', () => {
 
     it('opens the rest of the board and writes a rejected panel back where it was', () => {
         const good = encodePanel().panels[0];
-        const board = loadTestBoard({ version: TazVersion.V210, panels: [good, {}, good] });
+        const raw = { custom: { sample: 0, label: 'MiXeD' } };
+        const board = loadTestBoard({ version: TazVersion.V210, panels: [good, raw, good] });
 
         expect(board.panels).toHaveLength(2);
-        expect(board.unreadablePanels).toEqual([expect.objectContaining({ index: 1, raw: {} })]);
-        expect(encodeTazBoard(board).panels[1]).toEqual({});
+        expect(board.unreadablePanels).toEqual([expect.objectContaining({
+            index: 1, raw, localError: { key: 'panel-structure', version: 'v2.1' },
+        })]);
+        expect(encodeTazBoard(board).panels[1]).toEqual({ custom: { sample: 0, label: 'MiXeD' } });
         expect(encodeTazBoard(board).panels).toHaveLength(3);
     });
 

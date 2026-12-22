@@ -59,26 +59,6 @@ export type PanelSeriesRollupInfo = {
     maximumInterval: number;
 };
 
-export function getPanelSeriesValueSummaryLabel(
-    rollupMetadata: RollupTableMap | undefined,
-    tableName: string,
-    columnName: string,
-    jsonKey?: string,
-): 'Has Rollup' | 'No Rollup' | undefined {
-    if (rollupMetadata === undefined || !tableName || !columnName) {
-        return undefined;
-    }
-
-    return getPanelSeriesRollupInfo(
-        rollupMetadata,
-        tableName,
-        columnName,
-        jsonKey,
-    )
-        ? 'Has Rollup'
-        : 'No Rollup';
-}
-
 export function getPanelSeriesRollupColumn(
     rollupMetadata: RollupTableMap | undefined,
     tableName: string,
@@ -125,17 +105,16 @@ export function getPanelSeriesRollupInfo(
     return undefined;
 }
 
-export function formatRollupIntervalList(intervals: number[]): string {
-    return intervals.map(formatRollupInterval).join(', ');
-}
+export type RollupDurationUnit = 'y' | 'd' | 'h' | 'min' | 's' | 'ms';
 
-export function formatRollupRangeLabel(rollupInfo: PanelSeriesRollupInfo): string {
-    const sMinimumLabel = formatRollupInterval(rollupInfo.minimumInterval);
-    const sMaximumLabel = formatRollupInterval(rollupInfo.maximumInterval);
-
-    return sMinimumLabel === sMaximumLabel
-        ? sMinimumLabel
-        : `${sMinimumLabel} - ${sMaximumLabel}`;
+export function decomposeRollupInterval(intervalMs: number): { value: number; unit: RollupDurationUnit } {
+    const sUnit = ROLLUP_INTERVAL_UNITS.find(
+        ([unitMs]) => intervalMs % unitMs === 0,
+    );
+    return {
+        value: sUnit ? intervalMs / sUnit[0] : intervalMs,
+        unit: sUnit?.[1] ?? 'ms',
+    };
 }
 
 // -------------------- Local --------------------
@@ -147,12 +126,3 @@ const ROLLUP_INTERVAL_UNITS = [
     [60_000, 'min'],
     [1_000, 's'],
 ] as const;
-
-function formatRollupInterval(intervalMs: number): string {
-    const sUnit = ROLLUP_INTERVAL_UNITS.find(
-        ([unitMs]) => intervalMs % unitMs === 0,
-    );
-    return sUnit
-        ? `${intervalMs / sUnit[0]}${sUnit[1]}`
-        : `${intervalMs}ms`;
-}

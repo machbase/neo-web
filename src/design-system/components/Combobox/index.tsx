@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { createContext, useContext, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
@@ -38,7 +39,8 @@ interface ComboboxRootProps extends UseComboboxProps {
 }
 
 const ComboboxRoot = ({ children, className, label, labelPosition = 'top', fullWidth = false, size, style, ...props }: ComboboxRootProps) => {
-    const combobox = useCombobox(props);
+    const { t } = useTranslation();
+    const combobox = useCombobox({ ...props, placeholder: props.placeholder ?? t('selection-controls.select-option.label') });
 
     // Close dropdown when clicking outside
     const handleOutsideClick = React.useCallback(() => {
@@ -117,6 +119,7 @@ interface ComboboxTriggerProps {
 
 const ComboboxTrigger = ({ className, children, icon }: ComboboxTriggerProps) => {
     const combobox = useComboboxContext();
+    const { t } = useTranslation();
     const triggerProps = combobox.getTriggerProps();
 
     return (
@@ -128,7 +131,7 @@ const ComboboxTrigger = ({ className, children, icon }: ComboboxTriggerProps) =>
             onClick={triggerProps.onClick}
             disabled={triggerProps.disabled}
             className={`${styles['combobox__trigger']} ${combobox.isOpen ? styles['combobox__trigger--open'] : ''} ${className ?? ''}`}
-            aria-label={triggerProps['aria-label']}
+            aria-label={t(combobox.isOpen ? 'selection-controls.close-dropdown.label' : 'selection-controls.open-dropdown.label')}
             aria-haspopup="listbox"
             aria-expanded={combobox.isOpen}
         />
@@ -141,6 +144,7 @@ interface ComboboxClearProps {
 }
 
 const ComboboxClear = ({ className }: ComboboxClearProps) => {
+    const { t } = useTranslation();
     const combobox = useComboboxContext();
 
     if (!combobox.selectedValue) {
@@ -148,7 +152,7 @@ const ComboboxClear = ({ className }: ComboboxClearProps) => {
     }
 
     return (
-        <button onClick={combobox.handleClear} className={`${styles['combobox__clear']} ${className ?? ''}`} type="button" aria-label="Clear selection">
+        <button onClick={combobox.handleClear} className={`${styles['combobox__clear']} ${className ?? ''}`} type="button" aria-label={t('selection-controls.clear.label')}>
             <MdClose size={12} />
         </button>
     );
@@ -269,13 +273,14 @@ interface ComboboxListProps {
     emptyMessage?: string;
 }
 
-const ComboboxList = ({ children, className, emptyMessage = 'No results found' }: ComboboxListProps) => {
+const ComboboxList = ({ children, className, emptyMessage }: ComboboxListProps) => {
+    const { t } = useTranslation();
     const combobox = useComboboxContext();
 
     return (
         <ul {...combobox.getListProps()} className={`${styles['combobox__list']} scrollbar-dark ${className ?? ''}`}>
             {combobox.filteredOptions.length === 0 ? (
-                <li className={styles['combobox__empty']}>{emptyMessage}</li>
+                <li className={styles['combobox__empty']}>{emptyMessage ?? t('selection-controls.no-results.label')}</li>
             ) : (
                 <>
                     {children

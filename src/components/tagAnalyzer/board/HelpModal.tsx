@@ -25,6 +25,7 @@ import ZoomOutFour from '@/assets/image/btn_zoom out x4@3x.png';
 import GlyphImage from '@/components/common/GlyphImage';
 import { Modal } from '@/design-system/components';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Inline, Stack, Text } from '../ui/Presentation';
 import './Board.scss';
 
@@ -33,6 +34,7 @@ export function HelpModal({
 }: {
     onClose: () => void;
 }) {
+    const { t } = useTranslation();
     return (
         <Modal.Root
             isOpen
@@ -42,7 +44,7 @@ export function HelpModal({
             data-testid="tag-analyzer-help-dialog"
         >
             <Modal.Header>
-                <Modal.Title>Help</Modal.Title>
+                <Modal.Title>{t('tag-help.header.title')}</Modal.Title>
                 <Modal.Close data-testid="tag-analyzer-help-close-button" />
             </Modal.Header>
             <Modal.Body>
@@ -54,18 +56,18 @@ export function HelpModal({
                             >
                                 <Inline as="span">
                                     <Inline as="span" justify="center" className="taz-help-modal__icon">{section.icon}</Inline>
-                                    {section.title}
+                                    {t(`tag-help.sections.${section.id}.title`)}
                                 </Inline>
                             </Text>
                             <div className="taz-help-modal__item-grid">
                                 {section.items.map((item) => (
-                                    <div key={item.title} className="taz-help-modal__item">
+                                    <div key={item.id} className="taz-help-modal__item">
                                         <Inline as="span" justify="center" className="taz-help-modal__icon">
                                             {item.icon}
                                         </Inline>
                                         <Stack as="span" gap={0}>
-                                            <Text variant="label" tone="secondary" weight="semibold">{item.title}</Text>
-                                            <Text tone="secondary">{item.description}</Text>
+                                            <Text variant="label" tone="secondary" weight="semibold">{t(`tag-help.sections.${section.id}.items.${item.id}.title`)}</Text>
+                                            <Text tone="secondary">{t(`tag-help.sections.${section.id}.items.${item.id}.description`)}</Text>
                                         </Stack>
                                     </div>
                                 ))}
@@ -87,145 +89,118 @@ function iconPair(first: ReactNode, second: ReactNode) {
 const HELP_SECTIONS = [
     {
         id: 'board-header',
-        title: 'Board Header',
         icon: <Calendar size={17} />,
         items: [
             {
-                title: 'Board range',
-                description:
-                    'Switches between time and numeric ranges and applies each range only to matching panels.',
+                id: 'board-range',
                 icon: <Calendar size={16} />,
             },
             {
-                title: 'Refresh data',
-                description: 'Reloads the current visible ranges without changing time.',
+                id: 'refresh-data',
                 icon: <Refresh size={15} />,
             },
             {
-                title: 'Refresh time',
-                description: 'Rechecks available data and reapplies configured time.',
+                id: 'refresh-time',
                 icon: <LuTimerReset size={16} />,
             },
             {
-                title: 'Full range',
-                description: 'Expands every panel to the full data range.',
+                id: 'full-range',
                 icon: <GoArrowBoth size={16} />,
             },
             {
-                title: 'Save / Save as',
-                description: 'Saves the board to the current or a new TAZ file.',
+                id: 'save',
                 icon: iconPair(<Save size={15} />, <SaveAs size={15} />),
             },
             {
-                title: 'Overlap chart',
-                description: 'Opens overlap comparison for selected compatible panels.',
+                id: 'overlap',
                 icon: <MdOutlineStackedLineChart size={16} />,
             },
         ],
     },
     {
         id: 'panel-header',
-        title: 'Panel Header',
         icon: <CiCircleMore size={18} />,
         items: [
             {
-                title: 'Overlap checkbox',
-                description: 'Adds or removes this panel from overlap comparison.',
+                id: 'overlap',
                 icon: <Check size={14} />,
             },
             {
-                title: 'Panel title',
-                description: 'Click the title text to rename the panel.',
+                id: 'title',
                 icon: <Text variant="label" weight="semibold">T</Text>,
             },
             {
-                title: 'Visible range',
-                description: 'Opens the current main chart range editor.',
+                id: 'visible-range',
                 icon: <Calendar size={16} />,
             },
             {
-                title: 'Extra',
-                description: 'Contains Highlight, Annotation, Set global time, Reload data, Full range, and Export CSV when available.',
+                id: 'extra',
                 icon: <CiCircleMore size={17} />,
             },
             {
-                title: 'Refresh time',
-                description: 'Refreshes this panel time using configured time or 25% fallback.',
+                id: 'refresh-time',
                 icon: <LuTimerReset size={16} />,
             },
             {
-                title: 'Full range',
-                description: 'Expands this panel to the full data range.',
+                id: 'full-range',
                 icon: <GoArrowBoth size={16} />,
             },
             {
-                title: 'Edit / Delete',
-                description: 'Opens panel editor or deletes this panel.',
+                id: 'edit-delete',
                 icon: iconPair(<GearFill size={15} />, <Delete size={16} />),
             },
         ],
     },
     {
         id: 'panel-control',
-        title: 'Panel Control',
         icon: <PiSelectionPlusBold size={18} />,
         items: [
             {
-                title: 'Range selection',
-                description: 'Selects data points for stats and FFT.',
+                id: 'range-selection',
                 icon: <PiSelectionPlusBold size={18} />,
             },
             {
-                title: 'Highlight',
-                description: 'Drag on the chart to create a highlighted range.',
+                id: 'highlight',
                 icon: <PiHighlighterLight size={17} />,
             },
             {
-                title: 'Annotation',
-                description: 'Click the chart to add a note to a point or series.',
+                id: 'annotation',
                 icon: <VscNote size={16} />,
             },
             {
-                title: 'Set global time',
-                description: 'Copies this panel visible range to other panels.',
+                id: 'global-time',
                 icon: <TbTimezone size={16} />,
             },
             {
-                title: 'RAW',
-                description: 'Switches between calculated interval data and raw rows.',
+                id: 'raw',
                 icon: <Text variant="caption" weight="semibold">RAW</Text>,
             },
         ],
     },
     {
         id: 'panel-range-controls',
-        title: 'Panel Range Controls',
         icon: <MdCenterFocusStrong size={18} />,
         items: [
             {
-                title: 'Zoom in',
-                description: 'Narrows the visible main chart range around its center.',
+                id: 'zoom-in',
                 icon: iconPair(
                     <GlyphImage src={ZoomInFour} className="taz-help-modal__zoom-icon" />,
                     <GlyphImage src={ZoomInTwo} className="taz-help-modal__zoom-icon" />,
                 ),
             },
             {
-                title: 'Focus',
-                description: 'Focuses the main chart on its current visible-range center.',
+                id: 'focus',
                 icon: <MdCenterFocusStrong size={18} />,
             },
             {
-                title: 'Zoom out',
-                description: 'Widens the visible main chart range around its center.',
+                id: 'zoom-out',
                 icon: iconPair(
                     <GlyphImage src={ZoomOutTwo} className="taz-help-modal__zoom-icon" />,
                     <GlyphImage src={ZoomOutFour} className="taz-help-modal__zoom-icon" />,
                 ),
             },
             {
-                title: 'Move navigator',
-                description: 'Moves the navigator window backward or forward.',
+                id: 'move-navigator',
                 icon: iconPair(
                     <VscChevronLeft size={16} />,
                     <VscChevronRight size={16} />,

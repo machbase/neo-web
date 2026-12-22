@@ -5,9 +5,10 @@
  * back used to throw while rendering and take the result area down with it; it now opens as the
  * cell's own text, with the JSON view button disabled.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import RESULT from './result';
+import i18n from '@/i18n';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 
 jest.mock('@/utils/ClipboardCopy', () => ({ ClipboardCopy: jest.fn() }));
@@ -22,6 +23,15 @@ const openCell = (aCellText: string) => {
 };
 
 describe('SQL result "Show full contents"', () => {
+    afterEach(async () => { await act(async () => { await i18n.changeLanguage('en'); }); });
+
+    it('translates the menu while keeping the result cell unchanged', async () => {
+        render(<RESULT pDisplay="" pSqlResponseData={{ columns: ['SQL'], rows: [['SELECT * FROM T']], types: ['string'] }} pShowRowNumber={false} onMoreResult={jest.fn()} />);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        fireEvent.contextMenu(screen.getByText('SELECT * FROM T'));
+        expect(screen.getByText('전체 내용 보기')).toBeInTheDocument();
+        expect(screen.getByText('SELECT * FROM T')).toBeInTheDocument();
+    });
     it('opens a JSON cell in the indented JSON view', () => {
         openCell('{"a":[1]}');
         expect(screen.getByRole('button', { name: 'JSON format' })).toBeEnabled();

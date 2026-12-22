@@ -1,5 +1,10 @@
+import type { TFunction } from 'i18next';
 import { loadTazBoard } from '@/components/tagAnalyzer/persistence/tazDocumentService';
+import { classifyTazDocumentError, localizeTazDocumentError, type TazDocumentErrorInfo } from '@/components/tagAnalyzer/persistence/tazDocumentError';
+import { isPlainObject } from '@/components/tagAnalyzer/objectGuards';
 import { decodeDsh } from '@/features/tabs/codecs/dshCodec';
+import { decodeWrk, toWorksheetDocument } from '@/features/tabs/codecs/wrkCodec';
+import { isExperimentOn } from '@/hooks/useExperiment';
 import { EDITABLE_TEXT_EXTENSIONS, LOCAL_UPLOAD_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import { dashboardShapeError } from '@/utils/CheckDataCompatibility';
 
@@ -29,13 +34,20 @@ export const validateBoardContent = (aExt: string, aParsed: unknown): string | n
 export type OpenedFileResult =
     | { ok: true; mode: 'replace'; board: Record<string, any> }
     | { ok: true; mode: 'merge'; fields: Record<string, any> }
-    | { ok: false; error: string };
+    | {
+          ok: false;
+          error: string;
+          code?: 'invalid-json' | 'dashboard-shape' | 'worksheet-shape' | 'unsupported-extension' | 'load-taz' | 'load-dsh' | 'load-wrk';
+          detail?: string;
+          invalidPanels?: boolean;
+          tazError?: TazDocumentErrorInfo;
+      };
 
-const parseJson = (aText: string): { value: any } | { error: string } => {
+const parseJson = (aText: string): { value: any } | { error: string | undefined } => {
     try {
         return { value: JSON.parse(aText) };
     } catch (aError) {
-        return { error: aError instanceof Error ? `Invalid file: ${aError.message}` : 'Invalid file.' };
+        return { error: aError instanceof Error ? aError.message : undefined };
     }
 };
 
@@ -47,21 +59,25 @@ const parseJson = (aText: string): { value: any } | { error: string } => {
  */
 export const parseOpenedFile = (aExt: string, aText: string, aFileName: string, aId: string): OpenedFileResult => {
     if (TEXT_OPEN_EXTENSIONS.includes(aExt)) return { ok: true, mode: 'merge', fields: { name: aFileName, code: aText, type: aExt } };
-    if (aExt !== 'dsh' && aExt !== 'taz' && aExt !== 'wrk') return { ok: false, error: `Cannot open .${aExt} files here.` };
+    if (aExt !== 'dsh' && aExt !== 'taz' && aExt !== 'wrk') return { ok: false, error: `Cannot open .${aExt} files here.`, code: 'unsupported-extension', detail: aExt };
 
     const sParsed = parseJson(aText);
-    if ('error' in sParsed) return { ok: false, error: sParsed.error };
+    if ('error' in sParsed) return { ok: false, error: sParsed.error ? `Invalid file: ${sParsed.error}` : 'Invalid file.', code: 'invalid-json', detail: sParsed.error };
 
     if (aExt === 'taz') {
         try {
             return { ok: true, mode: 'replace', board: loadTazBoard(sParsed.value, aId, aFileName, '') as any };
         } catch (aError) {
-            return { ok: false, error: aError instanceof Error ? aError.message : 'Failed to load TAZ file.' };
+            const tazError = classifyTazDocumentError(aError);
+            return aError instanceof Error ? { ok: false, error: aError.message, ...(tazError ? { tazError } : {}) } : { ok: false, error: 'Failed to load TAZ file.', code: 'load-taz' };
         }
     }
 
     const sShapeError = validateBoardContent(aExt, sParsed.value);
-    if (sShapeError) return { ok: false, error: sShapeError };
+    if (sShapeError) {
+        if (aExt === 'wrk') return { ok: false, error: sShapeError, code: 'worksheet-shape' };
+        return { ok: false, error: sShapeError, code: 'dashboard-shape', invalidPanels: isPlainObject(sParsed.value?.dashboard) };
+    }
 
     // Same repair the File Explorer applies (loadBoardFromFile) — opened raw, a board missing keys
     // such as `dashboard.timeRange` crashed on its first render (#1547). A panel it cannot repair is
@@ -70,8 +86,27 @@ export const parseOpenedFile = (aExt: string, aText: string, aFileName: string, 
         try {
             return { ok: true, mode: 'replace', board: { ...readDshContent(sParsed.value), id: aId, name: aFileName, type: 'dsh', path: '' } };
         } catch (aError) {
-            return { ok: false, error: aError instanceof Error ? aError.message : 'Failed to load DSH file.' };
+            return aError instanceof Error ? { ok: false, error: aError.message } : { ok: false, error: 'Failed to load DSH file.', code: 'load-dsh' };
         }
     }
-    return { ok: true, mode: 'merge', fields: { name: aFileName, sheet: sParsed.value.data, type: 'wrk' } };
+    try {
+        const sheet = toWorksheetDocument(decodeWrk(sParsed.value, { experimentEnabled: isExperimentOn() }));
+        return { ok: true, mode: 'merge', fields: { name: aFileName, sheet, type: 'wrk' } };
+    } catch (error) {
+        return error instanceof Error ? { ok: false, error: error.message } : { ok: false, error: 'Failed to load WRK file.', code: 'load-wrk' };
+    }
+};
+
+/** Translate only errors classified by this file parser; preserve other exception messages. */
+export const localizeOpenFileError = (result: Extract<OpenedFileResult, { ok: false }>, t: TFunction): string => {
+    if (result.tazError) return localizeTazDocumentError(result.tazError, t);
+    if (result.code === 'invalid-json') return result.detail ? t('open-file-error.invalid-detail.error', { reason: result.detail }) : t('open-file-error.invalid.error');
+    if (result.code === 'dashboard-shape') return t(result.invalidPanels ? 'open-file-error.panels.error' : 'open-file-error.dashboard.error');
+    if (result.code === 'worksheet-shape') return t('open-file-error.worksheet.error');
+    if (result.code === 'unsupported-extension') return t('open-file-error.unsupported-extension.error', { extension: result.detail });
+    if (result.code === 'load-taz' || result.code === 'load-dsh' || result.code === 'load-wrk') {
+        const extension = { 'load-taz': 'TAZ', 'load-dsh': 'DSH', 'load-wrk': 'WRK' }[result.code];
+        return t('open-file-error.load-failed.error', { extension });
+    }
+    return result.error;
 };

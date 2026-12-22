@@ -1,6 +1,8 @@
+import { useChartUnits } from './useChartUnits';
+import { useTranslation } from 'react-i18next';
 import { HierarchicalCombobox, Input, Checkbox, Page } from '@/design-system/components';
 import { MultiColorPkr } from './MultiColorPkr';
-import { findUnitById, UNITS } from '@/utils/Chart/AxisConstants';
+import { findUnitById } from '@/utils/Chart/AxisConstants';
 
 interface GaugeOptionProps {
     pPanelOption: any;
@@ -8,6 +10,8 @@ interface GaugeOptionProps {
 }
 
 export const GaugeOptions = (props: GaugeOptionProps) => {
+    const { t } = useTranslation();
+    const units = useChartUnits();
     const { pPanelOption, pSetPanelOption } = props;
 
     const handleGaugeOption = (aValue: string | boolean, aKey: string) => {
@@ -64,20 +68,20 @@ export const GaugeOptions = (props: GaugeOptionProps) => {
 
     return (
         <>
-            <HierarchicalCombobox.Root label="Unit" value={pPanelOption?.chartOptions?.unit?.id ?? ''} categories={UNITS} onChange={(value) => handleGaugeOption(value, 'unit')}>
+            <HierarchicalCombobox.Root label={t('dashboard-chart-options.unit.label')} value={pPanelOption?.chartOptions?.unit?.id ?? ''} categories={units} onChange={(value) => handleGaugeOption(value, 'unit')}>
                 <HierarchicalCombobox.Input />
                 <HierarchicalCombobox.Menu>
-                    <HierarchicalCombobox.List emptyMessage="No units available" />
+                    <HierarchicalCombobox.List emptyMessage={t('dashboard-chart-options.no-units-available.label')} />
                 </HierarchicalCombobox.Menu>
             </HierarchicalCombobox.Root>
-            <Input label="Decimal" type="number" fullWidth value={pPanelOption.chartOptions?.digit} onChange={(aEvent: any) => handleGaugeOption(aEvent.target.value, 'digit')} data-testid="decimal" />
-            <Input label="Min" type="number" fullWidth value={pPanelOption.chartOptions?.min} onChange={(aEvent: any) => handleGaugeOption(aEvent.target.value, 'min')} data-testid="min" />
-            <Input label="Max" type="number" fullWidth value={pPanelOption.chartOptions?.max} onChange={(aEvent: any) => handleGaugeOption(aEvent.target.value, 'max')} data-testid="max" />
+            <Input label={t('dashboard-chart-options.decimal.label')} type="number" fullWidth value={pPanelOption.chartOptions?.digit} onChange={(aEvent: any) => handleGaugeOption(aEvent.target.value, 'digit')} data-testid="decimal" />
+            <Input label={t('dashboard-chart-options.min.label')} type="number" fullWidth value={pPanelOption.chartOptions?.min} onChange={(aEvent: any) => handleGaugeOption(aEvent.target.value, 'min')} data-testid="min" />
+            <Input label={t('dashboard-chart-options.max.label')} type="number" fullWidth value={pPanelOption.chartOptions?.max} onChange={(aEvent: any) => handleGaugeOption(aEvent.target.value, 'max')} data-testid="max" />
             <Page.Divi />
-            <Page.Collapse title="Axis" data-testid="axis-section">
+            <Page.Collapse title={t('dashboard-chart-options.axis.label')} data-testid="axis-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <Input
-                        label="Label distance"
+                        label={t('dashboard-chart-options.label-distance.label')}
                         type="number"
                         fullWidth
                         value={pPanelOption.chartOptions?.axisLabelDistance}
@@ -86,14 +90,14 @@ export const GaugeOptions = (props: GaugeOptionProps) => {
                     />
                     <Checkbox
                         size="sm"
-                        label="Show axis tick"
+                        label={t('dashboard-chart-options.show-axis-tick.label')}
                         defaultChecked={pPanelOption.chartOptions?.isAxisTick ?? false}
                         onChange={(aEvent: any) => handleGaugeOption(aEvent.target.checked, 'isAxisTick')}
                         data-testid="show-axis-tick"
                     />
                     <Checkbox
                         size="sm"
-                        label="Setting line colors (0 ~ 1)"
+                        label={t('dashboard-chart-options.setting-line-colors-0-1.label')}
                         defaultChecked={pPanelOption.chartOptions?.isAxisLineStyleColor ?? false}
                         onChange={(aEvent: any) => handleGaugeOption(aEvent.target.checked, 'isAxisLineStyleColor')}
                         data-testid="line-colors"
@@ -120,17 +124,17 @@ export const GaugeOptions = (props: GaugeOptionProps) => {
                 </Page.ContentBlock>
             </Page.Collapse>
             <Page.Divi />
-            <Page.Collapse title="Anchor" data-testid="anchor-section">
+            <Page.Collapse title={t('dashboard-chart-options.anchor.label')} data-testid="anchor-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                     <Checkbox
                         size="sm"
-                        label="Show anchor"
+                        label={t('dashboard-chart-options.show-anchor.label')}
                         defaultChecked={pPanelOption.chartOptions?.isAnchor ?? false}
                         onChange={(aEvent: any) => handleGaugeOption(aEvent.target.checked, 'isAnchor')}
                         data-testid="show-anchor"
                     />
                     <Input
-                        label="Size"
+                        label={t('dashboard-chart-options.size.label')}
                         type="number"
                         fullWidth
                         disabled={!pPanelOption.chartOptions?.isAnchor}
@@ -141,10 +145,10 @@ export const GaugeOptions = (props: GaugeOptionProps) => {
                 </Page.ContentBlock>
             </Page.Collapse>
             <Page.Divi />
-            <Page.Collapse title="Display value" data-testid="display-value-section">
+            <Page.Collapse title={t('dashboard-chart-options.display-value.label')} data-testid="display-value-section">
                 <Page.ContentBlock pHoverNone style={{ padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <Input
-                        label="Font size"
+                        label={t('dashboard-chart-options.font-size.label')}
                         type="number"
                         fullWidth
                         value={pPanelOption.chartOptions?.valueFontSize}
@@ -152,7 +156,7 @@ export const GaugeOptions = (props: GaugeOptionProps) => {
                         data-testid="font-size"
                     />
                     <Input
-                        label="Offset form center"
+                        label={t('dashboard-chart-options.offset-form-center.label')}
                         type="number"
                         fullWidth
                         value={pPanelOption.chartOptions?.alignCenter}
@@ -161,7 +165,7 @@ export const GaugeOptions = (props: GaugeOptionProps) => {
                     />
                     <Checkbox
                         size="sm"
-                        label="Active animation"
+                        label={t('dashboard-chart-options.active-animation.label')}
                         defaultChecked={pPanelOption.chartOptions?.valueAnimation ?? false}
                         onChange={(aEvent: any) => handleGaugeOption(aEvent.target.checked, 'valueAnimation')}
                         data-testid="active-animation"

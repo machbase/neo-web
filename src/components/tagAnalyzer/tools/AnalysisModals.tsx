@@ -1,9 +1,12 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
 import {
     useCallback,
     useEffect,
     useRef,
     useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Close, LineChart, Play } from '@/assets/icons/Icon';
 import { Spinner } from '@/components/spinner/Spinner';
 import { Alert, Button, Dropdown, Input, Modal, Toast } from '@/design-system/components';
@@ -30,8 +33,9 @@ import {
     type FFTSeriesSummary,
 } from './analysisModel';
 
-import { FFT_CHART_REQUEST_FAILED_MESSAGE, fftApi, type FftChartData } from '../api/fftApi';
-import { getAsyncRequestErrorMessage, useLatestAsyncRequest } from '../hooks/useLatestAsyncRequest';
+import { FftChartRequestError, fftApi, type FftChartData } from '../api/fftApi';
+import { getSeriesIssue, localizeSeriesIssue, type SeriesIssue } from '../seriesIssue';
+import { useLatestAsyncRequest } from '../hooks/useLatestAsyncRequest';
 import { Inline, Stack, Text } from '../ui/Presentation';
 import styles from './AnalysisModals.module.scss';
 import controls from '../ui/Controls.module.scss';
@@ -49,14 +53,19 @@ export function SelectionSummaryPopover({
     isRaw: boolean;
     onClose: () => void;
 }) {
+    const { t } = useTranslation();
     const [isFftOpen, setFftOpen] = useState(false);
-    const sFftChartData = useFftChartData();
+    const sFftChartData = useFftChartData((issue) => {
+        showTranslatedToast(Toast.error, t => formatFftLoadError(issue, t), {
+            testId: 'tag-analyzer-fft-load-error',
+        });
+    });
     const sFftUnavailableReason = !isRaw
-        ? 'FFT is only allowed during raw mode'
+        ? t('analysis-modal.raw-only.label')
         : isNumericXAxis
-          ? 'Numeric cannot be used to generate FFT.'
+          ? t('analysis-modal.numeric-unavailable.error')
           : sFftChartData.isLoading
-            ? 'Wait for the current FFT request to finish.'
+            ? t('analysis-modal.wait.label')
           : undefined;
 
     useEffect(() => {
@@ -79,7 +88,7 @@ export function SelectionSummaryPopover({
     return (
         <PanelPopover
             data-testid="tag-analyzer-selection-summary"
-            title="Selection Summary"
+            title={t('analysis-modal.result.summary')}
             position={position}
             onClose={onClose}
             closeOnScroll={false}
@@ -91,7 +100,7 @@ export function SelectionSummaryPopover({
                     variant="ghost"
                     onClick={onClose}
                     icon={<Close size={16} />}
-                    aria-label="Close selection summary"
+                    aria-label={t('analysis-modal.close-summary.label')}
                     data-testid="close"
                 />
             )}
@@ -104,13 +113,13 @@ export function SelectionSummaryPopover({
                     </Text>
                     <Inline justify="center">
                         <Text variant="body" tone="muted">
-                            {`( ${formatAxisSpan(selection.start, selection.end, isNumericXAxis)} )`}
+                            {`( ${formatAxisSpan(selection.start, selection.end, isNumericXAxis, t)} )`}
                         </Text>
                     </Inline>
                 </Stack>
                 <div className={styles.selectionGrid}>
                     {SUMMARY_FIELD_LABELS.map((label) => (
-                        <Text variant="label" tone="muted" key={label}>{label}</Text>
+                        <Text variant="label" tone="muted" key={label}>{t(`analysis-modal.${label}.label`)}</Text>
                     ))}
                     {selection.seriesSummaries.flatMap((item) => (
                         [item.series.sourceTagName, item.min, item.max, item.avg].map((value, index) => (
@@ -136,7 +145,7 @@ export function SelectionSummaryPopover({
                         icon={<LineChart size={16} />}
                         fullWidth
                     >
-                        Open FFT chart
+                        {t('analysis-modal.open.label')}
                     </Button>
                 </div>
             </Stack>
@@ -179,7 +188,7 @@ type FftLoadTask = {
 };
 type FftChartDataController = {
     chartData: FftChartData | null;
-    loadError: string | undefined;
+    loadError: SeriesIssue | null | undefined;
     isLoading: boolean;
     loadChartData: (
         series: PanelSeriesDefinition,
@@ -197,13 +206,14 @@ function FFTModal({
     fftChartData,
     onClose,
 }: FFTModalProps) {
+    const { t } = useTranslation();
     const [sSelectedInfo, setSelectedInfo] = useState(seriesSummaries[0]);
     const [sIsChart2D, setIsChart2D] = useState(true);
     const [sInterval, setInterval] = useState('100');
     const [sIntervalUnit, setIntervalUnit] = useState<TimeUnit>(TimeUnit.Millisecond);
     const [sMinHz, setMinHz] = useState('0');
     const [sMaxHz, setMaxHz] = useState('0');
-    const [sFftWarning, setFftWarning] = useState<string>();
+    const [sFftWarning, setFftWarning] = useState<FftWarning>();
     const sAppliedValuesRef = useRef({ ...DEFAULT_FFT_APPLIED_VALUES });
     const {
         chartData: sChartData,
@@ -220,10 +230,7 @@ function FFTModal({
     const rejectNumeric3dFft = (): boolean => {
         if (!isNumericXAxis) return false;
 
-        Toast.warning(
-            '3D FFT is only available for datetime x-axis panels.',
-            undefined,
-        );
+        showTranslatedToast(Toast.warning, t => t('analysis-modal.numeric-3d.label'));
         return true;
     };
 
@@ -275,13 +282,13 @@ function FFTModal({
         const sMinHzValue = parseNonNegativeNumber(sMinHz);
         const sMaxHzValue = parseNonNegativeNumber(sMaxHz);
         if (sMinHzValue === undefined || sMaxHzValue === undefined) {
-            Toast.error('FFT frequencies must be finite, non-negative numbers.', {
+            showTranslatedToast(Toast.error, t => t('analysis-modal.frequency-error.error'), {
                 testId: 'tag-analyzer-fft-frequency-error',
             });
             return;
         }
         if (sMinHzValue > sMaxHzValue) {
-            Toast.error('Min Hz cannot be greater than Max Hz.', {
+            showTranslatedToast(Toast.error, t => t('analysis-modal.frequency-range.error'), {
                 testId: 'tag-analyzer-fft-frequency-range-error',
             });
             return;
@@ -293,7 +300,7 @@ function FFTModal({
 
             const sIntervalValue = Number(sInterval);
             if (!Number.isFinite(sIntervalValue) || sIntervalValue <= 0) {
-                Toast.error('FFT interval must be a positive number.', {
+                showTranslatedToast(Toast.error, t => t('analysis-modal.interval-error.error'), {
                     testId: 'tag-analyzer-fft-interval-error',
                 });
                 return;
@@ -304,7 +311,7 @@ function FFTModal({
                 sIntervalValue,
             );
             if (!Number.isFinite(sIntervalMs) || sIntervalMs <= 0) {
-                Toast.error('FFT interval is outside the supported range.', {
+                showTranslatedToast(Toast.error, t => t('analysis-modal.interval-range.error'), {
                     testId: 'tag-analyzer-fft-interval-range-error',
                 });
                 return;
@@ -349,7 +356,7 @@ function FFTModal({
                 <div className={styles.fftToolbar}>
                     <Stack as="fieldset" gap={8} className={styles.fftFieldset}>
                         <Text as="legend" variant="label" tone="muted">
-                            Series
+                            {t('analysis-modal.series.label')}
                         </Text>
                         <Dropdown.Root
                             options={seriesSummaries.map(({ series }) => ({
@@ -360,7 +367,7 @@ function FFTModal({
                             value={sSelectedInfo.series.key}
                             onChange={handleSelectedSeries}
                             disabled={sIsLoading}
-                            placeholder="Select series"
+                            placeholder={t('analysis-modal.select-series.label')}
                             fullWidth
                         >
                             <Dropdown.Trigger data-testid="tag-analyzer-fft-series" className={controls.control} />
@@ -372,7 +379,7 @@ function FFTModal({
 
                     <Stack as="fieldset" gap={8} className={styles.fftFieldset}>
                         <Text as="legend" variant="label" tone="muted">
-                            Chart dimension
+                            {t('analysis-modal.dimension.label')}
                         </Text>
                         <Inline
                             gap={4}
@@ -387,7 +394,7 @@ function FFTModal({
                                 active={sIsChart2D}
                                 disabled={sIsLoading}
                                 aria-pressed={sIsChart2D}
-                                aria-label="Show 2D FFT chart"
+                                aria-label={t('analysis-modal.show-2d.label')}
                                 onClick={() => handleChartDimension(true)}
                             >
                                 2D
@@ -401,7 +408,7 @@ function FFTModal({
                                 active={!sIsChart2D}
                                 disabled={isNumericXAxis || sIsLoading}
                                 aria-pressed={!sIsChart2D}
-                                aria-label="Show 3D FFT chart"
+                                aria-label={t('analysis-modal.show-3d.label')}
                                 onClick={() => handleChartDimension(false)}
                             >
                                 3D
@@ -412,8 +419,8 @@ function FFTModal({
 
                 <Inline wrap align="end" gap={12}>
                     {[
-                        { name: 'min', label: 'Min Hz', value: sMinHz, setValue: setMinHz },
-                        { name: 'max', label: 'Max Hz', value: sMaxHz, setValue: setMaxHz },
+                        { name: 'min', label: t('analysis-modal.min-hz.label'), value: sMinHz, setValue: setMinHz },
+                        { name: 'max', label: t('analysis-modal.max-hz.label'), value: sMaxHz, setValue: setMaxHz },
                     ].map(({ name, label, value, setValue }) => (
                         <Input
                             key={name}
@@ -433,7 +440,7 @@ function FFTModal({
                         <div className={styles.fftIntervalFields}>
                             <Input
                                 data-testid="tag-analyzer-fft-interval"
-                                label="Interval"
+                                label={t('analysis-modal.interval.label')}
                                 labelPosition="top"
                                 type="number"
                                 min={0}
@@ -443,12 +450,12 @@ function FFTModal({
                                 onChange={(event) => setInterval(event.target.value)}
                             />
                             <Stack as="fieldset" gap={8} className={styles.fftFieldset}>
-                                <Text as="legend" variant="label" tone="muted">Unit</Text>
+                                <Text as="legend" variant="label" tone="muted">{t('analysis-modal.unit.label')}</Text>
                                 <Dropdown.Root
                                     options={FFT_INTERVAL_OPTIONS}
                                     value={sIntervalUnit}
                                     onChange={handleSelectInterval}
-                                    placeholder="Unit"
+                                    placeholder={t('analysis-modal.unit.label')}
                                     fullWidth
                                 >
                                     <Dropdown.Trigger data-testid="tag-analyzer-fft-interval-unit" className={controls.control} />
@@ -469,7 +476,7 @@ function FFTModal({
                         disabled={sIsLoading}
                         onClick={handleApplyInputs}
                     >
-                        Apply values
+                        {t('analysis-modal.apply.label')}
                     </Button>
                 </Inline>
 
@@ -477,7 +484,7 @@ function FFTModal({
                     data-testid="tag-analyzer-fft-chart"
                     className={styles.fftChartArea}
                     role="region"
-                    aria-label="FFT chart"
+                    aria-label={t('analysis-modal.chart.label')}
                     aria-busy={sIsLoading}
                 >
                     {sIsLoading && (
@@ -493,18 +500,18 @@ function FFTModal({
                         >
                             <Alert
                                 variant="warning"
-                                title="Not enough samples per interval"
-                                message={sFftWarning}
+                                title={t('analysis-modal.sample.title')}
+                                message={t(`analysis-modal.${sFftWarning.kind}.label`, { count: sFftWarning.count })}
                             />
                         </div>
                     )}
-                    {!sIsLoading && !sFftWarning && sLoadError && (
+                    {!sIsLoading && !sFftWarning && sLoadError !== undefined && (
                         <div
                             data-testid="tag-analyzer-fft-error"
                             className={styles.fftLoading}
                             role="alert"
                         >
-                            <Alert variant="error" message={formatFftLoadError(sLoadError)} />
+                            <Alert variant="error" message={formatFftLoadError(sLoadError, t)} />
                         </div>
                     )}
                     {!sIsLoading && !sFftWarning && sChartData && (
@@ -527,7 +534,7 @@ function FFTModal({
                             data-testid={`tag-analyzer-fft-summary-${label.toLowerCase()}`}
                             className={styles.fftSummaryItem}
                         >
-                            <Text as="dt" variant="body" tone="subtle">{label}</Text>
+                            <Text as="dt" variant="body" tone="subtle">{t(`analysis-modal.${label}.label`)}</Text>
                             <Text as="dd" variant="body" tone="default">{value}</Text>
                         </Inline>
                     ))}
@@ -537,7 +544,7 @@ function FFTModal({
                         data-testid="tag-analyzer-fft-summary-range"
                         className={`${styles.fftSummaryItem} ${styles.fftSummaryRange}`}
                     >
-                        <Text as="dt" variant="body" tone="subtle">Selected range</Text>
+                        <Text as="dt" variant="body" tone="subtle">{t('analysis-modal.selected-range.label')}</Text>
                         <Text as="dd" variant="body" tone="default">
                             {`${sFormattedRange.start} ~ ${sFormattedRange.end}`}
                         </Text>
@@ -546,18 +553,20 @@ function FFTModal({
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Cancel data-testid="tag-analyzer-fft-close">
-                    Close
+                    {t('common.close.label')}
                 </Modal.Cancel>
             </Modal.Footer>
         </Modal.Root>
     );
 }
-function useFftChartData() {
+function useFftChartData(onLoadError?: (issue: SeriesIssue | null) => void) {
     const [sChartData, setChartData] = useState<FftChartData | null>(null);
-    const [sLoadError, setLoadError] = useState<string>();
+    const [sLoadError, setLoadError] = useState<SeriesIssue | null>();
     const [sIsLoading, setIsLoading] = useState(false);
     const [sLoadTask, setLoadTask] = useState<FftLoadTask>();
     const sIsLoadingRef = useRef(false);
+    const onLoadErrorRef = useRef(onLoadError);
+    onLoadErrorRef.current = onLoadError;
 
     useLatestAsyncRequest({
         enabled: sLoadTask !== undefined,
@@ -581,14 +590,12 @@ function useFftChartData() {
             setIsLoading(false);
         },
         onError: (error) => {
-            const message = getAsyncRequestErrorMessage(error, FFT_CHART_REQUEST_FAILED_MESSAGE);
+            const issue = error instanceof FftChartRequestError ? null : getSeriesIssue(error) ?? null;
             sIsLoadingRef.current = false;
             setChartData(null);
-            setLoadError(message);
+            setLoadError(issue);
             setIsLoading(false);
-            Toast.error(formatFftLoadError(message), {
-                testId: 'tag-analyzer-fft-load-error',
-            });
+            onLoadErrorRef.current?.(issue);
         },
     });
 
@@ -617,12 +624,14 @@ function parseNonNegativeNumber(value: string): number | undefined {
     return Number.isFinite(sValue) && sValue >= 0 ? sValue : undefined;
 }
 
+type FftWarning = { kind: 'few-samples' | 'few-per-interval'; count: number };
+
 function getFftIntervalWarning(
     summary: FFTSeriesSummary,
     intervalMs: number,
-): string | undefined {
+): FftWarning | undefined {
     if (summary.sampleTimestamps.length < FFT_MINIMUM_SAMPLE_COUNT) {
-        return `3D FFT requires at least ${FFT_MINIMUM_SAMPLE_COUNT} samples in the selected range.`;
+        return { kind: 'few-samples', count: FFT_MINIMUM_SAMPLE_COUNT };
     }
 
     const sampleCountByBucket = new Map<number, number>();
@@ -633,13 +642,13 @@ function getFftIntervalWarning(
         sampleCountByBucket.set(bucket, sampleCount);
     }
 
-    return `Every 3D FFT interval contains fewer than ${FFT_MINIMUM_SAMPLE_COUNT} samples. Increase the interval and apply again.`;
+    return { kind: 'few-per-interval', count: FFT_MINIMUM_SAMPLE_COUNT };
 }
 
 const SUMMARY_FIELD_LABELS = ['Name', 'Min', 'Max', 'Avg'] as const;
 
-function formatFftLoadError(message: string): string {
-    return message === FFT_CHART_REQUEST_FAILED_MESSAGE
-        ? message
-        : `${FFT_CHART_REQUEST_FAILED_MESSAGE} ${message}`;
+function formatFftLoadError(issue: SeriesIssue | null, t: TFunction): string {
+    const message = issue && localizeSeriesIssue(issue, t);
+    const prefix = t('analysis-modal.load-error.error');
+    return message ? `${prefix} ${message}` : prefix;
 }

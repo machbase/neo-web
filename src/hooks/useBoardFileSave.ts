@@ -1,18 +1,23 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { getTabSessionRevision, useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { saveBoardFile } from '@/utils/boardFileSave';
 import { applyFileReadResult, applyFileSaveResult, invalidateFileSaveResult } from '@/utils/boardSaveResult';
-import { Toast } from '@/design-system/components';
+
+export type UseBoardFileSaveOptions = {
+    onSaveFailed?: () => void;
+};
 
 /** Automatic changes keep their draft immediately; only successful writes mark
  * it saved. This callback survives the panel editor that initiated the write. */
-export const useBoardFileSave = () => {
+export const useBoardFileSave = (options?: UseBoardFileSaveOptions) => {
+    const onSaveFailedRef = useRef(options?.onSaveFailed);
+    onSaveFailedRef.current = options?.onSaveFailed;
     const { getBoards: getSaveBoards, getSessionRevision } = useReadTabsTransaction();
     const { updateBoards } = useTabRuntimeCommands();
-    return useCallback(async (board: any): Promise<void> => {
-        if (!board.path) return;
+    return useCallback(async (board: any): Promise<boolean> => {
+        if (!board.path) return true;
         const expectedSession = getSessionRevision();
-        if (expectedSession !== getTabSessionRevision()) return;
+        if (expectedSession !== getTabSessionRevision()) return false;
         try {
             const success = await saveBoardFile({
                 board,
@@ -22,9 +27,11 @@ export const useBoardFileSave = () => {
                 onRead: (loaded, observation) => updateBoards(boards => applyFileReadResult(boards, loaded, observation)),
                 onUncertain: (target = board) => updateBoards(boards => invalidateFileSaveResult(boards, target)),
             });
-            if (!success && expectedSession === getTabSessionRevision()) Toast.error('Failed to save file. Please try again.');
+            if (!success && expectedSession === getTabSessionRevision()) onSaveFailedRef.current?.();
+            return success;
         } catch {
-            if (expectedSession === getTabSessionRevision()) Toast.error('Failed to save file. Please try again.');
+            if (expectedSession === getTabSessionRevision()) onSaveFailedRef.current?.();
+            return false;
         }
     }, [getSaveBoards, getSessionRevision, updateBoards]);
 };

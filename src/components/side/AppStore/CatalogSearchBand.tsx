@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 // -----------------------------------------------------------------------------
 // THE CATALOG SEARCH BAND
 // -----------------------------------------------------------------------------
@@ -29,6 +30,7 @@ export interface CatalogSearchBandProps {
 }
 
 export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: CatalogSearchBandProps) => {
+    const { t } = useTranslation();
     const [sOpened, setOpened] = useState<boolean>(false);
     const [sFocused, setFocused] = useState<boolean>(false);
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -79,8 +81,8 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: Cata
                 data-testid="packages-search" ref={inputRef}
                 type="text"
                 className="catalog-search-band-input"
-                placeholder="Search"
-                aria-label="Search packages"
+                placeholder={t('appstore.search.label')}
+                aria-label={t('appstore.search-packages.label')}
                 value={pValue}
                 onChange={(e) => onChange(e.target.value)}
                 onFocus={() => setFocused(true)}
@@ -102,9 +104,9 @@ export const CatalogSearchBand = ({ pValue, onChange, onEnter, pTrailing }: Cata
             />
                 </>
             ) : (
-                <button type="button" className="catalog-search-band-trigger" onClick={expandAndFocus} data-testid="packages-search-toggle" aria-label="Search packages">
+                <button type="button" className="catalog-search-band-trigger" onClick={expandAndFocus} data-testid="packages-search-toggle" aria-label={t('appstore.search-packages.label')}>
                     <VscSearch size={13} aria-hidden="true" />
-                    <span className="catalog-search-band-hint">Search</span>
+                    <span className="catalog-search-band-hint">{t('appstore.search.label')}</span>
                 </button>
             )}
             {pTrailing}

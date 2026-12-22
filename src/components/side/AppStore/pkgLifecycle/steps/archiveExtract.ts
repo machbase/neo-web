@@ -15,7 +15,8 @@
 import { ARCHIVE_SCRIPT_PRELUDE } from '../archiveScript';
 import { ARCHIVE_PROBE_ATTEMPTS, ARCHIVE_PROBE_DELAY_MS, waitForPkgInstalled } from '../fsProbe';
 import { runScript } from '../script';
-import type { LifecycleContext, StepResult } from '../types';
+import type { LifecycleContext, PkgIssue, StepResult } from '../types';
+import { addCommandLog, addLocalLog } from '../runProgress';
 
 /**
  * Staging root for the extraction — a SIBLING OF THE DESTINATION, inside
@@ -449,16 +450,20 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
     // Self-defence: the type allows a context with no version, and that must not
     // reach the server as a script call with an empty parameter.
     const version = ctx.tag?.trim();
+    const path = `/public/${ctx.appName}`;
     if (!version) {
         const reason = `no version selected for ${ctx.appName}`;
-        ctx.logs.push(`== extract archive -> /public/${ctx.appName} ==`);
-        ctx.logs.push(`(fail) ${reason}`);
-        return { ok: false, log: reason, reason };
+        const issue: PkgIssue = { kind: 'no-version', name: ctx.appName };
+        addLocalLog(ctx, `== extract archive -> ${path} ==`, { kind: 'extract-archive', path });
+        addLocalLog(ctx, `(fail) ${reason}`, { kind: 'failure', issue });
+        return { ok: false, log: reason, reason, issue };
     }
 
     const staging = `${ARCHIVE_STAGING_PREFIX}${ctx.appName}`;
     const dest = `/work/public/${ctx.appName}`;
-    ctx.logs.push(`== extract ${ctx.appName} ${version} -> ${dest}${force ? ' (merge)' : ''} ==`);
+    addLocalLog(ctx, `== extract ${ctx.appName} ${version} -> ${dest}${force ? ' (merge)' : ''} ==`, {
+        kind: force ? 'merge' : 'extract', name: ctx.appName, version, path: dest,
+    });
 
     // `force` is sent ONLY when set, so the install call keeps the exact param
     // set it always had. The script reads it as `param("force") === "1"`.
@@ -471,18 +476,19 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
     if (force) params.force = '1';
 
     const r = await runScript(EXTRACT_SCRIPT, params);
-    ctx.logs.push(r.log);
+    addCommandLog(ctx, r);
     if (!r.ok) return r;
 
     // Same rationale as stepPkgCopy: TQL can return before /api/files reflects
     // the new directory. Uses the archive-specific budget, not pkg copy's.
     ctx.onProgress?.('verify extract');
-    ctx.logs.push(`== verify /public/${ctx.appName} ==`);
+    addLocalLog(ctx, `== verify ${path} ==`, { kind: 'verify', path });
     const exists = await waitForPkgInstalled(ctx.appName, {
         attempts: ARCHIVE_PROBE_ATTEMPTS,
         delayMs: ARCHIVE_PROBE_DELAY_MS,
     });
-    ctx.logs.push(exists ? '(ok) directory found' : '(fail) directory not found');
+    if (exists) addLocalLog(ctx, '(ok) directory found', { kind: 'directory-found' });
+    else addLocalLog(ctx, '(fail) directory not found', { kind: 'directory-missing' });
 
     if (!exists) {
         // LAST LINE OF DEFENCE, AND IT NOW READS LIKE ONE. This message used to be
@@ -496,7 +502,8 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
         return {
             ok: false,
             log: r.log,
-            reason: `archive extract reported success but /public/${ctx.appName} is not there, or could not be checked`,
+            reason: `archive extract reported success but ${path} is not there, or could not be checked`,
+            issue: { kind: 'archive-missing', path },
         };
     }
     return { ok: true, log: r.log };

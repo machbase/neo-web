@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import styles from './index.module.scss';
 
@@ -20,6 +21,7 @@ const defaultIcons: Record<AlertVariant, string> = {
 };
 
 export const Alert = ({ variant = 'error', title, message, icon, onClose, className }: AlertProps) => {
+    const { t } = useTranslation();
     if (!message || message.length === 0) return null;
 
     const alertClasses = [styles.alert, styles[`alert--${variant}`], className].filter(Boolean).join(' ');
@@ -35,7 +37,7 @@ export const Alert = ({ variant = 'error', title, message, icon, onClose, classN
                     <div className={styles['alert__message']}>{message}</div>
                 </div>
                 {onClose && (
-                    <button className={styles['alert__close']} onClick={onClose} aria-label="Close alert">
+                    <button className={styles['alert__close']} onClick={onClose} aria-label={t('common-controls.close-alert.label')}>
                         ×
                     </button>
                 )}

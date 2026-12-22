@@ -1,4 +1,4 @@
-import { PanelValidationResult, RequiredKeyDef } from './types';
+import { panelDiagnostic, PanelValidationError, type PanelValidationIssue, type PanelValidationResult, type RequiredKeyDef } from './types';
 import { TYPE_ALIASES, VALID_TYPES, BLOCK_CHART_TYPES, BASE_REQUIRED, TYPE_SPECIFIC_KEYS, TYPE_DEEP_VALIDATORS, validateBlockItem } from './dashboardSchema';
 import { VALID_TAZ_CHART_TYPES, TAZ_PANEL_REQUIRED, validateTagSetItem } from './tazSchema';
 
@@ -10,13 +10,13 @@ function getDefault(def: RequiredKeyDef): any {
 
 const shapeOf = (aValue: unknown): 'array' | 'object' | 'other' => (Array.isArray(aValue) ? 'array' : aValue !== null && typeof aValue === 'object' ? 'object' : 'other');
 
-function repairKeys(target: any, defs: RequiredKeyDef[], repairedKeys: string[], errors: string[]): void {
+function repairKeys(target: any, defs: RequiredKeyDef[], repairedKeys: string[], issues: PanelValidationIssue[]): void {
     for (const def of defs) {
         const value = target[def.key];
         if (value === undefined || value === null) {
             const defaultVal = getDefault(def);
             if (defaultVal === undefined) {
-                errors.push(`Missing required field with no default: ${def.key}`);
+                issues.push({ code: 'missing-field', params: { value: def.key } });
             } else {
                 target[def.key] = defaultVal;
                 repairedKeys.push(def.key);
@@ -45,31 +45,41 @@ function repairKeys(target: any, defs: RequiredKeyDef[], repairedKeys: string[],
     }
 }
 
+function validationResult(panel: any, repairedKeys: string[], issues: PanelValidationIssue[]): PanelValidationResult {
+    return { panel, repaired: repairedKeys.length > 0, repairedKeys, issues, errors: issues.map(panelDiagnostic), valid: issues.length === 0 };
+}
+
+export function requireDashboardPanel(panel: any) {
+    const result = validateAndRepairDashboardPanel(panel);
+    if (!result.valid) throw new PanelValidationError(result.issues);
+    return result.panel;
+}
+
 export function validateAndRepairDashboardPanel(panel: any): PanelValidationResult {
     const repairedKeys: string[] = [];
-    const errors: string[] = [];
+    const issues: PanelValidationIssue[] = [];
 
     // Step 1: Validate & normalize type
-    if (!panel.type) {
-        errors.push('Missing required field: type');
-        return { panel, repaired: false, repairedKeys, errors, valid: false };
+    if (!panel?.type) {
+        issues.push({ code: 'missing-type' });
+        return validationResult(panel, repairedKeys, issues);
     }
-    if (TYPE_ALIASES[panel.type]) {
+    if (Object.prototype.hasOwnProperty.call(TYPE_ALIASES, panel.type)) {
         panel.type = TYPE_ALIASES[panel.type];
         repairedKeys.push('type (normalized)');
     }
     if (!VALID_TYPES.includes(panel.type)) {
-        errors.push(`Unknown chart type: '${panel.type}'`);
-        return { panel, repaired: false, repairedKeys, errors, valid: false };
+        issues.push({ code: 'unknown-chart', params: { value: String(panel.type) } });
+        return validationResult(panel, repairedKeys, issues);
     }
 
     // Step 2: Repair base required keys
-    repairKeys(panel, BASE_REQUIRED, repairedKeys, errors);
+    repairKeys(panel, BASE_REQUIRED, repairedKeys, issues);
 
     // Step 3: Repair type-specific required keys
     const typeKeys = TYPE_SPECIFIC_KEYS[panel.type];
     if (typeKeys) {
-        repairKeys(panel, typeKeys, repairedKeys, errors);
+        repairKeys(panel, typeKeys, repairedKeys, issues);
     }
 
     // Step 4: Validate blockList items (only for types that use blocks)
@@ -93,18 +103,12 @@ export function validateAndRepairDashboardPanel(panel: any): PanelValidationResu
         repairedKeys.push('timeRange (conditional)');
     }
 
-    return {
-        panel,
-        repaired: repairedKeys.length > 0,
-        repairedKeys,
-        errors,
-        valid: errors.length === 0,
-    };
+    return validationResult(panel, repairedKeys, issues);
 }
 
 export function validateAndRepairTazPanel(panel: any): PanelValidationResult {
     const repairedKeys: string[] = [];
-    const errors: string[] = [];
+    const issues: PanelValidationIssue[] = [];
 
     // Step 1: Validate chart_type
     if (panel.chart_type && !VALID_TAZ_CHART_TYPES.includes(panel.chart_type)) {
@@ -113,7 +117,7 @@ export function validateAndRepairTazPanel(panel: any): PanelValidationResult {
     }
 
     // Step 2: Repair required keys
-    repairKeys(panel, TAZ_PANEL_REQUIRED, repairedKeys, errors);
+    repairKeys(panel, TAZ_PANEL_REQUIRED, repairedKeys, issues);
 
     // Step 3: Validate tag_set items
     if (Array.isArray(panel.tag_set)) {
@@ -129,11 +133,5 @@ export function validateAndRepairTazPanel(panel: any): PanelValidationResult {
         repairedKeys.push('time_keeper (conditional)');
     }
 
-    return {
-        panel,
-        repaired: repairedKeys.length > 0,
-        repairedKeys,
-        errors,
-        valid: errors.length === 0,
-    };
+    return validationResult(panel, repairedKeys, issues);
 }

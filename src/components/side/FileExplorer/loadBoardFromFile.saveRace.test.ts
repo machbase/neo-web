@@ -1,5 +1,6 @@
 import request from '@/api/core';
-import { loadBoardFromFile } from './loadBoardFromFile';
+import i18n from '@/i18n';
+import { loadBoardFromFile, localizeLoadedBoardError } from './loadBoardFromFile';
 import { saveBoardFile } from '@/utils/boardFileSave';
 import { cancelAllPendingFileWrites, runFileMutation } from '@/api/repository/fileWriteQueue';
 import { rememberFileIdentity } from '@/utils/fileIdentity';
@@ -9,6 +10,29 @@ jest.mock('@/api/core', () => ({__esModule:true, default:jest.fn()}));
 const http=jest.mocked(request);
 const deferred=<T,>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r});return {resolve,promise}};
 beforeEach(()=>{cancelAllPendingFileWrites();http.mockReset();rememberFileIdentity('/case.sql','/case.sql')});
+
+test('a pending or timed-out rename blocks opening the file with a live, open-specific message', async () => {
+    const started = deferred<void>();
+    const response = deferred<void>();
+    const rename = runFileMutation(['/case.sql', '/renamed.sql'], async () => {
+        started.resolve();
+        await response.promise;
+        return { status: 504, headers: {}, data: '' };
+    });
+    await started.promise;
+    const file = { path: '/', name: 'case.sql' };
+    const pending = await loadBoardFromFile(file);
+    response.resolve();
+    await rename;
+    const timedOut = await loadBoardFromFile(file);
+    expect(http).not.toHaveBeenCalled();
+    for (const result of [pending, timedOut]) {
+        if (result.error === undefined) throw new Error('expected a blocked open');
+        expect(result.blocked).toBe(true);
+        expect(localizeLoadedBoardError(result, i18n.getFixedT('ko'))).toBe('이전 파일 작업이 끝났는지 확인할 수 없어 파일을 열 수 없습니다.');
+        expect(localizeLoadedBoardError(result, i18n.getFixedT('en'))).toBe('Cannot open the file until the previous operation is confirmed.');
+    }
+});
 
 test('a late open response is re-read after a completed write and survives a rejected follow-up',async()=>{
     let disk='OLD',readStarted=false,writeStarted=false;

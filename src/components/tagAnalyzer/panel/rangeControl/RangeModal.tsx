@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useId, useState, type ReactElement } from 'react';
 import { Calendar, VscTrash } from '@/assets/icons/Icon';
 import { TagAnalyzerDistanceRangeModal } from './TagAnalyzerDistanceRangeModal';
@@ -21,7 +22,7 @@ import { QuickTimeRange } from '../../ui/QuickTimeRange';
 import styles from './RangeModal.module.scss';
 
 export function RangeModal({
-    title = 'Range',
+    title,
     kind,
     initialRangeInput,
     currentRange,
@@ -31,10 +32,12 @@ export function RangeModal({
     onApply,
     onClose,
 }: RangeModalProps): ReactElement {
+    const { t } = useTranslation();
     const [rangeInput, setRangeInput] = useState<RangeExpressionInput>(() => ({
         ...initialRangeInput,
     }));
-    const [validationMessage, setValidationMessage] = useState<string>();
+    const [hasValidationError, setHasValidationError] = useState(false);
+    const validationMessage = hasValidationError ? t('tag-range.invalid-time.label') : undefined;
     const validationMessageId = useId();
 
     // A numeric Tag Analyzer axis is a BASE DISTANCE axis. Reuse the same modal, slider,
@@ -43,7 +46,7 @@ export function RangeModal({
     if (kind === 'numeric') {
         return (
             <TagAnalyzerDistanceRangeModal
-                title={title === 'Range' ? 'Distance Range' : title}
+                title={!title ? t('range-editor.distance-title.label') : title}
                 initialRangeInput={initialRangeInput}
                 currentRange={currentRange}
                 fullRange={fullRange}
@@ -60,7 +63,7 @@ export function RangeModal({
         field: keyof RangeExpressionInput,
         value: string,
     ): void {
-        setValidationMessage(undefined);
+        setHasValidationError(false);
         setRangeInput((current) => ({ ...current, [field]: value }));
     }
 
@@ -72,7 +75,7 @@ export function RangeModal({
         }
 
         if (!allowPartialTimeInput && (rangeInput.start.trim() === '' || rangeInput.end.trim() === '')) {
-            setValidationMessage(INVALID_RANGE_INPUT_MESSAGE);
+            setHasValidationError(true);
             return;
         }
 
@@ -83,7 +86,7 @@ export function RangeModal({
             currentRange,
         );
         if (!concreteRange) {
-            setValidationMessage(INVALID_RANGE_INPUT_MESSAGE);
+            setHasValidationError(true);
             return;
         }
 
@@ -102,7 +105,7 @@ export function RangeModal({
                 <Modal.Title>
                     <Calendar size={16} />
                     <Text variant="title" data-testid="tag-analyzer-range-title">
-                        {title}
+                        {!title ? t('range-editor.title.label') : title}
                     </Text>
                 </Modal.Title>
                 <Modal.Close data-testid="close-button" />
@@ -126,21 +129,19 @@ export function RangeModal({
                                         onAxisKindChange(rangeKind)
                                     }
                                 >
-                                    {rangeKind === 'time'
-                                        ? 'Time'
-                                        : 'Numeric'}
+                                    {t(rangeKind === 'time' ? 'range-editor.time.label' : 'tag-range.numeric.label')}
                                 </Button>
                             ))}
                         </Button.Group>
                         <Page.Space />
                     </>
                 )}
-                {RANGE_ENDPOINTS.map(([field, label]) => (
+                {RANGE_ENDPOINTS.map(([field]) => (
                     <div
                         key={field}
                         className={styles.rangeField}
                         role="group"
-                        aria-label={`${label} date and time`}
+                        aria-label={t(field === 'start' ? 'tag-range.from-group.label' : 'tag-range.to-group.label')}
                         aria-invalid={validationMessage !== undefined}
                         aria-describedby={
                             validationMessage
@@ -150,24 +151,25 @@ export function RangeModal({
                     >
                         <DatePicker
                             pTestId={`tag-analyzer-range-${field === 'start' ? 'from' : 'to'}-input`}
-                            pLabel={label}
+                            pLabel={t(field === 'start' ? 'range-editor.from.label' : 'range-editor.to.label')}
                             labelPosition="left"
                             pTimeValue={rangeInput[field]}
                             pSetApply={(value) => setRangeValue(field, value)}
-                            placeholder="now-1h, last-1d, or date/time"
+                            placeholder={t('tag-range.placeholder.label')}
                             onChange={(event) => setRangeValue(field, event.target.value)}
                         />
                     </div>
                 ))}
                 <Page.Space />
                 <QuickTimeRange
+                    translatePresets
                     options={TIME_RANGE_PRESETS}
                     onSelect={(option) => {
                         const [start = '', end = ''] = option.value;
-                        setValidationMessage(undefined);
+                        setHasValidationError(false);
                         setRangeInput({ start, end });
                     }}
-                    title="Quick Range"
+                    title={t('public-time-range.quick-range.title')}
                 />
                 {validationMessage && (
                     <>
@@ -193,23 +195,23 @@ export function RangeModal({
                     size="sm"
                     icon={<VscTrash size={16} />}
                     onClick={() => {
-                        setValidationMessage(undefined);
+                        setHasValidationError(false);
                         setRangeInput({ ...EMPTY_RANGE_INPUT });
                     }}
                 >
-                    Reset
+                    {t('tag-range.reset.label')}
                 </Button>
                 <Button.Group>
                     <Modal.Confirm
                         data-testid="tag-analyzer-range-apply-button"
                         onClick={handleApply}
                     >
-                        Apply
+                        {t('common.apply.label')}
                     </Modal.Confirm>
                     <Modal.Cancel
                         data-testid="tag-analyzer-range-cancel-button"
                     >
-                        Cancel
+                        {t('common.cancel.label')}
                     </Modal.Cancel>
                 </Button.Group>
             </Modal.Footer>
@@ -235,7 +237,6 @@ type RangeModalProps = {
 };
 
 const EMPTY_RANGE_INPUT: RangeExpressionInput = { start: '', end: '' };
-const INVALID_RANGE_INPUT_MESSAGE = 'Invalid input - enter both From and To using now-1h, last-1d, first/last, or date/time values, with From before To.';
 const RANGE_KINDS: readonly AxisKind[] = ['time', 'numeric'];
 const RANGE_ENDPOINTS = [
     ['start', 'From'],

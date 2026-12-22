@@ -16,6 +16,3 @@ export const stringifyJsonSafely = (aValue: unknown, aSpace?: number | string): 
         return undefined;
     }
 };
-
-/** Why a JSON format control is disabled for a value `stringifyJsonSafely` could not indent. */
-export const JSON_TOO_DEEP_TO_FORMAT = 'Nested too deeply to format as JSON';

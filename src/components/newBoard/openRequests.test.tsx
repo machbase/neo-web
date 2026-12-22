@@ -1,4 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
 import { getTutorial } from '@/api/repository/api';
 import { captureFileObservation, queueFileWrite } from '@/api/repository/fileWriteQueue';
 import { useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
@@ -53,6 +55,7 @@ it('예제를 내 파일로 저장하고 편집한 뒤 같은 예제를 열면 �
     expect(read.getBoards()[1]).toMatchObject({ id: 'b', path: '', templateKey: example.address, code: 'SELECT 1' });
     expect(read.getBoards()[0]).toBe(personal);
     expect(personal).toMatchObject({ id: 'a', ...target, code: 'MY DRAFT', savedCode: 'SELECT 1' });
+    expect(personal).not.toHaveProperty('template');
     expect(personal).not.toHaveProperty('templateKey');
     expect(personal).not.toHaveProperty('_CHEAT_SHEET');
     expect(owner).toMatchObject({ path: '', templateKey: example.address, _CHEAT_SHEET: true });
@@ -79,6 +82,7 @@ it.each(['b', 'references', 'none'])('shares neo_statz and applies it once to th
     expect(opened).toHaveLength(survivor === 'none' ? 0 : 1);
     if (survivor !== 'none') {
         expect(opened[0]).toMatchObject({ _CHEAT_SHEET: true, path: '', savedCode: JSON.stringify(source.dashboard) });
+        expect(opened[0].template).toEqual({ canonicalKey: neo.address, origin: survivor === 'b' ? 'starter' : 'reference' });
         expect(opened[0].id === 'b').toBe(survivor === 'b');
         expect(opened[0].id).not.toBe(source.id);
     }
@@ -525,4 +529,51 @@ it('최근 파일로 시작한 파일 열기 요청도 같은 경로 탭을 닫�
     const reopened = read.getBoards().find(item => item.id === second.owner.ownerTabId)!;
     expect(reopened).toMatchObject({ code: 'SELECT 1;', savedCode: 'SELECT 1;' });
     expect(read.getTabMeta(reopened.id)).toMatchObject({ remountRevision: revBefore, externalSyncRevision: 0 });
+});
+
+it.each([
+    [{}, '서버에서 neo_statz Dashboard를 받지 못했습니다.'],
+    [{ reason: 'Server is busy' }, 'Server is busy'],
+])('예제를 읽는 도중 언어가 바뀌면 현재 언어로 오류를 표시하고 모든 탭을 유지한다 %#', async (response, expected) => {
+    const { a: first, open, read } = workspace();
+    const before = read.getBoards();
+    const error = jest.spyOn(Toast, 'error').mockImplementation(jest.fn());
+    let finish!: () => void;
+    (getTutorial as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(response); }));
+    try {
+        const pending = open(neo, first.owner);
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        await act(async () => { finish(); await pending; });
+        expect(error).toHaveBeenCalledWith(`neo_statz Dashboard를 열지 못했습니다: ${expected}`, expect.any(Object));
+        expect(read.getBoards()).toEqual(before);
+    } finally {
+        error.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+it('translates broken DSH template errors and falls back to taz-failed on non-Error TAZ decode throws', async () => {
+    const { open } = workspace();
+    const error = jest.spyOn(Toast, 'error').mockImplementation(jest.fn());
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        (getTutorial as jest.Mock).mockResolvedValueOnce('{}');
+        await act(async () => { await open({ title: 'Broken', type: 'dsh', address: '/tutorials/broken1.dsh' } as never); });
+        expect(error).toHaveBeenLastCalledWith(i18n.t('open-file-error.dashboard.error'), expect.any(Object));
+
+        (getTutorial as jest.Mock).mockResolvedValueOnce('{"dashboard":{"panels":{}}}');
+        await act(async () => { await open({ title: 'Broken2', type: 'dsh', address: '/tutorials/broken2.dsh' } as never); });
+        expect(error).toHaveBeenLastCalledWith('Dashboard 파일이 아닙니다: "panels" 항목은 목록이어야 합니다.', expect.any(Object));
+
+        const throwingTaz = Object.defineProperty({}, 'version', {
+            enumerable: true,
+            get() { throw 'bad'; },
+        });
+        (getTutorial as jest.Mock).mockResolvedValueOnce(throwingTaz);
+        await act(async () => { await open({ title: 'BrokenTaz', type: 'taz', address: '/tutorials/broken.taz' } as never); });
+        expect(error).toHaveBeenLastCalledWith(i18n.t('reference-install.taz-failed.message'), expect.any(Object));
+    } finally {
+        error.mockRestore();
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

@@ -46,6 +46,20 @@ describe('overlap selection compatibility', () => {
         });
     });
 
+    it('keeps the local preparation error kind with the original panel title', () => {
+        const panel = createPanel();
+        panel.mode.isRaw = true;
+        panel.display.mainChartSampling.enabled = true;
+        panel.display.mainChartSampling.sampleCount = 0;
+        const { result } = renderHook(() => useBoardOverlapSelection([panel], { 'panel-a': RANGE }, jest.fn()));
+        act(() => result.current.openOverlapChart());
+        expect(result.current.openSession?.panels[0]).toMatchObject({
+            title: 'Comparison',
+            error: 'Raw panel sampling requires a positive sample count.',
+            errorKey: 'sample-count',
+        });
+    });
+
     it('excludes empty, unloaded, and unselected panels from compatibility', () => {
         const selected = createPanel();
         const empty = createPanel('empty');
@@ -107,12 +121,31 @@ describe('overlap selection compatibility', () => {
             act(() => result.current.togglePanelOverlap('mixed'));
 
             expect(warning.mock.calls).toEqual([
-                ['Overlap requires a panel with one x-axis type.', undefined],
-                [`${MIXED_X_AXIS_KIND_WARNING} Overlap is disabled for this panel.`, undefined],
+                ['Overlap requires a panel with one x-axis type.', { content: expect.anything() }],
+                [`${MIXED_X_AXIS_KIND_WARNING} Overlap is disabled for this panel.`, { content: expect.anything() }],
             ]);
             expect(onSelectionChange).not.toHaveBeenCalled();
         } finally {
             warning.mockRestore();
         }
     });
+});
+
+it('translates the overlap restriction without changing selected panels', async () => {
+    const i18n = (await import('@/i18n')).default;
+    const time = createPanel('time');
+    const numeric = createPanel('numeric', true);
+    const panels = [time, numeric];
+    const ranges = { time: RANGE, numeric: RANGE };
+    const selection = jest.fn();
+    const { result } = renderHook(() => useBoardOverlapSelection(panels, ranges, selection));
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(result.current.compatibilityMessage).toBe('겹쳐 보기는 x축 종류가 같은 패널만 비교할 수 있습니다.');
+        expect(result.current.canOpenOverlapChart).toBe(false);
+        expect(selection).not.toHaveBeenCalled();
+        expect(panels.map(panel => panel.isOverlapSelected)).toEqual([true, true]);
+    } finally {
+        await act(async () => { await i18n.changeLanguage('en'); });
+    }
 });

@@ -2,13 +2,16 @@
 // on that file (exact real name + path) are closed — only when the overwrite was confirmed. A Ctrl+S save
 // (no confirm) closes nothing; a tab whose name differs only in case is a different file (Linux) and stays.
 
-jest.mock('../api/tableMetadataApi', () => ({ tableMetadataApi: { fetchRollupMetadata: jest.fn(() => Promise.resolve({})) } }));
+jest.mock('../api/tableMetadataApi', () => ({ ...jest.requireActual('../api/tableMetadataApi'), tableMetadataApi: { fetchRollupMetadata: jest.fn(() => Promise.resolve({})) } }));
 jest.mock('@/utils/UpdateTree', () => ({ TreeFetchDrilling: jest.fn(() => Promise.resolve({ tree: {} })) }));
 jest.mock('@/design-system/components/Toast', () => ({
     Toast: { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn() },
 }));
 
-import { renderHook, act } from '@testing-library/react';
+import i18n from '@/i18n';
+import { Toast } from '@/design-system/components';
+import { TableMetadataLocalError, tableMetadataApi } from '../api/tableMetadataApi';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { useTabBoards, useTabOwner, type GBoardListType } from '@/features/tabs/runtime';
 import { createNewBoardTab } from '@/components/mainContent/tabCloseUtils';
@@ -16,20 +19,56 @@ import { useOpenFileTab } from '@/components/side/FileExplorer/useOpenFileTab';
 import * as fileTree from '@/api/repository/fileTree';
 import { TabsTestRoot, withConfirmedBaseline } from '@/features/tabs/runtime/testUtils';
 import type { BoardInfo } from '../board/boardModel';
+import { loadTazBoard } from '../board/boardDocuments';
 import { createTazBoardSnapshot } from '../persistence/tazBoardSnapshot';
-import { useTagAnalyzerAppState } from './useTagAnalyzerAppState';
+import { localizeTagAnalyzerAppNotice, useTagAnalyzerAppState, type TagAnalyzerAppNotice } from './useTagAnalyzerAppState';
 
 const tab = (id: string, name: string, path: string) => createTazBoardSnapshot({ id, type: 'taz', name, path, code: '', panels: [], boardTimeRange: {start:'now-1h',end:'now'}, boardNumericRange:{start:'',end:''}, savedCode: false }) as any;
+
+const notify = (notice: TagAnalyzerAppNotice) => {
+    const { variant, message } = localizeTagAnalyzerAppNotice(notice, i18n.t.bind(i18n));
+    if (variant === 'error') Toast.error(message);
+    else Toast.warning(message, undefined);
+};
 
 const setup = (aTabs: any[]) => {
     const wrapper = ({ children }: { children: ReactNode }) => (
         <TabsTestRoot initialBoards={aTabs} initialSelectedTab="other-tab">{children}</TabsTestRoot>
     );
-    return renderHook(() => ({
-        app: useTagAnalyzerAppState(aTabs[0]),
+    return renderHook((board) => ({
+        app: useTagAnalyzerAppState(board, notify),
         boards: useTabBoards() as (GBoardListType & BoardInfo)[],
-    }), { wrapper });
+    }), { wrapper, initialProps: aTabs[0] });
 };
+
+it('translates the active local rollup failure only once', async () => {
+    jest.mocked(Toast.error).mockClear();
+    jest.mocked(tableMetadataApi.fetchRollupMetadata).mockRejectedValueOnce(new TableMetadataLocalError('rollup', 'rollup-failed'));
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        const { result } = setup([tab('other-tab', 'A.taz', '/')]);
+        await waitFor(() => expect(result.current.app.isLoading).toBe(false));
+        expect(Toast.error).toHaveBeenCalledWith('롤업 정보를 불러오지 못했습니다.');
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+    expect(Toast.error).toHaveBeenCalledTimes(1);
+});
+
+it('notifies once for the active rollup failure and ignores a late failure after unmount', async () => {
+    const fetch = jest.mocked(tableMetadataApi.fetchRollupMetadata);
+    const active = tab('other-tab', 'A.taz', '/');
+    const reason = 'Rollup metadata request failed.';
+    jest.mocked(Toast.error).mockClear();
+    fetch.mockRejectedValueOnce(new Error(reason));
+    const first = setup([active]);
+    await waitFor(() => expect(first.result.current.app.isLoading).toBe(false));
+    expect(Toast.error).toHaveBeenCalledWith(reason);
+    first.unmount();
+    fetch.mockRejectedValueOnce(new Error('late'));
+    const second = setup([active]);
+    second.unmount();
+    await act(async () => { await Promise.resolve(); });
+    expect(Toast.error).toHaveBeenCalledTimes(1);
+});
 
 const sTabs = [tab('cur', 'mine.taz', '/'), tab('stale', 'b.taz', '/d/'), tab('caseOnly', 'B.TAZ', '/d/'), tab('elsewhere', 'b.taz', '/x/')];
 
@@ -128,4 +167,51 @@ it('keeps different files acknowledgements when success and uncertainty arrive i
     expect(result.current.boards[0].savedCode).toBe(false);
     expect(result.current.boards[1].savedCode).toBe(saved.savedCode);
     expect(result.current.boards.map(board=>board.boardTimeRange.start)).toEqual(['now-2h','now-2h']);
+});
+
+it('translates an old-format warning and preserves an unrelated warning', async () => {
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        jest.clearAllMocks();
+        const file = { version: '2.0.4', panels: [], loadWarning: 'forged' };
+        const local = loadTazBoard(file, 'cur', 'SQL.taz', '/');
+        const view = setup([local]);
+        expect(view.result.current.boards[0].loadWarning).toEqual({ code: 'outdated-format', params: { version: '2.0.4' } });
+        expect(local.savedCode).not.toContain('loadWarning');
+        expect(file.loadWarning).toBe('forged');
+        view.rerender(JSON.parse(JSON.stringify(local)));
+        expect(Toast.warning).toHaveBeenCalledTimes(1);
+        expect(Toast.warning).toHaveBeenCalledWith('이전 TAZ 형식(2.0.4)을 불러왔습니다. 현재 형식은 2.1.0입니다. 보드를 저장하면 업데이트됩니다.', undefined);
+        view.unmount();
+        jest.clearAllMocks();
+        setup([{ ...local, loadWarning: { kind: 'external', message: 'SERVER SQL ERROR' } }]);
+        expect(Toast.warning).toHaveBeenCalledWith('SERVER SQL ERROR', undefined);
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+it('preserves outdated-format loadWarning on failed-save readback and handles legacy/malformed warnings safely', async () => {
+    jest.clearAllMocks();
+    const local = loadTazBoard({ version: '2.0.4', panels: [] }, 'cur', 'SQL.taz', '/');
+    const view = setup([local]);
+    const readback = loadTazBoard({ version: '2.0.4', panels: [] }, 'cur', 'SQL.taz', '/');
+    await act(async () => {
+        view.result.current.app.updateSavedBoard(readback, { overwritten: false, acknowledgementOnly: true, readOnly: true });
+    });
+    expect(view.result.current.boards[0].loadWarning).toEqual({ code: 'outdated-format', params: { version: '2.0.4' } });
+    const confirmed = createTazBoardSnapshot({ ...local, version: '2.1.0', loadWarning: undefined });
+    await act(async () => {
+        view.result.current.app.updateSavedBoard(confirmed, { overwritten: false });
+    });
+    expect(view.result.current.boards[0].loadWarning).toBeUndefined();
+    view.unmount();
+
+    jest.clearAllMocks();
+    const legacyView = setup([{ ...local, loadWarning: 'legacy warning' as never }]);
+    expect(Toast.warning).toHaveBeenCalledWith('legacy warning', undefined);
+    legacyView.unmount();
+
+    jest.clearAllMocks();
+    const malformedView = setup([{ ...local, loadWarning: { code: 'outdated-format' } as never }]);
+    expect(Toast.warning).not.toHaveBeenCalled();
+    malformedView.unmount();
 });

@@ -1,3 +1,6 @@
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { useDatePickerLocale } from '@/i18n/datePickerLocale';
+import { useTranslation } from 'react-i18next';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { DateCalendar } from '@mui/x-date-pickers/DateCalendar';
@@ -12,6 +15,8 @@ import { Toast } from '@/design-system/components';
 import moment from 'moment';
 
 const DatePicker = ({ pTimeValue, pSetApply, onChange, pTopPixel, pAutoFocus }: any) => {
+    const { t, i18n } = useTranslation();
+    const pickerLocale = useDatePickerLocale(i18n.resolvedLanguage);
     const [sIsModalPicker, setIsModalPicker] = useState<boolean>(false);
     const [sHours, setHours] = useState<any>(0);
     const [sMinute, setMinute] = useState<any>(0);
@@ -23,7 +28,7 @@ const DatePicker = ({ pTimeValue, pSetApply, onChange, pTopPixel, pAutoFocus }: 
 
     const apply = () => {
         if (!sDate) {
-            Toast.error('Please select date.');
+            showTranslatedToast(Toast.error, t => t('common-controls.date-required.error'));
             return;
         }
 
@@ -50,7 +55,7 @@ const DatePicker = ({ pTimeValue, pSetApply, onChange, pTopPixel, pAutoFocus }: 
                 >
                     <div className="date-picker-wrap">
                         <div className="picker-form">
-                            <LocalizationProvider dateAdapter={AdapterDayjs}>
+                            <LocalizationProvider dateAdapter={AdapterDayjs} {...pickerLocale}>
                                 <DateCalendar
                                     className="date-calendar"
                                     onChange={(aValue: any) => {
@@ -84,7 +89,7 @@ const DatePicker = ({ pTimeValue, pSetApply, onChange, pTopPixel, pAutoFocus }: 
                                 pFontColor="var(--neo-accent-light, #4199ff)"
                                 pBorderRadius={2}
                                 onClick={() => apply()}
-                                pText="Apply"
+                                pText={t('common.apply.label')}
                                 pBackgroundColor="transparent"
                             />
                             <TextButton
@@ -94,7 +99,7 @@ const DatePicker = ({ pTimeValue, pSetApply, onChange, pTopPixel, pAutoFocus }: 
                                 pWidth={65}
                                 pBorderRadius={2}
                                 onClick={() => setIsModalPicker(false)}
-                                pText="Cancel"
+                                pText={t('common.cancel.label')}
                                 pBackgroundColor="transparent"
                             />
                         </div>
