@@ -1,42 +1,78 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
-import { LuPlus, LuSearch } from 'react-icons/lu';
-import type { WorkspaceDoc } from '@/api/repository/workspaceDocs';
-import { SaveTabModal } from '@/components/screens/library/SaveTabModal';
+import { useSetRecoilState } from 'recoil';
+import { LuExternalLink, LuFilter, LuPencil, LuPlus, LuSearch, LuTrash2 } from 'react-icons/lu';
+import { getWorkspaceDoc, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { AddDocumentModal } from '@/components/screens/library/AddDocumentModal';
+import { kindIcon, kindName } from '@/components/screens/library/documentKinds';
+import { useShowDocument } from '@/components/screens/library/useDocTab';
 import { useLibrary } from '@/components/screens/library/useLibrary';
-import { Button, Side } from '@/design-system/components';
-import { SCREEN_TITLES } from '@/features/tabs/core/screens';
-import { useActiveTabKind, useManagementTabs } from '@/features/tabs/runtime';
+import { useOpenDocument } from '@/components/screens/library/useOpenDocument';
+import { workspaceFailureText } from '@/components/screens/library/workspaceFailure';
+import { formatCount } from '@/components/screens/history/historyModel';
+import { Button, ContextMenu, Side, Toast } from '@/design-system/components';
+import { useActiveTabKind } from '@/features/tabs/runtime';
+import { showTranslatedToast } from '@/i18n/LiveText';
+import { gLibraryAsk } from '@/recoil/library';
 import { useShortTime } from '@/utils/shortTime';
 import icons from '@/utils/icons';
+import { KindFilterMenu } from './KindFilterMenu';
 import styles from './index.module.scss';
 
-/** My workspace's documents (#1610). The picked one opens in the screen. */
+/** My workspace's documents (#1610), the one changed last first. The picked one opens in the screen. */
 export const LibrarySide = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const { docs, allowed, loading, loadedAt, error, currentId, pick, reload } = useLibrary();
-    const { open } = useManagementTabs();
+    const { docs, allowed, loading, loadedAt, error, currentId, reload } = useLibrary();
+    const showDocument = useShowDocument();
+    const openDocument = useOpenDocument();
+    const setAsk = useSetRecoilState(gLibraryAsk);
     const sIsScreenOpen = useActiveTabKind() === 'library';
     const [sQuery, setQuery] = useState('');
-    const [sIsSaving, setIsSaving] = useState(false);
+    const [sKinds, setKinds] = useState<ReadonlySet<string>>(new Set());
+    const [sFilterAt, setFilterAt] = useState<{ x: number; y: number }>();
+    const [sMenu, setMenu] = useState<{ doc: WorkspaceDoc; x: number; y: number }>();
+    const [sIsAdding, setIsAdding] = useState(false);
 
     useEffect(() => {
         void reload();
     }, [reload]);
 
     const sText = sQuery.trim().toLowerCase();
-    const sFound = docs.filter((aDoc) => aDoc.name.toLowerCase().includes(sText));
+    const sNamed = docs.filter((aDoc) => aDoc.name.toLowerCase().includes(sText));
+    const sFound = sKinds.size ? sNamed.filter(({ kind }) => sKinds.has(kind)) : sNamed;
+    // the kinds there are, and any still picked after its last document went
+    const sAllKinds = [...new Set([...docs.map(({ kind }) => kind), ...sKinds])].sort((a, b) => kindName(a, t).localeCompare(kindName(b, t)));
 
-    const handlePick = (aDoc: WorkspaceDoc) => {
-        pick(aDoc.id);
-        open('library', { name: SCREEN_TITLES.library, code: undefined, savedCode: false });
+    const toggleKind = (aKind: string) => {
+        const sNext = new Set(sKinds);
+        if (!sNext.delete(aKind)) sNext.add(aKind);
+        setKinds(sNext);
     };
+
+    const handleOpen = async (aDoc: WorkspaceDoc) => {
+        const sResult = await getWorkspaceDoc(aDoc.id).catch(() => undefined);
+        if (!sResult) return;
+        if (sResult.ok) return openDocument(sResult.data, sResult.data.version, sResult.data.content);
+        showTranslatedToast(Toast.error, (t) => t('workspace.library.open.error', { name: aDoc.name, reason: workspaceFailureText(sResult, t) }), { id: 'workspace-open' });
+        if (sResult.cause === 'missing') void reload();
+    };
+
+    const fromMenu = (aWork: (aDoc: WorkspaceDoc) => void) => () => {
+        const sDoc = sMenu?.doc;
+        setMenu(undefined);
+        if (sDoc) aWork(sDoc);
+    };
+    const ask = (kind: 'rename' | 'delete') =>
+        fromMenu(({ id }) => {
+            showDocument(id);
+            setAsk({ kind, id });
+        });
 
     return (
         <>
             {allowed ? (
-                <label className={styles.search}>
+                <div className={styles.search}>
                     <LuSearch size={16} aria-hidden />
                     <input
                         type="text"
@@ -47,7 +83,44 @@ export const LibrarySide = () => {
                         onChange={(aEvent) => setQuery(aEvent.target.value)}
                         onKeyDown={(aEvent) => aEvent.key === 'Escape' && setQuery('')}
                     />
-                </label>
+                    {sAllKinds.length ? (
+                        <button
+                            type="button"
+                            className={sKinds.size || sFilterAt ? styles.on : undefined}
+                            aria-label={sKinds.size ? t('workspace.library.filter-picked.aria-label', { countText: sKinds.size }) : t('workspace.library.filter.label')}
+                            title={t('workspace.library.filter.label')}
+                            aria-haspopup="dialog"
+                            aria-expanded={!!sFilterAt}
+                            data-testid="library-filter"
+                            // before the open menu hears of a press outside it: the same press closes it, and does not open it again
+                            onMouseDown={(aEvent) => aEvent.stopPropagation()}
+                            onClick={(aEvent) => {
+                                const { left, bottom } = aEvent.currentTarget.parentElement!.getBoundingClientRect();
+                                setFilterAt(sFilterAt ? undefined : { x: left + 8, y: bottom + 2 });
+                            }}
+                        >
+                            <LuFilter size={16} />
+                            {sKinds.size || null}
+                        </button>
+                    ) : null}
+                </div>
+            ) : null}
+            {sKinds.size ? (
+                <p className={styles.picked} data-testid="library-filter-summary">
+                    <span>{t('workspace.library.filter.summary', { kinds: [...sKinds].map((aKind) => kindName(aKind, t)).join(', '), countText: formatCount(sFound.length) })}</span>
+                    <button type="button" onClick={() => setKinds(new Set())} data-testid="library-filter-clear">
+                        {t('range-editor.clear.label')}
+                    </button>
+                </p>
+            ) : null}
+            {sFilterAt ? (
+                <KindFilterMenu
+                    pPosition={sFilterAt}
+                    pKinds={sAllKinds.map((aKind) => ({ kind: aKind, count: sNamed.filter(({ kind }) => kind === aKind).length, picked: sKinds.has(aKind) }))}
+                    pOnToggle={toggleKind}
+                    pOnClear={() => setKinds(new Set())}
+                    pOnClose={() => setFilterAt(undefined)}
+                />
             ) : null}
             <Side.Container data-testid="library-side">
                 <Side.Section>
@@ -55,13 +128,15 @@ export const LibrarySide = () => {
                         <Button.Group>
                             {allowed ? (
                                 <Button
+                                    // its tooltip goes with the press: under the dialog it would stay, over the search field
+                                    key={String(sIsAdding)}
                                     size="side"
                                     variant="ghost"
                                     icon={<LuPlus size={16} />}
                                     isToolTip
-                                    toolTipContent={t('workspace.library.save-tab.title')}
-                                    data-testid="library-save-tab"
-                                    onClick={() => setIsSaving(true)}
+                                    toolTipContent={t('group-widget.add.label')}
+                                    data-testid="library-add"
+                                    onClick={() => setIsAdding(true)}
                                 />
                             ) : null}
                             <Side.Refresh data-testid="library-refresh" pLoading={loading} onClick={() => void reload()} />
@@ -82,9 +157,18 @@ export const LibrarySide = () => {
                     )}
                     <Side.List>
                         {sFound.map((aDoc) => (
-                            <Side.Item key={aDoc.id} data-testid={`library-item-${aDoc.id}`} active={sIsScreenOpen && aDoc.id === currentId} onClick={() => handlePick(aDoc)}>
+                            <Side.Item
+                                key={aDoc.id}
+                                data-testid={`library-item-${aDoc.id}`}
+                                active={sIsScreenOpen && aDoc.id === currentId}
+                                onClick={() => showDocument(aDoc.id)}
+                                onContextMenu={(aEvent) => {
+                                    aEvent.preventDefault();
+                                    setMenu({ doc: aDoc, x: aEvent.clientX, y: aEvent.clientY });
+                                }}
+                            >
                                 <Side.ItemContent>
-                                    <Side.ItemIcon>{icons(aDoc.kind === 'analysis' ? 'studio' : aDoc.kind)}</Side.ItemIcon>
+                                    <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>
                                     <Side.ItemText description={shortTime(aDoc.updated)}>{aDoc.name}</Side.ItemText>
                                 </Side.ItemContent>
                             </Side.Item>
@@ -93,7 +177,24 @@ export const LibrarySide = () => {
                     </Side.List>
                 </Side.Section>
             </Side.Container>
-            {sIsSaving ? <SaveTabModal onClose={() => setIsSaving(false)} /> : null}
+            {sMenu ? (
+                <ContextMenu isOpen position={{ x: sMenu.x, y: sMenu.y }} onClose={() => setMenu(undefined)} data-testid="library-menu">
+                    <ContextMenu.Item onClick={fromMenu((aDoc) => void handleOpen(aDoc))} data-testid="library-menu-open">
+                        <LuExternalLink size={14} />
+                        <span>{t('new-board.open.label')}</span>
+                    </ContextMenu.Item>
+                    <ContextMenu.Item onClick={ask('rename')} data-testid="library-menu-rename">
+                        <LuPencil size={14} />
+                        <span>{t('explorer.rename.label')}</span>
+                    </ContextMenu.Item>
+                    <hr className={styles.rule} />
+                    <ContextMenu.Item onClick={ask('delete')} data-testid="library-menu-delete">
+                        <LuTrash2 size={14} />
+                        <span>{t('explorer.delete.label')}</span>
+                    </ContextMenu.Item>
+                </ContextMenu>
+            ) : null}
+            {sIsAdding ? <AddDocumentModal onClose={() => setIsAdding(false)} /> : null}
         </>
     );
 };

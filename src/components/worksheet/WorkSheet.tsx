@@ -9,6 +9,7 @@ import {
 } from '@/features/tabs/codecs/wrkCodec';
 import { Save, SaveAs, IoPlayForwardSharp } from '@/assets/icons/Icon';
 import { FaStop } from 'react-icons/fa';
+import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { Button, ErrorBoundary, ErrorCard, Page } from '@/design-system/components';
 import { getWorksheetCellIssue, getWorksheetCellLoadError } from './worksheetCell';
 import { localizeWorksheetCellIssue } from './localizeWorksheetCellIssue';
@@ -286,6 +287,7 @@ const Sheet = (props: WorkSheetProps & { database: TabTargetDatabaseValue }) => 
                         </Button.Group>
                         <span className="editor-header-divider" />
                         <Button.Group>
+                            <DocumentVersion tabId={pId} />
                             <Button size="sm" variant="ghost" isToolTip toolTipContent={t('taz-board.save.label')} data-testid="save" icon={<Save size={18} />} onClick={pHandleSaveModalOpen} />
                             <Button size="sm" variant="ghost" isToolTip toolTipContent={t('taz-board.save-as.label')} data-testid="save-as" icon={<SaveAs size={18} />} onClick={() => setIsSaveModal(true)} />
                         </Button.Group>

@@ -1,0 +1,87 @@
+@use '@/design-system/tokens' as t;
+
+// The document an editor's tab holds (#1610), as the mockup (neo-web-1610-시안소스/v3, lib1.css .evr, edit.js .stl).
+
+$band: 42px;
+
+.version {
+    flex: none;
+    padding: 2px 4px;
+    color: t.$text-tertiary;
+    font: inherit;
+    font-size: 12px;
+    background: none;
+    border: 0;
+    border-radius: t.rounded(4px);
+    cursor: pointer;
+
+    &:hover {
+        color: t.$accent-text;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+    }
+}
+
+.band {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    height: $band;
+    padding: 0 16px;
+    color: t.$text-primary;
+    font-size: 13px;
+    background: t.alpha(t.$warning-main, 0.18);
+
+    > svg {
+        flex: none;
+        color: t.$warning-text;
+    }
+
+    p {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    b {
+        font-weight: 500;
+    }
+
+    > button {
+        flex: none;
+
+        &:not(:disabled) {
+            color: t.$text-primary;
+        }
+    }
+}
+
+.notice {
+    background: t.alpha(t.$neutral-main, 0.18);
+
+    > svg {
+        color: t.$text-tertiary;
+    }
+}
+
+// over an editor that fills its panel: the editor takes what the band leaves
+.over + * {
+    height: calc(100% - #{$band}) !important;
+}
+
+.dialog {
+    width: 460px;
+    max-width: calc(100vw - 32px);
+
+    p {
+        margin: 0;
+        line-height: 1.5;
+    }
+}

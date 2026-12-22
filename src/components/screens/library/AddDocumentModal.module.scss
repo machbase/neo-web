@@ -1,0 +1,20 @@
+@use '@/design-system/tokens' as t;
+
+// What is added to My workspace, shown before it is (#1610).
+
+.peek {
+    summary {
+        width: fit-content;
+        color: t.$accent-text;
+        font-size: 12.5px;
+        cursor: pointer;
+    }
+
+    > div {
+        max-height: 200px;
+        margin-top: 8px;
+        overflow: auto;
+        border: 1px solid t.$border-color-default;
+        border-radius: t.rounded(6px);
+    }
+}

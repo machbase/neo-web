@@ -20,6 +20,170 @@
             color: t.$text-tertiary;
         }
     }
+
+    button {
+        display: inline-flex;
+        flex: none;
+        gap: 2px;
+        align-items: center;
+        margin-right: -5px;
+        padding: 3px 4px;
+        color: t.$field-icon;
+        font: inherit;
+        font-size: 12px;
+        line-height: 16px;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover,
+        &.on {
+            color: t.$text-primary;
+        }
+
+        &.on {
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+    }
+}
+
+// what the list is narrowed to, under the search field
+.picked {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    min-height: 24px;
+    margin: 0;
+    padding: 0 16px;
+    color: t.$side-text-muted;
+    font-size: 11px;
+
+    span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    button {
+        padding: 0;
+        color: t.$accent-text;
+        font: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+}
+
+.menu {
+    width: 200px;
+    padding: 4px;
+    color: t.$text-primary;
+    font-size: 13px;
+
+    h4 {
+        margin: 0;
+        padding: 4px 8px;
+        color: t.$text-tertiary;
+        font-size: 11px;
+        font-weight: 400;
+    }
+
+    > button {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        width: 100%;
+        height: 28px;
+        padding: 0 8px;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover {
+            background: t.$menu-item-hover-bg;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+
+        > i {
+            display: grid;
+            flex: none;
+            place-items: center;
+            width: 16px;
+            height: 16px;
+        }
+
+        span {
+            flex: 1;
+        }
+
+        small {
+            color: t.$text-tertiary;
+            font-size: 12px;
+        }
+    }
+
+    footer {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 4px;
+        padding: 8px 8px 4px;
+        color: t.$text-tertiary;
+        font-size: 11px;
+        border-top: 1px solid t.$border-color-default;
+
+        button {
+            padding: 0;
+            color: t.$accent-text;
+            font: inherit;
+            background: none;
+            border: 0;
+            cursor: pointer;
+
+            &:disabled {
+                color: t.$text-muted;
+                cursor: default;
+            }
+        }
+    }
+}
+
+.check {
+    box-sizing: border-box;
+    border: 1px solid t.$field-border;
+    border-radius: t.rounded(4px);
+
+    [aria-checked='true'] > & {
+        color: t.$text-on-accent;
+        background: t.$accent-main;
+        border-color: t.$accent-main;
+    }
+}
+
+.rule {
+    height: 1px;
+    margin: 4px 0;
+    background: t.$border-color-default;
+    border: 0;
 }
 
 .none {

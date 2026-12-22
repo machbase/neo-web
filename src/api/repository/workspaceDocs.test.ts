@@ -1,9 +1,8 @@
-import request from '../core';
-import { createWorkspaceDoc, deleteWorkspaceDoc, getWorkspaceDoc, listWorkspaceDocs, restoreWorkspaceDoc, saveWorkspaceDoc } from './workspaceDocs';
+import { createWorkspaceDoc, deleteWorkspaceDoc, DOCUMENT_TABLE, getWorkspaceDoc, listWorkspaceDocs, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc } from './workspaceDocs';
 
-jest.mock('../core', () => ({ __esModule: true, default: jest.fn() }));
+const mockRequest = jest.fn();
+jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => mockRequest(aConfig) }));
 jest.mock('@/utils', () => ({ generateUUID: () => 'new-id', getUserName: () => 'sys' }));
-const mockRequest = request as unknown as jest.Mock;
 
 const DOC = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 3, updated: 0 };
 const rows = (...aRows: unknown[][]) => ({ success: true, data: { rows: aRows } });
@@ -12,13 +11,23 @@ const refused = (aReason: string) => ({ status: 500, data: { success: false, rea
 const HISTORY = rows([4, 'daily.sql', 'sql', 'restore', 1, 'SYS', 2_000_000], [3, 'daily.sql', 'sql', 'save', null, 'SYS', 1_000_000]);
 
 /** Answers each statement by what it says; `latest` is given one at a time, the last one again and again. */
-const server = ({ latest = [3], insert = done, table = rows([7]), list = rows(), history = HISTORY, content = rows(['SELECT 1;']) }: Record<string, any> = {}) => {
+const TYPES: Record<string, number> = { VARCHAR: 5, INTEGER: 8, DATETIME: 6, SHORT: 4, TEXT: 49 };
+const COLUMNS = rows(...DOCUMENT_TABLE.columns.map(({ name, type }) => [name, TYPES[/^\w+/.exec(type)![0]], Number(/\d+/.exec(type)?.[0] ?? 8)]));
+const INDEXES = rows(['_NEO_WS_REVISION_UX1', 'DOC_ID'], ['_NEO_WS_REVISION_UX1', 'REVISION']);
+const server = ({ latest = [3], insert = done, table = rows([7]), list = rows(), history = HISTORY, content = rows(['SELECT 1;']), columns = COLUMNS, create = done }: Record<string, any> = {}) => {
     const sLatest = [...latest];
+    let sMade = false;
     mockRequest.mockImplementation(async (aConfig: any) => {
         const sSql = sqlOf(aConfig);
         if (sSql.startsWith('INSERT')) return insert;
+        if (sSql.startsWith('CREATE TABLE')) {
+            sMade = create === done;
+            return create;
+        }
         if (!sSql.startsWith('SELECT')) return done;
-        if (sSql.includes('M$SYS_TABLES')) return table;
+        if (sSql.includes('M$SYS_TABLES')) return sMade ? rows([7, 1]) : table;
+        if (sSql.includes('M$SYS_COLUMNS')) return columns;
+        if (sSql.includes('M$SYS_INDEXES')) return INDEXES;
         if (sSql.includes('MAX(')) return rows([sLatest.length > 1 ? sLatest.shift() : sLatest[0]]);
         if (sSql.startsWith('SELECT CONTENT')) return content;
         return sSql.includes('IS_LATEST = 1') ? list : history;
@@ -75,14 +84,39 @@ describe('a document', () => {
         await expect(getWorkspaceDoc('d1')).resolves.toMatchObject({ ok: true, data: { content: '' } });
     });
 
+    /** A fresh page: the table was not looked at yet. */
+    const page = async () => {
+        let sModule!: typeof import('./workspaceDocs');
+        await jest.isolateModulesAsync(async () => {
+            sModule = await import('./workspaceDocs');
+        });
+        return sModule.createWorkspaceDoc;
+    };
+
     it('is made at v1 after the table and its index, its text sent in the body as it is', async () => {
-        server();
-        await createWorkspaceDoc("it's.sql", 'sql', "SELECT 'C:\\temp';\n");
+        server({ table: rows() });
+        const create = await page();
+        await expect(create("it's.sql", 'sql', "SELECT 'C:\\temp';\n")).resolves.toMatchObject({ ok: true });
         const [sTable, sIndex, sInsert] = writes();
         expect(sTable).toMatch(/^CREATE TABLE IF NOT EXISTS MACHBASEDB\.SYS\._NEO_WS_REVISION /);
         expect(sIndex).toMatch(/^CREATE UNIQUE INDEX IF NOT EXISTS .*\(DOC_ID, REVISION\)$/);
         expect(sInsert).toContain("VALUES ('new-id', 1, 'it''s.sql', 'sql', 'save', NULL, 'SYS', SYSDATE, ");
         expect(mockRequest.mock.calls.filter(([aConfig]) => aConfig.method === 'POST')).toHaveLength(3);
+        // the next one is only put in
+        mockRequest.mockClear();
+        await create('b.sql', 'sql', 'x');
+        expect(statements()[0]).toMatch(/^INSERT/);
+    });
+
+    it('says at which step its table could not be made; a save that failed by itself has none', async () => {
+        const create = await page();
+        server({ table: rows(), create: refused('disk is full') });
+        await expect(create('a.sql', 'sql', 'x')).resolves.toMatchObject({ cause: 'failed', reason: 'disk is full', setup: { failure: { at: 1, cause: 'refused' } } });
+        server({ columns: rows(['DOC_ID', 5, 36]) });
+        await expect(create('a.sql', 'sql', 'x')).resolves.toMatchObject({ cause: 'failed', setup: { failure: { at: 3, cause: 'shape' } } });
+        expect(writes().some((aSql) => aSql.startsWith('INSERT'))).toBe(false);
+        server({ insert: refused('disk is full') });
+        await expect(create('a.sql', 'sql', 'x')).resolves.toEqual({ ok: false, cause: 'failed', reason: 'disk is full' });
     });
 
     it('over 512 KiB is not sent', async () => {
@@ -109,6 +143,16 @@ describe('the next version', () => {
         await restoreWorkspaceDoc(DOC, 1);
         expect(writes()[0]).toContain("SELECT DOC_ID, 4, 'daily.sql', KIND, 'restore', REVISION, 'SYS', SYSDATE, CONTENT, 1 FROM");
         expect(writes()[0]).toMatch(/REVISION = 1$/);
+    });
+
+    it('of a new name is copied from the latest, without a version it came from', async () => {
+        server({ latest: [3, 4] });
+        await renameWorkspaceDoc(DOC, "o'k.sql");
+        // the server refuses a bare NULL in the SELECT that fills the row (MACHCLI-ERR-2042)
+        expect(writes()[0]).toContain(
+            "(DOC_ID, REVISION, NAME, KIND, ACTION, AUTHOR, CREATED_AT, CONTENT, IS_LATEST) SELECT DOC_ID, 4, 'o''k.sql', KIND, 'rename', 'SYS', SYSDATE, CONTENT, 1 FROM",
+        );
+        expect(writes()[0]).toMatch(/REVISION = 3$/);
     });
 
     it('drops what is past the 24 kept', async () => {

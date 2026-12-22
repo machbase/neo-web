@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs, Button } from '@/design-system/components';
 import { SashContent } from 'split-pane-react';
 import { getTqlChart } from '@/api/repository/machiot';
@@ -188,6 +189,7 @@ const Tql = (props: TqlProps) => {
                             aria-label={t(sLoadState ? 'sql-ui.stop.label' : 'sql-ui.run.label')}
                         />
                         <Button.Group>
+                            <DocumentVersion tabId={owner.ownerTabId} />
                             <Button variant="ghost" size="icon" isToolTip toolTipContent={t('save-dialog.save.label')} icon={<Save size={16} />} onClick={pHandleSaveModalOpen} aria-label={t('save-dialog.save.label')} />
                             <Button
                                 variant="ghost"

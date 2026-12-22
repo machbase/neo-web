@@ -42,7 +42,7 @@ export const DeleteModal = ({ pDoc, pOnDelete, pOnClose }: DeleteModalProps) => 
                 {sFailure ? <Alert title={t('workspace.library.delete.error')} message={workspaceFailureText(sFailure, t)} /> : null}
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Cancel autoFocus>{t('common.cancel.label')}</Modal.Cancel>
+                <Modal.Cancel autoFocus className={styles.plain}>{t('common.cancel.label')}</Modal.Cancel>
                 <Button variant="danger" loading={sIsDeleting} onClick={() => void handleDelete()} data-testid="library-delete-confirm">
                     {t('explorer.delete.label')}
                 </Button>
@@ -53,10 +53,16 @@ export const DeleteModal = ({ pDoc, pOnDelete, pOnClose }: DeleteModalProps) => 
 
 export interface Conflict {
     /** What was not done. */
-    action: 'restore' | 'delete';
+    action: 'restore' | 'delete' | 'rename';
     /** The version that got there first; without it the document could not be read again. */
     version?: number;
 }
+
+const NOT_DONE: Record<Conflict['action'], string> = {
+    restore: 'workspace.library.restore.error',
+    delete: 'workspace.library.delete.error',
+    rename: 'workspace.library.rename.error',
+};
 
 /** Someone saved first: says what was not done, and leaves the version on screen until it is asked for. */
 export const ConflictModal = ({ pConflict, pOnShow, pOnClose }: { pConflict: Conflict; pOnShow: () => void; pOnClose: () => void }) => {
@@ -70,12 +76,12 @@ export const ConflictModal = ({ pConflict, pOnShow, pOnClose }: { pConflict: Con
             <Modal.Body>
                 <p>
                     {pConflict.version ? t('workspace.library.conflict-version.body', { version: pConflict.version }) : t('workspace.library.conflict.body')}{' '}
-                    <b>{t(pConflict.action === 'restore' ? 'workspace.library.restore.error' : 'workspace.library.delete.error')}</b>
+                    <b>{t(NOT_DONE[pConflict.action])}</b>
                 </p>
                 <p className={styles.note}>{t('workspace.library.conflict.hint')}</p>
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Cancel>{t('common.close.label')}</Modal.Cancel>
+                <Modal.Cancel className={styles.plain}>{t('common.close.label')}</Modal.Cancel>
                 <Modal.Confirm autoFocus onClick={pOnShow} data-testid="library-conflict-show">
                     {t('workspace.library.conflict.label')}
                 </Modal.Confirm>

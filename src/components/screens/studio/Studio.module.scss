@@ -1,0 +1,481 @@
+@use '@/design-system/tokens' as t;
+
+// Analysis studio (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, src1.css .srs, pages2.js M.studio). The chart takes
+// the height that is left; on a low screen the pane scrolls instead. The screen root is the size container.
+
+$edge: 16px;
+
+.pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+
+    // under a band that says something of the document
+    [role='status'] + & {
+        padding-top: 12px;
+    }
+}
+
+// ---------- the sources ----------
+
+.sources {
+    flex: none;
+    margin: 0 $edge 4px;
+    padding: 4px 8px 6px $edge;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+
+    ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+}
+
+.sourceHead,
+.sources li {
+    display: grid;
+    grid-template-columns: 10px minmax(120px, 1.2fr) minmax(130px, 1fr) 78px 78px minmax(200px, 1.6fr) 72px 72px 104px 28px;
+    gap: 0 14px;
+    align-items: center;
+    min-height: 32px;
+
+    > * {
+        min-width: 0;
+    }
+}
+
+.sourceHead {
+    min-height: 26px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+.color {
+    width: 10px;
+    height: 10px;
+    border-radius: t.rounded(2px);
+}
+
+.name {
+    display: flex;
+    gap: 7px;
+    align-items: baseline;
+
+    b {
+        overflow: hidden;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    small {
+        flex: none;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+.place,
+.link {
+    padding: 0;
+    overflow: hidden;
+    color: t.$text-primary;
+    font: inherit;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 1px;
+        border-radius: t.rounded(2px);
+    }
+}
+
+.link {
+    flex: none;
+    color: t.$accent-text;
+}
+
+.columns {
+    display: contents;
+}
+
+.column {
+    min-width: 0;
+
+    > small {
+        display: none;
+    }
+
+    code {
+        display: block;
+        overflow: hidden;
+        font-family: 'D2Coding', monospace;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// a column that can be another one: the name stays in line with the others
+.columnButton.columnButton {
+    width: 100%;
+    height: 24px;
+    min-height: 24px;
+    margin-left: -7px;
+    padding: 0 4px 0 6px;
+    font-family: 'D2Coding', monospace;
+    font-size: 12px;
+}
+
+.columnMenu {
+    min-width: 160px;
+}
+
+.period {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.number {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+
+    small {
+        display: inline-block;
+        max-width: 56px;
+        margin-left: 6px;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        vertical-align: bottom;
+    }
+}
+
+.refused {
+    display: flex;
+    grid-column: 4 / -2;
+    gap: 10px;
+    margin: 0;
+    color: t.$error-text;
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.remove.remove {
+    width: 26px;
+    height: 26px;
+    min-height: 26px;
+}
+
+.zone {
+    margin: 0;
+    padding: 4px 0 2px 24px;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.add.add {
+    height: 28px;
+    min-height: 28px;
+    margin-left: -6px;
+    padding: 0 8px 0 4px;
+    font-size: 13px;
+    font-weight: 500;
+
+    &:not(:disabled) {
+        color: t.$accent-text;
+    }
+}
+
+// the columns go under the name, and only where there is a choice
+@container (max-width: 1100px) {
+    .sourceHead,
+    .sources li {
+        grid-template-columns: 10px minmax(110px, 1fr) minmax(130px, 1fr) minmax(200px, 1.4fr) 64px 64px 100px 28px;
+    }
+
+    .wideOnly {
+        display: none;
+    }
+
+    .columns {
+        display: none;
+        grid-row: 2;
+        grid-column: 2 / -1;
+        gap: 6px 16px;
+        padding-bottom: 6px;
+
+        &:has([data-choices]) {
+            display: flex;
+        }
+    }
+
+    .column {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+
+        > small {
+            display: block;
+            color: t.$text-tertiary;
+            font-size: 12px;
+        }
+    }
+
+    // as wide as the name needs: there is room beside it here
+    .columnButton.columnButton {
+        width: max-content;
+        max-width: 240px;
+        margin-left: -7px;
+
+        > span:first-child {
+            flex: 1 0 auto;
+            max-width: 200px;
+        }
+    }
+}
+
+@container (max-width: 900px) {
+    .sourceHead,
+    .sources li {
+        grid-template-columns: 10px minmax(100px, 1fr) minmax(120px, 1fr) 60px 60px 96px 28px;
+        gap: 0 10px;
+    }
+
+    .period {
+        display: none;
+    }
+}
+
+// ---------- the period and what it shows ----------
+
+.note {
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.result {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding: 0 $edge $edge;
+}
+
+.rows {
+    height: 0;
+    min-height: 220px;
+}
+
+.charts {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+}
+
+.values,
+.difference {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 146px;
+}
+
+.difference {
+    flex-grow: 0.6;
+    min-height: 122px;
+    border-top: 1px solid t.$border-color-default;
+}
+
+.chartHead {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: baseline;
+    padding: 11px $edge 0;
+
+    h3 {
+        flex: none;
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 500;
+    }
+
+    p {
+        flex: 1 1 160px;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    b {
+        flex: none;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+    }
+
+    ul {
+        display: flex;
+        flex: 0 1 auto;
+        gap: 14px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+        font-size: 12.5px;
+
+        i {
+            flex: none;
+            width: 10px;
+            height: 3px;
+            border-radius: 2px;
+        }
+
+        span {
+            overflow: hidden;
+            color: t.$text-secondary;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+.plot {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin-top: 6px;
+}
+
+// where the two are furthest apart; its words turn to the side there is room on
+.largest {
+    position: absolute;
+    top: 12px;
+    bottom: 26px;
+    border-left: 1.5px dashed t.$error-main;
+    pointer-events: none;
+
+    em {
+        position: absolute;
+        // above the plot: on a low one the line runs right under its top
+        top: -17px;
+        left: 6px;
+        color: t.$error-text;
+        font-style: normal;
+        font-size: 11.5px;
+        line-height: 16px;
+        white-space: nowrap;
+    }
+
+    &[data-side='left'] em {
+        right: 6px;
+        left: auto;
+    }
+}
+
+.noDifference {
+    flex: none;
+    margin: 0;
+    padding: 10px $edge;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+    border-top: 1px solid t.$border-color-default;
+}
+
+.sql {
+    flex: 1 0 auto;
+    padding: $edge;
+
+    h3 {
+        margin: 20px 0 8px;
+        color: t.$text-secondary;
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+
+// ---------- in My workspace ----------
+
+.preview,
+.previewOne {
+    display: flex;
+    flex-direction: column;
+
+    // on the document's own background, as its other previews are
+    .charts {
+        background: none;
+        border: 0;
+    }
+
+    .chartHead {
+        padding-right: 0;
+        padding-left: 0;
+
+        b {
+            color: t.$text-primary;
+        }
+    }
+
+    .difference {
+        border-top: 0;
+    }
+
+    .noDifference {
+        padding: 10px 0 0;
+        border-top: 0;
+    }
+
+    // the charts are only shown here: nothing answers a drag
+    .plot {
+        pointer-events: none;
+    }
+}
+
+.preview {
+    height: 100%;
+    min-height: 420px;
+}
+
+.previewOne .charts {
+    height: clamp(180px, 32vh, 340px);
+}
+
+.previewPeriod {
+    margin: 0;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}

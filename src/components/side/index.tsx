@@ -1,26 +1,17 @@
 import { useTranslation } from 'react-i18next';
 import { AppStoreSide } from './AppStore';
 import { BridgeSide } from './Bridge';
+import { CatalogSide } from './Catalog';
 import { DBExplorer } from './DBExplorer/DBExplorer';
 import { FileExplorer } from './FileExplorer';
 import { LibrarySide } from './Library';
 import { ReferenceSide } from './Reference';
 import { SecurityKeySide } from './SecurityKey';
+import { StagesSide } from './Stages';
 import { ErrorBoundary, Side } from '@/design-system/components';
 import { TimerSide } from './Timer';
 import { ShellSide } from './Shell';
-import { NEW_PANELS, panelTitle, type PanelId } from '@/components/workspaceNav/menu';
-import styles from './WorkspacePanel.module.scss';
-
-/** A new side panel (a workspace screen's list): for now a placeholder under the frame's title row. */
-const WorkspacePanel = ({ pId }: { pId: PanelId }) => {
-    const { t } = useTranslation();
-    return (
-        <section className={styles.panel} aria-label={panelTitle(pId, t)} data-testid={`side-panel-${pId}`}>
-            <div className={styles.body}>{t('workspace.pending.message')}</div>
-        </section>
-    );
-};
+import { panelTitle, type PanelId } from '@/components/workspaceNav/menu';
 
 export const SidePanel = ({
     pGetInfo,
@@ -56,7 +47,8 @@ export const SidePanel = ({
                 {pSelectedExtension === 'APPSTORE' && <AppStoreSide />}
                 {pSelectedExtension === 'REFERENCE' && <ReferenceSide />}
                 {pSelectedExtension === 'LIBRARY' && <LibrarySide />}
-                {pSelectedExtension !== 'LIBRARY' && (NEW_PANELS as readonly string[]).includes(pSelectedExtension) && <WorkspacePanel pId={pSelectedExtension} />}
+                {pSelectedExtension === 'CATALOG' && <CatalogSide />}
+                {pSelectedExtension === 'STAGES' && <StagesSide />}
             </ErrorBoundary>
         </Side.Root>
     );

@@ -1,34 +1,19 @@
 @use '@/design-system/tokens' as t;
 
-// My workspace's document (#1610): what it holds on the left, its versions on the right (316px).
-// The two sides fill the page and scroll inside; under 300px of height the page scrolls instead.
-.page {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr) 316px;
-    gap: 14px;
-    height: 100%;
-    min-height: 300px;
+// My workspace's document (#1610): the version on screen over the whole width, its versions in a column on the right
+// with one line between. Only the content and the list scroll; under 520px the list goes below and the page scrolls.
+.document {
+    display: flex;
+    flex: 1;
+    min-height: 0;
 }
 
-.card {
+.main {
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
-    background: t.$bg-elevated;
-    border: 1px solid t.$border-color-default;
-    border-radius: t.rounded(8px);
-}
-
-@container (max-width: 639px) {
-    .page {
-        grid-template-rows: none;
-        grid-template-columns: minmax(0, 1fr);
-        height: auto;
-        min-height: 0;
-    }
 }
 
 .head {
@@ -36,20 +21,39 @@
     flex: none;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
-    min-height: 46px;
-    padding: 7px 10px 7px 16px;
+    gap: 4px 16px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 6px 16px;
     border-bottom: 1px solid t.$border-color-default;
 
-    h3 {
+    p {
+        display: flex;
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 6px;
+        min-width: 0;
         margin: 0;
-        font-size: 13.5px;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+        line-height: 20px;
+    }
+
+    b {
+        margin-right: 2px;
+        color: t.$text-primary;
+        font-size: 13px;
         font-weight: 500;
     }
 
-    small {
-        color: t.$text-tertiary;
-        font-size: 12px;
+    span {
+        white-space: nowrap;
+
+        + span::before {
+            margin-right: 6px;
+            content: '·';
+        }
     }
 }
 
@@ -58,14 +62,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-left: auto;
-}
-
-.titleRow {
-    composes: head;
-    min-height: 42px;
-    padding-block: 5px;
-    border-bottom: 0;
 }
 
 // a secondary button that reads as one to press, not as a disabled one
@@ -78,32 +74,19 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 16px;
+    padding: 12px 16px 16px;
     overflow: auto;
+    container: content / inline-size;
 }
 
-.compareNote {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    margin: 0 0 8px;
-    color: t.$text-tertiary;
-    font-size: 12px;
+// a changed line's color runs from edge to edge
+.lines {
+    padding-inline: 0;
 
-    i,
-    u {
-        margin-right: 6px;
-        font-style: normal;
-        font-weight: 500;
-        text-decoration: none;
-    }
-
-    i {
-        color: t.$success-text;
-    }
-
-    u {
-        color: t.$error-text;
+    .note.note,
+    .change > p,
+    > .waiting {
+        padding-inline: 16px;
     }
 }
 
@@ -120,7 +103,7 @@
     }
 }
 
-// two ways of looking at an old version
+// the ways of looking at a version
 .segment {
     display: inline-flex;
     padding: 2px;
@@ -155,33 +138,54 @@
     }
 }
 
-.versions {
-    flex: 1;
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    overflow: auto;
-    list-style: none;
-    border-top: 1px solid t.$border-color-default;
+// a color for what was added and what was taken out
+[data-how='added'] {
+    --how-text: #{t.$success-text};
+    --how-fill: #{t.$success-main};
+}
 
-    li + li {
-        border-top: 1px solid t.$border-color-default;
+[data-how='removed'] {
+    --how-text: #{t.$error-text};
+    --how-fill: #{t.$error-main};
+}
+
+.versions {
+    flex: 0 0 264px;
+    box-sizing: border-box;
+    min-height: 0;
+    padding: 8px;
+    overflow: auto;
+    scrollbar-width: thin;
+    border-left: 1px solid t.$border-color-default;
+
+    h4 {
+        margin: 0;
+        padding: 8px 8px 4px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 20px;
+    }
+
+    section:first-child h4 {
+        padding-top: 2px;
     }
 
     button {
         display: grid;
-        grid-template-columns: 28px minmax(0, 1fr);
+        grid-template-columns: 28px 40px minmax(0, 1fr) auto;
         gap: 0 8px;
         align-items: center;
         width: 100%;
-        min-height: 50px;
-        padding: 6px 16px;
+        padding: 6px 8px;
         color: t.$text-primary;
         font: inherit;
+        font-size: 12.5px;
+        line-height: 20px;
         text-align: left;
         background: none;
         border: 0;
-        border-radius: 0;
+        border-radius: t.rounded(6px);
         cursor: pointer;
 
         &:hover {
@@ -190,6 +194,12 @@
 
         &[aria-current='true'] {
             background: t.$side-selected-bg;
+
+            time,
+            em,
+            small {
+                color: t.$text-secondary;
+            }
         }
 
         &:focus-visible {
@@ -198,59 +208,134 @@
         }
     }
 
-    b {
+    .named {
+        grid-template-columns: 28px 40px minmax(0, 1fr);
+
+        em {
+            overflow: hidden;
+            white-space: nowrap;
+        }
+
+        em span {
+            overflow: hidden;
+            color: t.$text-secondary;
+            text-overflow: ellipsis;
+        }
+    }
+
+    strong {
         font-weight: 500;
+    }
+
+    time,
+    em,
+    small {
+        color: t.$text-tertiary;
+        font-style: normal;
         font-variant-numeric: tabular-nums;
     }
 
+    em {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+
+        b {
+            color: var(--how-text, inherit);
+            font-weight: 400;
+        }
+    }
+
+    u {
+        display: flex;
+        gap: 1px;
+
+        i {
+            height: 6px;
+            background: var(--how-fill);
+            border-radius: 1px;
+        }
+    }
+
     small {
-        grid-column: 2;
-        color: t.$text-tertiary;
+        grid-column: 2 / -1;
         font-size: 12px;
+        line-height: 18px;
+    }
+
+    // how much it changed is not known here (yet)
+    .unsaid {
+        width: 14px;
+        height: 6px;
+        background: t.$border-color-strong;
+        border-radius: 1px;
     }
 }
 
-// what a dashboard, a board or a worksheet is made of
-.parts {
+// a dashboard's panels fill the height there is; past that they scroll
+.charts {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 10px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    flex: 1 0 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(200px, 1fr);
+    gap: 20px 32px;
 
-    li {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-        padding: 10px 12px;
-        border: 1px solid t.$border-color-default;
-        border-radius: t.rounded(6px);
+    > :last-child:nth-child(odd) {
+        grid-column: 1 / -1;
     }
+}
 
-    b,
-    span,
-    code {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+.chart {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+
+    // the dashboard frames its panels; here a panel stands on the screen
+    > :global(.panel-wrap) {
+        position: absolute;
+        inset: 0;
+        height: auto;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
     }
+}
 
-    b {
+// the analyzer's chart has one height; its navigator and its range buttons are cut off
+.tazCharts {
+    display: grid;
+    gap: 20px;
+
+    h3 {
+        margin: 0 0 4px;
+        font-size: 13px;
         font-weight: 500;
     }
+}
 
-    span,
-    code {
-        color: t.$text-tertiary;
-        font-family: inherit;
-        font-size: 12px;
+.tazChart {
+    height: 244px;
+    overflow: hidden;
+
+    :global(.chart) {
+        display: block;
+        width: 100%;
+
+        > button {
+            display: none;
+        }
+    }
+
+    :global(.chart-body) {
+        position: relative;
     }
 }
 
 .cells {
     display: grid;
     gap: 14px;
+    max-width: 960px;
 
     > p {
         margin: 0;
@@ -258,9 +343,102 @@
     }
 }
 
+.changes {
+    display: grid;
+    gap: 20px 32px;
+}
+
+.changesWide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.change {
+    min-width: 0;
+
+    > p {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        margin: 0 0 4px;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+        line-height: 20px;
+    }
+
+    b {
+        color: var(--how-text, t.$text-secondary);
+        font-weight: 500;
+    }
+
+    > p span:first-of-type {
+        color: t.$text-primary;
+    }
+
+    .chart {
+        height: clamp(180px, 32vh, 340px);
+    }
+
+    &[data-how='removed'] :is(.chart, .tazChart) {
+        opacity: 0.5;
+    }
+}
+
 .note {
     margin: 0;
+    padding: 0 0 8px;
     color: t.$text-tertiary;
+    font-size: 12.5px;
+    line-height: 20px;
+
+    .changes + & {
+        padding-top: 16px;
+        padding-bottom: 0;
+    }
+}
+
+@container content (max-width: 520px) {
+    .charts,
+    .changesWide {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@container (max-width: 760px) {
+    .versions {
+        flex-basis: 200px;
+
+        button {
+            grid-template-columns: 26px 36px minmax(0, 1fr) auto;
+        }
+
+        .named {
+            grid-template-columns: 26px 36px minmax(0, 1fr);
+
+            // what happened to it goes under a name that takes the line
+            em {
+                flex-wrap: wrap;
+            }
+        }
+    }
+}
+
+@container (max-width: 519.9px) {
+    .document {
+        flex-direction: column;
+        overflow: auto;
+    }
+
+    .main,
+    .content,
+    .versions {
+        flex: none;
+        overflow: visible;
+    }
+
+    .versions {
+        border-top: 1px solid t.$border-color-default;
+        border-left: 0;
+    }
 }
 
 .dialog {
@@ -278,3 +456,42 @@
     }
 }
 
+// the name being edited, in the title's place: its text starts where the title's does
+.rename {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-left: -9px;
+
+    input {
+        box-sizing: border-box;
+        width: clamp(160px, 32cqw, 380px);
+        height: 28px;
+        padding: 0 8px;
+        color: t.$text-primary;
+        font: inherit;
+        background: t.$field-bg;
+        border: 1px solid t.$field-border;
+        border-radius: t.rounded(6px);
+        outline: none;
+
+        &:focus {
+            border-color: t.$border-color-focus;
+            box-shadow: 0 0 0 1px t.$border-color-focus;
+        }
+
+        &[aria-invalid='true'] {
+            border-color: t.$error-main;
+            box-shadow: 0 0 0 1px t.$error-main;
+        }
+    }
+
+    span {
+        color: t.$text-tertiary;
+        font-weight: 400;
+    }
+}
+
+.refused {
+    color: t.$error-text;
+}

@@ -7,13 +7,25 @@ interface DocumentState {
     view?: WorkspaceDocView;
     /** The contents read so far, by version. */
     contents: Record<number, string>;
+    /** The versions that could not be read, and why. */
+    unread: Record<number, WorkspaceFailure>;
     /** Why the last read failed, and of which version (0: the document itself). */
     failure?: WorkspaceFailure & { revision: number };
     /** The version on screen; 0 is the latest, whichever that is. */
     selected: number;
 }
 
-const blank = (aId: string): DocumentState => ({ id: aId, contents: {}, selected: 0 });
+const blank = (aId: string): DocumentState => ({ id: aId, contents: {}, unread: {}, selected: 0 });
+
+const withoutUnread = (aState: DocumentState, aRevision: number): DocumentState => {
+    const unread = { ...aState.unread };
+    delete unread[aRevision];
+    return { ...aState, unread };
+};
+
+/** The state once a version was read, or could not be. */
+const withContent = (aState: DocumentState, aRevision: number, aResult: Awaited<ReturnType<typeof getWorkspaceDocContent>>): DocumentState =>
+    aResult.ok ? { ...withoutUnread(aState, aRevision), contents: { ...aState.contents, [aRevision]: aResult.data } } : { ...aState, unread: { ...aState.unread, [aRevision]: aResult } };
 
 /** One document of My workspace: its latest version, and the content of the version on screen. */
 export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => {
@@ -38,6 +50,7 @@ export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => 
                 id: aView.id,
                 view: aView,
                 contents: { ...sBase.contents, [aView.version]: aView.content },
+                unread: sBase.unread,
                 selected: aHold ? sBase.selected || (sBase.view?.version ?? 0) : 0,
             };
         });
@@ -49,10 +62,11 @@ export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => 
             setState((aState) => (aState.id === aId ? { ...aState, failure: undefined } : blank(aId)));
             const fail = (aFailure: WorkspaceFailure) => setState((aState) => (aState.id === aId ? { ...aState, failure: { ...aFailure, revision: aRevision } } : aState));
             if (aRevision) {
+                setState((aState) => (aState.id === aId ? withoutUnread(aState, aRevision) : aState));
                 const sResult = await getWorkspaceDocContent(aId, aRevision).catch(() => undefined);
                 if (!sResult || sCurrentId.current !== aId) return;
-                if (!sResult.ok) return fail(sResult);
-                setState((aState) => (aState.id === aId ? { ...aState, contents: { ...aState.contents, [aRevision]: sResult.data } } : aState));
+                setState((aState) => (aState.id === aId ? withContent(aState, aRevision, sResult) : aState));
+                if (!sResult.ok) fail(sResult);
             } else {
                 const sResult = await getWorkspaceDoc(aId).catch(() => undefined);
                 if (!sResult || sCurrentId.current !== aId) return;
@@ -72,6 +86,27 @@ export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [aId, aSummary?.version]);
 
+    // the other versions' contents, one at a time once the document is on screen: what each changed is worked out from them
+    const sContents = useRef(sShown.contents);
+    sContents.current = sShown.contents;
+    useEffect(() => {
+        if (!sKnown) return;
+        let sLive = true;
+        void (async () => {
+            for (const { revision } of sKnown.changes) {
+                if (sContents.current[revision] !== undefined) continue;
+                const sResult = await getWorkspaceDocContent(sKnown.id, revision).catch(() => undefined);
+                // another document was picked, a newer version came, or the session ended
+                if (!sLive || !sResult) return;
+                setState((aState) => (aState.id === sKnown.id && aState.contents[revision] === undefined ? withContent(aState, revision, sResult) : aState));
+            }
+        })();
+        return () => {
+            sLive = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sKnown?.id, sKnown?.version]);
+
     const sRevision = sShown.selected || sKnown?.version || 0;
     const sContent = sShown.contents[sRevision];
 
@@ -88,9 +123,14 @@ export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => 
         revision: sRevision,
         /** Its content; undefined until it is read. */
         content: sContent as string | undefined,
+        /** Every version read so far, and the ones that could not be. */
+        contents: sShown.contents,
+        unread: sShown.unread,
         latest: sKnown ? sShown.contents[sKnown.version] : undefined,
         failure: sContent === undefined ? sShown.failure : undefined,
         select,
+        /** Reads again the version a comparison needs. */
+        load: (aRevision: number) => read(aRevision),
         accept,
         isCurrent,
         retry: () => read(sKnown ? sRevision : 0),

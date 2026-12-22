@@ -5,6 +5,7 @@ import { saveBoardFile, type FileSaveErrorCode } from '@/utils/boardFileSave';
 import type { OverwriteDecision } from '@/utils/fileExistence';
 import { applyBoardSaveResult } from '@/utils/boardSaveResult';
 import { isTabOnFile } from '@/utils/boardAfterOverwrite';
+import { docLinkOf } from '@/components/screens/library/docTab';
 import type { BoardInfo } from './boardModel';
 import {isBoardSaved} from '@/utils/boardSaveStatus';
 import { type FileObservation, useTabFileQueueState } from '@/api/repository/fileWriteQueue';
@@ -15,6 +16,7 @@ export function useBoardSave({
     pendingShortcut,
     applySaveResult,
     onSavedBoard,
+    onSaveDocument,
     onFileSaved,
     onSaveNotice,
     getSaveBoards,
@@ -47,7 +49,9 @@ export function useBoardSave({
         destination?: SaveDestination,
     ): Promise<boolean> => {
         if (!destination && !board.path) {
-            openSaveAs();
+            // a My workspace document's tab is on no file: the store holds what is on screen, and says how it went
+            if (onSaveDocument && docLinkOf(owner.read())) void onSaveDocument(board.id);
+            else openSaveAs();
             return false;
         }
 
@@ -153,7 +157,7 @@ export function useBoardSave({
         } finally {
             releaseSignal(signal);
         }
-    }, [applySaveResult, board, createSignal, isCurrentLifetime, onFileSaved, onSavedBoard, releaseSignal, getSaveBoards, getTabMeta, owner, openSaveAs]);
+    }, [applySaveResult, board, createSignal, isCurrentLifetime, onFileSaved, onSavedBoard, onSaveDocument, releaseSignal, getSaveBoards, getTabMeta, owner, openSaveAs]);
 
     useLayoutEffect(() => {
         if (!isActive) {
@@ -231,6 +235,7 @@ type UseBoardSaveParams = {
     pendingShortcut?: { current: boolean };
     applySaveResult: (savedBoard: BoardInfo) => void;
     onSavedBoard: (savedBoard: BoardInfo, opts: SavedBoardOptions) => BoardInfo | void;
+    onSaveDocument?: (tabId: string) => Promise<unknown>;
     getSaveBoards?: () => BoardInfo[];
     onFileSaved: (directoryPath: string, fileName: string, canApply?: () => boolean) => Promise<void>;
     onSaveNotice?: (notice: BoardSaveNotice) => void;

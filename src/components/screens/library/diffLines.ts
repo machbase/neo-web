@@ -40,3 +40,22 @@ export const diffLines = (aOld: string, aNew: string): CodeLine[] => {
     }
     return sResult.concat(sOld.slice(sOld.length - sTail).map((aText) => ({ text: aText })));
 };
+
+/** Kept lines shown on each side of a changed one. */
+const CONTEXT = 3;
+
+/** The runs of kept lines too far from a change to show, as [from, to). A run under three lines is not worth folding. */
+export const foldRuns = (aLines: readonly CodeLine[]): [number, number][] => {
+    const sRuns: [number, number][] = [];
+    let sFrom = 0;
+    const close = (aTo: number) => {
+        if (aTo - sFrom >= CONTEXT) sRuns.push([sFrom, aTo]);
+    };
+    aLines.forEach((aLine, aIndex) => {
+        if (!aLine.mark) return;
+        close(aIndex - CONTEXT);
+        sFrom = aIndex + CONTEXT + 1;
+    });
+    close(aLines.length);
+    return sRuns;
+};

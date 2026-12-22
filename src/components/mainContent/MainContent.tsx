@@ -23,6 +23,10 @@ import { ContextMenu, Toast } from '@/design-system/components';
 import { TabContentRendererMap, tabContentKind, type TabContentRenderer } from './TabContentRendererMap';
 import { OpenTabsMenu } from './OpenTabsMenu';
 import { TabStrip } from './TabStrip';
+import { DocumentBand } from '@/components/screens/library/DocumentTab';
+import { DocumentTabDialogs } from '@/components/screens/library/DocumentTabDialogs';
+import { docLinkOf } from '@/components/screens/library/docTab';
+import { useDocTab } from '@/components/screens/library/useDocTab';
 import { SaveModal } from '../side/FileExplorer/SaveModal';
 import { useRevealPkgView } from '@/components/side/AppStore/pkgViews';
 
@@ -92,6 +96,8 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
                     resetKeys={[tabMeta.remountRevision, tabMeta.selectedTableRevision, tabMeta.externalSyncRevision]}
                     actions={[{ label: t('worksheet-result.close-tab.label'), testId: 'close-tab', onClick: () => onClose(tabId) }]}
                 >
+                    {/* the SQL editor draws it under its title row */}
+                    {kind === 'sql' ? null : <DocumentBand tabId={tabId} over />}
                     <Renderer
                         {...props}
                         key={tabMeta.remountRevision}
@@ -119,6 +125,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
     const [sIsOpenModal, setIsOpenModal] = useState<boolean>(false);
     const [sBodyWidth, setBodyWidth] = useState<number>(0);
     const sSaveRequests = useAbortController();
+    const { save: saveDocument } = useDocTab();
     const { createSignal, isCurrentLifetime, releaseSignal } = sSaveRequests;
     const { getBoards: getSaveBoards, getStateSnapshot } = useReadTabsTransaction();
     const { updateBoards, selectTab, selectTabAt, closeTab, closeOtherTabs, reorderTabById } = useTabRuntimeCommands();
@@ -138,6 +145,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         if (ownerId && meta.tabById[ownerId]?.meta.remountRevision !== revision) return;
         const sFilterBoard = boards.find(board => board.id === (ownerId ?? selectedTabId));
         if (sFilterBoard && isSaveCheck(sFilterBoard.type)) {
+            if (docLinkOf(sFilterBoard)) return void saveDocument(sFilterBoard.id);
             const sIsAlreadySave = sFilterBoard.path !== '';
 
             if (sIsAlreadySave) {
@@ -178,7 +186,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                 setSaveOwner(current => current ?? sFilterBoard);
             }
         }
-    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal, i18n]);
+    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal, i18n, saveDocument]);
 
     const closeFailedDialog = (aClose: (aOpen: boolean) => void, aError: Error) => {
         aClose(false);
@@ -360,6 +368,9 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
             </Tabs.Root>
             {/* These dialogs sit outside every tab, so without their own boundary a failure would reach
                 region:main and take the whole tab strip with it. Close the dialog and say so instead. */}
+            <ErrorBoundary name="dialog:document" variant="unit">
+                <DocumentTabDialogs />
+            </ErrorBoundary>
             {saveOwner ? (
                 <ErrorBoundary name="dialog:save" variant="unit" onError={(aError) => closeFailedDialog(() => setSaveOwner(undefined), aError)}>
                     <SaveModal owner={saveOwner} pIsSave setIsOpen={handleIsSaveModal} saveRequests={sSaveRequests} />

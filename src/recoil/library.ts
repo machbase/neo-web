@@ -16,3 +16,15 @@ export const gLibrary = atom<LibraryState>({ key: 'gLibrary', default: EMPTY_LIB
 
 /** The document picked in the list; '' before one is. */
 export const gLibraryDocId = atom<string>({ key: 'gLibraryDocId', default: '' });
+
+/** What an editor's tab asks of My workspace: to be kept there as a new document, or what to do about a newer version of its own. */
+export interface TabDialog {
+    kind: 'add' | 'newer';
+    tabId: string;
+    /** The name the new document is offered. */
+    name?: string;
+}
+export const gLibraryTabDialog = atom<TabDialog | undefined>({ key: 'gLibraryTabDialog', default: undefined });
+
+/** What the side panel's menu asks of the screen, for the document it has just picked. */
+export const gLibraryAsk = atom<{ kind: 'rename' | 'delete'; id: string } | undefined>({ key: 'gLibraryAsk', default: undefined });
