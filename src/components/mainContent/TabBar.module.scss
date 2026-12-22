@@ -1,0 +1,124 @@
+@use '@/design-system/tokens' as t;
+
+// The workspace's tab bar (#1610): the strip of tabs, and at its right end the count of open tabs with their list.
+
+.strip {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.strip .list {
+    max-width: 100%;
+    overflow-x: auto;
+    scroll-padding: 0 28px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+.scroll,
+.openTabs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    border: 0;
+    font: inherit;
+    color: t.$tabbar-inactive-text;
+    cursor: pointer;
+}
+
+// Over the strip's end: opaque, so a tab cut by it does not show through
+.scroll {
+    position: absolute;
+    top: 0;
+    width: 28px;
+    height: 30px;
+    padding: 0;
+    border-radius: 0;
+    background: t.$tabbar-bg;
+
+    svg {
+        box-sizing: content-box;
+        padding: 5px;
+        border-radius: t.rounded(6px);
+    }
+
+    &:hover {
+        color: t.$tabbar-active-text;
+
+        svg {
+            background: t.$tabbar-hover-bg;
+        }
+    }
+}
+
+.left {
+    left: 0;
+}
+
+.right {
+    right: 0;
+}
+
+.openTabs {
+    gap: 4px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: t.rounded(8px);
+    background: transparent;
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+
+    &:hover,
+    &[aria-expanded='true'] {
+        background: t.$tabbar-hover-bg;
+        color: t.$tabbar-active-text;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.openTabsMenu.openTabsMenu {
+    width: 260px;
+    max-height: min(420px, 70vh);
+
+    button {
+        height: 30px;
+        font-size: 13px;
+    }
+
+    svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+    }
+}
+
+// the open tab: the tab bar's own mark of it, under the pointer too (doubled: over the menu's hover)
+.openTabsMenu.openTabsMenu .current.current {
+    background: t.$tabbar-active-bg;
+    font-weight: 500;
+    color: t.$tabbar-active-text;
+}
+
+.openTabsMenu button:focus-visible {
+    outline: 2px solid t.$border-color-focus;
+    outline-offset: -2px;
+}
+
+.dot {
+    width: 7px;
+    height: 7px;
+    margin: 0 4px;
+    border-radius: 50%;
+    background: currentColor;
+}

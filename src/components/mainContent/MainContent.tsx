@@ -7,8 +7,9 @@ import {
     TabSplitLayoutProvider, TabTargetDatabaseProvider, type GBoardListType, useAuthExpired, useReadTabsTransaction,
     useSelectedTabId, useTabById, useTabMetaById, useTabOrder, useTabPanelIds, useTabRuntimeCommands, useTabShallowSelector,
 } from '@/features/tabs/runtime';
-import { Button, ErrorBoundary, Tabs } from '@/design-system/components';
+import { ErrorBoundary, Tabs } from '@/design-system/components';
 import Tab, { type TabDragState } from '@/design-system/components/Tabs/Tab';
+import { createPortal } from 'react-dom';
 import { Fragment, memo, useCallback, useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import useSaveCommand from '@/hooks/useSaveCommand';
 import { useAbortController } from '@/hooks/useAbortController';
@@ -17,9 +18,11 @@ import { saveBoardFile, type BoardFileSaveContext, type FileSaveErrorCode } from
 import { showFileSaveError } from '../side/FileExplorer/fileSaveError';
 import useMoveTab from '@/hooks/useMoveTab';
 import { extractionExtension } from '@/utils';
-import { Close, PlusCircle, VscMultipleWindows } from '@/assets/icons/Icon';
+import { Close, VscMultipleWindows } from '@/assets/icons/Icon';
 import { ContextMenu, Toast } from '@/design-system/components';
 import { TabContentRendererMap, tabContentKind, type TabContentRenderer } from './TabContentRendererMap';
+import { OpenTabsMenu } from './OpenTabsMenu';
+import { TabStrip } from './TabStrip';
 import { SaveModal } from '../side/FileExplorer/SaveModal';
 import { useRevealPkgView } from '@/components/side/AppStore/pkgViews';
 
@@ -105,7 +108,9 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
 
 const isSaveCheck = (type: string) => type !== 'taz' && EDITABLE_FILE_EXTENSIONS.some(ext => ext === type);
 
-const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, pSetDragStat, pDragStat }: any) => {
+/** `pTabBarSlot`: where the tab bar is drawn — the row over the side panel and the page (Home). It is one part with
+ *  the pages, so it stays in this component; null while the row is not there yet, undefined to draw it in place. */
+const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, pSetDragStat, pDragStat, pTabBarSlot }: any) => {
     const { t, i18n } = useTranslation();
     const tabIds: readonly string[] = useTabOrder();
     const sSelectedTab = useSelectedTabId();
@@ -116,8 +121,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
     const sSaveRequests = useAbortController();
     const { createSignal, isCurrentLifetime, releaseSignal } = sSaveRequests;
     const { getBoards: getSaveBoards, getStateSnapshot } = useReadTabsTransaction();
-    const { updateBoards, selectTab, selectTabAt, addNewTab, closeTab, closeOtherTabs, reorderTabById } = useTabRuntimeCommands();
-    const sTabRef = useRef(null);
+    const { updateBoards, selectTab, selectTabAt, closeTab, closeOtherTabs, reorderTabById } = useTabRuntimeCommands();
     const [sTabContextMenu, setTabContextMenu] = useState(DEFAULT_CONTEXT_MENU_STATE);
     const [sTabDragInfo, setTabDragInfo] = useState<TabDragState>({ draggedTabId: null, targetTabId: null, end: false });
     const sBodyRef = useRef<any>(null);
@@ -127,14 +131,6 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
     // "only packages with a side.html get a pill" rule and the cached probe that
     // answers it.
     const revealPkgView = useRevealPkgView();
-
-    const handleMouseWheel = (e: any) => {
-        const scrollable: any = sTabRef.current;
-
-        if (scrollable) {
-            scrollable.scrollLeft += e.deltaY;
-        }
-    };
 
     // Tag Analyzer buffers its own shortcut until the board is ready.
     const handleSaveModalOpen = useCallback(async (ownerId?: string, revision?: number) => {
@@ -235,10 +231,10 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         if (appName) void revealPkgView(appName);
     }, [sSelectedTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const { draggedTabId, targetTabId, end } = sTabDragInfo;
+    const { draggedTabId, targetTabId, end, shift } = sTabDragInfo;
     const dragStart = draggedTabId === null ? -1 : tabIds.indexOf(draggedTabId);
     const dragOver = targetTabId === null ? -1 : tabIds.indexOf(targetTabId);
-    const dragInfo = useMemo(() => ({ start: dragStart, over: dragOver }), [dragStart, dragOver]);
+    const dragInfo = useMemo(() => ({ start: dragStart, over: dragOver, shift }), [dragStart, dragOver, shift]);
     useLayoutEffect(() => {
         if (!end && (!draggedTabId || dragStart >= 0)) return;
         if (end && draggedTabId && targetTabId) reorderTabById(draggedTabId, targetTabId);
@@ -264,61 +260,62 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         };
     }, []);
 
+    const tabBar = (
+        // its own failure: the bar breaking leaves the open page, and a page breaking the bar
+        <ErrorBoundary name="region:tab-bar" variant="inline">
+            <Tabs.Header>
+                <TabStrip
+                    activeTabId={sSelectedTab}
+                    count={tabIds.length}
+                    onDragOver={(e: React.DragEvent) => {
+                        e.preventDefault();
+                        const listEl = e.currentTarget as HTMLElement;
+                        const tabs = Array.from(listEl.querySelectorAll('button'));
+                        if (tabs.length === 0) return;
+                        const relativeX = e.clientX - listEl.getBoundingClientRect().left + listEl.scrollLeft;
+                        let targetIdx = tabs.length - 1;
+                        for (let i = 0; i < tabs.length; i++) {
+                            const tab = tabs[i] as HTMLElement;
+                            const midX = tab.offsetLeft + tab.offsetWidth / 2;
+                            if (relativeX < midX) {
+                                targetIdx = i;
+                                break;
+                            }
+                        }
+                        const id = tabIds[targetIdx];
+                        if (!id) return;
+                        setTabDragInfo(prev => !prev.draggedTabId || prev.targetTabId === id ? prev : { ...prev, targetTabId: id });
+                    }}
+                >
+                    {tabIds.map((tabId, index) => (
+                        <TabHeader
+                            key={tabId}
+                            tabId={tabId}
+                            pSetSelectedTab={selectTab}
+                            pIdx={index}
+                            pTabDragInfo={dragInfo}
+                            pSetTabDragInfo={setTabDragInfo}
+                            pOnCloseTab={closeTabById}
+                            pOnContextMenu={handleTabContextMenu}
+                        />
+                    ))}
+                </TabStrip>
+                <Tabs.Actions>
+                    <OpenTabsMenu tabIds={tabIds} onSelect={selectTab} />
+                </Tabs.Actions>
+            </Tabs.Header>
+        </ErrorBoundary>
+    );
+
     return (
-        <div ref={sBodyRef} style={{ width: '100%', height: '100%', background: 'var(--neo-bg-elevated, #2c2c2c)' }}>
+        <div ref={sBodyRef} style={{ width: '100%', height: '100%' }}>
             <Tabs.Root
                 selectedTab={sSelectedTab}
                 onTabSelect={(tab) => selectTab(tab.id)}
                 onTabClose={() => {}}
                 className="tabs-wrapper"
             >
-                <Tabs.Header>
-                    <Tabs.List
-                        onWheel={handleMouseWheel}
-                        onDragOver={(e: React.DragEvent) => {
-                            e.preventDefault();
-                            const listEl = e.currentTarget as HTMLElement;
-                            const tabs = Array.from(listEl.querySelectorAll('button'));
-                            if (tabs.length === 0) return;
-                            const relativeX = e.clientX - listEl.getBoundingClientRect().left + listEl.scrollLeft;
-                            let targetIdx = tabs.length - 1;
-                            for (let i = 0; i < tabs.length; i++) {
-                                const tab = tabs[i] as HTMLElement;
-                                const midX = tab.offsetLeft + tab.offsetWidth / 2;
-                                if (relativeX < midX) {
-                                    targetIdx = i;
-                                    break;
-                                }
-                            }
-                            const id = tabIds[targetIdx];
-                            if (!id) return;
-                            setTabDragInfo(prev => !prev.draggedTabId || prev.targetTabId === id ? prev : { ...prev, targetTabId: id });
-                        }}
-                    >
-                        {tabIds.map((tabId, index) => (
-                            <TabHeader
-                                key={tabId}
-                                tabId={tabId}
-                                pSetSelectedTab={selectTab}
-                                pIdx={index}
-                                pTabDragInfo={dragInfo}
-                                pSetTabDragInfo={setTabDragInfo}
-                                pOnCloseTab={closeTabById}
-                                pOnContextMenu={handleTabContextMenu}
-                            />
-                        ))}
-                    </Tabs.List>
-                    <Tabs.Actions>
-                        <Button
-                            data-testid="new-tab-button"
-                            aria-label={t('worksheet-result.new-tab.label')}
-                            size="icon"
-                            variant="ghost"
-                            icon={<PlusCircle size={14} />}
-                            onClick={addNewTab}
-                        />
-                    </Tabs.Actions>
-                </Tabs.Header>
+                {pTabBarSlot === undefined ? tabBar : pTabBarSlot ? createPortal(tabBar, pTabBarSlot) : null}
                 <Tabs.Content>
                     {panelIds.map(tabId => (
                         <Tabs.Panel key={tabId} tabId={tabId}>

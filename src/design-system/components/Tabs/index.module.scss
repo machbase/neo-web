@@ -7,31 +7,22 @@
     flex-direction: column;
 }
 
+// The workspace's tab bar: on the floor, as the menu, with no line under it. A page's own tabs (--sub) are the
+// page's: 40px, its header row.
 .tabs__header {
-    background-color: t.$tabbar-bg;
-    height: 40px;
     display: flex;
     position: relative;
+    flex: none;
+    align-items: center;
     width: 100%;
-    z-index: 1;
-
-    &::after {
-        content: '';
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        height: 1px;
-        background-color: t.$border-color-default;
-        z-index: 0;
-    }
+    height: 44px;
+    background-color: t.$tabbar-bg;
 
     &--sub {
+        align-items: stretch;
+        height: 40px;
         background-color: transparent;
-
-        &::after {
-            display: none;
-        }
+        z-index: 1;
     }
 }
 
@@ -42,13 +33,25 @@
     overflow-y: hidden;
     display: flex;
     position: relative;
+
+    // the workspace's: chips apart from one another
+    .tabs__header:not(.tabs__header--sub) & {
+        gap: 4px;
+        padding: 0;
+    }
 }
 
 .tabs__actions {
-    margin-left: 2px;
     display: flex;
-    margin-bottom: 4px;
-    align-items: end;
+    align-items: center;
+    margin-left: 4px;
+
+    // the workspace's: at the bar's end, whatever the tabs take
+    .tabs__header:not(.tabs__header--sub) & {
+        flex: none;
+        margin-left: auto;
+        padding-left: 4px;
+    }
 }
 
 .tabs__content {
