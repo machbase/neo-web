@@ -1,21 +1,8 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { IconType } from 'react-icons';
-import {
-    LuArrowRight,
-    LuArrowUpRight,
-    LuChartSpline,
-    LuCloudUpload,
-    LuCodeXml,
-    LuFile,
-    LuLayoutDashboard,
-    LuNotebookText,
-    LuPlug,
-    LuPlus,
-    LuWorkflow,
-} from 'react-icons/lu';
+import { useRef, useState } from 'react';
+import { LuArrowRight, LuArrowUpRight, LuCloudUpload, LuLayoutDashboard, LuPlug, LuPlus, LuSlidersHorizontal, LuStar, LuX } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
-import { Button, Screen } from '@/design-system/components';
+import { Button, IconButton, Screen, Toast } from '@/design-system/components';
 import { SCREEN_ICONS } from '@/components/workspaceNav/menu';
 import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
 import { STARTER_TEMPLATES, type StarterTemplate } from '@/components/newBoard/starterTemplates';
@@ -24,22 +11,25 @@ import { useActiveTabKind } from '@/features/tabs/runtime';
 import { gServerVersion } from '@/recoil/appStore';
 import { gShellList } from '@/recoil/recoil';
 import { extractionExtension } from '@/utils';
-import { useRecentFiles } from '@/utils/recentFiles';
+import { showTranslatedToast } from '@/i18n/LiveText';
+import icons from '@/utils/icons';
+import { toggleFavoriteFile, useFavoriteFiles, type FavoriteFile } from '@/utils/favoriteFiles';
+import { removeRecentFile, restoreRecentFile, sameFile, useRecentFiles, type RecentFile } from '@/utils/recentFiles';
 import { useShortTime } from '@/utils/shortTime';
+import { HOME_LISTS, homeListLabel, useHomeSettings, type HomeList, type HomeSettings } from './home/homeSettings';
+import { HomeSettingsModal } from './home/HomeSettingsModal';
 import { Relief } from './home/Relief';
 import { ServerActivity } from './home/ServerActivity';
+import { useFileDrop } from './home/useFileDrop';
 import { useHomeOpen, type HomeTool } from './home/useHomeOpen';
 import styles from './home/Home.module.scss';
 
 // Home (#1610) — the 148 build's home, drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.home and
-// pages.css 「홈 148 짜임」): a banner, six cards that start a task, recent files and examples, the server's
-// activity and the developer tools. Equipment and the query assistant are left out (not in the menu).
+// pages.css 「홈 148 짜임」): a banner, six cards that start a task, recent files, favorites and examples, the
+// server's activity and the developer tools (the last two can be put away in Home settings). Equipment and the query assistant are left out (not in the menu).
 // No header row: the banner is the screen's title.
 // Tables: none of its own; server activity reads `_NEO_STATZ` and `V$STORAGE_USAGE` (design 2.5).
 // Register: features/tabs/core/screens.ts (kind 'home'), components/screens/index.ts (renderer).
-
-/** A file type's icon, coloured by its file-type token (icon-sql, icon-tql…). */
-const TYPE_ICONS: Readonly<Record<string, IconType>> = { sql: LuCodeXml, tql: LuWorkflow, dsh: LuLayoutDashboard, wrk: LuNotebookText, taz: LuChartSpline };
 
 /** The 148 build's first example: one measurement, to learn the SQL result tools. */
 const PLOT_EXAMPLE: StarterTemplate = {
@@ -66,16 +56,12 @@ const EDITORS: readonly HomeTool[] = [
     { type: 'wrk', label: 'Worksheet' },
 ];
 
-type ListTab = 'recent' | 'examples';
-
-const TypeIcon = ({ type }: { type: string }) => {
-    const Icon = TYPE_ICONS[type] ?? LuFile;
-    return (
-        <i className={`${styles.typeIcon} ${styles[`type-${type}`] ?? ''}`} aria-hidden="true">
-            <Icon />
-        </i>
-    );
-};
+/** The file tree's icon of the type. */
+const TypeIcon = ({ type }: { type: string }) => (
+    <i className={styles.typeIcon} aria-hidden="true">
+        {icons(type)}
+    </i>
+);
 
 const Row = ({ type, title, detail, onClick, testId }: { type: string; title: string; detail: string; onClick: () => void; testId: string }) => (
     <button type="button" className={styles.row} onClick={onClick} data-testid={testId}>
@@ -88,16 +74,73 @@ const Row = ({ type, title, detail, onClick, testId }: { type: string; title: st
     </button>
 );
 
+interface FileRowProps {
+    file: FavoriteFile;
+    /** When it was last opened, for one still in the recent files. */
+    openedAt?: number;
+    starred: boolean;
+    onOpen: () => void;
+    onStar: () => void;
+    /** Takes it off the recent files. */
+    onRemove?: () => void;
+}
+
+const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove }: FileRowProps) => {
+    const { t } = useTranslation();
+    const sKey = encodeURIComponent(file.path + file.name);
+    const shortTime = useShortTime();
+    const sStarTip = starred ? t('workspace.home.favorite-remove.tooltip') : t('workspace.home.favorite-add.tooltip');
+    return (
+        <div className={styles.fileRow}>
+            <Row
+                type={extractionExtension(file.name).toLowerCase()}
+                title={file.name}
+                detail={openedAt ? `${file.path} · ${shortTime(openedAt)}` : file.path}
+                onClick={onOpen}
+                testId={`home-${onRemove ? 'recent' : 'favorite'}-${sKey}`}
+            />
+            <span className={styles.rowActions}>
+                {onRemove ? (
+                    <IconButton
+                        variant="ghost"
+                        size="icon"
+                        icon={<LuX size={15} />}
+                        aria-label={t('workspace.home.recent-remove.aria-label', { name: file.name })}
+                        title={t('workspace.home.recent-remove.tooltip')}
+                        onClick={onRemove}
+                        data-testid={`home-remove-${sKey}`}
+                    />
+                ) : null}
+                <IconButton
+                    variant="ghost"
+                    size="icon"
+                    className={starred ? styles.starred : undefined}
+                    icon={<LuStar size={15} />}
+                    aria-label={t('workspace.home.favorite.aria-label', { name: file.name })}
+                    aria-pressed={starred}
+                    title={sStarTip}
+                    onClick={onStar}
+                    data-testid={`home-star-${sKey}`}
+                />
+            </span>
+        </div>
+    );
+};
+
 export const HomeScreen = () => {
     const { t } = useTranslation();
-    const shortTime = useShortTime();
     const open = useHomeOpen();
     const sActive = useActiveTabKind() === 'home';
     const sVersion = useRecoilValue(gServerVersion);
     const sShells: HomeTool[] = useRecoilValue<any>(gShellList) ?? [];
     const sRecents = useRecentFiles();
     const sStatz = useStatzAccess();
-    const [sList, setList] = useState<ListTab>('recent');
+    const sFavorites = useFavoriteFiles();
+    const [sSettings, saveSettings] = useHomeSettings();
+    const [sList, setList] = useState<HomeList>(sSettings.list);
+    const [sIsSettingsOpen, setIsSettingsOpen] = useState(false);
+    const drop = useFileDrop(open.dropped);
+    const sListTabs = useRef<HTMLDivElement>(null);
 
     const sTasks = [
         { key: 'import', icon: SCREEN_ICONS.import, title: t('workspace.home.import.label'), detail: t('workspace.home.import.description'), onClick: () => open.screen('import') },
@@ -114,6 +157,7 @@ export const HomeScreen = () => {
         { key: 'collect', icon: SCREEN_ICONS.collect, title: t('workspace.home.collect.label'), detail: t('workspace.home.collect.description'), onClick: () => open.screen('collect') },
     ];
     const sExamples = EXAMPLES.filter((aTemplate) => !aTemplate.needsStatz || sStatz === 'yes');
+    const sHasAside = sSettings.activity || sSettings.tools;
     const sJsh = (Array.isArray(sShells) ? sShells : []).find((aShell) => aShell.id === 'JSH');
 
     const examples = sExamples.map((aTemplate) => (
@@ -127,7 +171,61 @@ export const HomeScreen = () => {
         />
     ));
 
-    return (
+    const changeSettings = (aSettings: HomeSettings) => {
+        saveSettings(aSettings);
+        setList(aSettings.list);
+        setIsSettingsOpen(false);
+    };
+    // the row goes away with its buttons: the focus moves to the list's tab
+    const focusList = () => sListTabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    const removeRecent = (aFile: RecentFile) => {
+        removeRecentFile(aFile);
+        focusList();
+        showTranslatedToast(Toast.info, (t) => t('workspace.home.recent-remove.success'), { id: 'home-recent-remove', action: { label: t('new-board.undo.label'), onClick: () => restoreRecentFile(aFile) } });
+    };
+    const star = (aFile: FavoriteFile) => {
+        if (!toggleFavoriteFile(aFile) && sList === 'favorites') focusList();
+    };
+    const isStarred = (aFile: FavoriteFile) => sFavorites.some((aItem) => sameFile(aItem, aFile));
+
+    const list = () => {
+        if (sList === 'examples') return examples;
+        if (sList === 'favorites')
+            return sFavorites.length ? (
+                sFavorites.map((aFile) => (
+                    <FileRow
+                        key={aFile.path + aFile.name}
+                        file={aFile}
+                        openedAt={sRecents.find((aRecent) => sameFile(aRecent, aFile))?.openedAt}
+                        starred
+                        onOpen={() => open.file(aFile)}
+                        onStar={() => star(aFile)}
+                    />
+                ))
+            ) : (
+                <p className={styles.empty}>{t('workspace.home.favorites.message')}</p>
+            );
+        return sRecents.length ? (
+            sRecents.map((aFile) => (
+                <FileRow
+                    key={aFile.path + aFile.name}
+                    file={aFile}
+                    openedAt={aFile.openedAt}
+                    starred={isStarred(aFile)}
+                    onOpen={() => open.file(aFile)}
+                    onStar={() => star(aFile)}
+                    onRemove={() => removeRecent(aFile)}
+                />
+            ))
+        ) : (
+            <>
+                <p className={styles.empty}>{t('workspace.home.empty.message')}</p>
+                {examples}
+            </>
+        );
+    };
+
+    const screen = (
         <Screen.Root data-testid="screen-home">
             <Screen.Body>
                 <div className={styles.home}>
@@ -163,11 +261,22 @@ export const HomeScreen = () => {
                                 >
                                     {t('workspace.home.import.label')}
                                 </Button>
+                                <IconButton
+                                    variant="secondary"
+                                    size="sm"
+                                    className={`${styles.button} ${styles.buttonQuiet} ${styles.buttonIcon}`}
+                                    icon={<LuSlidersHorizontal size={15} />}
+                                    aria-label={t('workspace.home.settings.title')}
+                                    title={t('workspace.home.settings.title')}
+                                    aria-haspopup="dialog"
+                                    onClick={() => setIsSettingsOpen(true)}
+                                    data-testid="home-settings"
+                                />
                             </div>
                         </div>
                     </section>
 
-                    <div className={styles.columns}>
+                    <div className={sHasAside ? styles.columns : styles.column}>
                         <div className={styles.side}>
                             <section aria-labelledby="home-tasks-title">
                                 <h2 id="home-tasks-title" className={styles.heading}>
@@ -187,18 +296,18 @@ export const HomeScreen = () => {
 
                             <section>
                                 <div className={styles.listHead}>
-                                    <div className={styles.listTabs} role="tablist" aria-label={t('group-kind.file.many.label')}>
-                                        {(['recent', 'examples'] as const).map((aTab) => (
+                                    <div ref={sListTabs} className={styles.listTabs} role="tablist" aria-label={t('group-kind.file.many.label')}>
+                                        {HOME_LISTS.map((key) => (
                                             <button
-                                                key={aTab}
+                                                key={key}
                                                 type="button"
                                                 role="tab"
-                                                aria-selected={sList === aTab}
-                                                className={sList === aTab ? styles.listTabMarker : styles.listTab}
-                                                onClick={() => setList(aTab)}
-                                                data-testid={`home-list-${aTab}`}
+                                                aria-selected={sList === key}
+                                                className={sList === key ? styles.listTabMarker : styles.listTab}
+                                                onClick={() => setList(key)}
+                                                data-testid={`home-list-${key}`}
                                             >
-                                                {aTab === 'recent' ? t('workspace.home.recent.label') : t('workspace.home.examples.label')}
+                                                {homeListLabel(key, t)}
                                             </button>
                                         ))}
                                     </div>
@@ -207,74 +316,73 @@ export const HomeScreen = () => {
                                     </button>
                                 </div>
                                 <div role="tabpanel" className={styles.list}>
-                                    {sList === 'examples' ? (
-                                        examples
-                                    ) : sRecents.length ? (
-                                        sRecents.map((aFile) => (
-                                            <Row
-                                                key={aFile.path + aFile.name}
-                                                type={extractionExtension(aFile.name).toLowerCase()}
-                                                title={aFile.name}
-                                                detail={`${aFile.path} · ${shortTime(aFile.openedAt)}`}
-                                                onClick={() => open.recent(aFile)}
-                                                testId={`home-recent-${encodeURIComponent(aFile.path + aFile.name)}`}
-                                            />
-                                        ))
-                                    ) : (
-                                        <>
-                                            <p className={styles.empty}>{t('workspace.home.empty.message')}</p>
-                                            {examples}
-                                        </>
-                                    )}
+                                    {list()}
                                 </div>
                             </section>
                         </div>
 
-                        <div className={styles.aside}>
-                            <ServerActivity active={sActive} onDetails={() => open.screen('system')} />
-                            <section aria-labelledby="home-tools-title">
-                                <h2 id="home-tools-title" className={styles.heading}>
-                                    {t('workspace.home.tools.title')}
-                                </h2>
-                                <div className={styles.tools}>
-                                    {EDITORS.map((aTool) => (
-                                        <Button
-                                            key={aTool.type}
-                                            variant="secondary"
-                                            size="sm"
-                                            className={`${styles.button} ${styles.buttonQuiet}`}
-                                            onClick={() => open.tool(aTool)}
-                                            data-testid={`home-tool-${aTool.type}`}
-                                        >
-                                            {aTool.type === 'taz' ? t('workspace.nav.taz.label') : t(`new-board.card.${aTool.type}.title`)}
-                                        </Button>
-                                    ))}
-                                    {sJsh ? (
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            className={`${styles.button} ${styles.buttonQuiet}`}
-                                            onClick={() => open.tool(sJsh)}
-                                            data-testid="home-tool-jsh"
-                                        >
-                                            {sJsh.id}
-                                        </Button>
-                                    ) : null}
-                                    <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        className={`${styles.button} ${styles.buttonQuiet}`}
-                                        onClick={() => requestSidePanel('SHELL')}
-                                        data-testid="home-tool-shell"
-                                    >
-                                        {t('group-kind.shell.one.label')}
-                                    </Button>
-                                </div>
-                            </section>
-                        </div>
+                        {sHasAside ? (
+                            <div className={styles.aside}>
+                                {sSettings.activity ? <ServerActivity active={sActive} onDetails={() => open.screen('system')} /> : null}
+                                {sSettings.tools ? (
+                                    <section aria-labelledby="home-tools-title">
+                                        <h2 id="home-tools-title" className={styles.heading}>
+                                            {t('workspace.home.tools.title')}
+                                        </h2>
+                                        <div className={styles.tools}>
+                                            {EDITORS.map((aTool) => (
+                                                <Button
+                                                    key={aTool.type}
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    className={`${styles.button} ${styles.buttonQuiet}`}
+                                                    onClick={() => open.tool(aTool)}
+                                                    data-testid={`home-tool-${aTool.type}`}
+                                                >
+                                                    {aTool.type === 'taz' ? t('workspace.nav.taz.label') : t(`new-board.card.${aTool.type}.title`)}
+                                                </Button>
+                                            ))}
+                                            {sJsh ? (
+                                                <Button
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    className={`${styles.button} ${styles.buttonQuiet}`}
+                                                    onClick={() => open.tool(sJsh)}
+                                                    data-testid="home-tool-jsh"
+                                                >
+                                                    {sJsh.id}
+                                                </Button>
+                                            ) : null}
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
+                                                className={`${styles.button} ${styles.buttonQuiet}`}
+                                                onClick={() => requestSidePanel('SHELL')}
+                                                data-testid="home-tool-shell"
+                                            >
+                                                {t('group-kind.shell.one.label')}
+                                            </Button>
+                                        </div>
+                                    </section>
+                                ) : null}
+                            </div>
+                        ) : null}
                     </div>
                 </div>
             </Screen.Body>
         </Screen.Root>
+    );
+
+    return (
+        <div className={styles.dropArea} {...drop.handlers}>
+            {screen}
+            {drop.isOver ? (
+                <div className={styles.dropOverlay} aria-hidden="true" data-testid="home-drop-overlay">
+                    <b>{t('workspace.home.drop.title')}</b>
+                    <span>{t('workspace.home.drop.body')}</span>
+                </div>
+            ) : null}
+            {sIsSettingsOpen ? <HomeSettingsModal settings={sSettings} onSave={changeSettings} onClose={() => setIsSettingsOpen(false)} /> : null}
+        </div>
     );
 };

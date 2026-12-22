@@ -1,4 +1,4 @@
-import { getRecentFiles, recordRecentFile, removeRecentFile } from './recentFiles';
+import { getRecentFiles, recordRecentFile, removeRecentFile, restoreRecentFile } from './recentFiles';
 
 // jest only lets a mock factory read variables whose name starts with `mock`.
 let mockUser = 'sys';
@@ -36,6 +36,18 @@ describe('recentFiles', () => {
         recordRecentFile({ name: 'b.sql', path: '/' });
         removeRecentFile({ name: 'a.sql', path: '/' });
         expect(getRecentFiles().map((aFile) => aFile.name)).toEqual(['b.sql']);
+    });
+
+    it('puts a removed file back at its place in time, unless it was opened again', () => {
+        const sFiles = [3, 2, 1].map((openedAt) => ({ name: `f${openedAt}.sql`, path: '/', openedAt }));
+        localStorage.setItem('recentFiles:SYS', JSON.stringify(sFiles));
+        removeRecentFile(sFiles[1]);
+        restoreRecentFile(sFiles[1]);
+        expect(getRecentFiles()).toEqual(sFiles);
+        recordRecentFile(sFiles[2]);
+        restoreRecentFile(sFiles[2]);
+        expect(getRecentFiles().map((aFile) => aFile.name)).toEqual(['f1.sql', 'f3.sql', 'f2.sql']);
+        expect(getRecentFiles()[0].openedAt).toBeGreaterThan(1);
     });
 
     it('keeps each account to its own list', () => {

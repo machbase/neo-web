@@ -25,6 +25,11 @@
     align-items: start;
 }
 
+// both parts on the right put away
+.column {
+    display: block;
+}
+
 .side,
 .aside {
     display: flex;
@@ -61,6 +66,113 @@
 .home .buttonQuiet {
     color: t.$text-primary;
     background-color: t.$bg-elevated;
+}
+
+.home .buttonIcon {
+    width: 30px;
+    margin-left: 4px;
+    padding: 0;
+}
+
+// ---------- files dragged in ----------
+
+.dropArea {
+    position: relative;
+    height: 100%;
+}
+
+.dropOverlay {
+    position: absolute;
+    inset: 8px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: t.$text-secondary;
+    font-size: 13px;
+    text-align: center;
+    background: color-mix(in srgb, t.$bg-primary 88%, transparent);
+    border: 1.5px dashed t.$accent-main;
+    border-radius: 8px;
+    pointer-events: none;
+
+    b {
+        color: t.$text-primary;
+        font-size: 15px;
+        font-weight: 500;
+    }
+}
+
+// ---------- Home settings ----------
+
+.dialog {
+    width: 460px;
+}
+
+// a shared secondary button keeps its label quiet, which reads as switched off next to the main one
+.plain.plain {
+    color: t.$text-primary;
+}
+
+.setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+    color: t.$text-secondary;
+    font-size: 13px;
+
+    label {
+        flex: 1;
+        cursor: pointer;
+    }
+
+    > :last-child {
+        flex: none;
+    }
+}
+
+.settingNote {
+    margin: 0;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.segments {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: 7px;
+
+    button {
+        height: 26px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-primary;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+
+        &[aria-pressed='true'] {
+            color: t.$text-primary;
+            font-weight: 500;
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+    }
 }
 
 // ---------- banner ----------
@@ -351,26 +463,6 @@
     }
 }
 
-.type-sql {
-    color: t.$icon-sql;
-}
-
-.type-tql {
-    color: t.$icon-tql;
-}
-
-.type-dsh {
-    color: t.$icon-dsh;
-}
-
-.type-wrk {
-    color: t.$icon-wrk;
-}
-
-.type-taz {
-    color: t.$icon-taz;
-}
-
 .rowText {
     display: flex;
     flex: 1;
@@ -400,6 +492,49 @@
     width: 14px;
     height: 14px;
     color: t.$text-tertiary;
+}
+
+// a file's row, its star and cross over its right end: shown under the pointer, or once the focus is in the row
+.fileRow {
+    position: relative;
+
+    &:hover .row {
+        background: t.$hover-bg;
+    }
+
+    .rowText {
+        margin-right: 64px;
+    }
+}
+
+.rowActions {
+    position: absolute;
+    top: 50%;
+    right: 34px;
+    display: flex;
+    opacity: 0;
+    transform: translateY(-50%);
+
+    .fileRow:hover &,
+    .fileRow:focus-within & {
+        opacity: 1;
+    }
+
+    @media (hover: none) {
+        opacity: 1;
+    }
+
+    button {
+        color: t.$text-tertiary;
+    }
+
+    .starred {
+        color: t.$accent-text;
+
+        svg {
+            fill: currentColor;
+        }
+    }
 }
 
 // ---------- server activity ----------
@@ -634,6 +769,10 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         align-items: start;
+
+        > :only-child {
+            grid-column: 1 / -1;
+        }
     }
 
     .tasks {

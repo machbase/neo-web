@@ -14,6 +14,7 @@ export interface RecentFile {
     path: string;
     openedAt: number;
 }
+type FileLocation = Pick<RecentFile, 'name' | 'path'>;
 
 const MAX_RECENT_FILES = 8;
 const CHANGE_EVENT = 'neo-recent-files-change';
@@ -23,7 +24,7 @@ const storageKey = () => `recentFiles:${String(getUserName() ?? '').toUpperCase(
 const isRecentFile = (aItem: any): aItem is RecentFile =>
     typeof aItem?.name === 'string' && aItem.name !== '' && typeof aItem?.path === 'string' && typeof aItem?.openedAt === 'number';
 
-const sameFile = (aFile: Pick<RecentFile, 'name' | 'path'>, bFile: Pick<RecentFile, 'name' | 'path'>) => aFile.name === bFile.name && aFile.path === bFile.path;
+export const sameFile = (aFile: FileLocation, bFile: FileLocation) => aFile.name === bFile.name && aFile.path === bFile.path;
 
 const EMPTY: RecentFile[] = [];
 let sCache: { key: string; raw: string | null; list: RecentFile[] } | undefined;
@@ -67,6 +68,13 @@ export const recordRecentFile = (aFile: { name: string; path: string }) => {
 
 export const removeRecentFile = (aFile: { name: string; path: string }) => {
     writeRecentFiles(getRecentFiles().filter((aItem) => !sameFile(aItem, aFile)));
+};
+
+/** Puts back an entry taken off the list, at its place in time; one opened again since stays as it is. */
+export const restoreRecentFile = (aFile: RecentFile) => {
+    const sList = getRecentFiles();
+    if (sList.some((aItem) => sameFile(aItem, aFile))) return;
+    writeRecentFiles([...sList, aFile].sort((aItem, bItem) => bItem.openedAt - aItem.openedAt).slice(0, MAX_RECENT_FILES));
 };
 
 const subscribe = (aOnChange: () => void) => {
