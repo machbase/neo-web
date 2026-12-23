@@ -270,7 +270,7 @@ describe('localized workspace navigation', () => {
         await changeLanguage('ko');
         // the studio with no source yet also has a heading in its body
         expect(screen.getAllByRole('heading').map(heading => heading.textContent)).toEqual([
-            '데이터 탐색기', '스테이지', '데이터 가져오기', '분석 스튜디오', '비교할 소스를 선택하세요', '시스템 상태', '수집 상태',
+            '데이터 탐색기', '스테이지', '데이터 가져오기', '분석 스튜디오', '비교할 원본을 고르세요', '시스템 상태', '수집 상태',
         ]);
     });
 });

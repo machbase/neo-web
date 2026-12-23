@@ -13411,34 +13411,34 @@
                 "error": "시간 기준 테이블이 아닙니다."
             },
             "source-no-number": {
-                "error": "숫자 열이 없습니다."
+                "error": "숫자 컬럼이 없습니다."
             },
             "source-number-missing": {
-                "error": "숫자 열 {{column}}이(가) 없습니다."
+                "error": "숫자 컬럼 {{column}}이(가) 없습니다."
             },
             "source-tag-missing": {
                 "error": "이 태그가 더 이상 없습니다."
             },
             "source-no-time": {
-                "error": "소스에서 비교 기준으로 쓸 시간 열을 찾을 수 없습니다."
+                "error": "원본에서 비교 기준으로 쓸 시각 컬럼을 찾을 수 없습니다."
             },
             "source-time-missing": {
-                "error": "소스에서 시간 열 '{{column}}'을 찾을 수 없습니다."
+                "error": "원본에서 시각 컬럼 '{{column}}'을 찾을 수 없습니다."
             },
             "added": {
-                "success": "{{names}} 소스를 추가했습니다."
+                "success": "원본에 추가함: {{names}}."
             },
             "present": {
-                "message": "이미 있는 소스: {{names}}."
+                "message": "이미 있음: {{names}}."
             },
             "left-out": {
-                "message": "소스는 최대 {{most}}개라 추가하지 않은 항목: {{names}}."
+                "message": "원본은 {{most}}개까지라 넣지 못함: {{names}}."
             },
             "edited": {
                 "label": "수정됨"
             },
             "header": {
-                "description": "같은 시간의 소스 값을 비교합니다"
+                "description": "원본을 같은 시각끼리 맞춰 비교합니다"
             },
             "new-changed": {
                 "tooltip": "변경 내용을 먼저 저장하세요"
@@ -13447,11 +13447,11 @@
                 "label": "SQL 편집기에서 열기"
             },
             "empty": {
-                "title": "비교할 소스를 선택하세요",
-                "body": "태그, 시간 열이 있는 테이블, 스테이지 파일을 선택하면 값을 볼 수 있습니다. 두 개 이상 선택하면 같은 시간의 차이를 비교합니다."
+                "title": "비교할 원본을 고르세요",
+                "body": "태그, 시각 컬럼이 있는 테이블, 스테이지 파일을 고르면 값을 볼 수 있습니다. 둘 이상 고르면 같은 시각끼리 맞춰 차이를 계산합니다."
             },
             "add-source": {
-                "label": "소스 추가"
+                "label": "원본 추가"
             },
             "place-table": {
                 "label": "{{name}} 테이블",
@@ -13462,7 +13462,7 @@
                 "tooltip": "스테이지에서 {{name}} 보기"
             },
             "sources": {
-                "title": "소스"
+                "title": "원본"
             },
             "has-values": {
                 "label": "값이 있는 기간"
@@ -13477,7 +13477,7 @@
                 "label": "읽는 중…"
             },
             "remove": {
-                "label": "{{name}} 제거"
+                "label": "{{name}} 빼기"
             },
             "no-zone": {
                 "message_other": "{{names}} 파일에 시간대가 없어 시간을 {{zone}} 기준으로 읽습니다."
@@ -13504,7 +13504,7 @@
                 "label": "자동 ({{average}})"
             },
             "largest": {
-                "label": "{{time}} 최대 차이 {{value}}"
+                "label": "{{time}} 가장 큰 차이 {{value}}"
             },
             "values": {
                 "title": "값",
@@ -13514,37 +13514,37 @@
                 "aria-label": "값 ({{unit}})"
             },
             "average-band": {
-                "label": "{{average}} 및 최소–최대"
+                "label": "{{average}}과 최소·최대"
             },
             "difference": {
                 "title": "차이"
             },
             "one-source": {
-                "hint": "차이를 보려면 소스를 하나 더 추가하세요."
+                "hint": "원본을 하나 더 넣으면 차이를 계산합니다."
             },
             "draw": {
                 "label": "차트 그리기"
             },
             "apart-period": {
-                "message": "이 기간에 소스들의 시간이 겹치지 않습니다.",
-                "title": "이 기간에 겹치는 시간이 없습니다"
+                "message": "이 구간에는 겹치는 시각이 없습니다.",
+                "title": "이 구간에는 겹치는 시각이 없습니다"
             },
             "apart": {
-                "message": "소스들의 시간이 겹치지 않습니다.",
-                "title": "겹치는 시간이 없습니다"
+                "message": "겹치는 시각이 없습니다.",
+                "title": "겹치는 시각이 없습니다"
             },
             "stage-gone": {
                 "title_other": "{{stages}} 스테이지가 없습니다",
                 "body": "제거된 스테이지의 파일은 읽을 수 없습니다. {{names}} 원본을 빼거나 다른 원본으로 바꾸세요."
             },
             "reading-sources": {
-                "message": "소스를 읽는 중…"
+                "message": "원본을 읽는 중…"
             },
             "missing-drop": {
-                "label": "제외"
+                "label": "빼기"
             },
             "missing-keep": {
-                "label": "기준 소스의 시간 유지"
+                "label": "기준에 있으면 남기기"
             },
             "latest-rows": {
                 "label": "{{all}}행 중 최근 {{shown}}행"
@@ -13553,28 +13553,28 @@
                 "title": "표시할 내용이 없습니다"
             },
             "nothing-read": {
-                "body": "소스를 읽지 못했습니다. 이유는 각 소스 옆에 표시됩니다."
+                "body": "원본을 읽지 못했습니다. 이유는 각 원본 옆에 표시됩니다."
             },
             "nothing-in": {
-                "body": "소스에 값이 없습니다."
+                "body": "원본에 값이 없습니다."
             },
             "apart-change": {
-                "body": "소스마다 값이 있는 시간이 달라 비교할 수 없습니다. 위에서 소스별로 값이 있는 기간을 확인하고 소스를 바꾸세요."
+                "body": "원본의 기간이 서로 떨어져 있어 비교할 수 없습니다. 위에서 기간을 확인하고 원본을 바꾸세요."
             },
             "apart-remove": {
-                "body": "소스마다 값이 있는 시간이 달라 비교할 수 없습니다. 위에서 소스별로 값이 있는 기간을 확인하고 맞지 않는 소스를 제거하세요."
+                "body": "원본의 기간이 서로 떨어져 있어 비교할 수 없습니다. 위에서 기간을 확인하고 맞지 않는 원본을 빼세요."
             },
             "no-values-period": {
                 "title": "이 기간에 값이 없습니다"
             },
             "show-common": {
-                "label": "겹치는 기간 보기"
+                "label": "겹치는 구간 보기"
             },
             "values-from": {
                 "body": "{{name}}의 값은 {{from}}부터 {{to}}까지 있습니다."
             },
             "all-values-from": {
-                "body": "모든 소스에 {{from}}부터 {{to}}까지 값이 있습니다."
+                "body": "모든 원본에 값이 있는 구간은 {{from}}부터 {{to}}까지입니다."
             },
             "cut-common": {
                 "hint": "겹치는 {{duration}}만 표시"
@@ -13583,41 +13583,41 @@
                 "hint": "값이 있는 전체 기간 {{duration}}"
             },
             "ends-by": {
-                "hint": "{{name}}의 마지막 시간인 {{time}}까지"
+                "hint": "{{time}}까지, {{name}}의 마지막 시각"
             },
             "read-compare": {
                 "label": "읽어서 비교"
             },
             "compare": {
-                "error": "소스를 비교하지 못했습니다"
+                "error": "원본을 비교하지 못했습니다"
             },
             "fine-sql": {
-                "title": "최대 차이 ({{average}} 기준)"
+                "title": "가장 큰 차이 ({{average}} 기준)"
             },
             "no-shared": {
-                "title": "같은 시간의 값이 없습니다",
-                "body": "이 기간에는 {{interval}} 간격 중 모든 소스에 값이 있는 곳이 없습니다."
+                "title": "같은 시각의 값이 없습니다",
+                "body": "이 기간에는 {{interval}} 간격 중 모든 원본에 값이 있는 곳이 없습니다."
             },
             "auto-interval": {
-                "label": "간격 자동 선택"
+                "label": "간격 자동으로 고르기"
             },
             "most": {
-                "label": "최대 {{most}}개"
+                "label": "{{most}}개까지"
             },
             "not-common": {
-                "label": "겹치는 시간 없음"
+                "label": "겹치는 시각 없음"
             },
             "last-value": {
                 "label": "마지막 값 {{time}}"
             },
             "reading-times": {
-                "label": "시간을 읽는 중…"
+                "label": "시각을 읽는 중…"
             },
             "not-comparable": {
                 "label": "비교할 수 없음"
             },
             "picked": {
-                "title": "선택함"
+                "title": "고른 원본"
             },
             "tags": {
                 "error": "태그를 읽지 못했습니다."
@@ -13653,29 +13653,29 @@
                 "placeholder": "태그, 테이블 검색"
             },
             "source-count": {
-                "message": "소스는 최대 {{most}}개입니다. 현재 {{now}}개입니다."
+                "message": "원본은 {{most}}개까지 넣을 수 있습니다. 지금 {{now}}개입니다."
             },
             "add-count": {
                 "label": "{{number}}개 추가"
             },
             "no-sources": {
-                "error": "소스가 없습니다."
+                "error": "원본이 없습니다."
             },
             "bad-source": {
-                "error": "태그, 테이블, 파일 중 어느 것에도 해당하지 않는 소스가 있습니다."
+                "error": "태그, 테이블, 파일 중 어느 것에도 해당하지 않는 원본이 있습니다."
             },
             "name-taken": {
                 "error": "{{name}} 문서가 이미 내 작업 공간에 있습니다."
             },
             "saved-new": {
-                "success": "{{name}} 문서를 내 작업 공간에 저장했습니다."
+                "success": "문서를 저장했습니다: {{name}}"
             },
             "show": {
-                "label": "보기"
+                "label": "내 작업 공간에서 보기"
             },
             "save-new": {
                 "title": "내 작업 공간에 저장",
-                "hint": "소스, 기간, 간격, 차트 배치, 차이 계산 설정만 저장하며 값은 저장하지 않습니다. 차트에서 확대한 구간도 저장하지 않습니다.",
+                "hint": "원본, 기간, 간격, 차트 배치, 차이 계산 설정만 저장하며 값은 저장하지 않습니다. 차트에서 확대한 구간도 저장하지 않습니다.",
                 "error": "분석을 저장하지 못했습니다."
             },
             "unsaved": {
@@ -13694,13 +13694,13 @@
                 "label": "먼저 저장"
             },
             "add-column": {
-                "label": "열 추가"
+                "label": "컬럼 추가"
             },
             "no-time-table": {
-                "message": "읽을 수 있는 테이블 중 시간 열과 숫자 열을 모두 갖춘 테이블이 없습니다."
+                "message": "읽을 수 있는 테이블 중 시각 컬럼과 숫자 컬럼을 모두 갖춘 테이블이 없습니다."
             },
             "missing-all": {
-                "label": "모두 유지"
+                "label": "모두 남기기"
             },
             "layout": {
                 "aria-label": "차트 배치"
@@ -13715,7 +13715,7 @@
                 "aria-label": "비교할 값"
             },
             "diff-units": {
-                "hint": "나머지 소스의 단위가 기준 소스와 모두 달라 차이를 계산하지 않습니다. 단위가 충돌하지 않는 기준 소스를 선택하세요."
+                "hint": "나머지 원본의 단위가 기준 원본과 모두 달라 차이를 계산하지 않습니다. 단위가 충돌하지 않는 기준 원본을 고르세요."
             },
             "detail": {
                 "title": "구간 상세 정보"
@@ -13748,17 +13748,23 @@
                 "error": "이미 저장된 이름일 수 있습니다. 다른 이름을 입력하세요."
             },
             "open-partial": {
-                "message": "테이블과 값 열이 같은 태그만 함께 열 수 있습니다. 포함: {{included}}. 제외: {{skipped}}."
+                "message": "테이블과 값 컬럼이 같은 태그만 함께 열 수 있습니다. 포함: {{included}}. 제외: {{skipped}}."
             },
             "diff-base": {
                 "label": "기준",
-                "aria-label": "기준 소스"
+                "aria-label": "기준 원본"
             },
             "diff-baseline-preview": {
                 "label": "기준 대비: {{name}} ({{metric}})"
             },
             "diff-skipped-units": {
                 "hint": "단위가 달라 제외됨: {{names}}"
+            },
+            "minimum": {
+                "label": "최소"
+            },
+            "maximum": {
+                "label": "최대"
             }
         }
     }

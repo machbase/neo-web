@@ -104,14 +104,14 @@ export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, on
         <section className={styles.sources} aria-label={t('workspace.studio.sources.title')} data-testid="studio-sources">
             <div className={styles.sourceHead} aria-hidden>
                 <span />
-                <span>{t('panel-editor-ui.source.label')}</span>
+                <span>{t('workspace.catalog.source.label')}</span>
                 <span />
                 <span className={styles.wideOnly}>{t('dashboard-chart-options.value.label')}</span>
-                <span className={styles.wideOnly}>{t('dashboard-chart-options.time.label')}</span>
+                <span className={styles.wideOnly}>{t('sql-chart.kind-time.label')}</span>
                 <span className={styles.period}>{t('workspace.studio.has-values.label')}</span>
                 <span className={styles.number}>{t('tag-editor.average.label')}</span>
-                <span className={styles.number}>{t('dashboard-chart-options.min.label')}</span>
-                <span className={styles.number}>{t('dashboard-chart-options.max.label')}</span>
+                <span className={styles.number}>{t('workspace.studio.minimum.label')}</span>
+                <span className={styles.number}>{t('workspace.studio.maximum.label')}</span>
                 <span />
             </div>
             <ul>

@@ -49,7 +49,7 @@ import styles from './studio/Studio.module.scss';
 
 const TABS = [
     { value: 'chart', label: 'viewer-controls.chart.label' },
-    { value: 'table', label: 'workspace.loads.table.label' },
+    { value: 'table', label: 'workspace.import.viewer.table.label' },
     { value: 'sql', label: 'new-board.card.sql.title' },
 ] as const;
 export type StudioTab = (typeof TABS)[number]['value'];

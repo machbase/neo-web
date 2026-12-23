@@ -13757,6 +13757,12 @@
             },
             "diff-skipped-units": {
                 "hint": "単位が異なるため除外: {{names}}"
+            },
+            "minimum": {
+                "label": "最小"
+            },
+            "maximum": {
+                "label": "最大"
             }
         }
     }

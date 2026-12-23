@@ -122,7 +122,7 @@ const Drill = ({ sql, from, to, onOpenSql }: DrillProps) => {
                     <table>
                         <thead>
                             <tr>
-                                <th>{t('dashboard-chart-options.time.label')}</th>
+                                <th>{t('sql-chart.kind-time.label')}</th>
                                 <th>{t('workspace.catalog.value.label')}</th>
                             </tr>
                         </thead>

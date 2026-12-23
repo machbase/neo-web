@@ -13841,6 +13841,12 @@
             },
             "diff-skipped-units": {
                 "hint": "Excluded due to different units: {{names}}"
+            },
+            "minimum": {
+                "label": "Min"
+            },
+            "maximum": {
+                "label": "Max"
             }
         }
     }

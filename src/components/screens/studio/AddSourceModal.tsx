@@ -114,7 +114,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
             const { table, values } = aOne.table;
             const { time, value } = aOne.source;
             const sValue = value ? `${value} (${values.indexOf(value) + 1}/${values.length})` : values.join(', ');
-            const detail = `${table.kind} · ${t('dashboard-chart-options.value.label')} ${sValue} · ${t('dashboard-chart-options.time.label')} ${time}`;
+            const detail = `${table.kind} · ${t('dashboard-chart-options.value.label')} ${sValue} · ${t('sql-chart.kind-time.label')} ${time}`;
             return { key: aOne.key, icon: <LuTable size={15} />, name: table.name, detail };
         }
         if (aOne.kind === 'files') {
