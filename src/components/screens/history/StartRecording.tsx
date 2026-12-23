@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LuCircleAlert, LuCircleCheck, LuCircleX, LuCodeXml, LuCopy, LuLock, LuRefreshCw } from 'react-icons/lu';
+import { LuCircleCheck, LuCircleX, LuCodeXml, LuCopy, LuLock, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { HISTORY_TABLE, QUERY_HISTORY_TABLE } from '@/api/repository/queryHistory';
 import { SETUP, setupSql } from '@/api/repository/sysTableSetup';
 import { CodeView } from '@/components/monaco/CodeView';
@@ -64,7 +64,7 @@ const BlankList = () => (
 );
 
 type Tone = 'ok' | 'fail' | 'unknown';
-const TONES = { ok: LuCircleCheck, fail: LuCircleX, unknown: LuCircleAlert } as const;
+const TONES = { ok: LuCircleCheck, fail: LuCircleX, unknown: LuTriangleAlert } as const;
 
 /** The query history before it is recorded (#1610): what is kept and where, then each step of making its table. */
 export const StartRecording = ({ denied, start, onStart, onOpenSql, onShowHistory }: StartRecordingProps) => {
@@ -222,7 +222,7 @@ export const StartRecording = ({ denied, start, onStart, onOpenSql, onShowHistor
                             {denied ? null : (
                                 <button
                                     type="button"
-                                    className={shared.textButton}
+                                    className={`${shared.textButton} ${styles.sqlToggle}`}
                                     aria-expanded={sShowsSql}
                                     onClick={() => setShowsSql(!sShowsSql)}
                                     data-testid="history-start-sql-toggle"

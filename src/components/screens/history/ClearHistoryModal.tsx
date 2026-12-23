@@ -29,7 +29,7 @@ export const ClearHistoryModal = ({ onClear, onClose, onCleared }: ClearHistoryM
     };
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={dialog.typeface} data-testid="history-clear-dialog">
+        <Modal.Root isOpen onClose={onClose} className={dialog.ground} data-testid="history-clear-dialog">
             <Modal.Header>
                 <Modal.Title>{t('workspace.history.clear.title')}</Modal.Title>
                 <Modal.Close />
@@ -43,12 +43,12 @@ export const ClearHistoryModal = ({ onClear, onClose, onCleared }: ClearHistoryM
                 ) : null}
             </Modal.Body>
             <Modal.Footer>
-                <Button variant="danger" loading={sPending} onClick={clear} data-testid="history-clear-confirm">
-                    {t('workspace.history.clear.label')}
-                </Button>
                 <Modal.Cancel className={dialog.plain} autoFocus data-testid="history-clear-cancel">
                     {t('common.cancel.label')}
                 </Modal.Cancel>
+                <Button variant="danger" loading={sPending} onClick={clear} data-testid="history-clear-confirm">
+                    {t('workspace.history.clear.label')}
+                </Button>
             </Modal.Footer>
         </Modal.Root>
     );

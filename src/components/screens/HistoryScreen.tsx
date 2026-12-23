@@ -1,7 +1,7 @@
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LuCircleAlert, LuCodeXml, LuRefreshCw, LuSearch, LuTrash2 } from 'react-icons/lu';
+import { LuCodeXml, LuRefreshCw, LuSearch, LuTrash2, LuTriangleAlert } from 'react-icons/lu';
 import { Button, Dropdown, IconButton, Input, Screen, Toast } from '@/design-system/components';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import type { QueryRun } from '@/api/repository/queryHistory';
@@ -32,6 +32,7 @@ import {
 import { useQueryHistory } from './history/useQueryHistory';
 import { useRecordingStart } from './history/useRecordingStart';
 import styles from './history/History.module.scss';
+import shared from './shared/Shared.module.scss';
 
 // Query history (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.history): one title row with
 // a small bar for each of 14 days and the filters, and the runs by day; a row opens where it stands. Before that,
@@ -102,7 +103,7 @@ export const HistoryScreen = () => {
 
     if (!sAllowed || start || state.status === 'off')
         return (
-            <Screen.Root data-testid="screen-history">
+            <Screen.Root className={shared.titled} data-testid="screen-history">
                 <Screen.Header title={t('workspace.history.title')} />
                 <StartRecording denied={!sAllowed} start={start} onStart={(aAgain) => void begin(aAgain)} onOpenSql={openEditor} onShowHistory={dismiss} />
             </Screen.Root>
@@ -112,8 +113,8 @@ export const HistoryScreen = () => {
         <IconButton
             variant="ghost"
             size="icon"
-            className={styles.iconButton}
-            icon={<LuRefreshCw size={15} />}
+            className={`${styles.iconButton} ${styles.refresh}`}
+            icon={<LuRefreshCw size={16} />}
             aria-label={t('dashboard-controls.refresh.label')}
             title={t('dashboard-controls.refresh.label')}
             onClick={() => refresh()}
@@ -127,7 +128,7 @@ export const HistoryScreen = () => {
     // the runs that ran are not all here: say so where they are looked for
     const stopped = sStopped ? (
         <div className={styles.stopped} role="status" data-testid="history-stopped">
-            <LuCircleAlert aria-hidden="true" />
+            <LuTriangleAlert aria-hidden="true" />
             <span>
                 <b>{sSince === undefined ? t('workspace.history.stopped.message') : t('workspace.history.stopped-since.message', { time: `${sSinceDay}${formatClock(sSince)}` })}</b> ({historyReason(sStopped.reason, t)})
             </span>
@@ -147,7 +148,7 @@ export const HistoryScreen = () => {
 
     if (state.status !== 'ok' || !sRuns.length) {
         return (
-            <Screen.Root data-testid="screen-history">
+            <Screen.Root className={shared.titled} data-testid="screen-history">
                 <Screen.Header
                     title={t('workspace.history.title')}
                     actions={
@@ -230,24 +231,24 @@ export const HistoryScreen = () => {
     if (!sPeriods.some((aOption) => aOption.value === String(sPeriod))) sPeriods.push({ value: String(sPeriod), label: formatDay(Number(sPeriod), sDays) });
 
     return (
-        <Screen.Root data-testid="screen-history">
+        <Screen.Root className={shared.titled} data-testid="screen-history">
             <Screen.Header
                 title={t('workspace.history.title')}
                 actions={
-                    <>
+                    <div className={styles.tools}>
                         {refreshButton}
                         <IconButton
                             variant="ghost"
                             size="icon"
                             className={styles.iconButton}
-                            icon={<LuTrash2 size={15} />}
+                            icon={<LuTrash2 size={16} />}
                             aria-label={t('workspace.history.clear.title')}
                             title={sStopped?.gone ? t('workspace.history.clear.gone.tooltip') : t('workspace.history.clear.title')}
                             disabled={sStopped?.gone}
                             onClick={() => setClearing(true)}
                             data-testid="history-clear"
                         />
-                    </>
+                    </div>
                 }
             >
                 <DayBars days={sDayCounts} period={sPeriod} onPick={pickPeriod} />
@@ -287,7 +288,7 @@ export const HistoryScreen = () => {
                         <Input
                             fullWidth
                             type="search"
-                            leftIcon={<LuSearch size={15} />}
+                            leftIcon={<LuSearch size={16} />}
                             aria-label={t('workspace.history.search.aria-label')}
                             placeholder={t('workspace.history.search.placeholder')}
                             value={sSearch}

@@ -37,7 +37,7 @@ const Row = ({ run, time, onOpenSql }: { run: DatedRun; time: string; onOpenSql:
                 <i className={`${styles.kindIcon} ${className}`}>
                     <Icon aria-hidden="true" />
                 </i>
-                <small className={run.status === 'failed' ? styles.kindFailed : undefined}>{label(t)}</small>
+                <small className={run.status === 'failed' ? styles.kindFailed : undefined} data-ended={run.status === 'completed' ? undefined : run.status}>{label(t)}</small>
             </span>
             <div className={styles.rowText}>
                 {/* the row takes the click; from the keyboard it is this button's, which reaches the row */}

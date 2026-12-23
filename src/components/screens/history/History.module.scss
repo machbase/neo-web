@@ -6,6 +6,17 @@
 // the edge of the page's text, and how far a row's background reaches past it
 $edge: 16px;
 $reach: 8px;
+$well: t.$bg-well;
+// parts of the lines and grounds there are: a line between two parts, a field's under the pointer, a button's; the
+// ground of a button under the pointer; the raised block of an opened run, and an icon's square on the page
+$line: t.alpha(t.$border-color-default, 0.77);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.58);
+$button-line: t.alpha(t.$border-color-strong, 0.36);
+$button-hover: t.alpha(t.$list-hover-bg, 0.77);
+$raised: t.alpha(t.$border-color-default, 0.28);
+$square: t.alpha(t.$border-color-default, 0.55);
+// what neither failed nor is picked
+$quiet-bar: color-mix(in srgb, #{t.$status-none}, #{t.$text-primary} 12.5%);
 
 .reading {
     margin: 0;
@@ -20,16 +31,57 @@ $reach: 8px;
     padding: 0 12px;
     gap: 7px;
     font-size: 13px;
+    border-radius: t.rounded(6px);
+
+    // the button fills this with its icon
+    :has(> svg) {
+        width: 15px;
+        height: 15px;
+    }
 }
 
+// a line around the words, and no ground. Only the ground answers the pointer
 .buttonQuiet.buttonQuiet {
-    color: t.$text-primary;
+    font-weight: 400;
+    border-color: $button-line;
+
+    &:not(:disabled) {
+        color: t.$text-soft;
+
+        &:hover {
+            color: t.$text-soft;
+            background: $button-hover;
+        }
+
+        svg,
+        &:hover svg {
+            color: t.$text-tertiary;
+        }
+    }
+}
+
+// the title row's own buttons, close together
+.tools {
+    display: flex;
+    gap: 2px;
+    align-items: center;
 }
 
 .iconButton.iconButton {
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{$button-hover};
     width: 30px;
     height: 30px;
     min-height: 30px;
+    border-radius: t.rounded(6px);
+}
+
+.refresh.refresh {
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
 }
 
 .stopped {
@@ -86,9 +138,11 @@ $reach: 8px;
 
 .bars {
     display: flex;
-    flex: none;
+    // the filters are at the end of the line, or at the start of the next
+    flex: 1 0 auto;
     align-items: flex-end;
     height: 28px;
+    margin-left: 2px;
 
     button {
         display: flex;
@@ -104,7 +158,7 @@ $reach: 8px;
     }
 
     button:hover {
-        background: t.$hover-bg;
+        background: t.$soft-hover-bg;
     }
 
     button:focus-visible {
@@ -117,7 +171,7 @@ $reach: 8px;
         align-items: flex-end;
         width: 7px;
         overflow: hidden;
-        background: t.$status-none;
+        background: $quiet-bar;
         border-radius: 1.5px;
     }
 
@@ -141,7 +195,47 @@ $reach: 8px;
     align-items: center;
     gap: 8px;
     min-width: 0;
-    margin-left: auto;
+    // the title row's buttons are here
+    margin-right: 72px;
+}
+
+// the title's line is as high with the filters beside it or under it
+header:has(> .bars) {
+    position: relative;
+    row-gap: 4px;
+
+    [data-screen-title] {
+        line-height: 40px;
+    }
+}
+
+// they stay at the end of the title's line when the filters go under it
+.bars + .filters + div {
+    position: absolute;
+    top: 9px;
+    right: $edge;
+}
+
+.period,
+.order {
+    [aria-haspopup] {
+        height: 30px;
+        padding-left: 10px;
+        font-size: 13px;
+        font-weight: 400;
+        background: $well;
+        border-color: $line;
+        border-radius: t.rounded(6px);
+
+        // its words have a size of their own
+        > span:first-child {
+            font-size: 13px;
+        }
+
+        &:hover:not(:disabled, [aria-expanded='true']) {
+            border-color: $field-hover-line;
+        }
+    }
 }
 
 .period {
@@ -156,11 +250,12 @@ $reach: 8px;
     display: inline-flex;
     flex: none;
     padding: 2px;
-    border: 1px solid t.$border-color-default;
-    border-radius: 7px;
+    background: $well;
+    border: 1px solid $line;
+    border-radius: t.rounded(7px);
 
     button {
-        height: 26px;
+        height: 24px;
         padding: 0 10px;
         color: t.$text-secondary;
         font: inherit;
@@ -172,7 +267,7 @@ $reach: 8px;
     }
 
     button:hover {
-        color: t.$text-primary;
+        color: t.$text-soft;
     }
 
     button:focus-visible {
@@ -183,7 +278,7 @@ $reach: 8px;
     button[aria-pressed='true'] {
         color: t.$text-primary;
         font-weight: 500;
-        background: t.alpha(t.$neutral-main, 0.3);
+        background: t.alpha(t.$neutral-main, 0.28);
     }
 
     small {
@@ -194,9 +289,36 @@ $reach: 8px;
     }
 }
 
-
-.search {
+// twice: over the room a field leaves beside its icon
+.search.search {
+    --neo-field-bg: #{$well};
     width: 190px;
+
+    div:has(> input) {
+        height: 30px;
+        padding: 0 8px;
+        border-radius: t.rounded(6px);
+
+        &:not(:focus-within) {
+            border-color: $line;
+
+            &:hover {
+                border-color: $field-hover-line;
+            }
+        }
+    }
+
+    // the hint may be longer than the field
+    input {
+        padding-left: 7px;
+        font-size: 13px;
+        text-overflow: ellipsis;
+    }
+
+    input::placeholder {
+        color: t.$text-tertiary;
+        font-size: 13px;
+    }
 }
 
 // ---------- the runs ----------
@@ -297,7 +419,7 @@ $reach: 8px;
     cursor: pointer;
 
     &:hover {
-        background: t.$hover-bg;
+        background: t.$soft-hover-bg;
     }
 
     // the focus ring goes round the whole row
@@ -330,7 +452,7 @@ $reach: 8px;
     height: 26px;
     margin: 0 2px;
     padding: 0;
-    background: t.$bg-elevated;
+    background: $square;
     border: 0;
     border-radius: 6px;
 
@@ -342,6 +464,10 @@ $reach: 8px;
 
 .kindSql {
     color: t.$icon-sql;
+}
+
+.kindSql + small:not([data-ended]) {
+    opacity: 0.75;
 }
 
 .kindPlan {
@@ -358,7 +484,7 @@ $reach: 8px;
     min-width: 0;
 
     b {
-        color: t.$text-primary;
+        color: t.$text-soft;
         font-weight: 500;
     }
 
@@ -374,7 +500,7 @@ $reach: 8px;
     height: 20px;
     padding: 0;
     overflow: hidden;
-    color: t.$text-primary;
+    color: t.$text-soft;
     font: inherit;
     font-size: 12.5px;
     line-height: 20px;
@@ -430,20 +556,20 @@ $reach: 8px;
     width: 28px;
     height: 28px;
     padding: 0;
-    color: t.$text-icon;
+    color: t.$text-tertiary;
     background: none;
     border: 0;
     border-radius: 6px;
     cursor: pointer;
 
     svg {
-        width: 15px;
-        height: 15px;
+        width: 16px;
+        height: 16px;
     }
 
     &:hover {
-        color: t.$text-primary;
-        background: t.$toolbar-hover-bg;
+        color: t.$text-soft;
+        background: t.$soft-hover-bg;
     }
 
     &:focus-visible {
@@ -477,6 +603,7 @@ $reach: 8px;
 
 .more {
     margin: 12px 0;
+    font-weight: 500;
 }
 
 // ---------- the time a run took ----------
@@ -516,8 +643,7 @@ $reach: 8px;
         position: absolute;
         inset: 0 auto;
         width: 1px;
-        background: t.$border-color-default;
-        opacity: 0.6;
+        background: t.alpha(t.$border-color-default, 0.46);
     }
 
     u {
@@ -556,7 +682,7 @@ $reach: 8px;
     }
 
     .cancelled {
-        border-right: 2px solid t.$status-none;
+        border-right: 2px solid $quiet-bar;
     }
 
     em {
@@ -570,7 +696,7 @@ $reach: 8px;
     }
 
     .slowRun {
-        color: t.$text-primary;
+        color: t.$text-soft;
     }
 }
 
@@ -583,12 +709,12 @@ $reach: 8px;
 .open {
     margin: 0 (-$reach) 8px;
     padding: 8px $reach 16px;
-    background: t.$bg-elevated;
+    background: $raised;
     border-radius: 8px;
 
     // on the raised block the icon's square is a step up from it
     .kindIcon {
-        background: t.alpha(t.$neutral-main, 0.3);
+        background: t.alpha(t.$border-color-default, 0.38);
         cursor: pointer;
 
         &:focus-visible {
@@ -603,7 +729,7 @@ $reach: 8px;
     align-items: center;
     height: 40px;
     padding-bottom: 2px;
-    border-bottom: 1px solid t.$border-color-default;
+    border-bottom: 1px solid $line;
 
     p {
         display: flex;
@@ -616,7 +742,7 @@ $reach: 8px;
     p b {
         min-width: 0;
         overflow: hidden;
-        color: t.$text-primary;
+        color: t.$text-soft;
         font-weight: 400;
         text-overflow: ellipsis;
     }
@@ -632,6 +758,7 @@ $reach: 8px;
     margin-left: 12px;
     padding: 0 12px;
     font-size: 13px;
+    border-radius: t.rounded(6px);
 }
 
 .columns {
@@ -655,6 +782,7 @@ $reach: 8px;
 }
 
 .code {
+    color: t.$text-soft;
     // its first line, the buttons and the figures' labels share a middle
     margin-top: -2px;
     cursor: pointer;
@@ -706,6 +834,7 @@ $reach: 8px;
 
     strong {
         display: block;
+        color: t.$text-soft;
         font-size: 20px;
         font-variant-numeric: tabular-nums;
         font-weight: 500;
@@ -789,7 +918,7 @@ $reach: 8px;
             right: 63px;
             bottom: 2px;
             width: 2px;
-            background: t.$status-none;
+            background: $quiet-bar;
             content: '';
         }
     }
@@ -823,18 +952,15 @@ $reach: 8px;
     .filters {
         order: 3;
         flex: 1 0 100%;
-        margin-left: 0;
+        flex-wrap: wrap;
+        margin-right: 0;
     }
 
+    // on a line of its own where this much is not left
     .search {
-        flex: 1;
+        flex: 1 1 150px;
         width: auto;
         min-width: 0;
-    }
-
-    // the title row's buttons stay at its end
-    .bars + .filters + div {
-        margin-left: auto;
     }
 }
 
@@ -846,7 +972,7 @@ $reach: 8px;
     .figureColumn {
         margin-top: 16px;
         padding-top: 12px;
-        border-top: 1px solid t.$border-color-default;
+        border-top: 1px solid $line;
     }
 }
 
@@ -859,11 +985,5 @@ $reach: 8px;
 
     .narrowTime {
         display: inline;
-    }
-}
-
-@container (max-width: 760px) {
-    .filters {
-        flex-wrap: wrap;
     }
 }
