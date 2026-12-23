@@ -41,7 +41,7 @@ $gap: 8px;
 .sheet {
     height: 100%;
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, t.$border-color-default 62%, transparent);
+    border: 1px solid color-mix(in srgb, t.$border-color-default 46%, transparent);
     border-radius: t.rounded(10px);
     background: t.$bg-secondary;
     // the page's header row: its line is enough on a sheet

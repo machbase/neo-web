@@ -242,7 +242,7 @@ $side-text: themed(side-text, $text-secondary);
 $side-text-muted: themed(side-text-muted, $text-tertiary);
 $side-icon: themed(side-icon, $text-icon);
 // a row under the pointer (hover) and the selected row (a selection): each its own kind's colour, with no theme too
-$side-hover-bg: themed(side-hover-bg, $hover-bg);
+$side-hover-bg: themed(side-hover-bg, $soft-hover-bg);
 $side-selected-bg: themed(side-selected-bg, $hover-bg);
 
 // The console at the bottom

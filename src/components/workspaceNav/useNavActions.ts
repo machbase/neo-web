@@ -39,8 +39,13 @@ const keyOfActive = (aState: TabsState): string => {
 };
 
 /** Opens a side panel from outside the menu (the home screen's "Connect sources"), the way its menu item does. */
-const sPanelOpeners = new Set<(aId: PanelId) => void>();
-export const requestSidePanel = (aId: PanelId) => sPanelOpeners.forEach((aOpen) => aOpen(aId));
+const sPanelOpeners = new Set<(aId: PanelId) => boolean>();
+/** True once it is open: with the EULA to agree to first, it is not. */
+export const requestSidePanel = (aId: PanelId) => [...sPanelOpeners].map((aOpen) => aOpen(aId)).includes(true);
+/** For another row of a screen's list: opens the list, with the focus in its search field (side/Catalog/ListSearch). */
+export const chooseFromList = (aId: PanelId) => {
+    if (requestSidePanel(aId)) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-list-search]')?.focus());
+};
 
 export interface NavActionsProps {
     pOpenSideBar: () => void;
@@ -154,7 +159,9 @@ export const useNavActions = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEul
     // requestSidePanel: open (never toggle) the panel, the EULA asked first as for a menu item.
     useEffect(() => {
         const sOpen = (aId: PanelId) => {
-            if (canChangePanel()) openPanel(aId);
+            if (!canChangePanel()) return false;
+            openPanel(aId);
+            return true;
         };
         sPanelOpeners.add(sOpen);
         return () => void sPanelOpeners.delete(sOpen);

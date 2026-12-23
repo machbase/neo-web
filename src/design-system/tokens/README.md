@@ -647,7 +647,7 @@ carries next to its dark rules, a developer page — are listed in `styleRules.a
 an entry that no longer covers anything fails the test.
 
 **Every token is written one way** — as the token sources define it: `t.$side-hover-bg`, or that written
-out, `var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)))`. A site does not
+out, `var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)))`. A site does not
 carry a dark colour of its own after the token, so with no theme a token is one colour everywhere, as it
 is in a theme. A token that falls back to another (a part's own, `bg-header`, `menu-border`…) names that
 token in between, because a theme that leaves the part unset shows what the part falls back to;
@@ -846,7 +846,7 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-side-text` | `#c4c4c4` | `--neo-text-secondary` |
 | `--neo-side-text-muted` | `#a3a3a3` | `--neo-text-tertiary` |
 | `--neo-side-icon` | `#818181` | `--neo-text-icon` |
-| `--neo-side-hover-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
+| `--neo-side-hover-bg` | `rgba(255, 255, 255, 0.05)` | `--neo-soft-hover-bg` |
 | `--neo-side-selected-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
 | `--neo-console-bg` | `#1c1c1c` | `--neo-bg-dock` |
 | `--neo-console-body-bg` | `#1c1c1c` | `--neo-bg-dock` |

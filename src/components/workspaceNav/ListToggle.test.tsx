@@ -5,10 +5,11 @@ import { Screen } from '@/design-system/components';
 import { SidePanel } from '@/components/side';
 import { useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
-import { useRecoilValue } from 'recoil';
-import { gSelectedExtension } from '@/recoil/recoil';
+import { useRecoilValue, useSetRecoilState } from 'recoil';
+import { gLicense, gSelectedExtension } from '@/recoil/recoil';
 import { WithList } from './ListToggle';
 import type { PanelId } from './menu';
+import { chooseFromList } from './useNavActions';
 import WorkspaceNav from './WorkspaceNav';
 
 jest.mock('@/context/WebSocketContext', () => ({ useWebSocket: () => ({ disconnectWebSocket: jest.fn() }) }));
@@ -40,6 +41,7 @@ const SCREENS: [string, PanelId][] = [
 ];
 let sTabs: { boards: { id: string; type: string }[]; selectedTabId: string };
 let sCommands: ReturnType<typeof useTabRuntimeCommands>;
+let setLicense: (aLicense: any) => void;
 
 /** Home, as far as a list is concerned: the menu, the side bar and the current screen's title. */
 const Home = () => {
@@ -47,6 +49,7 @@ const Home = () => {
     const [sKind, setKind] = useState('');
     const sPanel = useRecoilValue(gSelectedExtension);
     sCommands = useTabRuntimeCommands();
+    setLicense = useSetRecoilState(gLicense);
     const hide = () => {
         sCommands.selectSidePanel('');
         setIsOpen(false);
@@ -63,6 +66,7 @@ const Home = () => {
                 pSetEula={() => {}}
                 pTabList={[]}
             />
+            {sPanel === 'CATALOG' ? <input data-list-search="" aria-label="Search" /> : null}
             <SidePanel pGetInfo={undefined} pSavedPath={undefined} pSelectedExtension={sPanel} pOnClose={hide} />
             {SCREENS.map(([aKind, aPanel]) =>
                 aKind === sKind ? (
@@ -146,4 +150,25 @@ it('offers the list while another panel stands in its place', async () => {
     expect(screen.getByTestId('side-panel-close')).toBeInTheDocument();
     await click(screen.getByTestId('show-list'));
     expect(shown()).toBe('shown');
+});
+
+it('puts the focus in the search field of the list to choose from, open already or not', async () => {
+    await show();
+    await click(menu('Data explorer'));
+    const choose = async () => {
+        act(() => chooseFromList('CATALOG'));
+        await act(async () => void (await new Promise(requestAnimationFrame)));
+    };
+    await choose();
+    expect(screen.getByLabelText('Search')).toHaveFocus();
+    await click(screen.getByTestId('hide-list'));
+    expect(screen.queryByLabelText('Search')).toBeNull();
+    await choose();
+    expect(shown()).toBe('shown');
+    expect(screen.getByLabelText('Search')).toHaveFocus();
+    // the license is asked first: the focus is its dialog's
+    screen.getByTestId('hide-list').focus();
+    act(() => setLicense({ eulaRequired: true }));
+    await choose();
+    expect(screen.getByLabelText('Search')).not.toHaveFocus();
 });

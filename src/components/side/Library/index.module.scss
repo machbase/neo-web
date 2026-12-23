@@ -10,7 +10,7 @@
     border-color: t.alpha(t.$border-color-default, 0.77);
 
     &:hover:not(:focus-within) {
-        background: linear-gradient(t.alpha(t.$side-hover-bg, 0.62), t.alpha(t.$side-hover-bg, 0.62)), t.$bg-well;
+        background: linear-gradient(t.$side-hover-bg, t.$side-hover-bg), t.$bg-well;
         border-color: t.alpha(t.$border-color-default, 0.77);
     }
 

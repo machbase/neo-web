@@ -146,6 +146,73 @@ test('a list whose focused row goes away can be reached with Tab again', () => {
     expect(node).toHaveAttribute('tabindex', '0');
 });
 
+// issue #1610 — the arrow and ← → fold a row; the row's own press may do more
+describe('a row that unfolds', () => {
+    const show = (aProps: { isOpen: boolean; onToggle?: () => void }) => {
+        const onClick = jest.fn();
+        render(
+            <Side.Root title="Tree">
+                <Side.Item data-testid="row" onClick={onClick}>
+                    <Side.ItemContent>name</Side.ItemContent>
+                    <Side.ItemArrow {...aProps} />
+                </Side.Item>
+            </Side.Root>,
+        );
+        const row = screen.getByTestId('row');
+        return { row, arrow: row.querySelector('svg')!, onClick, press: (aKey: string) => fireEvent.keyDown(row, { key: aKey }) };
+    };
+
+    test.each([
+        [false, 'ArrowRight', 1],
+        [false, 'ArrowLeft', 0],
+        [true, 'ArrowRight', 0],
+        [true, 'ArrowLeft', 1],
+    ])('open %s, %s: the arrow folds %i time(s) and the row is not pressed', (isOpen, key, times) => {
+        const onToggle = jest.fn();
+        const { press, onClick } = show({ isOpen, onToggle });
+        press(key);
+        expect(onToggle).toHaveBeenCalledTimes(times);
+        expect(onClick).not.toHaveBeenCalled();
+    });
+
+    test('a press on the arrow stays with it; Enter, Space and a press on the row are the row', () => {
+        const onToggle = jest.fn();
+        const { arrow, row, press, onClick } = show({ isOpen: false, onToggle });
+        fireEvent.click(arrow);
+        expect(onToggle).toHaveBeenCalledTimes(1);
+        expect(onClick).not.toHaveBeenCalled();
+        press('Enter');
+        press(' ');
+        fireEvent.click(row);
+        expect(onClick).toHaveBeenCalledTimes(3);
+        expect(onToggle).toHaveBeenCalledTimes(1);
+    });
+
+    test('an arrow without a fold of its own leaves both to the row', () => {
+        const { arrow, press, onClick } = show({ isOpen: false });
+        press('ArrowRight');
+        fireEvent.click(arrow);
+        expect(onClick).toHaveBeenCalledTimes(2);
+    });
+});
+
+test.each([
+    [<span key="line"><span data-side-label>LONG_NAME</span><small>LOG</small></span>, 'LONG_NAME'],
+    [<span key="line"><span>LONG_NAME</span><small>LOG</small></span>, 'LONG_NAMELOG'],
+    ['LONG_NAME', 'LONG_NAME'],
+])('the tooltip of a cut-off name is the marked name, or else the whole text (#1610)', (aName, aTooltip) => {
+    const width = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(50);
+    const content = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(90);
+    try {
+        render(<Side.Item data-testid="row"><Side.ItemText>{aName}</Side.ItemText></Side.Item>);
+        fireEvent.mouseEnter(screen.getByTestId('row'));
+        expect(screen.getByTestId('row')).toHaveAttribute('data-tooltip-content', aTooltip);
+    } finally {
+        width.mockRestore();
+        content.mockRestore();
+    }
+});
+
 test('the close button and loading status follow the language of the open panel', async () => {
     render(
         <Side.Root title="SYS" onClose={jest.fn()}>

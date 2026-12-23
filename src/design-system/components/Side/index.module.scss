@@ -64,6 +64,8 @@ $version-accent: var(--neo-accent-text, #4199ff);
 .sideHeaderTitle {
     flex: 1;
     min-width: 0;
+    // into the room the buttons keep around their icons
+    margin-right: -4px;
     overflow: hidden;
     font-size: 13px;
     font-weight: 500;

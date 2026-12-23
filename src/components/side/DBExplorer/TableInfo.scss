@@ -73,7 +73,7 @@
             justify-content: space-between;
 
             &:hover {
-                background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
+                background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
             }
 
             &-path {
@@ -159,7 +159,7 @@
 }
 
 .db-wrap:hover {
-    background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
+    background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
 }
 .user-wrap {
     flex-direction: column;
@@ -185,7 +185,7 @@
             }
         }
         .user-folder-wrap:hover {
-            background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
+            background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
         }
     }
 }
@@ -215,7 +215,7 @@
             align-items: center;
 
             &:hover {
-                background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
+                background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
             }
 
             .label-arrow {
@@ -285,7 +285,7 @@
             }
         }
         .table-column-wrap:hover {
-            background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
+            background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
         }
         .table-type {
             font-size: 14px;
@@ -314,7 +314,7 @@
             }
 
             &:hover {
-                background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
+                background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
             }
         }
     }

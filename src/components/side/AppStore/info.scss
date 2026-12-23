@@ -137,7 +137,7 @@ a {
                 }
 
                 &:hover {
-                    background-color: var(--neo-side-hover-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
+                    background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
                     border-radius: calc(4px * var(--neo-radius-scale, 1));
                 }
             }

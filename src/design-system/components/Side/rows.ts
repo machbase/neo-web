@@ -7,17 +7,20 @@ import type { KeyboardEvent } from 'react';
 /** Marks a row or a group's name. */
 export const ROW_ATTRIBUTE = { 'data-side-row': '' } as const;
 
+/** Marks a row's arrow that folds on its own, where a press on the row does something else as well. */
+export const FOLD_ATTRIBUTE = { 'data-side-fold': '' } as const;
+
 const isShown = (aRow: HTMLElement) => aRow.checkVisibility?.() ?? true;
 
 /** The rows on screen under a node, in order. */
 export const visibleRows = (aNode: HTMLElement) => Array.from(aNode.querySelectorAll<HTMLElement>('[data-side-row]')).filter(isShown);
 
-/** The row's name when it does not fit, else ''. */
+/** The row's name when it does not fit, else ''. A name that shares its line with other text marks itself (data-side-label). */
 export const cutOffName = (aRow: HTMLElement) => {
     const sName = aRow.querySelector<HTMLElement>('[data-side-name]');
     if (!sName) return '';
     const sCut = [sName, ...sName.querySelectorAll<HTMLElement>('*')].some((aNode) => aNode.scrollWidth > aNode.clientWidth && aNode.clientWidth > 0);
-    return sCut ? (sName.textContent ?? '') : '';
+    return sCut ? ((sName.querySelector('[data-side-label]') ?? sName).textContent ?? '') : '';
 };
 
 const depthOf = (aRow: HTMLElement) => Number(aRow.dataset.depth ?? -1);
@@ -30,6 +33,7 @@ export const moveByKey = (aEvent: KeyboardEvent<HTMLElement>) => {
     const sRows = visibleRows(aEvent.currentTarget);
     const sAt = sRows.indexOf(sRow);
     const sExpanded = sRow.getAttribute('aria-expanded');
+    const fold = () => (sRow.querySelector<HTMLElement>('[data-side-fold]') ?? sRow).click();
     let sMove: (() => void) | undefined;
     switch (aEvent.key) {
         case 'ArrowDown':
@@ -39,11 +43,11 @@ export const moveByKey = (aEvent: KeyboardEvent<HTMLElement>) => {
             sMove = () => sRows[sAt - 1]?.focus();
             break;
         case 'ArrowRight':
-            sMove = () => sExpanded === 'false' && sRow.click();
+            sMove = () => sExpanded === 'false' && fold();
             break;
         case 'ArrowLeft':
             sMove = () => {
-                if (sExpanded === 'true') sRow.click();
+                if (sExpanded === 'true') fold();
                 else
                     sRows
                         .slice(0, sAt)

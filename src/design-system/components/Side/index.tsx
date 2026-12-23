@@ -7,7 +7,7 @@ import { Children, createContext, isValidElement, useContext, useState, useMemo,
 import { Tooltip } from 'react-tooltip';
 import { Button } from '../Button';
 import { useTranslation } from 'react-i18next';
-import { ROW_ATTRIBUTE, cutOffName, moveByKey, visibleRows } from './rows';
+import { FOLD_ATTRIBUTE, ROW_ATTRIBUTE, cutOffName, moveByKey, visibleRows } from './rows';
 
 /** The height a section keeps when it is folded to its name (.sideGroup: 24px and the 7px over it). */
 export const SIDE_SECTION_FOLDED = 31;
@@ -121,6 +121,8 @@ export interface SideItemMetaProps {
 export interface SideItemArrowProps {
     isOpen: boolean;
     className?: string;
+    /** Folds without the row's own press. Without it, the row's press folds. */
+    onToggle?: () => void;
 }
 
 export interface SideButtonProps {
@@ -160,7 +162,9 @@ const SideWrapper = ({ children, title, toggle, onClose }: SideWrapperProps) => 
                 <header className={styles.sideHeader} data-testid="side-panel-header">
                     {toggle}
                     <span className={styles.sideHeaderLead} ref={setLead} />
-                    <h2 className={styles.sideHeaderTitle}>{title}</h2>
+                    <h2 className={styles.sideHeaderTitle} title={title}>
+                        {title}
+                    </h2>
                     <div className={styles.sideHeaderActions}>
                         <span className={styles.sideHeaderSlot} ref={setActions} />
                         {onClose ? (
@@ -447,9 +451,20 @@ const SideItemMeta = ({ children, className }: SideItemMetaProps) => {
     return <span className={[styles.itemMeta, className].filter(Boolean).join(' ')}>{children}</span>;
 };
 
-const SideItemArrow = ({ isOpen, className }: SideItemArrowProps) => {
+/** An arrow that takes presses takes them over the row's height, not over its 12px alone. */
+const FOLD_AREA = { margin: -7, padding: 7 };
+
+const SideItemArrow = ({ isOpen, className, onToggle }: SideItemArrowProps) => {
+    const sFold = onToggle && {
+        ...FOLD_ATTRIBUTE,
+        style: FOLD_AREA,
+        onClick: (aEvent: React.MouseEvent) => {
+            aEvent.stopPropagation();
+            onToggle();
+        },
+    };
     return (
-        <span className={[styles.sideChevron, isOpen && styles.open, className].filter(Boolean).join(' ')}>
+        <span className={[styles.sideChevron, isOpen && styles.open, className].filter(Boolean).join(' ')} {...sFold}>
             <LuChevronRight size={12} aria-hidden />
         </span>
     );
