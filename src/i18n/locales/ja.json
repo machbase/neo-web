@@ -8737,6 +8737,66 @@
         },
         "y-axis": {
             "label": "Y 軸"
+        },
+        "split": {
+            "label": "分割基準"
+        },
+        "no-split": {
+            "label": "なし"
+        },
+        "kind-time": {
+            "label": "時刻"
+        },
+        "kind-number": {
+            "label": "数値"
+        },
+        "kind-text": {
+            "label": "文字"
+        },
+        "shape": {
+            "aria-label": "チャートの種類"
+        },
+        "line": {
+            "label": "線"
+        },
+        "bar": {
+            "label": "棒"
+        },
+        "dot": {
+            "label": "点"
+        },
+        "rows": {
+            "label_other": "{{rows}}行"
+        },
+        "cut": {
+            "label": "最初の{{rows}}行のみ表示"
+        },
+        "series": {
+            "label": "{{total}}件中{{shown}}件"
+        },
+        "legend": {
+            "aria-label": "凡例。名前を押すと表示・非表示を切り替えます"
+        },
+        "plot": {
+            "aria-label": "{{name}} のチャート"
+        },
+        "loading": {
+            "message": "チャートの値を読み込み中"
+        },
+        "load": {
+            "error": "チャートの値を読み込めませんでした"
+        },
+        "idle": {
+            "title": "実行結果がありません",
+            "body": "文を実行すると、結果をチャートで表示できます。"
+        },
+        "no-number": {
+            "title": "チャートに描く数値カラムがありません",
+            "body": "数値カラムも一緒に取得すると、チャートで表示できます。"
+        },
+        "no-rows": {
+            "title": "描く値がありません",
+            "body": "取得した行がありません。"
         }
     },
     "chart-type-choice": {

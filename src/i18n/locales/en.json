@@ -8742,6 +8742,67 @@
         },
         "y-axis": {
             "label": "Y Axis"
+        },
+        "split": {
+            "label": "Split by"
+        },
+        "no-split": {
+            "label": "None"
+        },
+        "kind-time": {
+            "label": "Time"
+        },
+        "kind-number": {
+            "label": "Number"
+        },
+        "kind-text": {
+            "label": "Text"
+        },
+        "shape": {
+            "aria-label": "Chart type"
+        },
+        "line": {
+            "label": "Line"
+        },
+        "bar": {
+            "label": "Bar"
+        },
+        "dot": {
+            "label": "Points"
+        },
+        "rows": {
+            "label_one": "{{rows}} row",
+            "label_other": "{{rows}} rows"
+        },
+        "cut": {
+            "label": "First {{rows}} rows only"
+        },
+        "series": {
+            "label": "{{shown}} of {{total}}"
+        },
+        "legend": {
+            "aria-label": "Legend. Press a name to hide or show it"
+        },
+        "plot": {
+            "aria-label": "Chart of {{name}}"
+        },
+        "loading": {
+            "message": "Loading the values for the chart"
+        },
+        "load": {
+            "error": "Could not load the values for the chart"
+        },
+        "idle": {
+            "title": "There is no result yet",
+            "body": "Run a statement to see its result as a chart."
+        },
+        "no-number": {
+            "title": "There is no number column to draw",
+            "body": "Select a number column as well to see a chart."
+        },
+        "no-rows": {
+            "title": "There is nothing to draw",
+            "body": "The query returned no rows."
         }
     },
     "chart-type-choice": {

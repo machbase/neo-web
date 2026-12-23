@@ -1,4 +1,4 @@
-import { envDirectiveReasons, sqlBasicChartFormatter, sqlBasicFormatter, sqlCsvDownloadUrl, sqlSheetFormatter, SqlStatementEnv } from './sqlFormatter';
+import { envDirectiveReasons, sqlBasicFormatter, sqlChartRowsFormatter, sqlCsvDownloadUrl, sqlSheetFormatter, SqlStatementEnv } from './sqlFormatter';
 
 const BASIC_TAIL = "\nDROP(0)\nTAKE(200)\nJSON(timeformat('ns.str'), tz('UTC'))";
 const SHEET_TAIL = "\nMARKDOWN(html(true), rownum(true), heading(true), brief(false), timeformat('ns'), tz('UTC'))";
@@ -107,27 +107,21 @@ describe('sqlCsvDownloadUrl', () => {
     });
 });
 
-describe('sqlBasicChartFormatter', () => {
-    // Captured by running the pre-`env` implementation (`git show HEAD:src/utils/sqlFormatter.ts`); do not hand-edit.
-    const CHART_SINK = 'CHART(\n            theme("dark"),\n            chartOption({\n                backgroundColor: "#252525",\n                "animation": false,\n                "dataZoom": [{"type": "slider","end": 100}],\n                "color": ["#5470c6","#91cc75","#fac858","#ee6666","#73c0de","#3ba272","#fc8452","#9a60b4","#ea7ccc"],\n                "legend": {"show": true,"type": "","top": 0},\n                "title": {},\n                "tooltip": {"show": true,"trigger": "axis","axisPointer": {"type": "cross","show": false}},\n                "xAxis": {"name": "TIME", "type": "category", "data": column(0)}, \n                "yAxis": {"name": "VALUE", "type": "value"},\n                "series": [{"name": "VALUE", "type": "line", "data": column(1)}],\n            })\n        )';
-    const CHART_AXIS = { x: 'TIME', y: 'VALUE', xIndex: 0, yIndex: 1, list: ['TIME', 'VALUE'] };
-    const chart = (env?: ENV) => sqlBasicChartFormatter('select * from example', CHART_AXIS, env);
+describe('sqlChartRowsFormatter', () => {
+    const TAIL = "\nTAKE(5001)\nJSON(timeformat('2006-01-02 15:04:05.999999999 -07:00'), tz('UTC'))";
+    const chart = (env?: ENV) => sqlChartRowsFormatter('select * from example', 'UTC', 5001, env);
 
-    // REGRESSION: must stay byte-identical to the pre-`env` output.
     test('no env', () => {
-        expect(chart()).toEqual('SQL(`select * from example`)\nTAKE(5000)\n' + CHART_SINK);
-    });
-    test('bridge only', () => {
-        expect(chart({ bridge: 'my-bridge' })).toEqual("SQL(bridge('my-bridge'),`select * from example`)\nTAKE(5000)\n" + CHART_SINK);
-    });
-    test('use only', () => {
-        expect(chart({ use: 'my-db' })).toEqual("SQL(use('my-db'),`select * from example`)\nTAKE(5000)\n" + CHART_SINK);
-    });
-    test('bridge + use emits bridge first', () => {
-        expect(chart({ bridge: 'my-bridge', use: 'my-db' })).toEqual("SQL(bridge('my-bridge'),use('my-db'),`select * from example`)\nTAKE(5000)\n" + CHART_SINK);
-    });
-    test('empty env values are ignored', () => {
+        expect(chart()).toEqual('SQL(`select * from example`)' + TAIL);
         expect(chart({ bridge: '', use: '' })).toEqual(chart());
+    });
+    test('the source of the rows: bridge and use before the statement, named after it', () => {
+        expect(chart({ bridge: 'my-bridge', use: 'my-db', named: { tag: 'x' } })).toEqual(
+            "SQL(bridge('my-bridge'),use('my-db'),`select * from example`, named('tag', 'x'))" + TAIL
+        );
+    });
+    test('the statement\'s own zone is followed, its time format is not', () => {
+        expect(chart({ timeformat: 'ns', tz: 'Asia/Seoul' })).toEqual(chart().replace("tz('UTC')", "tz('Asia/Seoul')"));
     });
 });
 
@@ -180,7 +174,7 @@ describe('named parameters', () => {
     const CSV_URL = 'https://neo.example/web/api/tql-exec';
     const csv = (env?: ENV) =>
         sqlCsvDownloadUrl({ aUrl: CSV_URL, aSql: 'select * from example', aTimeFormat: 'ns', aTimeZone: 'UTC', aToken: 'tok', env });
-    const chart = (env?: ENV) => sqlBasicChartFormatter('select * from example', undefined, env);
+    const chart = (env?: ENV) => sqlChartRowsFormatter('select * from example', 'UTC', 5001, env);
 
     test('a named argument follows the statement, not precedes it', () => {
         expect(basic({ named: { tag: 'x' } })).toEqual("SQL(`select * from example`, named('tag', 'x'))" + BASIC_TAIL);
@@ -280,8 +274,6 @@ describe('output format env', () => {
         sqlSheetFormatter({ aSql: SQL_TEXT, aBrief: false, env, aTimeFormat: aFormat, aTimeZone });
     const csvWith = (env?: ENV, aFormat = TOOLBAR_FORMAT, aTimeZone = TOOLBAR_TZ) =>
         sqlCsvDownloadUrl({ aUrl: CSV_URL, aSql: CSV_SQL, aTimeFormat: aFormat, aTimeZone, aToken: 'tok-123', env });
-    const CHART_AXIS = { x: 'TIME', y: 'VALUE', xIndex: 0, yIndex: 1, list: ['TIME', 'VALUE'] };
-    const chartWith = (env?: ENV) => sqlBasicChartFormatter(SQL_TEXT, CHART_AXIS, env);
 
     const SQL_HEAD = 'SQL(`select * from example`)';
     const CSV_HEAD = 'https://neo.example/web/api/tql-exec?$=SQL(%60select%20%2a%20from%20example%20where%20name%20%3D%20%27a%20b%27%60)%0ACSV(';
@@ -300,7 +292,6 @@ describe('output format env', () => {
             expect(basicWith({})).toEqual(basicWith());
             expect(sheetWith({})).toEqual(sheetWith());
             expect(csvWith({})).toEqual(csvWith());
-            expect(chartWith({})).toEqual(chartWith());
         });
 
         // `-- env: reset` clears the directive to an empty string rather than removing the key, so
@@ -489,7 +480,6 @@ describe('output format env', () => {
             expect(basicWith(sStatementB)).toEqual(basicWith());
             expect(sheetWith(sStatementB)).toEqual(sheetWith());
             expect(csvWith(sStatementB)).toEqual(csvWith());
-            expect(chartWith(sStatementB)).toEqual(chartWith());
         });
 
         test('directives do not leak between the four builders of one statement', () => {
@@ -499,36 +489,6 @@ describe('output format env', () => {
             expect(basicWith(sEnv)).toContain("timeformat('ns.str')");
             expect(sheetWith(sEnv)).toContain("timeformat('ns')");
             expect(csvWith(sEnv)).toContain('timeformat(%22ns%22)');
-            expect(chartWith(sEnv)).toEqual(chartWith());
-        });
-    });
-
-    /**
-     * CHART writes none of the three, and that is a measured decision rather than an oversight.
-     *
-     * Two CHART runs differing only in `tz` came back as byte-identical JS assets carrying raw
-     * epoch millis, because the server's CHART exporter implements none of these setters. Writing
-     * them anyway would be dead TQL. This block is the pin on that decision: if someone adds them
-     * "for consistency", these fail and the comment above `sqlBasicChartFormatter` gets read.
-     */
-    describe('the chart sink ignores all three', () => {
-        test('byte-identical with every field set', () => {
-            expect(chartWith({ timeformat: 'ns', tz: 'Asia/Seoul', binaryformat: 'hex' })).toEqual(chartWith());
-        });
-
-        test('no trace of them anywhere in the output', () => {
-            const sChart = chartWith({ timeformat: 'ns', tz: 'Asia/Seoul', binaryformat: 'hex' });
-            expect(sChart).not.toContain('timeformat');
-            expect(sChart).not.toContain('binaryformat');
-            expect(sChart).not.toContain('Asia/Seoul');
-        });
-
-        // What the chart DOES carry is the source of the rows, and the new fields must not get in
-        // the way of it — `bridge`/`use` still precede the statement, `named` still follows it.
-        test('bridge, use and named are still written alongside them', () => {
-            const sChart = chartWith({ bridge: 'my-bridge', use: 'my-db', named: { tag: 'x' }, timeformat: 'ns', tz: 'Asia/Seoul', binaryformat: 'hex' });
-            expect(sChart).toContain("SQL(bridge('my-bridge'),use('my-db'),`select * from example`, named('tag', 'x'))\nTAKE(5000)\n");
-            expect(sChart).toEqual(chartWith({ bridge: 'my-bridge', use: 'my-db', named: { tag: 'x' } }));
         });
     });
 
@@ -555,9 +515,8 @@ describe('SQL with a backtick', () => {
     test('sqlSheetFormatter writes it single-quoted with escapes', () => {
         expect(sqlSheetFormatter({ aSql: SQL, aBrief: false, aTimeFormat: 'ns', aTimeZone: 'UTC' })).toEqual(sheet().replace('`select * from example`', LITERAL));
     });
-    test('sqlBasicChartFormatter writes it single-quoted with escapes', () => {
-        const AXIS = { x: 'TIME', y: 'VALUE', xIndex: 0, yIndex: 1, list: ['TIME', 'VALUE'] };
-        expect(sqlBasicChartFormatter(SQL, AXIS)).toEqual(sqlBasicChartFormatter('select * from example', AXIS).replace('`select * from example`', LITERAL));
+    test('sqlChartRowsFormatter writes it single-quoted with escapes', () => {
+        expect(sqlChartRowsFormatter(SQL, 'UTC', 1)).toContain('SQL(' + LITERAL + ')\nTAKE(1)');
     });
     test('sqlCsvDownloadUrl encodes the single-quoted literal', () => {
         const sUrl = sqlCsvDownloadUrl({ aUrl: 'u', aSql: SQL, aTimeFormat: 'ns', aTimeZone: 'UTC', aToken: 't' });
@@ -565,16 +524,5 @@ describe('SQL with a backtick', () => {
     });
     test('a statement without a backtick keeps the backtick literal', () => {
         expect(sqlBasicFormatter("select 'a''b'\nfrom example", 1, 'ns', 'UTC')).toContain("SQL(`select 'a''b'\nfrom example`)");
-    });
-});
-
-describe('sqlBasicChartFormatter chart look', () => {
-    const axis = { x: 'TIME', y: 'VALUE', xIndex: 0, yIndex: 1, list: ['TIME', 'VALUE'] };
-    test('the dark panel by default, the given look otherwise', () => {
-        expect(sqlBasicChartFormatter('SELECT 1', axis)).toContain('theme("dark"),\n            chartOption({\n                backgroundColor: "#252525",');
-        const light = sqlBasicChartFormatter('SELECT 1', axis, undefined, { theme: 'white', background: '#f0f2fb' });
-        expect(light).toContain('theme("white")');
-        expect(light).toContain('backgroundColor: "#f0f2fb"');
-        expect(light).not.toContain('#252525');
     });
 });

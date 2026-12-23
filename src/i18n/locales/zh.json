@@ -8746,6 +8746,66 @@
         },
         "y-axis": {
             "label": "Y 轴"
+        },
+        "split": {
+            "label": "拆分依据"
+        },
+        "no-split": {
+            "label": "无"
+        },
+        "kind-time": {
+            "label": "时间"
+        },
+        "kind-number": {
+            "label": "数值"
+        },
+        "kind-text": {
+            "label": "文本"
+        },
+        "shape": {
+            "aria-label": "图表类型"
+        },
+        "line": {
+            "label": "折线"
+        },
+        "bar": {
+            "label": "柱状"
+        },
+        "dot": {
+            "label": "散点"
+        },
+        "rows": {
+            "label_other": "{{rows}} 行"
+        },
+        "cut": {
+            "label": "仅显示前 {{rows}} 行"
+        },
+        "series": {
+            "label": "{{total}} 个中的 {{shown}} 个"
+        },
+        "legend": {
+            "aria-label": "图例。点击名称可隐藏或显示"
+        },
+        "plot": {
+            "aria-label": "{{name}} 图表"
+        },
+        "loading": {
+            "message": "正在加载图表数据"
+        },
+        "load": {
+            "error": "无法加载图表数据"
+        },
+        "idle": {
+            "title": "没有执行结果",
+            "body": "执行语句后，即可用图表查看结果。"
+        },
+        "no-number": {
+            "title": "没有可绘制的数值列",
+            "body": "同时查询数值列，即可用图表查看。"
+        },
+        "no-rows": {
+            "title": "没有可绘制的值",
+            "body": "查询没有返回任何行。"
         }
     },
     "chart-type-choice": {

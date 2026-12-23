@@ -8738,6 +8738,67 @@
         },
         "y-axis": {
             "label": "Y축"
+        },
+        "split": {
+            "label": "나누는 기준"
+        },
+        "no-split": {
+            "label": "없음"
+        },
+        "kind-time": {
+            "label": "시각"
+        },
+        "kind-number": {
+            "label": "숫자"
+        },
+        "kind-text": {
+            "label": "글자"
+        },
+        "shape": {
+            "aria-label": "차트 모양"
+        },
+        "line": {
+            "label": "선"
+        },
+        "bar": {
+            "label": "막대"
+        },
+        "dot": {
+            "label": "점"
+        },
+        "rows": {
+            "label_one": "{{rows}}행",
+            "label_other": "{{rows}}행"
+        },
+        "cut": {
+            "label": "처음 {{rows}}행만 표시"
+        },
+        "series": {
+            "label": "{{total}}개 중 {{shown}}개"
+        },
+        "legend": {
+            "aria-label": "범례. 누르면 숨기거나 다시 보입니다"
+        },
+        "plot": {
+            "aria-label": "{{name}} 차트"
+        },
+        "loading": {
+            "message": "차트에 그릴 값을 불러오는 중"
+        },
+        "load": {
+            "error": "차트에 그릴 값을 불러오지 못했습니다"
+        },
+        "idle": {
+            "title": "실행한 결과가 없습니다",
+            "body": "문장을 실행하면 결과를 차트로 볼 수 있습니다."
+        },
+        "no-number": {
+            "title": "차트로 그릴 숫자 컬럼이 없습니다",
+            "body": "숫자 컬럼을 함께 조회하면 차트로 볼 수 있습니다."
+        },
+        "no-rows": {
+            "title": "그릴 값이 없습니다",
+            "body": "조회한 행이 없습니다."
         }
     },
     "chart-type-choice": {

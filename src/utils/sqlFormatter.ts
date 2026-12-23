@@ -255,72 +255,26 @@ export const sqlCsvDownloadUrl = ({
     );
 };
 
-const Animation = `"animation": false`;
-const DataZoom = `"dataZoom": [{"type": "slider","end": 100}]`;
-const Color = `"color": ["#5470c6","#91cc75","#fac858","#ee6666","#73c0de","#3ba272","#fc8452","#9a60b4","#ea7ccc"]`;
-// `top` pins v5's default: v6 moved legends to the bottom, onto the slider dataZoom above.
-const Legend = `"legend": {"show": true,"type": "","top": 0}`;
-const Title = `"title": {}`;
-const Tooltip = `"tooltip": {"show": true,"trigger": "axis","axisPointer": {"type": "cross","show": false}}`;
-
-/** sqlBasicChartFormatter
+/** The rows the SQL editor's CHART tab draws (#1610).
  *
- * This one writes no `timeformat`, `tz` or `binaryformat`, and that is deliberate — do not "fix"
- * it by adding them.
+ * The times come as the clock of the zone shows them, with that zone's offset: the chart's axis then reads as the
+ * grid's column does, whichever zone was picked (`LOCAL` is the server's own, which the browser cannot know). A
+ * statement's `-- env: timeformat=` is how the grid writes times, so it is not followed here; `tz` is.
  *
- * Measured, not assumed. Two runs of the CHART tab differing only in `tz` came back as
- * byte-identical JS assets carrying raw epoch millis (`_column_0=[1704164645000]`), and the server
- * binary confirms why: the CHART exporter implements none of the three setters. The only
- * `SetTimeformat` in that neighbourhood belongs to the legacy ChartW compatibility path. Writing
- * the arguments anyway would produce dead TQL — no effect on the drawing, and a shifted CHART
- * string for the regression tests to trip over.
- *
- * What does matter on this path is the source of the rows, `bridge`/`use`/`named`, and those are
- * SQL() arguments handled below. The chart is fed the merged `env` all the same, so the day the
- * exporter grows these setters the value is already here.
- *
- * @argument aSql   string;
- * @argument aAxis  { x, y, xIndex, yIndex, list };
- * @argument env    SqlStatementEnv; // the `-- env:` directives the splitter parsed
- * @argument aChart { theme, background }; // the app theme's chart look (appChartTheme), dark by default
+ * @argument aSql       string;
+ * @argument aTimeZone  string;
+ * @argument aTake      number;
+ * @argument env        SqlStatementEnv; // the `-- env:` directives the splitter parsed
  */
-export const sqlBasicChartFormatter = (
-    aSql: string,
-    aAxis?: { x: string; y: string; xIndex: number; yIndex: number; list: string[] },
-    env?: SqlStatementEnv,
-    aChart: { theme: string; background: string } = { theme: 'dark', background: '#252525' }
-) => {
-    const sSeries = aAxis?.list
-        .map((colName: string, aIdx: number) => {
-            if (colName !== aAxis?.x) return `{"name": "${colName}", "type": "line", "data": column(${aIdx})}`;
-        })
-        .filter((aItem: any) => aItem);
-
+export const sqlChartRowsFormatter = (aSql: string, aTimeZone: string, aTake: number, env?: SqlStatementEnv) => {
     const bridgeText = env?.bridge ? `bridge(${tqlSingleQuoted(env.bridge)}),` : '';
     const useText = env?.use ? `use(${tqlSingleQuoted(env.use)}),` : '';
-
     return (
         'SQL(' +
         bridgeText +
         useText +
         tqlSqlLiteral(aSql) +
         namedArguments(env?.named) +
-        ')\n' +
-        'TAKE(5000)\n' +
-        `CHART(
-            theme("${aChart.theme}"),
-            chartOption({
-                backgroundColor: "${aChart.background}",
-                ${Animation},
-                ${DataZoom},
-                ${Color},
-                ${Legend},
-                ${Title},
-                ${Tooltip},
-                "xAxis": {"name": "${aAxis?.x}", "type": "category", "data": column(${aAxis?.xIndex})}, 
-                "yAxis": {"name": "${aAxis?.y}", "type": "value"},
-                "series": [${sSeries}],
-            })
-        )`
+        `)\nTAKE(${aTake})\nJSON(timeformat('2006-01-02 15:04:05.999999999 -07:00'), tz(${tqlSingleQuoted(env?.tz || aTimeZone)}))`
     );
 };

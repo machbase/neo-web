@@ -1,0 +1,357 @@
+@use '@/design-system/tokens' as t;
+
+// The SQL editor's CHART tab (#1610): one line of choices, the legend, and the plot in the height that is left.
+.chart {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+    color: t.$text-primary;
+    font-family: t.$font-family-pretendard;
+    font-size: 13px;
+    line-height: 1.5;
+    container: sql-chart / inline-size;
+}
+
+.controls {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 10px 16px 0 20px;
+}
+
+.pick {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.menuRoot {
+    min-width: 0;
+}
+
+.trigger {
+    &:hover {
+        opacity: 1;
+    }
+
+    button {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        height: 28px;
+        max-width: 220px;
+        padding: 0 8px 0 12px;
+        color: t.$text-primary;
+        font-size: 12px;
+        font-weight: 500;
+        background: t.$field-bg;
+        border: 1px solid t.$field-border;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover,
+        &[aria-expanded='true'] {
+            background: linear-gradient(t.$soft-hover-bg, t.$soft-hover-bg), t.$field-bg;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: 1px;
+        }
+
+        > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        svg {
+            flex: none;
+            color: t.$text-tertiary;
+        }
+    }
+}
+
+.menu {
+    width: 244px;
+    // the list starts at its button's own edge
+    margin-left: -8px;
+
+    h4 {
+        margin: 0;
+        padding: 5px 8px 3px;
+        color: t.$text-tertiary;
+        font-size: 11px;
+        font-weight: 400;
+    }
+}
+
+.kind {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: t.$text-tertiary;
+    font-size: 11px;
+}
+
+.check {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    color: t.$text-primary;
+    font-size: 13px;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: t.rounded(4px);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: t.$menu-item-hover-bg;
+        outline: none;
+    }
+
+    &[aria-disabled='true'] {
+        cursor: default;
+        opacity: 0.45;
+    }
+
+    > i {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 16px;
+        height: 16px;
+        border: 1px solid t.$border-color-strong;
+        border-radius: t.rounded(4px);
+    }
+
+    &[aria-checked='true'] > i {
+        color: t.$text-on-accent;
+        background: t.$accent-main;
+        border-color: t.$accent-main;
+    }
+
+    > span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    > small {
+        color: t.$text-tertiary;
+        font-size: 11px;
+    }
+}
+
+.shapes {
+    display: inline-flex;
+    flex: none;
+    box-sizing: border-box;
+    height: 28px;
+    padding: 2px;
+    background: t.$bg-well;
+    border: 1px solid t.alpha(t.$border-color-default, 0.77);
+    border-radius: t.rounded(7px);
+
+    button {
+        height: 22px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font-size: 12px;
+        font-weight: 400;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(5px);
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-primary;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    button[aria-pressed='true'] {
+        color: t.$text-primary;
+        font-weight: 500;
+        background: t.alpha(t.$neutral-main, 0.28);
+    }
+}
+
+.note {
+    margin-left: auto;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+.legendRow {
+    display: flex;
+    flex: none;
+    gap: 16px;
+    align-items: flex-start;
+    min-height: 12px;
+    padding: 10px 16px 0 20px;
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    min-width: 0;
+
+    button {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        min-width: 0;
+        max-width: 260px;
+        height: 20px;
+        padding: 0;
+        color: t.$text-secondary;
+        font-size: 12px;
+        font-weight: 400;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-primary;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: 2px;
+        }
+
+        &[aria-pressed='false'] {
+            opacity: 0.45;
+        }
+
+        > i {
+            flex: none;
+            width: 14px;
+            height: 2px;
+            border-radius: 1px;
+        }
+
+        > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    &[data-shape='bar'] i {
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+    }
+
+    &[data-shape='dot'] i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+    }
+
+    small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 20px;
+        white-space: nowrap;
+    }
+}
+
+.plot {
+    flex: 1 1 0;
+    min-height: 160px;
+    margin: 10px 16px 14px 8px;
+}
+
+.busy {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 24px 48px;
+    color: t.$text-secondary;
+
+    svg {
+        animation: turn 1s linear infinite;
+    }
+}
+
+@keyframes turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .busy svg {
+        animation: none;
+    }
+}
+
+// The rows and the zone stand on the first line, or on the legend's when this part of the editor is narrow.
+.noteLow {
+    display: none;
+}
+
+@container sql-chart (max-width: 790px) {
+    .noteLong.noteTop {
+        display: none;
+    }
+
+    .noteLong.noteLow {
+        display: block;
+    }
+}
+
+@container sql-chart (max-width: 720px) {
+    .controls {
+        gap: 8px 12px;
+    }
+
+    .trigger button {
+        max-width: 150px;
+    }
+
+    .noteTop {
+        display: none;
+    }
+
+    .noteLow {
+        display: block;
+    }
+}
+
+@container sql-chart (max-width: 520px) {
+    .controls,
+    .legendRow {
+        padding-left: 16px;
+    }
+}

@@ -3,7 +3,7 @@ import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs } from '@/design-system/components';
 import RESULT from './result';
 import { sqlDiagnosticText, type SqlDiagnostic } from './sqlDiagnostic';
-import CHART from '@/components/chart';
+import CHART, { type ChartRun } from '@/components/chart';
 import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue, type GBoardListType } from '@/features/tabs/runtime';
 import { getTqlChart } from '@/api/repository/machiot';
@@ -114,8 +114,8 @@ const SqlEditor = ({
     const [sTextField, setTextField] = useState<'' | 'processing' | 'cancelled'>('');
     const [sMoreResult, setMoreResult] = useState<boolean>(false);
     const [sShowRowNumber, setShowRowNumber] = useState<boolean>(true);
-    const [sChartAxisList, setChartAxisList] = useState<string[]>([]);
-    const [sChartQueryList, setChartQueryList] = useState<STATEMENT_TYPE[] | []>([]);
+    // What the CHART tab draws from: the run whose rows the RESULT tab holds, in the database that run used.
+    const [sChartRun, setChartRun] = useState<ChartRun | undefined>(undefined);
     const sSaveCommand = useRef<any>(null);
     const sNavi = useRef(null);
     const [sProcessing, setProcessing] = useState<boolean>(false);
@@ -160,10 +160,6 @@ const SqlEditor = ({
         sqlMultiLineParser();
     };
 
-    const getTargetQuery = (): string => {
-        return sOldFetchTxt?.text ?? '';
-    };
-
     /**
      * Picking a database says nothing anywhere else. The console is shared by every tab, so a line
      * about this worksheet's chip would surface while the user is running something in another one
@@ -183,8 +179,7 @@ const SqlEditor = ({
         setErrLog(null);
         setEnvReasons(null);
         setNotice(null);
-        setChartQueryList([]);
-        setChartAxisList([]);
+        setChartRun(undefined);
     };
 
     const sqlMultiLineParser = async (_text?: string, aLocation?: LocationType) => {
@@ -224,13 +219,9 @@ const SqlEditor = ({
                 selection: { startColumn: 1, endColumn: 1, startLineNumber: line, endLineNumber: line,
                     positionColumn: 1, positionLineNumber: line, selectionStartColumn: 1, selectionStartLineNumber: line },
             };
-            // The chip's value joins `env` here, once — the grid, "more rows" and the CSV download
-            // all read the statement this produces, so they stay pinned to the database the run used.
-            // Filter first, then merge, so the raw and merged arrays stay index-aligned. The CHART
-            // tab needs the raw one: it issues its own query and has to re-apply the *current*
-            // chip, which it cannot do to a statement that already carries an injected `env.use`.
-            const sRawQuery = SqlSplitHelper(cursor, splitList);
-            const sParsedQuery = applyTargetDatabase<SplitItemType>(sRawQuery, sTargetDb);
+            // The chip's value joins `env` here, once — the grid, "more rows", the CSV download and the
+            // CHART tab all read the statement this produces, so they stay pinned to the database the run used.
+            const sParsedQuery = applyTargetDatabase<SplitItemType>(SqlSplitHelper(cursor, splitList), sTargetDb);
 
             if (!sParsedQuery || sParsedQuery?.length === 0 || (sParsedQuery?.length === 1 && sParsedQuery[0]?.length === 0)) {
                 setNotice(nothingRunNotice(cursor, splitList));
@@ -241,7 +232,7 @@ const SqlEditor = ({
             clearResult();
             setProcessing(true);
             setTextField('processing');
-            await fetchSql(sParsedQuery, sRawQuery, signal);
+            await fetchSql(sParsedQuery, signal);
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
                 setTextField('cancelled');
@@ -267,7 +258,7 @@ const SqlEditor = ({
     };
 
     const fetchSql = useCallback(
-        async (aParsedQuery: STATEMENT_TYPE[], aRawQuery: STATEMENT_TYPE[], signal: AbortSignal) => {
+        async (aParsedQuery: STATEMENT_TYPE[], signal: AbortSignal) => {
             setEndRecord(() => false);
             setEnvReasons(envDirectiveReasons(aParsedQuery));
             const sQueryReslutList: any = [];
@@ -314,18 +305,8 @@ const SqlEditor = ({
             }
 
             const sLowerQuery = aParsedQuery[sQueryReslutList.length - 1];
-            // The chart gets the statement as the splitter reported it — `-- env: use=` intact, no
-            // chip value merged in — so a later chip change is not mistaken for a directive.
-            const sLowerRawQuery = aRawQuery[sQueryReslutList.length - 1] ?? sLowerQuery;
-
-            // insert, create, delete, update...
-            if (sQueryReslutList.at(-1)?.data?.success && sQueryReslutList.at(-1)?.data?.data && sQueryReslutList.at(-1)?.data?.data?.columns) {
-                setChartQueryList([sLowerRawQuery]);
-                setChartAxisList(sQueryReslutList.at(-1).data.data.columns);
-            } else {
-                setChartQueryList([]);
-                setChartAxisList([]);
-            }
+            const sResult = sQueryReslutList.at(-1)?.data?.data;
+            setChartRun(sResult?.columns ? { statement: sLowerQuery, timeZone: sTimeZone, columns: sResult.columns, types: sResult.types ?? [], rows: sResult.rows ?? [] } : undefined);
 
             setResultLimit(2);
             setElapse(String(sQueryReslutList.at(-1)?.data?.elapse ?? ''));
@@ -434,21 +415,6 @@ const SqlEditor = ({
         return sParts.join(' · ');
     }, [sSqlResponseData, sElapse, t]);
 
-    /**
-     * The statement the CHART tab draws from, with the chip's value merged in.
-     *
-     * The chip rides on `pQueryList` rather than CHART's `pTargetDb` on purpose. Both reach the
-     * same place — `applyTargetDatabase` inside the chart is a no-op once `pTargetDb` is null, so
-     * `env.use` set here is what the chart query carries — but only `pTargetDb` sits in the
-     * chart's redraw effect. Handing the value over this way means picking a database costs
-     * nothing: the drawing stays as it is until the user presses the chart's own play button,
-     * which reads this prop at click time and redraws against whatever the chip says then.
-     *
-     * If CHART's effect ever grows a `pQueryList` dependency, that gating is gone and every chip
-     * change fires a query again.
-     */
-    const sChartQueryListForDraw = useMemo(() => applyTargetDatabase<STATEMENT_TYPE>(sChartQueryList, sTargetDb), [sChartQueryList, sTargetDb]);
-
     return (
         <>
             <Page pRef={sSaveCommand}>
@@ -518,7 +484,7 @@ const SqlEditor = ({
                     <Pane style={{ overflow: 'initial' }} minSize={50}>
                         {/* The result side on its own: a result that cannot be shown no longer takes the query editor with
                             it, so the query can be fixed and run again — the next result is shown afresh. */}
-                        <ErrorBoundary name="tab-result:sql" variant="region" resetKeys={[sSqlResponseData, sTextField, sErrLog, sChartQueryList, sSelectedSubTab]}>
+                        <ErrorBoundary name="tab-result:sql" variant="region" resetKeys={[sSqlResponseData, sTextField, sErrLog, sChartRun, sSelectedSubTab]}>
                             <Page.Header>
                                 <Tabs.Root
                                     selectedTab={sSelectedSubTab}
@@ -620,14 +586,7 @@ const SqlEditor = ({
                                     </div>
                                 ) : null}
 
-                                <CHART
-                                    pQueryList={sChartQueryListForDraw}
-                                    pDisplay={sSelectedSubTab === 'CHART' ? '' : 'none'}
-                                    pChartAixsList={sChartAxisList}
-                                    pIsVertical={isVertical}
-                                    pSqlQueryTxt={getTargetQuery}
-                                    pSizes={sizes}
-                                />
+                                <CHART run={sChartRun} isRunning={sTextField === 'processing'} isShown={sSelectedSubTab === 'CHART'} />
                             </Page.Body>
                         </ErrorBoundary>
                     </Pane>
