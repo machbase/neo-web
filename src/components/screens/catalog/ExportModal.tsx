@@ -34,7 +34,7 @@ export const ExportModal = ({ state, onClose }: { state: TableState; onClose: ()
         onClose();
     };
     return (
-        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.typeface}`} data-testid="catalog-export-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.ground}`} data-testid="catalog-export-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.catalog.export.title')}</Modal.Title>
                 <Modal.Close />

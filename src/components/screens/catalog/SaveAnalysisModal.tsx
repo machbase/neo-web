@@ -90,11 +90,11 @@ export const SaveAnalysisModal = ({ data: { table, schema, tags, picked, unit },
                     onClose();
                 }}
                 onRetry={() => void handleSave()}
-                className={dialog.typeface}
+                className={dialog.ground}
             />
         );
     return (
-        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.typeface}`} data-testid="catalog-save-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.ground}`} data-testid="catalog-save-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.catalog.save-analysis.label')}</Modal.Title>
                 <Modal.Close />

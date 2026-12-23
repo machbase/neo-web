@@ -27,29 +27,31 @@ export const PeriodBar = ({ axis, period, range, zoom, setPeriod, setZoom }: Per
             : [{ value: 'all', label: t('workspace.catalog.whole-range.label') }];
     return (
         <>
-            <div className={styles.segments} role="group" aria-label={axis === 'time' ? t('workspace.catalog.period.aria-label') : t('workspace.catalog.range.label')}>
-                {sPresets.map(({ value, label }) => (
-                    <button
-                        key={String(value)}
-                        type="button"
-                        aria-pressed={!sPart && period === value}
-                        onClick={() => setPeriod(value)}
-                        data-testid={`catalog-period-${value}`}
-                    >
-                        {label}
-                    </button>
-                ))}
+            <div className={styles.period}>
+                <div className={styles.segments} role="group" aria-label={axis === 'time' ? t('workspace.catalog.period.aria-label') : t('workspace.catalog.range.label')}>
+                    {sPresets.map(({ value, label }) => (
+                        <button
+                            key={String(value)}
+                            type="button"
+                            aria-pressed={!sPart && period === value}
+                            onClick={() => setPeriod(value)}
+                            data-testid={`catalog-period-${value}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+                <IconButton
+                    variant="ghost"
+                    size="icon"
+                    className={styles.smallIcon}
+                    icon={<LuTimer size={16} />}
+                    aria-label={sSetLabel}
+                    title={sSetLabel}
+                    onClick={() => setIsTyping(true)}
+                    data-testid="catalog-period-set"
+                />
             </div>
-            <IconButton
-                variant="ghost"
-                size="icon"
-                className={`${styles.smallIcon} ${styles.pickPeriod}`}
-                icon={<LuTimer size={16} />}
-                aria-label={sSetLabel}
-                title={sSetLabel}
-                onClick={() => setIsTyping(true)}
-                data-testid="catalog-period-set"
-            />
             {sPart ? (
                 <span className={styles.part} data-testid="catalog-part">
                     {formatRange(axis, sPart)}
@@ -119,7 +121,7 @@ const PeriodModal = ({
         <Modal.Root
             isOpen
             onClose={onClose}
-            className={`${styles.dialog} ${styles.wide} ${dialog.typeface}`}
+            className={`${styles.dialog} ${styles.wide} ${dialog.ground}`}
             data-testid="catalog-period-modal"
             onKeyDown={(aEvent) => aEvent.key === 'Enter' && (aEvent.target as HTMLElement).tagName === 'INPUT' && !sProblem && onApply(sRange)}
         >

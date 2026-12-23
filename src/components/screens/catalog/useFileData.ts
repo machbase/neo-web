@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fileRowsSql, readFileBins, readFileExtent, readFilePoints, type CatalogRange, type FileQuery } from '@/api/repository/catalog';
+import { fileRowsSql, readFileBins, readFileExtent, readFileLastValue, readFilePoints, type CatalogRange, type FileQuery } from '@/api/repository/catalog';
 import type { KnownFile } from '../stages/FileGate';
 import { numberColumns, timeColumns } from '../stages/stageModel';
 import { useFileHead, useFileRows, versionOf } from '../stages/useFileRows';
@@ -47,7 +47,11 @@ export const useFileData = (aFile: KnownFile, aIsDrawn: boolean) => {
             const sBins = await readFileBins(sSeriesQuery, step);
             const isRaw = sBins.reduce((aSum, { count }) => aSum + count, 0) <= RAW_POINTS;
             const points = isRaw ? pointSeries(await readFilePoints(sSeriesQuery, RAW_POINTS)) : binSeries(sBins, step, 'band', shown![0]);
-            return { series: [{ name: value.name, color: TAG_COLORS[0], points }], step: isRaw ? 0 : step, fromRollup: false, range: shown! };
+            const sLastBin = sBins.at(-1);
+            const last = isRaw
+                ? points.at(-1)?.value
+                : sLastBin && (await readFileLastValue({ ...sSeriesQuery, range: [Math.max(sLastBin.at, shown![0]), shown![1]] }));
+            return { series: [{ name: value.name, color: TAG_COLORS[0], points, last }], step: isRaw ? 0 : step, fromRollup: false, range: shown! };
         },
     );
 

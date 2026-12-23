@@ -38,11 +38,11 @@ export const ChartPart = ({ title, words, axis, series, waiting, cover, isPart, 
                     {isPart || !sAnswer || sIsEmpty ? '' : ` · ${t('workspace.catalog.chart.hint')}`}
                 </p>
                 <ul>
-                    {sLines.map(({ name, color, points }) => (
+                    {sLines.map(({ name, color, last }) => (
                         <li key={name} title={name}>
                             {/* a single line needs no legend: what it is of was picked right over the chart */}
                             {sLines.length > 1 ? <i style={{ background: color }} /> : null}
-                            <b>{formatValue(points.at(-1)?.value)}</b>
+                            <b>{formatValue(last)}</b>
                             {sLines.length > 1 ? <span>{name}</span> : null}
                         </li>
                     ))}

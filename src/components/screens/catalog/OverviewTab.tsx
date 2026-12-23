@@ -17,7 +17,7 @@ const Metric = ({ label, value, unit, note }: { label: string; value: string; un
             {value}
             {unit ? <small>{unit}</small> : null}
         </strong>
-        <span>{note}</span>
+        <span title={note}>{note}</span>
     </div>
 );
 

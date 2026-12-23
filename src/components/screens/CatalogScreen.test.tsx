@@ -29,6 +29,8 @@ jest.mock('@/api/repository/catalog', () => ({
     readPoints: jest.fn(),
     readBins: jest.fn(),
     readRollups: jest.fn(),
+    readLastValue: jest.fn(),
+    readLatestValue: jest.fn(),
 }));
 const mocked = catalog as jest.Mocked<typeof catalog>;
 
@@ -73,6 +75,8 @@ beforeEach(() => {
     ]);
     mocked.readBins.mockResolvedValue([]);
     mocked.readRollups.mockResolvedValue([]);
+    mocked.readLastValue.mockResolvedValue(2.0863);
+    mocked.readLatestValue.mockResolvedValue(3.25);
 });
 
 it('draws the first three tags over the last hour of the data, and lists their rows', async () => {
@@ -178,6 +182,13 @@ it('speaks of a range, not of a period, over a distance', async () => {
     show();
     expect(await screen.findByText('No rows in this range.')).toBeTruthy();
     expect(screen.getByText('No values in this range.')).toBeTruthy();
+});
+
+it('tells of the table in full where the header has no room for it', async () => {
+    mocked.readExtent.mockResolvedValue({ rows: 113_513, range: [NOW - 2 * HOUR, NOW] });
+    show();
+    const sFacts = await screen.findByText(/TAG table · 114K rows/);
+    expect(sFacts.title.split('\n')).toEqual(['TAG table', '113,513 rows', expect.stringMatching(/\(2026-12-22 19:00:00\)$/)]);
 });
 
 it('names the buttons a narrow pane leaves only the icons of', async () => {
@@ -360,4 +371,30 @@ it('draws lines while the tables are first listed', async () => {
     expect(within(screen.getByTestId('screen-catalog')).getByRole('status')).toHaveAccessibleName('Loading');
     await act(async () => answer([]));
     expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
+});
+
+it('tells the last value itself over the chart, whatever the period, also of a tag with nothing in it', async () => {
+    mocked.readBins.mockImplementation(async ({ tag }) => (tag === 'a' ? [bin(1001)] : []));
+    show();
+    expect(await screen.findByText(/15-second average/)).toBeTruthy();
+    const heads = () => [...document.querySelectorAll('header li b')].map((aValue) => aValue.textContent);
+    expect(heads()).toEqual(['2.09', '3.25', '3.25']);
+    // looked for no further back than the last interval that has one
+    expect(mocked.readLastValue).toHaveBeenCalledWith(expect.objectContaining({ tag: 'a', range: [NOW - HOUR, NOW] }));
+});
+
+it('tells the last value of a part picked by hand, and none of a tag that has none in it', async () => {
+    mocked.readBins.mockImplementation(async ({ tag }) => (tag === 'a' ? [bin(1001)] : []));
+    show(({ set }) => set(gCatalogTarget, { database: 'MACHBASEDB', user: 'SYS', table: 'VIB', tags: ['a', 'b'], from: NOW - HOUR, to: NOW - 1000 }));
+    expect(await screen.findByText(/15-second average/)).toBeTruthy();
+    expect([...document.querySelectorAll('header li b')].map((aValue) => aValue.textContent)).toEqual(['2.09', '–']);
+    expect(mocked.readLatestValue).not.toHaveBeenCalled();
+});
+
+it('says in the language shown that the server did not answer', async () => {
+    mocked.readSchema.mockRejectedValue(new StatementError());
+    await act(() => i18n.changeLanguage('ko'));
+    show();
+    expect(await screen.findByText(/서버가 응답하지 않습니다/)).toBeTruthy();
+    await act(() => i18n.changeLanguage('en'));
 });

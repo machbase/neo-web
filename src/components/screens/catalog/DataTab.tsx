@@ -30,11 +30,11 @@ export interface DataTabProps {
 /** A table's rows and, for a tag table, the picked tags' chart over them (#1610). */
 export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }: DataTabProps) => {
     const { t } = useTranslation();
-    const { data, settings, values, range, zoom, shown, setTags, setSettings } = state;
+    const { data, settings, values, period, range, zoom, shown, setTags, setSettings } = state;
     const { schema } = data;
     const sAxis = schema?.axis;
     const sHasChart = !!schema?.tag && values.length > 0 && data.extent?.rows !== 0;
-    const sSeries = useSeries(data, shown, settings, sHasChart && chart);
+    const sSeries = useSeries(data, shown, settings, sHasChart && chart, !!zoom || Array.isArray(period));
     const { data: sAnswer } = sSeries;
     const sFound = filter.apply((rows.data?.rows ?? []) as unknown[][]);
     const sTotal = rows.data?.rows.length ?? 0;

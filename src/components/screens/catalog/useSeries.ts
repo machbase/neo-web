@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
     readBins,
+    readLastValue,
+    readLatestValue,
     readPoints,
     readRollupBins,
     readRollups,
@@ -40,14 +42,14 @@ export interface SeriesAnswer {
     range: CatalogRange;
 }
 
-/** The picked tags' values over the range, in intervals or as they are. */
-export const useSeries = (aData: TableData, aRange: CatalogRange | undefined, aSettings: ChartSettings, aIsShown: boolean) => {
+/** The picked tags' values over the range, in intervals or as they are. `aIsPart`: the range was picked, and need not go up to the newest value. */
+export const useSeries = (aData: TableData, aRange: CatalogRange | undefined, aSettings: ChartSettings, aIsShown: boolean, aIsPart: boolean) => {
     const { table, schema, tags, version } = aData;
     const { value, aggregate, interval, compare } = aSettings;
     const sKey = JSON.stringify([tags, aRange, aSettings, version]);
     const cost = useCost(aData, aRange, sKey);
 
-    const read = useRead<SeriesAnswer>(aIsShown && aRange && schema?.axis && value && tags.length ? `${sKey}${cost.free}` : null, async () => {
+    const read = useRead<SeriesAnswer>(aIsShown && aRange && schema?.axis && value && tags.length ? `${sKey}${cost.free}${aIsPart}` : null, async () => {
         const sAxis = schema!.axis!.kind;
         const sRange = aRange!;
         const step = interval || autoStep(sAxis, sRange);
@@ -73,8 +75,15 @@ export const useSeries = (aData: TableData, aRange: CatalogRange | undefined, aS
                 const sPoints = isRaw
                     ? pointSeries((await readPoints(sQuery, RAW_POINTS)).filter(([, aValue]) => aValue !== null))
                     : binSeries(sBins, step, aggregate, sQuery.range[0]);
+                const lastOf = () => {
+                    if (isRaw) return sPoints.at(-1)?.value;
+                    return readLastValue({ ...sQuery, range: [Math.max(sBins.at(-1)!.at, sQuery.range[0]), sQuery.range[1]] });
+                };
+                // a tag with nothing in the last hour has a newest value all the same
+                const last = aShift ? undefined : sBins.length ? await lastOf() : aIsPart ? undefined : await readLatestValue(table, schema!, tags[i], value);
                 return {
                     name: tags[i],
+                    last,
                     color: TAG_COLORS[i],
                     points: aShift ? sPoints.map(({ at, value }) => ({ at: at + aShift, value })) : sPoints,
                     dashed: aShift > 0,

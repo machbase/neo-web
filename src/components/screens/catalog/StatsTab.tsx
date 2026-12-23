@@ -58,7 +58,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
                         </button>
                     </p>
                 ) : !sSummaries ? (
-                    <p className={styles.none} role="status">
+                    <p className={styles.words} role="status">
                         {loading || state.loading
                             ? t('workspace.catalog.calculating.message')
                             : data.extent?.rows === 0

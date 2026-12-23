@@ -46,13 +46,14 @@ export const RangeStats = ({ data, value, range }: { data: TableData; value: str
             }),
         ),
     );
+    const sLength = sAxis === 'time' ? formatRangeLength(range) : t('workspace.format.wide.label', { value: formatValue(sWidth) });
+    const sWords = `${formatRange(sAxis, range)}, ${sLength}${unit ? ` · ${unit}` : ''}`;
     return (
         <section className={styles.rangeStats} data-testid="catalog-range-stats">
             <header>
                 <h3>{t('workspace.catalog.selected-range.title')}</h3>
-                <span className={styles.quiet}>
-                    {formatRange(sAxis, range)}, {sAxis === 'time' ? formatRangeLength(range) : t('workspace.format.wide.label', { value: formatValue(sWidth) })}
-                    {unit ? ` · ${unit}` : ''}
+                <span className={styles.quiet} title={sWords}>
+                    {sWords}
                 </span>
                 {isCurUserEqualAdmin() ? (
                     <Button

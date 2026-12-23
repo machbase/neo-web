@@ -161,28 +161,32 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
     ).filter(({ value }) => (value !== 'tags' || sIsTag) && (value !== 'idx' || table.kind !== 'VIEW'));
     const meta = [
         table.kind === 'VIEW' ? t('workspace.catalog.view.label') : t('workspace.catalog.kind.label', { kind: table.kind }),
-        extent && (
-            <span key="rows" title={t('workspace.controls.table-rows.label', { count: extent.rows, countText: formatCount(extent.rows) })}>
-                {t('workspace.controls.table-rows.label', { count: extent.rows, countText: formatRowCount(extent.rows) })}
-            </span>
-        ),
-        extent?.range && (
-            <span key="last" title={formatPlace(sAxis!, extent.range[1])}>
-                {sAxis === 'time'
-                    ? t('workspace.catalog.last-value.hint', { time: formatAgo(extent.range[1], Date.now()) })
-                    : t('workspace.catalog.up-to.hint', { value: formatPlace('distance', extent.range[1]) })}
-            </span>
-        ),
+        extent && t('workspace.controls.table-rows.label', { count: extent.rows, countText: formatRowCount(extent.rows) }),
+        extent?.range &&
+            (sAxis === 'time'
+                ? t('workspace.catalog.last-value.hint', { time: formatAgo(extent.range[1], Date.now()) })
+                : t('workspace.catalog.up-to.hint', { value: formatPlace('distance', extent.range[1]) })),
     ].filter(Boolean);
+    // in full: every row, and the moment of the last one
+    const sTooltip = [
+        meta[0],
+        extent && t('workspace.controls.table-rows.label', { count: extent.rows, countText: formatCount(extent.rows) }),
+        extent?.range && (sAxis === 'time' ? `${meta[2]} (${formatPlace(sAxis, extent.range[1])})` : meta[2]),
+    ]
+        .filter(Boolean)
+        .join('\n');
 
     return (
         <Screen.Root className={styles.screen} data-testid="screen-catalog">
             <div className={styles.pane}>
                 <Screen.Header
+                    wraps
                     title={table.name}
                     meta={
-                        <span className={stageStyles.tableLine}>
-                            <span>{meta.flatMap((aPart, i) => (i ? [' · ', aPart] : [aPart]))}</span>
+                        <span className={stageStyles.fileLine}>
+                            <span className={stageStyles.facts} title={sTooltip}>
+                                {meta.join(' · ')}
+                            </span>
                             <TableLoad table={table} />
                         </span>
                     }
@@ -221,7 +225,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                                             </Button>
                                         )}
                                     </Menu.Trigger>
-                                    <Menu.Content align="right" keyboard data-testid="catalog-open-in-menu">
+                                    <Menu.Content align="right" keyboard className={styles.menu} data-testid="catalog-open-in-menu">
                                         {(['taz', 'wrk', 'dsh'] as const).map((aTool) => (
                                             <Fragment key={aTool}>
                                                 <Menu.Item
