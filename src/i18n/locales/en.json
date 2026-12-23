@@ -9862,7 +9862,10 @@
                 "aria-label": "Storage used"
             },
             "free": {
-                "label": "{{size}} GiB free"
+                "label": "{{free}} free"
+            },
+            "storage-used": {
+                "label": "{{used}}% used · {{free}} free"
             },
             "details": {
                 "label": "Details"

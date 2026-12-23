@@ -127,7 +127,7 @@ describe('home server activity', () => {
         await waitFor(() => expect(screen.getByTestId(`home-activity-${encodeURIComponent('ps:cpu_percent')}`)).toHaveTextContent('0.5'));
         expect(screen.getByTestId(`home-activity-${encodeURIComponent('sys:append:data:failure')}`)).toHaveTextContent('3');
         expect(screen.getByTestId(`home-activity-${encodeURIComponent('sys:append:data:success')}`)).toHaveTextContent('3.55M');
-        expect(screen.getByText('1.0 GiB free')).toBeInTheDocument();
+        expect(screen.getByText('50% used · 1 GiB free')).toBeInTheDocument();
         expect(screen.getByRole('meter', { name: 'Storage used' })).toHaveAttribute('aria-valuenow', '50');
         expect(screen.getByTestId('home-activity-refresh')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();

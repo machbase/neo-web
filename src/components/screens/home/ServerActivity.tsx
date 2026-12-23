@@ -9,7 +9,7 @@ import { buildPulseSeriesQuery, parsePulseRows, PULSE_METRICS, STATZ_TABLE, type
 import { useStatzAccess } from '@/components/newBoard/widgetAccess';
 import { Button, IconButton } from '@/design-system/components';
 import { LINE_COLORS } from '../monitor/chartOption';
-import { compact } from '../monitor/monitorFormat';
+import { compact, gibibytes } from '../monitor/monitorFormat';
 import styles from './Home.module.scss';
 
 // The home screen's server activity (#1610; the 148 build's, drawn as the mockup's .hsv): rows
@@ -212,7 +212,11 @@ export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
                         <div className={styles.storage}>
                             <span>
                                 <small>{t('workspace.activity.storage.label')}</small>
-                                <em>{t('workspace.activity.free.label', { size: formatValue(activity.free, 1) })}</em>
+                                <em>
+                                    {activity.used === undefined
+                                        ? t('workspace.activity.free.label', { free: gibibytes(activity.free) })
+                                        : t('workspace.activity.storage-used.label', { used: Math.round(activity.used), free: gibibytes(activity.free) })}
+                                </em>
                             </span>
                             <div
                                 className={styles.track}

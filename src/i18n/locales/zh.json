@@ -9847,7 +9847,10 @@
                 "aria-label": "已用存储空间"
             },
             "free": {
-                "label": "可用空间 {{size}} GiB"
+                "label": "剩余 {{free}}"
+            },
+            "storage-used": {
+                "label": "已用 {{used}}% · 剩余 {{free}}"
             },
             "details": {
                 "label": "详情"

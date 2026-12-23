@@ -9840,7 +9840,10 @@
                 "aria-label": "사용 중인 저장 공간"
             },
             "free": {
-                "label": "남은 공간 {{size}} GiB"
+                "label": "{{free}} 남음"
+            },
+            "storage-used": {
+                "label": "{{used}}% 사용 · {{free}} 남음"
             },
             "details": {
                 "label": "자세히 보기"

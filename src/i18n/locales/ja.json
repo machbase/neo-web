@@ -9838,7 +9838,10 @@
                 "aria-label": "ストレージ使用量"
             },
             "free": {
-                "label": "空き容量 {{size}} GiB"
+                "label": "空き {{free}}"
+            },
+            "storage-used": {
+                "label": "{{used}}% 使用 · 空き {{free}}"
             },
             "details": {
                 "label": "詳細"
