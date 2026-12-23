@@ -9,7 +9,7 @@ import { gFileTree } from '@/recoil/fileTree';
 import { TreeFetchDrilling } from '@/utils/UpdateTree';
 import { Toast } from '@/design-system/components';
 import { useEffect, useRef, useState } from 'react';
-import { useRecoilState, useSetRecoilState } from 'recoil';
+import { useRecoilCallback, useRecoilState, useSetRecoilState } from 'recoil';
 import { nameFromUrl, type NameFromUrl } from '@/utils/fileName';
 import { resolveCloneTarget } from '@/utils/fileExistence';
 import { useClonePrompt } from '@/components/modal/useOverwritePrompt';
@@ -75,7 +75,8 @@ export const fetchReferences = async (): Promise<REFERENCE_GROUP[]> => {
 export const openReferenceUrl = (aItem: REFERENCE_ITEM) => window.open(aItem.address, aItem.target);
 
 /**
- * Clones an entry's repository into a folder of the server's files, then shows it in the explorer.
+ * Clones an entry's repository into a folder of the server's files, then shows it in the explorer - unless the
+ * side panel was switched or closed meanwhile: a clone takes a while, and what was opened since stays.
  * Installs run one after another so their file tree refreshes do not overwrite each other.
  * An existing same-name folder is replaced by the clone (server behaviour), so it is asked about first (r14):
  * callers render the returned `prompt` (the clone ConfirmModal) and nothing else.
@@ -83,6 +84,8 @@ export const openReferenceUrl = (aItem: REFERENCE_ITEM) => window.open(aItem.add
 export const useQuickInstall = () => {
     const [sFileTree, setFileTree] = useRecoilState(gFileTree);
     const setSelectedExtension = useSetRecoilState<string>(gSelectedExtension);
+    // read when an install starts, without redrawing on every panel change
+    const openPanel = useRecoilCallback(({ snapshot }) => () => snapshot.getLoadable(gSelectedExtension).getValue(), []);
     const [sProcessingList, setProcessingList] = useState<string[]>([]);
     const quickInstallQueueRef = useRef<Promise<void>>(Promise.resolve());
     const fileTreeRef = useRef(sFileTree);
@@ -101,6 +104,7 @@ export const useQuickInstall = () => {
         const sFolder = sRepo.name;
         if (sProcessingList.includes(sFolder)) return;
         setProcessingList((prev) => [...prev, sFolder]);
+        const sPanelAtStart = openPanel();
         try {
             // shared clone check (unfiltered re-query, case-insensitive): an existing folder is asked about, a file blocks
             const sDecision = await resolveCloneTarget('/', sFolder, askClone);
@@ -121,7 +125,7 @@ export const useQuickInstall = () => {
                     }
                 });
                 await quickInstallQueueRef.current;
-                setSelectedExtension('EXPLORER');
+                setSelectedExtension((aPanel) => (aPanel === sPanelAtStart ? 'EXPLORER' : aPanel));
                 showTranslatedToast(Toast.success, t => t('reference-install.creating.message', { name: sTarget }));
             } else {
                 // the server answers a failed clone (no such repository, auth, network) with

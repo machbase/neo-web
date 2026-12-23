@@ -10,10 +10,11 @@ jest.mock('./RefeList', () => ({ __esModule: true, default: ({ pValue }: any) =>
 
 import { renderHook, act, render, screen, fireEvent } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
-import { RecoilRoot } from 'recoil';
+import { RecoilRoot, useRecoilState } from 'recoil';
 import { ReferenceSide } from './index';
 import { fetchReferences, useQuickInstall } from './referenceActions';
 import { getReferenceList, postFileList } from '@/api/repository/api';
+import { gSelectedExtension } from '@/recoil/recoil';
 import { getFiles } from '@/api/repository/fileTree';
 import { Toast } from '@/design-system/components';
 
@@ -107,5 +108,29 @@ describe('Quick install', () => {
         await install();
         expect(Toast.success).toHaveBeenCalledWith('Creating in neo-tutorials folder', { content: expect.anything() });
         expect(Toast.error).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['still on the panel it was started from', 'REFERENCE', 'EXPLORER'],
+        ['on another panel by then', 'TIMER', 'TIMER'],
+        ['with the panel closed by then', '', ''],
+    ])('a clone that ends %s', async (_label, aPanelMeanwhile, aExpected) => {
+        let sFinish: (aResult: unknown) => void = () => undefined;
+        (getFiles as jest.Mock).mockResolvedValue({ success: true, data: { isDir: true, children: [] } });
+        (postFileList as jest.Mock).mockReturnValue(new Promise((resolve) => (sFinish = resolve)));
+        const { result } = renderHook(() => ({ quick: useQuickInstall(), panel: useRecoilState(gSelectedExtension) }), { wrapper });
+        act(() => result.current.panel[1]('REFERENCE'));
+        let sInstall: Promise<void> = Promise.resolve();
+        await act(async () => {
+            sInstall = result.current.quick.install({ title: 'Tutorials', type: 'url', address: 'https://github.com/machbase/neo-tutorials' });
+        });
+        expect(postFileList).toHaveBeenCalledTimes(1);
+        act(() => result.current.panel[1](aPanelMeanwhile));
+        await act(async () => {
+            sFinish({ success: true });
+            await sInstall;
+        });
+        expect(result.current.panel[0]).toBe(aExpected);
+        expect(Toast.success).toHaveBeenCalled();
     });
 });

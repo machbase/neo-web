@@ -1,0 +1,5 @@
+// This panel alone stacks its groups in one scroll, a list right over the next group's name. The 8px a list
+// keeps under its last row is for the end of a panel: between groups the name's own 7px is the gap, as in the menu.
+.open:not(:last-child) {
+    margin-bottom: -8px;
+}

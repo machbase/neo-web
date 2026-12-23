@@ -6,6 +6,7 @@ import { LuCloudDownload } from 'react-icons/lu';
 import { Loader } from '../../loader';
 import { Button, Side } from '@/design-system/components';
 import { isBuiltinEducationReference, isQuickInstallable, openReferenceUrl, REFERENCE_ITEM, useQuickInstall } from './referenceActions';
+import styles from './index.module.scss';
 
 /** The server writes the names in capitals; a panel's groups read as the menu's. A short one is an initialism (SDK). */
 const groupName = (label: string) => (label.length > 4 && label === label.toUpperCase() ? label[0] + label.slice(1).toLowerCase() : label);
@@ -18,7 +19,7 @@ const RefList = ({ pValue, pIsPanel = false }: { pValue: any; pIsPanel?: boolean
     const { install, isInstalling, prompt: sClonePrompt } = useQuickInstall();
     const openReference = (item: REFERENCE_ITEM) => item.type === 'url' ? openReferenceUrl(item) : openTemplate(item);
     return (
-        <>
+        <div className={sCollapseTree ? styles.open : undefined}>
             {!pIsPanel && (
                 <Side.Collapse pCallback={() => setCollapseTree(!sCollapseTree)} pCollapseState={sCollapseTree}>
                     <span>{groupName(pValue.label)}</span>
@@ -44,7 +45,7 @@ const RefList = ({ pValue, pIsPanel = false }: { pValue: any; pIsPanel?: boolean
                 </Side.List>
             )}
             {sClonePrompt}
-        </>
+        </div>
     );
 };
 export default RefList;
