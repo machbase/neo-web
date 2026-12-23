@@ -25,6 +25,7 @@ $band: 42px;
 }
 
 .band {
+    @include t.ui-font;
     display: flex;
     flex: none;
     gap: 8px;
