@@ -36,7 +36,7 @@ import {
     type StudioDiff,
     type StudioSetup,
 } from './studioModel';
-import { sourceErrorText } from './sourceErrorText';
+import { sourceErrorWords } from './sourceErrorText';
 
 // What the studio's sources hold over the period (#1610). Each source is looked up by itself, so one that is gone
 // leaves the others as they are; then the ones that are there are read together with AbortController cancellation.
@@ -44,6 +44,8 @@ import { sourceErrorText } from './sourceErrorText';
 export interface Described {
     info?: SourceInfo;
     error?: string;
+    /** What the server said, where the error is told in other words. */
+    reason?: string;
     loading: boolean;
 }
 
@@ -411,17 +413,19 @@ export const useStudioData = (
     const sViewBase = !view.loading && sReadKey && !cancelled ? view.data?.sources[0]?.at : undefined;
 
     return {
-        described: described.map((aOne, at) => {
+        described: described.map((aOne, at): Described & { stats?: StudioStats } => {
             const sPlace = sPlan?.sources.findIndex((aSource) => aSource.at === at) ?? -1;
             const sIsNow = !!sPlanKey && sStats?.key === sPlanKey;
             const sOne = sPlace < 0 ? undefined : sStats?.stats[sPlace];
-            const sErrorObj = aOne.error ?? (sIsNow ? sOne?.error : undefined);
+            const sErrorObj: StatementError | undefined = aOne.error ?? (sIsNow ? sOne?.error : undefined);
+            const sWords = sErrorObj && sourceErrorWords(sErrorObj, t, sources[at]);
             // the numbers before stay until the next ones come, as the chart does
             return {
                 info: aOne.info,
                 loading: aOne.loading,
                 stats: sIsNow || (view.loading && sStats?.stats.length === sPlan?.sources.length) ? sOne?.data : undefined,
-                error: sErrorObj ? sourceErrorText(sErrorObj, t) : undefined,
+                error: sWords?.text,
+                reason: sWords?.reason,
             };
         }),
         /** Which source the others are held against (the first source actually included in the period/query). */

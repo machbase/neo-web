@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuPlus } from 'react-icons/lu';
+import { LuPlus, LuRefreshCw } from 'react-icons/lu';
 import type { CatalogRange } from '@/api/repository/catalog';
 import { columnNames, type StudioSource } from '@/api/repository/studio';
 import { CodeView } from '@/components/monaco/CodeView';
@@ -9,13 +9,12 @@ import { DataGrid } from '../catalog/DataGrid';
 import { formatClock, formatCount, formatDate, formatDateTime, formatDuration, formatRange, type Period } from '../catalog/catalogModel';
 import { PeriodBar } from '../catalog/PeriodBar';
 import { ReadFirst } from '../catalog/ReadFirst';
+import { MenuRows } from './MenuRows';
 import { StudioCharts, type StudioEmptyOverlay } from './StudioCharts';
 import { StudioDetail } from './StudioDetail';
-import { formatDecimalText } from './decimal';
 import {
-    cleanDecimalText,
+    alikeText,
     differenceTextAt,
-    formatExactValue,
     MAX_SOURCES,
     sourceLabel,
     stepChoices,
@@ -57,7 +56,7 @@ interface RowsProps {
 const Rows = memo(({ view, allSources, selectedAt, empty, onSelect }: RowsProps) => {
     const { t } = useTranslation();
     const { sources, rows, difference, diff, ms, step } = view;
-    const { columns, types, cells, shown, diffSummary } = useMemo(() => {
+    const { columns, types, cells, titles, shown, diffSummary } = useMemo(() => {
         const sLabels = sources.map(({ source }) => sourceLabel(source, allSources));
         const sActiveDiff = (difference || empty) && !view.diffBlocked && diff ? diff : undefined;
         const sMetric = sActiveDiff ? t(sActiveDiff.metric === 'max' ? 'workspace.catalog.maximum.label' : 'workspace.catalog.average.label') : '';
@@ -73,26 +72,26 @@ const Rows = memo(({ view, allSources, selectedAt, empty, onSelect }: RowsProps)
         const sDiffHeaders = sDiffPairs.map(({ header }) => header);
         const sNames = new Set(['TIME', ...sLabels, ...sDiffHeaders]).size === 1 + sLabels.length + sDiffHeaders.length ? sLabels : columnNames(sLabels);
         const shown = rows.slice(-LISTED).reverse();
+        const sAverages = sources.map((_, i) => alikeText(shown.map(({ values }) => values[i] && { value: values[i]!.average, raw: values[i]!.rawAverage })));
+        const sDeltas = sDiffPairs.map(({ pair }) =>
+            alikeText(
+                shown.map((aRow) => {
+                    const raw = differenceTextAt(aRow, pair);
+                    return raw === undefined ? undefined : { value: Number(raw), raw };
+                }),
+            ),
+        );
+        const sColumns = [...sAverages, ...sDeltas];
         return {
             shown,
             diffSummary,
             columns: ['TIME', ...sNames, ...sDiffHeaders],
             types: ['datetime', ...sNames.map(() => 'double'), ...sDiffHeaders.map(() => 'double')],
-            cells: shown.map((aRow) => {
-                const { at, values } = aRow;
-                return [
-                    formatDateTime(at) + (step % 1000 ? `.${String(new Date(at).getMilliseconds()).padStart(3, '0')}` : ''),
-                    ...values.map((aValue) =>
-                        aValue
-                            ? formatExactValue(aValue.rawAverage, aValue.average, () => formatDecimalText(cleanDecimalText(aValue.rawAverage, aValue.average)))
-                            : null,
-                    ),
-                    ...sDiffPairs.map(({ pair }) => {
-                        const sDelta = differenceTextAt(aRow, pair);
-                        return sDelta === undefined ? null : formatDecimalText(sDelta);
-                    }),
-                ];
-            }),
+            cells: shown.map(({ at }, i) => [
+                formatDateTime(at) + (step % 1000 ? `.${String(new Date(at).getMilliseconds()).padStart(3, '0')}` : ''),
+                ...sColumns.map((aColumn) => aColumn[i]?.text ?? null),
+            ]),
+            titles: shown.map((_, i) => [undefined, ...sColumns.map((aColumn) => aColumn[i]?.exact)]),
         };
     }, [sources, allSources, rows, difference, diff, step, t]);
     return (
@@ -102,6 +101,7 @@ const Rows = memo(({ view, allSources, selectedAt, empty, onSelect }: RowsProps)
                     columns={columns}
                     types={types}
                     rows={cells}
+                    titles={titles}
                     schema={columns.map((name, i) => ({ name, type: types[i].toUpperCase() }))}
                     selectedIndex={shown.findIndex(({ at }) => at === selectedAt)}
                     onRowClick={(aIndex) => onSelect(shown[aIndex].at)}
@@ -176,8 +176,8 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                     onChange={(aValue) => onChange({ missing: aValue as Missing })}
                 >
                     <Dropdown.Trigger data-testid="studio-missing" />
-                    <Dropdown.Menu>
-                        <Dropdown.List />
+                    <Dropdown.Menu className={styles.pickMenu}>
+                        <MenuRows />
                     </Dropdown.Menu>
                 </Dropdown.Root>
             </div>
@@ -189,7 +189,7 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                 variant="empty"
                 title={t('workspace.studio.nothing.title')}
                 actions={
-                    <Button onClick={() => data.refresh()} data-testid="studio-refresh">
+                    <Button icon={<LuRefreshCw size={15} />} onClick={() => data.refresh()} data-testid="studio-refresh">
                         {t('new-board.try-again.label')}
                     </Button>
                 }
@@ -337,7 +337,11 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                 <Screen.State
                     variant="error"
                     title={t('workspace.studio.compare.error')}
-                    actions={<Button onClick={() => data.refresh()}>{t('new-board.try-again.label')}</Button>}
+                    actions={
+                        <Button icon={<LuRefreshCw size={15} />} onClick={() => data.refresh()}>
+                            {t('new-board.try-again.label')}
+                        </Button>
+                    }
                 >
                     {view.error}
                 </Screen.State>
@@ -353,11 +357,15 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
             const sFineMetric = sView.diff ? sView.diff.metric : 'avg';
             return (
                 <div className={`${styles.sql} ${sIsStale ? catalog.stale : ''}`} data-testid="studio-sql">
-                    <CodeView language="sql" text={sView.sql} />
+                    <div className={styles.code}>
+                        <CodeView language="sql" text={sView.sql} />
+                    </div>
                     {sView.fineSql ? (
                         <>
                             <h3>{t('workspace.studio.fine-sql.title', { average: stepWords(sView.difference!.step, sFineMetric) })}</h3>
-                            <CodeView language="sql" text={sView.fineSql} />
+                            <div className={styles.code}>
+                                <CodeView language="sql" text={sView.fineSql} />
+                            </div>
                         </>
                     ) : null}
                 </div>
@@ -426,8 +434,8 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                         <span>{t('analysis-modal.interval.label')}</span>
                         <Dropdown.Root options={sIntervals} value={sInterval} onChange={(aValue) => onChange({ interval: Number(aValue) })}>
                             <Dropdown.Trigger data-testid="studio-interval" />
-                            <Dropdown.Menu>
-                                <Dropdown.List />
+                            <Dropdown.Menu className={styles.pickMenu}>
+                                <MenuRows />
                             </Dropdown.Menu>
                         </Dropdown.Root>
                     </div>
@@ -435,18 +443,22 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                 </div>
             )}
             {view.loading ? (
-                <div className={styles.runStatus} role="status">
-                    {t('workspace.studio.reading-sources.message')}
-                    <Button size="sm" variant="secondary" onClick={data.cancel} data-testid="studio-cancel">
-                        {t('common.cancel.label')}
-                    </Button>
+                <div className={styles.runPlace}>
+                    <div className={styles.runStatus} role="status">
+                        {t('workspace.studio.reading-sources.message')}
+                        <Button size="sm" variant="secondary" className={catalog.button} onClick={data.cancel} data-testid="studio-cancel">
+                            {t('common.cancel.label')}
+                        </Button>
+                    </div>
                 </div>
             ) : sCancelled ? (
-                <div className={styles.runStatus} role="status" data-testid="studio-cancelled">
-                    {t('workspace.studio.cancelled.message')}
-                    <Button size="sm" variant="secondary" onClick={() => data.refresh()} data-testid="studio-retry-cancelled">
-                        {t('workspace.studio.run-again.label')}
-                    </Button>
+                <div className={styles.runPlace}>
+                    <div className={styles.runStatus} role="status" data-testid="studio-cancelled">
+                        {t('workspace.studio.cancelled.message')}
+                        <Button size="sm" variant="secondary" className={catalog.button} onClick={() => data.refresh()} data-testid="studio-retry-cancelled">
+                            {t('workspace.studio.run-again.label')}
+                        </Button>
+                    </div>
                 </div>
             ) : null}
             {body()}

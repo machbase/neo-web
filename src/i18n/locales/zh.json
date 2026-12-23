@@ -13592,7 +13592,7 @@
                 "error": "此表已不存在。"
             },
             "source-denied": {
-                "error": "您没有此表的 SELECT 权限。"
+                "error": "您没有 {{column}} 表的 SELECT 权限。"
             },
             "source-not-by-time": {
                 "error": "此表不是按时间排序的。"
@@ -13952,6 +13952,15 @@
             },
             "maximum": {
                 "label": "最大值"
+            },
+            "source": {
+                "label": "数据源"
+            },
+            "no-tag-table-allowed": {
+                "message": "没有可查询的表。请向表的所有者申请 SELECT 权限。"
+            },
+            "diff-units-two": {
+                "hint": "单位不同，因此无法显示差值。"
             }
         }
     }

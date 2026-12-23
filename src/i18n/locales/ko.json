@@ -13585,7 +13585,7 @@
                 "error": "이 테이블이 더 이상 없습니다."
             },
             "source-denied": {
-                "error": "이 테이블의 SELECT 권한이 없습니다."
+                "error": "{{column}} 테이블을 조회할 권한이 없습니다."
             },
             "source-not-by-time": {
                 "error": "시간 기준 테이블이 아닙니다."
@@ -13945,6 +13945,15 @@
             },
             "maximum": {
                 "label": "최대"
+            },
+            "source": {
+                "label": "원본"
+            },
+            "no-tag-table-allowed": {
+                "message": "조회할 수 있는 테이블이 없습니다. 테이블 소유자에게 SELECT 권한을 요청하세요."
+            },
+            "diff-units-two": {
+                "hint": "단위가 달라 차이를 계산하지 않습니다."
             }
         }
     }

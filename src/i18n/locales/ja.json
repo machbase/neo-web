@@ -13583,7 +13583,7 @@
                 "error": "このテーブルはもうありません。"
             },
             "source-denied": {
-                "error": "このテーブルの SELECT 権限がありません。"
+                "error": "{{column}} テーブルの SELECT 権限がありません。"
             },
             "source-not-by-time": {
                 "error": "時刻を基準とするテーブルではありません。"
@@ -13943,6 +13943,15 @@
             },
             "maximum": {
                 "label": "最大"
+            },
+            "source": {
+                "label": "ソース"
+            },
+            "no-tag-table-allowed": {
+                "message": "参照できるテーブルがありません。テーブルの所有者に SELECT 権限を依頼してください。"
+            },
+            "diff-units-two": {
+                "hint": "単位が異なるため、差を表示できません。"
             }
         }
     }

@@ -13665,7 +13665,7 @@
                 "error": "This table is no longer there."
             },
             "source-denied": {
-                "error": "You do not have SELECT permission on this table."
+                "error": "You do not have SELECT permission on {{column}}."
             },
             "source-not-by-time": {
                 "error": "This table is not ordered by time."
@@ -14033,6 +14033,15 @@
             },
             "maximum": {
                 "label": "Max"
+            },
+            "source": {
+                "label": "Source"
+            },
+            "no-tag-table-allowed": {
+                "message": "There is no table you can query. Ask the owner of a table for SELECT permission."
+            },
+            "diff-units-two": {
+                "hint": "The units are different, so no difference is shown."
             }
         }
     }

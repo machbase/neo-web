@@ -42,6 +42,7 @@ import { useGoneStages } from './studio/useGoneStages';
 import { useStudioData, type StudioView } from './studio/useStudioData';
 import { StudioBand, StudioNameModal, StudioNewerModal, StudioReplaceModal, useStudioDoc } from './studio/useStudioDoc';
 import catalog from './catalog/Catalog.module.scss';
+import shared from './shared/Shared.module.scss';
 import styles from './studio/Studio.module.scss';
 
 // Analysis studio (#1610): tags of tables and files of stages, up to four, put side by side at the same times. Drawn as
@@ -176,6 +177,16 @@ export const StudioScreen = () => {
     const sGone = useGoneStages(setup.sources, data);
     const [sTab, setTab] = useState<StudioTab>('chart');
     const [sIsAdding, setIsAdding] = useState(false);
+    // the button that opened the dialog goes with the empty screen: its focus goes to the same one over the sources
+    const sIsFirst = useRef(false);
+    useEffect(() => {
+        if (!setup.sources.length || !sIsFirst.current) return;
+        sIsFirst.current = false;
+        const sFrame = requestAnimationFrame(() => {
+            if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="studio-add"]')?.focus();
+        });
+        return () => cancelAnimationFrame(sFrame);
+    }, [setup.sources.length]);
     const sIsChanged = useMemo(() => isStudioChanged(sState), [sState]);
 
     // what another screen asked to compare
@@ -206,7 +217,7 @@ export const StudioScreen = () => {
     const sCanOpenSql = !sGone.size && !!sView && !data.view.loading && !data.view.error && !data.cancelled && !!data.shared.range && !data.isReading;
 
     return (
-        <Screen.Root data-testid="screen-studio">
+        <Screen.Root className={`${shared.titled} ${styles.screen}`} data-testid="screen-studio">
             <Screen.Header
                 title={doc?.name ?? localizeScreenTitle('studio', t)}
                 meta={
@@ -355,13 +366,14 @@ export const StudioScreen = () => {
                     onClose={() => setIsAdding(false)}
                     onAdd={(aSources) => {
                         setIsAdding(false);
+                        sIsFirst.current = !sHasSources;
                         // one that went in is there to see
                         const sResult = addSources(aSources);
                         if (sResult.present.length || sResult.left.length) tellAdded(sResult);
                     }}
                 />
             ) : null}
-            {dialog?.kind === 'name' ? <StudioNameModal {...dialog} onClose={() => setDialog(undefined)} onSaved={openAsked} ground={dialogStyles.typeface} /> : null}
+            {dialog?.kind === 'name' ? <StudioNameModal {...dialog} onClose={() => setDialog(undefined)} onSaved={openAsked} ground={dialogStyles.ground} /> : null}
             {dialog?.kind === 'newer' && doc ? <StudioNewerModal doc={doc} onSave={save} onClose={() => setDialog(undefined)} /> : null}
             {asked && !dialog ? (
                 <StudioReplaceModal asked={asked} onSave={() => void save().then((aEnd) => aEnd === 'saved' && openAsked())} />

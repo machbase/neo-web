@@ -1,6 +1,7 @@
 import type { AlignedRow } from '@/api/repository/studio';
 import { compareVersions } from '../library/compareVersions';
 import {
+    alikeText,
     chartGroups,
     cleanDecimalText,
     decodeStudio,
@@ -13,6 +14,7 @@ import {
     encodeStudio,
     formatExactValue,
     formatSigned,
+    formatToldValue,
     hasConflictingUnits,
     largestOf,
     normalizeDiff,
@@ -391,6 +393,16 @@ describe('what is drawn', () => {
     it('writes as many digits as tell the values apart, never turns tiny non-zero diffs into 0, and ranks huge integers accurately', () => {
         expect(formatSigned(0.0452, digitsFor([0.0452, -0.142]))).toBe('+0.045');
         expect(formatSigned(4e-10, 9, '0.0000000004')).toBe('+0.0000000004');
+        // no more digits than the values it is between are told with, however many the server sent
+        expect(formatSigned(181.3448, 0, '181.3448')).toBe('+181.34');
+        expect(formatSigned(0.0155, digitsFor([0.0155, -0.2]), '0.0155')).toBe('+0.016');
+        expect(formatSigned(-7.5, 0, '-7.5')).toBe('−7.5');
+        expect(formatSigned(75, 0, '75')).toBe('+75');
+        expect(formatSigned(Number('9007199254740993.125'), 0, '9007199254740993.125')).toBe('+9,007,199,254,740,993.125');
+        // the tail of a division is no more exact for being long
+        expect(formatSigned(-0.2066433333333331, digitsFor([-0.2066433333333331, -0.1]), '-0.2066433333333331')).toBe('−0.207');
+        expect(formatSigned(-0.2066433333333331, 0, '-0.2066433333333331')).toBe('−0.207');
+        expect(formatSigned(0.0000123333333333, 2)).toBe('+0.0000123');
         expect(formatSigned(-1e-20, 9, '-0.00000000000000000001')).toBe('−0.00000000000000000001');
         expect(
             largestOf([
@@ -401,5 +413,24 @@ describe('what is drawn', () => {
         expect(stepWords(MINUTE, 'max')).toContain('max');
         expect(digitsFor([100, 900])).toBe(0);
         expect(digitsFor([])).toBe(0);
+    });
+});
+
+describe('numbers to be read at a glance', () => {
+    it('leaves the tail of a division out, and no digit that was written', () => {
+        expect(formatToldValue('2.3395833333333333e-7', 2.3395833333333333e-7)).toBe('0.000000234');
+        expect(formatToldValue('0.0000004', 0.0000004)).toBe('0.0000004');
+        expect(formatToldValue('9007199254740993', Number('9007199254740993'))).toBe('9,007,199,254,740,993');
+        expect(formatToldValue('2.217393333333333', 2.217393333333333)).toBe('2.22');
+        expect(formatToldValue(undefined, undefined)).toBe('–');
+    });
+    it('gives a column as many digits all along, and each value in full beside it', () => {
+        const sRaws = ['2.217393333333333', '2.69', '-0.4'];
+        const sColumn = alikeText([...sRaws.map((raw) => ({ value: Number(raw), raw })), undefined]);
+        expect(sColumn.map((aOne) => aOne?.text)).toEqual(['2.22', '2.69', '−0.40', undefined]);
+        expect(sColumn[0]?.exact).toBe('2.217393333333333');
+        expect(alikeText([{ value: 3 }, { value: 1200 }]).map((aOne) => aOne?.text)).toEqual(['3', '1,200']);
+        // not told as 0
+        expect(alikeText([{ value: 0.0000004, raw: '0.0000004' }, { value: 5.5 }])[0]?.text).toBe('0.0000004');
     });
 });

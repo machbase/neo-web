@@ -14,12 +14,13 @@ import { useRead } from '../catalog/useRead';
 import { formatSize } from '../history/historyModel';
 import { PickList, type PickRow } from '../shared/PickList';
 import { StageModal } from '../shared/StageModal';
-import { extensionOf, stageLabel } from '../stages/stageModel';
+import { extensionOf, failureText, stageLabel } from '../stages/stageModel';
 import { MAX_SOURCES, sharedPeriod, type Missing } from './studioModel';
 import { unusedValues, useTableRows } from './useTableRows';
 import { useTagRows } from './useTagRows';
 import dialog from '../shared/Dialog.module.scss';
-import { sourceErrorText } from './sourceErrorText';
+import { sourceErrorWords } from './sourceErrorText';
+import { isCurUserEqualAdmin } from '@/utils';
 import list from '../shared/PickList.module.scss';
 
 /** Files listed at once. */
@@ -69,7 +70,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
     const tables = useTableRows(sTexts.tables);
     const files = useRead('files', async () => {
         const sResult = await listStageFiles();
-        if (!sResult.ok) throw new StatementError(sResult.reason);
+        if (!sResult.ok) throw new StatementError(sResult.unanswered ? undefined : sResult.reason);
         return sResult.data;
     });
 
@@ -89,7 +90,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
     const withState = (aRow: PickRow, aRange?: CatalogRange): PickRow => ({
         ...aRow,
         locked: sCount >= MAX_SOURCES ? t('workspace.studio.most.label', { most: MAX_SOURCES }) : undefined,
-        ...(isApart(aRow.key, aRange) ? { note: t('workspace.studio.not-common.label'), warn: true } : {}),
+        ...(isApart(aRow.key, aRange) ? { note: t('workspace.studio.not-common.label') } : {}),
     });
 
     const tagOf = (aTable: CatalogTable, tag: CatalogTag): Picked => {
@@ -131,7 +132,12 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
         const sRow = { ...rowOf(aOne), isIn };
         const sPeriod = sPeriods[aOne.key];
         if (sPeriod === 'reading') return withState({ ...sRow, note: t('workspace.studio.reading-times.label') });
-        if (sPeriod?.error) return withState({ ...sRow, detail: sourceErrorText(sPeriod.error, t), note: t('workspace.studio.not-comparable.label'), warn: true });
+        if (sPeriod?.error) {
+            const { text, reason } = sourceErrorWords(sPeriod.error, t, aOne.source);
+            return withState({ ...sRow, detail: text, detailTitle: reason, note: t('workspace.studio.not-comparable.label') });
+        }
+        // there is nothing in it to read
+        if (aOne.kind === 'files' && aOne.file.size === 0) return { ...sRow, locked: t('workspace.stages.file.zero.title') };
         if (!sPeriod) return withState(sRow, aOne.range);
         const sRange = sPeriod.range ? formatRange('time', sPeriod.range) : t('workspace.studio.no-values.label');
         const detail = aOne.kind === 'tables' ? `${aOne.table.table.kind} · ${aOne.source.value} · ${sRange}` : sRange;
@@ -191,7 +197,8 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
                     </p>
                 );
             if (tags.searching) return <p role="status">{t('workspace.studio.tags-reading.message')}</p>;
-            return <p>{t(sText ? 'workspace.library.add.no-match.message' : 'workspace.studio.no-tag-table.message')}</p>;
+            if (sText) return <p>{t('workspace.library.add.no-match.message')}</p>;
+            return <p>{t(isCurUserEqualAdmin() ? 'workspace.studio.no-tag-table.message' : 'workspace.studio.no-tag-table-allowed.message')}</p>;
         }
         if (sKind === 'tables') {
             if (tables.loading) return <p role="status">{t('workspace.catalog.loading.message')}</p>;
@@ -232,7 +239,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
         const count = sFiles.length - LISTED_FILES;
         if (count > 0) sNotes.push(t('workspace.studio.more-files.hint', { count, countText: formatCount(count) }));
         if (cut.length) sNotes.push(t('workspace.studio.files-cut.hint', { names: cut.join(', ') }));
-        for (const { stage, reason } of unread) sNotes.push(t('workspace.studio.stage-unread.error', { name: stage, reason }));
+        for (const { stage, ...failure } of unread) sNotes.push(t('workspace.studio.stage-unread.error', { name: stage, reason: failureText(failure, t) }));
     }
     const sTabs = {
         tags: { label: t('viewer-controls.tags.label'), count: tags.count, search: t('workspace.studio.search-tags.placeholder') },
@@ -241,7 +248,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
     };
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={`${list.dialog} ${dialog.typeface}`} data-testid="studio-add-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${list.dialog} ${dialog.ground}`} data-testid="studio-add-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.studio.add-source.label')}</Modal.Title>
                 <Modal.Close />

@@ -317,7 +317,7 @@ export const StudioNewerModal = ({ doc, onSave, onClose }: { doc: StudioDoc; onS
     const [sIsBusy, setIsBusy] = useState(false);
     const sLatest = docs.find(({ id }) => id === doc.id);
     return (
-        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.typeface}`} data-testid="document-newer-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.ground}`} data-testid="document-newer-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.library.conflict.title')}</Modal.Title>
                 <Modal.Close />
@@ -415,7 +415,7 @@ export const StudioReplaceModal = ({ asked, onSave }: { asked: { doc: StudioDoc;
     const { doc } = getStudio();
     const close = () => askStudio(undefined);
     return (
-        <Modal.Root isOpen onClose={close} className={`${styles.dialog} ${dialog.typeface}`} data-testid="studio-replace-modal">
+        <Modal.Root isOpen onClose={close} className={`${styles.dialog} ${dialog.ground}`} data-testid="studio-replace-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.studio.unsaved.title')}</Modal.Title>
                 <Modal.Close />

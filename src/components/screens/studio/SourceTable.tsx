@@ -8,8 +8,8 @@ import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useManagementTabs } from '@/features/tabs/runtime';
 import { gCatalogTarget } from '@/recoil/catalog';
 import { gStageTarget } from '@/recoil/stages';
-import { formatRange, formatValue } from '../catalog/catalogModel';
-import { formatExactValue, MAX_SOURCES, placeWords, SOURCE_COLORS, sourceLabel, type Missing } from './studioModel';
+import { formatRange } from '../catalog/catalogModel';
+import { exactText, formatToldValue, MAX_SOURCES, placeWords, SOURCE_COLORS, sourceLabel, type Missing } from './studioModel';
 import type { StudioData } from './useStudioData';
 import { unusedValues } from './useTableRows';
 import styles from './Studio.module.scss';
@@ -79,6 +79,14 @@ export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, on
         () => sources.map((aSource, i) => ({ ...aSource, value: aSource.value ?? data.described[i]?.info?.value })),
         [sources, data.described],
     );
+    // the longest one told after a number: the head stands over the numbers, not over it
+    const sUnit = data.described.reduce((aLong, { info }) => ((info?.unit?.length ?? 0) > aLong.length ? info!.unit! : aLong), '');
+    const unitOf = (aUnit?: string) =>
+        sUnit ? (
+            <small title={aUnit} data-longest={sUnit}>
+                {aUnit ? <span>{aUnit}</span> : null}
+            </small>
+        ) : null;
     const sUnzoned = data.described.flatMap(({ info }, i) => (info?.zone && sResolved[i] ? [{ name: sourceLabel(sResolved[i], sources), zone: info.zone }] : []));
     const sExtraGroups = useMemo(() => {
         if (!onAddColumn || sources.length >= MAX_SOURCES) return [];
@@ -104,19 +112,22 @@ export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, on
         <section className={styles.sources} aria-label={t('workspace.studio.sources.title')} data-testid="studio-sources">
             <div className={styles.sourceHead} aria-hidden>
                 <span />
-                <span>{t('workspace.catalog.source.label')}</span>
+                <span>{t('workspace.studio.source.label')}</span>
                 <span />
                 <span className={styles.wideOnly}>{t('dashboard-chart-options.value.label')}</span>
                 <span className={styles.wideOnly}>{t('sql-chart.kind-time.label')}</span>
                 <span className={styles.period}>{t('workspace.studio.has-values.label')}</span>
                 <span className={styles.number}>{t('tag-editor.average.label')}</span>
                 <span className={styles.number}>{t('workspace.studio.minimum.label')}</span>
-                <span className={styles.number}>{t('workspace.studio.maximum.label')}</span>
+                <span className={styles.number}>
+                    {t('workspace.studio.maximum.label')}
+                    {unitOf()}
+                </span>
                 <span />
             </div>
             <ul>
                 {sources.map((aSource, i) => {
-                    const { info, loading, stats, ...sRead } = data.described[i];
+                    const { info, loading, stats, reason, ...sRead } = data.described[i];
                     const sIsGone = !!gone?.has(i);
                     // the screen says it under the sources, for them all
                     const error = sIsGone ? undefined : sRead.error;
@@ -130,8 +141,7 @@ export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, on
                     const number = (aRaw?: string, aValue?: number) => {
                         if (sIsNone) return '–';
                         if (!stats) return '';
-                        const sText = formatExactValue(aRaw, aValue, formatValue);
-                        return <span title={sText}>{sText}</span>;
+                        return <span title={aValue === undefined ? undefined : exactText(aRaw, aValue)}>{formatToldValue(aRaw, aValue)}</span>;
                     };
                     return (
                         <li key={sourceKey(aSource)} data-testid={`studio-source-${i}`}>
@@ -151,7 +161,7 @@ export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, on
                             </button>
                             {error !== undefined ? (
                                 <p className={styles.refused} role="alert">
-                                    <span title={error}>{error}</span>
+                                    <span title={[error, reason].filter(Boolean).join('\n')}>{error}</span>
                                     <button type="button" className={styles.link} onClick={() => data.retry(aSource)}>
                                         {t('new-board.try-again.label')}
                                     </button>
@@ -181,7 +191,7 @@ export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, on
                                     <span className={styles.number}>{number(stats?.rawMin, stats?.min)}</span>
                                     <span className={styles.number}>
                                         {number(stats?.rawMax, stats?.max)}
-                                        {info?.unit && !sIsNone ? <small title={info.unit}>{info.unit}</small> : null}
+                                        {unitOf(sIsNone ? undefined : info?.unit)}
                                     </span>
                                 </>
                             )}
@@ -189,7 +199,7 @@ export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, on
                                 variant="ghost"
                                 size="icon"
                                 className={styles.remove}
-                                icon={<LuX size={15} />}
+                                icon={<LuX size={16} />}
                                 aria-label={t('workspace.studio.remove.label', { name: sName })}
                                 title={t('workspace.studio.remove.label', { name: sName })}
                                 onClick={() => (onRemoveAt ? onRemoveAt(i) : onRemove(aSource))}

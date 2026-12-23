@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { useRecoilValue } from 'recoil';
 import { listCatalogTables, readSchema, type CatalogTable } from '@/api/repository/catalog';
@@ -390,7 +390,7 @@ describe('a file whose stage is gone', () => {
     it('says what the server did when the stage is still there', async () => {
         refuse('CORRUPT_DATA');
         await show([TAG, FILE]);
-        expect(screen.getByTestId('studio-source-1')).toHaveTextContent('CORRUPT_DATA');
+        expect(within(screen.getByTestId('studio-source-1')).getByTitle(/CORRUPT_DATA/)).toHaveTextContent('Check that the file is still on the server');
         expect(screen.queryByText(/There is no .*RAW stage/)).toBeNull();
         expect(screen.getByTestId('studio-open-sql')).toBeEnabled();
     });
@@ -400,7 +400,7 @@ describe('a file whose stage is gone', () => {
         refuse('ACCESS_DENIED');
         jest.mocked(listStages).mockResolvedValue({ ok: true, data: [] });
         await show([TAG, FILE]);
-        expect(screen.getByTestId('studio-source-1')).toHaveTextContent('ACCESS_DENIED');
+        expect(within(screen.getByTestId('studio-source-1')).getByTitle(/ACCESS_DENIED/)).toBeInTheDocument();
         expect(screen.queryByText(/There is no .*RAW stage/)).toBeNull();
         mockIsAdmin.mockReturnValue(true);
     });

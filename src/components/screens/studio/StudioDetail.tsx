@@ -12,11 +12,11 @@ import {
 } from '@/api/repository/studio';
 import { StatementError } from '@/api/repository/sysTable';
 import { Button, IconButton } from '@/design-system/components';
-import { formatCount, formatDateTime, formatValue, localZone } from '../catalog/catalogModel';
+import { formatCount, formatDateTime, localZone } from '../catalog/catalogModel';
 import { formatTime } from '../import/importTime';
 import { formatDecimalText } from './decimal';
 import { sourceErrorText } from './sourceErrorText';
-import { cleanDecimalText, differenceTextAt, formatExactValue, sharedDiffUnit, SOURCE_COLORS, sourceLabel } from './studioModel';
+import { differenceTextAt, exactText, sharedDiffUnit, SOURCE_COLORS, sourceLabel } from './studioModel';
 import type { StudioView } from './useStudioData';
 import catalog from '../catalog/Catalog.module.scss';
 import styles from './Studio.module.scss';
@@ -28,10 +28,6 @@ export interface StudioDetailProps {
     onClose: () => void;
     onOpenSql?: (aSql: string) => void;
 }
-
-/** Keep exact digits for small floats, 7-digit decimals and big ints, while smoothing 15-digit AVG binary noise. */
-const readingText = (aRaw: string | undefined, aValue: number) =>
-    formatExactValue(aRaw, aValue, aRaw === undefined ? formatValue : () => formatDecimalText(cleanDecimalText(aRaw, aValue)));
 
 type DrillProps = Pick<StudioDetailProps, 'onOpenSql'> & { sql: SourceSql; from: number; to: number };
 
@@ -70,6 +66,7 @@ const Drill = ({ sql, from, to, onOpenSql }: DrillProps) => {
                 <Button
                     size="sm"
                     variant="secondary"
+                    className={catalog.button}
                     data-testid="studio-drill-cancel"
                     onClick={() => {
                         sRequest.current?.abort();
@@ -86,14 +83,14 @@ const Drill = ({ sql, from, to, onOpenSql }: DrillProps) => {
                 <span role="alert" className={catalog.problem}>
                     {t('workspace.studio.values.error', { reason: sError instanceof StatementError ? sourceErrorText(sError, t) : sError })}
                 </span>
-                <Button size="sm" variant="secondary" onClick={load} data-testid="studio-drill-retry">
+                <Button size="sm" variant="secondary" className={catalog.button} onClick={load} data-testid="studio-drill-retry">
                     {t('new-board.try-again.label')}
                 </Button>
             </div>
         );
     if (!sResult)
         return (
-            <Button size="sm" variant="secondary" onClick={load} data-testid="studio-drill-load">
+            <Button size="sm" variant="secondary" className={catalog.button} onClick={load} data-testid="studio-drill-load">
                 {t('workspace.studio.drill-load.label')}
             </Button>
         );
@@ -112,7 +109,7 @@ const Drill = ({ sql, from, to, onOpenSql }: DrillProps) => {
                     </span>
                 )}
                 {onOpenSql ? (
-                    <Button size="sm" variant="secondary" icon={<LuCodeXml size={15} />} onClick={() => onOpenSql(sResult.sql)} data-testid="studio-drill-sql">
+                    <Button size="sm" variant="secondary" className={catalog.button} icon={<LuCodeXml size={15} />} onClick={() => onOpenSql(sResult.sql)} data-testid="studio-drill-sql">
                         {t('workspace.studio.open-sql.label')}
                     </Button>
                 ) : null}
@@ -201,11 +198,11 @@ export const StudioDetail = ({ row, view, allSources, onClose, onOpenSql }: Stud
                             {sValue ? (
                                 <dl>
                                     <dt>{t('workspace.catalog.average.label')}</dt>
-                                    <dd>{readingText(sValue.rawAverage, sValue.average)}</dd>
+                                    <dd>{exactText(sValue.rawAverage, sValue.average)}</dd>
                                     <dt>{t('workspace.catalog.minimum.label')}</dt>
-                                    <dd>{readingText(sValue.rawMin, sValue.min)}</dd>
+                                    <dd>{exactText(sValue.rawMin, sValue.min)}</dd>
                                     <dt>{t('workspace.catalog.maximum.label')}</dt>
-                                    <dd>{readingText(sValue.rawMax, sValue.max)}</dd>
+                                    <dd>{exactText(sValue.rawMax, sValue.max)}</dd>
                                     {sValue.count !== undefined ? (
                                         <>
                                             <dt>{t('workspace.catalog.samples.label')}</dt>

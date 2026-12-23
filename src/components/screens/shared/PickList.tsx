@@ -8,10 +8,10 @@ export interface PickRow {
     icon: ReactNode;
     name: string;
     detail: string;
+    /** More of the detail, under the pointer. */
+    detailTitle?: string;
     /** At the end of the row. */
     note?: string;
-    /** The note is something to look out for. */
-    warn?: boolean;
     /** In already: ticked, and cannot be taken out here. */
     isIn?: boolean;
     /** Why it cannot be picked now, in place of the note. A picked row can always be let go. */
@@ -75,10 +75,10 @@ export const PickList = ({ label, groups, picked, onToggle, empty, height = 300,
                                   <i aria-hidden>{aRow.icon}</i>
                                   <span>
                                       <b title={aRow.name}>{aRow.name}</b>
-                                      <em>{aRow.detail}</em>
+                                      <em title={aRow.detailTitle}>{aRow.detail}</em>
                                   </span>
                                   {aRow.isIn || sLocked || aRow.note ? (
-                                      <small className={aRow.warn && !aRow.isIn && !sLocked ? styles.warn : undefined}>
+                                      <small>
                                           {aRow.isIn ? t('workspace.shared.picked.label') : (sLocked ?? aRow.note)}
                                       </small>
                                   ) : null}

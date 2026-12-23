@@ -379,3 +379,12 @@ it('picks the matching numeric column when searching for a non-first table colum
     click('studio-add-confirm');
     expect(onAdd).toHaveBeenCalledWith([second]);
 });
+
+it('does not let an empty file be picked', async () => {
+    jest.mocked(listStageFiles).mockResolvedValue({ ok: true, data: { files: [{ ...file, size: 0, modified: 1000, format: 'CSV' }], unread: [], cut: [] } });
+    showPicker();
+    click('studio-add-files');
+    const empty = await row(file.path);
+    expect(empty).toBeDisabled();
+    expect(empty).toHaveTextContent('This file is empty');
+});

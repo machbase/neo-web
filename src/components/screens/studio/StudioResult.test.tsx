@@ -157,6 +157,15 @@ it('chooses each layout, names the columns and labels mixed units only beside th
     expect(id('largest')).toHaveTextContent('−0.0000004');
 });
 
+it('tells the last value of a source that ends before the others, and none only for one without any', () => {
+    const p = props('chart', { ...view, rows: view.rows.map(({ at, values }) => ({ at, values: [values[0], values[1], undefined] })) });
+    render(result(p));
+    const values = within(screen.getByRole('region', { name: 'Values' }));
+    const told = (aName: string) => values.getByText(aName, { selector: 'li span' }).parentElement;
+    expect(told('Meter · B')).toHaveTextContent('1.00 V');
+    expect(told('Meter · C')).toHaveTextContent('–');
+});
+
 it('maps the baseline diff back to setup positions, skipping a failed source', async () => {
     const p = props();
     render(result(p));
@@ -230,7 +239,8 @@ it('shows exact cells and interval evidence, then reads the requested raw rows a
     expect(grid.getByText('Meter · B')).toBeVisible();
     expect(grid.getByText(BIG_TEXT)).toBeVisible();
     expect(grid.getByText('0.0000004')).toBeVisible();
-    expect(row).toHaveTextContent('1.0000004');
+    // as short as the others of its column, and in full under the pointer
+    expect(within(row).getByTitle('1.0000004')).toHaveTextContent('1.00');
     expect(row).toHaveTextContent('–');
     fireEvent.click(row);
     expect(row).toHaveAttribute('aria-selected', 'true');

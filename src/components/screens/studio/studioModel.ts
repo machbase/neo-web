@@ -11,7 +11,7 @@ import {
     type FineDifference,
     type StudioSource,
 } from '@/api/repository/studio';
-import { autoStep, formatStep, GAP_FACTOR, PRESETS, type Period, type Preset, type SeriesPoint } from '../catalog/catalogModel';
+import { autoStep, formatStep, formatValue, GAP_FACTOR, PRESETS, type Period, type Preset, type SeriesPoint } from '../catalog/catalogModel';
 import { TAG_COLORS } from '../catalog/seriesOption';
 import { stageLabel } from '../stages/stageModel';
 import { compareDecimalMagnitude, exactDifferenceText, exactNumberText, formatDecimalText } from './decimal';
@@ -518,13 +518,24 @@ export const digitsFor = (aValues: readonly (number | undefined)[]) => {
     return sKnown.length ? Math.max(0, Math.min(9, 2 - Math.floor(Math.log10(sSpread)))) : 0;
 };
 
+/** Digits after the first that is not 0 which a value too small for its place is told with; more of them are the tail of a division. */
+const MOST_EXACT = 7;
+
+/** Digits after the point a value is told with where it is read alone (formatValue); a difference has no fewer while it has them. */
+const LEAST_EXACT = 2;
+
 /** With its sign; preserves exact decimal text for tiny values (4e-10, -1e-20) and big integers without turning non-zero values into 0. */
-export const formatSigned = (aValue: number, aDigits: number, aRaw?: string) => {
-    const sClean = aRaw !== undefined ? cleanDecimalText(aRaw, aValue) : undefined;
+export const formatSigned = (aValue: number, aDigits: number, aRaw?: string): string => {
     const sWouldZero = aValue !== 0 && Math.abs(aValue) < 0.5 * 10 ** -aDigits;
+    const sClean = aRaw !== undefined ? cleanDecimalText(aRaw, aValue) : undefined;
+    const sIsTail = sWouldZero && (sClean ?? exactNumberText(aValue) ?? '').replace(/^[^1-9]*/, '').length > MOST_EXACT;
+    if (sIsTail) return formatDecimalText(exactNumberText(Number(aValue.toPrecision(3)))!, true);
     if (sClean !== undefined) {
-        const sFraction = sClean.split('.')[1];
-        if (!sFraction || sFraction.length <= Math.max(aDigits, 7) || sWouldZero) return formatDecimalText(sClean, true);
+        const [sWhole, sFraction] = sClean.replace(/^[+-]/, '').split('.');
+        const sDigits = Math.max(aDigits, LEAST_EXACT);
+        // a whole part this long is not told by a number
+        if (!sFraction || sFraction.length <= sDigits || sWouldZero || sWhole.length >= 16) return formatDecimalText(sClean, true);
+        return formatSigned(aValue, sDigits);
     }
     if (sWouldZero) {
         const sExact = exactNumberText(aValue);
@@ -547,6 +558,38 @@ export const formatExactValue = (aRaw: string | undefined, aValue: number | unde
         }
     }
     return aFallback(aValue);
+};
+
+/** All the digits a value has, without the noise of an average. */
+export const exactText = (aRaw: string | undefined, aValue: number) =>
+    formatExactValue(aRaw, aValue, aRaw === undefined ? formatValue : () => formatDecimalText(cleanDecimalText(aRaw, aValue)));
+
+/** Digits a value that small is told with at a glance. */
+const MOST_TOLD = 4;
+
+/** The same to be read at a glance: a value too small for its place without the tail of the division it came from. */
+export const formatToldValue = (aRaw: string | undefined, aValue: number | undefined): string => {
+    if (aRaw !== undefined && aValue && Math.abs(aValue) < 1e-3 && cleanDecimalText(aRaw, aValue).replace(/^[^1-9]*/, '').length > MOST_TOLD)
+        return formatDecimalText(exactNumberText(Number(aValue.toPrecision(3)))!);
+    return formatExactValue(aRaw, aValue, formatValue);
+};
+
+/** The values of a column with as many digits as each other, and each in full. */
+export const alikeText = (aValues: readonly ({ value: number; raw?: string } | undefined)[]): ({ text: string; exact: string } | undefined)[] => {
+    const sExacts = aValues.map((aOne) => aOne && exactText(aOne.raw, aOne.value));
+    // no more than any of them was written with
+    const sWritten = Math.max(0, ...sExacts.map((aText) => aText?.split('.')[1]?.length ?? 0));
+    const sDigits = Math.min(sWritten, Math.max(LEAST_EXACT, digitsFor(aValues.map((aOne) => aOne?.value))));
+    return aValues.map((aOne, i) => {
+        const exact = sExacts[i];
+        if (!aOne || exact === undefined) return undefined;
+        const { value, raw } = aOne;
+        // a whole part this long is not told by a number, and one of so few digits would be 0
+        if (Math.abs(value) >= 1e15) return { text: exact, exact };
+        if (value && Math.abs(value) < 0.5 * 10 ** -sDigits) return { text: formatToldValue(raw, value), exact };
+        const sText = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: sDigits, maximumFractionDigits: sDigits });
+        return { text: value < 0 ? `−${sText}` : sText, exact };
+    });
 };
 
 /** The usual time between two of a source's values, in ms. */

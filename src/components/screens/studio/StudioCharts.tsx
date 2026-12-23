@@ -1,20 +1,22 @@
-import type { ReactNode } from 'react';
+import { useId, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogRange } from '@/api/repository/catalog';
 import type { DiffMetric, FineDifference, StudioSource } from '@/api/repository/studio';
 import { Dropdown } from '@/design-system/components';
-import { formatClock, formatDateTime, formatValue } from '../catalog/catalogModel';
+import { formatClock, formatDateTime } from '../catalog/catalogModel';
 import { SeriesChart, type SeriesChartProps } from '../catalog/SeriesChart';
 import { GRID, type ChartSeries } from '../catalog/seriesOption';
 import { compareDecimalMagnitude } from './decimal';
+import { MenuRows } from './MenuRows';
 import {
     chartGroups,
     differenceAt,
     differencePoints,
     differenceTextAt,
     digitsFor,
-    formatExactValue,
+    exactText,
     formatSigned,
+    formatToldValue,
     largestOf,
     sharedDiffUnit,
     SOURCE_COLORS,
@@ -26,6 +28,7 @@ import {
     type StudioLayout,
 } from './studioModel';
 import type { StudioDiffSeries, StudioView } from './useStudioData';
+import catalog from '../catalog/Catalog.module.scss';
 import styles from './Studio.module.scss';
 
 export interface StudioEmptyOverlay {
@@ -71,8 +74,8 @@ const Largest = ({ at, step, words, range }: { at: number; step: number; words: 
     const sLineLeft = `calc(${GRID.left}px + (100% - ${GRID.left + GRID.right}px) * ${sShare})`;
     const sLabelStyle =
         sSide === 'left'
-            ? { paddingRight: `max(8px, calc(${GRID.right}px + (100% - ${GRID.left + GRID.right}px) * ${1 - sShare} + 6px))` }
-            : { paddingLeft: `max(8px, calc(${GRID.left}px + (100% - ${GRID.left + GRID.right}px) * ${sShare} + 6px))` };
+            ? { paddingRight: `max(8px, calc(${GRID.right}px + (100% - ${GRID.left + GRID.right}px) * ${1 - sShare} + 5px))` }
+            : { paddingLeft: `max(8px, calc(${GRID.left}px + (100% - ${GRID.left + GRID.right}px) * ${sShare} + 5px))` };
     return (
         <>
             <span className={styles.largestLine} style={{ left: sLineLeft }} aria-hidden />
@@ -125,7 +128,7 @@ const DiffControls = ({
                     data-testid="studio-diff-base"
                 />
                 <Dropdown.Menu className={styles.diffBaseMenu}>
-                    <Dropdown.List />
+                    <MenuRows />
                 </Dropdown.Menu>
             </Dropdown.Root>
             <Dropdown.Root
@@ -166,14 +169,22 @@ export const StudioCharts = ({
     adjustOption,
 }: StudioChartsProps) => {
     const { t } = useTranslation();
+    const sGroup = useId();
     const { sources, rows, range, step } = view;
+    const sMoments = useMemo(() => rows.map(({ at }) => Math.max(at, range[0])), [rows, range]);
     const sGroups = chartGroups(
         sources.map(({ info }) => info.unit),
         layout,
     );
-    const sLast = rows[rows.length - 1];
+    // each source's own, where its line ends: another may go on after it
+    const sLasts = sources.map((_, aAt) => {
+        for (let i = rows.length - 1; i >= 0; i--) if (rows[i].values[aAt]) return rows[i].values[aAt];
+        return undefined;
+    });
     const sWords = stepWords(step);
     const sNames = sources.map(({ source }) => sourceLabel(source, allSources));
+    // the only source is named over the charts already
+    const sIsTold = !title && allSources.length > 1;
     const seriesOf = (aAt: number): ChartSeries => ({
         name: sNames[aAt],
         color: SOURCE_COLORS[sources[aAt].at],
@@ -207,6 +218,8 @@ export const StudioCharts = ({
             latest: sShown[sShown.length - 1],
             hasFine: sHasFine,
             largest: sBest,
+            // its own: beside values in the hundreds, a difference of 0.2 would be left without any
+            digits: digitsFor([...sShown.map(([, aValue]) => aValue), sBest?.[1]]),
             unit: sharedDiffUnit(sources[aItem.left]?.info.unit, sources[aItem.right]?.info.unit),
             color: SOURCE_COLORS[sources[aItem.left].at],
             label: `${sNames[aItem.left]} − ${sNames[aItem.right]}`,
@@ -220,8 +233,6 @@ export const StudioCharts = ({
     }, undefined);
     const sLargest = sBestEntry?.largest;
     const sLargestStep = sBestEntry?.hasFine && difference ? difference.step : step;
-    const sAllValues = sSeriesData.flatMap(({ shown, largest }) => [...shown.map(([, aValue]) => aValue), largest?.[1]]);
-    const sDigits = digitsFor(sAllValues);
     const sSkippedNames = (view.diffSkipped ?? []).map((aIdx) => sNames[aIdx]).filter(Boolean);
 
     return (
@@ -232,7 +243,7 @@ export const StudioCharts = ({
                     className={styles.values}
                     aria-label={unit ? t('workspace.studio.values-unit.aria-label', { unit }) : t('workspace.studio.values.title')}
                 >
-                    <header className={styles.chartHead}>
+                    <header className={`${catalog.chartHead} ${styles.chartHead}`}>
                         <h3>{title?.name ?? (sGroups.length > 1 && unit ? unit : t('workspace.studio.values.title'))}</h3>
                         <p>
                             {title?.words ??
@@ -247,22 +258,18 @@ export const StudioCharts = ({
                         <ul>
                             {at.map((aAt) => (
                                 <li key={aAt}>
-                                    {title ? null : (
-                                        <>
-                                            <i style={{ background: SOURCE_COLORS[sources[aAt].at] }} />
-                                            <span title={sNames[aAt]}>{sNames[aAt]}</span>
-                                        </>
-                                    )}
-                                    <b>
-                                        {formatExactValue(sLast?.values[aAt]?.rawAverage, sLast?.values[aAt]?.average, formatValue)}
-                                        {!unit && sources[aAt].info.unit ? ` ${sources[aAt].info.unit}` : ''}
+                                    {sIsTold ? <i style={{ background: SOURCE_COLORS[sources[aAt].at] }} /> : null}
+                                    <b title={sLasts[aAt] && exactText(sLasts[aAt]!.rawAverage, sLasts[aAt]!.average)}>
+                                        {formatToldValue(sLasts[aAt]?.rawAverage, sLasts[aAt]?.average)}
+                                        {!unit && sources[aAt].info.unit ? <small> {sources[aAt].info.unit}</small> : null}
                                     </b>
+                                    {sIsTold ? <span title={sNames[aAt]}>{sNames[aAt]}</span> : null}
                                 </li>
                             ))}
                         </ul>
                     </header>
                     <div className={styles.plot}>
-                        <SeriesChart series={at.map(seriesOf)} range={range} axis="time" onPick={onPick} onSelectAt={onSelectAt} adjustOption={adjustOption} />
+                        <SeriesChart series={at.map(seriesOf)} range={range} axis="time" onPick={onPick} onSelectAt={onSelectAt} group={sGroup} moments={sMoments} adjustOption={adjustOption} />
                         {empty && aGroupIndex === 0 ? (
                             <div className={styles.emptyOverlay} data-testid="studio-empty-overlay">
                                 <div className={styles.emptyCard} role="status">
@@ -277,7 +284,7 @@ export const StudioCharts = ({
             ))}
             {!title && sources.length > 1 && (onChangeDiff || difference || view.diffBlocked) ? (
                 <section className={styles.difference} aria-label={t('workspace.studio.difference.title')} data-testid="studio-difference">
-                    <header className={styles.chartHead}>
+                    <header className={`${catalog.chartHead} ${styles.chartHead}`}>
                         <h3>{t('workspace.studio.difference.title')}</h3>
                         {onChangeDiff ? (
                             <DiffControls names={sNames} base={sDiff.base} metric={sDiff.metric} sources={sources} change={onChangeDiff} />
@@ -288,12 +295,12 @@ export const StudioCharts = ({
                             <ul>
                                 {sSeriesData.map((aEntry) => (
                                     <li key={aEntry.left}>
-                                        <i style={{ background: aEntry.color }} />
-                                        <span title={aEntry.label}>{sNames[aEntry.left]}</span>
-                                        <b>
-                                            {aEntry.latest ? formatSigned(aEntry.latest[1], sDigits, aEntry.latest[2]) : '–'}
-                                            {aEntry.unit ? ` ${aEntry.unit}` : ''}
+                                        {sSeriesData.length > 1 ? <i style={{ background: aEntry.color }} /> : null}
+                                        <b title={aEntry.label}>
+                                            {aEntry.latest ? formatSigned(aEntry.latest[1], aEntry.digits, aEntry.latest[2]) : '–'}
+                                            {aEntry.unit ? <small> {aEntry.unit}</small> : null}
                                         </b>
+                                        {sSeriesData.length > 1 ? <span title={aEntry.label}>{sNames[aEntry.left]}</span> : null}
                                     </li>
                                 ))}
                             </ul>
@@ -311,12 +318,15 @@ export const StudioCharts = ({
                                     name: aEntry.label,
                                     color: aEntry.color,
                                     points: differencePoints(rows, aEntry.fine, step, range[0], aEntry.pair),
+                                    format: (aValue: number) => formatSigned(aValue, aEntry.digits),
                                 }))}
                                 range={range}
                                 axis="time"
                                 onPick={onPick}
                                 onSelectAt={onSelectAt}
                                 isLow
+                                group={sGroup}
+                                moments={sMoments}
                                 adjustOption={adjustOption}
                             />
                             {sLargest && sBestEntry ? (
@@ -324,13 +334,19 @@ export const StudioCharts = ({
                                     at={sLargest[0]}
                                     step={sLargestStep}
                                     range={range}
-                                    words={`${sSeriesData.length > 1 ? `${sNames[sBestEntry.left]} ` : ''}${formatSigned(sLargest[1], sDigits, sLargest[2])}${sLargestStep === step ? '' : ` (${stepName(sLargestStep)})`}`}
+                                    words={`${sSeriesData.length > 1 ? `${sNames[sBestEntry.left]} ` : ''}${formatSigned(sLargest[1], sBestEntry.digits, sLargest[2])}${sLargestStep === step ? '' : ` (${stepName(sLargestStep)})`}`}
                                 />
-                            ) : null}
+                            ) : (
+                                <div className={styles.emptyOverlay}>
+                                    <p className={styles.noTimes} role="status" data-testid="studio-no-times">
+                                        {t('workspace.studio.apart-period.message')}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     ) : view.diffBlocked ? (
                         <p className={styles.noDifference} role="note">
-                            {t('workspace.studio.diff-units.hint')}
+                            {t(sources.length === 2 ? 'workspace.studio.diff-units-two.hint' : 'workspace.studio.diff-units.hint')}
                         </p>
                     ) : empty ? (
                         <div className={styles.plot}>
