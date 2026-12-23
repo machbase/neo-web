@@ -343,7 +343,7 @@ it('changes its words with the language, without reading the table again', async
     jest.clearAllMocks();
     try {
         await act(async () => void (await i18n.changeLanguage('ko')));
-        expect(screen.getByText('최신 1행')).toBeTruthy();
+        expect(screen.getByText('최근 1행')).toBeTruthy();
         expect(screen.getByTestId('catalog-period-1h').textContent).toBe('1시간');
         expect(screen.getByTestId('catalog-tab-tags').textContent).toBe('태그');
         expect(mocked.readLatestRows).not.toHaveBeenCalled();

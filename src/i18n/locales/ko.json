@@ -10947,7 +10947,7 @@
                 "label": "개요"
             },
             "columns-tab": {
-                "label": "열"
+                "label": "컬럼"
             },
             "indexes-tab": {
                 "label": "인덱스"
@@ -10960,7 +10960,7 @@
                 "body": "삭제됐거나 이 계정으로 볼 수 없는 테이블입니다."
             },
             "choose": {
-                "label": "다른 테이블 선택"
+                "label": "다른 테이블 고르기"
             },
             "empty": {
                 "title": "아직 테이블이 없습니다",
@@ -10974,38 +10974,38 @@
                 "error": "뷰를 읽지 못했습니다. {{reason}}"
             },
             "last-value": {
-                "hint": "마지막 값 {{time}}",
+                "hint": "마지막 입력 {{time}}",
                 "label": "마지막 값"
             },
             "up-to": {
                 "hint": "{{value}}까지"
             },
             "open-sql": {
-                "label": "SQL에서 열기"
+                "label": "SQL로 열기"
             },
             "open-in": {
-                "label": "다른 도구에서 열기"
+                "label": "다른 도구로 열기"
             },
             "open-edit": {
-                "label": "태그와 기간을 바꿔서 열기"
+                "label": "태그와 기간 고쳐서 열기"
             },
             "import": {
                 "tooltip": "파일에서 데이터 가져오기"
             },
             "export-data": {
                 "aria-label": "데이터 내보내기",
-                "tooltip": "이 데이터를 파일로 내보내기"
+                "tooltip": "이 테이블 데이터를 파일로 내보내기"
             },
             "denied": {
-                "title": "이 테이블을 읽을 권한이 없습니다",
-                "body": "테이블 소유자({{user}})에게 SELECT 권한을 요청하세요. 열과 인덱스는 볼 수 있습니다.",
-                "label": "열 보기"
+                "title": "이 테이블을 조회할 권한이 없습니다",
+                "body": "테이블 소유자({{user}})에게 SELECT 권한을 요청하세요. 컬럼과 인덱스는 볼 수 있습니다.",
+                "label": "컬럼 보기"
             },
             "read": {
                 "error": "이 테이블을 읽지 못했습니다"
             },
             "aggregate-compare": {
-                "label": "집계 및 비교"
+                "label": "집계와 비교"
             },
             "value": {
                 "label": "값"
@@ -11029,61 +11029,61 @@
                 "label_other": "{{count}}시간"
             },
             "compare": {
-                "label": "비교 대상"
+                "label": "비교"
             },
             "compare-none": {
-                "label": "없음"
+                "label": "비교 안 함"
             },
             "compare-day": {
                 "label": "전날 같은 시간"
             },
             "compare-week": {
-                "label": "일주일 전 같은 시간"
+                "label": "지난주 같은 시간"
             },
             "dashed-day": {
-                "hint": "점선: 전날"
+                "hint": "점선은 전날 같은 시간"
             },
             "dashed-week": {
-                "hint": "점선: 일주일 전"
+                "hint": "점선은 지난주 같은 시간"
             },
             "empty-day": {
                 "hint": "전날 값 없음"
             },
             "empty-week": {
-                "hint": "일주일 전 값 없음"
+                "hint": "지난주 값 없음"
             },
             "before": {
                 "label": "{{name}}, 이전"
             },
             "band": {
-                "label": "평균과 최소–최대"
+                "label": "평균과 최소·최대"
             },
             "average": {
                 "label": "평균"
             },
             "minimum": {
-                "label": "최솟값"
+                "label": "최소"
             },
             "maximum": {
-                "label": "최댓값"
+                "label": "최대"
             },
             "deviation": {
                 "label": "표준편차"
             },
             "samples": {
-                "label": "샘플 수"
+                "label": "샘플"
             },
             "step-band": {
-                "hint": "{{step}} 평균과 최소–최대"
+                "hint": "{{step}} 평균과 최소·최대"
             },
             "step-average": {
                 "hint": "{{step}} 평균"
             },
             "step-minimum": {
-                "hint": "{{step}} 최솟값"
+                "hint": "{{step}} 최소"
             },
             "step-maximum": {
-                "hint": "{{step}} 최댓값"
+                "hint": "{{step}} 최대"
             },
             "from-rollup": {
                 "hint": "롤업의 {{words}}"
@@ -11092,7 +11092,7 @@
                 "hint": "원본 값"
             },
             "filter": {
-                "label": "행 필터"
+                "label": "행 거르기"
             },
             "hide-chart": {
                 "label": "차트 숨기기"
@@ -11102,7 +11102,7 @@
             },
             "chart": {
                 "aria-label": "차트",
-                "hint": "끌어서 범위 선택",
+                "hint": "끌어서 구간 고르기",
                 "error": "차트를 그리지 못했습니다. {{reason}}"
             },
             "draw-chart": {
@@ -11134,7 +11134,7 @@
                 "message": "행을 읽는 중…"
             },
             "no-match": {
-                "message": "필터와 일치하는 행이 없습니다."
+                "message": "조건에 맞는 행이 없습니다."
             },
             "no-rows-period": {
                 "message": "이 기간에는 행이 없습니다."
@@ -11149,7 +11149,7 @@
                 "message": "이 파일에는 행이 없습니다."
             },
             "latest-rows": {
-                "label_other": "최신 {{countText}}행"
+                "label_other": "최근 {{countText}}행"
             },
             "last-rows": {
                 "label_other": "끝에서 {{countText}}행"
@@ -11158,10 +11158,10 @@
                 "label_other": "처음 {{countText}}행"
             },
             "rows-of": {
-                "label": "{{range}}, {{rows}}"
+                "label": "{{range}} 중 {{rows}}"
             },
             "rows-from": {
-                "label": "{{start}}부터, {{rows}}"
+                "label": "{{start}}부터 {{rows}}"
             },
             "limit": {
                 "label": "표시"
@@ -11176,13 +11176,13 @@
                 "label": "계산"
             },
             "column": {
-                "label": "열"
+                "label": "컬럼"
             },
             "columns": {
-                "label": "열"
+                "label": "컬럼"
             },
             "type": {
-                "label": "유형"
+                "label": "형식"
             },
             "role": {
                 "label": "역할"
@@ -11197,13 +11197,13 @@
                 "label": "태그 이름"
             },
             "role-base-time": {
-                "label": "기준 시간"
+                "label": "시간 축"
             },
             "role-base-distance": {
-                "label": "기준 거리"
+                "label": "거리 축"
             },
             "role-summarized": {
-                "label": "요약 대상"
+                "label": "대표값"
             },
             "role-metadata": {
                 "label": "메타데이터"
@@ -11221,7 +11221,7 @@
                 "message": "이 테이블에는 인덱스가 없습니다."
             },
             "ddl": {
-                "hint": "열과 인덱스로 만든 구문이라 롤업, 보존 정책, 거리 함수, 분석기, 파티션 수는 들어 있지 않습니다."
+                "hint": "컬럼과 인덱스로 만든 구문이라 롤업, 보존 정책, 거리 함수, 분석기, 파티션 수는 들어 있지 않습니다."
             },
             "ddl-copy": {
                 "label": "DDL 복사",
@@ -11229,14 +11229,14 @@
             },
             "export": {
                 "title": "CSV로 내보내기",
-                "body": "{{name}}의 모든 행입니다.",
+                "body": "{{name}} 전체 값을 저장합니다.",
                 "label": "내보내기"
             },
             "export-range": {
-                "body": "{{name}}의 모든 행입니다. ({{range}})"
+                "body": "{{name}}의 {{range}} 값을 저장합니다."
             },
             "export-columns": {
-                "error": "열을 하나 이상 선택하세요."
+                "error": "컬럼을 하나 이상 고르세요."
             },
             "time-zone": {
                 "label": "시간대"
@@ -11245,16 +11245,16 @@
                 "aria-label": "파일"
             },
             "time-column": {
-                "label": "시간 열"
+                "label": "시각 컬럼"
             },
             "value-column": {
-                "label": "값 열"
+                "label": "값 컬럼"
             },
             "show-stages": {
                 "label": "스테이지에서 보기"
             },
             "whole-file": {
-                "label": "전체 파일"
+                "label": "파일 전체"
             },
             "read-file": {
                 "hint": "파일 전체를 읽으므로 시간이 걸릴 수 있습니다."
@@ -11263,13 +11263,13 @@
                 "hint": "파일 전체({{size}})를 읽으므로 시간이 걸릴 수 있습니다."
             },
             "file-unchanged": {
-                "hint": "파일은 바뀌지 않습니다"
+                "hint": "원본 파일은 바뀌지 않습니다"
             },
             "first-value": {
-                "label": "첫 값"
+                "label": "처음 입력"
             },
             "latest-value": {
-                "label": "최신 값"
+                "label": "최근 값"
             },
             "range": {
                 "label": "범위"
@@ -11293,7 +11293,7 @@
             },
             "rollup": {
                 "title": "롤업",
-                "hint": "미리 집계해 두어 긴 기간도 빠르게 읽습니다"
+                "hint": "미리 집계해 넓은 기간을 빨리 읽습니다"
             },
             "no-rollup": {
                 "message": "이 테이블에는 롤업이 없습니다."
@@ -11311,23 +11311,23 @@
                 "label": "중지됨"
             },
             "waiting": {
-                "label": "대기 중인 행"
+                "label": "아직 집계하지 않은 행"
             },
             "retention": {
-                "title": "보존 정책",
+                "title": "보존",
                 "body": "<policy>{{policy}}</policy>: {{keeps}} 동안의 행을 보존하고 {{checks}}마다 확인합니다."
             },
             "retention-deleted": {
-                "hint": "마지막 삭제: {{time}}."
+                "hint": "마지막으로 지운 때: {{time}}."
             },
             "no-retention": {
-                "message": "보존 정책이 없습니다. 행은 직접 삭제할 때까지 남습니다."
+                "message": "보존 정책이 없습니다. 지우기 전까지 모든 행을 보관합니다."
             },
             "permissions": {
                 "title": "권한"
             },
             "privileges": {
-                "label": "할 수 있는 작업"
+                "label": "할 수 있는 일"
             },
             "owner": {
                 "label": "소유자"
@@ -11339,13 +11339,13 @@
                 "label": "전체 범위"
             },
             "set-period": {
-                "label": "기간 설정"
+                "label": "기간 직접 고르기"
             },
             "set-range": {
-                "label": "범위 설정"
+                "label": "범위 직접 고르기"
             },
             "reset": {
-                "label": "초기화"
+                "label": "원래대로"
             },
             "start": {
                 "label": "시작"
@@ -11354,35 +11354,35 @@
                 "label": "끝"
             },
             "period-missing": {
-                "error": "시작과 끝을 모두 입력하세요."
+                "error": "시작과 끝을 모두 고르세요."
             },
             "period-order": {
-                "error": "끝은 시작보다 뒤여야 합니다."
+                "error": "끝이 시작보다 뒤여야 합니다."
             },
             "period-future": {
-                "error": "아직 오지 않은 시간입니다."
+                "error": "아직 데이터가 없는 시각입니다."
             },
             "selected-range": {
-                "title": "선택한 범위"
+                "title": "고른 구간 통계"
             },
             "change": {
-                "label": "직전 범위 대비"
+                "label": "앞 구간보다"
             },
             "tag": {
                 "label": "태그"
             },
             "save-analysis": {
                 "label": "분석 저장",
-                "body": "이 범위의 통계, 차트, 행을 내 작업 공간에 워크시트로 저장합니다.",
+                "body": "이 구간의 통계, 차트, 행을 내 작업 공간에 워크시트로 저장합니다.",
                 "error": "분석을 저장하지 못했습니다.",
-                "success": "{{name}} 문서를 내 작업 공간에 저장했습니다."
+                "success": "분석을 저장했습니다: {{name}}"
             },
             "save-taken": {
-                "error": "내 작업 공간에 같은 이름이 있습니다: {{name}}"
+                "error": "같은 이름의 문서가 있습니다: {{name}}"
             },
             "notes": {
-                "label": "메모",
-                "placeholder": "발견한 점과 다음에 확인할 점"
+                "label": "인계 메모",
+                "placeholder": "무엇이 달라졌고, 다음 근무자가 무엇을 확인해야 하나요?"
             },
             "save": {
                 "label": "저장"
@@ -11395,20 +11395,20 @@
                 "message": "계산 중…"
             },
             "pick-tag": {
-                "message": "태그를 하나 이상 선택하세요."
+                "message": "태그를 하나 이상 고르세요."
             },
             "no-numbers": {
-                "message": "이 테이블에는 숫자 열이 없습니다."
+                "message": "이 테이블에는 숫자 컬럼이 없습니다."
             },
             "usual-interval": {
-                "label": "평소 간격"
+                "label": "보통 간격"
             },
             "longest-interval": {
-                "label": "최대 간격"
+                "label": "가장 긴 간격"
             },
             "gaps": {
-                "label": "공백",
-                "hint": "평소 간격의 {{times}}배가 넘게 값이 없는 구간"
+                "label": "빈 구간",
+                "hint": "보통 간격보다 {{times}}배 넘게 값이 없던 때"
             },
             "distribution": {
                 "title": "값 분포"
@@ -11417,26 +11417,26 @@
                 "label": "길이"
             },
             "show-on-chart": {
-                "label": "차트에서 보기"
+                "label": "차트로 보기"
             },
             "gaps-cut": {
-                "hint": "공백 {{total}}개 중 최근 {{shown}}개입니다."
+                "hint": "빈 구간 {{total}}개 중 최근 {{shown}}개입니다."
             },
             "no-gaps": {
-                "message": "공백이 없습니다."
+                "message": "빈 구간이 없습니다."
             },
             "coarse": {
-                "hint": "{{step}}으로 읽었습니다. 이보다 짧은 공백은 나오지 않을 수 있습니다."
+                "hint": "{{step}} 간격으로 읽었습니다. 이보다 짧은 빈 구간은 나오지 않을 수 있습니다."
             },
             "one-value": {
                 "message": "모든 값이 같습니다: {{value}}"
             },
             "pick-tags": {
-                "label": "태그 선택",
-                "hint": "태그를 {{most}}개까지 선택하세요."
+                "label": "태그 고르기",
+                "hint": "{{most}}개까지 고를 수 있습니다."
             },
             "picked-tags": {
-                "label": "{{picked}}/{{total}}"
+                "label": "{{total}}개 중 {{picked}}개"
             },
             "search-tags": {
                 "label": "태그 검색"
@@ -11451,28 +11451,28 @@
                 "message": "검색 중…"
             },
             "no-tags-match": {
-                "message": "일치하는 태그가 없습니다"
+                "message": "찾는 태그가 없습니다"
             },
             "most-tags": {
-                "hint": "한 번에 태그 {{most}}개까지 선택할 수 있습니다."
+                "hint": "한 번에 {{most}}개까지 그립니다."
             },
             "least-tags": {
-                "hint": "태그는 하나 이상 선택되어 있어야 합니다."
+                "hint": "하나 이상 골라야 합니다."
             },
             "tags-found": {
-                "label": "태그 {{total}}개 중 {{found}}개"
+                "label": "{{total}}개 중 {{found}}개"
             },
             "tags-first": {
-                "label": "태그 {{total}}개 중 처음 {{shown}}개"
+                "label": "{{total}}개 중 처음 {{shown}}개"
             },
             "tags-count": {
-                "label_other": "태그 {{countText}}개"
+                "label_other": "{{countText}}개"
             },
             "first": {
-                "label": "처음"
+                "label": "처음 입력"
             },
             "last": {
-                "label": "마지막"
+                "label": "마지막 입력"
             },
             "from": {
                 "label": "시작"
@@ -11484,27 +11484,27 @@
                 "aria-label": "{{name}} 데이터 보기"
             },
             "clear-search": {
-                "label": "검색 지우기"
+                "label": "검색어 지우기"
             },
             "try-search": {
-                "hint": "다른 검색어를 입력해 보세요."
+                "hint": "검색어를 바꿔 보세요."
             },
             "no-tags": {
                 "title": "아직 태그가 없습니다",
                 "body": "테이블에 행이 들어오면 태그가 여기에 표시됩니다."
             },
             "list-search": {
-                "placeholder": "테이블, 열 검색"
+                "placeholder": "테이블, 컬럼 검색"
             },
             "list-search-files": {
-                "placeholder": "테이블, 파일 검색",
-                "aria-label": "테이블, 파일, 열 검색"
+                "placeholder": "테이블, 파일, 컬럼 검색",
+                "aria-label": "테이블, 파일, 컬럼 검색"
             },
             "tables": {
                 "label": "테이블"
             },
             "type-filter": {
-                "label": "테이블 종류로 필터"
+                "label": "원본 종류 고르기"
             },
             "no-tables": {
                 "message": "테이블이 없습니다"
@@ -11521,13 +11521,13 @@
                 "hint": "{{stage}} 스테이지에는 여기에 나온 것보다 파일이 더 있습니다."
             },
             "no-tables-match": {
-                "message": "일치하는 테이블이 없습니다"
+                "message": "찾는 테이블이 없습니다"
             },
             "no-list-match": {
-                "message": "일치하는 테이블이나 파일이 없습니다"
+                "message": "찾는 테이블이나 파일이 없습니다"
             },
             "not-readable": {
-                "hint": "읽을 권한 없음"
+                "hint": "조회할 권한 없음"
             },
             "view-runs": {
                 "hint": "열면 쿼리를 실행합니다"
@@ -12995,9 +12995,9 @@
         },
         "shared": {
             "open-in": {
-                "title": "다른 도구에서 열기",
+                "title": "다른 도구로 열기",
                 "tool": {
-                    "aria-label": "도구"
+                    "aria-label": "열 도구"
                 },
                 "period": {
                     "label": "기간"
@@ -13018,16 +13018,16 @@
                     "label": "최근 7일"
                 },
                 "remove": {
-                    "aria-label": "{{name}} 제거"
+                    "aria-label": "{{name}} 빼기"
                 },
                 "no-period": {
                     "hint": "이 SQL에서 기간을 알 수 없어 최근 1시간으로 설정했습니다."
                 },
                 "not-readable": {
-                    "error": "{{table}}은(는) 이 계정으로 읽을 수 있는 태그 테이블이 아닙니다. 다른 테이블을 선택하세요."
+                    "error": "{{table}}은(는) 이 계정으로 읽을 수 있는 태그 테이블이 아닙니다. 다른 테이블을 고르세요."
                 },
                 "failed": {
-                    "error": "이 태그를 {{tool}}에서 열지 못했습니다."
+                    "error": "이 태그를 {{tool}}로 열지 못했습니다."
                 }
             },
             "tags": {
@@ -13035,27 +13035,27 @@
                     "message": "검색 중…"
                 },
                 "no-match": {
-                    "message": "일치하는 태그가 없습니다"
+                    "message": "찾는 태그가 없습니다"
                 }
             },
             "picked": {
-                "label": "추가됨"
+                "label": "넣음"
             },
             "stats": {
                 "empty": {
-                    "label": "빈 값"
+                    "label": "비어 있음"
                 },
                 "distinct": {
-                    "label": "고유 값"
+                    "label": "서로 다른 값"
                 },
                 "minimum": {
-                    "label": "최솟값"
+                    "label": "최소"
                 },
                 "average": {
                     "label": "평균"
                 },
                 "maximum": {
-                    "label": "최댓값"
+                    "label": "최대"
                 },
                 "distribution": {
                     "label": "분포"
@@ -13064,23 +13064,23 @@
                     "aria-label_other": "{{column}} 값이 없는 행 {{countText}}개 보기"
                 },
                 "all-differ": {
-                    "label": "모든 값이 다름"
+                    "label": "모두 다른 값"
                 },
                 "bar": {
-                    "tooltip_other": "{{label}} · {{countText}}개 행",
-                    "aria-label_other": "{{label}} · {{countText}}개 행만 보기"
+                    "tooltip_other": "{{label}} · {{countText}}행",
+                    "aria-label_other": "{{label}}, {{countText}}행만 보기"
                 },
                 "more": {
-                    "label": "+{{countText}}개 더"
+                    "label": "외 {{countText}}개"
                 },
                 "received": {
-                    "hint_other": "받은 행 {{countText}}개 기준입니다."
+                    "hint_other": "받은 {{countText}}행으로 냈습니다."
                 },
                 "press": {
-                    "hint": "막대를 누르면 해당 행만 표에 남습니다."
+                    "hint": "분포 막대를 누르면 그 값의 행만 표에 남습니다."
                 },
                 "range": {
-                    "label": "{{from}} ~ {{to}}"
+                    "label": "{{from}}부터 {{to}}"
                 }
             },
             "filter": {
@@ -13121,18 +13121,18 @@
                     "label": "{{column}} 비어 있음"
                 },
                 "add": {
-                    "tooltip": "조건 추가"
+                    "tooltip": "조건 더하기"
                 },
                 "found": {
-                    "summary": "받은 행 {{total}}개 중 {{found}}개"
+                    "summary": "받은 {{total}}행 중 {{found}}행"
                 },
                 "scope": {
-                    "hint": "받은 행 {{total}}개에서 찾습니다"
+                    "hint": "받은 {{total}}행 안에서 거릅니다"
                 }
             },
             "stage": {
                 "title": "스테이지 등록",
-                "body": "서버의 폴더를 스테이지로 등록합니다. 폴더 안의 파일은 바뀌지 않습니다.",
+                "body": "서버에 있는 폴더를 스테이지로 등록합니다. 원본 파일은 바뀌지 않습니다.",
                 "folder": {
                     "label": "서버 폴더"
                 },
@@ -13140,10 +13140,10 @@
                     "label": "권한"
                 },
                 "read": {
-                    "label": "읽기 전용"
+                    "label": "읽기만"
                 },
                 "write": {
-                    "label": "읽기 및 쓰기"
+                    "label": "읽기와 쓰기"
                 },
                 "register": {
                     "label": "등록"
@@ -13151,13 +13151,13 @@
                 "success": "{{name}} 스테이지를 등록했습니다.",
                 "error": "스테이지를 등록하지 못했습니다.",
                 "name-format": {
-                    "error": "영문자로 시작하고 영문자, 숫자, 밑줄만 사용하세요."
+                    "error": "영문, 숫자, 밑줄만 쓰고 영문으로 시작하세요."
                 },
                 "name-taken": {
-                    "error": "같은 이름의 스테이지가 있습니다."
+                    "error": "이미 있는 이름입니다."
                 },
                 "folder-empty": {
-                    "error": "서버의 폴더를 입력하세요."
+                    "error": "서버 폴더를 입력하세요."
                 },
                 "folder-path": {
                     "error": "폴더의 전체 경로를 입력하세요."

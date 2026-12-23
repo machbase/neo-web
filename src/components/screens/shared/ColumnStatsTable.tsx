@@ -42,7 +42,7 @@ export const ColumnStatsTable = ({ columns, types, typeNames, rows, onPick, stic
                 <table>
                     <thead>
                         <tr>
-                            <th>{t('series-editor.column.label')}</th>
+                            <th>{t('workspace.catalog.column.label')}</th>
                             <th className={styles.number}>{t('workspace.shared.stats.empty.label')}</th>
                             <th className={styles.number}>{t('workspace.shared.stats.distinct.label')}</th>
                             <th className={styles.number}>{t('workspace.shared.stats.minimum.label')}</th>
