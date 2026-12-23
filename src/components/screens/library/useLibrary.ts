@@ -90,6 +90,9 @@ export const useLibrary = () => {
         return sShares && (sShares.length ? { accounts: sShares.map(({ account }) => account), version: published } : null);
     };
 
+    /** Whether the document has been deleted, as far as the list tells: one that is not read yet does not. */
+    const isGone = (aId: string) => sState.loadedAt !== undefined && !sState.loading && !sState.docs.some(({ id }) => id === aId);
+
     // with none picked yet, the list's first
-    return { ...sState, error: sState.error && workspaceFailureText(sState.error, t), allowed: sAllowed, currentId: sPicked || sState.docs[0]?.id || '', pick, reload, put, putShares, drop, sharingOf, reloadShares };
+    return { ...sState, error: sState.error && workspaceFailureText(sState.error, t), allowed: sAllowed, currentId: sPicked || sState.docs[0]?.id || '', pick, reload, put, putShares, drop, isGone, sharingOf, reloadShares };
 };

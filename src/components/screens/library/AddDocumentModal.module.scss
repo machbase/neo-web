@@ -58,3 +58,20 @@
         border-radius: t.rounded(6px);
     }
 }
+
+// what a tab holds, in one line
+.summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// a document's name in a sentence
+.cut {
+    display: inline-block;
+    max-width: min(100%, 320px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}

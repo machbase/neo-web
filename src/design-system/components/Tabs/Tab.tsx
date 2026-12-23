@@ -22,12 +22,14 @@ type TabProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoard: GB
     pSetTabDragInfo: React.Dispatch<React.SetStateAction<TabDragState>>;
     pOnCloseTab: (boardId: string) => void;
     pOnContextMenu: (event: React.MouseEvent<HTMLButtonElement>, boardId: string) => void;
+    /** Its menu is open: it looks as it does under the pointer, which is over the menu now. */
+    pIsMenuOpen?: boolean;
 };
 
 /** The space between two tabs (Tabs/index.module.scss, .tabs__list). */
 const TAB_GAP = 4;
 
-const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTabDragInfo, pOnCloseTab, pOnContextMenu }: TabProps) => {
+const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTabDragInfo, pOnCloseTab, pOnContextMenu, pIsMenuOpen }: TabProps) => {
     const { t } = useTranslation();
     const [sHover, setHover] = useState(false);
     const id = tabId ?? pBoard.id;
@@ -97,7 +99,7 @@ const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo,
             onContextMenu={(event) => pOnContextMenu(event, id)}
             onMouseEnter={() => handleHover(true)}
             onMouseLeave={() => handleHover(false)}
-            className={isActive ? `${styles.tab_button} ${styles.tab_select}` : `${styles.tab_button} ${styles.tab_none_select}`}
+            className={isActive ? `${styles.tab_button} ${styles.tab_select}` : `${styles.tab_button} ${styles.tab_none_select} ${pIsMenuOpen ? styles.tab_menu : ''}`}
             style={getDragStyle()}
         >
             <div

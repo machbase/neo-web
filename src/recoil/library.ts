@@ -22,9 +22,9 @@ export const gLibrary = atom<LibraryState>({ key: 'gLibrary', default: EMPTY_LIB
 /** The document picked in the list; '' before one is. */
 export const gLibraryDocId = atom<string>({ key: 'gLibraryDocId', default: '' });
 
-/** What an editor's tab asks of My workspace: to be kept there as a new document, or what to do about a newer version of its own. */
+/** What a tab asks of My workspace: to be kept there as a new document (`studio`: Analysis studio's), or what to do about a newer version of its own. */
 export interface TabDialog {
-    kind: 'add' | 'newer';
+    kind: 'add' | 'studio' | 'newer';
     tabId: string;
     /** The name the new document is offered. */
     name?: string;

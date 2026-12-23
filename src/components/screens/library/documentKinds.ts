@@ -37,6 +37,19 @@ export const tabContent = (aBoard: GBoardListType): string => {
 export const endingOf = (aKind: string) => (aKind === 'analysis' ? 'studio' : aKind);
 /** `daily` as `daily.sql`; a name that has the ending already stays. */
 export const withKind = (aName: string, aKind: string) => (aName.toLowerCase().endsWith(`.${endingOf(aKind)}`) ? aName : `${aName}.${endingOf(aKind)}`);
+/** Nothing is typed, or nothing but the ending. */
+export const isNameless = (aName: string, aKind: string) => !withKind(aName.trim(), aKind).slice(0, -endingOf(aKind).length - 1).trim();
+
+const ENDING = /(\.[^.]+)?$/;
+/** `daily.sql` as `daily copy.sql`. */
+export const copyName = (aName: string) => aName.replace(ENDING, (aEnd) => ` copy${aEnd}`);
+/** The name as it is, or with a number once a document has it: `daily 2.sql`. */
+export const freeName = (aName: string, aDocs: readonly { name: string }[]): string => {
+    for (let i = 1; ; i++) {
+        const sName = i === 1 ? aName : aName.replace(ENDING, (aEnd) => ` ${i}${aEnd}`);
+        if (!aDocs.some(({ name }) => name === sName)) return sName;
+    }
+};
 
 /** What the tab starts with, in one line. */
 export const tabSummary = (aBoard: GBoardListType, t: TFunction): string => {
@@ -49,12 +62,21 @@ export const tabSummary = (aBoard: GBoardListType, t: TFunction): string => {
     return sLine || t('workspace.library.tab-empty.summary');
 };
 
+/** The comment the text starts with, as a name can hold it. A `-- env:` line says how a statement runs, not what it is. */
+const firstComment = (aText: string): string | undefined => {
+    for (const aLine of aText.split('\n')) {
+        if (!aLine.trim() || /^\s*--\s*env:/.test(aLine)) continue;
+        const sComment = /^\s*(?:--|\/\/)(.*)/.exec(aLine)?.[1];
+        if (sComment === undefined) return;
+        const sName = sComment.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+        if (sName) return sName;
+    }
+};
+
 /** The name a tab is offered: its own, or the comment it starts with while it has none but its editor's. */
 export const suggestName = (aBoard: GBoardListType): string => {
     const sIsNamed = !!aBoard.path || aBoard.name.toLowerCase().endsWith(`.${aBoard.type}`);
-    const sComment = !sIsNamed && typeof aBoard.code === 'string' ? /^\s*(?:--|\/\/)\s*(\S.*)/.exec(aBoard.code)?.[1] : undefined;
-    const sName = sComment?.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
-    return withKind(sName || aBoard.name, aBoard.type);
+    return withKind((!sIsNamed && typeof aBoard.code === 'string' && firstComment(aBoard.code)) || aBoard.name, aBoard.type);
 };
 
 const KIND_KEYS: Readonly<Record<string, string>> = {

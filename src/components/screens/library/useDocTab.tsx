@@ -6,6 +6,7 @@ import { Toast } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useManagementTabs, useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { gLibraryDocId, gLibraryTabDialog } from '@/recoil/library';
+import { useAtomTransaction } from '@/recoil/useAtomTransaction';
 import { isBoardSaved } from '@/utils/boardSaveStatus';
 import { docLinkOf, linkToDoc, markSaved } from './docTab';
 import { tabContent } from './documentKinds';
@@ -37,7 +38,7 @@ export const useDocTab = () => {
     const { updateBoards } = useTabRuntimeCommands();
     const { put, reload } = useLibrary();
     const showDocument = useShowDocument();
-    const setDialog = useSetRecoilState(gLibraryTabDialog);
+    const transact = useAtomTransaction();
 
     return useMemo(() => {
         /** Puts the tab on that version, its content as it is. */
@@ -96,7 +97,7 @@ export const useDocTab = () => {
                 );
                 return 'saved';
             }
-            if (sResult.cause === 'failed') {
+            const tellFailed = () => {
                 showTranslatedToast(
                     Toast.error,
                     (t) => t('workspace.library.tab.save-failed.error', { name: sDoc.name, reason: workspaceFailureText(sResult, t) }),
@@ -106,12 +107,19 @@ export const useDocTab = () => {
                         action: { label: <LiveText render={(t) => t('new-board.try-again.label')} />, onClick: () => void save(aTabId, aOver) },
                     },
                 );
-                return 'failed';
-            }
+                return 'failed' as const;
+            };
+            if (sResult.cause === 'failed') return tellFailed();
             // a newer version, or none at all: the list says which, and the dialog what can be done
             await reload();
-            setDialog({ kind: sResult.cause === 'conflict' ? 'newer' : 'add', tabId: aTabId });
-            return 'asked';
+            const sIsShown = transact(({ get, set }) => {
+                const sOpen = get(gLibraryTabDialog);
+                // another tab's stays, with what is typed in it
+                if (sOpen && sOpen.tabId !== aTabId) return false;
+                set(gLibraryTabDialog, { kind: sResult.cause === 'conflict' ? 'newer' : 'add', tabId: aTabId });
+                return true;
+            });
+            return sIsShown ? 'asked' : tellFailed();
         };
 
         /** `aDoc.version` holds what the version before it did, being its new name or its publication: tabs at that one move on to it, and all take the name. */
@@ -129,5 +137,5 @@ export const useDocTab = () => {
         };
 
         return { save, relink, carryOn };
-    }, [read, updateBoards, put, reload, showDocument, setDialog]);
+    }, [read, updateBoards, put, reload, showDocument, transact]);
 };

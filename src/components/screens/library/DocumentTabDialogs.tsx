@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRecoilState } from 'recoil';
 import { Button, Modal } from '@/design-system/components';
-import { useTabById } from '@/features/tabs/runtime';
+import { isScreenKind } from '@/features/tabs/core/screens';
+import { useActiveTabKind, useTabById } from '@/features/tabs/runtime';
 import { gLibraryTabDialog } from '@/recoil/library';
-import { AddDocumentModal } from './AddDocumentModal';
+import { StudioNameModal } from '../studio/useStudioDoc';
+import { AddTabModal } from './AddTabModal';
 import { docLinkOf } from './docTab';
 import { DocumentDialog } from './DocumentDialog';
 import { useOpenNewer } from './DocumentTab';
@@ -13,7 +15,7 @@ import { useLibrary } from './useLibrary';
 import dialog from '../shared/Dialog.module.scss';
 
 /** Asked before a tab is saved over a version it has not seen. */
-const NewerVersionModal = ({ tabId, onClose }: { tabId: string; onClose: () => void }) => {
+const NewerVersionModal = ({ tabId, onClose, ground }: { tabId: string; onClose: () => void; ground: string }) => {
     const { t } = useTranslation();
     const sTab = useTabById(tabId);
     const sLink = docLinkOf(sTab);
@@ -28,6 +30,7 @@ const NewerVersionModal = ({ tabId, onClose }: { tabId: string; onClose: () => v
         <DocumentDialog
             title={t('workspace.library.conflict.title')}
             onClose={onClose}
+            className={ground}
             data-testid="document-newer-modal"
             footer={
                 <>
@@ -73,14 +76,19 @@ const NewerVersionModal = ({ tabId, onClose }: { tabId: string; onClose: () => v
     );
 };
 
-/** The dialogs an editor's Save and its band ask for, over whichever page is open. */
+/** The dialogs a tab's Save, band and menu ask for, over whichever page is open. */
 export const DocumentTabDialogs = () => {
     const [sDialog, setDialog] = useRecoilState(gLibraryTabDialog);
+    // one of the new screens' dialogs over them, one of the editors' over an editor
+    const sGround = isScreenKind(useActiveTabKind()) ? dialog.ground : '';
     if (!sDialog) return null;
-    const close = () => setDialog(undefined);
-    return sDialog.kind === 'newer' ? (
-        <NewerVersionModal key={sDialog.tabId} tabId={sDialog.tabId} onClose={close} />
+    const { kind, tabId, name } = sDialog;
+    /** This one only: saving may have asked the next question by now. */
+    const close = () => setDialog((aNow) => (aNow === sDialog ? undefined : aNow));
+    if (kind === 'studio') return <StudioNameModal key={tabId} name={name} onClose={close} ground={sGround} />;
+    return kind === 'newer' ? (
+        <NewerVersionModal key={tabId} tabId={tabId} onClose={close} ground={sGround} />
     ) : (
-        <AddDocumentModal key={sDialog.tabId} tabId={sDialog.tabId} name={sDialog.name} onClose={close} />
+        <AddTabModal key={tabId} tabId={tabId} name={name} onClose={close} ground={sGround} />
     );
 };

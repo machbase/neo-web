@@ -11,6 +11,7 @@ import { getRequestSession } from '@/api/core/requestSession';
 import { queueFileWrite, subscribeFileOperations } from '@/api/repository/fileWriteQueue';
 import { saveBoardFile } from '@/utils/boardFileSave';
 import { gActivePkgView, gOpenPkgViews } from '@/recoil/appStore';
+import { gLibraryTabDialog } from '@/recoil/library';
 import { TabsTestRoot } from '../testUtils';
 import { useTabCommands } from '../../store';
 import {
@@ -102,12 +103,14 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     const { result } = renderHook(() => ({
         read: useReadTabsTransaction(), commands: useTabRuntimeCommands(),
         openViews: useRecoilValue(gOpenPkgViews), activeView: useRecoilValue(gActivePkgView),
+        dialog: useRecoilValue(gLibraryTabDialog),
         active: [useActiveCamera(), useActiveKey(), useActiveToken(),
             useActiveTimer(), useActiveSubr(), useActiveBridge()],
     }), { wrapper: ({ children }) => (
         <TabsTestRoot initializeState={({ set }) => {
             set(gOpenPkgViews, ['old']);
             set(gActivePkgView, 'old');
+            set(gLibraryTabDialog, { kind: 'studio', tabId: 'old' });
         }}>{children}</TabsTestRoot>
     ) });
     const { commands, read } = result.current;
@@ -124,6 +127,7 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     });
     expect(result.current.openViews).toEqual(['old']);
     expect(result.current.activeView).toBe('old');
+    expect(result.current.dialog).toBeDefined();
     expect(result.current.active).toEqual(['::old', 0, 0, 0, 0, 'old']);
     const tickets = [controller.issue(['focus', 'sidePanel']), controller.issue(['focus', 'main']), controller.issue(['appView', 'old'])];
     const checkSave = pendingSave();
@@ -143,6 +147,7 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     expect(result.current.active).toEqual(Array(6).fill(undefined));
     expect(result.current.openViews).toEqual([]);
     expect(result.current.activeView).toBeNull();
+    expect(result.current.dialog).toBeUndefined();
     act(() => { expect(commands.allocateTabId()).toBe(`s${before + 1}-t2`); });
     await checkSave();
 });

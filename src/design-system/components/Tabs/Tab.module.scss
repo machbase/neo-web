@@ -99,7 +99,8 @@
     }
 }
 
-.tab_none_select:hover {
+.tab_none_select:hover,
+.tab_menu {
     background: t.$tabbar-hover-bg;
     color: t.$tabbar-active-text;
 }

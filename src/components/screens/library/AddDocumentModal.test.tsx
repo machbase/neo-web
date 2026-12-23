@@ -107,8 +107,8 @@ it('adds only what is in sight: a search that hides the picked row picks the fir
     ];
     await act(async () => {
         render(
-            <TabsTestRoot initialBoards={sTabs as any}>
-                <AddDocumentModal onClose={onClose} tabId="t1" />
+            <TabsTestRoot initialBoards={sTabs as any} initialSelectedTab="t1">
+                <AddDocumentModal onClose={onClose} />
             </TabsTestRoot>,
         );
     });

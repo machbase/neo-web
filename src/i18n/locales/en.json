@@ -9987,6 +9987,9 @@
             "version-expired": {
                 "error": "This version is no longer kept."
             },
+            "show": {
+                "label": "See in My workspace"
+            },
             "add": {
                 "title": "Add to My workspace",
                 "sources": {
@@ -10042,6 +10045,9 @@
                 },
                 "file": {
                     "hint": "The file stays in its stage. The query that reads it is saved."
+                },
+                "open-file": {
+                    "hint": "The file stays as it is. What is in the tab now is saved as a document."
                 },
                 "version": {
                     "hint": "A version is kept each time you save."

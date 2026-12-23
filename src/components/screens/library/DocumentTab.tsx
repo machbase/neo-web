@@ -9,6 +9,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { gLibraryTabDialog } from '@/recoil/library';
 import { isBoardSaved } from '@/utils/boardSaveStatus';
 import { docLinkOf, type DocLink } from './docTab';
+import { copyName } from './documentKinds';
 import { useDocTab, useShowDocument } from './useDocTab';
 import { useLibrary } from './useLibrary';
 import { useOpenDocument } from './useOpenDocument';
@@ -63,16 +64,6 @@ export const useOpenNewer = (aTabId: string, aIsClean: boolean) => {
     return { open, isOpening: sIsOpening };
 };
 
-/** `daily.sql` as `daily copy.sql`, or `daily copy 2.sql` once that is taken. */
-const copyName = (aName: string, aTaken: readonly string[]) => {
-    const sDot = aName.lastIndexOf('.');
-    const [sBase, sEnd] = sDot > 0 ? [aName.slice(0, sDot), aName.slice(sDot)] : [aName, ''];
-    for (let i = 1; ; i++) {
-        const sCopy = `${sBase} copy${i > 1 ? ` ${i}` : ''}${sEnd}`;
-        if (!aTaken.includes(sCopy)) return sCopy;
-    }
-};
-
 /** Shown when the tab's document has moved on without it, or is gone. `over`: it stands over an editor that fills its panel. */
 export const DocumentBand = ({ tabId, over }: { tabId: string; over?: boolean }) => (docLinkOf(useTabById(tabId)) ? <Band tabId={tabId} over={over} /> : null);
 
@@ -80,11 +71,11 @@ const Band = ({ tabId, over }: { tabId: string; over?: boolean }) => {
     const { t } = useTranslation();
     const sTab = useTabById(tabId);
     const sLink = docLinkOf(sTab);
-    const { docs, loadedAt, loading } = useLibrary();
+    const { docs, isGone } = useLibrary();
     const { relink } = useDocTab();
     const setDialog = useSetRecoilState(gLibraryTabDialog);
     const sLatest = sLink && docs.find((aDoc) => aDoc.id === sLink.id);
-    const sIsGone = !!sLink && !sLatest && loadedAt !== undefined && !loading;
+    const sIsGone = !!sLink && isGone(sLink.id);
     const sIsClean = !!sTab && isBoardSaved(sTab);
     const newer = useOpenNewer(tabId, sIsClean);
     if (!sTab || !sLink || (!sIsGone && (!sLatest || sLatest.version <= sLink.version))) return null;
@@ -104,16 +95,7 @@ const Band = ({ tabId, over }: { tabId: string; over?: boolean }) => {
                         <Button
                             size="sm"
                             variant="secondary"
-                            onClick={() =>
-                                setDialog({
-                                    kind: 'add',
-                                    tabId,
-                                    name: copyName(
-                                        sTab.name,
-                                        docs.map(({ name }) => name),
-                                    ),
-                                })
-                            }
+                            onClick={() => setDialog({ kind: 'add', tabId, name: copyName(sTab.name) })}
                             data-testid="document-band-copy"
                         >
                             {t('workspace.library.tab.save-copy.label')}

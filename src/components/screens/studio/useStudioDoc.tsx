@@ -191,7 +191,8 @@ export const StudioNameModal = ({
     uncertain,
     onClose,
     onSaved,
-}: StudioNameOptions & { onClose: () => void; onSaved?: () => void }) => {
+    ground = '',
+}: StudioNameOptions & { onClose: () => void; onSaved?: () => void; ground?: string }) => {
     const { t } = useTranslation();
     const { docs, put, reload } = useLibrary();
     const showDocument = useShowDocument();
@@ -267,9 +268,9 @@ export const StudioNameModal = ({
         if (!sDraftChanged) onSaved?.();
     };
 
-    if (sSetup) return <FirstSaveModal setup={sSetup} running={sIsBusy} onClose={onClose} onRetry={() => void handleSave()} />;
+    if (sSetup) return <FirstSaveModal setup={sSetup} running={sIsBusy} onClose={onClose} onRetry={() => void handleSave()} className={ground} />;
     return (
-        <Modal.Root isOpen onClose={onClose} className={styles.dialog} data-testid="studio-save-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${ground}`} data-testid="studio-save-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.studio.save-new.title')}</Modal.Title>
                 <Modal.Close />
@@ -365,10 +366,10 @@ export const StudioNewerModal = ({ doc, onSave, onClose }: { doc: StudioDoc; onS
 /** Shown when the document has moved on without this screen, or is gone (library/DocumentTab's band). */
 export const StudioBand = ({ doc, isChanged, onSaveNew }: { doc: StudioDoc; isChanged: boolean; onSaveNew: () => void }) => {
     const { t } = useTranslation();
-    const { docs, loadedAt, loading } = useLibrary();
+    const { docs, isGone } = useLibrary();
     const latest = useOpenLatest();
     const sLatest = docs.find(({ id }) => id === doc.id);
-    if (sLatest ? sLatest.version <= doc.version : loadedAt === undefined || loading) return null;
+    if (sLatest ? sLatest.version <= doc.version : !isGone(doc.id)) return null;
     return (
         <div className={`${styles.band} ${sLatest && !isChanged ? styles.notice : ''}`} role="status" data-testid="document-band">
             {sLatest ? (

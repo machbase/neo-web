@@ -16,10 +16,12 @@ interface TabStripProps {
     activeTabId: string;
     count: number;
     onDragOver: (event: React.DragEvent) => void;
+    /** The tabs have moved under what stands over them. */
+    onScroll?: () => void;
 }
 
 /** The tabs in one line. When they do not fit, a button on each side that hides some scrolls a screenful, to a tab's edge. */
-export const TabStrip = ({ children, activeTabId, count, onDragOver }: TabStripProps) => {
+export const TabStrip = ({ children, activeTabId, count, onDragOver, onScroll }: TabStripProps) => {
     const { t } = useTranslation();
     const listRef = useRef<HTMLDivElement>(null);
     const [hidden, setHidden] = useState({ left: false, right: false });
@@ -35,6 +37,7 @@ export const TabStrip = ({ children, activeTabId, count, onDragOver }: TabStripP
     // Scrolled to where the open tab is not whole: the user is looking at the others, and only opening a tab moves them
     const away = useRef(false);
     const handleScroll = () => {
+        onScroll?.();
         measure();
         const list = listRef.current;
         const tab = list?.querySelector<HTMLElement>(OPEN_TAB);

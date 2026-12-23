@@ -25,6 +25,7 @@ import { OpenTabsMenu } from './OpenTabsMenu';
 import { TabStrip } from './TabStrip';
 import { DocumentBand } from '@/components/screens/library/DocumentTab';
 import { DocumentTabDialogs } from '@/components/screens/library/DocumentTabDialogs';
+import { LibraryMenuItem } from '@/components/screens/library/LibraryMenuItem';
 import { docLinkOf } from '@/components/screens/library/docTab';
 import { useDocTab } from '@/components/screens/library/useDocTab';
 import { SaveModal } from '../side/FileExplorer/SaveModal';
@@ -210,9 +211,11 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
 
     const handleMoveTab = (keyNumber: number) => selectTabAt(keyNumber - 1);
 
+    const menuTabRef = useRef<HTMLElement | null>(null);
     const handleTabContextMenu = useCallback((event: React.MouseEvent<HTMLButtonElement>, tabId: string) => {
         event.preventDefault();
         event.stopPropagation();
+        menuTabRef.current = event.currentTarget;
         setTabContextMenu({
             open: true,
             x: event.clientX,
@@ -274,6 +277,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                 <TabStrip
                     activeTabId={sSelectedTab}
                     count={tabIds.length}
+                    onScroll={closeTabContextMenu}
                     onDragOver={(e: React.DragEvent) => {
                         e.preventDefault();
                         const listEl = e.currentTarget as HTMLElement;
@@ -304,6 +308,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                             pSetTabDragInfo={setTabDragInfo}
                             pOnCloseTab={closeTabById}
                             pOnContextMenu={handleTabContextMenu}
+                            pIsMenuOpen={sTabContextMenu.open && sTabContextMenu.targetTabId === tabId}
                         />
                     ))}
                 </TabStrip>
@@ -350,7 +355,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                     onClose={closeTabContextMenu}
                 >
                     <ContextMenu.Item onClick={() => closeTabById(sTabContextMenu.targetTabId)}>
-                        <Close size={12} />
+                        <Close size={16} />
                         <span>{t('common.close.label')}</span>
                     </ContextMenu.Item>
                     <ContextMenu.Item
@@ -360,9 +365,17 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                         }}
                         disabled={tabIds.length <= 1}
                     >
-                        <VscMultipleWindows size={12} />
+                        <VscMultipleWindows size={16} />
                         <span>{t('worksheet-result.close-other.label')}</span>
                     </ContextMenu.Item>
+                    <LibraryMenuItem
+                        tabId={sTabContextMenu.targetTabId}
+                        onDone={(isAsking) => {
+                            // the dialog gives the focus back to what has it as it opens, and the menu is about to go
+                            if (isAsking) menuTabRef.current?.focus({ preventScroll: true });
+                            closeTabContextMenu();
+                        }}
+                    />
                 </ContextMenu>
             </Tabs.Root>
             {/* These dialogs sit outside every tab, so without their own boundary a failure would reach

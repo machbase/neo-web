@@ -15,3 +15,10 @@ test('both scroll buttons follow the language without losing the scroll position
         expect(list.scrollLeft).toBe(80);
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
+
+test('tells when the tabs move, for what stands over them to close', () => {
+    const onScroll = jest.fn();
+    render(<TabStrip activeTabId="file" count={1} onDragOver={jest.fn()} onScroll={onScroll}><button role="tab">file.sql</button></TabStrip>);
+    fireEvent.scroll(screen.getByRole('tablist'));
+    expect(onScroll).toHaveBeenCalledTimes(1);
+});

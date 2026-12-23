@@ -38,6 +38,7 @@ export const FirstSaveModal = ({ setup: { steps, failure }, running, onClose, on
         <DocumentDialog
             title={t(running ? 'workspace.library.setup.saving.title' : 'workspace.library.setup.failed.title')}
             isWide
+            isBusy={running}
             onClose={onClose}
             className={className}
             data-testid="library-setup-modal"
