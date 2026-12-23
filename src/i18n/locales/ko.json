@@ -13178,23 +13178,23 @@
                 "label": "{{column}}별"
             },
             "chart-first-rows": {
-                "label": "{{all}}행 중 처음 {{shown}}행"
+                "label": "{{all}}행 중 {{shown}}행"
             },
             "chart-first-names": {
-                "label": "이름 {{all}}개 중 처음 {{shown}}개"
+                "label": "{{all}}개 중 {{shown}}개"
             },
             "chart-no-number": {
-                "title": "차트로 그릴 숫자 열이 없습니다",
-                "body": "차트를 보려면 숫자 열도 함께 조회하세요."
+                "title": "차트로 그릴 숫자 컬럼이 없습니다",
+                "body": "숫자 컬럼을 함께 조회하면 차트로 볼 수 있습니다."
             },
             "chart-empty": {
-                "title": "차트로 그릴 데이터가 없습니다"
+                "title": "그릴 값이 없습니다"
             },
             "chart-y-axis": {
                 "label": "Y축"
             },
             "chart-time-only": {
-                "tooltip": "X축이 시간일 때 사용할 수 있습니다"
+                "tooltip": "X축이 시각일 때 쓸 수 있습니다"
             }
         },
         "stages": {
