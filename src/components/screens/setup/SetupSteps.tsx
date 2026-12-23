@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LuCircle, LuCircleAlert, LuCircleCheck, LuCircleMinus, LuCircleX, LuLoaderCircle } from 'react-icons/lu';
 import { SETUP, type SetupFailure, type SetupNote, type SetupStep, type SysTableSpec } from '@/api/repository/sysTableSetup';
 import { formatDuration } from '../history/historyModel';
+import { countText, setupFailureText } from './setupText';
 import styles from './SetupSteps.module.scss';
 
 const LOOKS: Readonly<Record<SetupStep['state'], ComponentType>> = {
@@ -15,24 +16,10 @@ const LOOKS: Readonly<Record<SetupStep['state'], ComponentType>> = {
     unknown: LuCircleAlert,
 };
 
-const countText = ({ columns, indexes }: { columns: number; indexes: number }, t: TFunction) => {
-    const sColumns = t('workspace.setup.columns.label', { count: columns });
-    const sIndexes = t('workspace.setup.indexes-count.label', { count: indexes });
-    return columns && indexes ? t('workspace.setup.both.label', { columns: sColumns, indexes: sIndexes }) : columns ? sColumns : sIndexes;
-};
-
 const noteText = (aNote: SetupNote, t: TFunction) => {
     if (typeof aNote === 'object') return t('workspace.setup.match.hint', { parts: countText(aNote, t) });
     if (aNote === 'skipped') return t('workspace.setup.pass.aria-label');
     return t(`workspace.setup.${aNote}.hint`);
-};
-
-const failureText = ({ cause, reason, problem }: SetupFailure, t: TFunction) => {
-    if (cause === 'unanswered') return t('workspace.setup.lost.error');
-    if (!problem) return reason;
-    if (typeof problem === 'object') return t('workspace.setup.mismatch.error', { count: problem.columns + problem.indexes, parts: countText(problem, t) });
-    if (problem === 'no-response') return t('workspace.no-response.error');
-    return t(`workspace.setup.${problem}.error`);
 };
 
 export interface SetupStepsProps {
@@ -81,7 +68,7 @@ export const SetupSteps = ({ spec, use, steps, failure, narrow }: SetupStepsProp
                             ) : null}
                         </u>
                         <em>{ms ? formatDuration(ms) : ''}</em>
-                        {sStopped ? <p>{failureText(sStopped, t)}</p> : null}
+                        {sStopped ? <p>{setupFailureText(sStopped, t)}</p> : null}
                         {sStopped && aIndex === SETUP.shape && sStopped.diffs.length ? (
                             <table data-testid="setup-diffs">
                                 <thead>

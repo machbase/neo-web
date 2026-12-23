@@ -19,6 +19,10 @@ const server = ({ latest = [3], insert = done, table = rows([7]), list = rows(),
     let sMade = false;
     mockRequest.mockImplementation(async (aConfig: any) => {
         const sSql = sqlOf(aConfig);
+        if (sSql.includes('IS_LATEST = 1 OR')) return list;
+        // nothing is shared or published here: see workspaceShares.test
+        if (sSql.includes('_NEO_WS_ACCESS')) return rows();
+        if (sSql.includes("ACTION = 'publish'")) return rows([null]);
         if (sSql.startsWith('INSERT')) return insert;
         if (sSql.startsWith('CREATE TABLE')) {
             sMade = create === done;
@@ -30,7 +34,7 @@ const server = ({ latest = [3], insert = done, table = rows([7]), list = rows(),
         if (sSql.includes('M$SYS_INDEXES')) return INDEXES;
         if (sSql.includes('MAX(')) return rows([sLatest.length > 1 ? sLatest.shift() : sLatest[0]]);
         if (sSql.startsWith('SELECT CONTENT')) return content;
-        return sSql.includes('IS_LATEST = 1') ? list : history;
+        return history;
     });
 };
 const sqlOf = ({ url, data }: any): string => data?.q ?? decodeURIComponent(url.split('?q=')[1]);
@@ -53,6 +57,19 @@ describe('the list', () => {
             ['b', 1, 9],
             ['a', 2, 5],
         ]);
+    });
+
+    it('tells the version published last, wherever it stands', async () => {
+        server({
+            list: rows(['now', 3, 'now.sql', 'sql', 3_000_000, 'publish'], ['then', 2, 'old.sql', 'sql', 1_000_000, 'publish'], ['then', 1, 'old.sql', 'sql', 500_000, 'publish'], ['then', 5, 'then.sql', 'sql', 2_000_000, 'save'], ['never', 1, 'never.sql', 'sql', 1_000_000, 'save']),
+        });
+        const sResult = await listWorkspaceDocs();
+        expect(sResult.ok && sResult.data.map(({ name, version, published }) => [name, version, published])).toEqual([
+            ['now.sql', 3, 3],
+            ['then.sql', 5, 2],
+            ['never.sql', 1, undefined],
+        ]);
+        expect(statements().filter((aSql) => aSql.includes('_NEO_WS_REVISION') && !aSql.includes('M$SYS'))).toHaveLength(1);
     });
 
     it('fails with the reason of the server or of the connection', async () => {
