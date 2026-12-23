@@ -24,6 +24,11 @@
         font-weight: 500;
     }
 
+    // none of it is in sight
+    .console-header--folded &[data-selected='true']:not(:hover) {
+        background: none;
+    }
+
     .tab-name {
         overflow: hidden;
         text-overflow: ellipsis;

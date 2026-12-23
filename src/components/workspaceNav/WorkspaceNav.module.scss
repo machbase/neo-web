@@ -180,6 +180,9 @@
     @include t.nav-search;
     flex: none;
     margin: 0 10px 6px;
+    // quieter than the panels' fields
+    background: t.alpha(t.$border-color-default, 0.29);
+    border-color: t.alpha(t.$border-color-default, 0.62);
 
     &:hover {
         background: t.$gnb-hover-bg;

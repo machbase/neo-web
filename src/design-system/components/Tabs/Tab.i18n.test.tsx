@@ -119,3 +119,21 @@ test('the pinned tab has no cross and does not move, on the bar or among the ope
     fireEvent.mouseEnter(screen.getByRole('tab'));
     expect(screen.getByTestId('close')).toBeInTheDocument();
 });
+
+test('the open tab has its cross without the pointer, unless it is not saved: then the dot, and the cross under the pointer', () => {
+    const tab = (isOpen: boolean, isSaved: boolean) => (
+        <TabsTestRoot initialBoards={[base({ type: 'sql', name: 'a.sql', path: '/', code: 'select 1', savedCode: isSaved ? 'select 1' : 'select' })]} initialSelectedTab="1">
+            <Tab {...props} pSelectedTab={isOpen ? '1' : '2'} tabId="1" />
+        </TabsTestRoot>
+    );
+    const told = () => ['close', 'saved', 'unsaved'].filter((id) => screen.queryByTestId(id));
+    for (const [isOpen, isSaved, atRest] of [[true, true, ['close', 'saved']], [true, false, ['unsaved']], [false, true, ['saved']], [false, false, ['unsaved']]] as const) {
+        const { unmount } = render(tab(isOpen, isSaved));
+        expect(told()).toEqual(atRest);
+        fireEvent.mouseEnter(screen.getByRole('tab'));
+        expect(told()).toEqual(['close']);
+        fireEvent.mouseLeave(screen.getByRole('tab'));
+        expect(told()).toEqual(atRest);
+        unmount();
+    }
+});

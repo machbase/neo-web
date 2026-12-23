@@ -118,17 +118,14 @@ const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo,
                 <span className={styles['tab-icon']}>{icons(item.iconKey)}</span>
                 <span className={styles['tab-text']}>{title}</span>
                 {pIsPinned ? null : (
-                    // the place at the end keeps its width: the cross under the pointer, the unsaved dot otherwise
+                    // the place at the end keeps its width: the cross under the pointer and on the open tab, the dot while one is unsaved
                     <span className={styles['tab-end']}>
-                        {sHover ? (
+                        {!sHover && (item.isSaved ? <span data-testid="saved" /> : <span className={styles['tab-dot']} data-testid="unsaved" />)}
+                        {sHover || (isActive && item.isSaved) ? (
                             <span className={styles['tab_close']} onClick={closeTab} data-testid="close" title={t('worksheet-result.close-tab.label')}>
                                 {icons('close')}
                             </span>
-                        ) : item.isSaved ? (
-                            <span data-testid="saved" />
-                        ) : (
-                            <span className={styles['tab-dot']} data-testid="unsaved" />
-                        )}
+                        ) : null}
                     </span>
                 )}
             </div>
