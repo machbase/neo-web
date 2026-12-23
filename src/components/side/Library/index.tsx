@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useSetRecoilState } from 'recoil';
-import { LuExternalLink, LuFilter, LuPencil, LuPlus, LuSearch, LuTrash2 } from 'react-icons/lu';
+import { LuFilter, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2 } from 'react-icons/lu';
 import { getWorkspaceDoc, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { AddDocumentModal } from '@/components/screens/library/AddDocumentModal';
 import { kindIcon, kindName } from '@/components/screens/library/documentKinds';
@@ -180,11 +180,11 @@ export const LibrarySide = () => {
             {sMenu ? (
                 <ContextMenu isOpen position={{ x: sMenu.x, y: sMenu.y }} onClose={() => setMenu(undefined)} data-testid="library-menu">
                     <ContextMenu.Item onClick={fromMenu((aDoc) => void handleOpen(aDoc))} data-testid="library-menu-open">
-                        <LuExternalLink size={14} />
-                        <span>{t('new-board.open.label')}</span>
+                        <LuPencil size={14} />
+                        <span>{t('text-editor.edit.label')}</span>
                     </ContextMenu.Item>
                     <ContextMenu.Item onClick={ask('rename')} data-testid="library-menu-rename">
-                        <LuPencil size={14} />
+                        <LuTextCursorInput size={14} />
                         <span>{t('explorer.rename.label')}</span>
                     </ContextMenu.Item>
                     <hr className={styles.rule} />

@@ -33,6 +33,8 @@ export interface ScreenHeaderProps {
     title: string;
     /** Stands in the title's place while the title is being edited. */
     titleField?: ReactNode;
+    /** An icon button right after the title, for the title itself. Gone while the title is being edited. */
+    titleAction?: ReactNode;
     /** One line under the title's height: counts, an as-of time. Cut short when it does not fit. */
     meta?: ReactNode;
     /** The buttons on the right. */
@@ -41,12 +43,13 @@ export interface ScreenHeaderProps {
     children?: ReactNode;
 }
 
-const Header = ({ title, titleField, meta, actions, children }: ScreenHeaderProps) => (
+const Header = ({ title, titleField, titleAction, meta, actions, children }: ScreenHeaderProps) => (
     <header className={`${styles.header} ${children ? styles.headerFilled : ''}`}>
         {/* the screen's focus target: opening the screen from the menu or a tab moves focus here */}
         <h2 className={`${styles.title} ${titleField ? styles.titleEdited : ''}`} tabIndex={-1} title={titleField ? undefined : title} data-screen-title>
             {titleField ?? title}
         </h2>
+        {titleAction && !titleField ? <span className={styles.titleAction}>{titleAction}</span> : null}
         {children ?? <p className={styles.meta}>{meta}</p>}
         {actions ? <div className={styles.actions}>{actions}</div> : null}
     </header>

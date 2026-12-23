@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuCopy, LuExternalLink, LuPencil, LuPlus, LuTrash2, LuUndo2 } from 'react-icons/lu';
+import { LuCopy, LuPencil, LuPlus, LuTextCursorInput, LuTrash2, LuUndo2 } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { deleteWorkspaceDoc, getWorkspaceDoc, restoreWorkspaceDoc, type WorkspaceDocView } from '@/api/repository/workspaceDocs';
 import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
@@ -245,12 +245,12 @@ export const LibraryScreen = () => {
         showTranslatedToast(Toast.success, (t) => t('workspace.library.delete.success', { name: aDoc.name }), { id: 'library-delete' });
     };
 
+    const sRename = <Button variant="ghost" size="icon" icon={<LuTextCursorInput size={16} />} isToolTip toolTipContent={t('explorer.rename.label')} disabled={!view} onClick={rename.begin} data-testid="library-rename" />;
     const sActions = (
         <>
-            <Button variant="ghost" size="icon" icon={<LuPencil size={16} />} isToolTip toolTipContent={t('explorer.rename.label')} disabled={!view} onClick={rename.begin} data-testid="library-rename" />
             <Button variant="ghost" size="icon" icon={<LuTrash2 size={16} />} isToolTip toolTipContent={t('workspace.library.delete.title')} disabled={!view} onClick={() => setDialog('delete')} data-testid="library-delete" />
-            <Button size="sm" icon={<LuExternalLink size={16} />} disabled={!view || latest === undefined} onClick={() => view && latest !== undefined && openDocument(view, view.version, latest)} data-testid="library-open">
-                {t('new-board.open.label')}
+            <Button size="sm" icon={<LuPencil size={16} />} disabled={!view || latest === undefined} onClick={() => view && latest !== undefined && openDocument(view, view.version, latest)} data-testid="library-open">
+                {t('text-editor.edit.label')}
             </Button>
         </>
     );
@@ -298,7 +298,7 @@ export const LibraryScreen = () => {
     const sNotes = !sChange ? [] : sHasList ? [shortTime(sChange.at), sChange.author, actionNote(sChange, t)] : [actionNote(sChange, t) || describeChange(sKind, sAmounts.get(revision) ?? { state: 'pending' }, t), sChange.author, shortTime(sChange.at)];
 
     return page(
-        <Screen.Header title={sName} titleField={rename.field} meta={rename.field ? rename.note : sVersion ? t('workspace.library.latest.label', { version: sVersion }) : ''} actions={sActions} />,
+        <Screen.Header title={sName} titleField={rename.field} titleAction={sRename} meta={rename.field ? rename.note : sVersion ? t('workspace.library.latest.label', { version: sVersion }) : ''} actions={sActions} />,
         <div className={styles.document}>
             <section className={styles.main} aria-label={t('workspace.library.content.title')} data-testid="library-content">
                 <div className={styles.head}>
