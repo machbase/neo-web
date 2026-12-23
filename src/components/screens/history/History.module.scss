@@ -538,6 +538,19 @@ $reach: 8px;
         background: t.$accent-light;
     }
 
+    // one color, the strongest for the time the server took
+    [data-phase='parse'] {
+        opacity: 0.3;
+    }
+
+    [data-phase='receive'] {
+        opacity: 0.65;
+    }
+
+    [data-phase='render'] {
+        opacity: 0.4;
+    }
+
     // where it stopped
     .failed {
         border-right: 2px solid t.$error-main;
@@ -704,6 +717,100 @@ $reach: 8px;
 
     strong small {
         margin-left: 4px;
+    }
+}
+
+// what the time went to: each phase on its own line, from where the one before it ended
+.phases {
+    position: relative;
+    margin-top: 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+
+    > div {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        height: 24px;
+        border-radius: 4px;
+
+        &:hover,
+        &:focus-visible {
+            background: t.$toolbar-hover-bg;
+
+            span {
+                color: t.$text-primary;
+            }
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+    }
+
+    span {
+        flex: none;
+        width: 64px;
+        color: t.$text-tertiary;
+        white-space: nowrap;
+    }
+
+    b {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        height: 8px;
+        background: t.alpha(t.$neutral-main, 0.19);
+        border-radius: 2px;
+    }
+
+    i {
+        flex: none;
+        min-width: 3px;
+        background: t.$accent-light;
+        border-radius: 2px;
+    }
+
+    em {
+        flex: none;
+        width: 52px;
+        color: t.$text-primary;
+        font-style: normal;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    // it stopped here: a mark down through the lines, named at its foot
+    &.failed,
+    &.cancelled {
+        padding-bottom: 20px;
+
+        &::after {
+            position: absolute;
+            top: 4px;
+            right: 63px;
+            bottom: 2px;
+            width: 2px;
+            background: t.$status-none;
+            content: '';
+        }
+    }
+
+    &.failed::after {
+        background: t.$error-main;
+    }
+
+    p {
+        position: absolute;
+        right: 71px;
+        bottom: 0;
+        margin: 0;
+        color: t.$text-secondary;
+        line-height: 18px;
+    }
+
+    &.failed p {
+        color: t.$error-text;
     }
 }
 

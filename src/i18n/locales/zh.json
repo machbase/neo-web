@@ -10654,6 +10654,27 @@
                 "label": "耗时",
                 "aria-label": "耗时 {{duration}}"
             },
+            "phase-parse": {
+                "label": "解析"
+            },
+            "phase-execute": {
+                "label": "执行"
+            },
+            "phase-receive": {
+                "label": "接收响应"
+            },
+            "phase-render": {
+                "label": "显示"
+            },
+            "phases": {
+                "aria-label": "各阶段耗时"
+            },
+            "phase": {
+                "summary": "开始 {{start}} · 结束 {{end}} · 占总时长的 {{share}}"
+            },
+            "phase-share": {
+                "hint": "不足 1%"
+            },
             "rows": {
                 "label": "已接收行数"
             },

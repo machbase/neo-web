@@ -5,7 +5,7 @@ import { LANGUAGE_KEY } from '@/i18n/languages';
 import { HistoryScreen } from '../HistoryScreen';
 import { formatRows, lastDays, maskedNote } from './historyModel';
 
-jest.mock('@/api/repository/queryHistory', () => ({ getQueryHistory: jest.fn(), getRecordFailure: () => '' }));
+jest.mock('@/api/repository/queryHistory', () => ({ PHASES: ['parse', 'execute', 'receive', 'render'], getQueryHistory: jest.fn(), getRecordFailure: () => '' }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: () => true }));
 jest.mock('@/features/tabs/runtime', () => ({ useActiveTabKind: () => 'history' }));
 jest.mock('../home/useHomeOpen', () => ({ useHomeOpen: () => ({}) }));

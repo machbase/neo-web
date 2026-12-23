@@ -1,5 +1,5 @@
 import request from '../core';
-import { setupSql, setUpSysTable, type SetupStep, type SysTableSpec } from './sysTableSetup';
+import { addOptionalColumns, setupSql, setUpSysTable, type SetupStep, type SysTableSpec } from './sysTableSetup';
 
 jest.mock('../core', () => ({ __esModule: true, default: jest.fn() }));
 const mockRequest = request as unknown as jest.Mock;
@@ -151,4 +151,32 @@ it('takes no answer for not known, and a page from something in front of the ser
 it('leaves a cancelled request to the caller', async () => {
     mockRequest.mockRejectedValue(new Error('canceled'));
     await expect(setUpSysTable(SPEC, use)).rejects.toThrow('canceled');
+});
+
+describe('an optional column', () => {
+    const sSpec: SysTableSpec = { ...SPEC, columns: [...SPEC.columns, { name: 'NOTE_MS', type: 'DOUBLE', optional: true }] };
+    const sAdd = 'ALTER TABLE MACHBASEDB.SYS._T ADD COLUMN (NOTE_MS DOUBLE)';
+
+    it('is made with the table, and added to one that was made without it', async () => {
+        expect(setupSql(sSpec)).toContain('NOTE_MS  DOUBLE');
+        server({ table: true });
+        await setUpSysTable(sSpec, use);
+        expect(writes()).toEqual([sAdd]);
+    });
+
+    it('is done without when it is refused, and is no other structure', async () => {
+        server({ table: true, answers: { ALTER: refused('no') } });
+        const sResult = await setUpSysTable(sSpec, use);
+        expect(sResult).toMatchObject({ ok: true });
+        expect(sResult.steps[3].note).toEqual({ found: { columns: 3, indexes: 2 } });
+        await expect(addOptionalColumns(sSpec, { id: 7, databaseId: 1 })).resolves.toEqual([]);
+    });
+
+    it('is not added to a table of another structure, nor over a column of its name', async () => {
+        server({ table: true, columns: COLUMNS.slice(1) });
+        await expect(addOptionalColumns(sSpec, { id: 7, databaseId: 1 })).resolves.toEqual([]);
+        server({ table: true, columns: [...COLUMNS, ['NOTE_MS', 5, 10]] });
+        await expect(addOptionalColumns(sSpec, { id: 7, databaseId: 1 })).resolves.toEqual([]);
+        expect(writes()).toEqual([]);
+    });
 });

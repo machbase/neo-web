@@ -10645,6 +10645,27 @@
                 "label": "所要時間",
                 "aria-label": "所要時間 {{duration}}"
             },
+            "phase-parse": {
+                "label": "解析"
+            },
+            "phase-execute": {
+                "label": "実行"
+            },
+            "phase-receive": {
+                "label": "応答受信"
+            },
+            "phase-render": {
+                "label": "画面表示"
+            },
+            "phases": {
+                "aria-label": "段階別の時間"
+            },
+            "phase": {
+                "summary": "開始 {{start}} · 終了 {{end}} · 全体の {{share}}"
+            },
+            "phase-share": {
+                "hint": "1%未満"
+            },
             "rows": {
                 "label": "受信行数"
             },

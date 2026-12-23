@@ -6,8 +6,8 @@ import { sqlDiagnosticText, type SqlDiagnostic } from './sqlDiagnostic';
 import CHART, { type ChartRun } from '@/components/chart';
 import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue, type GBoardListType } from '@/features/tabs/runtime';
-import { getTqlChart } from '@/api/repository/machiot';
-import { recordQueryRun } from '@/api/repository/queryHistory';
+import { getTqlChart, type ResponseTimes } from '@/api/repository/machiot';
+import { PHASES, recordQueryRun, type RunPhases } from '@/api/repository/queryHistory';
 import { envDirectiveReasons, resolveOutputOptions, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { Button } from '@/design-system/components';
 import './index.scss';
@@ -38,14 +38,6 @@ const formatElapse = (aElapse: unknown): string => {
     return `${Number(sMatch[1]).toFixed(1)} ${sMatch[2]}`;
 };
 
-const ELAPSE_UNITS: Readonly<Record<string, number>> = { ns: 1e-6, us: 1e-3, µs: 1e-3, ms: 1, s: 1e3, m: 6e4, h: 3.6e6 };
-/** `1m2.5s` or `984.25µs` from the TQL sink, in milliseconds. `undefined` for any other shape. */
-const elapseMs = (aElapse: unknown): number | undefined => {
-    const sText = String(aElapse ?? '').trim().replace(/μ/g, 'µ');
-    if (!/^(?:\d*\.?\d+(?:ns|us|µs|ms|s|m|h))+$/.test(sText)) return undefined;
-    return [...sText.matchAll(/(\d*\.?\d+)(ns|us|µs|ms|s|m|h)/g)].reduce((aSum, [, aNumber, aUnit]) => aSum + Number(aNumber) * ELAPSE_UNITS[aUnit], 0);
-};
-
 /** What the server answered, for the query history (#1610). `INSERT`, `CREATE` … answer one MESSAGE cell, which is not a result set. */
 const runOutcome = (aSql: string, aResult: any) => {
     if (!aResult?.data?.success) return { status: 'failed' as const, error: getChartRequestFailureDetails(aResult)?.reason ?? 'Request failed.' };
@@ -60,6 +52,16 @@ const runOutcome = (aSql: string, aResult: any) => {
         bytes: typeof sResponse === 'string' ? new TextEncoder().encode(sResponse).length : undefined,
     };
 };
+
+/** The press of Run: when, and how long cutting the script into statements took. */
+interface SplitTime {
+    at: number;
+    start: number;
+    end: number;
+}
+
+/** Rows not drawn by then are not coming (their pane has no room for one). */
+const PAINT_LIMIT = 3000;
 
 interface SqlProps {
     pInfo: GBoardListType;
@@ -125,6 +127,16 @@ const SqlEditor = ({
     // Changes each time the result is dropped, so rows still on their way for it are not put on the next one.
     const sResultGeneration = useRef<number>(0);
     const sSqlLocation = useRef<LocationType>();
+    // The last statement's history row, which waits for its table to be on the screen. Told whether it got there.
+    const sResultBody = useRef<HTMLDivElement>(null);
+    const sIsActive = useRef(pIsActiveTab);
+    sIsActive.current = pIsActiveTab;
+    const sUnrecorded = useRef<((aShown: boolean) => void) | null>(null);
+    const settleRecord = (aShown: boolean) => {
+        const sRecord = sUnrecorded.current;
+        sUnrecorded.current = null;
+        sRecord?.(aShown);
+    };
     useEffect(() => {
         // A replace can shorten the document without another mouse click.
         const editor = editorRef.current;
@@ -202,9 +214,12 @@ const SqlEditor = ({
         // nothing to run must leave it as it was (#1606).
         setProcessing(true);
         const signal = createSignal();
+        const sAt = Date.now();
+        const sStart = performance.now();
 
         try {
             const splitList: SplitItemType[] | undefined = await fetchSplitter(text, signal);
+            const sSplit: SplitTime = { at: sAt, start: sStart, end: performance.now() };
             // The split failed (`fetchSplitter` has shown why) or was stopped.
             if (!splitList) {
                 setProcessing(false);
@@ -232,7 +247,7 @@ const SqlEditor = ({
             clearResult();
             setProcessing(true);
             setTextField('processing');
-            await fetchSql(sParsedQuery, signal);
+            await fetchSql(sParsedQuery, signal, sSplit);
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
                 setTextField('cancelled');
@@ -258,7 +273,7 @@ const SqlEditor = ({
     };
 
     const fetchSql = useCallback(
-        async (aParsedQuery: STATEMENT_TYPE[], signal: AbortSignal) => {
+        async (aParsedQuery: STATEMENT_TYPE[], signal: AbortSignal, aSplit: SplitTime) => {
             setEndRecord(() => false);
             setEnvReasons(envDirectiveReasons(aParsedQuery));
             const sQueryReslutList: any = [];
@@ -266,33 +281,54 @@ const SqlEditor = ({
             try {
                 const sBoard = owner.read() ?? pInfo;
                 const sFile = sBoard.path ? `${sBoard.path}/${sBoard.name}`.replace(/\/+/g, '/').replace(/^\//, '') : '';
-                for (const curQuery of aParsedQuery) {
+                for (const [i, curQuery] of aParsedQuery.entries()) {
                     const sOutput = resolveOutputOptions(curQuery.env, sTimeRange, sTimeZone);
-                    const sAt = Date.now();
-                    const sClock = performance.now();
+                    // the script is cut once: that time, and what was done since, are the first statement's
+                    const sAt = i ? Date.now() : aSplit.at;
+                    const sSent = i ? performance.now() : aSplit.end;
+                    const sTimes: ResponseTimes = {};
                     // One history row for each statement sent. Not awaited: the history never holds up or fails the run.
-                    const record = (aOutcome: ReturnType<typeof runOutcome> | { status: 'cancelled' }, aElapse?: unknown) =>
+                    const record = (aOutcome: ReturnType<typeof runOutcome> | { status: 'cancelled' }, aPhases: RunPhases) => {
+                        const phases: RunPhases = { parse: i ? undefined : aSplit.end - aSplit.start, ...aPhases };
                         void recordQueryRun({
                             sql: curQuery.text,
                             stmtType: curQuery.stmtType,
                             at: sAt,
-                            elapsedMs: elapseMs(aElapse) ?? performance.now() - sClock,
+                            elapsedMs: PHASES.reduce((aSum, aPhase) => aSum + (phases[aPhase] ?? 0), 0),
+                            phases,
                             file: sFile,
                             database: curQuery.env?.bridge ? 'Bridge' : curQuery.env?.use || sSessionDb || '',
                             zone: sOutput.tz,
                             timeFormat: sOutput.timeformat,
                             ...aOutcome,
                         });
+                    };
                     let sQueryResult: any;
                     try {
-                        sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal);
+                        sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal, undefined, sTimes);
                     } catch (e: any) {
-                        if (signal.aborted) record({ status: 'cancelled' });
+                        const sStopped = performance.now();
+                        if (signal.aborted)
+                            record({ status: 'cancelled' }, { execute: (sTimes.begun ?? sStopped) - sSent, receive: sTimes.begun && sStopped - sTimes.begun });
                         throw e;
                     }
-                    record(runOutcome(curQuery.text, sQueryResult), sQueryResult?.data?.elapse);
+                    const sRead = performance.now();
+                    const sDone = sTimes.done ?? sRead;
                     sQueryReslutList.push(sQueryResult);
-                    if (!sQueryResult?.data?.success) throw new Error('Query failed');
+                    if (!sQueryResult?.data?.success) {
+                        // it stopped while it ran, whatever its refusal took to arrive
+                        record(runOutcome(curQuery.text, sQueryResult), { execute: sDone - sSent });
+                        throw new Error('Query failed');
+                    }
+                    const sBegun = Math.min(sTimes.begun ?? sDone, sDone);
+                    const complete = (aRender?: number) =>
+                        record(runOutcome(curQuery.text, sQueryResult), { execute: sBegun - sSent, receive: sDone - sBegun, render: aRender });
+                    // only the last statement's rows are put on the screen: another's end with the reading
+                    if (i < aParsedQuery.length - 1) complete(sRead - sDone);
+                    else {
+                        settleRecord(false);
+                        sUnrecorded.current = (aShown) => complete(aShown ? performance.now() - sDone : undefined);
+                    }
                 }
             } catch (e: any) {
                 if (e?.code === 'ERR_CANCELED') throw e;
@@ -311,6 +347,8 @@ const SqlEditor = ({
             setResultLimit(2);
             setElapse(String(sQueryReslutList.at(-1)?.data?.elapse ?? ''));
             setSqlResponseData(sQueryReslutList.at(-1).data.data);
+            // nothing to draw
+            if (!sResult) settleRecord(false);
 
             if (sQueryReslutList.at(-1).data.success === true) {
                 setErrLog(null);
@@ -328,6 +366,30 @@ const SqlEditor = ({
         },
         [sTimeRange, sTimeZone, sSessionDb, owner, pInfo]
     );
+
+    // The rows of the last run: their history row is written once they are painted, and without that time when the tab is
+    // closed, another run takes their place or they are out of sight before.
+    useEffect(() => {
+        if (!sUnrecorded.current) return;
+        if (document.hidden) return settleRecord(false);
+        const giveUp = () => settleRecord(false);
+        const sSince = performance.now();
+        let sPainted: ReturnType<typeof setTimeout> | undefined;
+        // a long table measures its room first and draws its rows frames later
+        const look = () => {
+            if (!sIsActive.current || !sResultBody.current || performance.now() - sSince > PAINT_LIMIT) return giveUp();
+            if (sSqlResponseData?.rows?.length && !sResultBody.current.querySelector('[data-testid^="cell-"]')) sFrame = requestAnimationFrame(look);
+            else sPainted = setTimeout(() => settleRecord(true));
+        };
+        let sFrame = requestAnimationFrame(look);
+        document.addEventListener('visibilitychange', giveUp);
+        return () => {
+            cancelAnimationFrame(sFrame);
+            clearTimeout(sPainted);
+            document.removeEventListener('visibilitychange', giveUp);
+            giveUp();
+        };
+    }, [sSqlResponseData]);
 
     const getSubTabIcon = (aTarget: string) => {
         switch (aTarget) {
@@ -556,7 +618,7 @@ const SqlEditor = ({
                                         ) : null}
                                         {/* `-- env:` directives the splitter rejected: a banner above the body, so a successful result stays visible. */}
                                         {sEnvReasons ? <div className="sql-env-warn-body">{t('sql-ui.env-ignored.label', { reason: sEnvReasons })}</div> : null}
-                                        <div className="sql-result-body-content">
+                                        <div ref={sResultBody} className="sql-result-body-content">
                                             {sErrLog ? (
                                                 <div className={sDbNotFound ? 'sql-error-body sql-error-body--db-not-found' : 'sql-error-body'} style={{ padding: '0 1rem' }} data-testid="sql-error">
                                                     {sqlDiagnosticText(sErrLog, t)}

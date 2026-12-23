@@ -11,6 +11,7 @@ const mockOpenTable = jest.fn();
 jest.mock('./setup/useOpenTableInfo', () => ({ useOpenTableInfo: () => mockOpenTable }));
 jest.mock('@/api/repository/queryHistory', () => ({
     HISTORY_TABLE: jest.requireActual('@/api/repository/queryHistory').HISTORY_TABLE,
+    PHASES: jest.requireActual('@/api/repository/queryHistory').PHASES,
     QUERY_HISTORY_TABLE: 'MACHBASEDB.SYS._NEO_QUERY_HISTORY',
     startRecording: jest.fn(),
     getQueryHistory: jest.fn(),
@@ -139,6 +140,25 @@ describe('the runs', () => {
 });
 
 describe('an opened run', () => {
+    it('shows each phase that was measured from where the one before it ended, and where it stopped', async () => {
+        await show(ok([
+            run({ id: 'all', sql: 'A', elapsedMs: 200, phases: { parse: 1, execute: 41, receive: 138, render: 20 } }),
+            run({ id: 'bad', sql: 'B', status: 'failed', error: 'no', elapsedMs: 5, phases: { parse: 3, execute: 2 } }),
+            run({ id: 'none', sql: 'C', elapsedMs: 38 }),
+        ]));
+        const sBars = screen.getAllByTestId('history-time-bar');
+        expect(sBars[0]).toHaveAccessibleName('Time taken 200 ms. Parse 1 ms · Execute 41 ms · Receive 138 ms · Display 20 ms');
+        expect(sBars[2]).toHaveAccessibleName('Time taken 38 ms');
+        fireEvent.click(rows()[0]);
+        expect(within(screen.getByTestId('history-phases')).getAllByRole('listitem').map((aLine) => aLine.textContent)).toEqual(['Parse1 ms', 'Execute41 ms', 'Receive138 ms', 'Display20 ms']);
+        expect(screen.getByTestId('history-phase-receive')).toHaveAttribute('title', 'Start 42 ms · End 180 ms · 69% of the total');
+        expect(screen.getByTestId('history-phase-parse')).toHaveAttribute('title', 'Start 0 ms · End 1 ms · less than 1% of the total');
+        fireEvent.click(rows()[1]);
+        expect(within(screen.getByTestId('history-phases')).getAllByRole('listitem').map((aLine) => aLine.textContent)).toEqual(['Parse3 ms', 'Execute2 ms', 'Failed']);
+        fireEvent.click(rows()[2]);
+        expect(screen.queryByTestId('history-phases')).not.toBeInTheDocument();
+    });
+
     const toggle = (aIndex: number) => within(rows()[aIndex]).getAllByRole('button')[0];
 
     it('opens and closes where it stands, one at a time, with the focus on the button that does it', async () => {

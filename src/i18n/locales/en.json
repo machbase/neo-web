@@ -10683,6 +10683,27 @@
                 "label": "Time taken",
                 "aria-label": "Time taken {{duration}}"
             },
+            "phase-parse": {
+                "label": "Parse"
+            },
+            "phase-execute": {
+                "label": "Execute"
+            },
+            "phase-receive": {
+                "label": "Receive"
+            },
+            "phase-render": {
+                "label": "Display"
+            },
+            "phases": {
+                "aria-label": "Time by phase"
+            },
+            "phase": {
+                "summary": "Start {{start}} · End {{end}} · {{share}} of the total"
+            },
+            "phase-share": {
+                "hint": "less than 1%"
+            },
             "rows": {
                 "label": "Rows received"
             },

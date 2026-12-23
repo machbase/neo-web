@@ -50,6 +50,13 @@ describe('a row of the table', () => {
         expect(toQueryRun(ROW.map((aValue, i) => (i === 11 ? 0 : aValue)))?.rows).toBe(0);
     });
 
+    it('has the phases that were read and measured, 0 among them, and none when it was kept without', () => {
+        const sColumns = ['PARSE_MS', 'EXECUTE_MS', 'RECEIVE_MS', 'RENDER_MS'];
+        expect(toQueryRun([...ROW, null, 5.5, 0, 2], sColumns)?.phases).toEqual({ execute: 5.5, receive: 0, render: 2 });
+        expect(toQueryRun([...ROW, null, null, null, null], sColumns)?.phases).toBeUndefined();
+        expect(toQueryRun([...ROW, 7], ['RENDER_MS'])?.phases).toEqual({ render: 7 });
+    });
+
     it('is dropped when its status, time or id is not one', () => {
         [0, 1, 2].forEach((aIndex) => expect(toQueryRun(ROW.map((aValue, i) => (i === aIndex ? null : aValue)))).toBeNull());
         expect(toQueryRun(ROW.map((aValue, i) => (i === 2 ? 'Running' : aValue)))).toBeNull();
@@ -60,7 +67,7 @@ describe('reading the history', () => {
     it('looks for the table, then reads this account since the given time', async () => {
         answer({ history: good([ROW, PLAN]) });
         await expect(getQueryHistory(FROM)).resolves.toMatchObject({ status: 'ok', runs: [{ id: 'a' }, { id: 'b' }] });
-        const [sTable, sAccount, sHistory] = statements();
+        const [sTable, , sAccount, sHistory] = statements();
         expect(sTable).toContain("MT.NAME = '_NEO_QUERY_HISTORY'");
         expect(sAccount).toBe("SELECT USER_ID FROM M$SYS_USERS WHERE NAME = 'SYS'");
         expect(sHistory).toContain(
@@ -89,11 +96,11 @@ describe('the account', () => {
         answer();
         mockUser.mockReturnValue(undefined);
         await getQueryHistory(FROM);
-        expect(statements()[1]).toContain("NAME = 'SYS'");
+        expect(statements()[2]).toContain("NAME = 'SYS'");
         mockFetch.mockClear();
         mockUser.mockReturnValue("o'neil");
         await getQueryHistory(FROM);
-        expect(statements()[1]).toContain("NAME = 'O''NEIL'");
+        expect(statements()[2]).toContain("NAME = 'O''NEIL'");
     });
 
     it('does not mistake a server message for a missing account or missing response', async () => {
@@ -163,6 +170,40 @@ describe('recording a run of the SQL editor', () => {
             `, 1, FROM_TIMESTAMP(${FROM}000000), 'Completed', 'sql', 'SELECT * FROM T WHERE N = ?', 1, NULL, 'MACHBASEDB', 'a/trend.sql', 'LOCAL', 'ns', 1.5, 200, 1, 90)`
         );
         expect(inserts()[1]).toContain(`'Failed', 'sql', 'SELECT * FROM T WHERE N = ?', 1, 'ERR-2, near ?', 'MACHBASEDB', NULL, 'LOCAL', 'ns', 1.5, NULL, 0, NULL)`);
+    });
+
+    describe('with what its time went to', () => {
+        const TYPES: Record<string, number> = { VARCHAR: 5, INTEGER: 8, DATETIME: 6, SHORT: 4, DOUBLE: 20, LONG: 12 };
+        /** The table as its first version made it; `adds` says whether it takes new columns. */
+        const olderTable = (adds: boolean) => {
+            const sColumns = HISTORY_TABLE.columns.filter((aColumn) => !aColumn.optional).map(({ name, type }) => [name, TYPES[/^\w+/.exec(type)![0]], Number(/\d+/.exec(type)?.[0] ?? 8)]);
+            mockFetch.mockImplementation(async (aConfig: any) => {
+                const sSql = sqlOf(aConfig);
+                const sAdded = /ADD COLUMN \((\w+) DOUBLE\)/.exec(sSql)?.[1];
+                if (sAdded && !adds) return bad('no privilege');
+                if (sAdded) sColumns.push([sAdded, 20, 8]);
+                return good(sSql.includes('M$SYS_TABLES') ? [[7, 1]] : sSql.includes('M$SYS_COLUMNS') ? sColumns : [[1]]);
+            });
+        };
+        const sPhased = { ...RUN, phases: { parse: 3, execute: 4, receive: 0 } };
+
+        it('adds the columns once, one at a time, and leaves empty what was not measured', async () => {
+            olderTable(true);
+            const { record } = await page();
+            await record(sPhased);
+            await record(sPhased);
+            expect(statements().filter((aSql) => aSql.startsWith('ALTER'))).toHaveLength(4);
+            expect(inserts()).toHaveLength(2);
+            expect(inserts()[0]).toMatch(/RESPONSE_BYTES, PARSE_MS, EXECUTE_MS, RECEIVE_MS, RENDER_MS\) .*, 90, 3, 4, 0, NULL\)$/);
+        });
+
+        it('goes on without them when they cannot be added', async () => {
+            olderTable(false);
+            const { record, failure } = await page();
+            await record(sPhased);
+            expect(inserts()[0]).toMatch(/RESPONSE_BYTES\) .*, 90\)$/);
+            expect(failure()).toBeNull();
+        });
     });
 
     it('keeps neither the text nor the reason of a statement with a secret', async () => {

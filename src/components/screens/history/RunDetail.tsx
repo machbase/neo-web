@@ -7,6 +7,7 @@ import { Button, Toast } from '@/design-system/components';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import type { QueryRun } from '@/api/repository/queryHistory';
 import { formatClock, formatCount, formatDay, formatDuration, formatSize, maskedNote, type DatedRun } from './historyModel';
+import { PhaseBars } from './RunTime';
 import { RUN_LOOKS, lookOf } from './runLook';
 import styles from './History.module.scss';
 
@@ -130,6 +131,7 @@ export const RunDetail = ({ run, days, onClose, onOpenSql }: RunDetailProps) => 
                             </>
                         )}
                     </div>
+                    <PhaseBars run={run} />
                 </div>
             </div>
         </div>

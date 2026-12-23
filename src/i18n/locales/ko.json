@@ -10647,6 +10647,27 @@
                 "label": "걸린 시간",
                 "aria-label": "걸린 시간 {{duration}}"
             },
+            "phase-parse": {
+                "label": "파싱"
+            },
+            "phase-execute": {
+                "label": "실행"
+            },
+            "phase-receive": {
+                "label": "응답 받기"
+            },
+            "phase-render": {
+                "label": "화면 표시"
+            },
+            "phases": {
+                "aria-label": "단계별 시간"
+            },
+            "phase": {
+                "summary": "시작 {{start}} · 끝 {{end}} · 전체의 {{share}}"
+            },
+            "phase-share": {
+                "hint": "1% 미만"
+            },
             "rows": {
                 "label": "받은 행 수"
             },

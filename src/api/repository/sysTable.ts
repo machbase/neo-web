@@ -30,8 +30,14 @@ export const runStatement = async (aSql: string): Promise<void> => {
     await run({ method: 'POST', url: '/api/query', data: { q: aSql } });
 };
 
+/** Where the catalog keeps a table. */
+export interface SysTable {
+    id: number;
+    databaseId: number;
+}
+
 /** Where the catalog keeps a table of SYS; undefined when there is none. Asked of the catalog, not read from an error's words. */
-export const findSysTable = async (aName: string): Promise<{ id: number; databaseId: number } | undefined> => {
+export const findSysTable = async (aName: string): Promise<SysTable | undefined> => {
     const sRow = (
         await readRows(
             'SELECT MT.ID, MT.DATABASE_ID FROM M$SYS_TABLES MT, M$SYS_USERS MU WHERE MT.USER_ID = MU.USER_ID' +

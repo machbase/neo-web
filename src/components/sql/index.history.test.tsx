@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { getTqlChart } from '@/api/repository/machiot';
 import { recordQueryRun } from '@/api/repository/queryHistory';
@@ -14,9 +14,14 @@ jest.mock('@/api/repository/api', () => ({
     postSplitter: async () => ({ success: true, data: { statements: mockStatements.map((aItem) => ({ beginLine: 1, endLine: 1, isComment: false, env: {}, ...aItem })) } }),
 }));
 jest.mock('@/api/repository/machiot', () => ({ getTqlChart: jest.fn() }));
-jest.mock('@/api/repository/queryHistory', () => ({ recordQueryRun: jest.fn() }));
+jest.mock('@/api/repository/queryHistory', () => ({ PHASES: ['parse', 'execute', 'receive', 'render'], recordQueryRun: jest.fn() }));
 jest.mock('react-virtuoso', () => ({
-    TableVirtuoso: ({ data, endReached }: any) => <button onClick={() => endReached(data.length - 1)}>Scroll to end</button>,
+    TableVirtuoso: ({ data, endReached }: any) => (
+        <>
+            <i data-testid="cell-A" />
+            <button onClick={() => endReached(data.length - 1)}>Scroll to end</button>
+        </>
+    ),
 }));
 
 const fetchTql = getTqlChart as jest.Mock;
@@ -28,13 +33,15 @@ const answer = (aColumns: string[], aRows: unknown[][], aElapse = '1.5ms') => {
 };
 const show = (aBoard: object = {}) => {
     const board: any = { id: 'sql', type: 'sql', name: 'trend.sql', path: '/work/', code: 'x', savedCode: 'x', panels: [], range_bgn: '', range_end: '', ...aBoard };
-    render(
+    return render(
         <TabsTestRoot initialBoards={[board]} initialSelectedTab="sql">
             <Sql pInfo={board} pIsActiveTab pHandleSaveModalOpen={jest.fn()} setIsSaveModal={jest.fn()} pSetDragStat={jest.fn()} />
         </TabsTestRoot>
     );
 };
 const press = (aElement = screen.getByTestId('sql-run')) => act(async () => void fireEvent.click(aElement));
+const sum = (aPhases: object) => Object.values(aPhases).reduce((aSum, aMs) => aSum + (aMs ?? 0), 0);
+const measured = ({ phases }: any) => Object.keys(phases).filter((aPhase) => phases[aPhase] !== undefined).join(' ');
 const recorded = () => record.mock.calls.map(([aRun]) => aRun);
 
 beforeEach(() => {
@@ -52,10 +59,13 @@ describe('SQL editor: what goes to the query history (#1610)', () => {
         show();
         await press();
         expect(recorded()).toEqual([
-            expect.objectContaining({ sql: 'insert into t values (1)', stmtType: 'insert', status: 'completed', rows: undefined, file: 'work/trend.sql', database: 'MACHBASEDB', zone: 'LOCAL', elapsedMs: expect.closeTo(0.98425) }),
-            expect.objectContaining({ sql: 'select a from t', status: 'completed', rows: 0, partial: false, database: 'DB2', zone: 'UTC', timeFormat: 'ns', elapsedMs: 62500 }),
-            expect.objectContaining({ sql: 'select x', status: 'failed', error: 'no column', elapsedMs: 2 }),
+            expect.objectContaining({ sql: 'insert into t values (1)', stmtType: 'insert', status: 'completed', rows: undefined, file: 'work/trend.sql', database: 'MACHBASEDB', zone: 'LOCAL' }),
+            expect.objectContaining({ sql: 'select a from t', status: 'completed', rows: 0, partial: false, database: 'DB2', zone: 'UTC', timeFormat: 'ns' }),
+            expect.objectContaining({ sql: 'select x', status: 'failed', error: 'no column' }),
         ]);
+        // the script is cut into statements once, and one that failed got no further than running
+        expect(recorded().map(measured)).toEqual(['parse execute receive render', 'execute receive render', 'execute']);
+        recorded().forEach(({ elapsedMs, phases }) => expect(elapsedMs).toBeCloseTo(sum(phases)));
         expect(recorded()[2]).not.toHaveProperty('rows');
     });
 
@@ -64,6 +74,7 @@ describe('SQL editor: what goes to the query history (#1610)', () => {
         fetchTql.mockResolvedValue(answer(['A'], Array.from({ length: 200 }, () => ['a'])));
         show({ path: '', name: 'SQL' });
         await press();
+        await waitFor(() => expect(record).toHaveBeenCalled());
         expect(recorded()).toEqual([expect.objectContaining({ rows: 200, partial: true, file: '' })]);
         await press(screen.getByText('Scroll to end'));
         expect(fetchTql).toHaveBeenCalledTimes(2);
@@ -80,5 +91,49 @@ describe('SQL editor: what goes to the query history (#1610)', () => {
         expect(record).not.toHaveBeenCalled();
         await press();
         expect(recorded()).toEqual([expect.objectContaining({ status: 'cancelled', database: 'Bridge' })]);
+        expect(measured(recorded()[0])).toBe('parse execute');
+    });
+
+    test('one stopped while its response was arriving says so', async () => {
+        mockStatements = [{ text: 'select a from t' }];
+        fetchTql.mockImplementation((_tql, _type, signal: AbortSignal, _params, times) => {
+            times.begun = performance.now();
+            return new Promise((_, reject) => signal.addEventListener('abort', () => reject({ code: 'ERR_CANCELED' })));
+        });
+        show();
+        await press();
+        await press();
+        expect(measured(recorded()[0])).toBe('parse execute receive');
+    });
+
+    test('the last one is recorded when its rows are painted, with the time that took', async () => {
+        mockStatements = [{ text: 'select a from t' }];
+        fetchTql.mockImplementation(async (_tql, _type, _signal, _params, times) => {
+            times.begun = times.done = performance.now();
+            return answer(['A'], [['a']]);
+        });
+        show();
+        await press();
+        await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+        expect(measured(recorded()[0])).toBe('parse execute receive render');
+        expect(recorded()[0].phases.receive).toBe(0);
+        expect(recorded()[0].elapsedMs).toBeCloseTo(sum(recorded()[0].phases));
+    });
+
+    test('a tab closed, or another run, before the rows are painted leaves out that time only', async () => {
+        const sFrame = jest.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+        try {
+            mockStatements = [{ text: 'select a from t' }];
+            fetchTql.mockResolvedValue(answer(['A'], [['a']]));
+            const { unmount } = show();
+            await press();
+            expect(record).not.toHaveBeenCalled();
+            await press();
+            expect(recorded().map(measured)).toEqual(['parse execute receive']);
+            unmount();
+            expect(recorded().map(measured)).toEqual(['parse execute receive', 'parse execute receive']);
+        } finally {
+            sFrame.mockRestore();
+        }
     });
 });

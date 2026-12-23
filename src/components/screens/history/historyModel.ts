@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { QueryHistoryReason, QueryRun, QueryRunStatus } from '@/api/repository/queryHistory';
+import { PHASES, type QueryHistoryReason, type QueryRun, type QueryRunStatus, type RunPhases } from '@/api/repository/queryHistory';
 import i18n from '@/i18n';
 import { getLanguage } from '@/i18n/languages';
 import { formatMonthDay } from '@/utils/shortTime';
@@ -113,6 +113,20 @@ export const historyLocale = () => getLanguage(i18n.resolvedLanguage)?.locale ??
 export const formatCount = (aCount: number) => aCount.toLocaleString(historyLocale());
 
 export const formatDuration = (aMs: number) => (aMs >= 999.5 ? `${(aMs / 1000).toFixed(1)} s` : `${Number(aMs.toFixed(aMs < 10 ? 1 : 0))} ms`);
+
+/** A run's phases that were measured, in order. */
+export const phasesOf = (aRun: QueryRun): { phase: keyof RunPhases; ms: number }[] =>
+    PHASES.flatMap((phase) => {
+        const ms = aRun.phases?.[phase];
+        return ms === undefined ? [] : [{ phase, ms }];
+    });
+
+export const phaseName = (aPhase: keyof RunPhases, t: TFunction) => t(`workspace.history.phase-${aPhase}.label`);
+
+export const formatShare = (aPart: number, aWhole: number, t: TFunction) => {
+    const sPercent = aWhole > 0 ? (aPart / aWhole) * 100 : 0;
+    return sPercent < 1 ? t('workspace.history.phase-share.hint') : `${Math.round(sPercent)}%`;
+};
 
 export const formatSize = (aBytes: number) => {
     if (aBytes < 1000) return `${aBytes} B`;
