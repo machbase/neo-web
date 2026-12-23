@@ -12183,10 +12183,10 @@
                     "label": "파일"
                 },
                 "columns": {
-                    "label": "열"
+                    "label": "컬럼 연결"
                 },
                 "check": {
-                    "label": "확인"
+                    "label": "검사"
                 },
                 "load": {
                     "label": "적재"
@@ -12195,23 +12195,23 @@
             "files": {
                 "label_other": "파일 {{count}}개",
                 "failed": {
-                    "message": "계속하려면 사용할 수 없는 파일을 제거하세요."
+                    "message": "계속하려면 사용할 수 없는 파일을 빼세요."
                 },
                 "reading": {
-                    "message": "모든 행을 읽는 중입니다. 아직 테이블에 저장하지 않습니다."
+                    "message": "모든 행을 읽는 중입니다. 아직 테이블에 쓰지 않습니다."
                 },
                 "together": {
-                    "message_other": "파일 {{count}}개의 열이 같아 함께 적재합니다."
+                    "message_other": "파일 {{count}}개의 컬럼이 같아 한 번에 적재할 수 있습니다."
                 },
                 "ready": {
                     "message": "아직 테이블에 저장된 것은 없습니다."
                 }
             },
             "busy": {
-                "error": "적재가 진행 중입니다. 끝난 뒤 파일을 추가하세요."
+                "error": "적재가 진행 중입니다. 끝난 뒤 파일을 더하세요."
             },
             "mixed": {
-                "error": "내 컴퓨터의 파일과 스테이지 파일은 함께 적재할 수 없습니다. 스테이지 파일을 먼저 제거하세요."
+                "error": "스테이지 파일과 이 PC의 파일은 한 번에 같이 가져올 수 없습니다. 스테이지 파일을 먼저 빼세요."
             },
             "unreadable": {
                 "error": "여기서 읽을 수 없는 파일: {{files}}. 사용할 수 있는 형식: {{types}}"
@@ -12226,27 +12226,27 @@
                 "label": "놓으면 파일이 추가됩니다"
             },
             "drop": {
-                "title": "여기에 파일을 놓으세요",
+                "title": "파일을 여기에 놓으세요",
                 "parquet": {
-                    "hint": "Parquet 파일은 스테이지에서만 가져올 수 있습니다."
+                    "hint": "Parquet은 스테이지에 있는 파일만 가져올 수 있습니다."
                 }
             },
             "drop-again": {
-                "title": "다시 놓을 파일: {{files}}",
-                "body": "지난번에 사용한 {{table}} 테이블과 열 연결을 그대로 사용합니다."
+                "title": "{{files}} 파일을 다시 놓으세요",
+                "body": "{{table}} 테이블과 컬럼 연결은 지난번 그대로 씁니다."
             },
             "choose": {
-                "label": "파일 선택"
+                "label": "파일 고르기"
             },
             "choose-stage": {
-                "label": "스테이지에서 선택"
+                "label": "스테이지에서 고르기"
             },
             "parquet": {
-                "title": "내 컴퓨터에서 가져올 수 없는 파일입니다: {{file}}",
-                "body": "Parquet 파일은 스테이지 폴더에 넣은 뒤 스테이지에서 선택하세요."
+                "title": "{{file}} 파일은 이 PC에서 가져올 수 없습니다.",
+                "body": "Parquet 파일은 스테이지 폴더에 넣고 스테이지에서 고르세요."
             },
             "parquet-more": {
-                "title_other": "내 컴퓨터에서 가져올 수 없는 파일입니다: {{file}} 외 {{count}}개"
+                "title_other": "{{file}} 외 {{count}}개는 이 PC에서 가져올 수 없습니다."
             },
             "reading": {
                 "title": "읽는 방법"
@@ -12270,9 +12270,9 @@
                 "label": "{{name}} (자동 감지)"
             },
             "first-row": {
-                "label": "첫 행",
+                "label": "첫 줄",
                 "names": {
-                    "label": "열 이름"
+                    "label": "컬럼 이름"
                 },
                 "data": {
                     "label": "데이터"
@@ -12282,7 +12282,7 @@
                 "label": "인코딩"
             },
             "time-format": {
-                "label": "시간 형식",
+                "label": "시각 형식",
                 "s": {
                     "label": "Unix 초"
                 },
@@ -12302,7 +12302,7 @@
             "file-info": {
                 "title": "파일 정보",
                 "column": {
-                    "label": "열"
+                    "label": "컬럼"
                 },
                 "type": {
                     "label": "읽는 형식"
@@ -12314,14 +12314,14 @@
                     "label": "시간대 없이 저장됨"
                 },
                 "zone": {
-                    "hint": "시간대가 없는 시간은 이 시간대로 읽습니다."
+                    "hint": "시간대가 없는 시각을 이 시간대로 읽습니다."
                 },
                 "nothing": {
-                    "hint": "파일에 열 이름과 형식이 들어 있어 설정할 항목이 없습니다."
+                    "hint": "컬럼 이름과 형식이 파일 안에 있어 따로 정할 것이 없습니다."
                 }
             },
             "preview": {
-                "title": "미리 보기"
+                "title": "미리보기"
             },
             "file": {
                 "reading": {
@@ -12337,22 +12337,22 @@
                     "label": "크기"
                 },
                 "rows": {
-                    "label": "행 수"
+                    "label": "행"
                 },
                 "status": {
                     "label": "상태"
                 },
                 "remove": {
-                    "label": "{{file}} 제거"
+                    "label": "{{file}} 빼기"
                 },
                 "empty": {
                     "error": "이 파일에는 행이 없습니다."
                 },
                 "differs": {
-                    "error": "열 구성이 {{file}} 파일과 다릅니다. 따로 가져오세요."
+                    "error": "컬럼 구성이 {{file}} 파일과 다릅니다. 따로 가져오세요."
                 },
                 "unreadable": {
-                    "error": "파일을 읽지 못했습니다. 선택한 뒤 이동되었거나 변경되었을 수 있습니다."
+                    "error": "파일을 읽지 못했습니다. 고른 뒤 이동되었거나 변경되었을 수 있습니다."
                 },
                 "quote": {
                     "error": "{{line}}번째 줄에서 시작한 따옴표가 닫히지 않았습니다."
@@ -12367,7 +12367,7 @@
                     "error": "{{line}}번째 줄의 JSON 객체를 읽을 수 없습니다."
                 },
                 "no-column": {
-                    "error": "파일에 {{column}} 열이 없습니다."
+                    "error": "파일에 {{column}} 컬럼이 없습니다."
                 },
                 "cut-short": {
                     "error": "서버가 파일 끝까지 보내지 않고 멈췄습니다."
@@ -12376,42 +12376,42 @@
                     "error": "gzip 파일이 아니거나 손상된 파일입니다."
                 },
                 "changed": {
-                    "error": "선택한 뒤 파일이 변경되었습니다. 다시 선택하세요."
+                    "error": "고른 뒤 파일이 변경되었습니다. 다시 고르세요."
                 },
                 "stage-gone": {
                     "error": "{{file}} 파일이 스테이지에 더 이상 없습니다."
                 },
                 "stage-changed": {
-                    "error": "선택한 뒤 {{file}} 파일이 변경되었습니다. 다시 선택하세요."
+                    "error": "고른 뒤 {{file}} 파일이 변경되었습니다. 다시 고르세요."
                 }
             },
             "from-stage": {
-                "label": "{{stage}} 스테이지"
+                "label": "{{stage}} 스테이지에서"
             },
             "from-computer": {
-                "label": "내 컴퓨터"
+                "label": "이 PC에서 올림"
             },
             "change-files": {
-                "label": "파일 변경"
+                "label": "파일 바꾸기"
             },
             "add-files": {
-                "label": "파일 추가"
+                "label": "파일 더하기"
             },
             "view": {
-                "label": "테이블 없이 보기"
+                "label": "테이블 없이 조회"
             },
             "next": {
                 "label": "다음"
             },
             "back": {
-                "label": "뒤로"
+                "label": "이전"
             },
             "viewer": {
                 "meta": {
-                    "label": "{{rows}} · 테이블 없이 보는 중"
+                    "label": "{{rows}} · 테이블을 만들지 않고 보는 중"
                 },
                 "load": {
-                    "label": "테이블에 적재"
+                    "label": "테이블로 적재"
                 },
                 "mode": {
                     "aria-label": "보기"
@@ -12435,14 +12435,14 @@
                     "label": "필터"
                 },
                 "columns": {
-                    "aria-label": "열"
+                    "aria-label": "컬럼"
                 },
                 "reading": {
                     "message": "파일을 읽는 중…"
                 },
                 "failed": {
                     "title": "파일을 읽지 못했습니다",
-                    "body": "선택한 뒤 이동되었거나 변경되었을 수 있습니다."
+                    "body": "고른 뒤 이동되었거나 변경되었을 수 있습니다."
                 },
                 "first-rows": {
                     "label_other": "처음 {{countText}}행"
@@ -12451,7 +12451,7 @@
                     "label": "시간대 {{zone}}"
                 },
                 "not-saved": {
-                    "label": "서버에 저장되지 않음"
+                    "label": "서버에 저장하지 않습니다"
                 }
             },
             "table": {
@@ -12463,73 +12463,76 @@
                     "label": "새 테이블"
                 },
                 "name": {
-                    "label": "테이블 이름"
+                    "label": "새 테이블 이름"
                 },
                 "load": {
                     "error": "테이블 목록을 읽지 못했습니다. {{reason}}"
                 },
                 "pick": {
-                    "placeholder": "테이블 선택"
+                    "placeholder": "테이블 고르기"
                 },
                 "reading": {
                     "placeholder": "테이블을 읽는 중…"
                 },
                 "empty": {
                     "message": "아직 적재할 수 있는 테이블이 없습니다."
+                },
+                "into": {
+                    "title": "넣을 테이블"
                 }
             },
             "kind": {
                 "tag": {
-                    "hint": "태그 이름과 시간축이 있는 센서 값"
+                    "hint": "태그 이름과 시간 축이 있는 센서 값"
                 },
                 "log": {
-                    "hint": "들어온 순서대로 보관하는 기록"
+                    "hint": "도착한 순서로 쌓는 기록"
                 },
                 "lookup": {
-                    "hint": "코드 목록처럼 키로 찾는 값"
+                    "hint": "코드표처럼 키로 찾는 값"
                 },
                 "volatile": {
-                    "hint": "메모리에만 보관하는 값. 서버를 다시 시작하면 행이 사라집니다"
+                    "hint": "메모리에만 두는 값. 서버를 다시 시작하면 행이 사라집니다"
                 },
                 "transaction": {
-                    "hint": "함께 커밋하거나 롤백하는 행"
+                    "hint": "여러 행을 한 번에 확정하거나 되돌리는 값"
                 }
             },
             "reset": {
-                "label": "초기화"
+                "label": "처음으로"
             },
             "columns": {
-                "title": "열",
+                "title": "컬럼",
                 "mapping": {
-                    "hint": "파일의 각 값이 저장되는 위치"
+                    "hint": "파일의 값을 테이블의 어느 컬럼에 넣을지 정합니다"
                 },
                 "new": {
-                    "hint": "파일의 각 값이 저장되는 형식"
+                    "hint": "파일의 값을 어떤 컬럼으로 저장할지 정합니다"
                 },
                 "skip": {
                     "label": "저장 안 함"
                 },
                 "file-column": {
-                    "label": "파일 열"
+                    "label": "파일 컬럼"
                 },
                 "file-value": {
                     "label": "파일 값"
                 },
                 "table-column": {
-                    "label": "테이블 열"
+                    "label": "테이블 컬럼"
                 },
                 "saved-value": {
                     "label": "저장될 값 ({{zone}})"
                 },
                 "moved": {
-                    "message": "이제 {{column}} 열은 저장되지 않습니다. {{target}} 열에는 파일의 열 하나만 연결할 수 있습니다."
+                    "message": "이제 {{column}} 컬럼은 저장되지 않습니다. {{target}} 컬럼에는 파일의 컬럼 하나만 연결할 수 있습니다."
                 },
                 "order": {
                     "label": "순서"
                 },
                 "name": {
-                    "label": "열 이름",
-                    "aria-label": "{{column}} 열의 이름"
+                    "label": "컬럼 이름",
+                    "aria-label": "{{column}} 값을 넣을 컬럼 이름"
                 },
                 "role": {
                     "label": "역할"
@@ -12538,54 +12541,54 @@
                     "label": "형식"
                 },
                 "size": {
-                    "aria-label": "{{column}} 크기"
+                    "aria-label": "{{column}}의 크기(바이트)"
                 },
                 "digits": {
                     "aria-label": "{{column}} 전체 자릿수"
                 },
                 "scale": {
-                    "aria-label": "{{column}} 소수점 아래 자릿수"
+                    "aria-label": "{{column}} 소수 자릿수"
                 },
                 "fixed-tag": {
                     "label": "태그 이름 직접 입력",
-                    "placeholder": "모든 행에 쓸 태그 이름"
+                    "placeholder": "모든 행에 넣을 태그 이름"
                 },
                 "auto-id": {
-                    "label": "자동 ID",
-                    "hint": "서버가 번호를 매깁니다"
+                    "label": "ID 자동 생성",
+                    "hint": "서버가 만드는 값"
                 },
                 "sql": {
                     "title": "만들 테이블",
-                    "hint": "적재를 시작할 때 실행됩니다"
+                    "hint": "적재를 시작할 때 이 문장으로 만듭니다"
                 },
                 "load": {
-                    "error": "{{table}} 테이블의 열을 읽지 못했습니다"
+                    "error": "{{table}} 테이블의 컬럼을 읽지 못했습니다"
                 },
                 "rename": {
                     "message": "계속하려면 테이블 이름을 바꾸세요."
                 },
                 "pick": {
-                    "message": "적재할 테이블을 선택하세요."
+                    "message": "적재할 테이블을 고르세요."
                 },
                 "next": {
-                    "message": "다음 단계에서 {{rows}}을 확인합니다. 아직 테이블에 저장하지 않습니다."
+                    "message": "다음 단계에서 {{rows}}을 모두 검사합니다. 아직 테이블에 쓰지 않습니다."
                 }
             },
             "check": {
-                "label": "확인"
+                "label": "검사"
             },
             "role": {
                 "tag": {
                     "label": "태그 이름"
                 },
                 "time": {
-                    "label": "시간축"
+                    "label": "시간 축"
                 },
                 "distance": {
-                    "label": "거리축"
+                    "label": "거리 축"
                 },
                 "value": {
-                    "label": "집계 값"
+                    "label": "대표값"
                 },
                 "key": {
                     "label": "기본 키"
@@ -12599,16 +12602,16 @@
                     "label": "태그 이름"
                 },
                 "time": {
-                    "label": "시간축"
+                    "label": "시간 축"
                 },
                 "distance": {
-                    "label": "거리축"
+                    "label": "거리 축"
                 },
                 "axis": {
-                    "label": "기준축"
+                    "label": "기준 축"
                 },
                 "value": {
-                    "label": "집계 값"
+                    "label": "대표값"
                 },
                 "key": {
                     "label": "기본 키"
@@ -12633,50 +12636,50 @@
             },
             "missing": {
                 "any": {
-                    "error": "저장할 열을 하나 이상 선택하세요."
+                    "error": "저장할 컬럼을 하나 이상 고르세요."
                 },
                 "mapping": {
-                    "error": "다음 열에 연결할 파일 열을 선택하세요: {{columns}}. 값이 없으면 행을 저장할 수 없습니다."
+                    "error": "{{columns}}에 넣을 파일 컬럼을 고르세요. 이 컬럼이 비면 저장할 수 없습니다."
                 },
                 "tag": {
-                    "error": "태그 이름이 들어 있는 열을 선택하거나 모든 행에 쓸 태그 이름을 입력하세요."
+                    "error": "태그 이름으로 쓸 컬럼을 고르거나 모든 행에 넣을 태그 이름을 입력하세요."
                 },
                 "tag-name": {
-                    "error": "모든 행에 저장할 태그 이름을 입력하세요."
+                    "error": "모든 행에 넣을 태그 이름을 입력하세요."
                 },
                 "axis": {
-                    "error": "시간축이나 거리축으로 쓸 열을 선택하세요."
+                    "error": "시간 축이나 거리 축으로 쓸 컬럼을 고르세요."
                 },
                 "tag-column": {
-                    "error": "TAG 테이블에는 태그 이름과 축 외에 열이 하나 더 필요합니다."
+                    "error": "TAG 테이블에는 태그 이름과 축 외에 컬럼이 하나 더 필요합니다."
                 },
                 "key": {
-                    "error": "기본 키를 선택하거나 자동 ID를 켜세요."
+                    "error": "기본 키로 쓸 컬럼을 고르거나 ID 자동 생성을 켜세요."
                 }
             },
             "column-name": {
                 "empty": {
-                    "error": "모든 열에 이름이 필요합니다."
+                    "error": "모든 컬럼에 이름이 필요합니다."
                 },
                 "letters": {
-                    "error": "열 이름 {{name}}: 문자, 숫자, _만 쓸 수 있고 숫자로 시작할 수 없습니다."
+                    "error": "컬럼 이름 {{name}}: 문자, 숫자, _만 쓸 수 있고 숫자로 시작할 수 없습니다."
                 },
                 "long": {
-                    "error": "열 이름 {{name}}: 너무 깁니다."
+                    "error": "컬럼 이름 {{name}}: 너무 깁니다."
                 },
                 "reserved": {
                     "error": "서버가 사용하는 이름입니다: {{name}}. 다른 이름을 사용하세요."
                 },
                 "twice": {
-                    "error": "이름이 {{name}}인 열이 두 개입니다."
+                    "error": "이름이 {{name}}인 컬럼이 두 개입니다."
                 }
             },
             "column-size": {
                 "varchar": {
-                    "error": "{{name}} 열의 크기는 1~{{max}}바이트여야 합니다."
+                    "error": "{{name}} 컬럼의 크기는 1~{{max}}바이트여야 합니다."
                 },
                 "decimal": {
-                    "error": "{{name}} 열은 전체 65자리, 소수점 아래 30자리까지 쓸 수 있습니다."
+                    "error": "{{name}} 컬럼은 전체 65자리, 소수점 아래 30자리까지 쓸 수 있습니다."
                 }
             },
             "problem": {
@@ -12684,7 +12687,7 @@
                     "error": "비어 있음 (필수 값: {{role}})"
                 },
                 "time": {
-                    "error": "시간 형식이 아님"
+                    "error": "시각 형식과 맞지 않음"
                 },
                 "whole": {
                     "error": "정수가 아님"
@@ -12716,7 +12719,7 @@
                     "label": "줄"
                 },
                 "column": {
-                    "label": "열"
+                    "label": "컬럼"
                 },
                 "value": {
                     "label": "값"
@@ -12735,20 +12738,20 @@
                     "label": "준비 중…"
                 },
                 "download": {
-                    "label": "CSV로 내려받기"
+                    "label": "CSV로 받기"
                 }
             },
             "checking": {
-                "title": "모든 행을 확인하는 중",
-                "aria-label": "확인한 비율",
+                "title": "모든 행을 검사하는 중",
+                "aria-label": "검사한 비율",
                 "done": {
-                    "label": "{{rows}} 확인함"
+                    "label": "{{rows}} 검사함"
                 },
                 "unwritten": {
-                    "message": "아직 테이블에 저장하지 않습니다."
+                    "message": "아직 테이블에 쓰지 않습니다."
                 },
                 "failed": {
-                    "title": "확인이 중단되었습니다",
+                    "title": "검사가 중단되었습니다",
                     "message": "테이블에 저장된 것은 없습니다."
                 }
             },
@@ -12760,10 +12763,10 @@
                     "label_other": "행"
                 },
                 "columns-unit": {
-                    "label_other": "열"
+                    "label_other": "개"
                 },
                 "new-table": {
-                    "hint": "적재를 시작할 때 만드는 {{table}} 테이블에 저장"
+                    "hint": "{{table}} 테이블을 만들어 저장"
                 },
                 "table": {
                     "hint": "{{table}} 테이블에 추가"
@@ -12776,28 +12779,28 @@
                     "hint": "모든 행을 저장할 수 있습니다"
                 },
                 "fill": {
-                    "label": "값을 채울 열"
+                    "label": "채울 컬럼"
                 },
                 "utc-both": {
-                    "body": "UTC로 저장된 시간은 <zone>{{zone}} 시간</zone>으로 표시합니다."
+                    "body": "UTC로 저장된 시각은 <zone>{{zone}} 시간</zone>으로 바꿔 보여 줍니다."
                 },
                 "utc": {
-                    "body": "파일의 시간은 UTC로 저장되어 있으며 <zone>{{zone}} 시간</zone>으로 표시합니다."
+                    "body": "파일의 시각이 UTC로 저장돼 있어 <zone>{{zone}} 시간</zone>으로 바꿔 보여 줍니다."
                 },
                 "local-both": {
-                    "body": "시간대가 없는 시간은 <zone>{{zone}} 시간</zone>으로 읽습니다."
+                    "body": "시간대가 없는 시각은 <zone>{{zone}}</zone> 시간대로 읽습니다."
                 },
                 "local": {
-                    "body": "시간은 <zone>{{zone}} 시간</zone>으로 읽습니다."
+                    "body": "파일의 시각을 <zone>{{zone}}</zone> 시간대로 읽습니다."
                 },
                 "unix-both": {
-                    "body": "시간대가 없는 시간의 형식: <format>{{format}}</format>"
+                    "body": "시간대가 없는 시각의 형식: <format>{{format}}</format>"
                 },
                 "unix": {
-                    "body": "시간을 읽는 형식: <format>{{format}}</format>"
+                    "body": "시각을 읽는 형식: <format>{{format}}</format>"
                 },
                 "change": {
-                    "label": "변경"
+                    "label": "바꾸기"
                 },
                 "volatile": {
                     "message": "{{table}} 테이블은 VOLATILE 테이블입니다. 서버를 다시 시작하면 행이 사라집니다."
@@ -12807,10 +12810,10 @@
                     "hint": "다시 적재하면 행이 중복 저장될 수 있습니다."
                 },
                 "again": {
-                    "label": "다시 적재"
+                    "label": "그래도 다시 적재"
                 },
                 "undo": {
-                    "message": "적재는 되돌릴 수 없습니다. 저장된 행은 테이블에서 직접 삭제해야 합니다."
+                    "message": "적재를 시작하면 되돌릴 수 없습니다. 저장한 행은 테이블에서 직접 지워야 합니다."
                 },
                 "none": {
                     "message": "저장할 수 있는 행이 없습니다."
@@ -12832,7 +12835,7 @@
                     "message": "이미 보낸 행의 결과를 기다리는 중입니다."
                 },
                 "stopped": {
-                    "label": "중지됨"
+                    "label": "중지함"
                 },
                 "failed": {
                     "label": "오류로 중단됨"
@@ -12842,18 +12845,18 @@
                     "message": "{{table}} 테이블에 {{rows}}을 저장했습니다."
                 },
                 "partly": {
-                    "label": "일부 행 제외됨"
+                    "label": "일부 제외"
                 },
                 "wait": {
-                    "label": "시작 전"
+                    "label": "대기"
                 },
                 "part-way": {
                     "label": "도중에 멈춤"
                 },
-                "aria-label": "적재한 비율",
+                "aria-label": "적재 진행",
                 "speed": {
                     "label": "속도",
-                    "message": "{{rows}}행/s"
+                    "message": "{{rows}}행/초"
                 },
                 "time-left": {
                     "label": "남은 시간"
@@ -12868,10 +12871,10 @@
                     "label": "{{seconds}}초"
                 },
                 "left": {
-                    "label": "제외"
+                    "label": "제외한 행"
                 },
                 "saved": {
-                    "label": "저장"
+                    "label": "저장한 행"
                 },
                 "not-created": {
                     "message": "뒤로 가서 테이블을 바꾸거나 다시 만들어 보세요."
@@ -12884,19 +12887,19 @@
                     "label": "계속"
                 },
                 "unrecorded": {
-                    "message": "이 적재는 적재 기록에 남지 않습니다. 기록 없이 계속합니다."
+                    "message": "이 적재는 적재 이력에 남지 않습니다. 기록 없이 계속합니다."
                 },
                 "files": {
                     "title": "파일"
                 },
                 "back": {
-                    "label": "열 단계로 돌아가기"
+                    "label": "컬럼 연결 단계로 돌아가기"
                 },
                 "history": {
-                    "label": "적재 기록에서 보기"
+                    "label": "적재 이력에서 보기"
                 },
                 "another": {
-                    "label": "다른 파일 가져오기"
+                    "label": "새 파일 가져오기"
                 },
                 "open-table": {
                     "label": "테이블 열기"
@@ -12953,16 +12956,16 @@
                     "error": "이 서버에서는 스테이지 파일을 사용할 수 없습니다."
                 },
                 "no-match": {
-                    "message": "일치하는 항목이 없습니다."
+                    "message": "찾는 것이 없습니다."
                 },
                 "empty": {
-                    "message": "읽을 수 있는 파일이 있는 스테이지가 없습니다."
+                    "message": "읽을 수 있는 스테이지 파일이 없습니다."
                 },
                 "loaded": {
-                    "label": "{{time}} 적재함"
+                    "label": "{{time}}에 적재함"
                 },
                 "loaded-today": {
-                    "label": "오늘 {{time}} 적재함"
+                    "label": "오늘 {{time}}에 적재함"
                 },
                 "zstd": {
                     "label": "Zstandard는 여기서 읽을 수 없음"
@@ -12983,13 +12986,13 @@
                     "error": "{{stage}} 스테이지의 파일 목록을 불러오지 못했습니다. {{reason}}"
                 },
                 "replaces": {
-                    "message": "선택한 파일이 내 컴퓨터의 파일을 대신합니다."
+                    "message": "고른 파일이 이 PC의 파일을 대신합니다."
                 },
                 "rule": {
-                    "hint": "한 번에 한 스테이지에서 한 가지 형식의 파일만 적재합니다. 서버의 다른 폴더를 쓰려면 <register>스테이지를 등록</register>하세요."
+                    "hint": "한 번에 같은 스테이지, 같은 형식의 파일을 고릅니다. 다른 서버 폴더를 쓰려면 <register>스테이지 등록</register>"
                 },
                 "confirm": {
-                    "label_other": "파일 {{count}}개 선택"
+                    "label_other": "{{count}}개 고르기"
                 }
             }
         },

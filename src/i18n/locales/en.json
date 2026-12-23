@@ -12536,6 +12536,9 @@
                 },
                 "empty": {
                     "message": "There is no table to load into yet."
+                },
+                "into": {
+                    "title": "Table"
                 }
             },
             "kind": {

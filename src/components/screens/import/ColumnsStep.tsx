@@ -40,7 +40,7 @@ const TargetCard = ({ state }: { state: ImportState }) => {
     const sNameError = newTable.name ? newTableNameError(state) : undefined;
     const sHasTables = tables.list.length > 0;
     return (
-        <Screen.Card title={t('workspace.import.table.title')}>
+        <Screen.Card title={t('workspace.import.table.into.title')}>
             <div className={styles.target}>
                 <Segments
                     label={t('workspace.import.table.title')}
@@ -141,13 +141,13 @@ const SavedValue = ({ source, target, state }: { source: SourceColumn; target?: 
     return <span title={sText ?? undefined}>{sText}</span>;
 };
 
-/** What the table uses a column for, by the name the catalog gives it. */
+/** What the table uses a column for, by the name the catalog gives it: in the words of a new table's roles. */
 const roleText = (aRole: string, t: TFunction) => {
     const sRole = aRole.toLowerCase();
-    if (sRole === 'tag name') return t('db-column-flag.tag-name.label');
-    if (sRole === 'base time') return t('db-column-flag.base-time.label');
-    if (sRole === 'base distance') return t('db-column-flag.base-distance.label');
-    return sRole === 'summarized' ? t('db-column-flag.summarized.label') : sRole === 'meta' ? t('db-column-flag.meta.label') : sRole;
+    if (sRole === 'tag name') return t('workspace.import.role.tag.label');
+    if (sRole === 'base time') return t('workspace.import.role.time.label');
+    if (sRole === 'base distance') return t('workspace.import.role.distance.label');
+    return sRole === 'summarized' ? t('workspace.import.role.value.label') : sRole === 'meta' ? t('db-column-flag.meta.label') : sRole;
 };
 
 /** An existing table: which of its columns each column of the file goes to. */
