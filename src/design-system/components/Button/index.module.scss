@@ -6,7 +6,7 @@
     justify-content: center;
     gap: t.$spacing-8;
     font-family: inherit;
-    font-weight: 500;
+    font-weight: var(--ui-control-weight, 500);
     border: none;
     border-radius: t.$border-radius-base;
     cursor: pointer !important;
@@ -54,6 +54,7 @@
 
     // Variants
     &--primary {
+        font-weight: 500;
         background-color: var(--neo-button-primary-bg, #005fb8);
         color: var(--neo-text-on-accent, #ffffff);
         border: 1px solid var(--neo-button-primary-bg, #005fb8);
@@ -115,6 +116,7 @@
     }
 
     &--danger {
+        font-weight: 500;
         background-color: var(--neo-button-danger-bg, #e53935);
         color: var(--neo-text-on-accent, #ffffff);
         border: 1px solid var(--neo-button-danger-bg, #e53935);
@@ -126,6 +128,7 @@
     }
 
     &--success {
+        font-weight: 500;
         background-color: var(--neo-success-main, #37aa3b);
         color: var(--neo-text-on-accent, #ffffff);
         border: 1px solid var(--neo-success-main, #37aa3b);
@@ -368,7 +371,7 @@
 
 .button-group-label {
     font-size: t.$font-size-base;
-    font-weight: 500;
+    font-weight: var(--ui-control-weight, 500);
     color: t.$text-secondary;
     user-select: none;
 }
@@ -403,7 +406,7 @@
 
 .button-label {
     font-size: t.$font-size-base;
-    font-weight: 500;
+    font-weight: var(--ui-control-weight, 500);
     color: t.$text-secondary;
     user-select: none;
     white-space: nowrap;

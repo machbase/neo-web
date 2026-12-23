@@ -44,7 +44,7 @@
 
 .dropdown-label {
     font-size: t.$font-size-base;
-    font-weight: 500;
+    font-weight: var(--ui-control-weight, 500);
     color: var(--label-text, t.$text-secondary);
     user-select: none;
 }

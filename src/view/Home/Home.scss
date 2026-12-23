@@ -30,6 +30,7 @@ $gap: 8px;
 }
 // the row the pages draw their tab bar in (MainContent, pTabBarSlot)
 .workspace-tab-bar {
+    @include t.ui-font;
     flex: none;
     height: 44px;
 }

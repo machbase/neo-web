@@ -150,6 +150,7 @@
 }
 
 .openTabsMenu.openTabsMenu {
+    @include t.ui-font;
     width: 260px;
     max-height: min(420px, 70vh);
 

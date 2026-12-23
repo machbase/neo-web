@@ -13,6 +13,20 @@
 @use './sizes' as sz;
 
 // ============================================
+// Typography Mixins
+// ============================================
+
+/**
+ * Two real weights, 400 and 500, for what is inside (#1610). Elsewhere every weight is drawn as 400
+ * (index.css), and the screens that were there before are laid out for that.
+ * A plain control is 400 in here: 500 is for titles, large numbers, what is selected and a filled button.
+ */
+@mixin ui-font {
+    --ui-font: 'Pretendard UI', 'Pretendard';
+    --ui-control-weight: 400;
+}
+
+// ============================================
 // Layout Mixins
 // ============================================
 

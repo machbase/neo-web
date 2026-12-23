@@ -5,6 +5,7 @@
 // thin lines (border-color-default). Weights stay at 500 or less.
 
 .root {
+    @include t.ui-font;
     display: flex;
     flex-direction: column;
     height: 100%;

@@ -47,6 +47,7 @@
 
         &[aria-pressed='true'] {
             color: t.$text-primary;
+            font-weight: 500;
             background: t.alpha(t.$neutral-main, 0.3);
         }
 

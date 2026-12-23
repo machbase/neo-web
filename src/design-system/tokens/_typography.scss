@@ -6,7 +6,7 @@
 // Font Family
 // ============================================
 $font-family-default: inherit;
-$font-family-pretendard: 'Pretendard';
+$font-family-pretendard: var(--ui-font, 'Pretendard'); // --ui-font: the ui-font mixin
 $font-family-initial: initial;
 
 // ============================================

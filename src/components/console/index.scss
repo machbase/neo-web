@@ -17,6 +17,7 @@
     --page-bg: #{t.$console-body-bg};
 
     .console-header {
+        @include t.ui-font;
         display: flex;
         padding: 0 12px 0 24px;
         align-items: center;

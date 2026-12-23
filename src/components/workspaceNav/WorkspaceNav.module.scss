@@ -25,6 +25,7 @@
 }
 
 .nav {
+    @include t.ui-font;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -346,6 +347,7 @@
 
 // Quick find's dialog: over everything, what it finds in groups.
 .findDialogBackdrop {
+    @include t.ui-font;
     position: fixed;
     inset: 0;
     z-index: t.$z-index-modal;
