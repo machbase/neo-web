@@ -10561,8 +10561,8 @@
         "history": {
             "title": "쿼리 이력",
             "denied": {
-                "title": "현재 SYS 계정만 쿼리 이력을 사용할 수 있습니다",
-                "body": "다른 계정에서 실행한 SQL은 기록되지 않습니다."
+                "title": "지금은 SYS 계정만 쿼리 이력을 볼 수 있습니다",
+                "body": "다른 계정이 실행한 SQL은 기록되지 않습니다."
             },
             "record": {
                 "error": "마지막으로 실행한 SQL을 기록하지 못했습니다. {{reason}}"
@@ -10571,7 +10571,7 @@
                 "message": "쿼리 이력을 읽는 중…"
             },
             "load": {
-                "error": "쿼리 이력을 읽지 못했습니다"
+                "error": "쿼리 이력을 불러오지 못했습니다"
             },
             "refresh": {
                 "error": "쿼리 이력을 새로고침하지 못했습니다. {{reason}}"
@@ -10581,20 +10581,20 @@
                 "body": "최근 {{days}}일 동안 이 계정의 SQL 실행 기록이 없습니다."
             },
             "no-match": {
-                "title": "조건에 맞는 실행 기록이 없습니다",
-                "body": "기간이나 상태를 바꾸거나 검색어를 지우세요."
+                "title": "조건에 맞는 이력이 없습니다",
+                "body": "기간이나 상태를 바꾸거나 검색어를 지워 보세요."
             },
             "reset": {
-                "label": "필터 지우기"
+                "label": "조건 지우기"
             },
             "clear": {
-                "title": "쿼리 이력 지우기",
-                "body": "쿼리 이력을 모두 지울까요? 지우면 되돌릴 수 없습니다.",
-                "error": "기록을 지우지 못했습니다. {{reason}}",
-                "label": "지우기",
-                "success": "쿼리 이력을 지웠습니다.",
+                "title": "쿼리 이력 삭제",
+                "body": "내 쿼리 이력을 모두 삭제합니다. 되돌릴 수 없습니다.",
+                "error": "쿼리 이력을 삭제하지 못했습니다. {{reason}}",
+                "label": "삭제",
+                "success": "쿼리 이력을 삭제했습니다.",
                 "gone": {
-                    "tooltip": "테이블이 없어 지울 기록이 없습니다"
+                    "tooltip": "테이블이 없어 삭제할 이력이 없습니다"
                 }
             },
             "open": {
@@ -10605,7 +10605,7 @@
                 "success": "SQL을 복사했습니다."
             },
             "more": {
-                "label": "{{left}}개 남음. 다음 {{next}}개 보기"
+                "label": "{{left}}건 더 있음. {{next}}건 더 보기"
             },
             "search": {
                 "aria-label": "SQL, 파일, 오류 검색",
@@ -10627,13 +10627,13 @@
                 "label": "실패"
             },
             "cancelled": {
-                "label": "취소됨"
+                "label": "취소"
             },
             "completed": {
                 "label": "성공"
             },
             "newest": {
-                "label": "최신순"
+                "label": "최근 순"
             },
             "slowest": {
                 "label": "느린 순",
@@ -10650,10 +10650,10 @@
                 "label": "접기"
             },
             "less": {
-                "label": "접기"
+                "label": "줄여 보기"
             },
             "lines": {
-                "label": "전체 {{lines}}줄 보기"
+                "label": "전체 보기 ({{lines}}줄)"
             },
             "elapsed": {
                 "label": "걸린 시간",
@@ -10681,17 +10681,17 @@
                 "hint": "1% 미만"
             },
             "rows": {
-                "label": "받은 행 수"
+                "label": "받은 행"
             },
             "size": {
                 "label": "응답 크기"
             },
             "days": {
-                "aria-label": "일별 실행 횟수입니다. 날짜를 선택하면 해당 날짜의 기록만 볼 수 있습니다.",
-                "summary_other": "{{day}}: {{runs}}회 실행"
+                "aria-label": "날짜별 실행 수. 누르면 그날만 봅니다",
+                "summary_other": "{{day}} {{runs}}건"
             },
             "days-failed": {
-                "summary_other": "{{day}}: {{runs}}회 실행, {{failed}}회 실패"
+                "summary_other": "{{day}} {{runs}}건, 실패 {{failed}}건"
             },
             "plan": {
                 "label": "계획",
@@ -10701,11 +10701,11 @@
                 "label": "취소"
             },
             "partial": {
-                "label": "일부",
-                "summary": "{{rows}} (일부)"
+                "label": "일부만 받음",
+                "summary": "{{rows}}(일부만 받음)"
             },
             "masked-values": {
-                "hint_other": "값 {{count}}개가 ?로 저장되었습니다. 편집기에서 SQL을 연 후 값을 입력하세요."
+                "hint_other": "값 {{count}}개가 가려진 SQL입니다. 편집기에서 채워 실행하세요."
             },
             "masked-comments": {
                 "hint": "주석은 저장되지 않습니다."
@@ -10720,21 +10720,21 @@
                 "message": "SQL이 기록되지 않고 있습니다."
             },
             "stopped-since": {
-                "message": "{{time}}부터 SQL이 기록되지 않았습니다."
+                "message": "{{time}}부터 기록되지 않고 있습니다."
             },
             "recording": {
                 "label": "기록 중"
             },
             "none": {
                 "title": "아직 기록된 SQL이 없습니다",
-                "body": "SQL 편집기에서 실행한 SQL이 {{days}}일 동안 여기에 보관됩니다.",
+                "body": "SQL 편집기에서 실행한 문장이 {{days}}일 동안 여기에 남습니다.",
                 "stopped": {
-                    "body": "기록이 다시 시작된 뒤에 실행한 SQL부터 여기에 남습니다."
+                    "body": "기록이 다시 시작된 뒤에 실행한 문장부터 여기에 남습니다."
                 }
             }
         },
         "no-response": {
-            "error": "서버에서 응답이 없습니다."
+            "error": "서버가 응답하지 않습니다."
         },
         "nav": {
             "group": {
@@ -11556,7 +11556,7 @@
         "history-start": {
             "before": {
                 "title": "쿼리 이력 기록 시작",
-                "body": "SQL 편집기에서 실행한 SQL을 보관해 다시 찾아 쓸 수 있습니다."
+                "body": "SQL 편집기에서 실행한 문장을 다시 찾아 쓸 수 있게 남깁니다."
             },
             "start": {
                 "label": "기록 시작"
@@ -11565,22 +11565,22 @@
                 "message": "SYS 계정만 기록을 시작할 수 있습니다."
             },
             "running": {
-                "title": "기록을 준비하는 중",
-                "body": "테이블을 만들고 정상 동작을 확인하고 있습니다.",
-                "label": "확인 중…"
+                "title": "기록을 준비하고 있습니다",
+                "body": "테이블을 만들고 제대로 쓰이는지 확인합니다.",
+                "label": "확인하는 중"
             },
             "done": {
                 "title": "기록을 시작했습니다",
-                "body": "이제부터 SQL 편집기에서 실행한 SQL이 여기에 보관됩니다. 확인에 걸린 시간: {{duration}}"
+                "body": "이제 SQL 편집기에서 실행한 문장이 여기에 남습니다. 확인하는 데 {{duration}} 걸렸습니다."
             },
             "done-again": {
-                "title": "다시 기록하고 있습니다"
+                "title": "다시 기록합니다"
             },
             "view": {
                 "label": "쿼리 이력 보기"
             },
             "table-created": {
-                "message": "테이블을 만들었습니다."
+                "message": "테이블은 만들어졌습니다."
             },
             "table-there": {
                 "message": "테이블이 이미 있습니다."
@@ -11589,26 +11589,26 @@
                 "message": "테이블이 만들어졌는지 알 수 없습니다."
             },
             "unanswered": {
-                "title": "확인을 마치지 못했습니다",
-                "body": "연결 상태를 살펴본 뒤 다시 확인하세요."
+                "title": "끝까지 확인하지 못했습니다",
+                "body": "연결을 확인한 뒤 다시 확인하세요."
             },
             "shape": {
                 "title": "같은 이름의 테이블이 이미 있습니다",
-                "body": "구조가 달라 기록을 시작하지 않았습니다. 이 테이블은 바꾸거나 삭제하지 않습니다."
+                "body": "구조가 달라 기록을 시작하지 않았습니다. 이 테이블은 고치거나 지우지 않습니다."
             },
             "table-info": {
                 "label": "테이블 정보 열기"
             },
             "table-failed": {
                 "title": "테이블을 만들지 못했습니다",
-                "body": "만들어진 것은 없습니다. 아래 원인을 해결한 뒤 다시 시도하세요."
+                "body": "아무것도 만들어지지 않았습니다. 이유를 해결한 뒤 다시 시도하세요."
             },
             "indexes-failed": {
                 "title": "인덱스를 만들지 못했습니다",
-                "body": "계속하면 인덱스부터 만듭니다."
+                "body": "이어서 하면 인덱스부터 만듭니다."
             },
             "continue": {
-                "label": "계속"
+                "label": "이어서 하기"
             },
             "failed": {
                 "title": "기록을 시작하지 못했습니다"
@@ -11620,47 +11620,47 @@
                 "body": "테이블은 있지만 시험 기록을 쓰고 읽고 지우지 못했습니다."
             },
             "check-failed": {
-                "body": "테이블을 확인하지 못했습니다. 아래 원인을 해결한 뒤 다시 시도하세요."
+                "body": "테이블을 확인하지 못했습니다. 이유를 해결한 뒤 다시 시도하세요."
             },
             "kept": {
-                "label": "보관하는 내용",
-                "body": "SQL, 걸린 시간, 행 수, 오류",
-                "hint": "(SQL 안의 글자와 숫자는 ?로 저장됩니다)"
+                "label": "남기는 것",
+                "body": "SQL, 걸린 시간, 결과 행 수, 오류",
+                "hint": "(문자열과 숫자 값은 ?로 가림)"
             },
             "days": {
-                "label": "보관 기간",
-                "body": "14일, 계정마다 최근 1,000회 실행"
+                "label": "보관",
+                "body": "14일, 계정마다 최근 1,000건"
             },
             "place": {
-                "label": "보관 위치"
+                "label": "저장하는 곳"
             },
             "sql-show": {
-                "label": "만들어질 테이블 보기"
+                "label": "만들 테이블 보기"
             },
             "sql-hide": {
-                "label": "만들어질 테이블 숨기기"
+                "label": "만들 테이블 닫기"
             },
             "sql": {
-                "title": "만들어질 테이블과 인덱스",
-                "aria-label": "실행할 SQL"
+                "title": "만들 테이블과 인덱스",
+                "aria-label": "만들 SQL"
             },
             "use": {
-                "label": "기록 쓰고 읽기",
-                "hint": "시험 기록 한 건, 확인 후 삭제"
+                "label": "쓰고 읽기 확인",
+                "hint": "시험 기록 한 건을 넣고, 읽고, 지움"
             },
             "still-different": {
-                "error": "구조가 여전히 다릅니다."
+                "error": "구조가 아직 다릅니다."
             }
         },
         "setup": {
             "wait": {
-                "aria-label": "대기 중"
+                "aria-label": "기다림"
             },
             "run": {
                 "aria-label": "진행 중"
             },
             "ok": {
-                "aria-label": "완료"
+                "aria-label": "확인됨"
             },
             "pass": {
                 "aria-label": "건너뜀"
@@ -11669,14 +11669,14 @@
                 "aria-label": "실패"
             },
             "unknown": {
-                "aria-label": "알 수 없음"
+                "aria-label": "확인하지 못함"
             },
             "lost": {
-                "error": "서버가 응답하기 전에 연결이 끊겼습니다."
+                "error": "서버와 연결이 끊겨 응답을 받지 못했습니다."
             },
             "check": {
                 "label": "만들 수 있는지 확인",
-                "hint": "계정, 같은 이름의 테이블"
+                "hint": "SYS 계정인지, 같은 이름의 테이블이 있는지"
             },
             "table": {
                 "label": "테이블 만들기"
@@ -11685,14 +11685,14 @@
                 "label": "인덱스 만들기"
             },
             "indexes": {
-                "label": "인덱스 만들기 ({{total}})"
+                "label": "인덱스 만들기 ({{total}}개)"
             },
             "shape": {
                 "label": "구조 확인",
-                "hint": "필요한 컬럼과 인덱스"
+                "hint": "컬럼과 인덱스를 정해진 것과 비교"
             },
             "name-taken": {
-                "hint": "SYS 계정, 같은 이름의 테이블 있음"
+                "hint": "SYS 계정, 같은 이름의 테이블이 이미 있음"
             },
             "name-free": {
                 "hint": "SYS 계정, 같은 이름의 테이블 없음"
@@ -11701,7 +11701,7 @@
                 "hint": "이미 있어 건너뜀"
             },
             "works": {
-                "hint": "정상 동작"
+                "hint": "정상"
             },
             "columns": {
                 "label_other": "컬럼 {{count}}개"
@@ -11716,7 +11716,7 @@
                 "hint": "{{parts}} 일치"
             },
             "mismatch": {
-                "error_other": "필요한 구조와 다릅니다: {{parts}}"
+                "error_other": "정해진 것과 다릅니다: {{parts}}"
             },
             "table-missing": {
                 "error": "테이블이 더 이상 없습니다."

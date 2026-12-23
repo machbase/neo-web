@@ -53,7 +53,7 @@ const show = async (runs: QueryRun[]) => {
 };
 
 it.each([
-    ['ko', '일별 실행 횟수', '오늘: 2회 실행', '어제: 1회 실행, 1회 실패', '계획', '실행 계획', '실패', '취소', '걸린 시간 10 ms', '1,234행 (일부)', '일부'],
+    ['ko', '날짜별 실행 수', '오늘 2건', '어제 1건, 실패 1건', '계획', '실행 계획', '실패', '취소', '걸린 시간 10 ms', '1,234행(일부만 받음)', '일부만 받음'],
     ['ja', '日別の実行回数', '今日：2回実行', '昨日：1回実行、1回失敗', '計画', '実行計画', '失敗', '中止', '所要時間 10 ms', '1,234行（一部）', '一部'],
     ['zh', '每日执行次数', '今天：执行 2 次', '昨天：执行 1 次，失败 1 次', '计划', '执行计划', '失败', '取消', '耗时 10 ms', '1,234 行（部分）', '部分'],
 ])('translates day and time tooltips, run types and counts in %s', async (code, group, today, yesterday, plan, planTitle, failed, cancel, elapsed, rows, partial) => {
@@ -96,7 +96,7 @@ it('keeps the selected day, status, search, expanded SQL and server message whil
     fireEvent.click(screen.getByTestId('history-row'));
     const detail = screen.getByTestId('history-detail');
     for (const [code, values, truncated] of [
-        ['ko', '값 2개가 ?로 저장되었습니다.', 'SQL이 길어 끝부분은 저장되지 않았습니다.'],
+        ['ko', '값 2개가 가려진 SQL입니다. 편집기에서 채워 실행하세요.', 'SQL이 길어 끝부분은 저장되지 않았습니다.'],
         ['ja', '2個の値が ? として保存されました。', 'SQLが長いため、末尾は保存されませんでした。'],
         ['zh', '有 2 个值保存为 ?。', 'SQL 过长，末尾部分未保存。'],
         ['en', '2 values are saved as ?.', 'The end of this long SQL was not saved.'],
@@ -143,5 +143,5 @@ it('translates local account errors and keeps identically worded server errors u
     fireEvent.click(screen.getByTestId('history-retry'));
     expect(await screen.findByText(serverText)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('history-retry'));
-    expect(await screen.findByText('서버에서 응답이 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('서버가 응답하지 않습니다.')).toBeInTheDocument();
 });
