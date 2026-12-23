@@ -9750,7 +9750,7 @@
             },
             "import": {
                 "label": "데이터 가져오기",
-                "description": "파일 미리 보기 및 열 연결"
+                "description": "파일 미리보기와 컬럼 연결"
             },
             "catalog": {
                 "label": "테이블 탐색",
@@ -9762,14 +9762,14 @@
             },
             "dashboard": {
                 "label": "대시보드 만들기",
-                "description": "모니터링 화면 만들기"
+                "description": "모니터링 화면 구성"
             },
             "bridge": {
-                "label": "데이터 소스 연결",
+                "label": "원본 연결",
                 "description": "브리지와 MQTT 설정"
             },
             "collect": {
-                "label": "수집 상태 확인",
+                "label": "수집 확인",
                 "description": "누락과 지연 찾기"
             },
             "tasks": {
@@ -9782,7 +9782,7 @@
                 "label": "예제"
             },
             "empty": {
-                "message": "열거나 저장한 파일이 여기에 표시됩니다. 예제로 시작해 보세요."
+                "message": "파일을 열거나 저장하면 여기에 표시됩니다. 예제로 시작해 보세요."
             },
             "tools": {
                 "title": "개발자 도구"
@@ -9791,7 +9791,7 @@
                 "error": "{{file}} 파일이 손상되어 열 수 없습니다. {{reason}}"
             },
             "missing": {
-                "error": "{{file}} 파일을 열 수 없어 최근 파일 목록에서 제외했습니다. {{reason}}"
+                "error": "{{file}} 파일을 열 수 없어 최근 파일에서 뺐습니다. {{reason}}"
             },
             "missing-document": {
                 "error": "{{name}} 문서를 최근 파일에서 뺐습니다. {{reason}}"
@@ -9801,18 +9801,18 @@
                 "message": "최근 파일에서 별표를 누르면 여기에 모아 볼 수 있습니다."
             },
             "favorite-add": {
-                "tooltip": "즐겨찾기에 추가"
+                "tooltip": "즐겨찾기에 넣기"
             },
             "favorite-remove": {
-                "tooltip": "즐겨찾기에서 제거"
+                "tooltip": "즐겨찾기에서 빼기"
             },
             "favorite": {
                 "aria-label": "즐겨찾기: {{name}}"
             },
             "recent-remove": {
-                "tooltip": "최근 파일에서 제거",
-                "aria-label": "최근 파일에서 {{name}} 제거",
-                "success": "최근 파일에서 제거했습니다. 파일은 그대로 있습니다."
+                "tooltip": "최근 파일에서 빼기",
+                "aria-label": "최근 파일에서 {{name}} 빼기",
+                "success": "최근 파일에서 뺐습니다. 파일은 그대로 있습니다."
             },
             "open": {
                 "error": "{{file}} 파일을 열지 못했습니다. {{reason}}"
@@ -9829,17 +9829,17 @@
             },
             "settings": {
                 "title": "홈 설정",
-                "hint": "이 브라우저에만 저장됩니다."
+                "hint": "이 브라우저에만 저장합니다."
             },
             "settings-list": {
-                "label": "처음에 보일 목록"
+                "label": "처음에 보이는 목록"
             }
         },
         "activity": {
             "title": "서버 활동",
             "denied": {
-                "title": "이 계정으로는 서버 지표를 볼 수 없습니다.",
-                "body": "서버 지표가 필요하면 SYS 계정 관리자에게 권한을 요청하세요."
+                "title": "이 계정은 서버 지표를 볼 수 없습니다.",
+                "body": "필요하면 SYS 계정에 권한을 요청하세요."
             },
             "load": {
                 "error": "서버 지표를 읽지 못했습니다."
@@ -9858,7 +9858,7 @@
                 "label": "{{used}}% 사용 · {{free}} 남음"
             },
             "details": {
-                "label": "자세히 보기"
+                "label": "상세 정보"
             },
             "refresh": {
                 "label": "서버 활동 새로고침"
@@ -9870,10 +9870,10 @@
                 "message": "첫 측정값을 기다리는 중"
             },
             "period": {
-                "label": "{{time}}까지 최근 1시간"
+                "label": "{{time}} 기준 1시간"
             },
             "append-errors": {
-                "label": "추가 오류"
+                "label": "입력 오류"
             },
             "no-data": {
                 "error": "서버가 지표를 보내지 않았습니다."
