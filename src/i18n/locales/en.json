@@ -13467,7 +13467,8 @@
                 "error": "Could not read",
                 "show": {
                     "label": "Show the load history of {{table}}. Latest: {{status}}, {{time}}"
-                }
+                },
+                "title": "Load history"
             }
         },
         "studio": {

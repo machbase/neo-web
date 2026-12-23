@@ -13216,14 +13216,14 @@
                     "message": "목록에 다 표시하지 못한 파일이 더 있습니다."
                 },
                 "count": {
-                    "label_other": "파일 {{countText}}개"
+                    "label_other": "{{countText}}개"
                 }
             },
             "no-match": {
-                "message": "일치하는 파일이 없습니다"
+                "message": "찾는 파일이 없습니다"
             },
             "list": {
-                "error": "스테이지 목록을 불러오지 못했습니다",
+                "error": "스테이지를 불러오지 못했습니다",
                 "unsupported": {
                     "hint": "스테이지를 지원하지 않는 서버도 이렇게 응답합니다."
                 }
@@ -13241,10 +13241,10 @@
             },
             "missing": {
                 "title": "파일을 찾을 수 없습니다",
-                "body": "파일이 이동되거나 삭제되었거나 스테이지가 삭제되었습니다."
+                "body": "파일이 이동되거나 삭제되었거나 스테이지가 제거되었습니다."
             },
             "choose": {
-                "label": "다른 파일 선택"
+                "label": "목록에서 고르기"
             },
             "stage": {
                 "name": {
@@ -13255,12 +13255,12 @@
                 }
             },
             "empty": {
-                "title": "아직 스테이지가 없습니다",
-                "body": "서버의 폴더를 스테이지로 등록하면 파일을 여기서 보고 테이블에 적재할 수 있습니다."
+                "title": "스테이지가 없습니다",
+                "body": "서버 폴더를 스테이지로 등록하면 그 안의 파일을 바로 조회하고 테이블로 적재할 수 있습니다."
             },
             "no-files": {
                 "title": "스테이지에 파일이 없습니다",
-                "body": "스테이지 폴더에 CSV, JSON, Parquet 파일을 넣고 새로 고치세요."
+                "body": "스테이지 폴더에 CSV, JSON, Parquet 파일을 넣고 새로고침하세요."
             },
             "folder-empty": {
                 "title": "폴더에 파일이 없습니다",
@@ -13288,20 +13288,20 @@
                 }
             },
             "open-sql": {
-                "label": "SQL에서 열기"
+                "label": "SQL로 열기"
             },
             "add-studio": {
                 "label": "분석 스튜디오에 추가"
             },
             "load": {
-                "label": "테이블에 적재"
+                "label": "테이블로 적재"
             },
             "columns": {
                 "name": {
-                    "label": "열"
+                    "label": "컬럼"
                 },
                 "type": {
-                    "label": "읽는 형식"
+                    "label": "추정한 형식"
                 },
                 "use": {
                     "label": "쓰임"
@@ -13312,16 +13312,16 @@
             },
             "file": {
                 "read": {
-                    "error": "파일을 읽지 못했습니다"
+                    "error": "파일 내용을 불러오지 못했습니다"
                 },
                 "reading": {
-                    "message": "파일을 읽는 중…"
+                    "message": "파일 내용을 불러오는 중…"
                 },
                 "unsupported": {
-                    "title": "읽을 수 없는 형식입니다"
+                    "title": "이 형식은 읽을 수 없습니다"
                 },
                 "readable": {
-                    "hint": "CSV, TSV, JSON, JSON Lines, Parquet 파일을 읽을 수 있습니다."
+                    "hint": "읽을 수 있는 형식은 CSV, TSV, JSON, JSON Lines, Parquet입니다."
                 },
                 "empty": {
                     "message": "이 파일에는 행이 없습니다."
@@ -13330,7 +13330,7 @@
                     "label_other": "처음 {{count}}행"
                 },
                 "unchanged": {
-                    "label": "{{ms}} ms · 파일은 변경되지 않습니다"
+                    "label": "{{ms}} ms · 원본 파일은 바뀌지 않습니다"
                 },
                 "rows": {
                     "aria-label": "행"
@@ -13342,7 +13342,7 @@
                     "label": "데이터"
                 },
                 "columns-tab": {
-                    "label": "열"
+                    "label": "컬럼"
                 }
             },
             "fact": {
@@ -13362,7 +13362,7 @@
                     "label": "읽는 이름"
                 },
                 "load": {
-                    "label": "최근 적재"
+                    "label": "적재 기록"
                 }
             },
             "last-load": {
@@ -13376,7 +13376,7 @@
                     "label": "완료"
                 },
                 "partial": {
-                    "label": "일부 적재됨"
+                    "label": "일부 제외"
                 },
                 "review": {
                     "label": "확인 필요"
@@ -13385,15 +13385,16 @@
                     "label": "실패"
                 },
                 "cancelled": {
-                    "label": "중지됨"
+                    "label": "중지함"
                 },
                 "none": {
                     "label": "아직 적재하지 않음"
                 },
                 "error": "읽지 못함",
                 "show": {
-                    "label": "{{table}} 적재 기록 보기. 최근: {{status}}, {{time}}"
-                }
+                    "label": "{{table}} 적재 이력 보기. 가장 최근 {{status}}, {{time}}"
+                },
+                "title": "적재 기록"
             }
         },
         "studio": {

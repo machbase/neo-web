@@ -13400,7 +13400,8 @@
                 "error": "无法读取",
                 "show": {
                     "label": "查看 {{table}} 的加载历史。最近：{{status}}，{{time}}"
-                }
+                },
+                "title": "加载历史"
             }
         },
         "studio": {

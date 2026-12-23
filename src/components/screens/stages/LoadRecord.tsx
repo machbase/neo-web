@@ -102,7 +102,7 @@ export const TableLoad = ({ table: { database, user, name } }: { table: CatalogT
     return (
         <span className={styles.tableLoad}>
             <span className={styles.wide}>
-                {t('workspace.loads.title')} <Status job={job} />
+                {t('workspace.stages.last-load.title')} <Status job={job} />
             </span>
             <span className={styles.narrow}>
                 <Status job={job} short />
@@ -116,7 +116,7 @@ export const TableLoad = ({ table: { database, user, name } }: { table: CatalogT
                 data-testid="catalog-table-load"
             >
                 <span className={styles.wide}>{sWhen}</span>
-                <span className={styles.narrow}>{t('workspace.loads.title')}</span>
+                <span className={styles.narrow}>{t('workspace.stages.last-load.title')}</span>
             </button>
         </span>
     );
