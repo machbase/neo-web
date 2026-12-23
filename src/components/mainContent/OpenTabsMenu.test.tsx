@@ -68,7 +68,7 @@ test('changing languages keeps the active file and its edits in the open menu', 
     const file = within(menu).getByTitle('b.sql');
     try {
         for (const [language, count, unsaved] of [
-            ['ko', '열린 탭 3개', '저장되지 않음'],
+            ['ko', '열린 탭 3개 보기', '저장하지 않음'],
             ['ja', '開いているタブ 3 件', '未保存'],
             ['zh', '已打开 3 个标签页', '未保存'],
         ]) {

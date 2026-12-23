@@ -10,8 +10,8 @@ test('both scroll buttons follow the language without losing the scroll position
     fireEvent.scroll(list);
     try {
         await act(async () => { await i18n.changeLanguage('ko'); });
-        expect(screen.getByTestId('tabs-scroll-left')).toHaveAccessibleName('왼쪽 탭 보기');
-        expect(screen.getByTestId('tabs-scroll-right')).toHaveAccessibleName('오른쪽 탭 보기');
+        expect(screen.getByTestId('tabs-scroll-left')).toHaveAccessibleName('왼쪽에 가린 탭 보기');
+        expect(screen.getByTestId('tabs-scroll-right')).toHaveAccessibleName('오른쪽에 가린 탭 보기');
         expect(list.scrollLeft).toBe(80);
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

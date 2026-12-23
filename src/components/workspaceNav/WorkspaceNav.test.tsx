@@ -193,7 +193,7 @@ describe('localized workspace navigation', () => {
         expect(panelTitle('LIBRARY', t)).toBe('내 작업 공간');
         expect(panelTitle('CATALOG', t)).toBe('데이터 탐색기');
         expect(panelTitle('STAGES', t)).toBe('스테이지');
-        expect(panelTitle('EXPLORER', t)).toBe('파일 탐색기');
+        expect(panelTitle('EXPLORER', t)).toBe('파일과 Git');
         fireEvent.click(item('작업 공간'));
         expect(JSON.parse(localStorage.getItem('neo.workspaceNav.folded')!)).toEqual(['Workspace']);
         await changeLanguage('en');

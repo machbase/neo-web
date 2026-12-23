@@ -799,7 +799,7 @@
     },
     "navigation": {
         "explorer": {
-            "label": "파일 탐색기"
+            "label": "파일과 Git"
         },
         "dbexplorer": {
             "label": "데이터베이스 트리"
@@ -808,7 +808,7 @@
             "label": "셸"
         },
         "bridge": {
-            "label": "브리지"
+            "label": "브리지 및 MQTT"
         },
         "timer": {
             "label": "타이머"
@@ -817,7 +817,7 @@
             "label": "보안"
         },
         "appstore": {
-            "label": "앱스토어"
+            "label": "앱 스토어"
         },
         "reference": {
             "label": "참고 자료"
@@ -7232,7 +7232,7 @@
             "label": "이 패키지"
         },
         "git-detail": {
-            "label": "Git 작업 사본으로 보여 그대로 둡니다. 삭제하려면 파일 탐색기에서 삭제하세요."
+            "label": "Git 작업 사본으로 보여 그대로 둡니다. 삭제하려면 파일과 Git에서 삭제하세요."
         },
         "stray": {
             "title": "App Store를 통해 설치되지 않아 설치 스크립트가 실행되지 않았고 등록된 서비스가 없습니다."
@@ -9703,8 +9703,8 @@
     "workspace": {
         "menu": {
             "find": {
-                "label": "빠른 찾기",
-                "aria-label": "빠른 찾기 (Ctrl K)",
+                "label": "빠른 검색",
+                "aria-label": "빠른 검색 (Ctrl K)",
                 "placeholder": "메뉴 찾기"
             },
             "keys": {
@@ -10793,16 +10793,16 @@
         },
         "controls": {
             "open-tabs": {
-                "label_other": "열린 탭 {{count}}개"
+                "label_other": "열린 탭 {{count}}개 보기"
             },
             "unsaved": {
-                "label": "저장되지 않음"
+                "label": "저장하지 않음"
             },
             "tabs-left": {
-                "label": "왼쪽 탭 보기"
+                "label": "왼쪽에 가린 탭 보기"
             },
             "tabs-right": {
-                "label": "오른쪽 탭 보기"
+                "label": "오른쪽에 가린 탭 보기"
             },
             "close-panel": {
                 "label": "패널 닫기"
@@ -12104,11 +12104,11 @@
         },
         "find": {
             "input": {
-                "placeholder": "탭, 문서, 테이블, 태그, 컬럼, 파일, 메뉴 찾기",
-                "aria-label": "탭, 문서, 테이블, 태그, 컬럼, 파일, 메뉴 항목 찾기"
+                "placeholder": "탭, 문서, 테이블, 태그, 컬럼, 파일, 메뉴 검색",
+                "aria-label": "탭, 문서, 테이블, 태그, 컬럼, 파일, 메뉴 검색"
             },
             "results": {
-                "aria-label": "결과"
+                "aria-label": "검색 결과"
             },
             "tabs": {
                 "title": "열린 탭"
@@ -12159,10 +12159,10 @@
                 "error": "일부 결과가 빠졌습니다. {{reason}}"
             },
             "no-match": {
-                "message": "일치하는 항목이 없습니다."
+                "message": "찾는 항목이 없습니다."
             },
             "select": {
-                "hint": "↑↓ 선택"
+                "hint": "↑↓ 고르기"
             },
             "open": {
                 "hint": "Enter 열기"
