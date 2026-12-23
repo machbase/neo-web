@@ -13526,6 +13526,10 @@
                 "message": "소스들의 시간이 겹치지 않습니다.",
                 "title": "겹치는 시간이 없습니다"
             },
+            "stage-gone": {
+                "title_other": "{{stages}} 스테이지가 없습니다",
+                "body": "제거된 스테이지의 파일은 읽을 수 없습니다. {{names}} 원본을 빼거나 다른 원본으로 바꾸세요."
+            },
             "reading-sources": {
                 "message": "소스를 읽는 중…"
             },

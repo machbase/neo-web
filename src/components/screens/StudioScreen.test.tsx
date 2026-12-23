@@ -1,20 +1,24 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { useRecoilValue } from 'recoil';
 import { listCatalogTables, readSchema, type CatalogTable } from '@/api/repository/catalog';
 import { alignedSql, bucketRowsSql, describeSource, readAligned, readBucketRows, readSourceStats, type StudioSource } from '@/api/repository/studio';
+import { listStageEntries, listStages } from '@/api/repository/stages';
+import { StatementError } from '@/api/repository/sysTable';
 import { createWorkspaceDoc, listWorkspaceDocs, saveWorkspaceDoc, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
 import { Toast } from '@/design-system/components';
 import type { GBoardListType } from '@/features/tabs/runtime';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import i18n from '@/i18n';
 import { gStudioSources } from '@/recoil/stages';
+import { useStages } from './stages/useStages';
 import { StudioScreen } from './StudioScreen';
 import { emptySetup, encodeStudio, sourceName } from './studio/studioModel';
 import { changeSetup, getStudio, isStudioChanged, loadStudio, newStudio } from './studio/studioStore';
 
 jest.mock('@/api/repository/workspaceDocs');
-jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: () => true }));
+const mockIsAdmin = jest.fn(() => true);
+jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: () => mockIsAdmin() }));
 jest.mock('@/api/repository/catalog', () => ({ ...jest.requireActual('@/api/repository/catalog'), listCatalogTables: jest.fn(), readSchema: jest.fn() }));
 jest.mock('@/api/repository/studio', () => ({
     ...jest.requireActual('@/api/repository/studio'),
@@ -24,6 +28,7 @@ jest.mock('@/api/repository/studio', () => ({
     readBucketRows: jest.fn(),
     readDifferences: jest.fn(async () => []),
 }));
+jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn() }));
 jest.mock('@/components/monaco/CodeView', () => ({ CodeView: () => null }));
 jest.mock('./studio/StudioCharts', () => ({ StudioCharts: () => null }));
 
@@ -31,6 +36,7 @@ const TABLE: CatalogTable = { database: 'MACHBASEDB', databaseId: '-1', user: 'S
 const TAG = { database: TABLE.database, user: TABLE.user, table: TABLE.name, tag: 'motor', value: 'RPM' };
 const LOG = { database: TABLE.database, user: TABLE.user, table: 'METER', time: '_ARRIVAL_TIME', value: 'POWER' };
 const FILE = { stage: 'SYS.RAW', path: 'run/levels.csv', time: 'TIME', value: 'LEVEL' };
+const stageOf = (stage: string) => ({ stage, name: stage.slice(4), canRead: true, canWrite: false, comment: '', folder: '/data' });
 const DOC = { id: 'd1', name: 'daily.studio', version: 1, kind: 'analysis', updated: 0 };
 const UNKNOWN: WorkspaceFailure = { ok: false, cause: 'failed', code: 'no-response', reason: 'The server did not answer.' };
 const saved = (name: string, content: string) => ({ ok: true as const, data: { ...DOC, id: 'd2', name, content, changes: [] } });
@@ -59,6 +65,7 @@ const enterName = (value: string) => fireEvent.change(screen.getByTestId('studio
 
 beforeEach(() => {
     jest.resetAllMocks();
+    mockIsAdmin.mockReturnValue(true);
     newStudio();
     jest.spyOn(Toast, 'error').mockReturnValue(undefined);
     jest.spyOn(Toast, 'info').mockReturnValue(undefined);
@@ -81,6 +88,8 @@ beforeEach(() => {
             sql: { from: sourceName(source), where: '', t: time, v: value },
         };
     });
+    jest.mocked(listStages).mockResolvedValue({ ok: true, data: [stageOf('SYS.RAW')] });
+    jest.mocked(listStageEntries).mockResolvedValue({ ok: true, data: { files: [], isCut: false } });
     jest.mocked(readSourceStats).mockResolvedValue({ count: 60, first: 0, last: 60_000 });
     jest.mocked(readAligned).mockResolvedValue({ rows: [], ms: 1 });
 });
@@ -350,4 +359,88 @@ it('adds another value column from SourceTable, removes by index, and opens buck
     expect(readBucketRows).toHaveBeenCalledWith(sTagSql, [0, 1000], 200, expect.any(AbortSignal));
     await click('studio-drill-sql');
     expect(selected()).toMatchObject({ type: 'sql', code: `${sDrillSql};\n` });
+});
+
+describe('a file whose stage is gone', () => {
+    const answerOf = () => jest.mocked(describeSource).getMockImplementation()!;
+    const refuse = (aReason: string) => {
+        const sAnswer = answerOf();
+        jest.mocked(describeSource).mockImplementation(async (aSource, ...aRest) => {
+            if ('stage' in aSource) throw new StatementError(aReason);
+            return sAnswer(aSource, ...aRest);
+        });
+    };
+
+    it('keeps its row without numbers, and says under the sources that the stage is not there', async () => {
+        refuse('READ failed');
+        jest.mocked(listStages).mockResolvedValue({ ok: true, data: [stageOf('SYS.LAB')] });
+        await show([TAG, FILE]);
+        expect(await screen.findByText(/There is no .*RAW stage/)).toBeInTheDocument();
+        expect(screen.getByText(/Take out levels\.csv/)).toBeInTheDocument();
+        const row = screen.getByTestId('studio-source-1');
+        expect(row).toHaveTextContent(/LEVEL.*TIME.*–.*–.*–.*–/);
+        expect(row).not.toHaveTextContent('READ failed');
+        expect(screen.getByTestId('studio-source-0')).toHaveTextContent('RPM');
+        expect(screen.getByTestId('studio-open-sql')).toBeDisabled();
+        expect(getStudio().setup.sources).toHaveLength(2);
+        await click('studio-gone-add');
+        expect(screen.getByTestId('studio-add-modal')).toBeInTheDocument();
+    });
+
+    it('says what the server did when the stage is still there', async () => {
+        refuse('CORRUPT_DATA');
+        await show([TAG, FILE]);
+        expect(screen.getByTestId('studio-source-1')).toHaveTextContent('CORRUPT_DATA');
+        expect(screen.queryByText(/There is no .*RAW stage/)).toBeNull();
+        expect(screen.getByTestId('studio-open-sql')).toBeEnabled();
+    });
+
+    it('is not said of a stage of another account, which may only not be readable any more', async () => {
+        mockIsAdmin.mockReturnValue(false);
+        refuse('ACCESS_DENIED');
+        jest.mocked(listStages).mockResolvedValue({ ok: true, data: [] });
+        await show([TAG, FILE]);
+        expect(screen.getByTestId('studio-source-1')).toHaveTextContent('ACCESS_DENIED');
+        expect(screen.queryByText(/There is no .*RAW stage/)).toBeNull();
+        mockIsAdmin.mockReturnValue(true);
+    });
+
+    it('is read again when asked, once the stage is there again', async () => {
+        const sAnswer = answerOf();
+        refuse('READ failed');
+        jest.mocked(listStages).mockResolvedValue({ ok: true, data: [] });
+        await show([TAG, FILE]);
+        expect(await screen.findByText(/There is no .*RAW stage/)).toBeInTheDocument();
+        jest.mocked(describeSource).mockImplementation(sAnswer);
+        jest.mocked(listStages).mockResolvedValue({ ok: true, data: [stageOf('SYS.RAW')] });
+        await click('studio-gone-retry');
+        await waitFor(() => expect(screen.queryByText(/There is no .*RAW stage/)).toBeNull());
+        expect(screen.getByTestId('studio-open-sql')).toBeEnabled();
+    });
+
+    it('is noticed when the stage is dropped while the studio has read it', async () => {
+        let forget: (aStage: string) => void = () => {};
+        const Drop = () => {
+            const stages = useStages();
+            forget = stages.forget;
+            return <button onClick={() => void stages.reload()}>list</button>;
+        };
+        render(
+            <VirtuosoMockContext.Provider value={{ viewportHeight: 300, itemHeight: 28 }}>
+                <TabsTestRoot initializeState={({ set }) => set(gStudioSources, [TAG, FILE])}>
+                    <StudioScreen />
+                    <Drop />
+                </TabsTestRoot>
+            </VirtuosoMockContext.Provider>,
+        );
+        await act(async () => {
+            fireEvent.click(screen.getByText('list'));
+        });
+        expect(screen.getByTestId('studio-open-sql')).toBeEnabled();
+        refuse('READ failed');
+        jest.mocked(listStages).mockResolvedValue({ ok: true, data: [] });
+        await act(async () => forget('SYS.RAW'));
+        expect(await screen.findByText(/There is no .*RAW stage/)).toBeInTheDocument();
+        expect(screen.getByTestId('studio-open-sql')).toBeDisabled();
+    });
 });

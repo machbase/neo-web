@@ -13606,6 +13606,11 @@
                 "message": "The sources have no times in common.",
                 "title": "No times in common"
             },
+            "stage-gone": {
+                "title_one": "There is no {{stages}} stage",
+                "title_other": "There are no {{stages}} stages",
+                "body": "Files of a stage that has been removed cannot be read. Take out {{names}}, or use other sources."
+            },
             "reading-sources": {
                 "message": "Reading the sources…"
             },

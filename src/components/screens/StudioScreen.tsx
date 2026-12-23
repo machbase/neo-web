@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecoilState } from 'recoil';
-import { LuArrowUpRight, LuCodeXml, LuMicroscope, LuPlus, LuSave } from 'react-icons/lu';
+import { LuArrowUpRight, LuBoxes, LuCodeXml, LuMicroscope, LuPlus, LuRefreshCw, LuSave } from 'react-icons/lu';
 import { isSameCatalogTable, listCatalogTables, readSchema, valueColumns } from '@/api/repository/catalog';
-import { isTagSource, type StudioSource } from '@/api/repository/studio';
+import { isFileSource, isTagSource, type StudioSource } from '@/api/repository/studio';
 import { Button, Menu, Screen, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
@@ -16,6 +16,7 @@ import { MonitorTabs } from './monitor/MonitorTabs';
 import dialogStyles from './shared/Dialog.module.scss';
 import { TOOL_LABELS } from './shared/openInTool';
 import { useOpenEditor, useOpenInTool } from './shared/useOpenInTool';
+import { stageLabel } from './stages/stageModel';
 import { AddSourceModal } from './studio/AddSourceModal';
 import { SourceTable } from './studio/SourceTable';
 import { StudioResult } from './studio/StudioResult';
@@ -37,6 +38,7 @@ import {
     setZoom,
     useStudio,
 } from './studio/studioStore';
+import { useGoneStages } from './studio/useGoneStages';
 import { useStudioData, type StudioView } from './studio/useStudioData';
 import { StudioBand, StudioNameModal, StudioNewerModal, StudioReplaceModal, useStudioDoc } from './studio/useStudioDoc';
 import catalog from './catalog/Catalog.module.scss';
@@ -171,6 +173,7 @@ export const StudioScreen = () => {
     const openEditor = useOpenEditor();
     const { save, dialog, setDialog } = useStudioDoc();
     const data = useStudioData(setup, zoom, resolveSource);
+    const sGone = useGoneStages(setup.sources, data);
     const [sTab, setTab] = useState<StudioTab>('chart');
     const [sIsAdding, setIsAdding] = useState(false);
     const sIsChanged = useMemo(() => isStudioChanged(sState), [sState]);
@@ -198,7 +201,9 @@ export const StudioScreen = () => {
 
     const sView = data.view.data;
     const sHasSources = setup.sources.length > 0;
-    const sCanOpenSql = !!sView && !data.view.loading && !data.view.error && !data.cancelled && !!data.shared.range && !data.isReading;
+    const sGoneFiles = setup.sources.filter(isFileSource).filter((aSource) => sGone.has(setup.sources.indexOf(aSource)));
+    const sGoneStages = [...new Set(sGoneFiles.map(({ stage }) => stageLabel(stage)))];
+    const sCanOpenSql = !sGone.size && !!sView && !data.view.loading && !data.view.error && !data.cancelled && !!data.shared.range && !data.isReading;
 
     return (
         <Screen.Root data-testid="screen-studio">
@@ -276,6 +281,7 @@ export const StudioScreen = () => {
                     <SourceTable
                         sources={setup.sources}
                         data={data}
+                        gone={sGone}
                         missing={setup.missing}
                         onColumn={changeColumn}
                         onColumnAt={changeColumnAt}
@@ -287,17 +293,45 @@ export const StudioScreen = () => {
                         }}
                         onAdd={() => setIsAdding(true)}
                     />
-                    <StudioResult
-                        setup={setup}
-                        zoom={zoom}
-                        data={data}
-                        tab={sTab}
-                        tabs={<MonitorTabs label={t('workspace.library.kind.analysis.label')} tabs={TABS.map(({ value, label }) => ({ value, label: t(label) }))} value={sTab} onPick={setTab} testId="studio-tab" />}
-                        onChange={changeSetup}
-                        onZoom={setZoom}
-                        onAdd={() => setIsAdding(true)}
-                        onOpenSql={(aSql) => openEditor('sql', { code: `${aSql};\n` })}
-                    />
+                    {sGone.size ? (
+                        <Screen.State
+                            variant="empty"
+                            icon={<LuBoxes size={22} />}
+                            title={t('workspace.studio.stage-gone.title', { count: sGoneStages.length, stages: sGoneStages.join(', ') })}
+                            actions={
+                                <>
+                                    {setup.sources.length < MAX_SOURCES ? (
+                                        <Button icon={<LuPlus size={15} />} onClick={() => setIsAdding(true)} data-testid="studio-gone-add">
+                                            {t('workspace.studio.add-source.label')}
+                                        </Button>
+                                    ) : null}
+                                    <Button
+                                        variant="secondary"
+                                        className={dialogStyles.plain}
+                                        icon={<LuRefreshCw size={15} />}
+                                        onClick={() => sGoneFiles.forEach(data.retry)}
+                                        data-testid="studio-gone-retry"
+                                    >
+                                        {t('new-board.try-again.label')}
+                                    </Button>
+                                </>
+                            }
+                        >
+                            {t('workspace.studio.stage-gone.body', { names: sGoneFiles.map((aSource) => sourceLabel(aSource, setup.sources)).join(', ') })}
+                        </Screen.State>
+                    ) : (
+                        <StudioResult
+                            setup={setup}
+                            zoom={zoom}
+                            data={data}
+                            tab={sTab}
+                            tabs={<MonitorTabs label={t('workspace.library.kind.analysis.label')} tabs={TABS.map(({ value, label }) => ({ value, label: t(label) }))} value={sTab} onPick={setTab} testId="studio-tab" />}
+                            onChange={changeSetup}
+                            onZoom={setZoom}
+                            onAdd={() => setIsAdding(true)}
+                            onOpenSql={(aSql) => openEditor('sql', { code: `${aSql};\n` })}
+                        />
+                    )}
                 </div>
             ) : (
                 <Screen.State

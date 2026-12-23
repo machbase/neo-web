@@ -13533,6 +13533,10 @@
                 "message": "各数据源没有共同的时间。",
                 "title": "没有共同的时间"
             },
+            "stage-gone": {
+                "title_other": "没有 {{stages}} 暂存区",
+                "body": "无法读取已移除的暂存区中的文件。请移除 {{names}}，或改用其他数据源。"
+            },
             "reading-sources": {
                 "message": "正在读取数据源…"
             },

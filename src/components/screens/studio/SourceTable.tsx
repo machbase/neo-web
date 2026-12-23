@@ -17,6 +17,8 @@ import styles from './Studio.module.scss';
 export interface SourceTableProps {
     sources: readonly StudioSource[];
     data: StudioData;
+    /** The places of those whose stage is gone. */
+    gone?: ReadonlySet<number>;
     missing?: Missing;
     onColumn: (aSource: StudioSource, aPart: { value?: string; time?: string }) => void;
     onRemove: (aSource: StudioSource) => void;
@@ -55,7 +57,7 @@ const ColumnPick = ({
 );
 
 /** What is compared (#1610): where each source is, which of its columns, and the numbers of the period on screen. */
-export const SourceTable = ({ sources, data, missing = 'all', onColumn, onRemove, onColumnAt, onRemoveAt, onAddColumn, onAdd }: SourceTableProps) => {
+export const SourceTable = ({ sources, data, gone, missing = 'all', onColumn, onRemove, onColumnAt, onRemoveAt, onAddColumn, onAdd }: SourceTableProps) => {
     const { t } = useTranslation();
     const { open } = useManagementTabs();
     const setCatalogTarget = useSetRecoilState(gCatalogTarget);
@@ -114,14 +116,17 @@ export const SourceTable = ({ sources, data, missing = 'all', onColumn, onRemove
             </div>
             <ul>
                 {sources.map((aSource, i) => {
-                    const { info, error, loading, stats } = data.described[i];
+                    const { info, loading, stats, ...sRead } = data.described[i];
+                    const sIsGone = !!gone?.has(i);
+                    // the screen says it under the sources, for them all
+                    const error = sIsGone ? undefined : sRead.error;
                     const sName = sourceLabel(sResolved[i], sources);
                     const sIsFile = isFileSource(aSource);
                     const sValues = unusedValues(aSource, info?.values ?? [], sResolved.filter((_, j) => i !== j));
                     const change = (aPart: { value?: string; time?: string }) => (onColumnAt ? onColumnAt(i, aPart) : onColumn(aSource, aPart));
-                    const sPeriod = !info ? '' : !info.range ? t('workspace.studio.no-values.label') : formatRange('time', info.range);
+                    const sPeriod = sIsGone ? '–' : !info ? '' : !info.range ? t('workspace.studio.no-values.label') : formatRange('time', info.range);
                     // nothing is worked out of it, now or later
-                    const sIsNone = !data.isReading && !!info && (!info.range || !data.shared.range);
+                    const sIsNone = sIsGone || (!data.isReading && !!info && (!info.range || !data.shared.range));
                     const number = (aRaw?: string, aValue?: number) => {
                         if (sIsNone) return '–';
                         if (!stats) return '';
@@ -156,14 +161,14 @@ export const SourceTable = ({ sources, data, missing = 'all', onColumn, onRemove
                                     <span className={styles.columns}>
                                         <ColumnPick
                                             label={t('dashboard-chart-options.value.label')}
-                                            name={info?.value}
+                                            name={sIsGone ? aSource.value : info?.value}
                                             names={sValues}
                                             onPick={(value) => change({ value })}
                                             testId={`studio-source-${i}-value`}
                                         />
                                         <ColumnPick
-                                            label={t('dashboard-chart-options.time.label')}
-                                            name={info?.time}
+                                            label={t('sql-chart.kind-time.label')}
+                                            name={sIsGone && sIsFile ? aSource.time : info?.time}
                                             names={info?.times ?? []}
                                             onPick={(time) => change({ time })}
                                             testId={`studio-source-${i}-time`}
