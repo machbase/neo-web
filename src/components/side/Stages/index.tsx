@@ -6,7 +6,7 @@ import { useRecoilState } from 'recoil';
 import { formatSize } from '@/components/screens/history/historyModel';
 import { StageModal } from '@/components/screens/shared/StageModal';
 import { canDropStages, DropStageModal, type DroppedStage } from '@/components/screens/stages/DropStageModal';
-import { extensionOf, isSameFile, stageLabel } from '@/components/screens/stages/stageModel';
+import { extensionOf, failureText, isSameFile, stageLabel } from '@/components/screens/stages/stageModel';
 import { firstFile, useStages, type StageFolder } from '@/components/screens/stages/useStages';
 import { Button, ContextMenu, Side } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
@@ -220,13 +220,14 @@ const countOf = ({ files = [], isCut }: StageFolder, t: TFunction) =>
     t('workspace.stages.folder.count.label', { count: files.length, countText: `${files.length}${isCut ? '+' : ''}` });
 
 /** Why a stage has no files under it: being read, not readable, or empty. */
-const FolderNote = ({ folder: { stage, folder, files, reason, loading }, onRetry, onDrop }: { folder: StageFolder; onRetry: () => void; onDrop?: () => void }) => {
+const FolderNote = ({ folder: { stage, folder, files, reason, unanswered, loading }, onRetry, onDrop }: { folder: StageFolder; onRetry: () => void; onDrop?: () => void }) => {
     const { t } = useTranslation();
-    return reason ? (
+    const sReason = reason && failureText({ reason, unanswered }, t);
+    return sReason ? (
         <div className={styles.unread}>
             <Side.LoadError
                 data-testid={`stages-error-${stage}`}
-                pReason={folder ? `${folder} · ${reason}` : reason}
+                pReason={folder ? `${folder} · ${sReason}` : sReason}
                 pRetrying={loading}
                 pOnRetry={onRetry}
                 pAction={onDrop && { label: t('workspace.stages.drop.label'), onClick: onDrop, 'data-testid': `stages-error-${stage}-drop` }}

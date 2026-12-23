@@ -1,14 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import { LuCloudUpload, LuCodeXml, LuMicroscope, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
+import { LuCloudUpload, LuCodeXml, LuFileText, LuMicroscope, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { isLocalTime, stageFileQuery, type StageColumn } from '@/api/repository/stages';
 import { Button, Screen } from '@/design-system/components';
+import { ServerWords } from '../shared/ServerWords';
 import { useOpenEditor } from '../shared/useOpenInTool';
 import { Waiting } from '../shared/Waiting';
 import catalog from '../catalog/Catalog.module.scss';
 import type { KnownFile } from './FileGate';
 import { typeText } from './stageModel';
 import { useFileActions } from './useFileActions';
-import type { FileRows } from './useFileRows';
+import { isZeroFile, type FileRows } from './useFileRows';
 import styles from './Stages.module.scss';
 
 // What the Stages screen and a file in the Data explorer (#1610) show alike.
@@ -26,13 +27,14 @@ export const FileButtons = ({ file, disabled, sql, isMain }: FileButtonsProps) =
     const { t } = useTranslation();
     const openEditor = useOpenEditor();
     const { addToStudio, load } = useFileActions();
-    const button = `${catalog.button} ${catalog.shrinks}`;
+    // the Stages screen's buttons keep their words: they go under the title instead
+    const button = isMain ? catalog.button : `${catalog.button} ${catalog.shrinks}`;
     return (
         <>
             <Button
                 variant="secondary"
                 size="sm"
-                className={isMain ? button : catalog.button}
+                className={catalog.button}
                 icon={<LuCodeXml size={15} />}
                 aria-label={t('workspace.stages.open-sql.label')}
                 title={t('workspace.stages.open-sql.label')}
@@ -108,8 +110,14 @@ export const FileColumns = ({ columns, uses }: { columns: readonly StageColumn[]
 };
 
 /** Why the file's rows are not here. */
-export const FileUnread = ({ rows }: { rows: FileRows }) => {
+export const FileUnread = ({ file, rows }: { file: KnownFile; rows: FileRows }) => {
     const { t } = useTranslation();
+    if (isZeroFile(file))
+        return (
+            <Screen.State variant="empty" icon={<LuFileText size={22} />} title={t('workspace.stages.file.zero.title')}>
+                {t('workspace.stages.file.zero.body')}
+            </Screen.State>
+        );
     return rows.error ? (
         <Screen.State
             variant="error"
@@ -117,7 +125,8 @@ export const FileUnread = ({ rows }: { rows: FileRows }) => {
             title={t('workspace.stages.file.read.error')}
             actions={<Button icon={<LuRefreshCw size={15} />} onClick={rows.reload}>{t('new-board.try-again.label')}</Button>}
         >
-            {rows.error}
+            {rows.reason ? t('workspace.stages.file.refused.hint', { format: file.format }) : t('workspace.stages.no-answer.hint')}
+            <ServerWords>{rows.reason}</ServerWords>
         </Screen.State>
     ) : (
         <Waiting label={t('workspace.stages.file.reading.message')} className={styles.reading} />

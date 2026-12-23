@@ -18,12 +18,13 @@ import { Waiting } from './shared/Waiting';
 import { DropStageButton, DropStageModal, useTitleFocusAfterDrop, type DroppedStage } from './stages/DropStageModal';
 import { FileGate, type KnownFile } from './stages/FileGate';
 import { FileButtons, FileColumns, FileUnread } from './stages/FileParts';
-import { FileLoad } from './stages/LoadRecord';
+import { FileLoadLine } from './stages/LoadRecord';
 import { StageUnreadText } from './stages/StageUnreadText';
 import { extensionOf, stageLabel, typeText } from './stages/stageModel';
 import { useFileHead, versionOf } from './stages/useFileRows';
 import { firstFile, useStages, useStagesOnce } from './stages/useStages';
 import catalog from './catalog/Catalog.module.scss';
+import shared from './shared/Shared.module.scss';
 import styles from './stages/Stages.module.scss';
 
 // Stages (#1610): the file picked in the side panel (side/Stages) — what it is, its latest load and its first rows,
@@ -37,13 +38,13 @@ export const StagesScreen = () => {
     const sTarget = useRecoilValue(gStageTarget);
     const [sIsRegistering, setIsRegistering] = useState(false);
     const [sDropping, setDropping] = useState<DroppedStage>();
-    const { folders, error, loading, reading, loadedAt, reload } = stages;
+    const { folders, error, unanswered, loading, reading, loadedAt, reload } = stages;
     const sFile = sTarget ?? firstFile(folders);
     useTitleFocusAfterDrop('screen-stages');
 
     if (sFile)
         return (
-            <FileGate file={sFile} stages={stages} onChoose={() => chooseFromList('STAGES')} data-testid="screen-stages">
+            <FileGate file={sFile} stages={stages} onChoose={() => chooseFromList('STAGES')} className={shared.titled} data-testid="screen-stages">
                 {(aFile) => <FileScreen key={versionOf(aFile)} file={aFile} />}
             </FileGate>
         );
@@ -71,7 +72,7 @@ export const StagesScreen = () => {
                         </Button>
                     }
                 >
-                    {error} {t('workspace.stages.list.unsupported.hint')}
+                    {error} {unanswered ? null : t('workspace.stages.list.unsupported.hint')}
                 </Screen.State>
             ) : (
                 sWaiting
@@ -107,7 +108,7 @@ export const StagesScreen = () => {
                         </>
                     }
                 >
-                    <StageUnreadText reason={sUnread.reason!} />
+                    <StageUnreadText folder={sUnread} />
                 </Screen.State>
             );
         if (folders.every(({ canRead }) => !canRead))
@@ -135,7 +136,7 @@ export const StagesScreen = () => {
         );
     };
     return (
-        <Screen.Root data-testid="screen-stages">
+        <Screen.Root className={shared.titled} data-testid="screen-stages">
             <Screen.Header
                 title={sNamed ? stageLabel(sNamed.stage) : localizeScreenTitle('stages', t)}
                 meta={sNamed?.folder ? t('workspace.stages.stage.folder.label', { folder: sNamed.folder }) : undefined}
@@ -167,22 +168,23 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
     const { stage, path, format, size, modified } = file;
     const [sTab, setTab] = useState<Tab>('data');
     const rows = useFileHead(format ? versionOf(file) : null, file, ROWS);
-    const sName = `@${stage}/${path}`;
-    const sStageName = t('workspace.stages.stage.name.label', { stage: stageLabel(stage) });
     const sIsReadOnly = useStages().folderOf(file)?.canWrite === false;
-    const fact = (aLabel: string, aContent: React.ReactNode) => (
-        <div>
-            <dt>{aLabel}</dt>
-            <dd>{aContent}</dd>
-        </div>
-    );
+    const sName = `@${stage}/${path}`;
+    // what each one is, is in the line's tooltip
+    const sFacts = [
+        { label: t('workspace.stages.fact.format.label'), text: format ?? (extensionOf(path).toUpperCase() || t('workspace.stages.fact.unknown-format.label')) },
+        ...(size === undefined ? [] : [{ label: t('workspace.stages.fact.size.label'), text: formatSize(size) }]),
+        ...(modified === undefined ? [] : [{ label: t('workspace.stages.fact.changed.label'), text: shortTime(modified) }]),
+    ];
+    const sReadOnly = sIsReadOnly ? [t('workspace.shared.stage.read.label')] : [];
+    const sTooltip = [...sReadOnly, ...sFacts.map(({ label, text }) => `${label}: ${text}`), `${t('workspace.stages.fact.path.label')}: ${sName}`].join('\n');
 
     const body = () => {
         if (!rows.data || rows.error)
             return (
                 <div className={styles.box}>
                     <section className={catalog.gridCard}>
-                        <FileUnread rows={rows} />
+                        <FileUnread file={file} rows={rows} />
                     </section>
                 </div>
             );
@@ -216,30 +218,23 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
     };
 
     return (
-        <Screen.Root data-testid="screen-stages">
+        <Screen.Root className={shared.titled} data-testid="screen-stages">
             <div className={catalog.pane}>
                 <Screen.Header
                     title={path}
-                    meta={sIsReadOnly ? `${sStageName} · ${t('workspace.shared.stage.read.label')}` : sStageName}
+                    meta={
+                        <span className={styles.fileLine}>
+                            <span className={styles.facts} title={sTooltip}>
+                                {[...sReadOnly, ...sFacts.map(({ text }) => text)].join(' · ')} · <span className={catalog.mono}>{sName}</span>
+                            </span>
+                            <FileLoadLine file={file} />
+                        </span>
+                    }
+                    wraps
                     actions={
                         <FileButtons file={file} disabled={!rows.data || !!rows.error} sql={stageFileQuery({ ...file, clocks: rows.data?.clocks })} isMain />
                     }
                 />
-                <dl className={styles.facts}>
-                    {fact(
-                        t('workspace.stages.fact.format.label'),
-                        format ?? (extensionOf(path).toUpperCase() || t('workspace.stages.fact.unknown-format.label')),
-                    )}
-                    {size === undefined ? null : fact(t('workspace.stages.fact.size.label'), formatSize(size))}
-                    {modified === undefined ? null : fact(t('workspace.stages.fact.changed.label'), shortTime(modified))}
-                    {fact(
-                        t('workspace.stages.fact.path.label'),
-                        <span className={catalog.mono} title={sName}>
-                            {sName}
-                        </span>,
-                    )}
-                    <FileLoad file={file} screen="stages" label={(aContent) => fact(t('workspace.stages.fact.load.label'), aContent)} />
-                </dl>
                 {format ? (
                     <>
                         <MonitorTabs label={t('workspace.stages.file.tabs.aria-label')} tabs={tabsOf(t)} value={sTab} onPick={setTab} testId="stage-tab" />

@@ -9,32 +9,6 @@ $edge: 16px;
     color: t.$text-on-accent;
 }
 
-.facts {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    gap: 6px 28px;
-    margin: 0 $edge 6px;
-
-    > div {
-        min-width: 0;
-        max-width: 100%;
-    }
-
-    dt {
-        color: t.$text-tertiary;
-        font-size: 11.5px;
-    }
-
-    dd {
-        margin: 0;
-        overflow: hidden;
-        line-height: 22px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-}
-
 // what is left under the tabs, for one card
 .box {
     display: flex;
@@ -45,9 +19,9 @@ $edge: 16px;
     overflow: auto;
 }
 
-// inside the card's line
+// where the rows will be
 .reading.reading {
-    padding: $edge;
+    padding: 25px $edge $edge;
 }
 
 // beside a column's type
@@ -66,6 +40,8 @@ $edge: 16px;
     overflow: hidden;
     color: t.$accent-text;
     font: inherit;
+    font-weight: 500;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
     background: none;
@@ -86,7 +62,7 @@ $edge: 16px;
 
 .load {
     display: flex;
-    gap: 10px;
+    gap: 6px;
     align-items: center;
     min-width: 0;
 }
@@ -96,18 +72,17 @@ $edge: 16px;
     flex: none;
     gap: 6px;
     align-items: center;
+    color: t.$text-tertiary;
 }
 
-.running {
+// going well: the colour is the icon's alone
+.running svg {
     color: t.$accent-text;
-
-    svg {
-        animation: turn 1.2s linear infinite;
-    }
+    animation: turn 1.2s linear infinite;
 }
 
-.completed {
-    color: t.$success-text;
+.completed svg {
+    color: t.alpha(t.$success-text, 0.66);
 }
 
 .warning {
@@ -116,10 +91,7 @@ $edge: 16px;
 
 .failed {
     color: t.$error-text;
-}
-
-.stopped {
-    color: t.$text-tertiary;
+    font-weight: 500;
 }
 
 @keyframes turn {
@@ -134,18 +106,40 @@ $edge: 16px;
     }
 }
 
-// after what the header says of a table; the words go first, then what is before them
-.tableLine {
+// What the header says of a file or a table, and of its latest load. What it says of it gives way, and goes when 84px
+// of it would not show: it is the line's only shrinking part, the lines are stacked upwards, and there is room for one.
+.fileLine {
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap-reverse;
+    gap: 0 12px;
+    align-content: flex-end;
     align-items: center;
-    min-width: 0;
+    height: 20px;
+    overflow: hidden;
+    line-height: 20px;
 
-    > :first-child {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
+    > .tableLoad {
+        height: 20px;
     }
+
+    // with no load to tell of, this is what is left
+    &:has(> :only-child)::after {
+        height: 20px;
+        content: '';
+    }
+}
+
+.facts {
+    flex: 1 1 84px;
+    // it does not keep the buttons from standing beside the title
+    width: 0;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.noLoad {
+    flex: none;
 }
 
 .tableLoad {
@@ -174,11 +168,16 @@ $edge: 16px;
         .narrow {
             display: inline-flex;
         }
-    }
-}
 
-@container pane (max-width: 640px) {
-    .tableLine:has(.tableLoad) > :first-child {
-        display: none;
+        // with nowhere to stand its words end in dots, which only text of a line has
+        .link > .narrow {
+            display: inline;
+        }
+    }
+
+    .fileLine > .tableLoad {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
     }
 }

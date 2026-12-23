@@ -7,6 +7,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { TaggedText } from '@/i18n/TaggedText';
 import { isCurUserEqualAdmin } from '@/utils';
 import { DocumentDialog } from '../library/DocumentDialog';
+import catalog from '../catalog/Catalog.module.scss';
 import dialog from '../shared/Dialog.module.scss';
 import { stageLabel } from './stageModel';
 import { useStages } from './useStages';
@@ -20,7 +21,7 @@ export const canDropStages = isCurUserEqualAdmin;
 export const DropStageButton = ({ onClick }: { onClick: () => void }) => {
     const { t } = useTranslation();
     return canDropStages() ? (
-        <Button variant="secondary" className={dialog.plain} icon={<LuTrash2 size={15} />} onClick={onClick} data-testid="stage-drop">
+        <Button variant="secondary" className={catalog.button} icon={<LuTrash2 size={15} />} onClick={onClick} data-testid="stage-drop">
             {t('workspace.stages.drop.label')}
         </Button>
     ) : null;

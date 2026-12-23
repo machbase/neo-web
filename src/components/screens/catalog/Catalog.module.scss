@@ -11,7 +11,7 @@ $well: t.$bg-well;
 $row-line: t.alpha(t.$border-color-default, 0.46);
 $head-line: t.alpha(t.$border-color-default, 0.62);
 $field-line: t.alpha(t.$border-color-default, 0.77);
-$field-hover-line: t.alpha(t.$border-color-strong, 0.61);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.58);
 $button-line: t.alpha(t.$border-color-strong, 0.36);
 $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
@@ -43,6 +43,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
     [aria-haspopup] {
         height: $height;
+        padding-left: 10px;
         font-size: $size;
         font-weight: 400;
         background: $well;
@@ -51,6 +52,11 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
         &:hover:not(:disabled) {
             border-color: $field-hover-line;
+        }
+
+        // the size is this field's, not the drop-down's own
+        span {
+            font-size: inherit;
         }
     }
 }
@@ -64,12 +70,21 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
         &:not(:focus-within) {
             border-color: $field-line;
+
+            &:hover {
+                border-color: $field-hover-line;
+            }
         }
     }
 
     input,
     input::placeholder {
         font-size: 13px;
+    }
+
+    // the hint may be longer than the field
+    input {
+        text-overflow: ellipsis;
     }
 }
 
@@ -141,35 +156,14 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         line-height: 28px;
     }
 
-    [data-screen-title] ~ p {
-        font-size: 12px;
-        line-height: 18px;
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
     }
+}
 
-    // nothing to show, or it could not be read
-    [data-state] {
-        > i {
-            background: t.alpha(t.$border-color-default, 0.38);
-        }
-
-        > h3 {
-            font-size: 15px;
-            line-height: 22px;
-        }
-
-        > p {
-            color: t.$text-tertiary;
-        }
-
-        button {
-            height: 30px;
-            min-height: 30px;
-            padding: 0 12px;
-            gap: 7px;
-            font-size: 13px;
-            border-radius: t.rounded(6px);
-        }
-    }
+// drawn outside the screen, with its line
+.menu svg[stroke-width='2'] {
+    stroke-width: 1.75;
 }
 
 .pane {
@@ -194,6 +188,10 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 // over a title, which has room of its own
 .barOver {
     padding-bottom: 0;
+
+    + .scroll > .words {
+        margin-top: $edge;
+    }
 }
 
 .space {
@@ -224,6 +222,16 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     font-size: 13px;
     border-radius: t.rounded(6px);
 
+    :has(> svg),
+    svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    &:disabled {
+        opacity: 0.45;
+    }
+
     &:not(.filled) {
         color: t.$text-soft;
         border-color: $button-line;
@@ -250,6 +258,10 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     height: 30px;
     min-height: 30px;
     border-radius: t.rounded(6px);
+
+    &:disabled {
+        opacity: 0.45;
+    }
 }
 
 // in the row of controls: smaller, and quieter under the pointer
@@ -272,11 +284,14 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
         color: t.$accent-text;
     }
+}
 
-    // close to the periods, which it is one more of
-    &.pickPeriod {
-        margin-left: -4px;
-    }
+// the lengths and the button to type one stay on one line
+.period {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    align-items: center;
 }
 
 .segments {
@@ -338,8 +353,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     height: 30px;
     padding: 0 10px;
     white-space: nowrap;
-    // the mockup's rgba(65, 153, 255, 0.14); that blue is a text colour here
-    background: t.alpha(t.$accent-light, 0.2);
+    background: linear-gradient(t.alpha(t.$accent-main, 0.14), t.alpha(t.$accent-main, 0.14)), t.$soft-hover-bg;
     border-radius: t.rounded(6px);
 
     .link {
@@ -511,13 +525,14 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 .panel {
     flex: none;
     min-width: 0;
+    padding: 1px 0;
 
     > h3 {
         @include title;
 
         display: flex;
         gap: 8px;
-        align-items: baseline;
+        align-items: center;
         padding: 10px 0;
 
         small {
@@ -572,6 +587,11 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
     p {
         margin: 0;
+    }
+
+    .link {
+        font-size: 13px;
+        font-weight: 500;
     }
 
     b {
@@ -717,9 +737,10 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 // the values first, large; the chart's name and how it was put together at the other end
 .chartHead {
     display: flex;
+    flex: none;
     gap: 8px;
     align-items: baseline;
-    height: 36px;
+    min-height: 36px;
     overflow: hidden;
 
     h3 {
@@ -735,6 +756,8 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     p {
         flex: 0 1000 auto;
         min-width: 80px;
+        // words shorter than that take no more than they need
+        min-width: calc-size(max-content, min(size, 80px));
         margin: 0;
         overflow: hidden;
         color: t.$text-tertiary;
@@ -748,11 +771,13 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         }
     }
 
+    // the longest names give way first, and no number does: with no name left to give way, the next ones go on another line
     ul {
         display: flex;
         flex: 1 1 auto;
+        flex-wrap: wrap;
         order: -1;
-        gap: 20px;
+        gap: 0 20px;
         align-items: baseline;
         min-width: 0;
         margin: 0;
@@ -762,13 +787,20 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 
     li {
-        display: flex;
+        display: grid;
+        flex: 1 1 min-content;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        max-width: max-content;
         gap: 8px;
         align-items: baseline;
         min-width: 0;
 
+        // a number by itself
+        &:not(:has(> span)) {
+            grid-template-columns: auto;
+        }
+
         i {
-            flex: none;
             align-self: center;
             width: 3px;
             height: 18px;
@@ -778,12 +810,12 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         }
 
         b {
-            flex: none;
             font-size: 28px;
             font-weight: 500;
             font-variant-numeric: tabular-nums;
             letter-spacing: -0.4px;
             line-height: 36px;
+            white-space: nowrap;
         }
 
         span {
@@ -801,7 +833,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     .chartHead {
         flex-wrap: wrap;
         gap: 0 8px;
-        height: 56px;
+        min-height: 56px;
 
         p {
             flex: 1 1 0;
@@ -815,7 +847,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 }
 
 @container chart (max-width: 520px) {
-    .chartHead b {
+    .chartHead li b {
         font-size: 24px;
     }
 }
@@ -823,14 +855,14 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 @container chart (max-width: 340px) {
     .chartHead {
         ul {
-            gap: 8px;
+            column-gap: 8px;
         }
 
         li {
             gap: 4px;
         }
 
-        b {
+        li b {
             font-size: 18px;
         }
     }
@@ -884,6 +916,16 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+}
+
+// of a chart that only moves with the pointed one: the values alone; for one line, just its number
+.tipSmall {
+    padding: 2px 7px;
+    box-shadow: none;
+
+    > div:only-child :is(i, span) {
+        display: none;
     }
 }
 
@@ -958,6 +1000,9 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 .grid {
     @include well;
+
+    // what its columns are measured by (shared/gridWidths)
+    container-type: inline-size;
 
     flex: 1 0 142px;
     height: auto !important;
@@ -1065,7 +1110,10 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     font-size: 12px;
     white-space: nowrap;
 
+    // gives way before the load that is told of beside it
     > span:last-child {
+        flex: 0 1000 auto;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
     }
@@ -1110,6 +1158,11 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 .flat {
     th:not(.number) {
         text-align: left;
+    }
+
+    // a tag's name is told in the narrowest pane too: there the table scrolls
+    th:first-child {
+        min-width: 90px;
     }
 
     td:first-child {
@@ -1160,6 +1213,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
     svg {
         display: block;
+        margin-left: auto;
     }
 }
 
@@ -1176,6 +1230,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     @include well;
 
     min-width: 0;
+    padding: 1px 0;
 
     > h3 {
         @include title;
@@ -1266,10 +1321,11 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     strong {
         display: block;
         margin: 2px 0;
+        padding-bottom: 6px;
         overflow: hidden;
         font-size: 28px;
         font-weight: 500;
-        line-height: 42px;
+        line-height: 36px;
         letter-spacing: -0.4px;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1384,6 +1440,8 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 @container pane (max-width: 1000px) {
     .collapses.collapses {
         @include icon-only;
+
+        width: 32px;
     }
 }
 
@@ -1400,9 +1458,9 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 }
 
-// a table's tabs in English would go past the edge
-@container pane (max-width: 660px) {
-    .pane > [role='tablist'] {
+// a table's seven tabs would go past the edge
+@container pane (max-width: 460px) {
+    .pane > [role='tablist']:has(> :nth-child(7)) {
         gap: 16px;
         overflow-x: auto;
         scrollbar-width: none;

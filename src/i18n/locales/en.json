@@ -13452,7 +13452,10 @@
                 }
             },
             "files": {
-                "error": "Could not read {{stage}}"
+                "error": "Could not read {{stage}}",
+                "ask-owner": {
+                    "hint": "Ask the stage's owner to check its folder on the server."
+                }
             },
             "denied": {
                 "title": "You do not have permission to read {{stage}}",
@@ -13567,6 +13570,13 @@
                 },
                 "columns-tab": {
                     "label": "Columns"
+                },
+                "zero": {
+                    "title": "This file is empty",
+                    "body": "It is 0 B, so there is nothing to read. Put data in it, then refresh the list."
+                },
+                "refused": {
+                    "hint": "Check that the file is still on the server and that what is in it is {{format}}, then try again."
                 }
             },
             "fact": {
@@ -13584,9 +13594,6 @@
                 },
                 "path": {
                     "label": "Read as"
-                },
-                "load": {
-                    "label": "Latest load"
                 }
             },
             "last-load": {

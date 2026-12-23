@@ -13,6 +13,8 @@ import { FileButtons, FileColumns, FileUnread } from '../stages/FileParts';
 import { FileLoad } from '../stages/LoadRecord';
 import { stageLabel, typeText } from '../stages/stageModel';
 import { useFileActions } from '../stages/useFileActions';
+import { isZeroFile } from '../stages/useFileRows';
+import stageStyles from '../stages/Stages.module.scss';
 import { formatClock, formatCount, formatDate, formatRange, formatStep } from './catalogModel';
 import { ChartPart } from './ChartPart';
 import { DataGrid } from './DataGrid';
@@ -38,15 +40,19 @@ export const FileScreen = ({ file }: { file: KnownFile }) => {
         stageLabel(file.stage),
         file.format,
         file.size !== undefined && formatSize(file.size),
-        sRows !== undefined && (
-            <span key="rows" title={t('workspace.controls.table-rows.label', { count: sRows, countText: formatCount(sRows) })}>
-                {t('workspace.controls.table-rows.label', { count: sRows, countText: formatRowCount(sRows) })}
-            </span>
-        ),
     ].filter(Boolean);
+    const rowsAs = (aFormat: (aCount: number) => string) =>
+        sRows === undefined ? [] : [t('workspace.controls.table-rows.label', { count: sRows, countText: aFormat(sRows) })];
 
     const body = () => {
-        if (!head.data || head.error) return <FileUnread rows={head} />;
+        if (!head.data || head.error)
+            return head.error || isZeroFile(file) ? (
+                <FileUnread file={file} rows={head} />
+            ) : (
+                <div className={stageStyles.box}>
+                    <FileUnread file={file} rows={head} />
+                </div>
+            );
         if (sTab === 'cols')
             return (
                 <FileColumns
@@ -65,7 +71,13 @@ export const FileScreen = ({ file }: { file: KnownFile }) => {
             <div className={styles.pane}>
                 <Screen.Header
                     title={file.path}
-                    meta={meta.flatMap((aPart, i) => (i ? [' · ', aPart] : [aPart]))}
+                    meta={
+                        <span className={stageStyles.fileLine}>
+                            <span className={stageStyles.facts} title={[...meta, ...rowsAs(formatCount)].join('\n')}>
+                                {[...meta, ...rowsAs(formatRowCount)].join(' · ')}
+                            </span>
+                        </span>
+                    }
                     actions={
                         <>
                             <FileButtons file={file} disabled={!head.data || !!head.error} sql={state.sql} />

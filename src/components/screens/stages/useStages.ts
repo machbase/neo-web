@@ -1,9 +1,11 @@
 import { useCallback, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { atom, useRecoilState, useSetRecoilState } from 'recoil';
 import { getRequestSession } from '@/api/core/requestSession';
 import { listStageEntries, listStages, type Stage, type StageEntry } from '@/api/repository/stages';
 import { registerTabSessionExit } from '@/features/tabs/runtime/sessionExit';
 import { gStageTarget, type StageFileRef } from '@/recoil/stages';
+import { failureText } from './stageModel';
 
 export interface StageFolder extends Stage {
     /** Undefined until they are read. */
@@ -12,13 +14,15 @@ export interface StageFolder extends Stage {
     isCut?: boolean;
     /** Why the last read of its files failed. */
     reason?: string;
+    /** The server did not answer it. */
+    unanswered?: boolean;
     loading?: boolean;
 }
 
 interface StagesState {
     folders: readonly StageFolder[];
     loading: boolean;
-    error?: string;
+    error?: { reason: string; unanswered?: boolean };
     loadedAt?: number;
     /** The stage dropped last; a new one for each. */
     dropped?: { stage: string };
@@ -41,6 +45,7 @@ export const firstFile = (aFolders: readonly StageFolder[]): StageFileRef | unde
 let sLatest = 0;
 
 export const useStages = () => {
+    const { t } = useTranslation();
     const [sState, setState] = useRecoilState(gStages);
     const setTarget = useSetRecoilState(gStageTarget);
 
@@ -54,7 +59,7 @@ export const useStages = () => {
             change({ loading: true });
             // cancelled with its session: nothing to say
             const sResult = await listStageEntries(aStage).catch(() => undefined);
-            change({ loading: false, ...(sResult?.ok ? { ...sResult.data, reason: undefined } : { files: undefined, reason: sResult?.reason }) });
+            change({ loading: false, ...(sResult?.ok ? { ...sResult.data, reason: undefined } : { files: undefined, reason: sResult?.reason, unanswered: sResult?.unanswered }) });
         },
         [setState],
     );
@@ -65,13 +70,18 @@ export const useStages = () => {
         setState((aState) => ({ ...aState, loading: true }));
         const sResult = await listStages().catch(() => undefined);
         if (sRequest !== sLatest || sSession !== getRequestSession()) return;
-        if (!sResult?.ok) return setState((aState) => ({ ...aState, loading: false, error: sResult?.reason }));
+        if (!sResult?.ok) return setState((aState) => ({ ...aState, loading: false, error: sResult }));
         // the files on screen stay until the new list of them comes
         setState(({ folders, dropped }) => ({
             loading: false,
             dropped,
             loadedAt: Date.now(),
-            folders: sResult.data.map((aStage) => ({ ...folders.find(({ stage }) => stage === aStage.stage), ...aStage, loading: aStage.canRead })),
+            folders: sResult.data.map((aStage) => ({
+                // what an account may read no longer is not kept either
+                ...(aStage.canRead ? folders.find(({ stage }) => stage === aStage.stage) : undefined),
+                ...aStage,
+                loading: aStage.canRead,
+            })),
         }));
         for (const { stage, canRead } of sResult.data) if (canRead) void readFiles(stage, sRequest);
     }, [setState, readFiles]);
@@ -96,6 +106,9 @@ export const useStages = () => {
     const { folders, loading } = sState;
     return {
         ...sState,
+        error: sState.error && failureText(sState.error, t),
+        /** The server did not answer when the list was asked for. */
+        unanswered: sState.error?.unanswered,
         /** The list, or the files of one of them, is being read. */
         reading: loading || folders.some((aFolder) => aFolder.loading),
         folderOf: (aFile: Pick<StageFileRef, 'stage'>) => folders.find(({ stage }) => stage === aFile.stage),

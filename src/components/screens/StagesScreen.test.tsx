@@ -3,8 +3,9 @@ import { RecoilRoot, useRecoilValue, useSetRecoilState } from 'recoil';
 import * as catalog from '@/api/repository/catalog';
 import { listImportJobs } from '@/api/repository/importJobs';
 import * as stages from '@/api/repository/stages';
-import { StatementError } from '@/api/repository/sysTable';
+import { NoAnswerError, StatementError } from '@/api/repository/sysTable';
 import { StagesSide } from '@/components/side/Stages';
+import i18n from '@/i18n';
 import { chooseFromList } from '@/components/workspaceNav/useNavActions';
 import { gImportStageFiles, gStageTarget, gStudioSources } from '@/recoil/stages';
 import { StagesScreen } from './StagesScreen';
@@ -30,6 +31,7 @@ const mockDrop = stages.dropStage as jest.Mock;
 const entry = (path: string, stage = 'SYS.PLC') => ({ stage, path, size: 2048, modified: Date.UTC(2026, 11, 22), format: stages.formatOfFile(path) });
 const FILES = [entry('readme.txt'), entry('motor.csv'), entry('b/press.parquet')];
 
+const pane = () => within(screen.getByTestId('screen-stages'));
 const Asked = () => <output>{JSON.stringify([useRecoilValue(gImportStageFiles), useRecoilValue(gStudioSources)])}</output>;
 const asked = () => JSON.parse(document.querySelector('output')!.textContent!);
 const show = () =>
@@ -58,6 +60,11 @@ it('shows the first file that can be read, and leaves word for the tools', async
     expect((await screen.findByTestId('grid')).textContent).toBe('[["a",1]]');
     expect(screen.getByRole('heading', { name: 'motor.csv' })).toBeTruthy();
     expect((await screen.findByTestId('stage-file-load')).textContent).toMatch(/^VIB, /);
+    // what is said of the file, beside its name
+    const sFacts = pane().getByTitle(/Read as/);
+    expect(sFacts.title).toMatch(/^Read only\nFormat: CSV\nSize: 2(\.0)? KB\nChanged: .+\nRead as: @SYS\.PLC\/motor\.csv$/);
+    expect(sFacts.textContent).toMatch(/^Read only · CSV · 2(\.0)? KB · .+ · @SYS\.PLC\/motor\.csv$/);
+    expect(sFacts.nextElementSibling!.textContent).toMatch(/^Load history Completed/);
 
     fireEvent.click(screen.getByTestId('stage-file-import'));
     expect(mockOpen).toHaveBeenLastCalledWith('import', expect.anything());
@@ -88,8 +95,22 @@ it('does not read a file of another format, and says why one could not be read',
     mockRows.mockRejectedValueOnce(new StatementError('CORRUPT_DATA'));
     fireEvent.click(screen.getByTestId('stages-file-SYS.PLC/b/press.parquet'));
     expect(await screen.findByText(/CORRUPT_DATA/)).toBeTruthy();
+    // no answer says nothing of the file
+    mockRows.mockRejectedValueOnce(new NoAnswerError('Network Error'));
     fireEvent.click(screen.getByText('Try again'));
+    expect(await pane().findByText('The server is not answering. Check the connection, then try again.')).toBeTruthy();
+    expect(pane().queryByText(/Network Error/)).toBeNull();
+    fireEvent.click(pane().getByText('Try again'));
     expect(await screen.findByTestId('grid')).toBeTruthy();
+});
+
+it('takes no answer for no answer, and a refused list for a server that may have no stages', async () => {
+    mockStages.mockResolvedValue({ ok: false, reason: 'Network Error', unanswered: true });
+    show();
+    expect((await pane().findByRole('alert')).textContent).toBe('Could not list the stagesThe server did not answer. Try again');
+    mockStages.mockResolvedValue({ ok: false, reason: 'syntax error' });
+    fireEvent.click(pane().getByText('Try again'));
+    expect(await pane().findByText('syntax error A server without stages answers this too.')).toBeTruthy();
 });
 
 it('keeps the other stages when one could not be listed, and tries that one again', async () => {
@@ -267,7 +288,6 @@ describe('dropping a stage', () => {
             fireEvent.click(screen.getByTestId('stage-drop-confirm'));
         });
     };
-    const pane = () => within(screen.getByTestId('screen-stages'));
 
     it('asks first, says that the folder stays, and moves on to the first file that is left', async () => {
         serve({ 'SYS.LAB': ['a.csv'], 'SYS.PLC': ['motor.csv'], 'SYS.ROBOT': ['arm.csv'] });
@@ -377,7 +397,7 @@ describe('dropping a stage', () => {
         expect(await pane().findByText('Could not read GONE')).toBeTruthy();
         expect(pane().getByRole('heading', { name: 'GONE' })).toBeTruthy();
         expect(pane().getByText('Stage · /data/gone')).toBeTruthy();
-        expect(pane().getByRole('alert')).toHaveTextContent(/cannot open.*remove this stage and register the new location/);
+        expect(pane().getByRole('alert')).toHaveTextContent(/remove this stage and register the new location\.cannot open/);
         expect(screen.getByTestId('stages-error-SYS.GONE')).toHaveTextContent('/data/gone · cannot open');
         fireEvent.click(screen.getByTestId('stages-error-SYS.GONE-drop'));
         expect(dialog()).toBeTruthy();
@@ -429,4 +449,46 @@ describe('dropping a stage', () => {
         // the side panel is not there
         await waitFor(() => expect(screen.getByRole('heading', { name: 'a.csv' })).toHaveFocus());
     });
+});
+
+describe('a file that cannot be read', () => {
+    const FILE = { ...FILES[1], size: 2048 };
+
+    it('of 0 B is called empty, with nothing to try again and nothing asked of the server', async () => {
+        mockEntries.mockResolvedValue({ ok: true, data: { files: [{ ...FILE, size: 0 }], isCut: false } });
+        show();
+        expect(await screen.findByText('This file is empty')).toBeTruthy();
+        expect(pane().queryByRole('button', { name: 'Try again' })).toBeNull();
+        expect(screen.getByTestId('stage-file-import')).toBeDisabled();
+        expect(mockRows).not.toHaveBeenCalled();
+    });
+
+    it('is told what to check over what the server said, and that the server is silent when it is', async () => {
+        mockEntries.mockResolvedValue({ ok: true, data: { files: [FILE], isCut: false } });
+        mockRows.mockRejectedValueOnce(new StatementError('unknown or ambiguous format')).mockRejectedValueOnce(new StatementError());
+        show();
+        expect(await screen.findByText(/what is in it is CSV/)).toBeTruthy();
+        expect(pane().getByText('unknown or ambiguous format').tagName).toBe('SMALL');
+        fireEvent.click(pane().getByRole('button', { name: 'Try again' }));
+        expect(await pane().findByText(/The server is not answering/)).toBeTruthy();
+        expect(pane().queryByText(/what is in it/)).toBeNull();
+    });
+});
+
+it('says in the language shown that the server did not answer for a stage, in the list and in the screen', async () => {
+    mockEntries.mockResolvedValue({ ok: false, reason: 'The server did not answer.', unanswered: true });
+    await act(() => i18n.changeLanguage('ko'));
+    show();
+    await waitFor(() => expect(screen.getByTestId('stages-error-SYS.PLC')).toHaveTextContent('서버가 응답하지 않습니다.'));
+    expect(document.body).not.toHaveTextContent('The server did not answer');
+    await act(() => i18n.changeLanguage('en'));
+});
+
+it('does not keep the files of a stage that may be read no longer', async () => {
+    show();
+    await screen.findByTestId('grid');
+    mockStages.mockResolvedValue({ ok: true, data: [{ stage: 'SYS.PLC', canRead: false, canWrite: false }] });
+    fireEvent.click(screen.getByTestId('stages-refresh'));
+    await waitFor(() => expect(screen.queryByTestId('grid')).toBeNull());
+    expect(screen.queryByTestId('stage-file-import')).toBeNull();
 });

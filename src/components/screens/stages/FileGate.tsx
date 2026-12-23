@@ -71,7 +71,7 @@ export const FileGate = ({ file, stages, onChoose, children, className, 'data-te
                         </>
                     }
                 >
-                    <StageUnreadText reason={sFolder.reason} />
+                    <StageUnreadText folder={sFolder} />
                 </Screen.State>
             );
         if (loadedAt === undefined || loading || (sFolder && !sFolder.files))
