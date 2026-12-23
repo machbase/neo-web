@@ -9877,6 +9877,9 @@
             },
             "no-data": {
                 "error": "서버가 지표를 보내지 않았습니다."
+            },
+            "append-rows": {
+                "label": "Append로 들어온 행"
             }
         },
         "library": {
@@ -11951,6 +11954,12 @@
             },
             "last-around": {
                 "hint": "마지막 {{time}}쯤"
+            },
+            "rows-per-minute": {
+                "label": "행/분"
+            },
+            "runs-per-minute": {
+                "label": "건/분"
             }
         },
         "system": {
@@ -12043,12 +12052,11 @@
                 "label": "태그별 상태"
             },
             "rows": {
-                "label": "행",
-                "title": "추가된 행"
+                "label": "행"
             },
             "total": {
                 "label": "이 기간 합계",
-                "hint": "SQL INSERT는 포함하지 않음"
+                "hint": "데이터 가져오기와 SQL INSERT는 빼고 셉니다"
             },
             "rollup": {
                 "title": "롤업이 밀린 행",
@@ -12194,6 +12202,9 @@
             },
             "explore": {
                 "label": "데이터 탐색기에서 보기"
+            },
+            "period-rows": {
+                "label": "이 기간 합계 {{rows}}행"
             }
         },
         "find": {

@@ -108,7 +108,7 @@ export const TagHealthView = ({ health }: { health: TagHealthState }) => {
                             {lastText(tag, t)}
                         </td>
                     ) : (
-                        <td className={styles.number}>
+                        <td className={styles.number} title={`${dayClock(tag.last, sNow, true)} ${lastText(tag, t)}`}>
                             <span className={styles.quiet}>{dayClock(tag.last, sNow, true)}</span> <span className={`${styles.age} ${styles[tag.state]}`}>{lastText(tag, t)}</span>
                         </td>
                     )}
@@ -178,7 +178,7 @@ export const TagHealthView = ({ health }: { health: TagHealthState }) => {
                         title={health.isIntervalValid ? undefined : t('workspace.collect.interval.error')}
                         value={health.interval}
                         onChange={(aEvent) => health.setInterval(aEvent.target.value)}
-                        onBlur={() => health.isIntervalValid || health.setInterval('1')}
+                        onBlur={() => health.isIntervalValid || health.resetInterval()}
                         data-testid="collect-interval"
                     />
                 </div>

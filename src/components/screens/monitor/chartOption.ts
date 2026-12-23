@@ -103,7 +103,7 @@ const tooltip =
     };
 
 /** Beside the line at the pointer, on its other side where there is no room. */
-const besidePointer = (aPoint: number[], _params: unknown, _dom: unknown, _rect: unknown, { contentSize, viewSize }: { contentSize: number[]; viewSize: number[] }) => {
+export const besidePointer = (aPoint: number[], _params: unknown, _dom: unknown, _rect: unknown, { contentSize, viewSize }: { contentSize: number[]; viewSize: number[] }) => {
     const sRight = aPoint[0] + 10;
     return [sRight + contentSize[0] > viewSize[0] ? aPoint[0] - 10 - contentSize[0] : sRight, 4];
 };
@@ -163,11 +163,30 @@ export const chartOption = (aInput: ChartInput) => {
                       symbol: 'none',
                       silent: true,
                       lineStyle: { opacity: 0 },
-                      areaStyle: { color: transparent(sColor, 0.13) },
+                      areaStyle: { color: transparent(sColor, 0.13), opacity: 1 },
+                      emphasis: { areaStyle: { color: transparent(sColor, 0.13), opacity: 1 } },
                       data: points.map(({ at, low, high }) => [at, low === undefined || high === undefined ? null : high - low]),
                   },
               ]
             : [];
+        // under a line that is alone
+        const sArea =
+            series.length === 1 && !sBand.length && !fit
+                ? {
+                      color: {
+                          type: 'linear',
+                          x: 0,
+                          y: 0,
+                          x2: 0,
+                          y2: 1,
+                          colorStops: [
+                              { offset: 0, color: transparent(sColor, 0.13) },
+                              { offset: 1, color: transparent(sColor, 0) },
+                          ],
+                      },
+                      opacity: 1,
+                  }
+                : undefined;
         const sLast = points.map(({ value }) => value !== null).lastIndexOf(true);
         const isAlone = (aIndex: number) => (points[aIndex - 1]?.value ?? null) === null && (points[aIndex + 1]?.value ?? null) === null;
         return [
@@ -181,24 +200,8 @@ export const chartOption = (aInput: ChartInput) => {
                 symbolSize: 8,
                 lineStyle: { color: sColor, width: 2, join: 'round' },
                 itemStyle: { color: sColor, borderColor: sWell, borderWidth: 2 },
-                emphasis: { scale: false, lineStyle: { width: 2 } },
-                ...(series.length === 1 && !sBand.length && !fit
-                    ? {
-                          areaStyle: {
-                              color: {
-                                  type: 'linear',
-                                  x: 0,
-                                  y: 0,
-                                  x2: 0,
-                                  y2: 1,
-                                  colorStops: [
-                                      { offset: 0, color: transparent(sColor, 0.13) },
-                                      { offset: 1, color: transparent(sColor, 0) },
-                                  ],
-                              },
-                          },
-                      }
-                    : {}),
+                emphasis: { scale: false, lineStyle: { width: 2, color: sColor }, ...(sArea && { areaStyle: sArea }) },
+                ...(sArea && { areaStyle: sArea }),
                 data: points.map(({ at, value }) => [at, value]),
             },
             {
@@ -275,7 +278,8 @@ export const chartOption = (aInput: ChartInput) => {
             extraCssText: 'box-shadow: none',
             transitionDuration: 0,
             position: besidePointer,
-            axisPointer: { type: 'line', lineStyle: { color: sPointerColor, type: 'solid', opacity: 1 } },
+            // under the points
+            axisPointer: { type: 'line', z: 3, lineStyle: { color: sPointerColor, type: 'solid', opacity: 1 } },
             formatter: tooltip(aInput, sColors),
         },
         series: sLines,

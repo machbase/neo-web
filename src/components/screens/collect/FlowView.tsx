@@ -65,7 +65,7 @@ export const FlowView = ({ metrics, now, onZoom }: FlowViewProps) => {
     const s = useMemo(() => {
         const { first, second, error } = LINE_COLORS;
         return {
-            rows: [{ name: t('workspace.loads.rows.label'), color: first, points: linePoints(metrics, ROWS, 'rate') }],
+            rows: [{ name: t('workspace.activity.append-rows.label'), color: first, points: linePoints(metrics, ROWS, 'rate') }],
             errors: [{ name: t('workspace.collect.errors.label'), color: error, points: barPoints(metrics, ERRORS) }],
             rollup: [{ name: t('workspace.collect.rollup.label'), color: first, points: linePoints(metrics, ROLLUP, 'level') }],
             connections: [
@@ -89,14 +89,14 @@ export const FlowView = ({ metrics, now, onZoom }: FlowViewProps) => {
             <div className={sHasRollup ? styles.flow : `${styles.flow} ${styles.flowTwo}`}>
                 <MonitorChart
                     {...sChart}
-                    title={t('workspace.collect.rows.title')}
-                    unit={t('workspace.monitor.per-minute.label')}
+                    title={t('workspace.activity.append-rows.label')}
+                    unit={t('workspace.monitor.rows-per-minute.label')}
                     note={noteOf(
-                        t('workspace.monitor.per-minute.label'),
+                        t('workspace.monitor.rows-per-minute.label'),
                         sRows.average === undefined ? undefined : t('workspace.monitor.average.hint', { value: compact(sRows.average) }),
-                        `${sTotal} ${compact(sRows.total)} ${t('workspace.collect.rows.label')}`,
+                        t('workspace.collect.period-rows.label', { rows: compact(sRows.total) }),
+                        t('workspace.collect.total.hint'),
                     )}
-                    noteHint={t('workspace.collect.total.hint')}
                     series={s.rows}
                     format={compact}
                     least={9}

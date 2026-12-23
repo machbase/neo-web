@@ -9875,6 +9875,9 @@
             },
             "no-data": {
                 "error": "サーバーから指標が返されませんでした。"
+            },
+            "append-rows": {
+                "label": "Append で入った行"
             }
         },
         "library": {
@@ -11949,6 +11952,12 @@
             },
             "last-around": {
                 "hint": "最終 {{time}} 頃"
+            },
+            "rows-per-minute": {
+                "label": "行/分"
+            },
+            "runs-per-minute": {
+                "label": "件/分"
             }
         },
         "system": {
@@ -12041,12 +12050,11 @@
                 "label": "タグ別"
             },
             "rows": {
-                "label": "行",
-                "title": "追加された行"
+                "label": "行"
             },
             "total": {
                 "label": "この期間の合計",
-                "hint": "SQL INSERT は含みません"
+                "hint": "データのインポートと SQL INSERT は含みません"
             },
             "rollup": {
                 "title": "ロールアップ待ち",
@@ -12192,6 +12200,9 @@
             },
             "explore": {
                 "label": "データエクスプローラーで表示"
+            },
+            "period-rows": {
+                "label": "この期間の合計 {{rows}}行"
             }
         },
         "find": {

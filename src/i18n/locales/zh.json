@@ -9884,6 +9884,9 @@
             },
             "no-data": {
                 "error": "服务器未返回指标。"
+            },
+            "append-rows": {
+                "label": "通过 Append 写入的行"
             }
         },
         "library": {
@@ -11958,6 +11961,12 @@
             },
             "last-around": {
                 "hint": "最近一次约 {{time}}"
+            },
+            "rows-per-minute": {
+                "label": "行/分钟"
+            },
+            "runs-per-minute": {
+                "label": "次/分钟"
             }
         },
         "system": {
@@ -12050,12 +12059,11 @@
                 "label": "按标签"
             },
             "rows": {
-                "label": "行",
-                "title": "追加的行"
+                "label": "行"
             },
             "total": {
                 "label": "此时间段合计",
-                "hint": "不包括 SQL INSERT"
+                "hint": "不包括数据导入和 SQL INSERT"
             },
             "rollup": {
                 "title": "等待汇总",
@@ -12201,6 +12209,9 @@
             },
             "explore": {
                 "label": "在数据资源管理器中查看"
+            },
+            "period-rows": {
+                "label": "此时间段合计 {{rows}} 行"
             }
         },
         "find": {

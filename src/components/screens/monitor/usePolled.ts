@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StatementError } from '@/api/repository/sysTable';
+import { NoAnswerError, StatementError } from '@/api/repository/sysTable';
 
 export interface Polled<T> {
     data?: T;
@@ -34,7 +34,7 @@ export function usePolled<T>(read: () => Promise<T>, { active, every, subject = 
                 const sData = await read();
                 if (sIsLive) setState({ subject, data: sData, readAt: Date.now() });
             } catch (aError) {
-                const sReason = aError instanceof StatementError ? (aError.reason ?? '') : aError instanceof Error ? aError.message : String(aError);
+                const sReason = aError instanceof NoAnswerError ? '' : aError instanceof StatementError ? (aError.reason ?? '') : aError instanceof Error ? aError.message : String(aError);
                 if (sIsLive) setState((aState) => ({ ...(aState.subject === subject ? aState : {}), subject, reason: sReason }));
             } finally {
                 sIsPending = false;

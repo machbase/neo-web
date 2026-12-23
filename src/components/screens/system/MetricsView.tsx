@@ -52,7 +52,7 @@ export const MetricsView = ({ metrics, now, onZoom }: MetricsViewProps) => {
     };
     const s4xx = summarize(metrics, 'http:status_4xx', true).total;
     const s5xx = summarize(metrics, 'http:status_5xx', true);
-    const sPerMinute = t('workspace.monitor.per-minute.label');
+    const sPerMinute = t('workspace.monitor.runs-per-minute.label');
     const sChart = { from, to, onZoom, group: 'system-status' };
     return (
         <div className={styles.charts}>

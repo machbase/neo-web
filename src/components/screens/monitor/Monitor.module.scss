@@ -12,7 +12,7 @@ $well: t.$bg-well;
 // a button's line, a field's, and a button's ground under the pointer, as My workspace's
 $button-line: t.alpha(t.$border-color-strong, 0.36);
 $field-line: t.alpha(t.$border-color-default, 0.77);
-$field-hover-line: t.alpha(t.$border-color-strong, 0.61);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.58);
 $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 .button.button {
@@ -105,6 +105,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 // ---------- the title row ----------
 
+// it takes the room up to the buttons, so on their own line they start at the page's edge
 .meta {
     flex: 1 1 120px;
     min-width: 0;
@@ -141,14 +142,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
     gap: 8px;
-    margin-left: auto;
-}
-
-// it takes the room up to the buttons, so on their own line they start at the page's edge
-.metaShared + .controls {
-    margin-left: 0;
 }
 
 .zoomed {
@@ -771,7 +765,11 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 .search {
     width: 230px;
-    margin-left: auto;
+}
+
+// the search is at the end of the line, or at the start of the next
+.segments:has(+ .search) {
+    margin-right: auto;
 }
 
 .stateColumn {
@@ -904,8 +902,9 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         width: 80px;
     }
 
+    // a day, a clock and how long ago that is
     .lastColumn {
-        width: 150px;
+        width: 224px;
     }
 
     .totalColumn {
@@ -943,32 +942,16 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     [data-screen-title] {
         font-size: 20px;
         letter-spacing: -0.2px;
-        line-height: 28px;
+        // as high as its line, with the controls beside it or under it
+        line-height: 40px;
     }
 
-    [data-screen-title] ~ p {
-        font-size: 12px;
-        line-height: 18px;
+    > header {
+        row-gap: 4px;
     }
 
     svg[stroke-width='2'] {
         stroke-width: 1.75;
-    }
-
-    // nothing to show, or it could not be read
-    [data-state] {
-        > i {
-            background: t.alpha(t.$border-color-default, 0.38);
-        }
-
-        > h3 {
-            font-size: 15px;
-            line-height: 22px;
-        }
-
-        > p {
-            color: t.$text-tertiary;
-        }
     }
 
     // as wide as its words

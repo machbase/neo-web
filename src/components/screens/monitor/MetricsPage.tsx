@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuCircleAlert, LuLayoutDashboard, LuRefreshCw, LuTimer } from 'react-icons/lu';
+import { LuLayoutDashboard, LuRefreshCw, LuTimer, LuTriangleAlert } from 'react-icons/lu';
 import { Button, Dropdown, IconButton, Screen } from '@/design-system/components';
 import { STATZ_TABLE } from '@/components/newBoard/serverMetrics';
 import { presetLabel } from '../catalog/catalogModel';
@@ -40,7 +40,7 @@ export const MetricsHeader = ({ screen, title, metrics, aside }: { screen: Monit
         <>
             <Screen.Header title={title}>
                 <p className={aside ? `${styles.meta} ${styles.metaShared}` : styles.meta}>
-                    {aside ? <span>{meta(metrics, t)}</span> : meta(metrics, t)}
+                    {aside ? <span title={meta(metrics, t)}>{meta(metrics, t)}</span> : meta(metrics, t)}
                     {aside}
                 </p>
                 <div className={styles.controls}>
@@ -148,7 +148,7 @@ export const RetryButton = ({ screen, onRetry, children }: { screen: MonitorScre
 /** A line over the data that is here: it is not as new as it should be, and why. */
 export const Notice = ({ screen, children }: { screen: MonitorScreen; children: ReactNode }) => (
     <div className={styles.notice} role="status" data-testid={`${screen}-notice`}>
-        <LuCircleAlert aria-hidden="true" />
+        <LuTriangleAlert aria-hidden="true" />
         <span>{children}</span>
     </div>
 );

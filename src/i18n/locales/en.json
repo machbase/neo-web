@@ -9899,6 +9899,9 @@
             },
             "no-data": {
                 "error": "The server did not return its metrics."
+            },
+            "append-rows": {
+                "label": "Rows from Append"
             }
         },
         "library": {
@@ -12005,6 +12008,12 @@
             },
             "last-around": {
                 "hint": "Last around {{time}}"
+            },
+            "rows-per-minute": {
+                "label": "rows per minute"
+            },
+            "runs-per-minute": {
+                "label": "per minute"
             }
         },
         "system": {
@@ -12098,12 +12107,11 @@
                 "label": "By tag"
             },
             "rows": {
-                "label": "rows",
-                "title": "Rows appended"
+                "label": "rows"
             },
             "total": {
                 "label": "Total in the period",
-                "hint": "SQL INSERT is not counted"
+                "hint": "Not counting data import and SQL INSERT"
             },
             "rollup": {
                 "title": "Waiting for rollup",
@@ -12250,6 +12258,9 @@
             },
             "explore": {
                 "label": "View in data explorer"
+            },
+            "period-rows": {
+                "label": "Total in the period {{rows}} rows"
             }
         },
         "find": {

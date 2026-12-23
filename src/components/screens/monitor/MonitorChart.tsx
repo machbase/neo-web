@@ -24,8 +24,6 @@ export interface MonitorChartProps {
     unit: string;
     /** Beside the title, in place of the unit. */
     note?: string;
-    /** What the note leaves out, at the pointer. */
-    noteHint?: string;
     series: readonly ChartSeries[];
     from: number;
     to: number;
@@ -70,7 +68,6 @@ export const MonitorChart = ({
     title,
     unit,
     note = unit,
-    noteHint,
     series,
     from,
     to,
@@ -142,7 +139,7 @@ export const MonitorChart = ({
                 <div>
                     <h4 title={note ? `${title} · ${note}` : title}>
                         {title}
-                        {note ? <small title={noteHint}>{note}</small> : null}
+                        {note ? <small>{note}</small> : null}
                     </h4>
                     <ul className={styles.values}>
                         {sValues.map(({ name, color, text }) => (
