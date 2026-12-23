@@ -1,15 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { LuCheck, LuCloudUpload, LuFilter } from 'react-icons/lu';
-import { Button, Screen } from '@/design-system/components';
+import { Screen } from '@/design-system/components';
 import { ResultChart, type ChartChoice } from './ResultChart';
 import { isNumericType } from '@/design-system/components/Table/CommonTable';
 import { ColumnStatsTable } from '../shared/ColumnStatsTable';
 import { RowFilterBar } from '../shared/RowFilterBar';
 import { useRowFilter } from '../shared/useRowFilter';
-import { formatTime, parseTime, timeFormats, type TimeFormat } from './importTime';
-import { goToStep, isTyped, setReading, setViewing, shownTime, timeOf, type ImportState } from './importStore';
-import { Action, Pick, Segments } from './parts';
+import { readTime, type TimeReading } from './convert';
+import { formatTime, timeFormats, type TimeFormat } from './importTime';
+import { goToStep, isTyped, readingOf, setReading, setViewing, shownTime, timeOf, type ImportState } from './importStore';
+import { Action, IconAction, Pick, Segments } from './parts';
 import { count, rowsText } from './text';
 import { readRows } from './readRows';
 import { RowsGrid } from './RowsGrid';
@@ -30,8 +31,10 @@ export const FileView = ({ state }: { state: ImportState }) => {
     const [sChoice, setChoice] = useState<ChartChoice>({});
     const [sRead, setRead] = useState<{ rows: string[][]; failed?: boolean }>();
     const filter = useRowFilter();
-    const { file, rows: sTotal } = files.find(({ id }) => id === sFileId) ?? files[0];
-    const { separator, header, encoding, timeFormat, timeZone } = options;
+    const sFile = files.find(({ id }) => id === sFileId) ?? files[0];
+    const { file, rows: sTotal } = sFile;
+    const { timeFormat, timeZone } = options;
+    const { separator, header, encoding } = readingOf(state, sFile);
     const sIsTyped = isTyped(state);
 
     useEffect(() => {
@@ -61,9 +64,11 @@ export const FileView = ({ state }: { state: ImportState }) => {
     const sNames = useMemo(() => columns.map(({ name }) => name), [columns]);
     const sTypes = useMemo(() => columns.map(({ type }, i) => (i === sTimeColumn ? 'DATETIME' : type)), [columns, sTimeColumn]);
     // a Unix time, or one stored in UTC, is the same moment everywhere: it is shown as this computer's clock had it
-    const sZone = !sIsTyped && (timeFormat === 'iso' || timeFormat === 'compact') ? timeZone : shownTime('0').zone;
-    const sReading = sTimeColumn >= 0 && sIsTyped ? timeOf(state, sTimeColumn) : undefined;
-    const sFormat = sReading?.format ?? timeFormat;
+    // the same ones while another file is read: the rows are not made again for it
+    const sTimesText = JSON.stringify(columns.map((_, i) => timeOf(state, i, sFile)));
+    const sTimes = useMemo(() => JSON.parse(sTimesText) as TimeReading[], [sTimesText]);
+    const sFormat = sTimes[sTimeColumn]?.format ?? timeFormat;
+    const sZone = !sIsTyped && (sFormat === 'iso' || sFormat === 'compact') ? timeZone : shownTime('0').zone;
     const [sRows, sReadable] = useMemo(() => {
         // a time or a number that cannot be read is shown as it is, and has no place in a chart
         const sMap = new Map<string[], string[]>();
@@ -71,7 +76,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
             const sClean: string[] = [];
             const sAsIs = sTypes.map((aType, i) => {
                 const sText = aRow[i] ?? '';
-                const sNs = aType === 'DATETIME' ? parseTime(sText.trim(), sFormat, timeZone) : undefined;
+                const sNs = aType === 'DATETIME' ? readTime(sText.trim(), sTimes[i]) : undefined;
                 const sShownText = sNs === undefined ? sText : formatTime(sNs, sZone);
                 const sIsBad = aType === 'DATETIME' ? sNs === undefined : isNumericType(aType) && !Number.isFinite(Number(sText));
                 sClean.push(sIsBad ? '' : sShownText);
@@ -80,7 +85,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
             sMap.set(sAsIs, sClean);
         }
         return [[...sMap.keys()], sMap] as const;
-    }, [sRead, sTypes, sFormat, timeZone, sZone]);
+    }, [sRead, sTypes, sTimes, sZone]);
     const { apply } = filter;
     const sShown = useMemo(() => apply(sRows), [apply, sRows]);
     const sVisible = useMemo(() => sNames.map((_, i) => i).filter((i) => !sHidden.includes(i)), [sNames, sHidden]);
@@ -120,7 +125,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
                 actions={
                     <>
                         <Action onClick={() => setViewing(false)} data-testid="import-view-back">
-                            {t('workspace.import.back.label')}
+                            {t('workspace.import.view.back.label')}
                         </Action>
                         <Action
                             primary
@@ -148,7 +153,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
                 />
                 {files.length > 1 ? (
                     <Pick
-                        className={styles.column}
+                        className={styles.auto}
                         options={files.map(({ id, file: aFile }) => ({ value: String(id), label: aFile.name }))}
                         value={String(sFileId)}
                         onChange={(aValue) => setFileId(Number(aValue))}
@@ -157,7 +162,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
                 ) : null}
                 <span className={styles.label}>{t('workspace.import.viewer.time.label')}</span>
                 <Pick
-                    className={styles.type}
+                    className={styles.auto}
                     options={[{ value: '-1', label: t('workspace.import.viewer.no-time.label') }, ...sNames.map((label, i) => ({ value: String(i), label }))]}
                     value={String(sTimeColumn)}
                     onChange={(aValue) => setTimeColumn(Number(aValue))}
@@ -165,17 +170,15 @@ export const FileView = ({ state }: { state: ImportState }) => {
                 />
                 {sTimeColumn >= 0 && !sIsTyped ? (
                     <Pick
-                        className={styles.format}
+                        className={styles.auto}
                         options={timeFormats(t)}
-                        value={timeFormat}
-                        onChange={(aValue) => setReading({ timeFormat: aValue as TimeFormat })}
+                        value={sFormat}
+                        onChange={(aValue) => setReading({ timeFormat: aValue as TimeFormat }, { column: sTimeColumn, file: sFile })}
                         data-testid="import-view-time-format"
                     />
                 ) : null}
-                <Button
-                    size="icon"
-                    variant="ghost"
-                    active={filter.open}
+                <IconAction
+                    className={filter.open ? styles.on : ''}
                     icon={<LuFilter size={16} />}
                     isToolTip
                     toolTipContent={t('workspace.import.viewer.filter.label')}

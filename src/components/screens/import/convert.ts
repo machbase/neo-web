@@ -1,5 +1,5 @@
 import { isInstant, isLocalTime, type StageColumn } from '@/api/repository/stages';
-import { detectTimeFormat, mostly, parseTime, type TimeFormat } from './importTime';
+import { detectTimeFormat, inRange, mostly, parseTime, type TimeFormat } from './importTime';
 import { count, type Words } from './text';
 
 // A file's text as the values of a table's columns (#1610). The engine cuts a long text at its size, in the middle of a
@@ -15,19 +15,25 @@ export interface TargetColumn {
     /** What the column is for, when a row cannot be saved without it. */
     needed?: Needed;
 }
-export type Needed = 'tag' | 'key' | 'time' | 'distance' | 'axis' | 'value';
+export type Needed = 'tag' | 'key' | 'time' | 'distance' | 'value';
 export const NEEDED: Readonly<Record<Needed, Exclude<Words, string>>> = {
     tag: (t) => t('workspace.import.needed.tag.label'),
     key: (t) => t('workspace.import.needed.key.label'),
     time: (t) => t('workspace.import.needed.time.label'),
     distance: (t) => t('workspace.import.needed.distance.label'),
-    axis: (t) => t('workspace.import.needed.axis.label'),
     value: (t) => t('workspace.import.needed.value.label'),
 };
 export interface TimeReading {
     format: TimeFormat;
     zone: string;
+    /** A Unix unit these times do not tell, nor the user: it is another column's, another file's or that of the last time. */
+    borrowed?: boolean;
 }
+/** Epoch nanoseconds. A number is a time in any unit: in one that is borrowed, only if it gives a likely one. */
+export const readTime = (aText: string, { format, zone, borrowed }: TimeReading): string | undefined => {
+    const sNs = parseTime(aText, format, zone);
+    return borrowed && !inRange(sNs) ? undefined : sNs;
+};
 
 export type Converted = { value: string | null } | { reason: Words };
 
@@ -67,7 +73,7 @@ export const convert = (aText: string, { type, size, scale = 0, needed }: Target
     const sText = aText.trim();
     if (!sText) return needed ? { reason: (t) => t('workspace.import.problem.empty.error', { role: NEEDED[needed](t) }) } : { value: null };
     if (type === 'DATETIME') {
-        const value = parseTime(sText, aTime.format, aTime.zone);
+        const value = readTime(sText, aTime);
         return value === undefined ? { reason: (t) => t('workspace.import.problem.time.error') } : { value };
     }
     if (isWholeType(type)) {
@@ -103,6 +109,8 @@ export interface SourceColumn {
     /** Told from the first rows. */
     type: 'DATETIME' | 'LONG' | 'DOUBLE' | 'JSON' | 'VARCHAR';
     timeFormat?: TimeFormat;
+    /** The format its values would be times in, whatever its name is. */
+    told?: TimeFormat;
     /** For a file with types of its own: whether its times are moments, or what a clock showed in some zone. */
     clock?: 'utc' | 'local';
     /** The first value that is not empty. */
@@ -124,6 +132,7 @@ export const describeColumns = (aNames: readonly string[], aRows: readonly (read
     aNames.map((name, i) => {
         const sValues = aRows.map((aRow) => aRow[i] ?? '').filter((aCell) => aCell.trim());
         const timeFormat = detectTimeFormat(name, sValues);
+        const told = timeFormat ?? detectTimeFormat('time', sValues);
         const isNumber = (aCell: string) => NUMBER.test(aCell.trim());
         // 007 is a code: as a number it would lose its zeros
         const sNumbers = mostly(sValues, isNumber) && !sValues.some((aCell) => /^\s*[+-]?0\d/.test(aCell));
@@ -137,10 +146,12 @@ export const describeColumns = (aNames: readonly string[], aRows: readonly (read
               : mostly(sValues, isJson)
                 ? 'JSON'
                 : 'VARCHAR';
-        return { name, type, timeFormat, sample: sValues[0] ?? '', bytes: aBytes[i] ?? 0 };
+        return { name, type, timeFormat, told, sample: sValues[0] ?? '', bytes: aBytes[i] ?? 0 };
     });
 
-const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+export const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+/** A time that names no zone. */
+const isClock = (aText: string, aFormat: TimeFormat) => !HAS_OFFSET.test(aText.trim()) && parseTime(aText, aFormat, 'UTC') !== undefined;
 
 /** The columns of a file with types of its own (Parquet), by what it says they are. No zone or format is asked for what it knows. */
 export const describeFields = (aFields: readonly StageColumn[], aRows: readonly (readonly string[])[], aBytes?: readonly number[]): SourceColumn[] =>
@@ -156,7 +167,12 @@ export const describeFields = (aFields: readonly StageColumn[], aRows: readonly 
         if (aGuess.type === 'DATETIME')
             return {
                 ...aGuess,
-                clock: aGuess.timeFormat === 'iso' || aGuess.timeFormat === 'compact' ? (HAS_OFFSET.test(aGuess.sample.trim()) ? 'utc' : 'local') : undefined,
+                clock:
+                    aGuess.timeFormat === 'iso' || aGuess.timeFormat === 'compact'
+                        ? aRows.some((aRow) => isClock(aRow[i] ?? '', aGuess.timeFormat!))
+                            ? 'local'
+                            : 'utc'
+                        : undefined,
             };
         if (/int/i.test(sField.type)) {
             const sValues = aRows.map((aRow) => aRow[i] ?? '');

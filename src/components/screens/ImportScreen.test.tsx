@@ -5,10 +5,11 @@ import { insertRows, readStageBytes, readStageRows } from '@/api/repository/impo
 import { listCatalogTables, readSchema } from '@/api/repository/catalog';
 import { countStageRows, listStageEntries, listStageFiles, readStageHead } from '@/api/repository/stages';
 import { NoAnswerError, runStatement, StatementError } from '@/api/repository/sysTable';
+import { Toast } from '@/design-system/components';
 import i18n from '@/i18n';
 import { gImportStageFiles } from '@/recoil/stages';
 import { useSetRecoilState } from 'recoil';
-import { resetImport } from './import/importStore';
+import { importAgain, resetImport } from './import/importStore';
 import { ImportScreen } from './ImportScreen';
 
 jest.mock('@/api/repository/importData');
@@ -133,6 +134,8 @@ it('checks a file against a table, loads the good rows, and says which are left 
     ]);
     expect(message()).toBe('Saved 2 rows to CODES.');
     expect(screen.getByTestId('import-problems')).toHaveTextContent('Left out: 3 rows');
+    // the row the server refused is no longer waited for
+    expect(screen.getByTestId('import-result')).toHaveTextContent('2/ 2 rows100%');
 });
 
 it('follows the language with what is already found, and leaves the words of the server alone', async () => {
@@ -146,10 +149,12 @@ it('follows the language with what is already found, and leaves the words of the
         expect(screen.getByTestId('import-load')).toHaveTextContent('CODES에 3행 적재');
         expect(screen.getByTestId('import-problems')).toHaveTextContent('4바이트를 넘음');
         expect(screen.getByTestId('import-problems')).toHaveTextContent('비어 있음 (필수 값: 기본 키)');
+        expect(screen.getByTestId('import-problems')).toHaveTextContent('제외할 행 2개');
         await click('import-load');
         await enabled('import-open-table');
         expect(message()).toBe('CODES 테이블에 2행을 저장했습니다.');
         expect(screen.getByTestId('import-problems')).toHaveTextContent('The key already exists');
+        expect(screen.getByTestId('import-problems')).toHaveTextContent('제외한 행 3개');
     } finally {
         await act(async () => void (await i18n.changeLanguage('en')));
     }
@@ -199,20 +204,50 @@ it('makes the table when loading starts, and says so when that fails', async () 
     expect(runStatement).toHaveBeenLastCalledWith('CREATE LOG TABLE LINE (\n    CODE LONG,\n    LABEL VARCHAR(20)\n)');
 });
 
+it('says once, in its own words, that no answer came to the making of the table', async () => {
+    await newTable();
+    await kindLog();
+    mock(runStatement).mockRejectedValueOnce(new NoAnswerError('Network Error'));
+    await click('import-load');
+    expect((await screen.findByTestId('import-outcome')).textContent).toBe(
+        'The server did not answer, so it is not known whether LINE was created. No row is saved.',
+    );
+});
+
 it('does not send rows again after an answer is lost', async () => {
     await newTable();
     await kindLog();
-    mock(insertRows).mockRejectedValueOnce(new NoAnswerError('Network Error'));
+    mock(insertRows).mockRejectedValueOnce(new NoAnswerError());
     await click('import-load');
     const sOutcome = await screen.findByTestId('import-outcome');
-    expect(sOutcome).toHaveTextContent('The table LINE was created. No row is saved in LINE.');
+    // said once
+    expect(sOutcome).not.toHaveTextContent('The server did not answer');
+    expect(sOutcome).toHaveTextContent('The table LINE was created.');
     expect(sOutcome).toHaveTextContent('It is not known whether lines 2 to 6 of codes.csv are saved.');
+    // none is known to be, which is not that none is
+    expect(sOutcome).not.toHaveTextContent('No row is saved');
     // the table may hold rows now
     expect(screen.queryByTestId('import-back')).toBeNull();
     await click('import-continue');
-    await waitFor(() => expect(message()).toBe('Saved 0 rows to LINE.'));
+    // that none is saved is not known either
+    await waitFor(() => expect(message()).toBe(''));
     expect(insertRows).toHaveBeenCalledTimes(1);
     expect(runStatement).toHaveBeenCalledTimes(1);
+    // none is left out: how many are in the table is what is not known
+    expect(screen.getByTestId('import-result')).toHaveTextContent('Needs review0/ 5 rows0%');
+    expect(screen.getByTestId('import-result').parentElement).toHaveTextContent('Not confirmed5 rows');
+    expect(sOutcome).not.toHaveTextContent('Continue');
+});
+
+it('does not call it a lost connection when the server says what went wrong', async () => {
+    await newTable();
+    await kindLog();
+    mock(insertRows).mockRejectedValueOnce(new NoAnswerError('LINE is locked'));
+    await click('import-load');
+    const sOutcome = await screen.findByTestId('import-outcome');
+    expect(sOutcome).toHaveTextContent('The server failed while rows were being saved.');
+    expect(sOutcome).toHaveTextContent('LINE is locked');
+    expect(sOutcome).not.toHaveTextContent('connection');
 });
 
 it('sends the batch again when none of it was tried', async () => {
@@ -221,6 +256,7 @@ it('sends the batch again when none of it was tried', async () => {
     mock(insertRows).mockRejectedValueOnce(new StatementError('expired'));
     await click('import-load');
     expect(await screen.findByTestId('import-outcome')).toHaveTextContent('before it tried any of its rows');
+    expect(message()).toContain('sends the refused rows again');
     await click('import-continue');
     await waitFor(() => expect(message()).toBe('Saved 5 rows to LINE.'));
 });
@@ -267,6 +303,23 @@ it('loads files of one stage and one format, as it does those of this computer',
     // with nothing recorded, nothing is said of it
     expect(screen.queryByTestId('import-open-history')).toBeNull();
     expect(screen.queryByTestId('import-unrecorded')).toBeNull();
+});
+
+it('says that a file of a load done again is gone from the stage, and leaves another refusal in its own words', async () => {
+    const again = (aPath: string) =>
+        importAgain({ database: 'MACHBASEDB', user: 'SYS', table: 'CODES', stage: 'SYS.PLC', files: [{ name: aPath, path: aPath, size: 9 }] } as any);
+    listStage(stageFile('b/other.csv', CODES));
+    mock(readStageBytes).mockImplementation(() => {
+        throw new StatementError('cannot access local file');
+    });
+    act(() => void again('b/gone.csv'));
+    expect(await screen.findByText('gone.csv is not in the stage any more.')).toBeInTheDocument();
+    act(() => void again('b/other.csv'));
+    expect(await screen.findByText('cannot access local file')).toBeInTheDocument();
+    mock(listStageEntries).mockResolvedValue({ ok: false, reason: 'READ ACCESS_DENIED' });
+    act(() => void again('b/gone.csv'));
+    await waitFor(() => expect(screen.getByTestId('import-files')).toHaveTextContent('gone.csv'));
+    expect(await screen.findByText('cannot access local file')).toBeInTheDocument();
 });
 
 it('does not go on with a file that has changed since it was read', async () => {
@@ -341,4 +394,650 @@ it('says that a Parquet file of this computer goes through a stage, and takes th
     expect(screen.getByTestId('import-files')).not.toHaveTextContent('a.parquet');
     await choose(testFile('more.csv', CODES));
     expect(screen.queryByTestId('import-parquet-notice')).toBeNull();
+});
+
+// ---------- how the text is read ----------
+
+const checkTimes = async (aText: string, aName = 'times.csv') => {
+    await choose(testFile(aName, aText));
+    await newLog();
+    return screen.queryAllByTestId('import-time-reading').map(({ textContent }) => textContent);
+};
+const newLog = async () => {
+    await click('import-next');
+    await click('import-table-new');
+    fireEvent.change(screen.getByTestId('import-new-name'), { target: { value: 'line' } });
+    await kindLog();
+};
+
+it('says that a time takes the zone only when none is written with it', async () => {
+    const sZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const [sUtc] = await checkTimes('time,v\n2026-12-21T00:00:00Z,1\n');
+    expect(sUtc).toContain('stored in UTC');
+    expect(screen.queryByTestId('import-time-change')).toBeNull();
+    act(resetImport);
+    const [sOffset] = await checkTimes('time,v\n2026-12-21T00:00:00+09:00,1\n');
+    expect(sOffset).toContain('Times are read as YYYY-MM-DD HH:mm:ss.');
+    act(resetImport);
+    const [sLocal] = await checkTimes('time,v\n2026-12-21 00:00:00,1\n');
+    expect(sLocal).toContain(`Times are read as ${sZone} time.`);
+    expect(screen.getByTestId('import-time-change')).toBeInTheDocument();
+});
+
+it('reads each column of times as it is written, until a format is picked', async () => {
+    const sText = 'time,created_at\n2026-12-21T00:00:00Z,1797811200000\n';
+    const sLines = await checkTimes(sText);
+    expect(sLines).toHaveLength(2);
+    expect(sLines[1]).toContain('1797811200000 → ');
+    await click('import-load');
+    await waitFor(() => expect(message()).toBe('Saved 1 row to LINE.'));
+    expect(mock(insertRows).mock.calls[0][1]).toEqual([['1797811200000000000', '1797811200000000000']]);
+    await click('import-another');
+    await choose(testFile('picked.csv', sText));
+    fireEvent.click(screen.getByTestId('import-time-format'));
+    fireEvent.click(await screen.findByRole('option', { name: /millisecond/i }));
+    await click('import-next');
+    await click('import-table-new');
+    fireEvent.change(screen.getByTestId('import-new-name'), { target: { value: 'line' } });
+    fireEvent.click(screen.getByTestId('import-new-kind'));
+    fireEvent.click(await screen.findByRole('option', { name: 'LOG' }));
+    await click('import-next');
+    await waitFor(() => expect(screen.getByTestId('import-problems')).toHaveTextContent('time'));
+});
+
+it('reads a number that goes to a time column as one, whatever its name is', async () => {
+    mock(readSchema).mockResolvedValue({
+        columns: [
+            { name: 'TIME', type: 'DATETIME', flag: 0, role: '', numeric: false, meta: false },
+            { name: 'CREATED', type: 'DATETIME', flag: 0, role: '', numeric: false, meta: false },
+        ],
+        indexes: [],
+    });
+    await choose(testFile('made.csv', 'time,created\n2026-12-21T00:00:00Z,1797811200000\n'));
+    await pickTable();
+    await click('import-next');
+    await enabled('import-load');
+    await click('import-load');
+    await waitFor(() => expect(message()).toBe('Saved 1 row to CODES.'));
+    expect(mock(insertRows).mock.calls[0][1]).toEqual([['1797811200000000000', '1797811200000000000']]);
+});
+
+it('shows each column of times in the format it is written in, without a table too', async () => {
+    await choose(testFile('view.csv', 'time,created_at\n2026-12-21 00:00:00,1797811200000\n2026-12-21 00:00:01,1797811201000\n'));
+    await click('import-view');
+    await click('import-view-statistics');
+    const sRows = (await screen.findByTestId('column-stats')).querySelectorAll('tbody tr');
+    // empty, distinct
+    expect([...sRows].map((aRow) => [...aRow.querySelectorAll('td')].slice(1, 3).map(({ textContent }) => textContent))).toEqual([
+        ['0', '2'],
+        ['0', '2'],
+    ]);
+});
+
+it('reads the times as they are written again once the format of the column looked at is set back', async () => {
+    await choose(testFile('back.csv', 'time,created_at\n2026-12-21 00:00:00,1797811200000\n'));
+    await click('import-view');
+    const pick = async (aId: string, aName: RegExp) => {
+        fireEvent.click(screen.getByTestId(aId));
+        fireEvent.click(await screen.findByRole('option', { name: aName }));
+    };
+    await pick('import-view-time', /created_at/);
+    await pick('import-view-time-format', /nanosecond/i);
+    await pick('import-view-time-format', /millisecond/i);
+    await click('import-view-back');
+    expect(screen.getByTestId('import-time-format')).toHaveTextContent('YYYY-MM-DD');
+    await newLog();
+    expect(screen.getByTestId('import-load')).toHaveTextContent('Load 1 row into LINE');
+});
+
+it('asks the zone where any column has clock times', async () => {
+    await choose(testFile('unix.csv', 'ts,created\n1797811200000,2026-12-21 00:00:00\n'));
+    expect(screen.getByTestId('import-time-format')).toHaveTextContent(/millisecond/i);
+    expect(screen.getByTestId('import-time-zone')).toBeInTheDocument();
+    act(resetImport);
+    await choose(testFile('unix.csv', 'ts,v\n1797811200000,1\n'));
+    expect(screen.queryByTestId('import-time-zone')).toBeNull();
+});
+
+const add = (...aFiles: File[]) => fireEvent.change(screen.getByTestId('import-file-input'), { target: { files: aFiles } });
+const remove = async (aAt: number) => {
+    await act(async () => {
+        fireEvent.click(screen.getAllByTestId('import-file-remove')[aAt]);
+    });
+};
+const heads = () => [...screen.getByTestId('import-preview').querySelectorAll('[role="columnheader"], th')].map(({ textContent }) => textContent);
+// 이름 in CP949
+const KOREAN = new Uint8Array([0xc0, 0xcc, 0xb8, 0xa7, 0x2c, 0x61, 0x0a, 0x31, 0x2c, 0x32, 0x0a]);
+
+it('tells the separator and the encoding of the file that comes to be the first', async () => {
+    add(testFile('comma.csv', 'a,b\n1,2\n'), testFile('semi.csv', 'x;y\n1;2\n'), testFile('korean.csv', KOREAN));
+    await waitFor(() => expect(screen.getByTestId('import-files')).toHaveTextContent('differ from those of comma.csv'));
+    await remove(0);
+    await waitFor(() => expect(screen.getByTestId('import-separator')).toHaveTextContent('Semicolon (detected)'));
+    await waitFor(() => expect(heads().join()).toMatch(/x.*y/));
+    await remove(0);
+    await enabled('import-next');
+    expect(screen.getByTestId('import-separator')).toHaveTextContent('Comma (detected)');
+    expect(screen.getByTestId('import-encoding')).toHaveTextContent('EUC-KR');
+    expect(heads().join()).toContain('이름');
+    // what the user picks stays for the next file
+    fireEvent.click(screen.getByTestId('import-separator'));
+    fireEvent.click(await screen.findByRole('option', { name: /Semicolon/ }));
+    add(testFile('more.csv', 'p,q\n1,2\n'));
+    await waitFor(() => expect(screen.getAllByTestId('import-file-remove')).toHaveLength(2));
+    await remove(0);
+    await waitFor(() => expect(heads().join()).toContain('p,q'));
+    expect(screen.getByTestId('import-separator')).toHaveTextContent('Semicolon');
+    expect(screen.getByTestId('import-separator')).not.toHaveTextContent('detected');
+});
+
+it('shows no row of a file before it for one that has none, and does not hold the others to it', async () => {
+    add(testFile('good.csv', 'a,b\n1,2\n'), testFile('header.csv', 'a,b\n'));
+    await waitFor(() => expect(screen.getByTestId('import-preview')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('import-files')).toHaveTextContent('There are no rows in this file.'));
+    await remove(0);
+    await waitFor(() => expect(screen.queryByTestId('import-preview')).toBeNull());
+    act(resetImport);
+    add(testFile('empty.csv', ''), testFile('good.csv', 'a;b\n1;2\n'));
+    await waitFor(() => expect(screen.getByTestId('import-files')).toHaveTextContent('Ready'));
+    expect(screen.getByTestId('import-files')).not.toHaveTextContent('differ');
+    await remove(0);
+    await enabled('import-next');
+    expect(heads().join()).toMatch(/a.*b/);
+});
+
+it('says that the table of a load done again is gone', async () => {
+    const sToast = jest.spyOn(Toast, 'error').mockImplementation(() => '');
+    act(() => void importAgain({ database: 'MACHBASEDB', user: 'SYS', table: 'GONE', files: [{ name: 'codes.csv' }], spec: { columns: ['x'] } } as any));
+    add(testFile('codes.csv', CODES));
+    await waitFor(() => expect(sToast).toHaveBeenCalledTimes(1));
+    render(<>{sToast.mock.calls[0][0]}</>);
+    expect(screen.getByText('The table is not there any more.')).toBeInTheDocument();
+    expect(screen.getByTestId('import-table-pick')).toHaveValue('');
+});
+
+it('says that the separator picked splits nothing, and still goes on with it', async () => {
+    await choose(testFile('codes.csv', 'code,"label"\n1,"one"\n2,"two"\n'));
+    const pick = async (aName: RegExp) => {
+        fireEvent.click(screen.getByTestId('import-separator'));
+        fireEvent.click(await screen.findByRole('option', { name: aName }));
+    };
+    await pick(/Semicolon/);
+    expect(await screen.findByTestId('import-unsplit')).toHaveTextContent('This separator leaves one column. Change it to a comma.');
+    // the lines may be one column
+    await enabled('import-next');
+    expect(screen.getByTestId('import-view')).toBeEnabled();
+    expect(message()).toBe('Nothing is written to a table yet.');
+    fireEvent.click(screen.getByTestId('import-first-row'));
+    fireEvent.click(await screen.findByRole('option', { name: /Data/ }));
+    await waitFor(() => expect(heads().join()).toContain('Column 1'));
+    expect(screen.getByTestId('import-unsplit')).toBeInTheDocument();
+    await pick(/Comma/);
+    await enabled('import-next');
+    expect(screen.queryByTestId('import-unsplit')).toBeNull();
+    // one column it is, whose words have commas
+    for (const sText of ['note\nstopped\nstopped, then started\n', 'over heat, slowed, stopped\nstarted\nslowed, started\ncalled\n']) {
+        act(resetImport);
+        await choose(testFile('notes.csv', sText));
+        await pick(/Semicolon/);
+        await enabled('import-next');
+        expect(screen.queryByTestId('import-unsplit')).toBeNull();
+    }
+    // what is wrong with it is another thing
+    act(resetImport);
+    await choose(testFile('decimal.csv', '1,5;2,5;"a"\n2,5;3,5;"b\n3,5;4,5;"c"\n'));
+    await pick(/Semicolon/);
+    await waitFor(() => expect(screen.getByTestId('import-files')).toHaveTextContent('The quote opened on line 2'));
+    expect(screen.queryByTestId('import-unsplit')).toBeNull();
+    // the quote of its first name takes all the rows
+    act(resetImport);
+    await choose(testFile('quoted.csv', '"sensor name",time,value\nM01,1797811200000,1\nM01,1797811201000,2\n'));
+    await pick(/Semicolon/);
+    expect(await screen.findByTestId('import-unsplit')).toBeInTheDocument();
+});
+
+const again = (aOptions: object, aSpec: object = {}) =>
+    act(
+        () =>
+            void importAgain({
+                database: 'MACHBASEDB',
+                user: 'SYS',
+                table: 'CODES',
+                files: [{ name: 'codes.csv' }],
+                spec: { options: { separator: ',', header: true, encoding: 'utf-8', timeZone: 'UTC', ...aOptions }, ...aSpec },
+            } as any),
+    );
+
+it('keeps the time format that was picked, for a load done again and while another separator is tried', async () => {
+    const sText = 'time,v\n1234567890,1\n';
+    again({ timeFormat: 'ms' }, { picked: { timeFormat: true } });
+    add(testFile('codes.csv', sText));
+    await waitFor(() => expect(screen.getByTestId('import-table-pick')).toHaveValue('CODES (LOOKUP)'));
+    await click('import-back');
+    expect(screen.getByTestId('import-time-format')).toHaveTextContent(/millisecond/i);
+    const separate = async (aName: RegExp) => {
+        fireEvent.click(screen.getByTestId('import-separator'));
+        fireEvent.click(await screen.findByRole('option', { name: aName }));
+    };
+    await separate(/Semicolon/);
+    await screen.findByTestId('import-unsplit');
+    await separate(/Comma/);
+    await enabled('import-next');
+    expect(screen.getByTestId('import-time-format')).toHaveTextContent(/millisecond/i);
+});
+
+it('tells how the next file is written when the one of a load done again is taken away', async () => {
+    again({ timeFormat: 'iso' });
+    add(testFile('codes.csv', CODES));
+    await waitFor(() => expect(screen.getByTestId('import-table-pick')).toHaveValue('CODES (LOOKUP)'));
+    await click('import-back');
+    // tried another, and set back
+    for (const sName of [/Semicolon/, /Comma/]) {
+        fireEvent.click(screen.getByTestId('import-separator'));
+        fireEvent.click(await screen.findByRole('option', { name: sName }));
+        await waitFor(() => expect(heads()).toHaveLength(sName.test('Comma') ? 3 : 2));
+    }
+    await enabled('import-next');
+    add(testFile('semi.csv', 'x;y\n1;2\n'));
+    await waitFor(() => expect(screen.getByTestId('import-files')).toHaveTextContent('differ from those of codes.csv'));
+    await remove(0);
+    await enabled('import-next');
+    expect(screen.getByTestId('import-separator')).toHaveTextContent('Semicolon (detected)');
+    expect(heads().join()).toMatch(/x.*y/);
+});
+
+it('still tells the separator when another option is changed while the file is read', async () => {
+    const sText = 'x;y\n1;2\n';
+    listStage(stageFile('b/semi.csv', sText));
+    let answer = () => {};
+    mock(readStageBytes).mockImplementationOnce(async function* () {
+        await new Promise<void>((aDone) => (answer = aDone));
+        yield { data: new TextEncoder().encode(sText), end: sText.length, size: sText.length };
+    });
+    await pickStage('b/semi.csv');
+    fireEvent.click(screen.getByTestId('import-first-row'));
+    fireEvent.click(await screen.findByRole('option', { name: /Data/ }));
+    await act(async () => answer());
+    await enabled('import-next');
+    expect(screen.getByTestId('import-separator')).toHaveTextContent('Semicolon (detected)');
+    expect(heads().join()).toContain('Column 2');
+});
+
+const SECOND = '1797811200000000000';
+const timeTable = () =>
+    mock(readSchema).mockResolvedValue({
+        columns: [
+            { name: 'TIME', type: 'DATETIME', flag: 0, role: '', numeric: false, meta: false },
+            { name: 'NAME', type: 'VARCHAR(20)', flag: 0, role: '', numeric: false, meta: false },
+        ],
+        indexes: [],
+    });
+const sentRows = () => mock(insertRows).mock.calls.flatMap(([, aRows]) => aRows);
+/** Checks what is chosen, and loads it. Answers what is said of its times. */
+const loadAll = async () => {
+    await click('import-next');
+    await screen.findByTestId('import-load');
+    // a test before it had a file of this name and size
+    if (screen.queryByTestId('import-load-again')) await click('import-load-again');
+    const sLines = screen.queryAllByTestId('import-time-reading').map(({ textContent }) => textContent);
+    await click('import-load');
+    await enabled('import-another');
+    return sLines;
+};
+
+it.each([
+    ['text, where it was Unix time', { timeFormat: 'ms' }, '2026-12-21T00:00:00Z'],
+    ['Unix time, where it was text', { timeFormat: 'iso' }, '1797811200000'],
+    ['seconds, where they were milliseconds', { timeFormat: 'ms' }, '1797811200'],
+    ['milliseconds, where they were microseconds', { timeFormat: 'us' }, '1797811200000'],
+])('reads the times of a load done again as they are written now: %s', async (_, aOptions, aTime) => {
+    timeTable();
+    again(aOptions, { picked: {} });
+    add(testFile('codes.csv', `time,name\n${aTime},a\n`));
+    await waitFor(() => expect(screen.getByTestId('import-table-pick')).toHaveValue('CODES (LOOKUP)'));
+    await enabled('import-next');
+    await loadAll();
+    expect(sentRows()).toEqual([[SECOND, 'a']]);
+});
+
+it('tells the separator of a load done again from the file, unless it was picked', async () => {
+    const sText = 'time;name\n1797811200000;a\n';
+    timeTable();
+    again({ separator: ',', timeFormat: 'ms' });
+    add(testFile('codes.csv', sText));
+    await waitFor(() => expect(screen.getByTestId('import-table-pick')).toHaveValue('CODES (LOOKUP)'));
+    await enabled('import-next');
+    await loadAll();
+    expect(sentRows()).toEqual([[SECOND, 'a']]);
+    act(resetImport);
+    again({ separator: '|', timeFormat: 'ms' }, { picked: { separator: true } });
+    add(testFile('codes.csv', sText));
+    await waitFor(() => expect(screen.getByTestId('import-separator')).toHaveTextContent('Vertical bar'));
+    expect(await screen.findByTestId('import-unsplit')).toBeInTheDocument();
+});
+
+it('stays at the files with a load done again whose separator splits nothing, and goes on as it was', async () => {
+    timeTable();
+    again({ separator: '|', timeFormat: 'ms' }, { picked: { separator: true } });
+    add(testFile('codes.csv', 'time;name\n1797811200000;a\n'));
+    expect(await screen.findByTestId('import-unsplit')).toHaveTextContent('a semicolon');
+    fireEvent.click(screen.getByTestId('import-separator'));
+    fireEvent.click(await screen.findByRole('option', { name: /Semicolon/ }));
+    await waitFor(() => expect(screen.getByTestId('import-table-pick')).toHaveValue('CODES (LOOKUP)'));
+    await enabled('import-next');
+    await loadAll();
+    expect(sentRows()).toEqual([[SECOND, 'a']]);
+    // a log that is one column, as it was the last time
+    act(resetImport);
+    again({ separator: ';' }, { picked: { separator: true }, mapping: { 'event, at': 'NAME' } });
+    add(testFile('codes.csv', 'event, at\n10:00:01,123 started\n10:00:02,456 stopped\n'));
+    expect(await screen.findByTestId('import-unsplit')).toBeInTheDocument();
+    await enabled('import-next');
+    await click('import-next');
+    await waitFor(() => expect(screen.getByTestId('import-table-pick')).toHaveValue('CODES (LOOKUP)'));
+    await enabled('import-next');
+    mock(insertRows).mockClear();
+    await loadAll();
+    expect(sentRows()).toEqual([['10:00:01,123 started'], ['10:00:02,456 stopped']]);
+});
+
+const TIMES = { iso: '2026-12-21T00:00:00Z', ms: '1797811200000', sec: '1797811200' };
+it.each([
+    ['iso', 'ms'],
+    ['ms', 'iso'],
+    ['ms', 'sec'],
+    ['sec', 'ms'],
+] as const)('reads the times of each file as they are written: %s, then %s', async (aFirst, aSecond) => {
+    timeTable();
+    // the second has its columns the other way round
+    await choose(testFile('first.csv', `time,name\n${TIMES[aFirst]},a\n`), testFile('second.csv', `name,time\nb,${TIMES[aSecond]}\n`));
+    await pickTable();
+    expect(await loadAll()).toHaveLength(2);
+    expect(sentRows()).toEqual([
+        [SECOND, 'a'],
+        [SECOND, 'b'],
+    ]);
+});
+
+it('reads the times of every file in the format that is picked', async () => {
+    timeTable();
+    await choose(testFile('ms.csv', `time,name\n${TIMES.ms},a\n`), testFile('sec.csv', `time,name\n${TIMES.sec},b\n`));
+    fireEvent.click(screen.getByTestId('import-time-format'));
+    fireEvent.click(await screen.findByRole('option', { name: /Unix.*microsecond/i }));
+    await pickTable();
+    await loadAll();
+    expect(sentRows()).toEqual([
+        ['1797811200000000', 'a'],
+        ['1797811200000', 'b'],
+    ]);
+});
+
+const PARQUET = {
+    ms: ['int64', '1797811200000'],
+    sec: ['int64', '1797811200'],
+    utc: ['datetime', '2026-12-21T00:00:00Z'],
+    wall: ['TIMESTAMP WITHOUT TIME ZONE', '2026-12-21 00:00:00.000000000'],
+} as const;
+const pickParquet = async (...aKinds: (keyof typeof PARQUET)[]) => {
+    listStage(...aKinds.map((aKind) => stageFile(`b/${aKind}.parquet`, 'PAR1')));
+    const kindOf = ({ path }: { path: string }) => PARQUET[path.slice(2, -8) as keyof typeof PARQUET];
+    mock(countStageRows).mockResolvedValue({ ok: true, data: 1 });
+    mock(readStageHead).mockImplementation(async (aFile) => ({
+        ok: true,
+        data: {
+            columns: [
+                { name: 'time', type: kindOf(aFile)[0] },
+                { name: 'name', type: 'string' },
+            ],
+            rows: [],
+        },
+    }));
+    mock(readStageRows).mockImplementation(async function* (aFile) {
+        yield [[kindOf(aFile)[1], 'a']];
+    });
+    await pickStage(...aKinds.map((aKind) => `b/${aKind}.parquet`));
+    await enabled('import-next');
+};
+it.each([
+    ['ms', 'sec'],
+    ['sec', 'ms'],
+    ['utc', 'ms'],
+    ['ms', 'utc'],
+] as const)('reads the times of each Parquet file as that one has them: %s, then %s', async (aFirst, aSecond) => {
+    timeTable();
+    await pickParquet(aFirst, aSecond);
+    expect(screen.queryByTestId('import-time-zone')).toBeNull();
+    await pickTable();
+    expect(await loadAll()).toHaveLength(2);
+    expect(sentRows()).toEqual([
+        [SECOND, 'a'],
+        [SECOND, 'a'],
+    ]);
+});
+
+it('asks the zone where one of the Parquet files has times without one', async () => {
+    timeTable();
+    await pickParquet('utc', 'wall');
+    expect(screen.getByTestId('import-time-zone')).toBeInTheDocument();
+    await pickTable();
+    const sLines = await loadAll();
+    expect(sLines[0]).toContain('UTC');
+    expect(sLines[1]).toContain('Change');
+});
+
+it.each([
+    ['UTC, and a word that is no time', ['2026-12-21T00:00:00Z', 'N/A', ...Array(20).fill('2026-12-21T00:00:00Z')], false],
+    ['UTC, and one without a zone', ['2026-12-21T00:00:00Z', '2026-12-21 00:00:00'], true],
+    ['digits that take a zone', ['20261221000000'], true],
+])('asks the zone of a Parquet file whose times are text only where it is needed: %s', async (_, aTimes, isAsked) => {
+    parquet([isAsked && aTimes.length === 1 ? 'v' : 'time', 'string']);
+    mock(countStageRows).mockResolvedValue({ ok: true, data: aTimes.length });
+    mock(readStageRows).mockImplementation(async function* () {
+        yield aTimes.map((aTime) => [aTime]);
+    });
+    await pickStage('b/press.parquet');
+    await enabled('import-next');
+    expect(screen.queryAllByTestId('import-time-zone')).toHaveLength(isAsked ? 1 : 0);
+});
+
+it('leaves out times no unit is told of, where that of another file does not suit them, until it is picked', async () => {
+    timeTable();
+    const pickMs = async () => {
+        fireEvent.click(screen.getByTestId('import-time-format'));
+        fireEvent.click(await screen.findByRole('option', { name: /millisecond/i }));
+    };
+    const rowsOf = (aTimes: string[]) => `time,name\n${aTimes.map((aTime, i) => `${aTime},${i}\n`).join('')}`;
+    const sTimes = (aTime: string) => [aTime, 'N/A', aTime, 'N/A'];
+    const sFirst = testFile('ms.csv', rowsOf([TIMES.ms]));
+    const checked = async () => {
+        await click('import-next');
+        return (await screen.findByTestId('import-load')).textContent;
+    };
+    // seconds are not milliseconds of 1970; the same unit goes in
+    for (const [aTime, aCount] of [
+        [TIMES.sec, 1],
+        [TIMES.ms, 3],
+    ] as const) {
+        await choose(sFirst, testFile('second.csv', rowsOf(sTimes(aTime))));
+        await pickTable();
+        expect(await checked()).toContain(`Load ${aCount} row`);
+        act(resetImport);
+    }
+    // of 1999, in the unit of the first one: it is so when the user says it
+    await choose(sFirst, testFile('second.csv', rowsOf(['946598400000', '946598401000'])));
+    await pickMs();
+    await pickTable();
+    await loadAll();
+    expect(sentRows().map(([aTime]) => aTime)).toEqual([SECOND, '946598400000000000', '946598401000000000']);
+    act(resetImport);
+    // nor is the unit of the last time taken over without a word
+    for (const [aPicked, aCount] of [
+        [{}, 0],
+        [{ timeFormat: false }, 0],
+        [{ timeFormat: true }, 1],
+    ] as const) {
+        const spec = {
+            options: { separator: ',', header: true, encoding: 'utf-8', timeFormat: 'ms', timeZone: 'UTC' },
+            picked: aPicked,
+            mapping: { time: 'TIME' },
+        };
+        act(() => void importAgain({ database: 'MACHBASEDB', user: 'SYS', table: 'CODES', files: [{ name: 'a.csv' }], spec } as any));
+        fireEvent.change(screen.getByTestId('import-file-input'), { target: { files: [testFile('a.csv', rowsOf(['946598400000']))] } });
+        await screen.findByTestId('import-map-time');
+        await enabled('import-next');
+        expect(await checked()).toContain(`Load ${aCount} row`);
+        act(resetImport);
+    }
+});
+
+it('takes the format of the first file for one whose times are empty at its start', async () => {
+    timeTable();
+    await choose(testFile('ms.csv', `time,name\n${TIMES.ms},a\n`), testFile('late.csv', `time,name\n${',\n'.repeat(200)}${TIMES.ms},b\n`));
+    await pickTable();
+    await loadAll();
+    expect(sentRows().filter(([aTime]) => aTime)).toEqual([
+        [SECOND, 'a'],
+        [SECOND, 'b'],
+    ]);
+});
+
+it('asks the zone where any of the files has clock times', async () => {
+    await choose(testFile('ms.csv', `time,name\n${TIMES.ms},a\n`), testFile('iso.csv', 'time,name\n2026-12-21 00:00:00,b\n'));
+    expect(screen.getByTestId('import-time-zone')).toBeInTheDocument();
+});
+
+const utf16 = (aText: string) => Uint8Array.from([0xff, 0xfe, ...[...aText].flatMap((aChar) => [aChar.charCodeAt(0) & 0xff, aChar.charCodeAt(0) >> 8])]);
+// time,name and a row whose name is 정상, in CP949
+const CP949 = Uint8Array.from([...new TextEncoder().encode(`time,name\n${TIMES.ms},`), 0xc1, 0xa4, 0xbb, 0xf3, 0x0a]);
+
+it('reads each file in its own encoding, unless one is picked', async () => {
+    timeTable();
+    const sFiles = {
+        utf16: utf16(`time,name\n${TIMES.ms},이름\n`),
+        utf8: `time,name\n${TIMES.ms},상태\n`,
+        korean: CP949,
+        english: `time,name\n${TIMES.ms},ok\n`,
+    };
+    for (const [aFirst, aSecond, aNames] of [
+        ['utf16', 'utf8', ['이름', '상태']],
+        ['utf8', 'utf16', ['상태', '이름']],
+        ['english', 'korean', ['ok', '정상']],
+        ['korean', 'english', ['정상', 'ok']],
+    ] as const) {
+        await choose(testFile(`${aFirst}.csv`, sFiles[aFirst]), testFile(`${aSecond}.csv`, sFiles[aSecond]));
+        await pickTable();
+        await loadAll();
+        expect(sentRows().map(([, aName]) => aName)).toEqual(aNames);
+        mock(insertRows).mockClear();
+        act(resetImport);
+    }
+    await choose(testFile('korean.csv', CP949), testFile('utf8.csv', sFiles.utf8));
+    fireEvent.click(screen.getByTestId('import-encoding'));
+    fireEvent.click(await screen.findByRole('option', { name: 'UTF-8' }));
+    await enabled('import-next');
+    await pickTable();
+    await loadAll();
+    expect(sentRows()[1][1]).toBe('상태');
+    expect(sentRows()[0][1]).toContain('\ufffd');
+});
+
+it('keeps the letters of a file that begins in English for long, alone and after any other', async () => {
+    timeTable();
+    const sEnglish = `time,name\n${`${TIMES.ms},ok\n`.repeat(20_000)}${TIMES.ms},`;
+    const sLate = {
+        'EUC-KR': Uint8Array.from([...new TextEncoder().encode(sEnglish), 0xc1, 0xa4, 0xbb, 0xf3, 0x0a]),
+        'UTF-8': new TextEncoder().encode(`${sEnglish}정상\n`),
+    };
+    for (const [aName, aBytes] of Object.entries(sLate))
+        for (const sFirst of [undefined, CP949, 'time,name\n']) {
+            const sFile = testFile('late.csv', aBytes);
+            await choose(...(sFirst === undefined ? [sFile] : [testFile('first.csv', sFirst === CP949 ? CP949 : `${sFirst}${TIMES.ms},a\n`), sFile]));
+            if (sFirst === undefined) expect(screen.getByTestId('import-encoding')).toHaveTextContent(aName);
+            await pickTable();
+            await loadAll();
+            expect(sentRows().pop()![1]).toBe('정상');
+            mock(insertRows).mockClear();
+            act(resetImport);
+        }
+});
+
+it('says each way the times are read, of one file or of more', async () => {
+    const sLines = (aLines: (string | null)[]) => aLines.map((aLine) => (aLine!.includes('UTC') ? 'utc' : 'zone'));
+    expect(sLines(await checkTimes('time,v\n2026-12-21T00:00:00Z,1\n2026-12-21 00:00:00,2\n'))).toEqual(['utc', 'zone']);
+    expect(screen.getAllByTestId('import-time-change')).toHaveLength(1);
+    act(resetImport);
+    timeTable();
+    await choose(testFile('none.csv', 'time,name\n2026-12-21 00:00:00,a\n'), testFile('z.csv', 'time,name\n2026-12-21T00:00:00Z,b\n'));
+    await pickTable();
+    expect(sLines(await loadAll())).toEqual(['zone', 'utc']);
+});
+
+it('says how long it took in the words Load history has', async () => {
+    await newTable();
+    await kindLog();
+    await click('import-load');
+    await waitFor(() => expect(message()).toBe('Saved 5 rows to LINE.'));
+    expect(screen.getByTestId('import-result').parentElement).toHaveTextContent('Time taken1 sec');
+});
+
+it('shows each file as it is read, without a table', async () => {
+    await choose(testFile('ms.csv', utf16(`time,name\n${TIMES.ms},이름\n`)), testFile('sec.csv', `time,name\n${TIMES.sec},상태\n`));
+    await click('import-view');
+    fireEvent.click(screen.getByTestId('import-view-file'));
+    fireEvent.click(await screen.findByRole('option', { name: 'sec.csv' }));
+    await waitFor(() => expect(screen.getByTestId('import-view-time-format')).toHaveTextContent('Unix seconds'));
+    await click('import-view-statistics');
+    // none would be there in the encoding of the first
+    await waitFor(() => expect(screen.getByTestId('column-stats')).toHaveTextContent('2026-12-21'));
+    // the format this file is in: nothing is picked for the others
+    fireEvent.click(screen.getByTestId('import-view-time-format'));
+    fireEvent.click(await screen.findByRole('option', { name: /nanosecond/i }));
+    fireEvent.click(screen.getByTestId('import-view-time-format'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Unix seconds' }));
+    await click('import-view-back');
+    timeTable();
+    await pickTable();
+    await loadAll();
+    expect(sentRows()).toEqual([
+        [SECOND, '이름'],
+        [SECOND, '상태'],
+    ]);
+});
+
+const NOW = 'time,name\n1797811200000,a\n';
+it.each([
+    ['a time before 2001, whose unit is not certain', '946598400000', true],
+    ['no time at all', 'N/A', false],
+])('says how a row that is left out can be saved, for %s', async (_, aTime, aIsSaid) => {
+    timeTable();
+    await choose(testFile('now.csv', NOW), testFile('then.csv', `time,name\n${aTime},b\n`));
+    await pickTable();
+    await click('import-next');
+    await screen.findByTestId('import-load');
+    if (!aIsSaid) return expect(screen.queryByTestId('import-time-unsure')).toBeNull();
+    expect(screen.getByTestId('import-time-unsure')).toHaveTextContent('Times outside 2001–2050 are left out');
+    await click('import-time-unsure-change');
+    fireEvent.click(screen.getByTestId('import-time-format'));
+    fireEvent.click(await screen.findByRole('option', { name: /millisecond/i }));
+    await click('import-next');
+    await enabled('import-next');
+    await loadAll();
+    expect(sentRows()).toEqual([
+        [SECOND, 'a'],
+        ['946598400000000000', 'b'],
+    ]);
+});
+
+it.each([
+    ['as they were told by hand to be', NOW, ['946598400000000000', 'b']],
+    // that was said of milliseconds
+    ['but not in the unit of other files', 'time,name\n1797811200,a\n', undefined],
+])('reads the times of a load done again %s', async (_, aFirst, aSecond) => {
+    timeTable();
+    again({ timeFormat: 'ms' }, { picked: { timeFormat: false } });
+    add(testFile('codes.csv', aFirst), testFile('then.csv', 'time,name\n946598400000,b\n'));
+    await waitFor(() => expect(screen.getByTestId('import-table-pick')).toHaveValue('CODES (LOOKUP)'));
+    await enabled('import-next');
+    await loadAll();
+    expect(sentRows()).toEqual([[SECOND, 'a'], aSecond].filter(Boolean));
 });

@@ -1,9 +1,82 @@
 @use '@/design-system/tokens' as t;
 
-// Import data (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css: .stp, .imp, .ft, .i2, .drop, .imt, .rn1;
-// more.css: .nci, .ncp). Weights stay at 500 or less. The screen root is the size container (Screen.Root).
+// Import data (#1610), drawn as the mockup (neo-web-1610-시안소스/v3) and, since 12/23, 큰숫자-구현/E-가져오기와스튜디오.md: no cards, a
+// darker well for what is shown, large numbers. Weights stay at 500 or less. The screen root is the size container
+// (Screen.Root).
 
 $edge: 16px;
+$well: t.$bg-well;
+// thin lines by their weight: between rows, under a head and over the buttons, round a field (and under the pointer), round a button
+$row-line: t.alpha(t.$border-color-default, 0.46);
+$head-line: t.alpha(t.$border-color-default, 0.62);
+$field-line: t.alpha(t.$border-color-default, 0.77);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.58);
+$button-line: t.alpha(t.$border-color-strong, 0.36);
+$button-hover: t.alpha(t.$list-hover-bg, 0.77);
+
+@mixin well {
+    background: $well;
+    border-radius: t.rounded(10px);
+}
+
+@mixin title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 22px;
+}
+
+@mixin big {
+    font-size: 28px;
+    font-weight: 500;
+    letter-spacing: -0.4px;
+    line-height: 36px;
+}
+
+// ---------- the shared frame, as it is on this screen ----------
+
+.screen.screen {
+    background: t.$bg-primary;
+
+    // its fields
+    --neo-field-bg: #{$well};
+    --neo-field-border: #{$field-line};
+
+    // its icon buttons (the design system's ghost button)
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    [data-screen-title] {
+        font-size: 20px;
+        letter-spacing: -0.2px;
+        line-height: 28px;
+    }
+
+    [data-screen-title] ~ p b {
+        font-weight: 500;
+    }
+
+    // a file's own icon stays as it is
+    :not(.fileName) > svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+
+    input[type='checkbox'] {
+        + span {
+            box-sizing: border-box;
+            border-radius: t.rounded(4px);
+        }
+
+        &:not(:checked) + span {
+            background: none;
+        }
+
+        &:not(:checked, :hover) + span {
+            border-color: t.alpha(t.$border-color-strong, 0.82);
+        }
+    }
+}
 
 .quiet {
     color: t.$text-tertiary;
@@ -23,8 +96,13 @@ $edge: 16px;
     align-items: center;
 }
 
+// nothing to look at: only its icon is green
 .good {
-    color: t.$success-text;
+    color: t.$text-tertiary;
+
+    svg {
+        color: t.alpha(t.$success-text, 0.68);
+    }
 }
 
 .warnText,
@@ -35,17 +113,19 @@ $edge: 16px;
 .mono,
 .mono span {
     font-family: 'D2Coding', monospace;
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 18px;
 }
 
 .link {
-    padding: 4px 8px;
+    padding: 0;
     color: t.$accent-text;
     font: inherit;
     font-size: 13px;
+    font-weight: 500;
     background: none;
     border: 0;
-    border-radius: 6px;
+    border-radius: t.rounded(2px);
     cursor: pointer;
 
     &:hover:not(:disabled) {
@@ -59,7 +139,7 @@ $edge: 16px;
 
     &:focus-visible {
         outline: 2px solid t.$border-color-focus;
-        outline-offset: -2px;
+        outline-offset: 2px;
     }
 }
 
@@ -70,13 +150,128 @@ $edge: 16px;
     gap: 7px;
     font-size: 13px;
     white-space: nowrap;
+    border-radius: t.rounded(6px);
+
+    :has(> svg),
+    svg {
+        width: 15px;
+        height: 15px;
+    }
 }
 
 .buttonQuiet.buttonQuiet {
-    color: t.$text-primary;
+    color: t.$text-soft;
+    border-color: $button-line;
+
+    svg {
+        color: t.$text-tertiary;
+    }
+
+    // only its ground changes
+    &:hover:not(:disabled) {
+        color: t.$text-soft;
+        background: $button-hover;
+
+        svg {
+            color: t.$text-tertiary;
+        }
+    }
 
     &:disabled {
         color: t.$text-disabled;
+    }
+}
+
+.iconButton.iconButton {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: t.rounded(6px);
+
+    // the icon alone tells that it is on
+    &.on {
+        --ghost-icon: #{t.$accent-text};
+        --ghost-icon-hover: #{t.$accent-text};
+
+        color: t.$accent-text;
+    }
+}
+
+// ---------- fields: the design system's, smaller ----------
+
+// as wide as its words, unless a class after this one gives a width
+.pick {
+    width: auto;
+
+    [aria-haspopup] {
+        height: 30px;
+        padding-left: 10px;
+        font-weight: 400;
+        border-radius: t.rounded(6px);
+
+        &:hover:not(:disabled, [aria-expanded='true']) {
+            border-color: $field-hover-line;
+        }
+
+        > span {
+            font-size: 13px;
+        }
+    }
+}
+
+// as wide as its field, which holds only the picked one, or as the longest of the others
+.pickMenu {
+    min-width: max-content;
+
+    [role='option'] > span {
+        max-width: min(380px, 60vw);
+    }
+}
+
+.combo.combo {
+    div:has(> input) {
+        height: 30px;
+    }
+
+    input {
+        height: 30px;
+        padding: 0 33px 0 10px;
+        font-size: 13px;
+        border-radius: t.rounded(6px);
+
+        &:hover:not(:disabled, :focus) {
+            border-color: $field-hover-line;
+        }
+    }
+
+    // as the lists beside it have it
+    [aria-haspopup] {
+        right: 9px;
+
+        svg {
+            color: t.$text-tertiary;
+        }
+    }
+}
+
+.input {
+    div:has(> input) {
+        height: 30px;
+        padding: 0 10px;
+        border-radius: t.rounded(6px);
+
+        &:hover:not(:focus-within) {
+            border-color: $field-hover-line;
+        }
+    }
+
+    input {
+        padding: 0;
+
+        &,
+        &::placeholder {
+            font-size: 13px;
+        }
     }
 }
 
@@ -86,8 +281,9 @@ $edge: 16px;
     box-sizing: border-box;
     height: 30px;
     padding: 2px;
-    border: 1px solid t.$border-color-default;
-    border-radius: 7px;
+    background: $well;
+    border: 1px solid $field-line;
+    border-radius: t.rounded(7px);
 
     button {
         height: 24px;
@@ -97,12 +293,12 @@ $edge: 16px;
         white-space: nowrap;
         background: none;
         border: 0;
-        border-radius: 5px;
+        border-radius: t.rounded(5px);
         cursor: pointer;
     }
 
-    button:hover {
-        color: t.$text-primary;
+    button:hover:not(:disabled, [aria-pressed='true']) {
+        color: t.$text-soft;
     }
 
     button:focus-visible {
@@ -110,10 +306,15 @@ $edge: 16px;
         outline-offset: -2px;
     }
 
+    button:disabled {
+        color: t.$text-disabled;
+        cursor: default;
+    }
+
     button[aria-pressed='true'] {
         color: t.$text-primary;
         font-weight: 500;
-        background: t.alpha(t.$neutral-main, 0.3);
+        background: t.alpha(t.$neutral-main, 0.28);
     }
 }
 
@@ -130,7 +331,8 @@ $edge: 16px;
     display: flex;
     flex: none;
     margin: 0;
-    padding: 0 $edge 32px;
+    // 3px more is the top of what scrolls under it: the ring of a field there is not cut off
+    padding: 0 $edge 17px;
     list-style: none;
 
     li {
@@ -156,7 +358,7 @@ $edge: 16px;
         font: inherit;
         background: none;
         border: 0;
-        border-radius: 6px;
+        border-radius: t.rounded(6px);
     }
 
     button:not(:disabled) {
@@ -191,7 +393,7 @@ $edge: 16px;
 
     .done i {
         color: t.$accent-text;
-        border-color: t.$accent-light;
+        border-color: currentcolor;
     }
 
     [aria-current] button {
@@ -206,28 +408,58 @@ $edge: 16px;
     }
 }
 
+// where there is no room for both, the buttons go under the words
 .foot {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    justify-content: flex-end;
     box-sizing: border-box;
     min-height: 54px;
     padding: 8px $edge;
-    border-top: 1px solid t.$border-color-default;
+    border-top: 1px solid $head-line;
 
     p {
-        flex: 1;
+        flex: 1 1 240px;
         min-width: 0;
         margin: 0;
         color: t.$text-secondary;
     }
 }
 
+// what a step holds, down to the line over the buttons
 .cards {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    box-sizing: border-box;
+    min-height: 100%;
+    padding: 3px 0 $edge;
+}
+
+// a titled one: further from what is over it, and the last one takes the height that is left
+.part {
+    display: flex;
+    flex-direction: column;
+
+    > :last-child {
+        flex: 1 0 auto;
+    }
+
+    * + & {
+        margin-top: 12px;
+    }
+
+    &:last-child {
+        flex: 1 0 auto;
+    }
+
+    // a statement is as tall as its lines
+    &.natural {
+        flex: none;
+    }
 }
 
 // ---------- the files ----------
@@ -238,27 +470,35 @@ $edge: 16px;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    height: 100%;
-    min-height: 200px;
-    max-height: 360px;
-    color: t.$text-secondary;
-    background: t.$bg-elevated;
-    border: 1.5px dashed t.$border-color-default;
-    border-radius: 8px;
+    min-height: max(200px, calc(100% - 3px));
+    margin-top: 3px;
+    padding-block: 16px;
+    color: t.$text-tertiary;
+    background: $well;
+    border: 1px dashed t.alpha(t.$border-color-strong, 0.43);
+    border-radius: t.rounded(10px);
 
     > svg {
+        flex: none;
         margin-bottom: 8px;
         color: t.$accent-text;
     }
 
     b {
+        padding: 0 16px;
         color: t.$text-primary;
-        font-size: 14px;
+        font-size: 15px;
         font-weight: 500;
+        line-height: 22px;
+        text-align: center;
+        overflow-wrap: anywhere;
     }
 
     p {
-        margin: 2px 0 14px;
+        margin: 2px 0 16px;
+        padding: 0 16px;
+        text-align: center;
+        overflow-wrap: anywhere;
     }
 }
 
@@ -269,23 +509,17 @@ $edge: 16px;
     justify-content: center;
 }
 
-.dropZone p {
-    padding: 0 16px;
-    text-align: center;
-    overflow-wrap: anywhere;
-}
-
 .notice {
     display: flex;
     flex: none;
-    gap: 10px;
+    gap: 9px;
     align-items: center;
-    margin: 0 $edge 12px;
-    padding: 5px 8px 5px 12px;
-    min-height: 40px;
+    margin: 3px $edge 9px;
+    padding: 8px 12px;
+    min-height: 46px;
     box-sizing: border-box;
-    background: t.alpha(t.$warning-main, 0.12);
-    border-radius: 6px;
+    background: t.alpha(t.$warning-main, 0.16);
+    border-radius: t.rounded(6px);
 
     > svg {
         flex: none;
@@ -328,15 +562,17 @@ $edge: 16px;
     font-weight: 500;
     background: color-mix(in srgb, t.$bg-primary 88%, transparent);
     border: 1.5px dashed t.$accent-light;
-    border-radius: 8px;
+    border-radius: t.rounded(10px);
     pointer-events: none;
 }
 
 .fileStep {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    height: 100%;
+    gap: 24px;
+    box-sizing: border-box;
+    min-height: 100%;
+    padding-top: 3px;
 }
 
 .filesTable {
@@ -374,37 +610,74 @@ $edge: 16px;
     display: flex;
     gap: 9px;
     align-items: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
 
     svg {
         flex: none;
         width: 16px;
         height: 16px;
     }
-}
-
-.reading {
-    display: grid;
-    flex: 1 0 auto;
-    grid-template-columns: 312px minmax(0, 1fr);
-    gap: 12px;
-    min-height: 256px;
-}
-
-.fields {
-    display: grid;
-    grid-template-columns: 78px minmax(0, 1fr);
-    gap: 8px 0;
-    align-items: center;
 
     > span {
-        color: t.$text-secondary;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 }
 
-.infoWide {
-    grid-template-columns: 360px minmax(0, 1fr);
+// how the files are read, on one line where there is room
+.fields {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+
+    > div {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+
+        > span {
+            flex: none;
+            color: t.$text-secondary;
+        }
+    }
+
+    .pick,
+    .combo {
+        min-width: 104px;
+    }
+
+    .separator {
+        min-width: 117px;
+    }
+
+    .timeFormat {
+        min-width: 160px;
+    }
+
+    // as wide as the zone's name
+    .combo input {
+        field-sizing: content;
+        min-width: 104px;
+        max-width: 240px;
+    }
+
+    > p {
+        flex: none;
+        align-self: center;
+        max-width: 100%;
+        margin: 0;
+        color: t.$error-text;
+    }
+}
+
+// a file with types of its own, beside its first rows
+.typed {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 12px;
+    min-height: 256px;
 }
 
 .fileInfo {
@@ -422,21 +695,28 @@ $edge: 16px;
     }
 
     th {
-        padding: 0 $edge 8px;
-        color: t.$text-tertiary;
-        font-size: 12px;
-        font-weight: 400;
+        height: 32px;
+        padding: 0 $edge;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
         text-align: left;
-        border-bottom: 1px solid t.$border-color-default;
+        box-shadow: inset 0 -1px $head-line;
     }
 
     td {
-        height: 34px;
+        height: 40px;
         padding: 0 $edge;
         overflow: hidden;
+        color: t.$text-soft;
         text-overflow: ellipsis;
         white-space: nowrap;
-        border-bottom: 1px solid t.$border-color-default;
+        box-shadow: inset 0 -1px $row-line;
+
+        &:first-child {
+            color: t.$text-primary;
+            font-weight: 500;
+        }
     }
 
     th:first-child {
@@ -455,9 +735,10 @@ $edge: 16px;
 
     p {
         margin: 0;
-        padding: 10px $edge 14px;
+        padding: 12px $edge;
         color: t.$text-tertiary;
-        font-size: 12.5px;
+        font-size: 12px;
+        line-height: 18px;
     }
 }
 
@@ -480,14 +761,13 @@ $edge: 16px;
 
 .preview {
     position: relative;
+    flex: 1 0 200px;
     min-width: 0;
 
-    // the grid scrolls inside; it does not make the row taller
+    // the grid scrolls inside; it does not make the step taller
     > div {
         position: absolute;
         inset: 0;
-        display: flex;
-        flex-direction: column;
 
         > :last-child {
             flex: 1;
@@ -505,7 +785,8 @@ $edge: 16px;
         border-spacing: 0;
         border-collapse: separate;
         width: 100%;
-        font-size: 12.5px;
+        font-size: 12px;
+        line-height: 18px;
     }
 
     // the app sets a font on every element
@@ -514,21 +795,22 @@ $edge: 16px;
     }
 
     th {
-        height: 38px;
+        height: 40px;
         padding: 0 10px;
         color: t.$text-primary;
-        font-weight: 400;
-        line-height: 1.25;
+        font-weight: 500;
+        line-height: 15px;
         text-align: left;
         white-space: nowrap;
-        background: t.$bg-elevated;
-        border-bottom: 1px solid t.$border-color-default;
+        background: $well;
+        box-shadow: inset 0 -1px $head-line;
     }
 
     small {
         display: block;
-        color: t.$text-tertiary;
+        color: t.$text-muted;
         font-size: 11px;
+        font-weight: 400;
     }
 
     td {
@@ -537,34 +819,64 @@ $edge: 16px;
         height: 28px;
         padding: 0 10px;
         overflow: hidden;
+        color: t.$text-soft;
         text-overflow: ellipsis;
         white-space: nowrap;
-        border-bottom: 1px solid t.$border-color-default;
+
+        // the list's own spacer row has a single cell
+        &:not(:only-child) {
+            box-shadow: inset 0 -1px $row-line;
+        }
+    }
+
+    tr:hover td {
+        background: t.$soft-hover-bg;
     }
 
     .number {
         text-align: right;
+        font-variant-numeric: tabular-nums;
     }
 
     th:first-child,
     td:first-child {
-        padding-left: $edge;
-        color: t.$text-tertiary;
+        color: t.$text-muted;
+        font-weight: 400;
     }
 
-    // the rest is shared among the columns; the head only, as the list's own spacer row has one cell
+    // the rest is shared among the columns; the head only, as the spacer row has one cell
     th:first-child {
-        width: 34px;
+        width: 56px;
+        min-width: 56px;
+        box-sizing: border-box;
     }
+}
+
+// more rows under the last one in sight, as in the data explorer
+.gridMore {
+    mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
 }
 
 // ---------- the columns ----------
 
 .target {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    min-height: 32px;
+
+    h3 {
+        @include title;
+
+        margin-right: 8px;
+    }
+
+    > .quiet {
+        font-size: 12px;
+        line-height: 18px;
+    }
 }
 
 .table {
@@ -572,17 +884,21 @@ $edge: 16px;
 }
 
 .tableName {
-    width: 190px;
+    width: 167px;
 }
 
 .tableKind {
-    width: 150px;
+    min-width: 127px;
 }
 
 .choices {
     display: flex;
-    gap: 12px;
+    gap: 16px;
     align-items: center;
+
+    label > span:last-child {
+        color: t.$text-secondary;
+    }
 }
 
 .wide {
@@ -591,26 +907,27 @@ $edge: 16px;
 
 .mapping {
     width: 100%;
-    border-collapse: collapse;
+    border-spacing: 0;
 
     th {
         height: 32px;
         padding: 0 12px;
-        color: t.$text-tertiary;
-        font-size: 11.5px;
-        font-weight: 400;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
         text-align: left;
         white-space: nowrap;
+        box-shadow: inset 0 -1px $head-line;
     }
 
     td {
-        max-width: 220px;
-        height: 43px;
+        height: 44px;
         padding: 0 12px;
         overflow: hidden;
+        color: t.$text-soft;
         text-overflow: ellipsis;
         white-space: nowrap;
-        border-top: 1px solid t.$border-color-default;
+        box-shadow: inset 0 -1px $row-line;
     }
 
     th:first-child,
@@ -618,14 +935,18 @@ $edge: 16px;
         padding-left: $edge;
     }
 
-    .number {
-        width: 34px;
-        color: t.$text-tertiary;
-        text-align: right;
+    th:last-child,
+    td:last-child {
+        padding-right: $edge;
     }
 
-    td:nth-child(2) {
-        color: t.$text-secondary;
+    .source {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    .sample {
+        color: t.$text-tertiary;
     }
 
     .off td {
@@ -633,38 +954,73 @@ $edge: 16px;
     }
 
     .arrow {
-        width: 20px;
-        color: t.$text-tertiary;
+        width: 36px;
+        padding: 0;
         line-height: 0;
     }
 
     small {
-        margin-left: 4px;
+        margin-left: 2px;
         color: t.$text-tertiary;
         font-size: 12px;
+    }
+}
+
+// each column of the file against one of the table
+.matched {
+    // as wide as its share, whatever it holds
+    td:not(.arrow, :nth-child(4)) {
+        max-width: 0;
+    }
+
+    th:nth-child(1) {
+        width: 15%;
+        min-width: 90px;
+    }
+
+    // a whole time is read in both
+    th:nth-child(2),
+    th:nth-child(5) {
+        min-width: 150px;
+    }
+
+    th:nth-child(2) {
+        width: 24%;
+    }
+
+    th:nth-child(4) {
+        width: 33%;
+    }
+
+    .arrow {
+        min-width: 36px;
     }
 }
 
 .newColumns {
     td {
         max-width: 160px;
-        padding: 0 8px;
-    }
-
-    th {
-        padding: 0 8px;
-    }
-
-    td:nth-child(2) {
-        color: inherit;
-    }
-
-    td:nth-child(3) {
-        color: t.$text-secondary;
+        height: 40px;
     }
 
     td:last-child {
         max-width: none;
+    }
+
+    .number {
+        box-sizing: border-box;
+        width: 56px;
+        min-width: 56px;
+        text-align: right;
+    }
+
+    td.number {
+        color: t.$text-tertiary;
+    }
+
+    .arrow {
+        width: 16px;
+        padding: 0 12px;
     }
 }
 
@@ -675,45 +1031,42 @@ $edge: 16px;
 }
 
 .column {
-    width: 200px;
+    width: 208px;
 }
 
 .name {
-    width: 144px;
+    width: 150px;
 }
 
 .role {
-    width: 164px;
+    width: 156px;
 }
 
 .type {
-    width: 124px;
-}
-
-.format {
-    width: 196px;
+    width: 118px;
 }
 
 .size {
-    width: 66px;
+    width: 70px;
 }
 
 .fixed {
-    width: 240px;
+    width: 100%;
+    max-width: 240px;
 }
 
 .code {
     max-height: 260px;
-    padding: 8px 0;
+    box-sizing: border-box;
+    padding: 12px 0;
     overflow: auto;
-    background: t.$bg-primary;
-    border-radius: 6px;
 }
 
 // ---------- the check ----------
 
 .figures {
     display: grid;
+    flex: none;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
 }
@@ -721,25 +1074,30 @@ $edge: 16px;
 .figure {
     display: flex;
     flex-direction: column;
-    padding-top: 14px;
+    gap: 2px;
 
     > span {
-        color: t.$text-secondary;
+        color: t.$text-tertiary;
+        line-height: 20px;
     }
 
     b {
-        font-size: 22px;
-        font-weight: 500;
-        letter-spacing: -0.02em;
-        line-height: 32px;
+        @include big;
+
+        padding-bottom: 7px;
+
+        small {
+            font-size: 13px;
+            letter-spacing: 0;
+        }
     }
 
     small {
         overflow: hidden;
         color: t.$text-tertiary;
-        font-size: 12.5px;
+        font-size: 12px;
         font-weight: 400;
-        letter-spacing: 0;
+        line-height: 18px;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
@@ -757,32 +1115,25 @@ $edge: 16px;
 }
 
 .line {
+    @include well;
+
     display: flex;
+    flex: none;
     gap: 6px 16px;
     align-items: center;
-    min-height: 40px;
+    min-height: 44px;
     box-sizing: border-box;
-    padding: 5px $edge;
-    background: t.$bg-elevated;
-    border: 1px solid t.$border-color-default;
-    border-radius: 8px;
+    padding: 6px $edge;
+    color: t.$text-soft;
 
     > span {
         min-width: 0;
         overflow-wrap: anywhere;
     }
 
-    > :last-child {
+    > .link {
         flex: none;
         margin-left: auto;
-    }
-
-    > .link:last-child {
-        margin-right: -8px;
-    }
-
-    > span:last-child {
-        flex: 1;
     }
 
     > svg {
@@ -790,11 +1141,50 @@ $edge: 16px;
     }
 
     > svg + span {
-        margin-left: -8px;
+        flex: 1;
+        margin-left: -7px;
     }
 
     b {
         font-weight: 500;
+    }
+}
+
+// files that are in the table already
+.before {
+    @include well;
+
+    display: flex;
+    flex: none;
+    gap: 9px;
+    align-items: flex-start;
+    padding: 14px $edge;
+
+    > svg {
+        flex: none;
+        margin-top: 1px;
+    }
+
+    > div {
+        display: grid;
+        justify-items: start;
+        min-width: 0;
+    }
+
+    p {
+        margin: 0;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+    }
+
+    label {
+        margin-top: 8px;
+
+        > * {
+            line-height: 20px;
+        }
     }
 }
 
@@ -809,21 +1199,38 @@ $edge: 16px;
         white-space: normal;
         overflow-wrap: anywhere;
     }
+
+    :is(th, td):last-child {
+        min-width: 140px;
+    }
 }
 
 // ---------- the load ----------
 
+// the name takes what the others leave, and does not push them out
+.loadedFiles {
+    th:first-child {
+        width: 40%;
+    }
+
+    td:first-child {
+        max-width: 0;
+        overflow: hidden;
+    }
+}
+
 .progress {
     height: 8px;
-    margin: 10px 0 12px;
+    margin: 10px 0 14px;
     overflow: hidden;
     background: t.$border-color-default;
-    border-radius: 4px;
+    border-radius: t.rounded(4px);
 
     i {
         display: block;
         height: 100%;
         background: t.$accent-main;
+        border-radius: t.rounded(3px);
         transition: width 0.2s linear;
     }
 }
@@ -832,13 +1239,10 @@ $edge: 16px;
     display: flex;
     gap: 14px;
     align-items: baseline;
-    padding-top: 14px;
+    padding: 2px 0 7px;
 
     b {
-        font-size: 24px;
-        font-weight: 500;
-        letter-spacing: -0.02em;
-        line-height: 32px;
+        @include big;
     }
 
     small {
@@ -849,9 +1253,10 @@ $edge: 16px;
 
     em {
         margin-left: auto;
-        font-size: 14px;
+        font-size: 13px;
         font-style: normal;
         font-weight: 500;
+        line-height: 20px;
     }
 }
 
@@ -859,11 +1264,20 @@ $edge: 16px;
     display: inline-flex;
     gap: 6px;
     align-items: center;
+    vertical-align: middle;
 
     svg {
         flex: none;
         align-self: center;
     }
+
+    &.failed {
+        font-weight: 500;
+    }
+}
+
+.stopped svg {
+    color: t.$text-muted;
 }
 
 .run svg {
@@ -883,11 +1297,17 @@ $edge: 16px;
     }
 }
 
+// a question of two lines, not one as wide as its words
+.asking {
+    width: 460px;
+    word-break: keep-all;
+}
+
 .facts {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 44px;
-    margin: 0;
+    margin: 0 0 3px;
 
     dt {
         color: t.$text-tertiary;
@@ -902,7 +1322,7 @@ $edge: 16px;
 .outcome {
     padding: 10px $edge;
     background: t.alpha(t.$error-main, 0.12);
-    border-radius: 8px;
+    border-radius: t.rounded(10px);
     overflow-wrap: anywhere;
 
     p {
@@ -912,13 +1332,22 @@ $edge: 16px;
     p + p {
         margin-top: 4px;
     }
+
+    .mono {
+        font-size: 12.5px;
+        line-height: 18.75px;
+    }
 }
 
 // ---------- a file without a table ----------
 
+.auto {
+    max-width: 240px;
+}
+
 .label {
-    margin-right: -2px;
-    color: t.$text-secondary;
+    margin-right: -1px;
+    color: t.$text-tertiary;
 }
 
 .chips {
@@ -928,20 +1357,20 @@ $edge: 16px;
 
     button {
         display: inline-flex;
-        gap: 6px;
+        gap: 7px;
         align-items: center;
         height: 30px;
-        padding: 0 11px;
-        color: t.$text-secondary;
+        padding: 0 10px;
+        color: t.$text-soft;
         font: inherit;
-        background: none;
-        border: 1px solid t.$border-color-default;
-        border-radius: 6px;
+        background: $well;
+        border: 1px solid $field-line;
+        border-radius: t.rounded(6px);
         cursor: pointer;
     }
 
     button:hover {
-        background: t.$hover-bg;
+        border-color: t.alpha(t.$border-color-strong, 0.58);
     }
 
     button:focus-visible {
@@ -953,14 +1382,9 @@ $edge: 16px;
         visibility: hidden;
     }
 
-    [aria-pressed='true'] {
-        color: t.$text-primary;
-        background: t.alpha(t.$neutral-main, 0.3);
-
-        svg {
-            color: t.$accent-text;
-            visibility: visible;
-        }
+    [aria-pressed='true'] svg {
+        color: t.$accent-text;
+        visibility: visible;
     }
 }
 
@@ -969,25 +1393,32 @@ $edge: 16px;
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    margin: 0 $edge $edge;
-    overflow: hidden;
-    border: 1px solid t.$border-color-default;
-    border-radius: 8px;
+    margin: 0 $edge 8px;
 
     footer {
+        display: flex;
         flex: none;
-        padding: 6px $edge;
+        align-items: center;
+        min-height: 32px;
         color: t.$text-tertiary;
-        font-size: 12.5px;
-        border-top: 1px solid t.$border-color-default;
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    // the filter row: from side to side of the page, over the well
+    > :not(.viewBody, footer) {
+        margin: -8px (-$edge) 12px;
     }
 }
 
 .viewBody {
+    @include well;
+
     display: flex;
     flex: 1;
     flex-direction: column;
     min-height: 0;
+    overflow: hidden;
 
     > * {
         flex: 1;
@@ -1002,30 +1433,123 @@ $edge: 16px;
 
     .scroll {
         overflow: auto;
+
+        th {
+            background: $well;
+        }
     }
 }
 
 // ---------- narrower screens ----------
+
+// the file's name and value give way first: the size of a column's type is not to be scrolled to
+@container (max-width: 1150px) {
+    .newColumns {
+        td:is(.source, .sample, [colspan]) {
+            max-width: 0;
+        }
+
+        th:is(:nth-child(2), :nth-child(3)) {
+            box-sizing: border-box;
+            width: 50%;
+            min-width: 56px;
+            max-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+}
+
+@container (max-width: 900px) {
+    .newColumns {
+        :is(th, td):not(.arrow) {
+            padding-right: 6px;
+            padding-left: 10px;
+        }
+
+        .number {
+            width: 44px;
+            min-width: 44px;
+        }
+
+        .arrow {
+            width: 20px;
+            padding: 0;
+        }
+    }
+
+    .name,
+    .type {
+        width: 112px;
+    }
+
+    .size {
+        width: 58px;
+    }
+}
 
 @container (max-width: 860px) {
     .filesTable th:first-child {
         width: 32%;
     }
 
-    .reading {
+    .typed {
         grid-template-columns: minmax(0, 1fr);
+        row-gap: 24px;
+
+        .preview {
+            height: 256px;
+        }
+    }
+}
+
+@container (max-width: 760px) {
+    .newColumns .role {
+        width: 112px;
     }
 
-    .preview {
-        height: 256px;
+    // the name gives way, not the reason
+    .problems {
+        th:first-child {
+            width: 30%;
+        }
+
+        td:first-child {
+            max-width: 0;
+        }
     }
 
-    .newColumns :is(th, td):nth-child(3):not([colspan]) {
-        display: none;
-    }
+    // some of the bars are to be seen: that there is more beside the last value
+    .viewBody .scroll {
+        --stats-gap: 8px;
 
-    .name {
-        width: 116px;
+        :is(th, td):not(:first-child) {
+            padding-left: var(--stats-gap);
+        }
+
+        :is(th, td):not(:last-child) {
+            padding-right: var(--stats-gap);
+        }
+    }
+}
+
+@container (max-width: 720px) {
+    // the column stays: a row without one of the file's has a cell over it
+    .newColumns {
+        th:nth-child(3),
+        td.sample:not([colspan]) {
+            width: 0;
+            min-width: 0;
+            padding: 0;
+            font-size: 0;
+        }
+    }
+}
+
+// beside the tree in a narrow window
+@container (max-width: 640px) {
+    .viewBody .scroll {
+        --stats-gap: 5px;
     }
 }
 

@@ -107,7 +107,7 @@ export const formatTime = (aNs: string, aZone: string): string => {
 const TIME_NAME = /^t$|time|date|stamp|epoch|(^|[^a-z])ts([^a-z]|$)|(^|_)at$|시각|시간|일시|날짜/i;
 const DIGITS: Readonly<Record<number, TimeFormat>> = { 10: 's', 13: 'ms', 16: 'us', 19: 'ns' };
 /** From September 2001 to 2050: a number outside it is more likely an amount. */
-const inRange = (aNs: string | undefined) => aNs?.length === 19 && aNs < '2524608000000000000';
+export const inRange = (aNs: string | undefined) => aNs?.length === 19 && aNs < '2524608000000000000';
 
 /** A few bad values do not change what a column holds: the check finds them. */
 export const mostly = <T>(aValues: readonly T[], aTest: (aValue: T) => boolean) => aValues.length > 0 && aValues.filter(aTest).length >= aValues.length * 0.9;
@@ -120,6 +120,7 @@ export const detectTimeFormat = (aName: string, aValues: readonly string[]): Tim
     if (!TIME_NAME.test(aName)) return undefined;
     if (mostly(sValues, (aValue) => /^\d{8}(\d{6}(\.?\d{1,9})?)?$/.test(aValue)) && areAll('compact', (aNs) => aNs !== undefined && aNs[0] !== '-'))
         return 'compact';
-    const sUnit = DIGITS[(sValues.find((aValue) => NUMBER.test(aValue)) ?? '').split('.')[0].length];
+    // the first may be of a clock that is not set: 0
+    const sUnit = sValues.map((aValue) => (NUMBER.test(aValue) ? DIGITS[aValue.split('.')[0].length] : undefined)).find(Boolean);
     return sUnit && areAll(sUnit, inRange) ? sUnit : undefined;
 };

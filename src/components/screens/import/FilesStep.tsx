@@ -1,15 +1,28 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
-import { LuChevronDown, LuCircleCheck, LuCloudUpload, LuTable, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { LuCircleCheck, LuCloudUpload, LuTable, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { MdOutlineKeyboardArrowDown } from 'react-icons/md';
 import { IANA_TIMEZONES } from '@/assets/ts/timezones';
-import { Button, Combobox, Screen } from '@/design-system/components';
+import { Combobox, Screen } from '@/design-system/components';
 import icons from '@/utils/icons';
 import { formatSize } from '../history/historyModel';
 import { extensionOf, stageLabel } from '../stages/stageModel';
 import { parseTime, timeFormats, type TimeFormat } from './importTime';
-import { goToStep, isTyped, removeFile, setReading, setViewing, shownTime, timeOf, type ImportFile, type ImportState } from './importStore';
-import { Action, CardTitle, Pick, StepFoot } from './parts';
+import {
+    goToStep,
+    hasClockTimes,
+    isTyped,
+    isUnsplit,
+    removeFile,
+    setReading,
+    setViewing,
+    shownTime,
+    timeOf,
+    type ImportFile,
+    type ImportState,
+} from './importStore';
+import { Action, CardTitle, IconAction, Pick, StepFoot } from './parts';
 import { count, rowsText, say } from './text';
 import type { Encoding, Separator } from './readRows';
 import { RowsGrid } from './RowsGrid';
@@ -39,7 +52,7 @@ const FileStatus = ({ file: { file, status, read, reason } }: { file: ImportFile
     }
     return (
         <span className={styles.good}>
-            <LuCircleCheck size={15} /> {t('workspace.import.file.ready.label')}
+            <LuCircleCheck size={14} /> {isStageSource(file) ? t('workspace.import.file.readable.label') : t('workspace.import.file.ready.label')}
         </span>
     );
 };
@@ -102,14 +115,7 @@ export const ParquetNotice = ({ names, onStage, onClose }: { names: readonly str
                     {t('workspace.import.choose-stage.label')}
                 </Action>
             ) : null}
-            <Button
-                size="icon"
-                variant="ghost"
-                icon={<LuX size={16} />}
-                aria-label={t('common.close.label')}
-                onClick={onClose}
-                data-testid="import-notice-close"
-            />
+            <IconAction icon={<LuX size={16} />} aria-label={t('common.close.label')} onClick={onClose} data-testid="import-notice-close" />
         </div>
     );
 };
@@ -121,27 +127,36 @@ const ZonePick = ({ zone }: { zone: string }) => {
         [zone],
     );
     return (
-        <Combobox.Root options={sZones} value={zone} onChange={(aValue) => aValue && setReading({ timeZone: aValue })}>
+        <Combobox.Root className={styles.combo} options={sZones} value={zone} onChange={(aValue) => aValue && setReading({ timeZone: aValue })}>
             <Combobox.Input aria-label={t('workspace.import.time-zone.label')} data-testid="import-time-zone" />
-            <Combobox.Trigger icon={<LuChevronDown size={14} />} />
-            <Combobox.Dropdown>
+            <Combobox.Trigger icon={<MdOutlineKeyboardArrowDown size={16} />} />
+            <Combobox.Dropdown width="auto">
                 <Combobox.List />
             </Combobox.Dropdown>
         </Combobox.Root>
     );
 };
 
-const ReadingCard = ({ state: { files, options, detected } }: { state: ImportState }) => {
+const SPLIT_BY: Record<Separator, (t: TFunction) => string> = {
+    ',': (t) => t('workspace.import.separator.comma.needed.error'),
+    '\t': (t) => t('workspace.import.separator.tab.needed.error'),
+    ';': (t) => t('workspace.import.separator.semicolon.needed.error'),
+    '|': (t) => t('workspace.import.separator.bar.needed.error'),
+};
+
+/** How the text is read: one line over what it gives. */
+const Reading = ({ state }: { state: ImportState }) => {
     const { t } = useTranslation();
+    const { files, options, detected } = state;
     const sIsText = !isJsonFile(files[0].file.name);
-    const sHasZone = options.timeFormat === 'iso' || options.timeFormat === 'compact';
     return (
-        <Screen.Card title={t('workspace.import.reading.title')}>
-            <div className={styles.fields}>
-                {sIsText ? (
-                    <>
+        <div className={styles.fields} role="group" aria-label={t('workspace.import.reading.title')}>
+            {sIsText ? (
+                <>
+                    <div>
                         <span>{t('workspace.import.separator.label')}</span>
                         <Pick
+                            className={styles.separator}
                             options={separatorsOf(t).map(({ value, label }) => ({
                                 value,
                                 label: value === detected.separator ? t('workspace.import.detected.label', { name: label }) : label,
@@ -150,6 +165,8 @@ const ReadingCard = ({ state: { files, options, detected } }: { state: ImportSta
                             onChange={(aValue) => setReading({ separator: aValue as Separator })}
                             data-testid="import-separator"
                         />
+                    </div>
+                    <div>
                         <span>{t('workspace.import.first-row.label')}</span>
                         <Pick
                             options={[
@@ -160,42 +177,51 @@ const ReadingCard = ({ state: { files, options, detected } }: { state: ImportSta
                             onChange={(aValue) => setReading({ header: aValue === 'names' })}
                             data-testid="import-first-row"
                         />
-                    </>
-                ) : null}
-                {/* JSON is UTF-8 by its own rules: asked only where the file is not */}
-                {sIsText || options.encoding !== 'utf-8' ? (
-                    <>
-                        <span>{t('workspace.import.encoding.label')}</span>
-                        <Pick
-                            options={ENCODINGS}
-                            value={options.encoding}
-                            onChange={(aValue) => setReading({ encoding: aValue as Encoding })}
-                            data-testid="import-encoding"
-                        />
-                    </>
-                ) : null}
+                    </div>
+                </>
+            ) : null}
+            {/* JSON is UTF-8 by its own rules: asked only where the file is not */}
+            {sIsText || options.encoding !== 'utf-8' ? (
+                <div>
+                    <span>{t('workspace.import.encoding.label')}</span>
+                    <Pick
+                        options={ENCODINGS}
+                        value={options.encoding}
+                        onChange={(aValue) => setReading({ encoding: aValue as Encoding })}
+                        data-testid="import-encoding"
+                    />
+                </div>
+            ) : null}
+            <div>
                 <span>{t('workspace.import.time-format.label')}</span>
                 <Pick
+                    className={styles.timeFormat}
                     options={timeFormats(t)}
                     value={options.timeFormat}
                     onChange={(aValue) => setReading({ timeFormat: aValue as TimeFormat })}
                     data-testid="import-time-format"
                 />
-                {/* Unix time is the same moment everywhere */}
-                {sHasZone ? (
-                    <>
-                        <span>{t('workspace.import.time-zone.label')}</span>
-                        <ZonePick zone={options.timeZone} />
-                    </>
-                ) : null}
             </div>
-        </Screen.Card>
+            {/* Unix time is the same moment everywhere */}
+            {hasClockTimes(state) ? (
+                <div>
+                    <span>{t('workspace.import.time-zone.label')}</span>
+                    <ZonePick zone={options.timeZone} />
+                </div>
+            ) : null}
+            {isUnsplit(state) ? (
+                <p role="alert" data-testid="import-unsplit">
+                    {SPLIT_BY[detected.separator!](t)}
+                </p>
+            ) : null}
+        </div>
     );
 };
 
 /** A file with types of its own (Parquet) says how it is read: only its times without a zone are asked about. */
-const FileInfoCard = ({ state: { files, columns, options } }: { state: ImportState }) => {
+const FileInfoCard = ({ state }: { state: ImportState }) => {
     const { t } = useTranslation();
+    const { files, columns, options } = state;
     const { status, rows } = files[0];
     return (
         <div className={styles.fileInfo} data-testid="import-file-info">
@@ -213,11 +239,9 @@ const FileInfoCard = ({ state: { files, columns, options } }: { state: ImportSta
                     <tbody>
                         {columns.map(({ name, type, clock }) => (
                             <tr key={name}>
-                                <td className={styles.mono} title={name}>
-                                    {name}
-                                </td>
+                                <td title={name}>{name}</td>
                                 <td>
-                                    <span className={styles.mono}>{type}</span>
+                                    {type}
                                     {clock ? (
                                         <small>
                                             {clock === 'utc' ? t('workspace.import.file-info.utc.label') : t('workspace.import.file-info.local.label')}
@@ -228,7 +252,7 @@ const FileInfoCard = ({ state: { files, columns, options } }: { state: ImportSta
                         ))}
                     </tbody>
                 </table>
-                {columns.some(({ clock }) => clock === 'local') ? (
+                {hasClockTimes(state) ? (
                     <div className={styles.zone}>
                         <span>{t('workspace.import.time-zone.label')}</span>
                         <ZonePick zone={options.timeZone} />
@@ -262,7 +286,7 @@ const Preview = ({ state }: { state: ImportState }) => {
     );
     return (
         <div className={styles.preview}>
-            <Screen.Card flush title={<CardTitle note={files[0].file.name}>{t('workspace.import.preview.title')}</CardTitle>}>
+            <Screen.Card flush title={<CardTitle note={files.length > 1 ? files[0].file.name : undefined}>{t('workspace.import.preview.title')}</CardTitle>}>
                 {columns.length ? (
                     <RowsGrid columns={columns.map(({ name }) => name)} types={columns.map(({ type }) => type)} rows={sRows} data-testid="import-preview" />
                 ) : null}
@@ -291,7 +315,7 @@ export const FilesStep = ({ state, onChoose, onStage }: ChooseFiles & { state: I
             render: ({ file }: ImportFile) => (
                 <span className={styles.fileName} title={isStageSource(file) ? file.path : file.name}>
                     {icons(extensionOf(file.name))}
-                    {file.name}
+                    <span>{file.name}</span>
                 </span>
             ),
         },
@@ -313,9 +337,7 @@ export const FilesStep = ({ state, onChoose, onStage }: ChooseFiles & { state: I
             label: '',
             align: 'right' as const,
             render: ({ id, file }: ImportFile) => (
-                <Button
-                    size="icon"
-                    variant="ghost"
+                <IconAction
                     icon={<LuX size={16} />}
                     aria-label={t('workspace.import.file.remove.label', { file: file.name })}
                     onClick={() => removeFile(id)}
@@ -351,10 +373,17 @@ export const FilesStep = ({ state, onChoose, onStage }: ChooseFiles & { state: I
                             <Screen.Table columns={sColumns} rows={files} rowKey={({ id }) => String(id)} />
                         </Screen.Card>
                     </div>
-                    <div className={`${styles.reading} ${isParquet(sFirst.name) ? styles.infoWide : ''}`}>
-                        {isParquet(sFirst.name) ? <FileInfoCard state={state} /> : <ReadingCard state={state} />}
-                        <Preview state={state} />
-                    </div>
+                    {isParquet(sFirst.name) ? (
+                        <div className={styles.typed}>
+                            <FileInfoCard state={state} />
+                            <Preview state={state} />
+                        </div>
+                    ) : (
+                        <>
+                            <Reading state={state} />
+                            <Preview state={state} />
+                        </>
+                    )}
                 </div>
             </Screen.Body>
             <StepFoot message={message(files, t)}>

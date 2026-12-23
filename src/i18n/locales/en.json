@@ -12457,16 +12457,28 @@
             "separator": {
                 "label": "Separator",
                 "comma": {
-                    "label": "Comma"
+                    "label": "Comma",
+                    "needed": {
+                        "error": "This separator leaves one column. Change it to a comma."
+                    }
                 },
                 "tab": {
-                    "label": "Tab"
+                    "label": "Tab",
+                    "needed": {
+                        "error": "This separator leaves one column. Change it to a tab."
+                    }
                 },
                 "semicolon": {
-                    "label": "Semicolon"
+                    "label": "Semicolon",
+                    "needed": {
+                        "error": "This separator leaves one column. Change it to a semicolon."
+                    }
                 },
                 "bar": {
-                    "label": "Vertical bar"
+                    "label": "Vertical bar",
+                    "needed": {
+                        "error": "This separator leaves one column. Change it to a vertical bar."
+                    }
                 }
             },
             "detected": {
@@ -12531,6 +12543,9 @@
                     "label": "Reading {{percent}}%"
                 },
                 "ready": {
+                    "label": "Ready"
+                },
+                "readable": {
                     "label": "Ready"
                 },
                 "name": {
@@ -12601,7 +12616,10 @@
                 "label": "Add files"
             },
             "view": {
-                "label": "View without a table"
+                "label": "View without a table",
+                "back": {
+                    "label": "Back"
+                }
             },
             "next": {
                 "label": "Next"
@@ -12816,9 +12834,6 @@
                 },
                 "key": {
                     "label": "the primary key"
-                },
-                "axis": {
-                    "label": "the axis"
                 }
             },
             "table-name": {
@@ -12936,6 +12951,12 @@
                 "empty": {
                     "label": "Empty"
                 },
+                "title_one": "Left out: {{countText}} row",
+                "title_other": "Left out: {{countText}} rows",
+                "loaded": {
+                    "title_one": "Left out: {{countText}} row",
+                    "title_other": "Left out: {{countText}} rows"
+                },
                 "first": {
                     "hint_one": "The first {{countText}} is shown",
                     "hint_other": "The first {{countText}} are shown"
@@ -12945,8 +12966,7 @@
                 },
                 "download": {
                     "label": "Download as CSV"
-                },
-                "title": "Left out: {{rows}}"
+                }
             },
             "checking": {
                 "title": "Checking every row",
@@ -13010,6 +13030,9 @@
                 },
                 "change": {
                     "label": "Change"
+                },
+                "unit-unsure": {
+                    "message": "Times outside 2001–2050 are left out: their unit is not certain. To save them, choose the time format yourself."
                 },
                 "volatile": {
                     "message": "{{table}} is a volatile table. Its rows are gone after the server restarts."
@@ -13077,7 +13100,7 @@
                     "label": "{{minutes}} min"
                 },
                 "seconds": {
-                    "label": "{{seconds}} s"
+                    "label": "{{seconds}} sec"
                 },
                 "left": {
                     "label": "Left out"
@@ -13094,6 +13117,9 @@
                 "continue": {
                     "message": "Continue goes on after the last rows that were sent. No saved row is sent again.",
                     "label": "Continue"
+                },
+                "continue-refused": {
+                    "message": "Continue sends the refused rows again and goes on. No saved row is sent again."
                 },
                 "unrecorded": {
                     "message": "This load is not in Load history. It goes on without its record."
@@ -13138,6 +13164,9 @@
                 "unanswered": {
                     "body": "The connection was lost while rows were being saved."
                 },
+                "server-error": {
+                    "body": "The server failed while rows were being saved."
+                },
                 "created": {
                     "body": "The table {{table}} was created."
                 },
@@ -13149,7 +13178,7 @@
                     "body": "No row is saved in {{table}}."
                 },
                 "lines": {
-                    "body": "It is not known whether lines {{from}} to {{to}} of {{file}} are saved. Look for them in the table. Continue goes on after them."
+                    "body": "It is not known whether lines {{from}} to {{to}} of {{file}} are saved. Look for them in the table."
                 }
             },
             "picker": {

@@ -117,14 +117,19 @@ export async function* readBytes(aFile: ImportSource, aPiece: number, aSignal?: 
     yield { data: new Uint8Array(), bytes: aFile.size, last: true };
 }
 
+export const joinBytes = (a: Uint8Array, b: Uint8Array): Uint8Array => {
+    if (!a.length) return b;
+    const sJoined = new Uint8Array(a.length + b.length);
+    sJoined.set(a);
+    sJoined.set(b, a.length);
+    return sJoined;
+};
+
 /** The first bytes, unpacked: about `aLength` of them. */
 export const readHead = async (aFile: ImportSource, aLength: number, aSignal?: AbortSignal): Promise<Uint8Array> => {
-    let sHead = new Uint8Array();
+    let sHead: Uint8Array = new Uint8Array();
     for await (const { data } of readBytes(aFile, aLength, aSignal)) {
-        const sNext = new Uint8Array(sHead.length + data.length);
-        sNext.set(sHead);
-        sNext.set(data, sHead.length);
-        sHead = sNext;
+        sHead = joinBytes(sHead, data);
         if (sHead.length >= aLength) break;
     }
     return sHead;

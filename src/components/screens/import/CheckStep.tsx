@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
-import { LuTriangleAlert } from 'react-icons/lu';
+import { LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { Checkbox, Screen } from '@/design-system/components';
 import { TaggedText } from '@/i18n/TaggedText';
 import { useShortTime } from '@/utils/shortTime';
@@ -16,7 +16,9 @@ const Figure = ({ label, value, unit, note, warn }: { label: string; value: numb
         <div className={styles.figure}>
             <span className={warn ? styles.warn : undefined}>{label}</span>
             <b>
-                {count(value)} <small>{unit}</small>
+                {count(value)}
+                {/* the space is the unit's: as wide as its letters ask */}
+                <small> {unit}</small>
             </b>
             <small title={note}>{note}</small>
         </div>
@@ -41,12 +43,14 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
         return (
             <>
                 <Screen.Body>
-                    <Screen.Card title={t('workspace.import.checking.title')}>
-                        <Progress label={t('workspace.import.checking.aria-label')} value={sRead / Math.max(sSize, 1)} />
-                        <p className={styles.quiet}>
-                            {t('workspace.import.checking.done.label', { rows: rowsText((check?.ok ?? 0) + (check?.left ?? 0), t) })}
-                        </p>
-                    </Screen.Card>
+                    <div className={styles.cards}>
+                        <Screen.Card title={t('workspace.import.checking.title')}>
+                            <Progress label={t('workspace.import.checking.aria-label')} value={sRead / Math.max(sSize, 1)} />
+                            <p className={styles.quiet}>
+                                {t('workspace.import.checking.done.label', { rows: rowsText((check?.ok ?? 0) + (check?.left ?? 0), t) })}
+                            </p>
+                        </Screen.Card>
+                    </div>
                 </Screen.Body>
                 <StepFoot message={t('workspace.import.checking.unwritten.message')}>{back}</StepFoot>
             </>
@@ -59,7 +63,7 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                     variant="error"
                     title={t('workspace.import.checking.failed.title')}
                     actions={
-                        <Action onClick={retryCheck} data-testid="import-check-retry">
+                        <Action icon={<LuRefreshCw size={15} />} onClick={retryCheck} data-testid="import-check-retry">
                             {t('new-board.try-again.label')}
                         </Action>
                     }
@@ -72,15 +76,41 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
     }
     const sColumns = loadColumns(state);
     const sBefore = loadedBefore(state);
-    const sFormat = timeFormats(t).find(({ value }) => value === options.timeFormat)!.label;
-    const sHasZone = options.timeFormat === 'iso' || options.timeFormat === 'compact';
     const sHasBoth = check.times.length > 1;
+    // beside the times in UTC it is the others' format
+    const sIsBesideUtc = check.times.length === 2 && check.times.some(({ as }) => as === 'utc');
+    // it says itself what its times are: only the zone of those without one is asked for
     const sIsTyped = isTyped(state);
     const sIsVolatile = (isNew ? newTable.kind : table!.kind) === 'VOLATILE';
     return (
         <>
             <Screen.Body>
                 <div className={styles.cards}>
+                    {sBefore.length ? (
+                        <div className={styles.before} role="alert" data-testid="import-loaded-before">
+                            <LuTriangleAlert size={16} className={styles.warnIcon} aria-hidden />
+                            <div>
+                                {sBefore.map(({ name, saved, at }, i) => (
+                                    // two files of one name can both be in the table
+                                    <p key={i}>
+                                        {t('workspace.import.result.before.message', {
+                                            file: name,
+                                            table: sName,
+                                            time: shortTime(at),
+                                            rows: rowsText(saved, t),
+                                        })}
+                                    </p>
+                                ))}
+                                <p>{t('workspace.import.result.before.hint')}</p>
+                                <Checkbox
+                                    label={t('workspace.import.result.again.label')}
+                                    checked={sAgain}
+                                    onChange={(aEvent) => setAgain(aEvent.target.checked)}
+                                    data-testid="import-load-again"
+                                />
+                            </div>
+                        </div>
+                    ) : null}
                     <div className={styles.figures}>
                         <Figure
                             label={t('workspace.import.result.save.label')}
@@ -106,18 +136,18 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                             note={sColumns.map(({ name }) => name).join(', ')}
                         />
                     </div>
-                    {check.times.map(({ clock, text, ns }) => {
+                    {check.times.map(({ as, text, ns }) => {
                         const sSaved = shownTime(ns);
                         return (
-                            <div key={clock ?? 'file'} className={styles.line} data-testid="import-time-reading">
+                            <div key={as} className={styles.line} data-testid="import-time-reading">
                                 <span>
-                                    {clock === 'utc' ? (
+                                    {as === 'utc' ? (
                                         <TaggedText
                                             i18nKey={sHasBoth ? 'workspace.import.result.utc-both.body' : 'workspace.import.result.utc.body'}
                                             values={{ zone: sSaved.zone }}
                                             components={{ zone: <b /> }}
                                         />
-                                    ) : sHasZone || clock ? (
+                                    ) : as === 'zone' ? (
                                         <TaggedText
                                             i18nKey={sHasBoth ? 'workspace.import.result.local-both.body' : 'workspace.import.result.local.body'}
                                             values={{ zone: options.timeZone }}
@@ -125,8 +155,10 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                                         />
                                     ) : (
                                         <TaggedText
-                                            i18nKey={sHasBoth ? 'workspace.import.result.unix-both.body' : 'workspace.import.result.unix.body'}
-                                            values={{ format: sFormat }}
+                                            i18nKey={
+                                                sIsBesideUtc && as !== 'iso' ? 'workspace.import.result.unix-both.body' : 'workspace.import.result.unix.body'
+                                            }
+                                            values={{ format: timeFormats(t).find(({ value }) => value === as)!.label }}
                                             components={{ format: <b /> }}
                                         />
                                     )}
@@ -135,7 +167,7 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                                     {text} → {sSaved.text} ({sSaved.zone})
                                 </span>
                                 {/* a moment is a moment: there is nothing to change */}
-                                {clock === 'utc' || (sIsTyped && !clock) ? null : (
+                                {as === 'utc' || (sIsTyped && as !== 'zone') ? null : (
                                     <button type="button" className={styles.link} onClick={() => goToStep(0)} data-testid="import-time-change">
                                         {t('workspace.import.result.change.label')}
                                     </button>
@@ -143,34 +175,19 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                             </div>
                         );
                     })}
+                    {check.isUnitUnsure ? (
+                        <div className={styles.line} data-testid="import-time-unsure">
+                            <LuTriangleAlert size={16} className={styles.warnIcon} />
+                            <span>{t('workspace.import.result.unit-unsure.message')}</span>
+                            <button type="button" className={styles.link} onClick={() => goToStep(0)} data-testid="import-time-unsure-change">
+                                {t('workspace.import.result.change.label')}
+                            </button>
+                        </div>
+                    ) : null}
                     {sIsVolatile ? (
                         <div className={styles.line}>
                             <LuTriangleAlert size={16} className={styles.warnIcon} />
                             <span>{t('workspace.import.result.volatile.message', { table: sName })}</span>
-                        </div>
-                    ) : null}
-                    {sBefore.length ? (
-                        <div className={styles.line} role="alert" data-testid="import-loaded-before">
-                            <LuTriangleAlert size={16} className={styles.warnIcon} />
-                            <span>
-                                {sBefore
-                                    .map(({ name, saved, at }) =>
-                                        t('workspace.import.result.before.message', {
-                                            file: name,
-                                            table: sName,
-                                            time: shortTime(at),
-                                            rows: rowsText(saved, t),
-                                        }),
-                                    )
-                                    .join(' ')}{' '}
-                                {t('workspace.import.result.before.hint')}
-                            </span>
-                            <Checkbox
-                                label={t('workspace.import.result.again.label')}
-                                checked={sAgain}
-                                onChange={(aEvent) => setAgain(aEvent.target.checked)}
-                                data-testid="import-load-again"
-                            />
                         </div>
                     ) : null}
                     {check.left ? <ProblemsCard problems={check.problems} total={check.left} /> : null}

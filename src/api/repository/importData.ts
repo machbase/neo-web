@@ -34,6 +34,16 @@ export interface InsertTarget {
     columns: readonly { sql: string; isTime: boolean }[];
 }
 
+/** An answer that is an error comes as text, which may be a page put up by something in front of the server. */
+const answerOf = (aData: any) => {
+    if (typeof aData !== 'string') return aData;
+    try {
+        return JSON.parse(aData);
+    } catch {
+        return undefined;
+    }
+};
+
 /**
  * Inserts the rows and answers the ones the server refused. A StatementError means none was tried; a NoAnswerError,
  * that it is not known which were saved.
@@ -52,23 +62,23 @@ export const insertRows = async ({ path, columns }: InsertTarget, aRows: readonl
         // a line in the console for every batch would push out what the user wrote there
         headers: { 'X-Console-Log-Level': 'NONE' },
     });
-    const sAnswer = sResponse?.data;
+    const sAnswer = answerOf(sResponse?.data);
     if (sAnswer?.success === true) {
         const sRefused = sAnswer.data?.rows?.[0]?.[0];
         if (typeof sRefused === 'string') return JSON.parse(sRefused);
-        throw new NoAnswerError('The server stopped before the end of the batch.');
+        // the server stopped before the end of the batch
+        throw new NoAnswerError();
     }
-    const sReason = sAnswer?.reason || sResponse?.message || 'The server did not answer.';
     // 401 and 400 are answered before the script starts
-    if (sResponse?.status >= 400 && sResponse?.status < 500) throw new StatementError(sReason);
-    throw new NoAnswerError(sReason);
+    throw new (sResponse?.status >= 400 && sResponse?.status < 500 ? StatementError : NoAnswerError)(sAnswer?.reason);
 };
 
 // ---------- a stage's file, read as it comes ----------
 
 type StageFileRef = Parameters<typeof stageSource>[0];
 
-const CUT_SHORT = 'The server stopped before the end of the file.';
+/** The answer ended before the file did. */
+export class CutShortError extends NoAnswerError {}
 
 /**
  * The lines a query answers in NDJSON, as they come. It goes through the app's own request, for the login's token and its
@@ -92,7 +102,7 @@ async function* queryLines(aSql: string, aParams: Record<string, string>, aSigna
         } catch {
             // a page put up by something in front of the server
         }
-        throw new (sReason ? StatementError : NoAnswerError)(sReason || sAnswer?.message || 'The server did not answer.');
+        throw new (sReason ? StatementError : NoAnswerError)(sReason);
     }
     const sReader: ReadableStreamDefaultReader<Uint8Array> = sAnswer.getReader();
     const sDecoder = new TextDecoder();
@@ -100,7 +110,7 @@ async function* queryLines(aSql: string, aParams: Record<string, string>, aSigna
     try {
         for (;;) {
             const { done, value } = await sReader.read().catch(() => {
-                throw new NoAnswerError('The connection was lost before the end of the file.');
+                throw new CutShortError();
             });
             const sText = done ? `${sDecoder.decode()}\n` : sDecoder.decode(value, { stream: true });
             const sEnd = sText.lastIndexOf('\n');
@@ -141,7 +151,7 @@ export async function* readStageBytes(aFile: StageFileRef, aPiece: number, aLimi
     ))
         for (const sLine of sLines) {
             const { _OFFSET, _TOTAL_SIZE, _CONTENT } = JSON.parse(sLine);
-            if (_OFFSET !== end) throw new NoAnswerError(CUT_SHORT);
+            if (_OFFSET !== end) throw new CutShortError();
             const sText = atob(_CONTENT);
             const data = new Uint8Array(sText.length);
             for (let i = 0; i < sText.length; i++) data[i] = sText.charCodeAt(i);
@@ -149,7 +159,7 @@ export async function* readStageBytes(aFile: StageFileRef, aPiece: number, aLimi
             size = _TOTAL_SIZE;
             yield { data, end, size };
         }
-    if (!aLimit && end !== size) throw new NoAnswerError(CUT_SHORT);
+    if (!aLimit && end !== size) throw new CutShortError();
 }
 
 /** NDJSON is written with Go's own escapes, some of which JSON does not have: `\a`, `\x1b`. */

@@ -35,6 +35,8 @@ it('tells a time from a number by its size and name, past a few bad values', () 
             sTimes.map((aTime) => `${aTime}000`),
         ),
     ).toBe('ms');
+    // the first of a clock that was not set yet
+    expect(detectTimeFormat('ts', ['0', ...sTimes])).toBe('s');
     expect(detectTimeFormat('amount', sTimes)).toBeUndefined();
 });
 

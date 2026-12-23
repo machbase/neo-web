@@ -6,30 +6,24 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { formatClock } from '../history/historyModel';
 import { leftOutCsv, type Problem } from './importStore';
 import { CardTitle } from './parts';
-import { count, rowsText, say } from './text';
+import { count, say } from './text';
 import styles from './Import.module.scss';
 
 const columnsOf = (t: TFunction) => [
-    { key: 'file', label: t('workspace.import.problems.file.label') },
+    { key: 'file', label: t('workspace.import.problems.file.label'), render: ({ file }: Problem) => <span title={file}>{file}</span> },
     {
         key: 'line',
         label: t('workspace.import.problems.line.label'),
         align: 'right' as const,
         render: ({ line }: Problem) => <span className={styles.quiet}>{count(line)}</span>,
     },
-    {
-        key: 'column',
-        label: t('workspace.import.problems.column.label'),
-        render: ({ column }: Problem) => <span className={styles.mono}>{column || '–'}</span>,
-    },
+    { key: 'column', label: t('workspace.import.problems.column.label'), render: ({ column }: Problem) => column || '–' },
     {
         key: 'value',
         label: t('workspace.import.problems.value.label'),
         render: ({ column, value }: Problem) =>
             value.trim() ? (
-                <span className={styles.mono} title={value}>
-                    {value}
-                </span>
+                <span title={value}>{value}</span>
             ) : (
                 <span className={styles.quiet}>{column ? t('workspace.import.problems.empty.label') : '–'}</span>
             ),
@@ -50,9 +44,10 @@ const download = (aBlob: Blob, aName: string) => {
 };
 
 /** The rows that are not saved, with why (#1610); all of them, whole, as a CSV file. */
-export const ProblemsCard = ({ problems, total }: { problems: readonly Problem[]; total: number }) => {
+export const ProblemsCard = ({ problems, total, isLoaded }: { problems: readonly Problem[]; total: number; isLoaded?: boolean }) => {
     const { t } = useTranslation();
     const [sPending, setPending] = useState(false);
+    const sTotal = { count: total, countText: count(total) };
     const save = async () => {
         setPending(true);
         try {
@@ -63,7 +58,7 @@ export const ProblemsCard = ({ problems, total }: { problems: readonly Problem[]
         setPending(false);
     };
     return (
-        <div className={styles.problems} data-testid="import-problems">
+        <div className={`${styles.part} ${styles.problems}`} data-testid="import-problems">
             <Screen.Card
                 flush
                 title={
@@ -74,7 +69,7 @@ export const ProblemsCard = ({ problems, total }: { problems: readonly Problem[]
                                 : undefined
                         }
                     >
-                        {t('workspace.import.problems.title', { rows: rowsText(total, t) })}
+                        {isLoaded ? t('workspace.import.problems.loaded.title', sTotal) : t('workspace.import.problems.title', sTotal)}
                     </CardTitle>
                 }
                 actions={
@@ -84,7 +79,7 @@ export const ProblemsCard = ({ problems, total }: { problems: readonly Problem[]
                 }
             >
                 <div className={styles.wide}>
-                    <Screen.Table columns={columnsOf(t)} rows={problems} rowKey={({ file, line }) => `${file}:${line}`} />
+                    <Screen.Table columns={columnsOf(t)} rows={problems} rowKey={(aProblem) => String(problems.indexOf(aProblem))} />
                 </div>
             </Screen.Card>
         </div>

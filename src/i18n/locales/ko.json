@@ -12394,16 +12394,28 @@
             "separator": {
                 "label": "구분자",
                 "comma": {
-                    "label": "쉼표"
+                    "label": "쉼표",
+                    "needed": {
+                        "error": "이 구분자로는 컬럼이 하나로 읽힙니다. 쉼표로 바꾸세요."
+                    }
                 },
                 "tab": {
-                    "label": "탭"
+                    "label": "탭",
+                    "needed": {
+                        "error": "이 구분자로는 컬럼이 하나로 읽힙니다. 탭으로 바꾸세요."
+                    }
                 },
                 "semicolon": {
-                    "label": "세미콜론"
+                    "label": "세미콜론",
+                    "needed": {
+                        "error": "이 구분자로는 컬럼이 하나로 읽힙니다. 세미콜론으로 바꾸세요."
+                    }
                 },
                 "bar": {
-                    "label": "세로줄"
+                    "label": "세로줄",
+                    "needed": {
+                        "error": "이 구분자로는 컬럼이 하나로 읽힙니다. 세로줄로 바꾸세요."
+                    }
                 }
             },
             "detected": {
@@ -12468,7 +12480,10 @@
                     "label": "읽는 중 {{percent}}%"
                 },
                 "ready": {
-                    "label": "준비됨"
+                    "label": "받음"
+                },
+                "readable": {
+                    "label": "읽을 수 있음"
                 },
                 "name": {
                     "label": "이름"
@@ -12538,7 +12553,10 @@
                 "label": "파일 더하기"
             },
             "view": {
-                "label": "테이블 없이 조회"
+                "label": "테이블 없이 조회",
+                "back": {
+                    "label": "돌아가기"
+                }
             },
             "next": {
                 "label": "다음"
@@ -12752,9 +12770,6 @@
                 },
                 "key": {
                     "label": "기본 키"
-                },
-                "axis": {
-                    "label": "기준 축"
                 }
             },
             "table-name": {
@@ -12870,6 +12885,10 @@
                 "empty": {
                     "label": "비어 있음"
                 },
+                "title_other": "제외할 행 {{countText}}개",
+                "loaded": {
+                    "title_other": "제외한 행 {{countText}}개"
+                },
                 "first": {
                     "hint_other": "처음 {{countText}}개만 표시합니다"
                 },
@@ -12878,8 +12897,7 @@
                 },
                 "download": {
                     "label": "CSV로 받기"
-                },
-                "title": "제외: {{rows}}"
+                }
             },
             "checking": {
                 "title": "모든 행을 검사하는 중",
@@ -12941,6 +12959,9 @@
                 },
                 "change": {
                     "label": "바꾸기"
+                },
+                "unit-unsure": {
+                    "message": "2001~2050년 밖의 시각은 단위가 맞는지 알 수 없어 제외했습니다. 시각 형식을 직접 고르면 저장됩니다."
                 },
                 "volatile": {
                     "message": "{{table}} 테이블은 VOLATILE 테이블입니다. 서버를 다시 시작하면 행이 사라집니다."
@@ -13026,6 +13047,9 @@
                     "message": "계속하면 마지막으로 보낸 행 다음부터 적재합니다. 저장된 행은 다시 보내지 않습니다.",
                     "label": "계속"
                 },
+                "continue-refused": {
+                    "message": "계속하면 거부된 행부터 다시 적재합니다. 저장된 행은 다시 보내지 않습니다."
+                },
                 "unrecorded": {
                     "message": "이 적재는 적재 이력에 남지 않습니다. 기록 없이 계속합니다."
                 },
@@ -13069,6 +13093,9 @@
                 "unanswered": {
                     "body": "행을 저장하는 동안 연결이 끊겼습니다."
                 },
+                "server-error": {
+                    "body": "행을 저장하는 동안 서버에서 오류가 발생했습니다."
+                },
                 "created": {
                     "body": "{{table}} 테이블을 만들었습니다."
                 },
@@ -13079,7 +13106,7 @@
                     "body": "{{table}} 테이블에 저장된 행은 없습니다."
                 },
                 "lines": {
-                    "body": "{{file}} 파일의 {{from}}~{{to}}번째 줄이 저장되었는지 알 수 없습니다. 테이블에서 확인하세요. 계속하면 그다음 줄부터 적재합니다."
+                    "body": "{{file}} 파일의 {{from}}~{{to}}번째 줄이 저장되었는지 알 수 없습니다. 테이블에서 확인하세요."
                 }
             },
             "picker": {

@@ -1,20 +1,34 @@
 import { useSyncExternalStore } from 'react';
 import { ensureCurrentDatabase, getCurrentDatabaseName, isDatabaseWritable } from '@/api/repository/currentDatabase';
-import { insertRows, type InsertRow } from '@/api/repository/importData';
+import { CutShortError, insertRows, type InsertRow } from '@/api/repository/importData';
 import { listCatalogTables, readSchema, type CatalogSchema, type CatalogTable } from '@/api/repository/catalog';
 import { listImportJobs, newJobId, type ImportJob, type ImportJobStatus } from '@/api/repository/importJobs';
 import { listStageEntries, type StageColumn } from '@/api/repository/stages';
 import { NoAnswerError, runStatement, StatementError } from '@/api/repository/sysTable';
 import { E_COLUMN_FLAG } from '@/components/side/DBExplorer/utils';
 import { registerTabSessionExit } from '@/features/tabs/runtime/sessionExit';
+import { Toast } from '@/design-system/components';
+import { showTranslatedToast } from '@/i18n/LiveText';
 import { getUserName } from '@/utils';
 import i18n from '@/i18n';
 import { DEFAULT_LANGUAGE } from '@/i18n/languages';
-import { byteLength, convert, describeColumns, describeFields, isLoadable, NEEDED, type Needed, type SourceColumn, type TargetColumn } from './convert';
-import { detectTimeFormat, formatTime, type TimeFormat } from './importTime';
+import {
+    byteLength,
+    convert,
+    describeColumns,
+    describeFields,
+    HAS_OFFSET,
+    isLoadable,
+    NEEDED,
+    type Needed,
+    type SourceColumn,
+    type TargetColumn,
+    type TimeReading,
+} from './convert';
+import { formatTime, parseTime, type TimeFormat } from './importTime';
 import { columnsError, createTableSql, nameSql, suggestColumns, tableColumns, tableNameError, type NewTable, type NewTableKind } from './newTable';
 import { createRecorder } from './loadRecord';
-import { detectOptions, readRows, type ReadOptions, type Separator } from './readRows';
+import { detectOptions, readRows, type Encoding, type ReadOptions, type ToldOptions } from './readRows';
 import { FileFormatError, isJsonFile, isParquet, isSameFile, isStageSource, stageSourceOf, type ImportSource, type StageSource } from './source';
 import { count, say, type Words } from './text';
 
@@ -33,12 +47,18 @@ export interface ImportFile {
     bytes: readonly number[];
     /** What the file says its columns are, when it has types of its own. */
     fields?: readonly StageColumn[];
+    /** Told from this one, when it is not the first: how it is encoded, and what its own columns hold. */
+    encoding?: Encoding;
+    described?: readonly SourceColumn[];
     reason?: Words;
 }
 export interface ImportOptions extends ReadOptions {
     timeFormat: TimeFormat;
     timeZone: string;
 }
+
+/** What there is to say of how a time is read: it is stored in UTC, it takes the zone picked, or only its format counts. */
+export type TimeReadAs = 'utc' | 'zone' | TimeFormat;
 
 /** A row that is not saved. */
 export interface Problem {
@@ -55,8 +75,10 @@ export interface CheckState {
     left: number;
     /** The first ones; `left` counts them all. */
     problems: readonly Problem[];
-    /** The first time in the file, as it is written and as it is read; one of each kind when the file has moments and clock times. */
-    times: readonly { column: string; clock?: SourceColumn['clock']; text: string; ns: string }[];
+    /** The first time in the file, as it is written and as it is read; one for each way its columns are read. */
+    times: readonly { as: TimeReadAs; text: string; ns: string }[];
+    /** A row is left out for a time in a unit that is only borrowed: told by hand, it could be saved. */
+    isUnitUnsure?: boolean;
     reason?: Words;
 }
 
@@ -107,6 +129,8 @@ export interface ImportAgain extends Pick<ImportJob, 'database' | 'user' | 'tabl
 export interface ImportSpec {
     version: 1;
     options: ImportOptions;
+    /** Which of them the user has set: the others are told from the files again. */
+    picked?: ImportState['picked'];
     columns: readonly string[];
     /** The file's column → the table's. */
     mapping: Readonly<Record<string, string>>;
@@ -122,8 +146,10 @@ export interface ImportState {
     viewing: boolean;
     files: readonly ImportFile[];
     options: ImportOptions;
-    /** What was told from the file, to be named in the lists. */
-    detected: { separator?: Separator; timeFormat?: TimeFormat };
+    /** What was told from the first file, by its id, to be named in the lists. */
+    detected: Partial<ToldOptions> & { file?: number; timeFormat?: TimeFormat };
+    /** The options the user has set: true to another than what is told, which stays; false back to that one. */
+    picked: Partial<Record<'separator' | 'encoding' | 'timeFormat', boolean>>;
     columns: readonly SourceColumn[];
     sample: readonly (readonly string[])[];
     tables: { status: 'none' | 'loading' | 'ok' | 'error'; list: readonly CatalogTable[]; reason?: Words };
@@ -156,6 +182,7 @@ const emptyState = (): ImportState => ({
     files: [],
     options: { separator: ',', header: true, encoding: 'utf-8', timeFormat: 'iso', timeZone: browserZone() },
     detected: {},
+    picked: {},
     columns: [],
     sample: [],
     tables: { status: 'none', list: [] },
@@ -233,6 +260,7 @@ const failureOf = (aError: unknown): Words => {
 };
 const readFailure = (aError: unknown): Words => {
     if (aError instanceof FileFormatError) return aError.words;
+    if (aError instanceof CutShortError) return (t) => t('workspace.import.file.cut-short.error');
     return aError instanceof StatementError ? failureOf(aError) : (t) => t('workspace.import.file.unreadable.error');
 };
 
@@ -249,10 +277,45 @@ const columnsDiffer = (aFile: ImportFile, aFirst: ImportFile) =>
     !aFile.columns.every((aName) => aFirst.columns.includes(aName)) ||
     (!isJsonFile(aFile.file.name) && aFile.columns.length !== aFirst.columns.length);
 
+/** Tells how the first file is written, once for each that comes to be the first. What the user picked instead stays. */
+const detectReading = async (aSignal: AbortSignal) => {
+    const [{ id, file, status }] = sState.files;
+    if (status !== 'reading' || sState.detected.file === id || isParquet(file.name)) return;
+    const sFound = await detectOptions(file, aSignal).catch(() => undefined);
+    // when it cannot be read, the scan says so
+    if (aSignal.aborted || !sFound) return;
+    const { detected, options, picked } = sState;
+    update({
+        detected: { ...detected, ...sFound, file: id },
+        options: {
+            ...options,
+            separator: picked.separator ? options.separator : sFound.separator,
+            encoding: picked.encoding ? options.encoding : sFound.encoding,
+        },
+    });
+};
+
+/** Its first bytes did not tell how the first file is encoded. */
+const tellFirst = (encoding: Encoding) => update({ detected: { ...sState.detected, encoding, isPlain: undefined }, options: { ...sState.options, encoding } });
+
+/** Whether the separator that is picked leaves the lines whole, where the one told from the file cuts them. */
+export const isUnsplit = ({ files: [sFirst], options, detected }: ImportState) =>
+    !!detected.splits &&
+    detected.file === sFirst.id &&
+    options.separator !== detected.separator &&
+    !isJsonFile(sFirst.file.name) &&
+    sFirst.columns.length === 1;
+
+/** How a file is read. Each may be encoded in its own way, unless one is picked for them all. */
+export const readingOf = ({ options, picked }: ImportState, { encoding }: Pick<ImportFile, 'encoding'>): ImportOptions =>
+    encoding && !picked.encoding ? { ...options, encoding } : options;
+
 /** Reads the files that are not read yet, to the end: their columns, how many rows, how long the values are. */
 const scan = async () => {
     const sSignal = sScans.next();
     const isStale = () => sSignal.aborted;
+    await detectReading(sSignal);
+    if (isStale()) return;
     const put = (aId: number, aChange: Partial<ImportFile>) =>
         update({ files: sState.files.map((aFile) => (aFile.id === aId ? { ...aFile, ...aChange } : aFile)) });
     for (const { id, file, status } of sState.files) {
@@ -263,8 +326,17 @@ const scan = async () => {
         let columns: readonly string[] = [];
         let fields: ImportFile['fields'];
         let sSample: string[][] = [];
+        // the rows on the screen are not this file's, or not read this way
+        const clearSample = () => isFirst() && !rows && !fields && update({ columns: [], sample: [] });
         try {
-            for await (const sBatch of readRows(file, sState.options, undefined, sSignal)) {
+            const sTold = isFirst() || isParquet(file.name) ? undefined : await detectOptions(file, sSignal);
+            if (isStale()) return;
+            const encoding = sTold?.encoding;
+            put(id, { encoding });
+            const { detected, picked } = sState;
+            const sIsPlain = !picked.encoding && (sTold ?? (detected.file === id ? detected : undefined))?.isPlain;
+            const onEncoding = sIsPlain ? (aTold: Encoding) => !isStale() && (sTold ? put(id, { encoding: aTold }) : tellFirst(aTold)) : undefined;
+            for await (const sBatch of readRows(file, { ...readingOf(sState, { encoding }), onEncoding }, undefined, sSignal)) {
                 if (isStale()) return;
                 [columns, fields] = [sBatch.columns, sBatch.fields];
                 rows += sBatch.rows.length;
@@ -274,57 +346,55 @@ const scan = async () => {
                         if (!(sBytes <= bytes[i])) bytes[i] = sBytes;
                     }
                 put(id, { rows, columns, bytes, fields, read: sBatch.bytes });
-                if (isFirst() && sSample.length < SAMPLE_ROWS && (sBatch.rows.length || fields)) {
+                if (sSample.length < SAMPLE_ROWS && (sBatch.rows.length || fields)) {
                     sSample = [...sSample, ...sBatch.rows.slice(0, SAMPLE_ROWS - sSample.length)];
-                    showSample(columns, sSample);
+                    if (isFirst()) showSample(columns, sSample);
                 }
             }
             if (isStale()) return;
+            clearSample();
             if (!rows) put(id, { status: 'failed', reason: (t) => t('workspace.import.file.empty.error') });
-            else if (!isFirst() && columnsDiffer(sState.files.find((aFile) => aFile.id === id)!, sState.files[0])) {
+            else if (!isFirst() && sState.files[0].status !== 'failed' && columnsDiffer(sState.files.find((aFile) => aFile.id === id)!, sState.files[0])) {
                 const { name } = sState.files[0].file;
                 put(id, { status: 'failed', reason: (t) => t('workspace.import.file.differs.error', { file: name }) });
             } else {
                 // a JSON file may bring more columns after its first rows
                 if (isFirst()) showSample(columns, sSample);
+                else put(id, { described: describe(columns, sSample, undefined, fields) });
                 put(id, { status: 'ready', read: file.size });
             }
         } catch (aError) {
+            // the server refuses to read a file that is gone in words that do not say so
+            const sIsRefused = aError instanceof StatementError && !(aError instanceof NoAnswerError);
+            const sWhy = sIsRefused ? await assertUnchanged([{ file }]).catch((aFound) => aFound) : undefined;
             if (isStale()) return;
-            put(id, { status: 'failed', reason: readFailure(aError) });
+            clearSample();
+            put(id, { status: 'failed', reason: readFailure(sWhy instanceof FileFormatError ? sWhy : aError) });
         }
     }
     if (!sState.files.every(({ status }) => status === 'ready')) return;
     offerColumns();
-    if (sState.again && sState.step === 0) await repeatChoices(sState.again);
+    if (sState.again && sState.step === 0 && !isUnsplit(sState)) await repeatChoices(sState.again);
 };
 
-const describe = (aNames: readonly string[], aRows: readonly (readonly string[])[], aBytes?: readonly number[]) => {
-    const sFields = sState.files[0]?.fields;
-    return sFields ? describeFields(sFields, aRows, aBytes) : describeColumns(aNames, aRows, aBytes);
-};
+const describe = (aNames: readonly string[], aRows: readonly (readonly string[])[], aBytes?: readonly number[], aFields = sState.files[0]?.fields) =>
+    aFields ? describeFields(aFields, aRows, aBytes) : describeColumns(aNames, aRows, aBytes);
 
 const showSample = (aColumns: readonly string[], aRows: readonly (readonly string[])[]) => {
     const columns = describe(aColumns, aRows);
     if (isTyped(sState)) return update({ columns, sample: aRows });
     // no column has a time's name: a number that could be one is read so if it is sent to a time column
-    const timeFormat =
-        columns.find((aColumn) => aColumn.timeFormat)?.timeFormat ??
-        aColumns
-            .map((_, i) =>
-                detectTimeFormat(
-                    'time',
-                    aRows.map((aRow) => aRow[i] ?? ''),
-                ),
-            )
-            .find(Boolean);
-    // the user's own choice stays
-    const sKept = sState.detected.timeFormat !== undefined && sState.options.timeFormat !== sState.detected.timeFormat;
+    const timeFormat = columns.find((aColumn) => aColumn.timeFormat)?.timeFormat ?? columns.find(({ told }) => told)?.told;
+    const { again, detected, options } = sState;
+    const picked = { ...sState.picked };
+    // set back to what was told last time: these files tell another
+    if (again && !picked.timeFormat && timeFormat !== options.timeFormat) picked.timeFormat = undefined;
     update({
         columns,
         sample: aRows,
-        detected: { ...sState.detected, timeFormat },
-        options: timeFormat && !sKept ? { ...sState.options, timeFormat } : sState.options,
+        picked,
+        detected: { ...detected, timeFormat },
+        options: timeFormat && !picked.timeFormat ? { ...options, timeFormat } : options,
     });
 };
 
@@ -348,24 +418,25 @@ const offerColumns = () => {
 export const addFiles = async (aFiles: readonly ImportSource[]) => {
     if (isLoading()) return;
     if (sState.load) resetImport();
-    const isFirst = !sState.files.length;
     const sNew = aFiles
         // the same file chosen again
         .filter((aFile) => !sState.files.some(({ file }) => isSameFile(file, aFile)))
         .map((file): ImportFile => ({ id: sNextId++, file, status: 'reading', read: 0, rows: 0, columns: [], bytes: [] }));
     if (!sNew.length) return;
     update({ files: [...sState.files, ...sNew], step: 0, viewing: false, check: undefined });
-    if (isFirst && !isParquet(sNew[0].file.name) && !sState.again?.spec.options) {
-        const sSignal = sScans.next();
-        const sDetected = await detectOptions(sNew[0].file, sSignal).catch(() => undefined);
-        // when it cannot be read, the scan says so
-        if (sSignal.aborted) return;
-        if (sDetected) update({ options: { ...sState.options, ...sDetected }, detected: { separator: sDetected.separator } });
-    }
     await scan();
 };
 
-const unread = (aFile: ImportFile): ImportFile => ({ ...aFile, status: 'reading', read: 0, rows: 0, reason: undefined });
+const unread = (aFile: ImportFile): ImportFile => ({
+    ...aFile,
+    status: 'reading',
+    read: 0,
+    rows: 0,
+    columns: [],
+    encoding: undefined,
+    described: undefined,
+    reason: undefined,
+});
 
 /** Leaves only these files, and reads what is not read yet. */
 const keepFiles = (aFiles: readonly ImportFile[]) => {
@@ -390,8 +461,16 @@ export const chooseStageFiles = async (aFiles: readonly StageSource[]) => {
     await addFiles(aFiles);
 };
 
-export const setReading = (aChange: Partial<ImportOptions>) => {
-    update({ options: { ...sState.options, ...aChange }, check: undefined });
+/** `aTimes`: the column, and its file, whose times are looked at when their format is picked. */
+export const setReading = (aChange: Partial<ImportOptions>, aTimes?: { column: number; file: ImportFile }) => {
+    const { detected } = sState;
+    const picked = { ...sState.picked };
+    const options = { ...sState.options, ...aChange };
+    const sTold = { ...detected, timeFormat: (aTimes && toldFormat(sState, aTimes.column, aTimes.file)) ?? detected.timeFormat };
+    for (const sKey of ['separator', 'encoding', 'timeFormat'] as const) if (sKey in aChange) picked[sKey] = aChange[sKey] !== sTold[sKey];
+    // back to what that column tells: each is read as it is written again
+    if ('timeFormat' in aChange && !picked.timeFormat && detected.timeFormat) options.timeFormat = detected.timeFormat;
+    update({ options, picked, check: undefined });
     if (!('separator' in aChange || 'header' in aChange || 'encoding' in aChange)) return;
     update({ files: sState.files.map(unread) });
     void scan();
@@ -404,6 +483,8 @@ export const goToStep = (step: 0 | 1 | 2) => {
         sChecks.end();
         update({ check: undefined });
     }
+    // held back for its separator: it goes on with the table of the last time
+    if (step === 1 && sState.again) return void repeatChoices(sState.again);
     update({ step, viewing: false, again: undefined });
     if (step === 1 && sState.tables.status !== 'loading') void readTables();
     if (step === 2) void runCheck();
@@ -418,9 +499,9 @@ export const targetColumns = (aSchema: CatalogSchema) => aSchema.columns.filter(
 
 const AUTO_INCREMENT = 0x00100000;
 /** The server refuses a row without a value for these. */
-const neededFor = (aFlag: number): Needed | undefined => {
+const neededFor = (aFlag: number, aType: string): Needed | undefined => {
     if (aFlag & E_COLUMN_FLAG.TAGNAME) return 'tag';
-    if (aFlag & E_COLUMN_FLAG.BASETIME) return 'axis';
+    if (aFlag & E_COLUMN_FLAG.BASETIME) return aType.startsWith('DATETIME') ? 'time' : 'distance';
     if (aFlag & E_COLUMN_FLAG.SUMMARIZED) return 'value';
     return aFlag & E_COLUMN_FLAG.PK && !(aFlag & AUTO_INCREMENT) ? 'key' : undefined;
 };
@@ -515,7 +596,7 @@ export const loadColumns = ({ isNew, newTable, schema, mapping }: ImportState): 
         const sColumn = schema.columns.find(({ name }) => name === aName);
         if (!sColumn) return [];
         const [, type, sSize] = /^([A-Z0-9]+)(?:\((\d+)\))?/.exec(sColumn.type)!;
-        return [{ name: aName, type, size: sSize ? Number(sSize) : undefined, needed: neededFor(sColumn.flag), source }];
+        return [{ name: aName, type, size: sSize ? Number(sSize) : undefined, needed: neededFor(sColumn.flag, type), source }];
     });
 };
 export const tableLabel = ({ isNew, newTable, table }: ImportState) => (isNew ? newTable.name.trim().toUpperCase() : (table?.name ?? ''));
@@ -531,8 +612,8 @@ export const mappingError = (aState: ImportState): Words | undefined => {
     const { isNew, newTable, schema, mapping } = aState;
     if (isNew) return columnsError(newTable);
     if (!schema) return undefined;
-    const sMissing = schema.columns.flatMap(({ name, flag }) => {
-        const sNeeded = neededFor(flag);
+    const sMissing = schema.columns.flatMap(({ name, flag, type }) => {
+        const sNeeded = neededFor(flag, type);
         return sNeeded && !mapping.includes(name) ? [{ name, what: NEEDED[sNeeded] }] : [];
     });
     if (sMissing.length)
@@ -542,21 +623,52 @@ export const mappingError = (aState: ImportState): Words | undefined => {
 
 // ---------- the check ----------
 
-/** How a column's times are read: a file with types of its own knows, and only its clock times take the zone. */
-export const timeOf = ({ options, columns, files }: ImportState, aSource: number) => ({
-    format: isTyped({ files }) ? (columns[aSource].timeFormat ?? 'iso') : options.timeFormat,
-    zone: options.timeZone,
-});
+/** The format a column's times are in, as this file tells it. */
+const ownFormat = ({ columns }: Pick<ImportState, 'columns'>, aSource: number, aFile?: ImportFile) => {
+    const sFirst = columns[aSource];
+    const sOwn = aFile?.described ? aFile.described.find(({ name }) => name === sFirst?.name) : sFirst;
+    return sOwn?.timeFormat ?? sOwn?.told;
+};
+/** As in the first one, where it has none to tell by. */
+const toldFormat = (aState: Pick<ImportState, 'columns'>, aSource: number, aFile?: ImportFile) =>
+    ownFormat(aState, aSource, aFile) ?? ownFormat(aState, aSource);
+/**
+ * How a column's times are read: a file with types of its own knows, and only its clock times take the zone. In another,
+ * each column of each file is read as it is written, until the user picks the format.
+ */
+export const timeOf = (aState: ImportState, aSource: number, aFile?: ImportFile): TimeReading => {
+    const { options, picked } = aState;
+    const sTold = toldFormat(aState, aSource, aFile);
+    const format = isTyped(aState) ? (sTold ?? 'iso') : (!picked.timeFormat && sTold) || options.timeFormat;
+    const sIsUnix = format !== 'iso' && format !== 'compact';
+    // the user has not said that it is this unit
+    const borrowed = sIsUnix && !isTyped(aState) && picked.timeFormat === undefined && !ownFormat(aState, aSource, aFile);
+    return { format, zone: options.timeZone, borrowed };
+};
+/** A clock's time without a zone is in the files, or may be. */
+export const hasClockTimes = (aState: ImportState) => {
+    const { options, columns, files, picked } = aState;
+    const sColumns = [columns, ...files.map(({ described = [] }) => described)].flat();
+    if (isTyped(aState)) return sColumns.some(({ clock, timeFormat, told }) => clock === 'local' || (!clock && (timeFormat ?? told) === 'compact'));
+    const sFormats = [options.timeFormat, ...(picked.timeFormat ? [] : sColumns.map(({ told }) => told))];
+    return sFormats.some((aFormat) => aFormat === 'iso' || aFormat === 'compact');
+};
+
+const readAs = (aText: string, aFormat: TimeFormat): TimeReadAs => {
+    if (aFormat !== 'iso') return aFormat === 'compact' ? 'zone' : aFormat;
+    // the zone written with a time is the one it is read in
+    return /z$/i.test(aText) ? 'utc' : HAS_OFFSET.test(aText) ? aFormat : 'zone';
+};
 
 type Row = { values: InsertRow } | Omit<Problem, 'file' | 'line'>;
 const wrongWidth =
     (aCount: number, aWidth: number): Words =>
     (t) =>
         t('workspace.import.problem.width.error', { count: aCount, countText: count(aCount), width: count(aWidth) });
-const rowReader = (aState: ImportState) => {
+const rowReader = (aState: ImportState, aFile: ImportFile) => {
     const sColumns = loadColumns(aState);
     const sWidth = aState.columns.length;
-    const sTimes = aState.columns.map((_, i) => timeOf(aState, i));
+    const sTimes = aState.columns.map((_, i) => timeOf(aState, i, aFile));
     // blanks are a value where the file has types: only a CSV writes nothing so
     const sIsTyped = isTyped(aState);
     const isBlank = (aText: string, { type, needed }: LoadColumn) =>
@@ -578,11 +690,11 @@ const rowReader = (aState: ImportState) => {
 };
 
 /** Rows are told by their number: a stage's file that has changed since would give others under the same ones. */
-const assertUnchanged = async (aFiles: readonly ImportFile[]) => {
+const assertUnchanged = async (aFiles: readonly Pick<ImportFile, 'file'>[]) => {
     const sFiles = aFiles.map(({ file }) => file).filter(isStageSource);
     if (!sFiles.length) return;
     const sListed = await listStageEntries(sFiles[0].stage);
-    if (!sListed.ok) throw new StatementError(sListed.reason);
+    if (!sListed.ok) throw new StatementError(sListed.unanswered ? undefined : sListed.reason);
     for (const sFile of sFiles) {
         const sNow = sListed.data.files.find(({ path }) => path === sFile.path);
         if (!sNow && !sListed.data.isCut) throw new FileFormatError((t) => t('workspace.import.file.stage-gone.error', { file: sFile.name }));
@@ -598,14 +710,11 @@ const EARLIER_MS = 3000;
 const runCheck = async () => {
     const sSignal = sChecks.next();
     const isStale = () => sSignal.aborted;
-    const { isNew, table, files, options, columns } = sState;
+    const sFrom = sState;
+    const { isNew, table, files, columns } = sFrom;
     const sNames = columns.map(({ name }) => name);
-    const read = rowReader(sState);
-    // one of each kind of time the file has
-    const sTimes = loadColumns(sState)
-        .filter(({ type, source }) => type === 'DATETIME' && source !== undefined)
-        .filter(({ source }, i, aAll) => aAll.findIndex((aOther) => columns[aOther.source!].clock === columns[source!].clock) === i);
-    const sFound = new Map<number, CheckState['times'][number]>();
+    const sTimes = loadColumns(sFrom).filter(({ type, source }) => type === 'DATETIME' && source !== undefined);
+    const sFound = new Map<TimeReadAs, CheckState['times'][number]>();
     const sCheck: CheckState = { status: 'running', read: 0, ok: 0, left: 0, problems: [], times: [] };
     const sProblems: Problem[] = [];
     let sDone = 0;
@@ -618,23 +727,28 @@ const runCheck = async () => {
                   .catch(() => undefined);
     try {
         await assertUnchanged(files);
-        for (const { file } of files) {
-            for await (const { rows, lines, bytes } of readRows(file, options, sNames, sSignal)) {
+        for (const sFile of files) {
+            const { file } = sFile;
+            const read = rowReader(sFrom, sFile);
+            const sReadings = sTimes.map((aColumn) => ({ column: aColumn, source: aColumn.source!, time: timeOf(sFrom, aColumn.source!, sFile) }));
+            for await (const { rows, lines, bytes } of readRows(file, readingOf(sFrom, sFile), sNames, sSignal)) {
                 if (isStale()) return;
                 rows.forEach((aRow, i) => {
                     const sRow = read(aRow);
                     if (!('values' in sRow)) {
                         sCheck.left += 1;
+                        const sTime = sReadings.find(({ source }) => columns[source].name === sRow.column)?.time;
+                        if (sTime?.borrowed && parseTime(sRow.value, sTime.format, sTime.zone) !== undefined) sCheck.isUnitUnsure = true;
                         if (sProblems.length < MAX_PROBLEMS) sProblems.push({ file: file.name, line: lines[i], ...sRow });
                         return;
                     }
                     sCheck.ok += 1;
-                    for (const sTime of sTimes) {
-                        const sSource = sTime.source!;
-                        if (sFound.has(sSource) || !aRow[sSource].trim()) continue;
-                        const sNs = convert(aRow[sSource], sTime, timeOf(sState, sSource));
-                        if ('value' in sNs && sNs.value)
-                            sFound.set(sSource, { column: columns[sSource].name, clock: columns[sSource].clock, text: aRow[sSource].trim(), ns: sNs.value });
+                    for (const { column, source, time } of sReadings) {
+                        const text = aRow[source].trim();
+                        const as = readAs(text, time.format);
+                        if (!text || sFound.has(as)) continue;
+                        const sNs = convert(aRow[source], column, time);
+                        if ('value' in sNs && sNs.value) sFound.set(as, { as, text, ns: sNs.value });
                     }
                 });
                 update({ check: { ...sCheck, read: sDone + bytes, problems: [...sProblems] } });
@@ -677,6 +791,8 @@ const isSameUpload = (a: ImportSource, b: ImportSource) => !isStageSource(a) && 
 
 export const savedRows = ({ files }: LoadState) => files.reduce((aSum, { saved }) => aSum + saved, 0);
 export const sumOf = ({ files }: LoadState, aField: 'left' | 'refused' | 'unknown') => files.reduce((aSum, aFile) => aSum + aFile[aField], 0);
+/** The rows to be saved: what the server refused is left out too, and not waited for. */
+export const goalOf = (aLoad: LoadState) => aLoad.total - sumOf(aLoad, 'refused') || aLoad.total;
 
 const RECORD_MS = 10_000;
 const JOB_STATUS: Readonly<Record<LoadState['status'], ImportJobStatus>> = {
@@ -695,6 +811,7 @@ export const jobStatus = (aLoad: LoadState): ImportJobStatus => {
 const specOf = (aState: ImportState): ImportSpec => ({
     version: 1,
     options: aState.options,
+    picked: aState.picked,
     columns: aState.columns.map(({ name }) => name),
     mapping: Object.fromEntries(loadColumns(aState).flatMap(({ source, name }) => (source === undefined ? [] : [[aState.columns[source].name, name]]))),
     newTable: aState.isNew ? aState.newTable : undefined,
@@ -743,12 +860,12 @@ const record = () => {
 const run = async () => {
     const sSignal = sLoads.next();
     const isStale = () => sSignal.aborted;
-    const { isNew, newTable, columns, files, options } = sState;
+    const sFrom = sState;
+    const { isNew, newTable, columns, files } = sFrom;
     const sJob = sState.load!.job;
     const isStopping = () => sState.load?.job === sJob && sState.load.status === 'stopping';
     const sNames = columns.map(({ name }) => name);
-    const read = rowReader(sState);
-    const sColumns = loadColumns(sState).map(({ name, type }) => ({ sql: nameSql(name), isTime: type === 'DATETIME' }));
+    const sColumns = loadColumns(sFrom).map(({ name, type }) => ({ sql: nameSql(name), isTime: type === 'DATETIME' }));
     const patch = (aChange: Partial<LoadState>) => update({ load: { ...sState.load!, ...aChange } });
     const patchFile = (aAt: number, aChange: (aFile: LoadedFile) => Partial<LoadedFile>) =>
         patch({ files: sState.load!.files.map((aFile, i) => (i === aAt ? { ...aFile, ...aChange(aFile) } : aFile)) });
@@ -778,7 +895,10 @@ const run = async () => {
             patch({ created: 'yes', status: 'running' });
         } catch (aError) {
             if (isStale()) return;
-            return end({ status: 'failed', cause: 'create', created: aError instanceof NoAnswerError ? 'unknown' : created, reason: failureOf(aError) });
+            const sIsUnanswered = aError instanceof NoAnswerError;
+            // the words of a request that failed are the browser's
+            const reason = failureOf(sIsUnanswered ? new NoAnswerError() : aError);
+            return end({ status: 'failed', cause: 'create', created: sIsUnanswered ? 'unknown' : created, reason });
         }
     }
 
@@ -801,7 +921,7 @@ const run = async () => {
                 if (isStale()) return false;
                 // none was tried: the next go begins with this batch
                 if (aError instanceof StatementError && !(aError instanceof NoAnswerError)) {
-                    end({ status: 'failed', cause: 'unasked', reason: failureOf(aError) });
+                    end({ status: 'failed', cause: 'unasked', reason: aError.reason });
                     return false;
                 }
                 sUnknown = rows.length;
@@ -848,12 +968,13 @@ const run = async () => {
     for (let sAt = sPlace.file; sAt < files.length; sAt++) {
         if (sAt !== sPlace.file) sPlace = { file: sAt, rows: 0 };
         patchFile(sAt, () => ({ status: 'run' }));
+        const read = rowReader(sFrom, files[sAt]);
         const newBatch = () => ({ rows: [] as InsertRow[], source: [] as (readonly string[])[], lines: [] as number[], left: [] as Problem[], read: 0 });
         let sBatch = newBatch();
         let sChars = 0;
         let sSkip = sPlace.rows;
         try {
-            for await (const { rows, lines } of readRows(files[sAt].file, options, sNames, sSignal)) {
+            for await (const { rows, lines } of readRows(files[sAt].file, readingOf(sFrom, files[sAt]), sNames, sSignal)) {
                 if (isStale()) return isStopping() ? end({ status: 'stopped' }) : undefined;
                 for (let i = 0; i < rows.length; i++) {
                     if (sSkip) {
@@ -963,8 +1084,8 @@ const repeatChoices = async ({ database, user, table, spec }: ImportAgain) => {
     if (!sTable) {
         // it was never made, or is gone: made again as it was
         const { newTable, columns } = spec;
-        if (newTable && columns?.join('\n') === sNames.join('\n')) update({ isNew: true, newTable });
-        return;
+        if (newTable && columns?.join('\n') === sNames.join('\n')) return update({ isNew: true, newTable });
+        return showTranslatedToast(Toast.error, (t) => t('workspace.setup.table-missing.error'), { id: 'import-files' });
     }
     update({ isNew: false });
     await pickTable(sTable);
@@ -986,6 +1107,7 @@ export const importAgain = (aJob: ImportJob): boolean => {
     update({
         again: { database, user, table, files: files.map(({ name }) => name), fromStage: !!stage, spec },
         options: { ...sState.options, ...spec.options },
+        picked: { ...spec.picked },
     });
     if (stage) void readAgain(stage, files);
     return true;
@@ -1010,17 +1132,19 @@ const csvLine = (aCells: readonly (string | number)[]) =>
 
 /** The rows that are left out, whole, with why: as a CSV file to mend and load again. */
 export const leftOutCsv = async (): Promise<Blob> => {
-    const { files, options, columns, load } = sState;
-    const read = rowReader(sState);
+    const sFrom = sState;
+    const { files, columns, load } = sFrom;
     const sNames = columns.map(({ name }) => name);
     const sRefusedAt = new Map(sRefused.map((aRow) => [`${aRow.file}:${aRow.line}`, aRow.reason]));
     const t = i18n.t.bind(i18n);
     const sHeads = [t('workspace.import.problems.file.label'), t('workspace.import.problems.line.label'), t('workspace.import.problems.reason.label')];
     const sParts = ['\uFEFF', csvLine([...sHeads, ...sNames])];
     const sUnsaid = t('workspace.import.problem.unknown.error');
-    for (const [sAt, { file }] of files.entries()) {
+    for (const [sAt, sFile] of files.entries()) {
+        const { file } = sFile;
+        const read = rowReader(sFrom, sFile);
         const sUnknown = load?.unknownRows.filter((aRows) => aRows.file === sAt) ?? [];
-        for await (const { rows, lines } of readRows(file, options, sNames)) {
+        for await (const { rows, lines } of readRows(file, readingOf(sFrom, sFile), sNames)) {
             let sText = '';
             rows.forEach((aRow, i) => {
                 const sRow = read(aRow);

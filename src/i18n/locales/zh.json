@@ -12401,16 +12401,28 @@
             "separator": {
                 "label": "分隔符",
                 "comma": {
-                    "label": "逗号"
+                    "label": "逗号",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为逗号。"
+                    }
                 },
                 "tab": {
-                    "label": "制表符"
+                    "label": "制表符",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为制表符。"
+                    }
                 },
                 "semicolon": {
-                    "label": "分号"
+                    "label": "分号",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为分号。"
+                    }
                 },
                 "bar": {
-                    "label": "竖线"
+                    "label": "竖线",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为竖线。"
+                    }
                 }
             },
             "detected": {
@@ -12475,6 +12487,9 @@
                     "label": "正在读取 {{percent}}%"
                 },
                 "ready": {
+                    "label": "就绪"
+                },
+                "readable": {
                     "label": "就绪"
                 },
                 "name": {
@@ -12545,7 +12560,10 @@
                 "label": "添加文件"
             },
             "view": {
-                "label": "不建表直接查看"
+                "label": "不建表直接查看",
+                "back": {
+                    "label": "返回"
+                }
             },
             "next": {
                 "label": "下一步"
@@ -12759,9 +12777,6 @@
                 },
                 "key": {
                     "label": "主键"
-                },
-                "axis": {
-                    "label": "基准轴"
                 }
             },
             "table-name": {
@@ -12877,6 +12892,10 @@
                 "empty": {
                     "label": "空"
                 },
+                "title_other": "已排除：{{countText}} 行",
+                "loaded": {
+                    "title_other": "已排除：{{countText}} 行"
+                },
                 "first": {
                     "hint_other": "仅显示前 {{countText}} 条"
                 },
@@ -12885,8 +12904,7 @@
                 },
                 "download": {
                     "label": "下载为 CSV"
-                },
-                "title": "已排除：{{rows}}"
+                }
             },
             "checking": {
                 "title": "正在检查所有行",
@@ -12929,25 +12947,28 @@
                     "label": "要填充的列"
                 },
                 "utc-both": {
-                    "body": "以 UTC 存储的时间按<zone>{{zone}} 时间</zone>显示。"
+                    "body": "以 UTC 存储的时间按 <zone>{{zone}} 时间</zone>显示。"
                 },
                 "utc": {
-                    "body": "文件中的时间以 UTC 存储，按<zone>{{zone}} 时间</zone>显示。"
+                    "body": "文件中的时间以 UTC 存储，按 <zone>{{zone}} 时间</zone>显示。"
                 },
                 "local-both": {
-                    "body": "不含时区的时间按<zone>{{zone}} 时间</zone>读取。"
+                    "body": "不含时区的时间按 <zone>{{zone}} 时间</zone>读取。"
                 },
                 "local": {
-                    "body": "时间按<zone>{{zone}} 时间</zone>读取。"
+                    "body": "时间按 <zone>{{zone}} 时间</zone>读取。"
                 },
                 "unix-both": {
-                    "body": "不含时区的时间按<format>{{format}}</format>读取。"
+                    "body": "不含时区的时间按 <format>{{format}}</format>读取。"
                 },
                 "unix": {
-                    "body": "时间按<format>{{format}}</format>读取。"
+                    "body": "时间按 <format>{{format}}</format>读取。"
                 },
                 "change": {
                     "label": "更改"
+                },
+                "unit-unsure": {
+                    "message": "2001–2050 年以外的时间无法确定单位，已排除。自行选择时间格式后即可保存。"
                 },
                 "volatile": {
                     "message": "{{table}} 是 VOLATILE 表。服务器重启后行会消失。"
@@ -13012,10 +13033,10 @@
                     "label": "耗时"
                 },
                 "minutes": {
-                    "label": "{{minutes}} 分钟"
+                    "label": "{{minutes}}分钟"
                 },
                 "seconds": {
-                    "label": "{{seconds}} 秒"
+                    "label": "{{seconds}}秒"
                 },
                 "left": {
                     "label": "已排除"
@@ -13032,6 +13053,9 @@
                 "continue": {
                     "message": "继续时从最后发送的行之后开始。已保存的行不会再次发送。",
                     "label": "继续"
+                },
+                "continue-refused": {
+                    "message": "继续时从被拒绝的行重新开始。已保存的行不会再次发送。"
                 },
                 "unrecorded": {
                     "message": "此次加载未记入加载历史。将在没有记录的情况下继续。"
@@ -13076,6 +13100,9 @@
                 "unanswered": {
                     "body": "保存行时连接断开。"
                 },
+                "server-error": {
+                    "body": "保存行时服务器发生错误。"
+                },
                 "created": {
                     "body": "已创建表 {{table}}。"
                 },
@@ -13086,7 +13113,7 @@
                     "body": "{{table}} 中没有保存任何行。"
                 },
                 "lines": {
-                    "body": "不确定 {{file}} 的第 {{from}} 到 {{to}} 行是否已保存。请在表中查找。继续时将从其后开始。"
+                    "body": "不确定 {{file}} 的第 {{from}} 到 {{to}} 行是否已保存。请在表中查找。"
                 }
             },
             "picker": {

@@ -18,7 +18,7 @@ $edge: 16px;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
-    padding: 8px $edge 0;
+    padding: 12px $edge 0;
 
     label {
         display: flex;
@@ -26,86 +26,121 @@ $edge: 16px;
         gap: 7px;
         color: t.$text-tertiary;
         white-space: nowrap;
-
-        button {
-            width: 130px;
-            height: 28px;
-        }
     }
 }
 
-.segment {
-    display: inline-flex;
-    padding: 2px;
-    border: 1px solid t.$border-color-default;
-    border-radius: t.rounded(6px);
-
-    button {
-        height: 24px;
-        padding: 0 9px;
-        color: t.$text-secondary;
-        font: inherit;
-        font-size: 12.5px;
-        background: none;
-        border: 0;
-        border-radius: t.rounded(4px);
-        cursor: pointer;
-
-        &[aria-pressed='true'] {
-            color: t.$text-primary;
-            font-weight: 500;
-            background: t.alpha(t.$neutral-main, 0.3);
-        }
-
-        &:disabled {
-            color: t.$text-muted;
-            cursor: default;
-        }
-
-        &[aria-pressed='true']:disabled {
-            color: t.$text-primary;
-        }
-
-        &:focus-visible {
-            outline: 2px solid t.$border-color-focus;
-            outline-offset: -2px;
-        }
-    }
+.axis {
+    min-width: 130px;
+    max-width: 240px;
 }
 
 .timeChart {
     display: flex;
     flex: 1;
     flex-direction: column;
-    min-height: 190px;
-    padding: 10px 0 8px;
+    min-height: 260px;
+    padding: 12px 0;
+    container-type: inline-size;
+}
 
-    h4 {
-        padding: 0 $edge;
+.bars {
+    padding: 12px $edge;
+}
+
+// what is drawn, and under it the last value of each line, large
+.head {
+    flex: none;
+    padding: 0 $edge 8px;
+
+    ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 20px;
+        align-items: baseline;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        min-width: 0;
+    }
+
+    i {
+        flex: none;
+        align-self: center;
+        width: 3px;
+        height: 18px;
+        margin-right: -1px;
+        border-radius: 2px;
+    }
+
+    b {
+        flex: none;
+        font-size: 28px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.4px;
+        line-height: 36px;
+    }
+
+    span {
+        max-width: 240px;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    // by the chart's own width, not the window's
+    @container (max-width: 520px) {
+        b {
+            font-size: 24px;
+        }
+    }
+
+    @container (max-width: 340px) {
+        b {
+            font-size: 18px;
+        }
     }
 }
 
-.timeChart h4,
-.bars h4 {
-    margin: 0 0 6px;
+.chart h4 {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    color: t.$text-soft;
     font-size: 13px;
     font-weight: 500;
+    line-height: 20px;
 
     small {
-        margin-left: 8px;
         color: t.$text-tertiary;
         font-size: 12px;
         font-weight: 400;
     }
 }
 
+// the values make their column, so that every bar ends at the same place
 .bars {
-    padding: 10px $edge 12px;
+    display: grid;
+    grid-template-columns: 90px 1fr minmax(72px, max-content);
+    column-gap: 12px;
+
+    h4 {
+        grid-column: 1 / -1;
+        margin-bottom: 8px;
+    }
 
     > div {
         display: grid;
-        grid-template-columns: 90px 1fr 72px;
-        gap: 12px;
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
         align-items: center;
         height: 22.5px;
     }
@@ -131,5 +166,6 @@ $edge: 16px;
         font-weight: 400;
         font-variant-numeric: tabular-nums;
         text-align: right;
+        white-space: nowrap;
     }
 }

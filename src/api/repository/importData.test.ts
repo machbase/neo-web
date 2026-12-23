@@ -1,6 +1,6 @@
 import { ReadableStream } from 'stream/web';
 import { TextDecoder, TextEncoder } from 'util';
-import { readStageBytes, readStageRows } from './importData';
+import { insertRows, readStageBytes, readStageRows } from './importData';
 import { NoAnswerError, StatementError } from './sysTable';
 
 Object.assign(globalThis, { TextDecoder, TextEncoder });
@@ -73,6 +73,23 @@ it("says the server's reason, or that there was no answer", async () => {
     mockRequest.mockResolvedValue({ message: 'Network Error' });
     await expect(all(readStageBytes(FILE, 1024))).rejects.toThrow(NoAnswerError);
     globalThis.Response = sResponse;
+});
+
+it("keeps the server's reason when it refuses a batch, which comes as text", async () => {
+    const send = () => insertRows({ path: 'T', columns: [{ sql: 'A', isTime: false }] }, [['1']]);
+    const sBody = '{"success":false,"reason":"script has a syntax error"}';
+    mockRequest.mockResolvedValue({ status: 400, data: sBody });
+    await expect(send()).rejects.toThrow(new StatementError('script has a syntax error'));
+    mockRequest.mockResolvedValue({ status: 500, data: sBody });
+    await expect(send()).rejects.toThrow(new NoAnswerError('script has a syntax error'));
+    // a page put up by something in front of the server
+    mockRequest.mockResolvedValue({ status: 502, data: '<html>Bad gateway</html>' });
+    await expect(send()).rejects.toMatchObject({ reason: undefined });
+    // the words for it are the screen's, in its language
+    mockRequest.mockResolvedValue({ message: 'Network Error' });
+    await expect(send()).rejects.toMatchObject({ reason: undefined });
+    mockRequest.mockResolvedValue({ status: 200, data: { success: true, data: { rows: [['[[0,"no"]]']] } } });
+    expect(await send()).toEqual([[0, 'no']]);
 });
 
 it('keeps every digit and character of a typed file', async () => {

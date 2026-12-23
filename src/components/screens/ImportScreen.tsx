@@ -23,7 +23,7 @@ import { LoadStep } from './import/LoadStep';
 import { rowsText } from './import/text';
 import { baseName, FILE_TYPES, isParquet, isReadableFile, isStageSource, isZstd, stageSourceOf } from './import/source';
 import { StagePicker } from './import/StagePicker';
-import { stageLabel } from './stages/stageModel';
+import { failureText, stageLabel } from './stages/stageModel';
 import styles from './import/Import.module.scss';
 
 // Import data (#1610): files of this computer or of a stage into a table, in four steps. The state is in importStore, outside the tab.
@@ -82,8 +82,9 @@ const takeStage = async (aFiles: readonly StageFileRef[]) => {
     const sListed = await listStageEntries(stage).catch(() => undefined);
     if (!sListed || isBusy()) return;
     if (!sListed.ok) {
-        const { reason } = sListed;
-        showTranslatedToast(Toast.error, (t) => t('workspace.import.stage-read.error', { stage: stageLabel(stage), reason }), { id: 'import-files' });
+        showTranslatedToast(Toast.error, (t) => t('workspace.import.stage-read.error', { stage: stageLabel(stage), reason: failureText(sListed, t) }), {
+            id: 'import-files',
+        });
         return;
     }
     const sFound = sListed.data.files.filter((aEntry) => aFiles.some((aFile) => aFile.stage === stage && aFile.path === aEntry.path));
@@ -143,7 +144,7 @@ export const ImportScreen = () => {
 
     return (
         <div className={styles.dropArea} {...drop.handlers}>
-            <Screen.Root data-testid="screen-import">
+            <Screen.Root className={styles.screen} data-testid="screen-import">
                 {files.length && viewing ? (
                     <FileView state={state} />
                 ) : (
@@ -151,9 +152,13 @@ export const ImportScreen = () => {
                         <Screen.Header
                             title={localizeScreenTitle('import', t)}
                             meta={
-                                files.length
-                                    ? `${files.length === 1 ? files[0].file.name : t('workspace.import.files.label', { count: files.length })} (${rowsText(sTotal, t)})${sTable ? ` → ${sTable}` : ''}`
-                                    : undefined
+                                files.length ? (
+                                    <>
+                                        {files.length === 1 ? files[0].file.name : t('workspace.import.files.label', { count: files.length })} (
+                                        {rowsText(sTotal, t)}){sTable ? ' → ' : ''}
+                                        {sTable ? <b>{sTable}</b> : null}
+                                    </>
+                                ) : undefined
                             }
                         />
                         <Steps state={state} />

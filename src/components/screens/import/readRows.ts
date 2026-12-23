@@ -1,8 +1,8 @@
 import Papa from 'papaparse';
 import { readStageRows } from '@/api/repository/importData';
-import { countStageRows, readStageHead, type StageColumn } from '@/api/repository/stages';
+import { countStageRows, readStageHead, type StageColumn, type StageResult } from '@/api/repository/stages';
 import { StatementError } from '@/api/repository/sysTable';
-import { FileFormatError, isJsonFile, isParquet, isStageSource, readBytes, readHead, type ImportSource, type StageSource } from './source';
+import { FileFormatError, isJsonFile, isParquet, isStageSource, joinBytes, readBytes, readHead, type ImportSource, type StageSource } from './source';
 import { count } from './text';
 
 // Reading a data file a piece at a time (#1610): a file of any size is never in memory whole.
@@ -16,6 +16,8 @@ export interface ReadOptions {
     header: boolean;
     encoding: Encoding;
 }
+/** `onEncoding`, for a file of which nothing tells the encoding yet: called with it before the first row that needs it. */
+type Reading = ReadOptions & { onEncoding?: (aEncoding: Encoding) => void };
 
 /** Rows as text, in the file's order, with the line each begins at. */
 export interface RowBatch {
@@ -32,40 +34,126 @@ const SAMPLE = 1 << 18;
 /** A record this long is a quote that is never closed, not a record. */
 const MAX_RECORD = 1 << 25;
 
+/** English letters are the same in both: it is the first other one, and what comes after it, that tells. */
+const foreignAt = (aBytes: Uint8Array) => {
+    // a callback for each byte takes eight times as long
+    let i = 0;
+    while (i < aBytes.length && aBytes[i] < 0x80) i++;
+    return i < aBytes.length ? i : -1;
+};
+const encodingOf = (aBytes: Uint8Array): Encoding => {
+    /** How much of it cannot be read so. A letter cut in two by its end does not count. */
+    const broken = (aEncoding: Encoding) => new TextDecoder(aEncoding).decode(aBytes, { stream: true }).split('\ufffd').length;
+    return broken('utf-8') > broken('euc-kr') ? 'euc-kr' : 'utf-8';
+};
+
 /** Text of the file, a piece at a time. The decoder keeps a character cut by the end of a piece. */
-async function* readText(aFile: ImportSource, aEncoding: Encoding, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<TextPiece> {
-    const sDecoder = new TextDecoder(aEncoding);
-    for await (const { data, bytes, last } of readBytes(aFile, aPiece, aSignal)) yield { text: sDecoder.decode(data, { stream: !last }), bytes, last };
+async function* readText(aFile: ImportSource, { encoding, onEncoding }: Reading, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<TextPiece> {
+    let sDecoder = new TextDecoder(encoding);
+    let sIsTold = !onEncoding;
+    let sHeld: Uint8Array = new Uint8Array();
+    for await (const { data, bytes, last } of readBytes(aFile, aPiece, aSignal)) {
+        let sData = data;
+        if (!sIsTold) {
+            sData = joinBytes(sHeld, data);
+            sHeld = new Uint8Array();
+            const sAt = foreignAt(sData);
+            if (sAt >= 0) {
+                const sSample = sData.subarray(sAt, sAt + SAMPLE);
+                if (sSample.length < SAMPLE && !last) {
+                    // too little of it to tell by
+                    sHeld = sData;
+                    continue;
+                }
+                const sTold = encodingOf(sSample);
+                if (sTold !== encoding) sDecoder = new TextDecoder(sTold);
+                onEncoding!(sTold);
+                sIsTold = true;
+            }
+        }
+        yield { text: sDecoder.decode(sData, { stream: !last }), bytes, last };
+    }
 }
 
+/**
+ * A file may have both CRLF and LF, as one joined to another has: it is cut at each LF, and the CR before one is not the
+ * value's. The breaks in quoted values do not tell, nor do those after a quote that is not closed yet; none may be there.
+ */
 const newlineOf = (aText: string) => {
-    const sUnquoted = aText.replace(/"(?:[^"]|"")*"/g, '');
-    return sUnquoted.includes('\r\n') ? '\r\n' : sUnquoted.includes('\n') || !sUnquoted.includes('\r') ? '\n' : '\r';
+    const sUnquoted = aText.replace(/(^|[,;\t|\r\n])"[^"]*(?:""[^"]*)*(?:"|$)/g, '$1"');
+    // an LF may follow a CR the text ends with
+    return sUnquoted.includes('\n') ? '\n' : /\r./.test(sUnquoted) ? '\r' : undefined;
 };
+const openQuote = (aLine: number) => new FileFormatError((t) => t('workspace.import.file.quote.error', { line: count(aLine) }));
 const countBreaks = (aRow: readonly string[]) => aRow.reduce((aSum, aCell) => aSum + (aCell.match(/\r\n|\r|\n/g)?.length ?? 0), 0);
 
+/**
+ * The place of the value that holds lines of other rows, or -1: a quote that is never closed takes the rest of the file, or
+ * all up to the next one. A quote in the middle of a value is only a careless one: "5" pipe". In a file that is not
+ * cut into columns, one that is closed before another separator is no open one either: "x";1.
+ */
+const CLOSED = /[^"\r\n]*(?:""[^"\r\n]*)*" *[,;\t|]/y;
+const openValue = (aText: string, aRow: readonly string[], aErrors: readonly Papa.ParseError[], aSeparator: string, aIsUncut: boolean) => {
+    for (const { code, index = 0 } of aErrors) {
+        CLOSED.lastIndex = index;
+        if (aIsUncut && CLOSED.test(aText)) continue;
+        // the quote that was to open a value of the next lines is in this one
+        const sAt =
+            code === 'MissingQuotes'
+                ? aRow.length - 1
+                : aRow.findIndex(
+                      (aCell) =>
+                          aText.startsWith(aCell.slice(0, aCell.indexOf('"') + 1), index) &&
+                          aCell
+                              .split(/[\r\n]/)
+                              .slice(1)
+                              .some((aLine) => aLine.startsWith('"') || aLine.includes(`${aSeparator}"`)),
+                  );
+        if (sAt >= 0) return sAt;
+    }
+    return -1;
+};
+
 /** The file's records, the header's included. An empty line is not a record. */
-async function* readCsv(aFile: ImportSource, { separator, encoding }: ReadOptions, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<RowBatch> {
+async function* readCsv(aFile: ImportSource, aReading: Reading, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<RowBatch> {
+    const { separator } = aReading;
     let sRest = '';
     let sLine = 1;
-    let sParser: Papa.Parser | undefined;
-    for await (const { text, bytes, last: sLast } of readText(aFile, encoding, aPiece, aSignal)) {
+    let newline: string | undefined;
+    let sWidth: number | undefined;
+    for await (const { text, bytes, last } of readText(aFile, aReading, aPiece, aSignal)) {
+        // a quote is open: it is read as the end of a file is, which tells where
+        const sIsTooLong = sRest.length > MAX_RECORD;
         sRest += text;
-        // the line break is told from the first piece, which a short one may cut before its end
-        if (!sParser && !sLast && !/[\r\n]./.test(sRest)) continue;
-        sParser ??= new Papa.Parser({ delimiter: separator, newline: newlineOf(sRest) } as Papa.ParseConfig);
-        const { data, meta } = sParser.parse(sRest, 0, !sLast) as Papa.ParseResult<string[]>;
-        const sQuoted = sRest.includes('"');
+        newline ??= newlineOf(sRest) ?? (last || sIsTooLong ? '\n' : undefined);
+        if (!newline) continue;
+        // Papa takes the blanks after a closing quote off only before a line break
+        if (last && !sRest.endsWith(newline)) sRest += newline;
+        const sText = sRest;
+        const sQuoted = sText.includes('"');
         const sBatch: RowBatch = { rows: [], lines: [], bytes };
-        for (const sRow of data) {
-            if (sRow.length > 1 || sRow[0] !== '') {
+        const sFrom = sLine;
+        let sEnd = 0;
+        const step = ({ data: [sRow], errors, meta }: Papa.ParseResult<string[]>) => {
+            const sLast = sRow[sRow.length - 1];
+            // where the last value is, if it is written without quotes: a CR in them is its own
+            const sAt = meta.cursor - 1 - sLast.length;
+            if (newline === '\n' && sLast.endsWith('\r') && (sAt === sEnd || sText[sAt - 1] === separator) && sText.startsWith(sLast, sAt))
+                sRow[sRow.length - 1] = sLast.slice(0, -1);
+            sEnd = meta.cursor;
+            const sIsEmpty = sRow.length === 1 && sRow[0] === '';
+            if (!sIsEmpty) sWidth ??= sRow.length;
+            const sOpen = errors.length ? openValue(sText, sRow, errors, separator, sWidth === 1) : -1;
+            if (sOpen >= 0) throw openQuote(sLine + countBreaks(sRow.slice(0, sOpen)));
+            if (!sIsEmpty) {
                 sBatch.rows.push(sRow);
                 sBatch.lines.push(sLine);
             }
             sLine += 1 + (sQuoted ? countBreaks(sRow) : 0);
-        }
-        sRest = sLast ? '' : sRest.slice(meta.cursor);
-        if (sRest.length > MAX_RECORD) throw new FileFormatError((t) => t('workspace.import.file.quote.error', { line: count(sLine) }));
+        };
+        new Papa.Parser({ delimiter: separator, newline, step } as Papa.ParseConfig).parse(sText, 0, !last && !sIsTooLong);
+        if (sIsTooLong) throw openQuote(sFrom);
+        sRest = last ? '' : sText.slice(sEnd);
         yield sBatch;
     }
 }
@@ -73,7 +161,7 @@ async function* readCsv(aFile: ImportSource, { separator, encoding }: ReadOption
 /** The JSON values of an array, or written one after another (JSON Lines), without parsing what is around them. */
 async function* readJsonTexts(
     aFile: ImportSource,
-    aEncoding: Encoding,
+    aReading: Reading,
     aPiece: number,
     aSignal?: AbortSignal,
 ): AsyncGenerator<{ texts: string[]; lines: number[]; bytes: number }> {
@@ -83,7 +171,7 @@ async function* readJsonTexts(
     let sEscaped = false;
     let sLine = 1;
     let sStartLine = 1;
-    for await (const { text, bytes, last } of readText(aFile, aEncoding, aPiece, aSignal)) {
+    for await (const { text, bytes, last } of readText(aFile, aReading, aPiece, aSignal)) {
         const sBatch = { texts: [] as string[], lines: [] as number[], bytes };
         let sFrom = 0;
         for (let i = 0; i < text.length; i++) {
@@ -148,8 +236,8 @@ const uniqueNames = (aNames: readonly string[]) => {
     });
 };
 
-const answerOf = <T>(aResult: { ok: true; data: T } | { ok: false; reason: string }): T => {
-    if (!aResult.ok) throw new StatementError(aResult.reason);
+const answerOf = <T>(aResult: StageResult<T>): T => {
+    if (!aResult.ok) throw new StatementError(aResult.unanswered ? undefined : aResult.reason);
     return aResult.data;
 };
 
@@ -190,7 +278,7 @@ export type DataBatch = RowBatch & {
  */
 export async function* readRows(
     aFile: ImportSource,
-    aOptions: ReadOptions,
+    aOptions: Reading,
     aColumns?: readonly string[],
     aSignal?: AbortSignal,
     aPiece = PIECE,
@@ -198,7 +286,7 @@ export async function* readRows(
     if (isStageSource(aFile) && isParquet(aFile.name)) return yield* readTyped(aFile, aColumns, aSignal);
     if (isJsonFile(aFile.name)) {
         let columns = aColumns ?? [];
-        for await (const { texts, lines, bytes } of readJsonTexts(aFile, aOptions.encoding, aPiece, aSignal)) {
+        for await (const { texts, lines, bytes } of readJsonTexts(aFile, aOptions, aPiece, aSignal)) {
             const sRecords = texts.map((aText, i) => jsonCells(aText, lines[i]));
             if (!aColumns) columns = [...new Set([...columns, ...sRecords.flatMap((aRecord) => [...aRecord.keys()])])];
             yield { rows: sRecords.map((aRecord) => columns.map((aName) => aRecord.get(aName) ?? '')), lines, bytes, columns };
@@ -228,26 +316,36 @@ export async function* readRows(
     }
 }
 
-/** The encoding and the separator, told from the file's first bytes. */
-export const detectOptions = async (aFile: ImportSource, aSignal?: AbortSignal): Promise<{ separator: Separator; encoding: Encoding }> => {
+/** How a file is written, told from its first bytes. */
+export interface ToldOptions {
+    encoding: Encoding;
+    /** There are only English letters so far, and more to come: those tell the encoding. */
+    isPlain?: boolean;
+    separator: Separator;
+    /** Whether it cuts the first row, and most of the others, into as many; not through a quote, as the comma of {"a":1,"b":2} does. */
+    splits: boolean;
+}
+export const detectOptions = async (aFile: ImportSource, aSignal?: AbortSignal): Promise<ToldOptions> => {
     const sBytes = await readHead(aFile, SAMPLE, aSignal);
-    let encoding: Encoding = 'utf-8';
-    if (sBytes[0] === 0xff && sBytes[1] === 0xfe) encoding = 'utf-16le';
-    else if (sBytes[0] === 0xfe && sBytes[1] === 0xff) encoding = 'utf-16be';
-    else {
-        try {
-            new TextDecoder('utf-8', { fatal: true }).decode(sBytes, { stream: true });
-        } catch {
-            encoding = 'euc-kr';
-        }
-    }
+    const encoding: Encoding =
+        sBytes[0] === 0xff && sBytes[1] === 0xfe ? 'utf-16le' : sBytes[0] === 0xfe && sBytes[1] === 0xff ? 'utf-16be' : encodingOf(sBytes);
+    const sForeign = foreignAt(sBytes);
+    // one letter that its end cuts in two does not tell either
+    const isPlain = (sBytes.length >= SAMPLE && (sForeign < 0 || sForeign > sBytes.length - 4)) || undefined;
     const sText = new TextDecoder(encoding).decode(sBytes, { stream: true });
-    // the one every row has as many of; Papa's own guess takes the comma of 1,5;2
-    const sWidths = SEPARATORS.map((separator) => {
-        const sRows = Papa.parse<string[]>(sText, { preview: 50, delimiter: separator, skipEmptyLines: true }).data;
-        return { separator, width: sRows.every((aRow) => aRow.length === sRows[0].length) ? (sRows[0]?.length ?? 0) : 0 };
-    }).sort((a, b) => b.width - a.width);
-    if (sWidths[0].width > 1) return { encoding, separator: sWidths[0].separator };
-    const sFound = Papa.parse(sText, { preview: 50, delimitersToGuess: [...SEPARATORS] }).meta.delimiter as Separator;
-    return { encoding, separator: SEPARATORS.includes(sFound) ? sFound : ',' };
+    const newline = newlineOf(sText) ?? '\n';
+    // the one most rows, and the first, have as many of; Papa's own guess takes the comma of 1,5;2
+    const [sBest] = SEPARATORS.map((separator) => {
+        // an empty line may still have its CR
+        const { data: sRows, errors } = Papa.parse<string[]>(sText, { preview: 50, delimiter: separator, newline, skipEmptyLines: 'greedy' });
+        const width = sRows[0]?.length ?? 0;
+        const share = sRows.filter((aRow) => aRow.length === width).length / sRows.length;
+        return { separator, width, share, splits: !errors.some(({ code }) => code === 'InvalidQuotes') };
+    })
+        .filter(({ width, share }) => width > 1 && share > 0.5)
+        // one that every row has as many of goes first
+        .sort((a, b) => Number(b.share === 1) - Number(a.share === 1) || b.share * b.width - a.share * a.width);
+    if (sBest) return { encoding, isPlain, separator: sBest.separator, splits: sBest.splits };
+    const sFound = Papa.parse(sText, { preview: 50, newline, delimitersToGuess: [...SEPARATORS] }).meta.delimiter as Separator;
+    return { encoding, isPlain, separator: SEPARATORS.includes(sFound) ? sFound : ',', splits: false };
 };

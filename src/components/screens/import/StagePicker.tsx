@@ -10,7 +10,7 @@ import { formatClock, useShortTime } from '@/utils/shortTime';
 import { formatSize } from '../history/historyModel';
 import { PickList, type PickRow } from '../shared/PickList';
 import { StageModal } from '../shared/StageModal';
-import { extensionOf, stageLabel } from '../stages/stageModel';
+import { extensionOf, failureText, stageLabel } from '../stages/stageModel';
 import { isZstd, stageSourceOf, type StageSource } from './source';
 import { count } from './text';
 import dialog from '../shared/Dialog.module.scss';
@@ -111,7 +111,7 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
         if (!sStages.ok)
             return (
                 <p role="alert">
-                    {t('workspace.import.picker.unavailable.error')} <span>{sStages.reason}</span>
+                    {t('workspace.import.picker.unavailable.error')} <span>{failureText(sStages, t)}</span>
                 </p>
             );
         return <p>{sText ? t('workspace.import.picker.no-match.message') : t('workspace.import.picker.empty.message')}</p>;
@@ -119,7 +119,7 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
     const { unread, cut } = sStages?.ok ? sStages.data : { unread: [], cut: [] };
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={`${list.dialog} ${dialog.typeface}`} data-testid="import-stage-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${list.dialog} ${dialog.ground}`} data-testid="import-stage-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.import.choose-stage.label')}</Modal.Title>
                 <Modal.Close />
@@ -149,9 +149,9 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
                 />
                 {sMore > 0 ? <p className={list.note}>{t('workspace.import.picker.more.message', { count: sMore, countText: count(sMore) })}</p> : null}
                 {cut.length ? <p className={list.note}>{t('workspace.import.picker.cut.message', { stages: cut.map(stageLabel).join(', ') })}</p> : null}
-                {unread.map(({ stage, reason }) => (
+                {unread.map(({ stage, ...failure }) => (
                     <p key={stage} className={list.note} role="alert">
-                        {t('workspace.import.picker.unread.error', { stage: stageLabel(stage), reason })}
+                        {t('workspace.import.picker.unread.error', { stage: stageLabel(stage), reason: failureText(failure, t) })}
                     </p>
                 ))}
                 {sStages?.ok ? (

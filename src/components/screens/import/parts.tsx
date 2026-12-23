@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, Dropdown, type DropdownOption } from '@/design-system/components';
+import { Button, Dropdown, type ButtonProps, type DropdownOption } from '@/design-system/components';
 import styles from './Import.module.scss';
 
 // What the steps of an import (#1610) share.
@@ -12,10 +12,10 @@ export interface PickProps {
     className?: string;
     'data-testid': string;
 }
-export const Pick = ({ 'data-testid': testId, ...props }: PickProps) => (
-    <Dropdown.Root {...props}>
+export const Pick = ({ 'data-testid': testId, className = '', ...props }: PickProps) => (
+    <Dropdown.Root {...props} className={`${styles.pick} ${className}`}>
         <Dropdown.Trigger data-testid={testId} />
-        <Dropdown.Menu>
+        <Dropdown.Menu className={styles.pickMenu}>
             <Dropdown.List />
         </Dropdown.Menu>
     </Dropdown.Root>
@@ -23,7 +23,7 @@ export const Pick = ({ 'data-testid': testId, ...props }: PickProps) => (
 
 export interface SegmentsProps<T extends string> {
     label: string;
-    options: readonly { value: T; label: string }[];
+    options: readonly { value: T; label: string; disabled?: boolean; title?: string }[];
     value: T;
     onChange: (aValue: T) => void;
     /** Each button's is this and its value. */
@@ -36,6 +36,8 @@ export const Segments = <T extends string>({ label, options, value, onChange, te
                 key={aOption.value}
                 type="button"
                 aria-pressed={value === aOption.value}
+                disabled={aOption.disabled}
+                title={aOption.title}
                 onClick={() => onChange(aOption.value)}
                 data-testid={`${testId}-${aOption.value}`}
             >
@@ -66,6 +68,14 @@ export const StepFoot = ({ children, message }: { children: ReactNode; message: 
         </p>
         {children}
     </footer>
+);
+
+/** An icon alone, for what it stands beside. */
+export const IconAction = ({
+    className = '',
+    ...props
+}: Pick<ButtonProps, 'icon' | 'className' | 'onClick' | 'aria-label' | 'aria-pressed' | 'isToolTip' | 'toolTipContent'> & { 'data-testid': string }) => (
+    <Button {...props} size="icon" variant="ghost" className={`${styles.iconButton} ${className}`} />
 );
 
 export const CardTitle = ({ children, note }: { children: ReactNode; note?: ReactNode }) => (
