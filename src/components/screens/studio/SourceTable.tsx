@@ -1,22 +1,28 @@
+import { Fragment, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuPlus, LuX } from 'react-icons/lu';
+import { LuChevronDown, LuPlus, LuX } from 'react-icons/lu';
 import { useSetRecoilState } from 'recoil';
-import { isFileSource, sourceKey, type StudioSource } from '@/api/repository/studio';
-import { Button, Dropdown, IconButton } from '@/design-system/components';
+import { baseSourceKey, isFileSource, isTableSource, isTagSource, sourceKey, type StudioSource } from '@/api/repository/studio';
+import { Button, Dropdown, IconButton, Menu } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useManagementTabs } from '@/features/tabs/runtime';
 import { gCatalogTarget } from '@/recoil/catalog';
 import { gStageTarget } from '@/recoil/stages';
 import { formatRange, formatValue } from '../catalog/catalogModel';
-import { MAX_SOURCES, placeWords, SOURCE_COLORS, sourceName } from './studioModel';
+import { formatExactValue, MAX_SOURCES, placeWords, SOURCE_COLORS, sourceLabel, type Missing } from './studioModel';
 import type { StudioData } from './useStudioData';
+import { unusedValues } from './useTableRows';
 import styles from './Studio.module.scss';
 
 export interface SourceTableProps {
     sources: readonly StudioSource[];
     data: StudioData;
+    missing?: Missing;
     onColumn: (aSource: StudioSource, aPart: { value?: string; time?: string }) => void;
     onRemove: (aSource: StudioSource) => void;
+    onColumnAt?: (aIndex: number, aPart: { value?: string; time?: string }) => void;
+    onRemoveAt?: (aIndex: number) => void;
+    onAddColumn?: (aSource: StudioSource, aNextValue: string) => void;
     onAdd: () => void;
 }
 
@@ -49,7 +55,7 @@ const ColumnPick = ({
 );
 
 /** What is compared (#1610): where each source is, which of its columns, and the numbers of the period on screen. */
-export const SourceTable = ({ sources, data, onColumn, onRemove, onAdd }: SourceTableProps) => {
+export const SourceTable = ({ sources, data, missing = 'all', onColumn, onRemove, onColumnAt, onRemoveAt, onAddColumn, onAdd }: SourceTableProps) => {
     const { t } = useTranslation();
     const { open } = useManagementTabs();
     const setCatalogTarget = useSetRecoilState(gCatalogTarget);
@@ -57,11 +63,40 @@ export const SourceTable = ({ sources, data, onColumn, onRemove, onAdd }: Source
     const show = (aSource: StudioSource) => {
         const sIsFile = isFileSource(aSource);
         if (sIsFile) setStageTarget({ stage: aSource.stage, path: aSource.path });
-        else setCatalogTarget({ database: aSource.database, user: aSource.user, table: aSource.table, tags: [aSource.tag] });
+        else
+            setCatalogTarget({
+                database: aSource.database,
+                user: aSource.user,
+                table: aSource.table,
+                ...(isTagSource(aSource) ? { tags: [aSource.tag] } : {}),
+            });
         const sKind = sIsFile ? 'stages' : 'catalog';
         open(sKind, { name: SCREEN_TITLES[sKind], code: undefined, savedCode: false });
     };
-    const sUnzoned = data.described.flatMap(({ info }, i) => (info?.zone && sources[i] ? [{ name: sourceName(sources[i]), zone: info.zone }] : []));
+    const sResolved = useMemo(
+        () => sources.map((aSource, i) => ({ ...aSource, value: aSource.value ?? data.described[i]?.info?.value })),
+        [sources, data.described],
+    );
+    const sUnzoned = data.described.flatMap(({ info }, i) => (info?.zone && sResolved[i] ? [{ name: sourceLabel(sResolved[i], sources), zone: info.zone }] : []));
+    const sExtraGroups = useMemo(() => {
+        if (!onAddColumn || sources.length >= MAX_SOURCES) return [];
+        const sSeen = new Set<string>();
+        const sGroups = sources.flatMap((aSource, i) => {
+            const sKey = baseSourceKey(aSource);
+            if (sSeen.has(sKey)) return [];
+            const { info } = data.described[i];
+            if (!info || info.values.length <= 1) return [];
+            sSeen.add(sKey);
+            const sRemaining = unusedValues(aSource, info.values, sResolved);
+            if (!sRemaining.length) return [];
+            return [{ key: sKey, source: aSource, columns: sRemaining }];
+        });
+        const sBaseSources = sGroups.map(({ source }) => ({ ...source, value: undefined }));
+        return sGroups.map((aGroup, aIndex) => ({
+            ...aGroup,
+            label: sourceLabel(sBaseSources[aIndex], sBaseSources),
+        }));
+    }, [onAddColumn, sources, data.described, sResolved]);
 
     return (
         <section className={styles.sources} aria-label={t('workspace.studio.sources.title')} data-testid="studio-sources">
@@ -80,18 +115,25 @@ export const SourceTable = ({ sources, data, onColumn, onRemove, onAdd }: Source
             <ul>
                 {sources.map((aSource, i) => {
                     const { info, error, loading, stats } = data.described[i];
-                    const sName = sourceName(aSource);
+                    const sName = sourceLabel(sResolved[i], sources);
                     const sIsFile = isFileSource(aSource);
+                    const sValues = unusedValues(aSource, info?.values ?? [], sResolved.filter((_, j) => i !== j));
+                    const change = (aPart: { value?: string; time?: string }) => (onColumnAt ? onColumnAt(i, aPart) : onColumn(aSource, aPart));
                     const sPeriod = !info ? '' : !info.range ? t('workspace.studio.no-values.label') : formatRange('time', info.range);
                     // nothing is worked out of it, now or later
                     const sIsNone = !data.isReading && !!info && (!info.range || !data.shared.range);
-                    const number = (aPart: 'average' | 'min' | 'max') => (sIsNone ? '–' : stats ? formatValue(stats[aPart]) : '');
+                    const number = (aRaw?: string, aValue?: number) => {
+                        if (sIsNone) return '–';
+                        if (!stats) return '';
+                        const sText = formatExactValue(aRaw, aValue, formatValue);
+                        return <span title={sText}>{sText}</span>;
+                    };
                     return (
                         <li key={sourceKey(aSource)} data-testid={`studio-source-${i}`}>
                             <i className={styles.color} style={{ background: SOURCE_COLORS[i] }} />
                             <span className={styles.name}>
                                 <b title={sIsFile ? aSource.path : sName}>{sName}</b>
-                                {sources.length > 1 && i === data.base ? <small>{t('workspace.studio.base.label')}</small> : null}
+                                {missing === 'keep' && sources.length > 1 && i === data.base ? <small>{t('workspace.studio.base.label')}</small> : null}
                             </span>
                             <button
                                 type="button"
@@ -100,7 +142,7 @@ export const SourceTable = ({ sources, data, onColumn, onRemove, onAdd }: Source
                                 onClick={() => show(aSource)}
                                 data-testid={`studio-source-${i}-place`}
                             >
-                                {placeWords(aSource)}
+                                {isTableSource(aSource) && info?.tableKind ? `${info.tableKind} · ${aSource.database}.${aSource.user}` : placeWords(aSource)}
                             </button>
                             {error !== undefined ? (
                                 <p className={styles.refused} role="alert">
@@ -115,25 +157,25 @@ export const SourceTable = ({ sources, data, onColumn, onRemove, onAdd }: Source
                                         <ColumnPick
                                             label={t('dashboard-chart-options.value.label')}
                                             name={info?.value}
-                                            names={info?.values ?? []}
-                                            onPick={(value) => onColumn(aSource, { value })}
+                                            names={sValues}
+                                            onPick={(value) => change({ value })}
                                             testId={`studio-source-${i}-value`}
                                         />
                                         <ColumnPick
                                             label={t('dashboard-chart-options.time.label')}
                                             name={info?.time}
                                             names={info?.times ?? []}
-                                            onPick={(time) => onColumn(aSource, { time })}
+                                            onPick={(time) => change({ time })}
                                             testId={`studio-source-${i}-time`}
                                         />
                                     </span>
                                     <span className={styles.period} title={info?.range ? formatRange('time', info.range) : undefined}>
                                         {loading && !info ? t('workspace.studio.reading.label') : sPeriod}
                                     </span>
-                                    <span className={styles.number}>{number('average')}</span>
-                                    <span className={styles.number}>{number('min')}</span>
+                                    <span className={styles.number}>{number(stats?.rawAverage, stats?.average)}</span>
+                                    <span className={styles.number}>{number(stats?.rawMin, stats?.min)}</span>
                                     <span className={styles.number}>
-                                        {number('max')}
+                                        {number(stats?.rawMax, stats?.max)}
                                         {info?.unit && !sIsNone ? <small title={info.unit}>{info.unit}</small> : null}
                                     </span>
                                 </>
@@ -145,7 +187,7 @@ export const SourceTable = ({ sources, data, onColumn, onRemove, onAdd }: Source
                                 icon={<LuX size={15} />}
                                 aria-label={t('workspace.studio.remove.label', { name: sName })}
                                 title={t('workspace.studio.remove.label', { name: sName })}
-                                onClick={() => onRemove(aSource)}
+                                onClick={() => (onRemoveAt ? onRemoveAt(i) : onRemove(aSource))}
                                 data-testid={`studio-source-${i}-remove`}
                             />
                         </li>
@@ -162,9 +204,50 @@ export const SourceTable = ({ sources, data, onColumn, onRemove, onAdd }: Source
                 </p>
             ) : null}
             {sources.length < MAX_SOURCES ? (
-                <Button variant="ghost" size="sm" className={styles.add} icon={<LuPlus size={15} />} onClick={onAdd} data-testid="studio-add">
-                    {t('workspace.studio.add-source.label')}
-                </Button>
+                <div className={styles.sourceActions}>
+                    <Button variant="ghost" size="sm" className={styles.add} icon={<LuPlus size={15} />} onClick={onAdd} data-testid="studio-add">
+                        {t('workspace.studio.add-source.label')}
+                    </Button>
+                    {sExtraGroups.length && onAddColumn ? (
+                        <Menu.Root>
+                            <Menu.Trigger>
+                                {(aIsOpen) => (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className={styles.add}
+                                        icon={<LuPlus size={15} />}
+                                        aria-haspopup="menu"
+                                        aria-expanded={aIsOpen}
+                                        data-testid="studio-add-column"
+                                    >
+                                        {t('workspace.studio.add-column.label')}
+                                        <LuChevronDown size={14} aria-hidden />
+                                    </Button>
+                                )}
+                            </Menu.Trigger>
+                            <Menu.Content align="left" keyboard className={styles.columnAddMenu} data-testid="studio-add-column-menu">
+                                {sExtraGroups.map(({ key, source, label, columns }, aGroupIndex) => (
+                                    <Fragment key={key}>
+                                        {aGroupIndex > 0 ? <Menu.Divider /> : null}
+                                        <div className={styles.columnMenuGroup}>{label}</div>
+                                        {columns.map((aColumn) => (
+                                            <Menu.Item
+                                                key={`${key}:${aColumn}`}
+                                                aria-label={`${label} · ${aColumn}`}
+                                                restoreTriggerFocusOnKeyboardSelect
+                                                onClick={() => onAddColumn(source, aColumn)}
+                                                data-testid={`studio-add-column-${aGroupIndex}-${aColumn}`}
+                                            >
+                                                <code>{aColumn}</code>
+                                            </Menu.Item>
+                                        ))}
+                                    </Fragment>
+                                ))}
+                            </Menu.Content>
+                        </Menu.Root>
+                    ) : null}
+                </div>
             ) : null}
         </section>
     );

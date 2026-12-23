@@ -1,26 +1,45 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecoilState } from 'recoil';
-import { LuCodeXml, LuMicroscope, LuPlus, LuSave } from 'react-icons/lu';
-import { Button, Screen, Toast } from '@/design-system/components';
+import { LuArrowUpRight, LuCodeXml, LuMicroscope, LuPlus, LuSave } from 'react-icons/lu';
+import { isSameCatalogTable, listCatalogTables, readSchema, valueColumns } from '@/api/repository/catalog';
+import { isTagSource, type StudioSource } from '@/api/repository/studio';
+import { Button, Menu, Screen, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
 import { gStudioSources } from '@/recoil/stages';
+import icons from '@/utils/icons';
 import documentStyles from './library/DocumentTab.module.scss';
 import { useLibrary } from './library/useLibrary';
 import { useShowDocument } from './library/useDocTab';
 import { MonitorTabs } from './monitor/MonitorTabs';
-import { useOpenEditor } from './shared/useOpenInTool';
+import { TOOL_LABELS } from './shared/openInTool';
+import { useOpenEditor, useOpenInTool } from './shared/useOpenInTool';
 import { AddSourceModal } from './studio/AddSourceModal';
 import { SourceTable } from './studio/SourceTable';
 import { StudioResult } from './studio/StudioResult';
-import { MAX_SOURCES, sourceName } from './studio/studioModel';
-import { addSources, askStudio, changeColumn, changeSetup, getStudio, isStudioChanged, newStudio, openStudio, removeSource, setZoom, useStudio } from './studio/studioStore';
-import { useStudioData } from './studio/useStudioData';
+import { MAX_SOURCES, sourceLabel, sourceName } from './studio/studioModel';
+import {
+    addSources,
+    askStudio,
+    changeColumn,
+    changeColumnAt,
+    changeSetup,
+    getStudio,
+    getStudioDraftId,
+    isStudioChanged,
+    newStudio,
+    openStudio,
+    removeSource,
+    removeSourceAt,
+    resolveSource,
+    setZoom,
+    useStudio,
+} from './studio/studioStore';
+import { useStudioData, type StudioView } from './studio/useStudioData';
 import { StudioBand, StudioNameModal, StudioNewerModal, StudioReplaceModal, useStudioDoc } from './studio/useStudioDoc';
 import catalog from './catalog/Catalog.module.scss';
 import styles from './studio/Studio.module.scss';
-import type { StudioSource } from '@/api/repository/studio';
 
 // Analysis studio (#1610): tags of tables and files of stages, up to four, put side by side at the same times. Drawn as
 // the mockup (neo-web-1610-시안소스/v3, pages2.js M.studio). It is saved as a document of My workspace, kind `analysis`.
@@ -33,7 +52,8 @@ const TABS = [
 export type StudioTab = (typeof TABS)[number]['value'];
 
 const tellAdded = ({ added, present, left }: ReturnType<typeof addSources>) => {
-    const names = (aList: readonly StudioSource[]) => aList.map(sourceName).join(', ');
+    const sAll = getStudio().setup.sources;
+    const names = (aList: readonly StudioSource[]) => aList.map((aSource) => sourceLabel(aSource, sAll) || sourceName(aSource)).join(', ');
     if (!added.length && !present.length && !left.length) return;
     showTranslatedToast(
         left.length ? Toast.info : Toast.success,
@@ -49,6 +69,98 @@ const tellAdded = ({ added, present, left }: ReturnType<typeof addSources>) => {
     );
 };
 
+/** These tools can show one tag table and value column at a time. Keep the studio's source order. */
+const StudioOpenMenu = ({ view, sources }: { view?: StudioView; sources: readonly StudioSource[] }) => {
+    const { t } = useTranslation();
+    const openInTool = useOpenInTool();
+    const [sOpening, setOpening] = useState(false);
+    const sMounted = useRef(true);
+    useEffect(() => {
+        sMounted.current = true;
+        return () => {
+            sMounted.current = false;
+        };
+    }, []);
+    const sTags = view?.sources.flatMap(({ source, info, at }) => (isTagSource(source) ? [{ source, info, at }] : [])) ?? [];
+
+    const handleOpen = async (aTool: 'taz' | 'dsh') => {
+        if (!view?.range || !sTags.length || sOpening) return;
+        const sStartDraftId = getStudioDraftId();
+        const sStartSources = JSON.stringify(sources);
+        const isCurrent = () => sMounted.current && getStudioDraftId() === sStartDraftId && JSON.stringify(getStudio().setup.sources) === sStartSources;
+        const failed = () => {
+            if (!isCurrent()) return;
+            showTranslatedToast(Toast.error, (translate) => translate('workspace.shared.open-in.failed.error', { tool: translate(TOOL_LABELS[aTool]) }), {
+                id: 'open-in-tool',
+            });
+        };
+        setOpening(true);
+        try {
+            const sTables = (await listCatalogTables()).filter(({ readable, kind }) => readable && kind === 'TAG');
+            if (!isCurrent()) return;
+            const sReadable = sTags.flatMap((aTag) => {
+                const table = sTables.find((aTable) => isSameCatalogTable(aTable, { ...aTag.source, name: aTag.source.table }));
+                return table ? [{ ...aTag, table }] : [];
+            });
+            if (!sReadable.length) return void failed();
+            const { table, info: { value } } = sReadable[0];
+            const schema = await readSchema(table);
+            if (!isCurrent()) return;
+            if (!schema.tag || schema.axis?.kind !== 'time' || !valueColumns(schema).some(({ name }) => name === value)) return void failed();
+            const sGroup = sReadable.filter((aTag) => aTag.table === table && aTag.info.value === value);
+            const tags = sGroup.map(({ source }) => source.tag);
+            const known = sGroup.map(({ source, info }) => ({ name: source.tag, range: info.range, rows: info.rows, unit: info.unit }));
+            // Studio queries half-open [start, end); convert to inclusive ms bounds for tools that use BETWEEN.
+            const sInclusiveRange = [view.range[0], Math.max(view.range[0], view.range[1] - 1)] as const;
+            openInTool(aTool, { table, schema, tags, value, range: sInclusiveRange, known });
+
+            if (sGroup.length < sources.length) {
+                const label = (aSource: StudioSource) => {
+                    const sName = sourceLabel(aSource, sources);
+                    return isTagSource(aSource) ? `${aSource.database}.${aSource.user}.${aSource.table} · ${sName}` : sName;
+                };
+                const included = sGroup.map(({ source }) => label(source)).join(', ');
+                const skipped = sources.filter((_, i) => !sGroup.some(({ at }) => at === i)).map(label).join(', ');
+                showTranslatedToast(Toast.info, (translate) => translate('workspace.studio.open-partial.message', { included, skipped }), {
+                    id: 'studio-open-partial',
+                });
+            }
+        } catch {
+            failed();
+        } finally {
+            if (sMounted.current) setOpening(false);
+        }
+    };
+
+    return (
+        <Menu.Root>
+            <Menu.Trigger>
+                {(aIsOpen) => (
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        className={catalog.button}
+                        icon={<LuArrowUpRight size={16} />}
+                        aria-haspopup="menu"
+                        aria-expanded={aIsOpen}
+                        disabled={!view?.range || !sTags.length || sOpening}
+                        data-testid="studio-open-in"
+                    >
+                        {t('workspace.catalog.open-in.label')}
+                    </Button>
+                )}
+            </Menu.Trigger>
+            <Menu.Content align="right" keyboard data-testid="studio-open-in-menu">
+                {(['taz', 'dsh'] as const).map((aTool) => (
+                    <Menu.Item key={aTool} icon={icons(aTool)} onClick={() => void handleOpen(aTool)} data-testid={`studio-open-${aTool}`}>
+                        {t(TOOL_LABELS[aTool])}
+                    </Menu.Item>
+                ))}
+            </Menu.Content>
+        </Menu.Root>
+    );
+};
+
 export const StudioScreen = () => {
     const { t } = useTranslation();
     const sState = useStudio();
@@ -57,7 +169,7 @@ export const StudioScreen = () => {
     const showDocument = useShowDocument();
     const openEditor = useOpenEditor();
     const { save, dialog, setDialog } = useStudioDoc();
-    const data = useStudioData(setup, zoom, changeColumn);
+    const data = useStudioData(setup, zoom, resolveSource);
     const [sTab, setTab] = useState<StudioTab>('chart');
     const [sIsAdding, setIsAdding] = useState(false);
     const sIsChanged = useMemo(() => isStudioChanged(sState), [sState]);
@@ -85,7 +197,7 @@ export const StudioScreen = () => {
 
     const sView = data.view.data;
     const sHasSources = setup.sources.length > 0;
-    const sCanOpenSql = !!sView && !data.view.loading && !data.view.error && !!data.shared.range && !data.isReading;
+    const sCanOpenSql = !!sView && !data.view.loading && !data.view.error && !data.cancelled && !!data.shared.range && !data.isReading;
 
     return (
         <Screen.Root data-testid="screen-studio">
@@ -119,7 +231,10 @@ export const StudioScreen = () => {
                                 icon={<LuPlus size={16} />}
                                 disabled={sIsChanged}
                                 title={sIsChanged ? t('workspace.studio.new-changed.tooltip') : undefined}
-                                onClick={newStudio}
+                                onClick={() => {
+                                    setDialog(undefined);
+                                    newStudio();
+                                }}
                                 data-testid="studio-new"
                             >
                                 {t('workspace.controls.new.label')}
@@ -136,6 +251,7 @@ export const StudioScreen = () => {
                         >
                             {t('workspace.studio.open-sql.label')}
                         </Button>
+                        <StudioOpenMenu view={sCanOpenSql ? sView : undefined} sources={setup.sources} />
                         {library.allowed ? (
                             <Button
                                 variant="secondary"
@@ -156,7 +272,20 @@ export const StudioScreen = () => {
             {doc ? <StudioBand doc={doc} isChanged={sIsChanged} onSaveNew={() => setDialog({ kind: 'name', name: doc.name })} /> : null}
             {sHasSources ? (
                 <div className={styles.pane}>
-                    <SourceTable sources={setup.sources} data={data} onColumn={changeColumn} onRemove={removeSource} onAdd={() => setIsAdding(true)} />
+                    <SourceTable
+                        sources={setup.sources}
+                        data={data}
+                        missing={setup.missing}
+                        onColumn={changeColumn}
+                        onColumnAt={changeColumnAt}
+                        onRemove={removeSource}
+                        onRemoveAt={removeSourceAt}
+                        onAddColumn={(aSource, aValue) => {
+                            const sResult = addSources([{ ...aSource, value: aValue }]);
+                            if (sResult.present.length || sResult.left.length) tellAdded(sResult);
+                        }}
+                        onAdd={() => setIsAdding(true)}
+                    />
                     <StudioResult
                         setup={setup}
                         zoom={zoom}
@@ -166,6 +295,7 @@ export const StudioScreen = () => {
                         onChange={changeSetup}
                         onZoom={setZoom}
                         onAdd={() => setIsAdding(true)}
+                        onOpenSql={(aSql) => openEditor('sql', { code: `${aSql};\n` })}
                     />
                 </div>
             ) : (
@@ -186,6 +316,7 @@ export const StudioScreen = () => {
                 <AddSourceModal
                     sources={setup.sources}
                     ranges={data.filled.map(({ info }) => info.range!)}
+                    missing={setup.missing}
                     onClose={() => setIsAdding(false)}
                     onAdd={(aSources) => {
                         setIsAdding(false);
@@ -195,7 +326,7 @@ export const StudioScreen = () => {
                     }}
                 />
             ) : null}
-            {dialog?.kind === 'name' ? <StudioNameModal name={dialog.name} onClose={() => setDialog(undefined)} onSaved={openAsked} /> : null}
+            {dialog?.kind === 'name' ? <StudioNameModal {...dialog} onClose={() => setDialog(undefined)} onSaved={openAsked} /> : null}
             {dialog?.kind === 'newer' && doc ? <StudioNewerModal doc={doc} onSave={save} onClose={() => setDialog(undefined)} /> : null}
             {asked && !dialog ? (
                 <StudioReplaceModal asked={asked} onSave={() => void save().then((aEnd) => aEnd === 'saved' && openAsked())} />

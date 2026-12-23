@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { TableVirtuoso } from 'react-virtuoso';
+import { TableVirtuoso, type TableComponents } from 'react-virtuoso';
 import type { CatalogColumn } from '@/api/repository/catalog';
 import { isNumericType } from '@/utils/isNumericType';
 import { gridWidths } from '../shared/gridWidths';
@@ -11,10 +11,36 @@ export interface DataGridProps {
     types: readonly string[];
     rows: readonly (readonly unknown[])[];
     schema: readonly Pick<CatalogColumn, 'name' | 'type'>[];
+    onRowClick?: (aIndex: number) => void;
+    selectedIndex?: number;
 }
 
+type RowSelection = Pick<DataGridProps, 'onRowClick' | 'selectedIndex'>;
+const SELECTABLE: TableComponents<unknown[], RowSelection> = {
+    TableRow: ({ item, context, ...props }) => {
+        // Virtuoso's item is not a DOM attribute.
+        void item;
+        const sIndex = props['data-item-index'];
+        const select = () => context.onRowClick?.(sIndex);
+        return (
+            <tr
+                {...props}
+                tabIndex={0}
+                aria-selected={context.selectedIndex === sIndex}
+                onClick={select}
+                onKeyDown={(aEvent) => {
+                    if (aEvent.key === 'Enter' || aEvent.key === ' ') {
+                        aEvent.preventDefault();
+                        select();
+                    }
+                }}
+            />
+        );
+    },
+};
+
 /** The rows as they are (#1610), with each column's type under its name. */
-export const DataGrid = ({ columns, types, rows, schema }: DataGridProps) => {
+export const DataGrid = ({ columns, types, rows, schema, onRowClick, selectedIndex }: DataGridProps) => {
     const sNumeric = columns.map((_, i) => isNumericType(types[i]));
     const sTypes = columns.map((aName) => schema.find(({ name }) => name === aName)?.type);
     const sHeads = JSON.stringify(columns.map((aName, i) => [aName, sTypes[i]]));
@@ -23,6 +49,7 @@ export const DataGrid = ({ columns, types, rows, schema }: DataGridProps) => {
         <TableVirtuoso
             className={styles.grid}
             data={rows as unknown[][]}
+            {...(onRowClick ? { components: SELECTABLE, context: { onRowClick, selectedIndex } } : {})}
             fixedItemHeight={28}
             data-testid="catalog-grid"
             fixedHeaderContent={() => (

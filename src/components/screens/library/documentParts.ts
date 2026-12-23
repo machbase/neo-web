@@ -7,7 +7,7 @@ import type { PanelInfo } from '@/components/tagAnalyzer/panel/panelModel';
 import { pickBlockNameFilterValue } from '@/utils/dashboardTimeMinMax';
 import { getGridPanels, toGridPosition } from '@/utils/dashboardGridPosition';
 import { sourceKey, type StudioSource } from '@/api/repository/studio';
-import { decodeStudio, sourceName, studioErrorText, type StudioSetup } from '../studio/studioModel';
+import { decodeStudio, sourceLabel, studioErrorText, type StudioSetup } from '../studio/studioModel';
 
 // What a dashboard, a board of charts and a worksheet are made of (#1610): what their preview draws and
 // what two versions of one are compared by.
@@ -142,11 +142,11 @@ const worksheetParts = (aContent: string): DocumentParts => ({
 const analysisParts = (aContent: string): DocumentParts => {
     const setup = decodeStudio(aContent);
     return {
-        parts: setup.sources.map((aSource) => ({
+        parts: setup.sources.map((aSource, aIndex) => ({
             id: sourceKey(aSource),
-            name: sourceName(aSource),
+            name: sourceLabel(aSource, setup.sources),
             key: JSON.stringify(aSource),
-            place: '',
+            place: String(aIndex),
             tags: [],
             source: aSource,
         })),
@@ -154,6 +154,8 @@ const analysisParts = (aContent: string): DocumentParts => {
             'workspace.library.part.period.label': JSON.stringify(setup.period),
             'workspace.library.part.interval.label': String(setup.interval),
             'workspace.library.part.missing.label': setup.missing,
+            ...(setup.layout ? { 'workspace.library.part.layout.label': setup.layout } : {}),
+            ...(setup.diff ? { 'workspace.library.part.difference.label': JSON.stringify(setup.diff) } : {}),
         },
         setup,
     };

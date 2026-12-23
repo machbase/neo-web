@@ -1,17 +1,26 @@
 import type { AlignedRow } from '@/api/repository/studio';
 import { compareVersions } from '../library/compareVersions';
 import {
+    chartGroups,
+    cleanDecimalText,
     decodeStudio,
+    differenceAt,
     differencePoints,
+    differenceTextAt,
     digitsFor,
     emptySetup,
     encodeStudio,
+    formatExactValue,
     formatSigned,
+    hasConflictingUnits,
     largestOf,
+    sharedDiffUnit,
     sharedPeriod,
+    sourceLabel,
     sourcePoints,
     stepChoices,
     stepName,
+    stepWords,
     studioStep,
     unitGroups,
     wholeIntervals,
@@ -21,18 +30,30 @@ import {
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const tag = (aTag: string) => ({ database: 'MACHBASEDB', user: 'SYS', table: 'T', tag: aTag });
+const table = (aTable: string, aValue?: string) => ({ database: 'MACHBASEDB', user: 'SYS', table: aTable, ...(aValue ? { value: aValue } : {}) });
 const setup = (aOver: Partial<StudioSetup> = {}): StudioSetup => ({ ...emptySetup(), sources: [tag('a'), { stage: 'SYS.PLC', path: 'x/b.csv' }], ...aOver });
 
 describe('the document', () => {
-    it('is the same text for the same analysis, and comes back as it was', () => {
-        const sSetup = setup({ period: [1, 2], interval: MINUTE, missing: 'keep' });
+    it('is the same text for the same analysis, keeps v1 compatibility, and round-trips table, layout and diff', () => {
+        const sSetup = setup({
+            sources: [tag('a'), table('ALARMS', 'TEMP'), { stage: 'SYS.PLC', path: 'x/b.csv' }],
+            period: [1, 2],
+            interval: MINUTE,
+            missing: 'keep',
+            layout: 'split',
+            diff: { left: 2, right: 0, metric: 'max' },
+        });
         expect(decodeStudio(encodeStudio(sSetup))).toEqual(sSetup);
         const { tag: sTag, ...sRest } = tag('a');
         expect(encodeStudio(setup({ sources: [{ tag: sTag, ...sRest }] }))).toBe(encodeStudio(setup({ sources: [tag('a')] })));
+        // Legacy v1 document with missing: "drop" stays "drop"
+        expect(decodeStudio('{"version":1,"sources":[{"database":"MACHBASEDB","user":"SYS","table":"T","tag":"a"}],"period":"1h","interval":0,"missing":"drop"}').missing).toBe(
+            'drop',
+        );
     });
 
     it('falls back where a setting cannot be read, and refuses what is not an analysis', () => {
-        expect(decodeStudio('{"sources":[],"period":[5,1],"interval":-1,"missing":"x"}')).toEqual(emptySetup());
+        expect(decodeStudio('{"sources":[],"period":[5,1],"interval":-1,"missing":"x","layout":"bogus","diff":{"left":0,"right":0}}')).toEqual(emptySetup());
         expect(() => decodeStudio('{}')).toThrow();
         expect(() => decodeStudio('{"sources":[{"tag":"a"}]}')).toThrow();
         expect(() => decodeStudio('text')).toThrow();
@@ -50,10 +71,31 @@ describe('the document', () => {
         );
         expect(compareVersions('analysis', sOld, sOld)).toBeUndefined();
     });
+
+    it('disambiguates labels by place when different bases share a name, and by column when same base has multiple columns', () => {
+        const sTwo = [
+            { ...tag('m1'), value: 'TEMP' },
+            { ...tag('m1'), value: 'VIB' },
+            tag('m2'),
+        ];
+        expect(sTwo.map((aSource) => sourceLabel(aSource, sTwo))).toEqual(['m1 · TEMP', 'm1 · VIB', 'm2']);
+
+        const sTables = [
+            { database: 'MACHBASEDB', user: 'SYS', table: 'ALARMS', value: 'TEMP' },
+            { database: 'MACHBASEDB', user: 'OTHER', table: 'ALARMS', value: 'TEMP' },
+        ];
+        expect(sTables.map((aSource) => sourceLabel(aSource, sTables))).toEqual(['ALARMS (MACHBASEDB.SYS)', 'ALARMS (MACHBASEDB.OTHER)']);
+
+        const sFiles = [
+            { stage: 'SYS.PLC', path: 'a/log.csv' },
+            { stage: 'SYS.PLC', path: 'b/log.csv' },
+        ];
+        expect(sFiles.map((aSource) => sourceLabel(aSource, sFiles))).toEqual(['a/log.csv', 'b/log.csv']);
+    });
 });
 
 describe('the period', () => {
-    it('counts back from the last time every source has', () => {
+    it('uses the union for all, intersection for drop, and base for keep', () => {
         expect(
             sharedPeriod(
                 [
@@ -84,9 +126,30 @@ describe('the period', () => {
                 'keep',
             ).range,
         ).toEqual([0, 8 * HOUR]);
+        // all spans [min starts, max ends] even when sources do not overlap
+        expect(
+            sharedPeriod(
+                [
+                    [0, HOUR],
+                    [2 * HOUR, 3 * HOUR],
+                ],
+                '24h',
+                'all',
+            ),
+        ).toMatchObject({ whole: [0, 3 * HOUR], range: [0, 3 * HOUR], endsBy: 1 });
+        expect(
+            sharedPeriod(
+                [
+                    [0, 10 * HOUR],
+                    [2 * HOUR, 8 * HOUR],
+                ],
+                '1h',
+                'all',
+            ),
+        ).toMatchObject({ whole: [0, 10 * HOUR], range: [9 * HOUR, 10 * HOUR], endsBy: 0, isCut: false });
     });
 
-    it('is none without a time in common, or outside of what there is', () => {
+    it('is none without a time in common in drop, keeps base span in keep, and handles outside periods', () => {
         expect(
             sharedPeriod(
                 [
@@ -97,6 +160,27 @@ describe('the period', () => {
                 'drop',
             ).range,
         ).toBeUndefined();
+        // Disjoint sources in keep still keep the base source's span for both typed and preset periods
+        expect(
+            sharedPeriod(
+                [
+                    [0, HOUR],
+                    [2 * HOUR, 3 * HOUR],
+                ],
+                [0, HOUR],
+                'keep',
+            ),
+        ).toMatchObject({ whole: [0, HOUR], range: [0, HOUR], endsBy: 0 });
+        expect(
+            sharedPeriod(
+                [
+                    [0, HOUR],
+                    [2 * HOUR, 3 * HOUR],
+                ],
+                '1h',
+                'keep',
+            ),
+        ).toMatchObject({ whole: [0, HOUR], range: [0, HOUR], endsBy: 0 });
         expect(sharedPeriod([], '1h', 'drop').whole).toBeUndefined();
         const sOutside = sharedPeriod([[0, HOUR]], [2 * HOUR, 3 * HOUR], 'drop');
         expect(sOutside).toMatchObject({ whole: [0, HOUR], range: undefined });
@@ -124,7 +208,6 @@ describe('the whole intervals', () => {
 
     it('are as many as the period has, without the few seconds at either end', () => {
         expect(whole([filled('19:41:55', '21:11:55')])).toEqual(['20:11:00', '21:11:00']);
-        // the last value of a minute ends it
         expect(whole([filled('19:41:55', '21:11:59')])).toEqual(['20:12:00', '21:12:00']);
         expect(whole([filled('20:30:30', '21:11:55')])).toEqual(['20:31:00', '21:11:00']);
     });
@@ -135,22 +218,37 @@ describe('the whole intervals', () => {
         expect(whole([filled('20:30:10', '20:30:10', 0)])).toEqual(['20:30:00', '20:31:00']);
     });
 
-    it('end where the first source that ends does, or at what was typed', () => {
+    it('ends at union bounds for all, common end for drop, and base for keep', () => {
         const sTwo = [filled('19:00:00', '21:11:55'), filled('19:30:00', '20:59:30')];
         expect(whole(sTwo)).toEqual(['19:59:00', '20:59:00']);
+        expect(whole(sTwo, '1h', MINUTE, 'all')).toEqual(['20:11:00', '21:11:00']);
         const sTyped: [number, number] = [clock('20:10:20'), clock('21:05:30')];
         expect(whole(sTwo, sTyped)).toEqual(['20:11:00', '20:59:00']);
         expect(whole(sTwo, sTyped, MINUTE, 'keep')).toEqual(['20:11:00', '21:05:00']);
+        expect(whole(sTwo, sTyped, MINUTE, 'all')).toEqual(['20:11:00', '21:05:00']);
         expect(whole(sTwo, [clock('20:00:00'), clock('20:29:59')])).toEqual(['20:00:00', '20:30:00']);
     });
 
-    it('are none when the values are all inside of one', () => {
+    it('are none when the values are all inside of one, including two short sources in all, and preserves a short source beside a long one', () => {
         expect(whole([filled('20:30:10', '20:30:40')])).toBeUndefined();
+        // Two short sources in `all` must return undefined (so fallback uses actual span), never an empty gap between them
+        expect(whole([filled('20:00:10', '20:00:40'), filled('20:10:10', '20:10:40')], '1h', MINUTE, 'all')).toBeUndefined();
+        // Long source + short source in `all` must include the short source's containing bucket
+        expect(whole([filled('20:00:00', '20:05:00'), filled('20:10:10', '20:10:40')], '1h', MINUTE, 'all')).toEqual(['20:00:00', '20:11:00']);
+        // Disjoint keep still uses base source's whole intervals
+        expect(whole([filled('19:00:00', '20:00:00'), filled('21:00:00', '22:00:00')], '1h', MINUTE, 'keep')).toEqual(['19:00:00', '20:00:00']);
     });
 });
 
 describe('what is drawn', () => {
-    const one = (aValue: number) => ({ average: aValue, min: aValue - 1, max: aValue + 1 });
+    const one = (aValue: number, aRaw?: string) => ({
+        average: aValue,
+        min: aValue - 1,
+        max: aValue + 1,
+        rawAverage: aRaw ?? String(aValue),
+        rawMin: String(aValue - 1),
+        rawMax: String(aValue + 1),
+    });
     const rows: AlignedRow[] = [
         { at: 0, values: [one(3), one(1)] },
         { at: MINUTE, values: [one(4), undefined] },
@@ -164,8 +262,22 @@ describe('what is drawn', () => {
             [2 * MINUTE, 5],
         ]);
         expect(sourcePoints(rows, 0, MINUTE, 0)[0]).toEqual({ at: 0, value: 3, low: 2, high: 4 });
-        // intervals that are not there at all
         expect(sourcePoints([rows[0], rows[1], { ...rows[2], at: 9 * MINUTE }], 0, MINUTE, 0).map(({ value }) => value)).toEqual([3, 4, null, 1]);
+    });
+
+    it('computes exact decimal differences without IEEE-754 tails for avg and max, and honors diff direction', () => {
+        const sPrecisionRow: AlignedRow = {
+            at: 0,
+            values: [
+                { average: 1, min: 1, max: 10, rawAverage: '1', rawMin: '1', rawMax: '10' },
+                { average: 1.0000004, min: 1, max: 2.5, rawAverage: '1.0000004', rawMin: '1', rawMax: '2.5' },
+            ],
+        };
+        expect(differenceTextAt(sPrecisionRow, { left: 0, right: 1, metric: 'avg' })).toBe('-0.0000004');
+        expect(differenceTextAt(sPrecisionRow, { left: 1, right: 0, metric: 'avg' })).toBe('0.0000004');
+        expect(differenceTextAt(sPrecisionRow, { left: 0, right: 1, metric: 'max' })).toBe('7.5');
+        expect(differenceAt(sPrecisionRow, { left: 0, right: 1, metric: 'avg' })).toBe(-0.0000004);
+        expect(formatSigned(-0.0000004, 2, '-0.0000004')).toBe('−0.0000004');
     });
 
     it('keeps the largest difference of the shorter intervals', () => {
@@ -191,16 +303,73 @@ describe('what is drawn', () => {
         expect(largestOf([])).toBeUndefined();
     });
 
-    it('puts sources of one unit together, and a file that says none with the first', () => {
+    it('groups explicit units honestly without assigning another source unit to a unitless file, and supports layout toggle', () => {
+        // Explicit conflicting units split, unitless file keeps empty unit label
         expect(unitGroups(['mm/s', undefined, 'bar', 'mm/s'])).toEqual([
-            { unit: 'mm/s', at: [0, 1, 3] },
+            { unit: 'mm/s', at: [0, 3] },
+            { unit: '', at: [1] },
             { unit: 'bar', at: [2] },
         ]);
-        expect(unitGroups([undefined, 'bar'])).toEqual([{ unit: 'bar', at: [0, 1] }]);
+        // Single explicit unit + unitless file overlays without forcing 'bar' onto the file
+        expect(unitGroups([undefined, 'bar'])).toEqual([{ unit: '', at: [0, 1] }]);
+        expect(unitGroups(['mm/s', 'mm/s'])).toEqual([{ unit: 'mm/s', at: [0, 1] }]);
+
+        expect(chartGroups(['mm/s', 'bar'], 'single')).toEqual([{ unit: '', at: [0, 1] }]);
+        expect(chartGroups(['mm/s', 'mm/s'], 'split')).toEqual([
+            { unit: 'mm/s', at: [0] },
+            { unit: 'mm/s', at: [1] },
+        ]);
+        expect(hasConflictingUnits('mm/s', 'bar')).toBe(true);
+        expect(hasConflictingUnits('mm/s', undefined)).toBe(false);
+        expect(sharedDiffUnit('mm/s', undefined)).toBe('');
+        expect(sharedDiffUnit('mm/s', 'mm/s')).toBe('mm/s');
     });
 
-    it('writes as many digits as tell the values apart', () => {
+    it('cleans genuine SQL AVG binary-float noise without erasing 15-digit measurements, DECIMAL strings, or 1/3', () => {
+        const sNoisySmall = Number('4.0000000000000007e-7');
+        expect(cleanDecimalText('22.459999999999997', 22.459999999999997)).toBe('22.46');
+        expect(cleanDecimalText('0.0000004', 4e-7)).toBe('0.0000004');
+        expect(cleanDecimalText('4.0000000000000007e-7', sNoisySmall)).toBe('0.0000004');
+        expect(cleanDecimalText('1.0000004', 1.0000004)).toBe('1.0000004');
+        expect(cleanDecimalText('9007199254740993', Number('9007199254740993'))).toBe('9007199254740993');
+        // Exact 15-digit & 16-digit measurements and high-precision DECIMAL strings must stay intact
+        expect(cleanDecimalText('12345678901234.5', 12345678901234.5)).toBe('12345678901234.5');
+        expect(cleanDecimalText('12345678901234.4', 12345678901234.4)).toBe('12345678901234.4');
+        expect(cleanDecimalText('1.00000000000001', 1.00000000000001)).toBe('1.00000000000001');
+        expect(cleanDecimalText('1.0000000000000001', Number('1.0000000000000001'))).toBe('1.0000000000000001');
+        expect(cleanDecimalText('0.3333333333333333', 1 / 3)).toBe('0.3333333333333333');
+        expect(formatExactValue('4.0000000000000007e-7', sNoisySmall, () => '0')).toBe('0.0000004');
+        expect(formatExactValue('9007199254740993', Number('9007199254740993'), () => 'bad')).toBe('9,007,199,254,740,993');
+        const sNoiseRow: AlignedRow = {
+            at: 0,
+            values: [
+                { average: 22.459999999999997, min: 22.4, max: 22.5, rawAverage: '22.459999999999997', rawMin: '22.4', rawMax: '22.5' },
+                { average: 22.19, min: 22.1, max: 22.3, rawAverage: '22.19', rawMin: '22.1', rawMax: '22.3' },
+            ],
+        };
+        expect(differenceTextAt(sNoiseRow, { left: 0, right: 1, metric: 'avg' })).toBe('0.27');
+        const sExactDiffRow: AlignedRow = {
+            at: 0,
+            values: [
+                { average: 12345678901234.5, min: 0, max: 1.00000000000001, rawAverage: '12345678901234.5', rawMin: '0', rawMax: '1.00000000000001' },
+                { average: 12345678901234.4, min: 0, max: 1, rawAverage: '12345678901234.4', rawMin: '0', rawMax: '1' },
+            ],
+        };
+        expect(differenceTextAt(sExactDiffRow, { left: 0, right: 1, metric: 'avg' })).toBe('0.1');
+        expect(differenceTextAt(sExactDiffRow, { left: 0, right: 1, metric: 'max' })).toBe('0.00000000000001');
+    });
+
+    it('writes as many digits as tell the values apart, never turns tiny non-zero diffs into 0, and ranks huge integers accurately', () => {
         expect(formatSigned(0.0452, digitsFor([0.0452, -0.142]))).toBe('+0.045');
+        expect(formatSigned(4e-10, 9, '0.0000000004')).toBe('+0.0000000004');
+        expect(formatSigned(-1e-20, 9, '-0.00000000000000000001')).toBe('−0.00000000000000000001');
+        expect(
+            largestOf([
+                [0, 9007199254740992, '9007199254740992'],
+                [1, Number('9007199254740993'), '9007199254740993'],
+            ]),
+        ).toEqual([1, Number('9007199254740993'), '9007199254740993']);
+        expect(stepWords(MINUTE, 'max')).toContain('max');
         expect(digitsFor([100, 900])).toBe(0);
         expect(digitsFor([])).toBe(0);
     });

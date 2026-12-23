@@ -2,10 +2,13 @@ import { sqlString } from '@/utils/queryText';
 import { readData, readRows, runStatement, StatementError } from './sysTable';
 
 // Stages (#1610): folders of the server registered with a name, whose files a SELECT reads in place with
-// READ('@OWNER.STAGE/path'). A server without them refuses SHOW STAGES as a statement it does not know.
+// READ('@OWNER.STAGE/path'). A server without them refuses M$SYS_STAGES as a table it does not know.
 
 /** Files asked of each stage. */
 const LISTED_FILES = 500;
+
+/** Every stage visible to this account, ordered consistently. */
+const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
 
 /** What READ tells apart by the file's name. A compressed text is read as it is. */
 const FORMATS: readonly (readonly [RegExp, string])[] = [
@@ -61,7 +64,7 @@ export interface Stage {
 
 /** Every stage this account sees, with the ones it may not read. */
 const readStages = async (): Promise<Stage[]> =>
-    (await readRows('SHOW STAGES')).map(([aOwner, name, , , aCanRead, aCanWrite, aComment]) => ({
+    (await readRows(STAGES_SQL)).map(([aOwner, name, , , aCanRead, aCanWrite, aComment]) => ({
         stage: `${aOwner}.${name}`,
         name,
         canRead: Number(aCanRead) === 1,
@@ -74,8 +77,11 @@ export const listStages = () => answer(readStages);
 export type StageEntry = Omit<StageFile, 'format'> & { format?: string };
 
 const readEntries = async (aStage: string) => {
-    const sRows = await readRows(`LIST STAGE ${aStage} LIMIT ${LISTED_FILES}`);
-    const files = sRows.map(
+    const sRows = await readRows(
+        `SELECT RELATIVE_PATH, SIZE_BYTES, LAST_MODIFIED FROM READ(${sqlString(`@${aStage}/`)}, 'stage.recursive=true') WHERE ENTRY_TYPE = 'FILE' ORDER BY RELATIVE_PATH LIMIT ${LISTED_FILES + 1}`,
+    );
+    const isCut = sRows.length > LISTED_FILES;
+    const files = sRows.slice(0, LISTED_FILES).map(
         ([path, aSize, aModified]): StageEntry => ({
             stage: aStage,
             path,
@@ -84,7 +90,7 @@ const readEntries = async (aStage: string) => {
             format: formatOfFile(path),
         }),
     );
-    return { files, isCut: sRows.length >= LISTED_FILES };
+    return { files, isCut };
 };
 /** Every file of a stage, those READ cannot read too; `isCut` when there are more than are listed. */
 export const listStageEntries = (aStage: string) => answer(() => readEntries(aStage));
@@ -145,7 +151,7 @@ export const countStageRows = (aFile: FileRef, ...aOptions: readonly string[]) =
 
 /** Whether this account has a stage with the name already. */
 export const hasStage = (aName: string, aOwner: string) =>
-    answer(async () => (await readRows('SHOW STAGES')).some(([aStageOwner, aStage]) => aStage === aName.toUpperCase() && aStageOwner === aOwner.toUpperCase()));
+    answer(async () => (await readRows(STAGES_SQL)).some(([aStageOwner, aStage]) => aStage === aName.toUpperCase() && aStageOwner === aOwner.toUpperCase()));
 
 /** Registers a folder of the server. `aName` is a plain identifier; the folder and its files stay as they are. */
 export const createStage = (aName: string, aFolder: string, aCanWrite: boolean) =>

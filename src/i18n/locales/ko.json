@@ -10163,6 +10163,12 @@
                 },
                 "text": {
                     "label": "텍스트"
+                },
+                "layout": {
+                    "label": "차트 배치"
+                },
+                "difference": {
+                    "label": "차이 계산 설정"
                 }
             },
             "note": {
@@ -13222,10 +13228,10 @@
                 "error": "이 태그가 더 이상 없습니다."
             },
             "source-no-time": {
-                "error": "비교 기준으로 쓸 시간 열이 파일에 없습니다."
+                "error": "소스에서 비교 기준으로 쓸 시간 열을 찾을 수 없습니다."
             },
             "source-time-missing": {
-                "error": "파일에 시간 열 {{column}}이(가) 없습니다."
+                "error": "소스에서 시간 열 '{{column}}'을 찾을 수 없습니다."
             },
             "added": {
                 "success": "{{names}} 소스를 추가했습니다."
@@ -13250,7 +13256,7 @@
             },
             "empty": {
                 "title": "비교할 소스를 선택하세요",
-                "body": "테이블의 태그나 스테이지 파일을 선택하면 값을 볼 수 있습니다. 두 개를 선택하면 같은 시간의 차이를 계산합니다."
+                "body": "태그, 시간 열이 있는 테이블, 스테이지 파일을 선택하면 값을 볼 수 있습니다. 두 개 이상 선택하면 같은 시간의 차이를 비교합니다."
             },
             "add-source": {
                 "label": "소스 추가"
@@ -13320,9 +13326,6 @@
             },
             "difference": {
                 "title": "차이"
-            },
-            "different-units": {
-                "hint": "처음 두 소스의 단위가 달라 차이를 계산하지 않습니다."
             },
             "one-source": {
                 "hint": "차이를 보려면 소스를 하나 더 추가하세요."
@@ -13463,7 +13466,7 @@
                 "error": "소스가 없습니다."
             },
             "bad-source": {
-                "error": "태그도 파일도 아닌 소스가 있습니다."
+                "error": "태그, 테이블, 파일 중 어느 것에도 해당하지 않는 소스가 있습니다."
             },
             "name-taken": {
                 "error": "{{name}} 문서가 이미 내 작업 공간에 있습니다."
@@ -13476,7 +13479,7 @@
             },
             "save-new": {
                 "title": "내 작업 공간에 저장",
-                "hint": "소스, 기간, 간격만 저장하며 값은 저장하지 않습니다. 차트에서 확대한 구간도 저장하지 않습니다.",
+                "hint": "소스, 기간, 간격, 차트 배치, 차이 계산 설정만 저장하며 값은 저장하지 않습니다. 차트에서 확대한 구간도 저장하지 않습니다.",
                 "error": "분석을 저장하지 못했습니다."
             },
             "unsaved": {
@@ -13493,6 +13496,72 @@
             },
             "save-first": {
                 "label": "먼저 저장"
+            },
+            "add-column": {
+                "label": "열 추가"
+            },
+            "no-time-table": {
+                "message": "읽을 수 있는 테이블 중 시간 열과 숫자 열을 모두 갖춘 테이블이 없습니다."
+            },
+            "missing-all": {
+                "label": "모두 유지"
+            },
+            "layout": {
+                "aria-label": "차트 배치"
+            },
+            "layout-single": {
+                "label": "겹쳐 보기"
+            },
+            "layout-split": {
+                "label": "나눠 보기"
+            },
+            "diff-left": {
+                "aria-label": "왼쪽 소스"
+            },
+            "diff-right": {
+                "aria-label": "오른쪽 소스"
+            },
+            "diff-swap": {
+                "aria-label": "두 소스 맞바꾸기"
+            },
+            "diff-metric": {
+                "aria-label": "비교할 값"
+            },
+            "diff-units": {
+                "hint": "두 소스에 표시된 단위가 서로 달라 차이를 계산하지 않습니다. 단위가 충돌하지 않는 소스를 선택하세요."
+            },
+            "detail": {
+                "title": "구간 상세 정보"
+            },
+            "drill-load": {
+                "label": "원본 행 보기"
+            },
+            "drill-truncated": {
+                "message": "처음 {{limit}}개 행만 표시합니다"
+            },
+            "cancelled": {
+                "message": "조회를 취소했습니다"
+            },
+            "run-again": {
+                "label": "다시 실행"
+            },
+            "span": {
+                "body": "데이터가 있는 기간은 {{from}}부터 {{to}}까지입니다."
+            },
+            "show-data": {
+                "label": "데이터가 있는 기간 보기"
+            },
+            "max-interval": {
+                "label": "{{step}} 최댓값"
+            },
+            "save-uncertain": {
+                "error": "서버가 응답하지 않아 {{name}} 저장 여부를 알 수 없습니다. 다른 이름으로 사본을 저장하거나 내 작업 공간을 확인하세요."
+            },
+            "name-uncertain": {
+                "error": "이미 저장된 이름일 수 있습니다. 다른 이름을 입력하세요."
+            },
+            "open-partial": {
+                "message": "테이블과 값 열이 같은 태그만 함께 열 수 있습니다. 포함: {{included}}. 제외: {{skipped}}."
             }
         }
     }

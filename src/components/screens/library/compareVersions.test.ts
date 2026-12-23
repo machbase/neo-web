@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 import { getAvailableLanguages } from '@/i18n/languages';
+import { emptySetup, encodeStudio } from '../studio/studioModel';
 import { compareVersions, describeChange, describeDiff, noteText, versionChanges, type VersionChange } from './compareVersions';
 import { partName } from './documentParts';
 import { diffLines, foldRuns } from './diffLines';
@@ -58,6 +59,39 @@ it('says a setting of the board changed when no panel did', () => {
     expect(told('dsh', dsh([panel('1')]), dsh([panel('1')], { timeRange: { start: 'now-2h', end: 'now', refresh: 'Off' } }))).toEqual([
         ['changed', 'Time range', ''],
     ]);
+});
+
+const table = { database: 'MACHBASEDB', user: 'SYS', table: 'METER', time: 'STAMP', value: 'POWER' };
+
+it('tells apart columns of the same analysis table and keeps its unchanged column', () => {
+    const analysis = (value: string) => encodeStudio({ ...emptySetup(), sources: [table, { ...table, value }] });
+    const sDiff = compareVersions('analysis', analysis('VOLTS'), analysis('AMPS'));
+    expect(sDiff).toMatchObject({ kept: 1, added: 1, removed: 1, changed: 0 });
+    expect(sDiff?.parts?.map(({ how, part }) => [how, part.name])).toEqual([
+        ['added', 'METER · AMPS'],
+        ['removed', 'METER · VOLTS'],
+    ]);
+    // Reordering sources changes base and default difference direction, so it must be reported as changed
+    const sSwapped = compareVersions(
+        'analysis',
+        encodeStudio({ ...emptySetup(), sources: [table, { ...table, value: 'VOLTS' }] }),
+        encodeStudio({ ...emptySetup(), sources: [{ ...table, value: 'VOLTS' }, table] }),
+    );
+    expect(sSwapped).toMatchObject({ added: 0, removed: 0, changed: 2, kept: 0 });
+});
+
+it('reports all intervals, chart layout and difference settings separately from analysis sources', () => {
+    const sSetup = { ...emptySetup(), sources: [table, { stage: 'SYS.RAW', path: 'm.csv' }] };
+    const sBefore = encodeStudio({ ...sSetup, missing: 'drop' });
+    const sAfter = encodeStudio({ ...sSetup, missing: 'all', layout: 'split', diff: { left: 1, right: 0, metric: 'max' } });
+    const sDiff = compareVersions('analysis', sBefore, sAfter);
+    expect(sDiff).toMatchObject({ kept: 2, added: 0, removed: 0, changed: 3 });
+    expect(sDiff?.parts?.map(({ part }) => part.nameKey)).toEqual([
+        'workspace.library.part.missing.label',
+        'workspace.library.part.layout.label',
+        'workspace.library.part.difference.label',
+    ]);
+    expect(compareVersions('analysis', sAfter, encodeStudio(sSetup))?.changed).toBe(2);
 });
 
 it('finds a worksheet cell by what it holds: one put in does not change the ones after it', () => {

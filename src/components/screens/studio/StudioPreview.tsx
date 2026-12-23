@@ -4,7 +4,7 @@ import { sourceKey, type StudioSource } from '@/api/repository/studio';
 import { formatRange } from '../catalog/catalogModel';
 import { ReadFirst } from '../catalog/ReadFirst';
 import { StudioCharts } from './StudioCharts';
-import { placeWords, sourceName, stepWords, type StudioSetup } from './studioModel';
+import { placeWords, sourceLabel, stepWords, type StudioSetup } from './studioModel';
 import { useStudioData, type StudioView } from './useStudioData';
 import catalog from '../catalog/Catalog.module.scss';
 import styles from './Studio.module.scss';
@@ -16,7 +16,14 @@ const onlyOf = (aView: StudioView, aSource: StudioSource): StudioView | undefine
     const sAt = aView.sources.findIndex(({ source }) => sourceKey(source) === sourceKey(aSource));
     return sAt < 0
         ? undefined
-        : { ...aView, sources: [aView.sources[sAt]], rows: aView.rows.map(({ at, values }) => ({ at, values: [values[sAt]] })), difference: undefined };
+        : {
+              ...aView,
+              sources: [aView.sources[sAt]],
+              rows: aView.rows.map(({ at, values }) => ({ at, values: [values[sAt]] })),
+              diff: undefined,
+              diffBlocked: undefined,
+              difference: undefined,
+          };
 };
 
 /** A saved analysis in My workspace (#1610): its charts, worked out now from the sources as they are. */
@@ -32,7 +39,7 @@ export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: Stud
         () =>
             only && sView
                 ? {
-                      name: sourceName(only),
+                      name: sourceLabel(only, setup.sources),
                       words: [placeWords(only), sUnit, stepWords(sView.step), formatRange('time', sView.range)]
                           .filter(Boolean)
                           .join(', '),
@@ -40,7 +47,7 @@ export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: Stud
                 : undefined,
         // the words are in the language of `t`
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [only, sView, sUnit, t],
+        [only, sView, sUnit, setup.sources, t],
     );
     const again = (
         <button type="button" className={styles.link} onClick={() => refresh()}>
@@ -51,7 +58,7 @@ export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: Stud
         <div className={only ? styles.previewOne : styles.preview} data-testid="studio-preview">
             {sFailed.map(({ source, error }) => (
                 <p key={JSON.stringify(source)} className={catalog.problem} role="alert">
-                    {`${sourceName(source)}: ${error} `}
+                    {`${sourceLabel(source, setup.sources)}: ${error} `}
                     {again}
                 </p>
             ))}
@@ -70,9 +77,11 @@ export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: Stud
             ) : sView ? (
                 <>
                     {only ? null : <p className={styles.previewPeriod}>{formatRange('time', sView.range)}</p>}
-                    <Charts view={sView} title={sTitle} />
+                    <Charts view={sView} title={sTitle} layout={setup.layout} allSources={setup.sources} requestedDiff={setup.diff} />
                 </>
-            ) : sFailed.length && !view.loading ? null : (
+            ) : sFailed.length && !view.loading ? null : only && !isReading && !view.loading && view.data ? (
+                <p className={catalog.none}>{t('workspace.studio.no-values.label')}</p>
+            ) : (
                 <p className={catalog.none} role="status">
                     {t('workspace.studio.reading-sources.message')}
                 </p>

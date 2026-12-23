@@ -10171,6 +10171,12 @@
                 },
                 "text": {
                     "label": "文本"
+                },
+                "layout": {
+                    "label": "图表布局"
+                },
+                "difference": {
+                    "label": "差值设置"
                 }
             },
             "note": {
@@ -13230,10 +13236,10 @@
                 "error": "此标签已不存在。"
             },
             "source-no-time": {
-                "error": "文件中没有可用于比较的时间列。"
+                "error": "此数据源没有可用于比较的时间列。"
             },
             "source-time-missing": {
-                "error": "文件中没有时间列 {{column}}。"
+                "error": "此数据源中没有时间列“{{column}}”。"
             },
             "added": {
                 "success": "已添加 {{names}}。"
@@ -13258,7 +13264,7 @@
             },
             "empty": {
                 "title": "请选择要比较的数据源",
-                "body": "选择表中的标签或暂存区文件即可查看其值。选择两个即可计算相同时间的差值。"
+                "body": "选择标签、带时间列的表或暂存区文件即可查看其值。选择两个或以上即可在相同时间下比较差值。"
             },
             "add-source": {
                 "label": "添加数据源"
@@ -13328,9 +13334,6 @@
             },
             "difference": {
                 "title": "差值"
-            },
-            "different-units": {
-                "hint": "前两个数据源的单位不同，因此不计算差值。"
             },
             "one-source": {
                 "hint": "再添加一个数据源即可查看差值。"
@@ -13471,7 +13474,7 @@
                 "error": "其中没有数据源。"
             },
             "bad-source": {
-                "error": "其中有一个数据源既不是标签也不是文件。"
+                "error": "其中有一个数据源既不是标签、表，也不是文件。"
             },
             "name-taken": {
                 "error": "{{name}} 已在我的工作区中。"
@@ -13484,7 +13487,7 @@
             },
             "save-new": {
                 "title": "保存到我的工作区",
-                "hint": "仅保存数据源、时段和间隔，不保存值，也不保存图表上放大的部分。",
+                "hint": "仅保存数据源、时段、间隔、图表布局和差值设置，不保存值，也不保存图表上放大的部分。",
                 "error": "无法保存分析。"
             },
             "unsaved": {
@@ -13501,6 +13504,72 @@
             },
             "save-first": {
                 "label": "先保存"
+            },
+            "add-column": {
+                "label": "添加列"
+            },
+            "no-time-table": {
+                "message": "没有同时包含时间列和数值列的可读表。"
+            },
+            "missing-all": {
+                "label": "全部保留"
+            },
+            "layout": {
+                "aria-label": "图表布局"
+            },
+            "layout-single": {
+                "label": "叠加显示"
+            },
+            "layout-split": {
+                "label": "分开显示"
+            },
+            "diff-left": {
+                "aria-label": "左侧数据源"
+            },
+            "diff-right": {
+                "aria-label": "右侧数据源"
+            },
+            "diff-swap": {
+                "aria-label": "交换两个数据源"
+            },
+            "diff-metric": {
+                "aria-label": "比较值"
+            },
+            "diff-units": {
+                "hint": "这两个数据源显示的单位不同，因此无法显示差值。请选择单位不冲突的数据源。"
+            },
+            "detail": {
+                "title": "区间详情"
+            },
+            "drill-load": {
+                "label": "查看原始行"
+            },
+            "drill-truncated": {
+                "message": "仅显示前 {{limit}} 行"
+            },
+            "cancelled": {
+                "message": "查询已取消"
+            },
+            "run-again": {
+                "label": "重新运行"
+            },
+            "span": {
+                "body": "数据时间范围为 {{from}} 至 {{to}}。"
+            },
+            "show-data": {
+                "label": "显示有数据的时段"
+            },
+            "max-interval": {
+                "label": "{{step}}最大值"
+            },
+            "save-uncertain": {
+                "error": "服务器未响应，无法确认 {{name}} 是否已保存。请另存为其他名称的副本或检查我的工作区。"
+            },
+            "name-uncertain": {
+                "error": "此名称可能已被使用。请输入其他名称。"
+            },
+            "open-partial": {
+                "message": "只能同时打开同一张表且同一数值列的标签。已包含：{{included}}。已跳过：{{skipped}}。"
             }
         }
     }

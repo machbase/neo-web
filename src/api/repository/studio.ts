@@ -1,29 +1,34 @@
+import request from '../core';
 import { nameSql } from '@/components/screens/import/newTable';
 import { detectTimeFormat, parseTime, zoneOffset } from '@/components/screens/import/importTime';
 import { isNumericType } from '@/utils/isNumericType';
+import { ArrayValueError } from '@/utils/arrayValue';
 import type { StageFileRef } from '@/recoil/stages';
 import { sqlContains, sqlString } from '@/utils/queryText';
 import { getColumnType } from '@/utils/dashboardUtil';
 import { E_COLUMN_FLAG } from '@/components/side/DBExplorer/utils';
+import { exactNumberText } from '@/components/screens/studio/decimal';
 import {
     axisValue,
     countTags,
     isSameCatalogTable,
     listCatalogTables,
     listTags,
+    LOG_AXIS,
     pathOf,
     readSchema,
-    valueColumns,
     type CatalogRange,
     type CatalogSchema,
     type CatalogTable,
+    type CatalogTableKind,
     type CatalogTag,
 } from './catalog';
 import { isInstant, isLocalTime, isTextFile, readStageHead, stageSource, ZONE, type StageColumn } from './stages';
-import { readData, readRows, StatementError } from './sysTable';
+import { NoAnswerError, StatementError } from './sysTable';
 
-// What the analysis studio (#1610) reads: a tag of a table and a file of a stage as the same thing, a time and a value.
-// Each is cut into the same intervals by itself, and the intervals are joined, all by the server.
+// What the analysis studio (#1610) reads: a tag of a table, a time-ordered table, and a stage file as the same thing —
+// a time and a numeric value. Queries run over POST /api/query with rowsArray + ns.str + preserveArrayNumbers so small
+// floats, large 64-bit integers, and long SQL statements stay intact, and AbortSignal can cancel slow queries.
 
 export interface StudioTagRef {
     database: string;
@@ -31,13 +36,42 @@ export interface StudioTagRef {
     table: string;
     tag: string;
 }
+export interface StudioTableRef {
+    database: string;
+    user: string;
+    table: string;
+}
 /** `value` and `time` are columns; absent, the first that will do. */
-export type StudioSource = (StageFileRef | StudioTagRef) & { value?: string; time?: string };
+export type StudioSource = (StageFileRef | StudioTagRef | StudioTableRef) & { value?: string; time?: string };
 export type StudioFile = StageFileRef & { value?: string; time?: string };
-export const isFileSource = (aSource: StageFileRef | StudioTagRef): aSource is StageFileRef => 'path' in aSource;
-/** The same tag or file, whichever of its columns is looked at. */
-export const sourceKey = (aSource: StageFileRef | StudioTagRef) =>
-    JSON.stringify(isFileSource(aSource) ? [aSource.stage, aSource.path] : [aSource.database, aSource.user, aSource.table, aSource.tag]);
+
+export const isFileSource = (aSource: StudioSource): aSource is StudioFile => 'path' in aSource;
+export const isTagSource = (aSource: StudioSource): aSource is StudioTagRef & { value?: string; time?: string } => 'tag' in aSource;
+export const isTableSource = (aSource: StudioSource): aSource is StudioTableRef & { value?: string; time?: string } =>
+    !isFileSource(aSource) && !isTagSource(aSource);
+
+/** The underlying tag, table or file, regardless of which value column is picked. */
+export const baseSourceKey = (aSource: StudioSource) =>
+    JSON.stringify(
+        isFileSource(aSource)
+            ? ['file', aSource.stage, aSource.path]
+            : isTagSource(aSource)
+              ? ['tag', aSource.database, aSource.user, aSource.table, aSource.tag]
+              : ['table', aSource.database, aSource.user, aSource.table],
+    );
+
+/**
+ * Identity of a source entry in the studio: includes `value` when specified so two distinct numeric columns of the
+ * same tag, table or file can be compared side by side.
+ */
+export const sourceKey = (aSource: StudioSource) => {
+    const sBase = isFileSource(aSource)
+        ? [aSource.stage, aSource.path]
+        : isTagSource(aSource)
+          ? [aSource.database, aSource.user, aSource.table, aSource.tag]
+          : ['table', aSource.database, aSource.user, aSource.table];
+    return JSON.stringify(aSource.value ? [...sBase, aSource.value] : sBase);
+};
 
 /** A source in a statement. */
 export interface SourceSql {
@@ -55,6 +89,7 @@ export interface SourceInfo {
     value: string;
     time: string;
     unit?: string;
+    tableKind?: CatalogTableKind;
     /** Absent when the server keeps no number of a tag's rows. */
     rows?: number;
     /** From the first time to the last, in ms; absent when there is no value. */
@@ -73,8 +108,8 @@ const ISSUE_TEXTS: Readonly<Record<SourceIssue, string>> = {
     'no-number': 'This source has no number column.',
     'number-missing': 'This source has no such number column.',
     'tag-missing': 'This tag is no longer there.',
-    'no-time': 'This file has no time column to compare by.',
-    'time-missing': 'This file has no such time column.',
+    'no-time': 'This source has no time column to compare by.',
+    'time-missing': 'This source has no such time column.',
 };
 export class SourceError extends StatementError {
     constructor(
@@ -90,31 +125,203 @@ const fail = (aIssue: SourceIssue, aColumn?: string): never => {
 const number = (aCell: unknown) => (aCell == null ? undefined : Number(aCell));
 const pick = <T extends { name: string }>(aList: readonly T[], aName?: string) => (aName === undefined ? aList[0] : aList.find(({ name }) => name === aName));
 
+// ---------- lossless query over POST /api/query ----------
+
+const isAbortError = (aError: unknown, aSignal?: AbortSignal): boolean => {
+    if (aSignal?.aborted) return true;
+    if (!aError || typeof aError !== 'object') return false;
+    const { code, name } = aError as { code?: unknown; name?: unknown };
+    return code === 'ERR_CANCELED' || name === 'CanceledError' || name === 'AbortError';
+};
+
+const makeAbortError = () => {
+    const sError = new Error('Aborted');
+    sError.name = 'AbortError';
+    return sError;
+};
+
+/** Converts an epoch-nanosecond value (string or number) to milliseconds using BigInt when integral. */
+export const nsToMs = (aValue: unknown, aRound: 'floor' | 'ceil' | 'exact' = 'exact'): number => {
+    const sText = typeof aValue === 'string' ? aValue.trim() : undefined;
+    if (sText && /^-?\d+$/.test(sText)) {
+        const sNs = BigInt(sText);
+        if (aRound === 'exact') {
+            const sMs = sNs / 1_000_000n;
+            const sRem = sNs % 1_000_000n;
+            return Number(sMs) + Number(sRem) / 1e6;
+        }
+        const sQuot = sNs / 1_000_000n;
+        const sRem = sNs % 1_000_000n;
+        if (aRound === 'floor') return Number(sRem < 0n ? sQuot - 1n : sQuot);
+        return Number(sRem > 0n ? sQuot + 1n : sQuot);
+    }
+    const sNum = Number(aValue);
+    if (aRound === 'floor') return Math.floor(sNum / 1e6);
+    if (aRound === 'ceil') return Math.ceil(sNum / 1e6);
+    return sNum / 1e6;
+};
+
+interface StudioQueryResult {
+    columns: string[];
+    types: string[];
+    rows: unknown[][];
+}
+
+/** Normalizes both rowsArray=true object rows (in data.columns order) and legacy array rows. */
+const extractRows = (aData: { columns?: string[]; types?: string[]; rows?: unknown[] }): StudioQueryResult => {
+    const columns = Array.isArray(aData.columns) ? aData.columns : [];
+    const types = Array.isArray(aData.types) ? aData.types : [];
+    const sRaw = Array.isArray(aData.rows) ? aData.rows : [];
+    if (!sRaw.length) return { columns, types, rows: [] };
+    const sFirst = sRaw[0];
+    if (Array.isArray(sFirst)) {
+        if (sRaw.some((aRow) => !Array.isArray(aRow))) throw new StatementError('Mixed row formats in query response.');
+        if (columns.length && sRaw.some((aRow) => (aRow as unknown[]).length !== columns.length))
+            throw new StatementError('Row column count does not match columns.');
+        return { columns, types, rows: sRaw as unknown[][] };
+    }
+    if (!columns.length) throw new StatementError('Missing column list for object rows.');
+    if (new Set(columns).size !== columns.length) throw new StatementError('Duplicate column names in query response.');
+    const rows = sRaw.map((aRow) => {
+        if (!aRow || typeof aRow !== 'object' || Array.isArray(aRow)) throw new StatementError('Mixed row formats in query response.');
+        const sObj = aRow as Record<string, unknown>;
+        const sKeys = Object.keys(sObj);
+        if (sKeys.length !== columns.length || columns.some((aCol) => !(aCol in sObj)))
+            throw new StatementError('Row keys do not match columns.');
+        return columns.map((aCol) => sObj[aCol]);
+    });
+    return { columns, types, rows };
+};
+
+/** Readable non-TAG table kinds supported as time-ordered general table sources in Analysis studio. */
+export const STUDIO_TABLE_KINDS = new Set<CatalogTableKind>(['LOG', 'TRANSACTION', 'VIEW', 'VOLATILE', 'LOOKUP', 'FIXED']);
+
+/** Numeric columns eligible for Analysis studio (including DECIMAL, which Neo supports in AVG/MIN/MAX). */
+export const studioNumericColumns = ({ columns, axis }: CatalogSchema) =>
+    columns
+        .filter(({ numeric, type, meta, name }) => (numeric || isNumericType(type)) && !meta && name !== axis?.column)
+        .sort((a, b) => Number((b.flag & E_COLUMN_FLAG.SUMMARIZED) > 0) - Number((a.flag & E_COLUMN_FLAG.SUMMARIZED) > 0));
+
+const parseErrorBody = (aBody: unknown): { success?: unknown; reason?: unknown } | undefined => {
+    if (aBody && typeof aBody === 'object') return aBody as { success?: unknown; reason?: unknown };
+    if (typeof aBody !== 'string') return undefined;
+    try {
+        const sParsed = JSON.parse(aBody);
+        return sParsed && typeof sParsed === 'object' ? (sParsed as { success?: unknown; reason?: unknown }) : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+/** Executes SQL via POST /api/query with lossless numbers, ns.str timestamps, and AbortSignal cancellation. */
+export const queryStudio = async (aSql: string, aSignal?: AbortSignal): Promise<StudioQueryResult> => {
+    if (aSignal?.aborted) throw makeAbortError();
+    let sResponse: any;
+    try {
+        sResponse = await request({
+            method: 'POST',
+            url: '/api/query',
+            data: { q: aSql, rowsArray: true, timeformat: 'ns.str' },
+            preserveArrayNumbers: true,
+            signal: aSignal,
+        } as any);
+    } catch (aError) {
+        if (isAbortError(aError, aSignal)) throw makeAbortError();
+        if (aError instanceof ArrayValueError) throw new StatementError(aError.message);
+        throw aError;
+    }
+    if (aSignal?.aborted) throw makeAbortError();
+    if (sResponse?.success === true) return extractRows(sResponse.data ?? {});
+    if (isAbortError(sResponse, aSignal)) throw makeAbortError();
+    const sBody = parseErrorBody(sResponse?.data);
+    const sReason =
+        (typeof sBody?.reason === 'string' && sBody.reason) ||
+        (typeof sResponse?.reason === 'string' && sResponse.reason) ||
+        (typeof sResponse?.message === 'string' && sResponse.message) ||
+        undefined;
+    throw new (typeof (sResponse?.success ?? sBody?.success) === 'boolean' ? StatementError : NoAnswerError)(sReason);
+};
+
 // ---------- a tag ----------
 
 let sListing: Promise<CatalogTable[]> | undefined;
 /** Several sources are looked up at once: they share one list. */
 const listTables = () => (sListing ??= listCatalogTables().finally(() => (sListing = undefined)));
 
-const describeTag = async (aSource: StudioTagRef & { value?: string }): Promise<SourceInfo> => {
+const describeTag = async (aSource: StudioTagRef & { value?: string }, aSignal?: AbortSignal): Promise<SourceInfo> => {
     const sTable = (await listTables()).find((aTable) => isSameCatalogTable(aTable, { ...aSource, name: aSource.table }));
     if (!sTable) return fail('table-missing');
     if (!sTable.readable) return fail('denied');
     const sSchema = await readSchema(sTable);
     const { tag, axis } = sSchema;
     if (!tag || axis?.kind !== 'time') return fail('not-by-time');
-    const sValues = valueColumns(sSchema).map(({ name }) => name);
+    const sValues = studioNumericColumns(sSchema).map(({ name }) => name);
     if (!sValues.length) return fail('no-number');
     const value = aSource.value ?? sValues[0];
     if (!sValues.includes(value)) return fail('number-missing', value);
     const [sTag] = await listTags(sTable, sSchema, '', [aSource.tag]);
     if (!sTag) return fail('tag-missing');
     const sql = { from: pathOf(sTable), where: `${nameSql(tag)} = ${sqlString(aSource.tag)}`, t: nameSql(axis.column), v: nameSql(value) };
-    const sInfo = { values: sValues, times: [axis.column], value, time: axis.column, unit: sTag.unit, rows: sTag.rows, sql };
+    const sInfo: SourceInfo = {
+        values: sValues,
+        times: [axis.column],
+        value,
+        time: axis.column,
+        unit: sTag.unit,
+        tableKind: sTable.kind,
+        rows: sTag.rows,
+        sql,
+    };
     if (sTag.rows !== undefined) return { ...sInfo, range: sTag.rows ? sTag.range : undefined };
     // a mounted database, or a very long name: the server keeps no statistics of it
-    const [aFrom, aTo] = (await readRows(`SELECT MIN(${sql.t}), MAX(${sql.t}) FROM ${sql.from} WHERE ${sql.where}`))[0] ?? [];
-    return { ...sInfo, range: aFrom == null ? undefined : [Math.floor(aFrom / 1e6), Math.ceil(aTo / 1e6)] };
+    const [aFrom, aTo] = (await queryStudio(`SELECT MIN(${sql.t}) AS FIRST_AT, MAX(${sql.t}) AS LAST_AT FROM ${sql.from} WHERE ${sql.where}`, aSignal)).rows[0] ?? [];
+    return { ...sInfo, range: aFrom == null || aTo == null ? undefined : [nsToMs(aFrom, 'floor'), nsToMs(aTo, 'ceil')] };
+};
+
+// ---------- a time-ordered general table (LOG, TRANSACTION, VIEW, etc.) ----------
+
+const tableTimeColumns = (aTable: CatalogTable, aSchema: CatalogSchema): string[] => {
+    const sNames: string[] = [];
+    if (aSchema.axis?.kind === 'time') sNames.push(aSchema.axis.column);
+    for (const aColumn of aSchema.columns) {
+        if (aColumn.type === 'DATETIME' && !sNames.includes(aColumn.name)) sNames.push(aColumn.name);
+    }
+    if (aTable.kind === 'LOG' && !sNames.includes(LOG_AXIS.column)) sNames.unshift(LOG_AXIS.column);
+    return sNames;
+};
+
+const describeTable = async (aSource: StudioTableRef & { value?: string; time?: string }, aSignal?: AbortSignal): Promise<SourceInfo> => {
+    const sTable = (await listTables()).find((aTable) => isSameCatalogTable(aTable, { ...aSource, name: aSource.table }));
+    if (!sTable) return fail('table-missing');
+    if (!sTable.readable) return fail('denied');
+    if (sTable.kind === 'TAG') return fail('tag-missing');
+    if (!STUDIO_TABLE_KINDS.has(sTable.kind)) return fail('not-by-time');
+    const sSchema = await readSchema(sTable);
+    const sTimes = tableTimeColumns(sTable, sSchema);
+    if (!sTimes.length) return fail(aSource.time ? 'time-missing' : 'no-time', aSource.time);
+    const time = aSource.time ?? sTimes[0];
+    if (!sTimes.includes(time)) return fail('time-missing', time);
+    const sValues = studioNumericColumns(sSchema)
+        .map(({ name }) => name)
+        .filter((aName) => aName !== time);
+    if (!sValues.length) return fail('no-number');
+    const value = aSource.value ?? sValues[0];
+    if (!sValues.includes(value)) return fail('number-missing', value);
+    const from = pathOf(sTable);
+    const t = nameSql(time);
+    const v = nameSql(value);
+    const [aCount, aFrom, aTo] =
+        (await queryStudio(`SELECT COUNT(*) AS ROW_COUNT, MIN(${t}) AS FIRST_AT, MAX(${t}) AS LAST_AT FROM ${from} WHERE ${v} IS NOT NULL`, aSignal)).rows[0] ?? [];
+    return {
+        values: sValues,
+        times: sTimes,
+        value,
+        time,
+        tableKind: sTable.kind,
+        rows: Number(aCount ?? 0),
+        range: aFrom == null || aTo == null ? undefined : [nsToMs(aFrom, 'floor'), nsToMs(aTo, 'ceil')],
+        sql: { from, where: '', t, v },
+    };
 };
 
 // ---------- a file ----------
@@ -216,9 +423,9 @@ export const clockSql = (aClock: string, aZone: string, [aFrom, aTo]: CatalogRan
     return `(CASE ${sCases.join(' ')} ELSE ${inZone(sOffset)} END)`;
 };
 
-const describeFile = async (aFile: StudioFile, aZone: string): Promise<SourceInfo> => {
+const describeFile = async (aFile: StudioFile, aZone: string, aSignal?: AbortSignal): Promise<SourceInfo> => {
     const from = fileSource(aFile);
-    const { columns: sNames = [], types = [], rows = [] } = await readData(`SELECT * FROM ${from} LIMIT ${HEAD_ROWS}`);
+    const { columns: sNames, types, rows } = await queryStudio(`SELECT * FROM ${from} LIMIT ${HEAD_ROWS}`, aSignal);
     const columns = sNames.map((name, i): StageColumn => ({ name, type: types[i] }));
     const sTimes = await timeColumns(aFile, columns, rows);
     const sTime = pick(sTimes, aFile.time);
@@ -230,16 +437,27 @@ const describeFile = async (aFile: StudioFile, aZone: string): Promise<SourceInf
     if (!sValue) return fail(aFile.value ? 'number-missing' : 'no-number', aFile.value);
 
     const v = nameSql(sValue.name);
-    const [aCount, aFirst, aLast] = (await readRows(`SELECT COUNT(*), MIN(${sTime.sql}), MAX(${sTime.sql}) FROM ${from} WHERE ${v} IS NOT NULL`))[0] ?? [];
+    const [aCount, aFirst, aLast] =
+        (await queryStudio(`SELECT COUNT(*) AS ROW_COUNT, MIN(${sTime.sql}) AS FIRST_AT, MAX(${sTime.sql}) AS LAST_AT FROM ${from} WHERE ${v} IS NOT NULL`, aSignal)).rows[0] ?? [];
     let range: CatalogRange | undefined;
     let t = sTime.sql;
     if (aFirst != null && aLast != null) {
         if (sTime.isClock) {
-            // as if the clock were UTC's
-            const [sFrom, sTo] = [aFirst, aLast].map((aText) => Number(parseTime(String(aText), 'iso', 'UTC')) / 1e6);
-            t = clockSql(sTime.sql, aZone, [sFrom, sTo]);
-            range = [Math.floor(sFrom - clockOffset(aZone, sFrom)), Math.ceil(sTo - clockOffset(aZone, sTo))];
-        } else range = [Math.floor(aFirst / 1e6), Math.ceil(aLast / 1e6)];
+            // as if the clock were UTC's; convert via BigInt so sub-millisecond nanoseconds never drift by 1ms
+            const sFirstNs = parseTime(String(aFirst), 'iso', 'UTC');
+            const sLastNs = parseTime(String(aLast), 'iso', 'UTC');
+            if (sFirstNs && sLastNs) {
+                const sFromClock = nsToMs(sFirstNs, 'floor');
+                const sToClock = nsToMs(sLastNs, 'ceil');
+                t = clockSql(sTime.sql, aZone, [sFromClock, sToClock]);
+                const sFirstOffset = BigInt(clockOffset(aZone, sFromClock)) * 1_000_000n;
+                const sLastOffset = BigInt(clockOffset(aZone, sToClock)) * 1_000_000n;
+                range = [
+                    nsToMs(String(BigInt(sFirstNs) - sFirstOffset), 'floor'),
+                    nsToMs(String(BigInt(sLastNs) - sLastOffset), 'ceil'),
+                ];
+            }
+        } else range = [nsToMs(aFirst, 'floor'), nsToMs(aLast, 'ceil')];
     }
     return {
         values: sValues.map(({ name }) => name),
@@ -254,39 +472,59 @@ const describeFile = async (aFile: StudioFile, aZone: string): Promise<SourceInf
 };
 
 /** Where the source's values are and what they can be. Throws a StatementError that says why, when it cannot be used. */
-export const describeSource = (aSource: StudioSource, aZone: string): Promise<SourceInfo> =>
-    isFileSource(aSource) ? describeFile(aSource, aZone) : describeTag(aSource);
+export const describeSource = (aSource: StudioSource, aZone: string, aSignal?: AbortSignal): Promise<SourceInfo> =>
+    isFileSource(aSource) ? describeFile(aSource, aZone, aSignal) : isTagSource(aSource) ? describeTag(aSource, aSignal) : describeTable(aSource, aSignal);
 
-// ---------- one source over a period ----------
+// ---------- one source over a period (half-open [from, to)) ----------
 
-const between = ({ where, t, v }: SourceSql, [aFrom, aTo]: CatalogRange) =>
-    [where, `${t} BETWEEN ${axisValue('time', aFrom)} AND ${axisValue('time', aTo)}`, `${v} IS NOT NULL`].filter(Boolean).join(' AND ');
+const halfOpen = ({ where, t, v }: SourceSql, [aFrom, aTo]: CatalogRange) =>
+    [where, `${t} >= ${axisValue('time', aFrom)}`, `${t} < ${axisValue('time', aTo)}`, `${v} IS NOT NULL`].filter(Boolean).join(' AND ');
 
 export interface StudioStats {
     count: number;
     average?: number;
     min?: number;
     max?: number;
+    rawAverage?: string;
+    rawMin?: string;
+    rawMax?: string;
     /** The first and last value's time, in ms. */
     first?: number;
     last?: number;
 }
-/** Of the values themselves, not of their averages. */
-export const readSourceStats = async (aSql: SourceSql, aRange: CatalogRange): Promise<StudioStats> => {
+
+/** Of the values themselves, not of their averages, over the exact same half-open [from, to) boundary as the bins. */
+export const readSourceStats = async (aSql: SourceSql, aRange: CatalogRange, aSignal?: AbortSignal): Promise<StudioStats> => {
     const { from, t, v } = aSql;
     const [aCount, aAverage, aMin, aMax, aFirst, aLast] =
-        (await readRows(`SELECT COUNT(*), AVG(${v}), MIN(${v}), MAX(${v}), MIN(${t}), MAX(${t}) FROM ${from} WHERE ${between(aSql, aRange)}`))[0] ?? [];
+        (
+            await queryStudio(
+                `SELECT COUNT(*) AS ROW_COUNT, AVG(${v}) AS AVG_VALUE, MIN(${v}) AS MIN_VALUE, MAX(${v}) AS MAX_VALUE, MIN(${t}) AS FIRST_AT, MAX(${t}) AS LAST_AT FROM ${from} WHERE ${halfOpen(aSql, aRange)}`,
+                aSignal,
+            )
+        ).rows[0] ?? [];
     return {
         count: Number(aCount ?? 0),
         average: number(aAverage),
         min: number(aMin),
         max: number(aMax),
-        first: aFirst == null ? undefined : aFirst / 1e6,
-        last: aLast == null ? undefined : aLast / 1e6,
+        rawAverage: exactNumberText(aAverage),
+        rawMin: exactNumberText(aMin),
+        rawMax: exactNumberText(aMax),
+        first: aFirst == null ? undefined : nsToMs(aFirst, 'exact'),
+        last: aLast == null ? undefined : nsToMs(aLast, 'exact'),
     };
 };
 
 // ---------- several, at the same times ----------
+
+export type AlignMissing = 'all' | 'drop' | 'keep';
+export type DiffMetric = 'avg' | 'max';
+export interface AlignDiff {
+    left: number;
+    right: number;
+    metric: DiffMetric;
+}
 
 export interface AlignQuery {
     /** `range` is the part of the period whose intervals the source fills; absent, all of it. */
@@ -297,27 +535,53 @@ export interface AlignQuery {
     step: number;
     /** A moment an interval starts at, in ms. */
     origin: number;
-    /** The first one's intervals stay when another has nothing in them. */
-    keepsBase: boolean;
+    /** How missing intervals are handled: 'all' keeps any interval present in any source, 'keep' keeps base's, 'drop' keeps common. */
+    missing?: AlignMissing;
+    /** Legacy flag equivalent to missing: 'keep' vs 'drop' when `missing` is omitted. */
+    keepsBase?: boolean;
+    /** Which pair of sources and metric to compute DIFFERENCE for. Defaults to left=0, right=1, metric='avg' when > 1 source. */
+    diff?: AlignDiff | null;
 }
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
-/** One source in intervals. An average alone, for the difference. */
+const modeOf = ({ missing, keepsBase }: Pick<AlignQuery, 'missing' | 'keepsBase'>): AlignMissing => missing ?? (keepsBase ? 'keep' : 'drop');
+
+const resolvedDiff = (aQuery: Pick<AlignQuery, 'sources' | 'diff'>): AlignDiff | undefined => {
+    if (aQuery.sources.length < 2 || aQuery.diff === null) return undefined;
+    const sDiff = aQuery.diff ?? { left: 0, right: 1, metric: 'avg' as const };
+    if (
+        sDiff.left < 0 ||
+        sDiff.right < 0 ||
+        sDiff.left >= aQuery.sources.length ||
+        sDiff.right >= aQuery.sources.length ||
+        sDiff.left === sDiff.right
+    )
+        return undefined;
+    return sDiff;
+};
+
+/** One source in intervals. */
 const binsSql = (
     { sql, range: aOwn }: AlignQuery['sources'][number],
     { range, step, origin }: Pick<AlignQuery, 'range' | 'step' | 'origin'>,
-    aIsAverageOnly = false,
+    aSelect: 'full' | 'avg' | 'max' = 'full',
+    aSourceIndex?: number,
 ) => {
     const sBin = step % 1000 ? `'msec', ${step}` : `'second', ${step / 1000}`;
     const { from, where, t, v } = sql;
     const [sFrom, sTo] = (aOwn ?? range).map((aAt) => axisValue('time', aAt));
     const sWhere = [where, `${t} >= ${sFrom}`, `${t} < ${sTo}`, `${v} IS NOT NULL`].filter(Boolean).join(' AND ');
-    return (
-        `SELECT DATE_BIN(${sBin}, ${t}, ${origin ? `${origin}000000` : 0}) AS T, AVG(${v}) AS V${aIsAverageOnly ? '' : `, MIN(${v}) AS LO, MAX(${v}) AS HI`}\n` +
-        `    FROM ${from}\n    WHERE ${sWhere}\n    GROUP BY T`
-    );
+    const sPrefix = aSourceIndex === undefined ? '' : `${aSourceIndex} AS SRC, `;
+    const sFields =
+        aSelect === 'avg'
+            ? `AVG(${v}) AS V`
+            : aSelect === 'max'
+              ? `MAX(${v}) AS V`
+              : `AVG(${v}) AS V, MIN(${v}) AS LO, MAX(${v}) AS HI, COUNT(${v}) AS C`;
+    return `SELECT ${sPrefix}DATE_BIN(${sBin}, ${t}, ${origin ? `${origin}000000` : 0}) AS T, ${sFields}\n    FROM ${from}\n    WHERE ${sWhere}\n    GROUP BY T`;
 };
+
 const joined = (aBins: readonly string[], aJoin: string) =>
     aBins.map((aSql, i) => `${i ? `${aJoin} ` : 'FROM '}(\n    ${aSql}\n) ${LETTERS[i]}${i ? ` ON A.T = ${LETTERS[i]}.T` : ''}`).join('\n');
 
@@ -332,7 +596,7 @@ export const columnNames = (aNames: readonly string[]): string[] => {
                 .slice(0, 32) || 'source';
         for (let i = 1; ; i++) {
             const sName = i > 1 ? `${sPlain}_${i}` : sPlain;
-            const sAll = ['', '_MIN', '_MAX'].map((aEnd) => `${sName}${aEnd}`.toUpperCase());
+            const sAll = ['', '_MIN', '_MAX', '_COUNT'].map((aEnd) => `${sName}${aEnd}`.toUpperCase());
             if (sAll.some((aText) => sTaken.has(aText))) continue;
             sAll.forEach((aText) => sTaken.add(aText));
             return sName;
@@ -340,19 +604,40 @@ export const columnNames = (aNames: readonly string[]): string[] => {
     });
 };
 
-/** Every source's average, minimum and maximum in the same intervals, and how far the first two are apart. */
+/** Every source's average, minimum, maximum, and valid count in the same intervals, plus the chosen pair difference. */
 export const alignedSql = (aQuery: AlignQuery): string => {
     const sNames = columnNames(aQuery.sources.map(({ name }) => name));
+    const sMode = modeOf(aQuery);
+    const sDiff = resolvedDiff(aQuery);
+    const sMetricCol = sDiff?.metric === 'max' ? 'HI' : 'V';
+
+    if (sMode === 'all' && aQuery.sources.length > 1) {
+        const sColumns = sNames.map((aName, i) =>
+            [
+                `MAX(CASE WHEN SRC = ${i} THEN V END) AS ${nameSql(aName)}`,
+                `MAX(CASE WHEN SRC = ${i} THEN LO END) AS ${nameSql(`${aName}_MIN`)}`,
+                `MAX(CASE WHEN SRC = ${i} THEN HI END) AS ${nameSql(`${aName}_MAX`)}`,
+                `MAX(CASE WHEN SRC = ${i} THEN C END) AS ${nameSql(`${aName}_COUNT`)}`,
+            ].join(', '),
+        );
+        if (sDiff)
+            sColumns.push(
+                `MAX(CASE WHEN SRC = ${sDiff.left} THEN ${sMetricCol} END) - MAX(CASE WHEN SRC = ${sDiff.right} THEN ${sMetricCol} END) AS DIFFERENCE`,
+            );
+        const sUnion = aQuery.sources.map((aSource, i) => `    ${binsSql(aSource, aQuery, 'full', i).replace(/\n/g, '\n    ')}`).join('\n    UNION ALL\n');
+        return `SELECT T AS TIME,\n    ${sColumns.join(',\n    ')}\nFROM (\n${sUnion}\n) U\nGROUP BY T\nORDER BY T`;
+    }
+
     const sColumns = sNames.map((aName, i) => {
         const sLetter = LETTERS[i];
-        return `${sLetter}.V AS ${nameSql(aName)}, ${sLetter}.LO AS ${nameSql(`${aName}_MIN`)}, ${sLetter}.HI AS ${nameSql(`${aName}_MAX`)}`;
+        return `${sLetter}.V AS ${nameSql(aName)}, ${sLetter}.LO AS ${nameSql(`${aName}_MIN`)}, ${sLetter}.HI AS ${nameSql(`${aName}_MAX`)}, ${sLetter}.C AS ${nameSql(`${aName}_COUNT`)}`;
     });
-    if (sNames.length > 1) sColumns.push('A.V - B.V AS DIFFERENCE');
+    if (sDiff) sColumns.push(`${LETTERS[sDiff.left]}.${sMetricCol} - ${LETTERS[sDiff.right]}.${sMetricCol} AS DIFFERENCE`);
     return (
         `SELECT A.T AS TIME,\n    ${sColumns.join(',\n    ')}\n` +
         `${joined(
-            aQuery.sources.map((aSource) => binsSql(aSource, aQuery)),
-            aQuery.keepsBase ? 'LEFT OUTER JOIN' : 'JOIN',
+            aQuery.sources.map((aSource) => binsSql(aSource, aQuery, 'full')),
+            sMode === 'keep' ? 'LEFT OUTER JOIN' : 'JOIN',
         )}\nORDER BY A.T`
     );
 };
@@ -361,6 +646,10 @@ export interface AlignedValue {
     average: number;
     min: number;
     max: number;
+    count?: number;
+    rawAverage?: string;
+    rawMin?: string;
+    rawMax?: string;
 }
 export interface AlignedRow {
     /** The interval's start, in ms. */
@@ -372,31 +661,100 @@ export interface Aligned {
     rows: AlignedRow[];
     ms: number;
 }
-export const readAligned = async (aQuery: AlignQuery): Promise<Aligned> => {
+
+export const readAligned = async (aQuery: AlignQuery, aSignal?: AbortSignal): Promise<Aligned> => {
     const sStart = performance.now();
-    const { rows = [] } = await readData(alignedSql(aQuery));
+    const { rows } = await queryStudio(alignedSql(aQuery), aSignal);
+    const sCount = aQuery.sources.length;
+    const sHasDiff = resolvedDiff(aQuery) !== undefined;
+    const sFixed = 1 + (sHasDiff ? 1 : 0);
+    const sExpectedFull = sFixed + sCount * 4;
+    const sExpectedLegacy = sFixed + sCount * 3;
+    let sStride = 4;
+    if (rows.length) {
+        const sLen = rows[0].length;
+        if (sCount > 0 && sLen === sExpectedLegacy) sStride = 3;
+        else if (sLen !== sExpectedFull) throw new StatementError('Unexpected column count in aligned query response.');
+        if (rows.some((aRow) => aRow.length !== sLen)) throw new StatementError('Inconsistent row width in aligned query response.');
+    }
     return {
         rows: rows.map(([aAt, ...aCells]) => ({
-            at: aAt / 1e6,
+            at: nsToMs(aAt, 'exact'),
             values: aQuery.sources.map((_, i) => {
-                const [average, min, max] = aCells.slice(i * 3, i * 3 + 3);
-                return average == null ? undefined : { average: Number(average), min: Number(min), max: Number(max) };
+                const sSlice = aCells.slice(i * sStride, i * sStride + sStride);
+                const [average, min, max, count] = sSlice;
+                return average == null
+                    ? undefined
+                    : {
+                          average: Number(average),
+                          min: Number(min),
+                          max: Number(max),
+                          ...(count != null ? { count: Number(count) } : {}),
+                          rawAverage: exactNumberText(average),
+                          rawMin: exactNumberText(min),
+                          rawMax: exactNumberText(max),
+                      };
             }),
         })),
         ms: performance.now() - sStart,
     };
 };
 
-/** The first two sources' averages apart, in intervals of their own: shorter than the chart's, so its largest is not averaged away. */
-export const differenceSql = (aQuery: AlignQuery): string =>
-    `SELECT A.T AS TIME, A.V - B.V AS DIFFERENCE\n${joined(
-        aQuery.sources.slice(0, 2).map((aSource) => binsSql(aSource, aQuery, true)),
+/** The chosen two sources' averages or maxima apart, in shorter intervals so peaks are not averaged away. */
+export const differenceSql = (aQuery: AlignQuery): string => {
+    const sDiff = resolvedDiff(aQuery) ?? { left: 0, right: 1, metric: 'avg' as const };
+    const sSelect = sDiff.metric === 'max' ? 'max' : 'avg';
+    const sPair = [aQuery.sources[sDiff.left], aQuery.sources[sDiff.right]].filter(Boolean);
+    return `SELECT A.T AS TIME, A.V - B.V AS DIFFERENCE\n${joined(
+        sPair.map((aSource) => binsSql(aSource, aQuery, sSelect)),
         'JOIN',
     )}\nORDER BY A.T`;
-export const readDifference = async (aQuery: AlignQuery): Promise<[number, number][]> =>
-    (await readRows(differenceSql(aQuery))).map(([aAt, aValue]) => [aAt / 1e6, Number(aValue)]);
+};
 
-// ---------- tags to choose from ----------
+export type FineDifference = readonly [number, number, string?];
+
+export const readDifference = async (aQuery: AlignQuery, aSignal?: AbortSignal): Promise<FineDifference[]> =>
+    (await queryStudio(differenceSql(aQuery), aSignal)).rows.map(([aAt, aValue]) => [nsToMs(aAt, 'exact'), Number(aValue), exactNumberText(aValue)]);
+
+// ---------- drilldown raw rows for one bucket ----------
+
+export const DRILL_LIMIT = 200;
+
+export const bucketRowsSql = (aSql: SourceSql, aBucket: CatalogRange, aLimit = DRILL_LIMIT): string =>
+    `SELECT ${aSql.t} AS TIME, ${aSql.v} AS VALUE FROM ${aSql.from} WHERE ${halfOpen(aSql, aBucket)} ORDER BY ${aSql.t} LIMIT ${aLimit + 1}`;
+
+export interface BucketRawRow {
+    at: number;
+    timeNs: string;
+    value: number;
+    raw: string;
+}
+export interface BucketRowsResult {
+    rows: BucketRawRow[];
+    truncated: boolean;
+    sql: string;
+    ms: number;
+}
+
+export const readBucketRows = async (aSql: SourceSql, aBucket: CatalogRange, aLimit = DRILL_LIMIT, aSignal?: AbortSignal): Promise<BucketRowsResult> => {
+    const sSql = bucketRowsSql(aSql, aBucket, aLimit);
+    const sStart = performance.now();
+    const { rows } = await queryStudio(sSql, aSignal);
+    const truncated = rows.length > aLimit;
+    return {
+        rows: rows.slice(0, aLimit).map(([aTime, aVal]) => ({
+            at: nsToMs(aTime, 'exact'),
+            timeNs: String(aTime ?? ''),
+            value: Number(aVal),
+            raw: exactNumberText(aVal) ?? String(aVal ?? ''),
+        })),
+        truncated,
+        sql: sSql,
+        ms: performance.now() - sStart,
+    };
+};
+
+// ---------- tags & time tables to choose from ----------
 
 /** A tag table ordered by time, with as much of its columns as finding its tags takes. */
 export interface TagTable {
@@ -404,25 +762,62 @@ export interface TagTable {
     schema: CatalogSchema;
 }
 
+/** A readable non-TAG table that has at least one time column and one numeric column. */
+export interface TimeTable {
+    table: CatalogTable;
+    times: readonly string[];
+    values: readonly string[];
+}
+
 /** The tag tables this account reads. Their columns come in one answer, however many they are. */
 export const listTagTables = async (): Promise<TagTable[]> => {
     const { TAGNAME, BASETIME, METACOLUMN } = E_COLUMN_FLAG;
-    const [sTables, sRows] = await Promise.all([
+    const [sTables, sResult] = await Promise.all([
         listTables(),
-        readRows(`SELECT DATABASE_ID, TABLE_ID, NAME, TYPE, FLAG FROM M$SYS_COLUMNS WHERE BITAND(FLAG, ${TAGNAME + BASETIME + METACOLUMN}) > 0`),
+        queryStudio(`SELECT DATABASE_ID, TABLE_ID, NAME, TYPE, FLAG FROM M$SYS_COLUMNS WHERE BITAND(FLAG, ${TAGNAME + BASETIME + METACOLUMN}) > 0`),
     ]);
     const sSchemas = new Map<string, CatalogSchema>();
-    for (const [aDatabaseId, aTableId, aName, aType, aFlag] of sRows) {
+    for (const [aDatabaseId, aTableId, aName, aType, aFlag] of sResult.rows) {
         const sKey = `${aDatabaseId}:${aTableId}`;
         const sSchema = sSchemas.get(sKey) ?? { columns: [], indexes: [], listed: [] };
         sSchemas.set(sKey, sSchema);
-        if (aFlag & TAGNAME) sSchema.tag = aName;
-        else if (aFlag & BASETIME) sSchema.axis = { column: aName, kind: getColumnType(Number(aType)) === 'datetime' ? 'time' : 'distance' };
-        else if (/^units?$/i.test(aName)) sSchema.unit = aName;
+        const sFlag = Number(aFlag);
+        if (sFlag & TAGNAME) sSchema.tag = String(aName);
+        else if (sFlag & BASETIME) sSchema.axis = { column: String(aName), kind: getColumnType(Number(aType)) === 'datetime' ? 'time' : 'distance' };
+        else if (/^units?$/i.test(String(aName))) sSchema.unit = String(aName);
     }
     return sTables.flatMap((table) => {
         const schema = sSchemas.get(`${table.databaseId}:${table.id}`);
         return table.kind === 'TAG' && table.readable && schema?.tag && schema.axis?.kind === 'time' ? [{ table, schema }] : [];
+    });
+};
+
+/** Readable non-TAG tables (LOG, TRANSACTION, VIEW, VOLATILE, LOOKUP, FIXED) with a time column and numeric columns. */
+export const listTimeTables = async (): Promise<TimeTable[]> => {
+    const [sTables, sResult] = await Promise.all([
+        listTables(),
+        queryStudio(`SELECT DATABASE_ID, TABLE_ID, NAME, TYPE, FLAG FROM M$SYS_COLUMNS WHERE NAME <> '_RID'`),
+    ]);
+    const sByTable = new Map<string, { times: string[]; values: string[] }>();
+    for (const [aDatabaseId, aTableId, aName, aType, aFlag] of sResult.rows) {
+        const sKey = `${aDatabaseId}:${aTableId}`;
+        const sEntry = sByTable.get(sKey) ?? { times: [], values: [] };
+        sByTable.set(sKey, sEntry);
+        const sName = String(aName);
+        const sType = getColumnType(Number(aType));
+        const sFlag = Number(aFlag);
+        if (sType === 'datetime') sEntry.times.push(sName);
+        else if (isNumericType(sType) && !(sFlag & E_COLUMN_FLAG.METACOLUMN)) sEntry.values.push(sName);
+    }
+    return sTables.flatMap((table) => {
+        if (!STUDIO_TABLE_KINDS.has(table.kind) || !table.readable) return [];
+        const sCols = sByTable.get(`${table.databaseId}:${table.id}`);
+        if (!sCols || !sCols.values.length) return [];
+        const times =
+            table.kind === 'LOG'
+                ? [LOG_AXIS.column, ...sCols.times.filter((aName) => aName !== LOG_AXIS.column)]
+                : [...sCols.times];
+        return times.length ? [{ table, times, values: sCols.values }] : [];
     });
 };
 
@@ -433,7 +828,7 @@ export const findTags = async ({ table, schema }: TagTable, aText: string, aLimi
     const sTag = nameSql(schema.tag!);
     const sMeta = pathOf({ ...table, name: `_${table.name}_META` });
     const sNames = (
-        await readRows(`SELECT ${sTag} FROM ${sMeta}${aText ? ` WHERE ${sTag} LIKE ${sqlContains(aText)}` : ''} ORDER BY ${sTag} LIMIT ${aLimit}`)
-    ).map(([aName]) => String(aName));
+        await queryStudio(`SELECT ${sTag} FROM ${sMeta}${aText ? ` WHERE ${sTag} LIKE ${sqlContains(aText)}` : ''} ORDER BY ${sTag} LIMIT ${aLimit}`)
+    ).rows.map(([aName]) => String(aName));
     return sNames.length ? listTags(table, schema, '', sNames) : [];
 };

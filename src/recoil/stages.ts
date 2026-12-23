@@ -10,8 +10,15 @@ export interface StageFileRef {
 export const gStageTarget = atom<StageFileRef | null>({ key: 'gStageTarget', default: null });
 /** Files of one stage another screen hands to Import data before it opens the tab. Import data takes them and empties the list. */
 export const gImportStageFiles = atom<readonly StageFileRef[]>({ key: 'gImportStageFiles', default: [] });
+/** A source handed to Analysis studio (#1610): a stage file, a tag of a TAG table, or a time-ordered table. */
+export type StudioSourceRef = (
+    | StageFileRef
+    | { database: string; user: string; table: string; tag: string }
+    | { database: string; user: string; table: string }
+) & { value?: string; time?: string };
+
 /** What another screen hands to Analysis studio before it opens the tab. The studio takes them and empties the list. */
-export const gStudioSources = atom<readonly (StageFileRef | { database: string; user: string; table: string; tag: string })[]>({
+export const gStudioSources = atom<readonly StudioSourceRef[]>({
     key: 'gStudioSources',
     default: [],
 });

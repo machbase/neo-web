@@ -5,6 +5,11 @@
 
 $edge: 16px;
 
+// ECharts resolves this exported token when the theme changes.
+:export {
+    differenceColor: #{t.$text-secondary};
+}
+
 .pane {
     display: flex;
     flex: 1;
@@ -24,6 +29,7 @@ $edge: 16px;
     flex: none;
     margin: 0 $edge 4px;
     padding: 4px 8px 6px $edge;
+    overflow-x: auto;
     background: t.$bg-elevated;
     border: 1px solid t.$border-color-default;
     border-radius: t.rounded(8px);
@@ -38,7 +44,7 @@ $edge: 16px;
 .sourceHead,
 .sources li {
     display: grid;
-    grid-template-columns: 10px minmax(120px, 1.2fr) minmax(130px, 1fr) 78px 78px minmax(200px, 1.6fr) 72px 72px 104px 28px;
+    grid-template-columns: 10px minmax(100px, 1.2fr) minmax(110px, 1fr) 78px 78px minmax(160px, 1.6fr) minmax(72px, auto) minmax(72px, auto) minmax(104px, auto) 28px;
     gap: 0 14px;
     align-items: center;
     min-height: 32px;
@@ -194,6 +200,13 @@ $edge: 16px;
     font-size: 12.5px;
 }
 
+.sourceActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+}
+
 .add.add {
     height: 28px;
     min-height: 28px;
@@ -207,11 +220,29 @@ $edge: 16px;
     }
 }
 
+.columnAddMenu {
+    min-width: 180px;
+    max-height: 260px;
+    overflow-y: auto;
+
+    code {
+        font-family: 'D2Coding', monospace;
+        font-size: 12px;
+    }
+}
+
+.columnMenuGroup {
+    padding: 6px 10px 3px;
+    color: t.$text-tertiary;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
 // the columns go under the name, and only where there is a choice
 @container (max-width: 1100px) {
     .sourceHead,
     .sources li {
-        grid-template-columns: 10px minmax(110px, 1fr) minmax(130px, 1fr) minmax(200px, 1.4fr) 64px 64px 100px 28px;
+        grid-template-columns: 10px minmax(100px, 1fr) minmax(110px, 1fr) minmax(150px, 1.3fr) minmax(60px, auto) minmax(60px, auto) minmax(84px, auto) 28px;
     }
 
     .wideOnly {
@@ -258,7 +289,7 @@ $edge: 16px;
 @container (max-width: 900px) {
     .sourceHead,
     .sources li {
-        grid-template-columns: 10px minmax(100px, 1fr) minmax(120px, 1fr) 60px 60px 96px 28px;
+        grid-template-columns: 10px minmax(88px, 1fr) minmax(96px, 1fr) minmax(54px, auto) minmax(54px, auto) minmax(72px, auto) 28px;
         gap: 0 10px;
     }
 
@@ -274,6 +305,39 @@ $edge: 16px;
     font-size: 12.5px;
 }
 
+.segments {
+    flex-wrap: wrap;
+    max-width: 100%;
+    font-size: 12.5px;
+
+    button {
+        max-width: min(100%, 220px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.runStatus,
+.drill,
+.drillActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    color: t.$text-secondary;
+    font-size: 12.5px;
+}
+
+.runStatus {
+    flex: none;
+    justify-content: space-between;
+    margin: 0 $edge 10px;
+    padding: 5px 10px;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+}
+
 .result {
     display: flex;
     flex: 1 0 auto;
@@ -284,6 +348,20 @@ $edge: 16px;
 .rows {
     height: 0;
     min-height: 220px;
+
+    tr[aria-selected] {
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+
+    tr[aria-selected='true'] td,
+    tr[aria-selected='true']:hover td {
+        background: t.$table-row-selected-bg;
+    }
 }
 
 .charts {
@@ -306,13 +384,63 @@ $edge: 16px;
 
 .difference {
     flex-grow: 0.6;
-    min-height: 122px;
+    min-height: 138px;
     border-top: 1px solid t.$border-color-default;
+
+    &:has(.noDifference) {
+        flex: none;
+        min-height: 0;
+    }
+
+    .chartHead {
+        align-items: center;
+    }
+
+    .plot {
+        margin-top: 22px;
+    }
+
+    .noDifference {
+        border-top: 0;
+    }
+}
+
+.diffControls {
+    display: flex;
+    flex: 1 1 350px;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+
+    select {
+        @include t.interactive-field-base;
+        flex: 1 1 88px;
+        min-width: 0;
+        max-width: 230px;
+        height: 26px;
+        padding: 0 6px;
+        color: t.$text-primary;
+        font-size: 12.5px;
+        text-overflow: ellipsis;
+        cursor: pointer;
+
+        &:last-child {
+            flex: 0 1 auto;
+            max-width: 136px;
+            margin-left: 4px;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+    }
 }
 
 .chartHead {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: baseline;
     padding: 11px $edge 0;
@@ -344,7 +472,8 @@ $edge: 16px;
     ul {
         display: flex;
         flex: 0 1 auto;
-        gap: 14px;
+        flex-wrap: wrap;
+        gap: 4px 14px;
         min-width: 0;
         margin: 0;
         padding: 0;
@@ -356,6 +485,7 @@ $edge: 16px;
         gap: 6px;
         align-items: center;
         min-width: 0;
+        max-width: 100%;
         font-size: 12.5px;
 
         i {
@@ -381,29 +511,55 @@ $edge: 16px;
     margin-top: 6px;
 }
 
-// where the two are furthest apart; its words turn to the side there is room on
-.largest {
+@container (max-width: 850px) {
+    .values,
+    .difference {
+        flex-basis: auto;
+    }
+
+    .plot {
+        min-height: 118px;
+    }
+
+    .chartHead ul {
+        flex-basis: 100%;
+    }
+}
+
+// where the two are furthest apart; the line sits on the exact point while the label stays bounded within the plot
+.largestLine {
     position: absolute;
     top: 12px;
     bottom: 26px;
     border-left: 1.5px dashed t.$error-main;
     pointer-events: none;
+}
+
+.largest {
+    position: absolute;
+    // above the plot: on a low one the line runs right under its top
+    top: -17px;
+    right: 0;
+    left: 0;
+    display: flex;
+    box-sizing: border-box;
+    padding: 0 8px;
+    pointer-events: none;
 
     em {
-        position: absolute;
-        // above the plot: on a low one the line runs right under its top
-        top: -17px;
-        left: 6px;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
         color: t.$error-text;
         font-style: normal;
         font-size: 11.5px;
         line-height: 16px;
+        text-overflow: ellipsis;
         white-space: nowrap;
     }
 
-    &[data-side='left'] em {
-        right: 6px;
-        left: auto;
+    &[data-side='left'] {
+        justify-content: flex-end;
     }
 }
 
@@ -425,6 +581,130 @@ $edge: 16px;
         color: t.$text-secondary;
         font-size: 13px;
         font-weight: 500;
+    }
+}
+
+// ---------- one interval and its original rows ----------
+
+.detail {
+    flex: none;
+    min-width: 0;
+    margin-top: 10px;
+    padding: 10px $edge 12px;
+    overflow-wrap: anywhere;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+
+    > header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: t.$text-secondary;
+
+        button {
+            flex: none;
+            margin-left: auto;
+        }
+    }
+
+    h3 {
+        margin: 0;
+        color: t.$text-primary;
+        font-size: 13.5px;
+        font-weight: 500;
+    }
+
+    > p {
+        margin: 8px 0 0;
+        font-weight: 500;
+    }
+}
+
+.summaries {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 8px;
+    margin-top: 6px;
+
+    > div {
+        min-width: 0;
+        padding: 8px 10px;
+        background: t.$bg-secondary;
+        border-radius: t.rounded(5px);
+    }
+
+    .name {
+        align-items: center;
+
+        i {
+            flex: none;
+        }
+    }
+
+    dl {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 3px 8px;
+        margin: 5px 0 0;
+    }
+
+    dt {
+        color: t.$text-secondary;
+    }
+
+    dd {
+        margin: 0;
+        text-align: right;
+    }
+}
+
+.drill {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid t.$border-color-default;
+}
+
+.drillActions {
+    min-width: 0;
+}
+
+.rawRows {
+    flex: 1 0 100%;
+    min-width: 0;
+    max-height: 220px;
+    overflow: auto;
+
+    table {
+        width: 100%;
+        border-spacing: 0;
+    }
+
+    td,
+    th {
+        padding: 5px 10px;
+        text-align: left;
+        white-space: nowrap;
+        border-bottom: 1px solid t.$border-color-default;
+
+        &:last-child {
+            text-align: right;
+        }
+    }
+
+    th {
+        position: sticky;
+        top: 0;
+        color: t.$table-header-text;
+        font-weight: 500;
+        background: t.$table-header-bg;
+    }
+
+    td {
+        color: t.$text-primary;
+        font-family: 'D2Coding', monospace;
     }
 }
 

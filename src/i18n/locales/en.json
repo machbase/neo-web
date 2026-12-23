@@ -10188,6 +10188,12 @@
                 },
                 "text": {
                     "label": "Text"
+                },
+                "layout": {
+                    "label": "Chart layout"
+                },
+                "difference": {
+                    "label": "Difference settings"
                 }
             },
             "note": {
@@ -13305,10 +13311,10 @@
                 "error": "This tag is no longer there."
             },
             "source-no-time": {
-                "error": "This file has no time column to compare by."
+                "error": "This source has no time column to compare by."
             },
             "source-time-missing": {
-                "error": "This file has no time column {{column}}."
+                "error": "This source has no time column '{{column}}'."
             },
             "added": {
                 "success": "Added {{names}}."
@@ -13333,7 +13339,7 @@
             },
             "empty": {
                 "title": "Choose sources to compare",
-                "body": "Pick a tag of a table or a stage file to see its values. Pick two to work out their difference at the same times."
+                "body": "Pick a tag, a time-ordered table, or a stage file to see its values. Pick two or more to compare them at the same times."
             },
             "add-source": {
                 "label": "Add source"
@@ -13409,9 +13415,6 @@
             },
             "difference": {
                 "title": "Difference"
-            },
-            "different-units": {
-                "hint": "The first two sources have different units, so no difference is worked out."
             },
             "one-source": {
                 "hint": "Add another source to see the difference."
@@ -13553,7 +13556,7 @@
                 "error": "it holds no sources"
             },
             "bad-source": {
-                "error": "one of its sources is neither a tag nor a file"
+                "error": "one of its sources is neither a tag, a table nor a file"
             },
             "name-taken": {
                 "error": "{{name}} is already in My workspace."
@@ -13566,7 +13569,7 @@
             },
             "save-new": {
                 "title": "Save to My workspace",
-                "hint": "The sources, the period and the interval are saved, not the values. A part looked at on the chart is not.",
+                "hint": "The sources, period, interval, chart layout, and difference settings are saved, not the values. A part zoomed in on the chart is not.",
                 "error": "Could not save the analysis."
             },
             "unsaved": {
@@ -13583,6 +13586,72 @@
             },
             "save-first": {
                 "label": "Save first"
+            },
+            "add-column": {
+                "label": "Add column"
+            },
+            "no-time-table": {
+                "message": "No readable table has both a time column and a numeric column."
+            },
+            "missing-all": {
+                "label": "Keep all"
+            },
+            "layout": {
+                "aria-label": "Chart layout"
+            },
+            "layout-single": {
+                "label": "Overlay"
+            },
+            "layout-split": {
+                "label": "Split"
+            },
+            "diff-left": {
+                "aria-label": "Left source"
+            },
+            "diff-right": {
+                "aria-label": "Right source"
+            },
+            "diff-swap": {
+                "aria-label": "Swap sources"
+            },
+            "diff-metric": {
+                "aria-label": "Value to compare"
+            },
+            "diff-units": {
+                "hint": "These two sources have different units, so no difference is shown. Choose sources without conflicting units."
+            },
+            "detail": {
+                "title": "Interval details"
+            },
+            "drill-load": {
+                "label": "Inspect raw rows"
+            },
+            "drill-truncated": {
+                "message": "Showing only the first {{limit}} rows"
+            },
+            "cancelled": {
+                "message": "Query cancelled"
+            },
+            "run-again": {
+                "label": "Run again"
+            },
+            "span": {
+                "body": "Data spans {{from}} to {{to}}."
+            },
+            "show-data": {
+                "label": "Show period with data"
+            },
+            "max-interval": {
+                "label": "{{step}} maximum"
+            },
+            "save-uncertain": {
+                "error": "The server did not respond, so we cannot tell whether {{name}} was saved. Save a copy under another name or check My workspace."
+            },
+            "name-uncertain": {
+                "error": "This name may already be in use. Enter a different name."
+            },
+            "open-partial": {
+                "message": "Only tags from one table and value column can be opened together. Included {{included}}. Skipped {{skipped}}."
             }
         }
     }

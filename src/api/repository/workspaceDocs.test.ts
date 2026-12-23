@@ -195,6 +195,43 @@ describe('the next version', () => {
         await expect(createWorkspaceDoc('a.sql', 'sql', 'x')).resolves.toMatchObject({ cause: 'failed' });
     });
 
+    it('preserves code no-response on first create and save without probing completion via SELECT', async () => {
+        const sNetworkDrop = Object.assign(new Error('Network Error'), { name: 'AxiosError' });
+        let create!: typeof createWorkspaceDoc;
+        await jest.isolateModulesAsync(async () => {
+            create = (await import('./workspaceDocs')).createWorkspaceDoc;
+        });
+        server({ table: rows(), insert: sNetworkDrop });
+        await expect(create('first.studio', 'analysis', '{}')).resolves.toMatchObject({
+            ok: false,
+            cause: 'failed',
+            code: 'no-response',
+        });
+
+        mockRequest.mockClear();
+        server({ latest: [3, 4], insert: sNetworkDrop });
+        const sInsertDrop = await saveWorkspaceDoc(DOC, 'SELECT 2;');
+        expect(sInsertDrop).toMatchObject({
+            ok: false,
+            cause: 'failed',
+            code: 'no-response',
+        });
+        expect(!sInsertDrop.ok && sInsertDrop.beforeWrite).toBeUndefined();
+        // Must only read latest once before INSERT, never probe MAX(REVISION) after an uncertain write
+        expect(statements().filter((aSql) => aSql.includes('MAX('))).toHaveLength(1);
+
+        // Pre-check SELECT MAX(REVISION) failure happens before any INSERT and marks beforeWrite: true
+        mockRequest.mockClear();
+        mockRequest.mockResolvedValueOnce(sNetworkDrop);
+        await expect(saveWorkspaceDoc(DOC, 'SELECT 3;')).resolves.toMatchObject({
+            ok: false,
+            cause: 'failed',
+            code: 'no-response',
+            beforeWrite: true,
+        });
+        expect(writes()).toEqual([]);
+    });
+
     it('of a restore copies nothing when that version is no longer kept', async () => {
         server({ latest: [3] });
         await expect(restoreWorkspaceDoc(DOC, 1)).resolves.toMatchObject({ cause: 'missing' });

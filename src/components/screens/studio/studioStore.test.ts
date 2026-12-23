@@ -3,29 +3,88 @@ import {
     addSources,
     askStudio,
     changeColumn,
+    changeColumnAt,
     changeSetup,
     getStudio,
+    getStudioDraftId,
+    getStudioUncertainNames,
     isStudioChanged,
+    isStudioUncertainDoc,
     loadStudio,
+    markStudioUncertainDoc,
+    markStudioUncertainName,
     newStudio,
     openStudio,
     removeSource,
+    removeSourceAt,
     renameStudio,
+    resolveSource,
     setZoom,
     settleStudio,
 } from './studioStore';
 
-const tag = (aTag: string) => ({ database: 'MACHBASEDB', user: 'SYS', table: 'T', tag: aTag });
+const tag = (aTag: string, aValue?: string) => ({ database: 'MACHBASEDB', user: 'SYS', table: 'T', tag: aTag, ...(aValue ? { value: aValue } : {}) });
 const doc = { id: 'd1', name: 'A.studio', version: 1 };
 const content = encodeStudio({ ...emptySetup(), sources: [tag('a')] });
 
 beforeEach(() => newStudio());
 
-it('takes four sources, each once', () => {
-    expect(addSources([tag('a'), tag('b'), { ...tag('a'), value: 'V2' }])).toMatchObject({ added: [tag('a'), tag('b')], present: [{ tag: 'a' }], left: [] });
-    expect(addSources([tag('c'), tag('d'), tag('e')])).toMatchObject({ added: [tag('c'), tag('d')], left: [tag('e')] });
-    removeSource(tag('a'));
-    expect(getStudio().setup.sources.map((aSource) => 'tag' in aSource && aSource.tag)).toEqual(['b', 'c', 'd']);
+it('takes four sources, allows distinct value columns of the same source, and deduplicates exact matches', () => {
+    expect(addSources([tag('a', 'V1'), tag('b'), tag('a', 'V1'), tag('a', 'V2')])).toMatchObject({
+        added: [tag('a', 'V1'), tag('b'), tag('a', 'V2')],
+        present: [tag('a', 'V1')],
+        left: [],
+    });
+    // Adding unresolved base duplicate is treated as already present
+    expect(addSources([tag('a')])).toMatchObject({ added: [], present: [tag('a')], left: [] });
+    expect(addSources([tag('c'), tag('d')])).toMatchObject({ added: [tag('c')], left: [tag('d')] });
+    removeSource(tag('a', 'V1'));
+    expect(getStudio().setup.sources).toEqual([tag('b'), tag('a', 'V2'), tag('c')]);
+});
+
+it('remaps diff indices on source removal and prevents duplicate column collisions', () => {
+    addSources([tag('a', 'V1'), tag('b', 'V1'), tag('c', 'V1')]);
+    changeSetup({ diff: { left: 2, right: 1, metric: 'max' } });
+    expect(getStudio().setup.diff).toEqual({ left: 2, right: 1, metric: 'max' });
+    // Removing index 0 shifts left/right down by 1
+    removeSourceAt(0);
+    expect(getStudio().setup.diff).toEqual({ left: 1, right: 0, metric: 'max' });
+    // Removing one of the diff endpoints clears custom diff back to default
+    removeSourceAt(0);
+    expect(getStudio().setup.diff).toBeUndefined();
+
+    newStudio();
+    addSources([tag('a', 'V1'), tag('a', 'V2')]);
+    // Changing index 1 to V1 would collide with index 0 — ignored
+    changeColumnAt(1, { value: 'V1' });
+    expect(getStudio().setup.sources[1].value).toBe('V2');
+    // Changing index 1 to V3 works
+    changeColumnAt(1, { value: 'V3' });
+    expect(getStudio().setup.sources[1].value).toBe('V3');
+
+    // Resolving an unresolved duplicate removes the redundant slot and remaps diff cleanly
+    newStudio();
+    addSources([tag('a'), tag('a', 'V1'), tag('b', 'V1')]);
+    changeSetup({ diff: { left: 2, right: 1, metric: 'max' } });
+    resolveSource(tag('a'), { value: 'V1' });
+    expect(getStudio().setup.sources).toEqual([tag('a', 'V1'), tag('b', 'V1')]);
+    expect(getStudio().setup.diff).toEqual({ left: 1, right: 0, metric: 'max' });
+});
+
+it('tracks per-draft uncertain names and ignores stale settleStudio after switching drafts', () => {
+    addSources([tag('a')]);
+    const sFirstDraft = getStudioDraftId();
+    markStudioUncertainName('Report.studio', sFirstDraft);
+    markStudioUncertainDoc(doc, sFirstDraft);
+    expect(getStudioUncertainNames()).toEqual(['Report.studio']);
+    expect(isStudioUncertainDoc(doc)).toBe(true);
+
+    newStudio();
+    expect(getStudioDraftId()).not.toBe(sFirstDraft);
+    expect(getStudioUncertainNames()).toEqual([]);
+    expect(isStudioUncertainDoc(doc)).toBe(false);
+    expect(settleStudio(doc, content, sFirstDraft)).toBe(false);
+    expect(getStudio().doc).toBeUndefined();
 });
 
 it('knows what is not saved, and does not count the part looked at', () => {

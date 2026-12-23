@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuSearch, LuTag } from 'react-icons/lu';
+import { LuSearch, LuTable, LuTag } from 'react-icons/lu';
 import type { CatalogRange, CatalogTable, CatalogTag } from '@/api/repository/catalog';
-import { describeSource, isFileSource, sourceKey, type StudioFile, type StudioSource, type StudioTagRef } from '@/api/repository/studio';
+import { baseSourceKey, describeSource, isTagSource, sourceKey, type StudioSource, type StudioTableRef, type TimeTable } from '@/api/repository/studio';
 import { listStageFiles, type StageFile } from '@/api/repository/stages';
 import { StatementError } from '@/api/repository/sysTable';
 import { Modal } from '@/design-system/components';
@@ -15,7 +15,8 @@ import { formatSize } from '../history/historyModel';
 import { PickList, type PickRow } from '../shared/PickList';
 import { StageModal } from '../shared/StageModal';
 import { extensionOf, stageLabel } from '../stages/stageModel';
-import { MAX_SOURCES, sharedPeriod } from './studioModel';
+import { MAX_SOURCES, sharedPeriod, type Missing } from './studioModel';
+import { unusedValues, useTableRows } from './useTableRows';
 import { useTagRows } from './useTagRows';
 import dialog from '../shared/Dialog.module.scss';
 import { sourceErrorText } from './sourceErrorText';
@@ -28,25 +29,29 @@ export interface AddSourceModalProps {
     sources: readonly StudioSource[];
     /** When the ones that are in have values. */
     ranges: readonly CatalogRange[];
+    missing?: Missing;
     onAdd: (aSources: readonly StudioSource[]) => void;
     onClose: () => void;
 }
 
-type Picked = { key: string; range?: CatalogRange } & ({ source: StudioTagRef; tag: CatalogTag } | { source: StudioFile; file: StageFile });
-type Period = { range?: CatalogRange; error?: string } | 'reading';
+type Picked = { key: string; source: StudioSource; range?: CatalogRange } & (
+    | { kind: 'tags'; tag: CatalogTag }
+    | { kind: 'tables'; table: TimeTable }
+    | { kind: 'files'; file: StageFile }
+);
+type Period = { range?: CatalogRange; error?: StatementError } | 'reading';
 
-const tagRef = ({ database, user, name }: CatalogTable, { name: tag }: CatalogTag): StudioTagRef => ({ database, user, table: name, tag });
-const fileRef = ({ stage, path }: StageFile): StudioFile => ({ stage, path });
+const tableRef = ({ database, user, name }: CatalogTable): StudioTableRef => ({ database, user, table: name });
 
-/** Picks tags and stage files to compare (#1610), up to four with the ones that are in. */
-export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceModalProps) => {
+/** Picks tags, time-ordered tables and stage files to compare (#1610), up to four including the ones already in. */
+export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClose }: AddSourceModalProps) => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const [sKind, setKind] = useState<'tags' | 'files'>('tags');
-    const [sTexts, setTexts] = useState({ tags: '', files: '' });
+    const [sKind, setKind] = useState<Picked['kind']>('tags');
+    const [sTexts, setTexts] = useState({ tags: '', tables: '', files: '' });
     const [sPicked, setPicked] = useState<readonly Picked[]>([]);
-    // a file does not say when its values are without being read: a picked one is
-    const [sPeriods, setPeriods] = useState<Readonly<Record<string, Period>>>({});
+    // Only read the range of a table column or a file once picked.
+    const [sPeriods, setPeriods] = useState<Readonly<Record<string, Period | undefined>>>({});
     const [sIsRegistering, setIsRegistering] = useState(false);
     const sIsGone = useRef(false);
     useEffect(() => {
@@ -59,15 +64,16 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
     const [sBase] = sources;
     const tags = useTagRows(
         sTexts.tags,
-        ({ database, user, name }) => !!sBase && !isFileSource(sBase) && sBase.database === database && sBase.user === user && sBase.table === name,
+        ({ database, user, name }) => !!sBase && isTagSource(sBase) && sBase.database === database && sBase.user === user && sBase.table === name,
     );
+    const tables = useTableRows(sTexts.tables);
     const files = useRead('files', async () => {
         const sResult = await listStageFiles();
         if (!sResult.ok) throw new StatementError(sResult.reason);
         return sResult.data;
     });
 
-    const sIn = new Set(sources.map(sourceKey));
+    const sIn = new Set(sources.map(baseSourceKey));
     const sCount = sources.length + sPicked.length;
     const sNow = Date.now();
     const rangeOf = ({ key, range }: Picked) => {
@@ -76,26 +82,42 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
     };
     /** Whether a source with these times shares some with the others. */
     const isApart = (aKey: string, aRange?: CatalogRange) => {
+        if (missing === 'all' || !aRange) return false;
         const sOthers = [...ranges, ...sPicked.filter(({ key }) => key !== aKey).map(rangeOf)].filter((aOther): aOther is CatalogRange => !!aOther);
-        return !!aRange && sOthers.length > 0 && !!sharedPeriod(sOthers, '1h', 'drop').whole && !sharedPeriod([...sOthers, aRange], '1h', 'drop').whole;
+        return sOthers.length > 0 && !!sharedPeriod(sOthers, '1h', 'drop').whole && !sharedPeriod([...sOthers, aRange], '1h', 'drop').whole;
     };
     const withState = (aRow: PickRow, aRange?: CatalogRange): PickRow => ({
         ...aRow,
-        isIn: sIn.has(aRow.key),
         locked: sCount >= MAX_SOURCES ? t('workspace.studio.most.label', { most: MAX_SOURCES }) : undefined,
         ...(isApart(aRow.key, aRange) ? { note: t('workspace.studio.not-common.label'), warn: true } : {}),
     });
 
     const tagOf = (aTable: CatalogTable, tag: CatalogTag): Picked => {
-        const source = tagRef(aTable, tag);
-        return { key: sourceKey(source), source, tag, range: tag.rows ? tag.range : undefined };
+        const source = { ...tableRef(aTable), tag: tag.name };
+        return { kind: 'tags', key: sourceKey(source), source, tag, range: tag.rows ? tag.range : undefined };
+    };
+    const sText = sTexts[sKind].trim().toLowerCase();
+    const tableOf = (table: TimeTable): Picked => {
+        const sRef = tableRef(table.table);
+        const sUnused = sIn.has(baseSourceKey(sRef)) ? unusedValues(sRef, table.values, sources) : [...table.values];
+        const sMatched = sText ? sUnused.find((aCol) => aCol.toLowerCase().includes(sText)) : undefined;
+        const value = sMatched ?? sUnused[0];
+        const source = { ...sRef, time: table.times[0], value };
+        return { kind: 'tables', key: sourceKey(source), source, table };
     };
     const fileOf = (file: StageFile): Picked => {
-        const source = fileRef(file);
-        return { key: sourceKey(source), source, file };
+        const source = { stage: file.stage, path: file.path };
+        return { kind: 'files', key: sourceKey(source), source, file };
     };
     const rowOf = (aOne: Picked): PickRow => {
-        if ('file' in aOne) {
+        if (aOne.kind === 'tables') {
+            const { table, values } = aOne.table;
+            const { time, value } = aOne.source;
+            const sValue = value ? `${value} (${values.indexOf(value) + 1}/${values.length})` : values.join(', ');
+            const detail = `${table.kind} · ${t('dashboard-chart-options.value.label')} ${sValue} · ${t('dashboard-chart-options.time.label')} ${time}`;
+            return { key: aOne.key, icon: <LuTable size={15} />, name: table.name, detail };
+        }
+        if (aOne.kind === 'files') {
             const { path, format, size, modified } = aOne.file;
             return { key: aOne.key, icon: icons(extensionOf(path)), name: path, detail: `${format} · ${formatSize(size)} · ${shortTime(modified)}` };
         }
@@ -103,30 +125,40 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
         const sLast = rows === 0 ? t('workspace.studio.no-values.label') : range && t('workspace.studio.last-value.label', { time: formatAgo(range[1], sNow) });
         return { key: aOne.key, icon: <LuTag size={15} />, name, detail: [sLast, unit].filter(Boolean).join(' · ') };
     };
-    /** A file's row, with its period once it is known. */
+    /** A tag or file has no list of alternative value columns until described in the comparison. */
     const shown = (aOne: Picked): PickRow => {
-        const sRow = rowOf(aOne);
-        const sPeriod = isFileSource(aOne.source) ? sPeriods[aOne.key] : undefined;
+        const isIn = aOne.kind === 'tables' ? !aOne.source.value : sIn.has(baseSourceKey(aOne.source));
+        const sRow = { ...rowOf(aOne), isIn };
+        const sPeriod = sPeriods[aOne.key];
         if (sPeriod === 'reading') return withState({ ...sRow, note: t('workspace.studio.reading-times.label') });
-        if (sPeriod?.error) return withState({ ...sRow, detail: sPeriod.error, note: t('workspace.studio.not-comparable.label'), warn: true });
-        return withState(sPeriod ? { ...sRow, detail: sPeriod.range ? formatRange('time', sPeriod.range) : t('workspace.studio.no-values.label') } : sRow, rangeOf(aOne));
+        if (sPeriod?.error) return withState({ ...sRow, detail: sourceErrorText(sPeriod.error, t), note: t('workspace.studio.not-comparable.label'), warn: true });
+        if (!sPeriod) return withState(sRow, aOne.range);
+        const sRange = sPeriod.range ? formatRange('time', sPeriod.range) : t('workspace.studio.no-values.label');
+        const detail = aOne.kind === 'tables' ? `${aOne.table.table.kind} · ${aOne.source.value} · ${sRange}` : sRange;
+        return withState({ ...sRow, detail }, sPeriod.range);
     };
 
-    const sText = sTexts[sKind].trim().toLowerCase();
-    const sFiles = (files.data?.files ?? []).filter(({ stage, path }) => !sText || `${stage}/${path}`.toLowerCase().includes(sText));
-    const sAll: { title: string; items: Picked[] }[] =
-        sKind === 'tags'
-            ? tags.groups.map(({ table, tags: aTags }) => ({ title: t('workspace.studio.place-table.label', { name: table.name }), items: aTags.map((aTag) => tagOf(table, aTag)) }))
-            : [...new Set(sFiles.map(({ stage }) => stage))].map((aStage) => ({
-                  title: t('workspace.studio.place-stage.label', { name: stageLabel(aStage) }),
-                  items: sFiles
-                      .slice(0, LISTED_FILES)
-                      .filter(({ stage }) => stage === aStage)
-                      .map(fileOf),
-              }));
+    const sFiles = sKind === 'files' ? (files.data?.files ?? []).filter(({ stage, path }) => !sText || `${stage}/${path}`.toLowerCase().includes(sText)) : [];
+    const groups = (): { title: string; items: Picked[] }[] => {
+        if (sKind === 'tags')
+            return tags.groups.map(({ table, tags: aTags }) => ({ title: t('workspace.studio.place-table.label', { name: table.name }), items: aTags.map((aTag) => tagOf(table, aTag)) }));
+        const sByTitle = new Map<string, Picked[]>();
+        const append = (title: string, item: Picked) => {
+            const items = sByTitle.get(title) ?? [];
+            items.push(item);
+            sByTitle.set(title, items);
+        };
+        if (sKind === 'tables') {
+            for (const entry of tables.tables) append(`${entry.table.database}.${entry.table.user}`, tableOf(entry));
+        } else {
+            for (const file of sFiles.slice(0, LISTED_FILES)) append(t('workspace.studio.place-stage.label', { name: stageLabel(file.stage) }), fileOf(file));
+        }
+        return [...sByTitle].map(([title, items]) => ({ title, items }));
+    };
+    const sAll = groups();
     const sListed = new Map(sAll.flatMap(({ items }) => items.map((aOne) => [aOne.key, aOne] as const)));
     // what is picked stays in sight, whatever is searched for
-    const sHidden = sPicked.filter(({ source, key }) => isFileSource(source) === (sKind === 'files') && !sListed.has(key));
+    const sHidden = sPicked.filter(({ kind, key }) => kind === sKind && !sListed.has(key));
     const sGroups = [{ title: t('workspace.studio.picked.title'), items: sHidden }, ...sAll].map(({ title, items }) => ({ title, rows: items.map(shown) }));
 
     const toggle = (aKey: string) => {
@@ -134,12 +166,14 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
         const sOne = sListed.get(aKey);
         if (!sOne || sCount >= MAX_SOURCES) return;
         setPicked([...sPicked, sOne]);
-        if (!isFileSource(sOne.source) || typeof sPeriods[aKey] === 'object') return;
-        const put = (aPeriod: Period) => sIsGone.current || setPeriods((aAll) => ({ ...aAll, [aKey]: aPeriod }));
+        const sPeriod = sPeriods[aKey];
+        if (sOne.kind === 'tags' || sPeriod === 'reading' || (sPeriod && !sPeriod.error)) return;
+        const put = (aPeriod?: Period) => sIsGone.current || setPeriods((aAll) => ({ ...aAll, [aKey]: aPeriod }));
         put('reading');
         describeSource(sOne.source, localZone()).then(
             ({ range }) => put({ range }),
-            (aError) => aError instanceof StatementError && put({ error: sourceErrorText(aError) }),
+            // As in useRead, a session cancellation is not a server error.
+            (aError) => put(aError instanceof StatementError ? { error: aError } : undefined),
         );
     };
 
@@ -158,6 +192,16 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
                 );
             if (tags.searching) return <p role="status">{t('workspace.studio.tags-reading.message')}</p>;
             return <p>{t(sText ? 'workspace.library.add.no-match.message' : 'workspace.studio.no-tag-table.message')}</p>;
+        }
+        if (sKind === 'tables') {
+            if (tables.loading) return <p role="status">{t('workspace.catalog.loading.message')}</p>;
+            if (tables.error)
+                return (
+                    <p role="alert">
+                        {t('workspace.catalog.load.error')} {retry(tables.reload)} <span>{tables.error}</span>
+                    </p>
+                );
+            return <p>{t(sText ? 'workspace.catalog.no-tables-match.message' : 'workspace.studio.no-time-table.message')}</p>;
         }
         if (files.loading) return <p role="status">{t('workspace.studio.files-reading.message')}</p>;
         if (files.error)
@@ -179,17 +223,22 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
             />
         );
     const { unread = [], cut = [] } = files.data ?? {};
-    const sNotes =
-        sKind === 'tags'
-            ? [
-                  tags.groups.length && tags.error ? t('workspace.studio.tables-unread.error', { reason: tags.error }) : '',
-                  tags.groups.length && tags.searching ? t('workspace.studio.searching.message') : tags.isCut ? t('workspace.studio.more-tags.hint') : '',
-              ]
-            : [
-                  sFiles.length > LISTED_FILES ? t('workspace.studio.more-files.hint', { count: sFiles.length - LISTED_FILES, countText: formatCount(sFiles.length - LISTED_FILES) }) : '',
-                  cut.length ? t('workspace.studio.files-cut.hint', { names: cut.join(', ') }) : '',
-                  ...unread.map(({ stage, reason }) => t('workspace.studio.stage-unread.error', { name: stage, reason })),
-              ];
+    const sNotes = [t('workspace.studio.source-count.message', { most: MAX_SOURCES, now: sCount })];
+    if (sKind === 'tags') {
+        if (tags.groups.length && tags.error) sNotes.push(t('workspace.studio.tables-unread.error', { reason: tags.error }));
+        if (tags.groups.length && tags.searching) sNotes.push(t('workspace.studio.searching.message'));
+        else if (tags.isCut) sNotes.push(t('workspace.studio.more-tags.hint'));
+    } else if (sKind === 'files') {
+        const count = sFiles.length - LISTED_FILES;
+        if (count > 0) sNotes.push(t('workspace.studio.more-files.hint', { count, countText: formatCount(count) }));
+        if (cut.length) sNotes.push(t('workspace.studio.files-cut.hint', { names: cut.join(', ') }));
+        for (const { stage, reason } of unread) sNotes.push(t('workspace.studio.stage-unread.error', { name: stage, reason }));
+    }
+    const sTabs = {
+        tags: { label: t('viewer-controls.tags.label'), count: tags.count, search: t('workspace.studio.search-tags.placeholder') },
+        tables: { label: t('workspace.catalog.tables.label'), count: tables.count, search: t('workspace.catalog.list-search.placeholder') },
+        files: { label: t('workspace.library.add.stages.label'), count: files.data?.files.length, search: t('workspace.library.add.search-stages.placeholder') },
+    };
 
     return (
         <Modal.Root isOpen onClose={onClose} className={list.dialog} data-testid="studio-add-modal">
@@ -200,16 +249,14 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
             <Modal.Body>
                 <div className={list.head}>
                     <div className={list.segment} role="group" aria-label={t('workspace.library.add.sources.aria-label')}>
-                        {(
-                            [
-                                ['tags', t('viewer-controls.tags.label'), tags.count],
-                                ['files', t('workspace.library.add.stages.label'), files.data?.files.length],
-                            ] as const
-                        ).map(([aKind, aLabel, aCount]) => (
-                            <button key={aKind} type="button" aria-pressed={aKind === sKind} onClick={() => setKind(aKind)} data-testid={`studio-add-${aKind}`}>
-                                {aLabel} <span>{aCount === undefined ? '' : formatCount(aCount)}</span>
-                            </button>
-                        ))}
+                        {(['tags', 'tables', 'files'] as const).map((aKind) => {
+                            const { label, count } = sTabs[aKind];
+                            return (
+                                <button key={aKind} type="button" aria-pressed={aKind === sKind} onClick={() => setKind(aKind)} data-testid={`studio-add-${aKind}`}>
+                                    {label} <span>{count === undefined ? '' : formatCount(count)}</span>
+                                </button>
+                            );
+                        })}
                     </div>
                     <label className={list.search}>
                         <LuSearch size={16} aria-hidden />
@@ -218,15 +265,15 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
                             type="text"
                             autoFocus
                             value={sTexts[sKind]}
-                            placeholder={t(sKind === 'tags' ? 'workspace.studio.search-tags.placeholder' : 'workspace.library.add.search-stages.placeholder')}
-                            aria-label={t(sKind === 'tags' ? 'workspace.studio.search-tags.placeholder' : 'workspace.library.add.search-stages.placeholder')}
+                            placeholder={sTabs[sKind].search}
+                            aria-label={sTabs[sKind].search}
                             onChange={(aEvent) => setTexts({ ...sTexts, [sKind]: aEvent.target.value })}
                             data-testid="studio-add-search"
                         />
                     </label>
                 </div>
                 <PickList
-                    label={t(sKind === 'tags' ? 'viewer-controls.tags.label' : 'workspace.library.add.stages.label')}
+                    label={sTabs[sKind].label}
                     groups={sGroups}
                     picked={sPicked.map(({ key }) => key)}
                     onToggle={toggle}
@@ -234,7 +281,7 @@ export const AddSourceModal = ({ sources, ranges, onAdd, onClose }: AddSourceMod
                     data-testid="studio-add-list"
                 />
                 <p className={list.note} role="status">
-                    {[t('workspace.studio.source-count.message', { most: MAX_SOURCES, now: sCount }), ...sNotes].filter(Boolean).join(' ')}{' '}
+                    {sNotes.join(' ')}{' '}
                     {sKind === 'files' && files.data ? (
                         <TaggedText
                             i18nKey="workspace.library.add.folder.hint"

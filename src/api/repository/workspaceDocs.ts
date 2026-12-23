@@ -1,4 +1,4 @@
-import { hasSysTable, readRows as read, runStatement as write, StatementError } from './sysTable';
+import { hasSysTable, NoAnswerError, readRows as read, runStatement as write, StatementError } from './sysTable';
 import { SETUP, setUpSysTable, type SetupFailure, type SetupReport, type SetupStep, type SysTableSpec } from './sysTableSetup';
 import { generateUUID, getUserName } from '@/utils';
 import { sqlLongString, sqlString } from '@/utils/queryText';
@@ -73,6 +73,8 @@ export interface WorkspaceFailure {
     cause: 'conflict' | 'missing' | 'unread' | 'failed';
     reason: string;
     code?: 'version-expired' | 'too-large' | 'name-too-long' | 'no-response';
+    /** True when the failure occurred before any write statement was sent (e.g. pre-check SELECT). */
+    beforeWrite?: true;
     /** It stopped before the save: the table it needs could not be made or checked. */
     setup?: { steps: SetupStep[]; failure: SetupFailure };
 }
@@ -88,7 +90,7 @@ const answer = async <T>(aWork: () => Promise<WorkspaceResult<T>>): Promise<Work
     } catch (aError) {
         // a request cancelled with its session is the caller's to drop
         if (!(aError instanceof StatementError)) throw aError;
-        return { ok: false, cause: 'failed', reason: aError.message, code: aError.reason ? undefined : 'no-response' };
+        return { ok: false, cause: 'failed', reason: aError.message, code: aError instanceof NoAnswerError || !aError.reason ? 'no-response' : undefined };
     }
 };
 
@@ -173,7 +175,14 @@ export const createWorkspaceDoc = (aName: string, aKind: string, aContent: strin
             const sSetup = await setUpSysTable(DOCUMENT_TABLE, async () => ({ data: await insert(), note: 'v1' }), aReport);
             if (!sSetup.ok) {
                 const { steps, failure } = sSetup;
-                return { ok: false, cause: 'failed', reason: failure.reason, setup: failure.at === SETUP.use ? undefined : { steps, failure } };
+                const sNoResponse = failure.at === SETUP.use && (failure.cause === 'unanswered' || failure.problem === 'no-response');
+                return {
+                    ok: false,
+                    cause: 'failed',
+                    ...(sNoResponse ? { code: 'no-response' as const } : {}),
+                    reason: failure.reason,
+                    setup: failure.at === SETUP.use ? undefined : { steps, failure },
+                };
             }
             sIsReady = true;
         }
@@ -182,7 +191,19 @@ export const createWorkspaceDoc = (aName: string, aKind: string, aContent: strin
 
 /** Puts in the version after `aDoc.version`, the latest one the caller knows of. `aRow` is what the INSERT takes, its columns first. */
 const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNext: number) => string): Promise<WorkspaceResult<WorkspaceDocView>> => {
-    const sLatest = await latestOf(aDoc.id);
+    let sLatest: number | undefined;
+    try {
+        sLatest = await latestOf(aDoc.id);
+    } catch (aError) {
+        if (!(aError instanceof StatementError)) throw aError;
+        return {
+            ok: false,
+            cause: 'failed',
+            reason: aError.message,
+            ...(aError instanceof NoAnswerError || !aError.reason ? { code: 'no-response' as const } : {}),
+            beforeWrite: true,
+        };
+    }
     if (sLatest === undefined) return MISSING;
     if (sLatest !== aDoc.version) return CONFLICT;
     const sNext = aDoc.version + 1;
@@ -190,8 +211,8 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
     try {
         await write(`INSERT INTO ${TABLE} ${aRow(sNext)}`);
     } catch (aError) {
-        // refused by the index: someone else's version took the number first
-        if (aError instanceof StatementError && ((await latestOf(aDoc.id)) ?? 0) >= sNext) return CONFLICT;
+        // refused by the index: someone else's version took the number first. Never probe with SELECT after an uncertain write.
+        if (aError instanceof StatementError && !(aError instanceof NoAnswerError) && ((await latestOf(aDoc.id)) ?? 0) >= sNext) return CONFLICT;
         throw aError;
     }
     return afterSaved(async () => {

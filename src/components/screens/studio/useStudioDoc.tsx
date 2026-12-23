@@ -3,17 +3,37 @@ import { useTranslation } from 'react-i18next';
 import { createWorkspaceDoc, getWorkspaceDocContent, saveWorkspaceDoc, type WorkspaceDoc, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { Alert, Button, Input, Modal, Toast } from '@/design-system/components';
+import { compareString } from '@/utils';
 import { withKind } from '../library/documentKinds';
 import { FirstSaveModal } from '../library/FirstSaveModal';
 import { useShowDocument } from '../library/useDocTab';
 import { useLibrary } from '../library/useLibrary';
 import { workspaceFailureText } from '../library/workspaceFailure';
 import { encodeStudio, placeName, sourceName, studioErrorText, type StudioSetup } from './studioModel';
-import { askStudio, getStudio, isStudioChanged, loadStudio, relinkStudio, settleStudio, unlinkStudio, type StudioDoc } from './studioStore';
+import {
+    askStudio,
+    getStudio,
+    getStudioDraftId,
+    getStudioUncertainNames,
+    isStudioChanged,
+    isStudioUncertainDoc,
+    loadStudio,
+    markStudioUncertainDoc,
+    markStudioUncertainName,
+    relinkStudio,
+    settleStudio,
+    unlinkStudio,
+    type StudioDoc,
+} from './studioStore';
 import dialog from '../shared/Dialog.module.scss';
 import styles from '../library/DocumentTab.module.scss';
 
-export type StudioDialog = { kind: 'name'; name?: string } | { kind: 'newer' } | undefined;
+interface StudioNameOptions {
+    name?: string;
+    blocked?: readonly string[];
+    uncertain?: boolean;
+}
+export type StudioDialog = ({ kind: 'name' } & StudioNameOptions) | { kind: 'newer' } | undefined;
 
 let sIsSaving = false;
 
@@ -30,10 +50,11 @@ const useOpenLatest = () => {
     const [isOpening, setIsOpening] = useState(false);
     const open = async (aDoc: WorkspaceDoc) => {
         if (isOpening) return;
+        const sDraftId = getStudioDraftId();
         setIsOpening(true);
         const sResult = await getWorkspaceDocContent(aDoc.id, aDoc.version).catch(() => undefined);
         setIsOpening(false);
-        if (!sResult) return;
+        if (!sResult || getStudioDraftId() !== sDraftId) return;
         if (!sResult.ok)
             return void showTranslatedToast(
                 Toast.error,
@@ -45,6 +66,8 @@ const useOpenLatest = () => {
     return { open, isOpening };
 };
 
+const fullName = (aName: string) => withKind(aName.trim(), 'analysis');
+
 /** Saves the analysis on screen as its document's next version, as an editor's tab is (library/useDocTab). */
 export const useStudioDoc = () => {
     const { put, reload } = useLibrary();
@@ -53,12 +76,18 @@ export const useStudioDoc = () => {
 
     const save = useCallback(async (): Promise<'saved' | 'asked' | 'failed'> => {
         const sNow = getStudio();
+        const sDraftId = getStudioDraftId();
         const { doc } = sNow;
         if (!doc) {
-            setDialog({ kind: 'name' });
+            const sUncertain = getStudioUncertainNames();
+            setDialog({ kind: 'name', ...(sUncertain.length ? { blocked: sUncertain, uncertain: true } : {}) });
             return 'asked';
         }
         if (sIsSaving) return 'failed';
+        if (isStudioUncertainDoc(doc)) {
+            setDialog({ kind: 'name', name: doc.name, blocked: [doc.name], uncertain: true });
+            return 'asked';
+        }
         if (!isStudioChanged(sNow)) {
             showTranslatedToast(Toast.info, (t) => t('workspace.library.tab.unchanged.message', { version: doc.version }), { id: 'library-save' });
             return 'saved';
@@ -68,14 +97,18 @@ export const useStudioDoc = () => {
         const sResult = await saveWorkspaceDoc({ ...doc, kind: 'analysis', updated: 0 }, sContent)
             .catch(() => undefined)
             .finally(() => (sIsSaving = false));
-        // the session ended, or another document is here by now
+        // the session ended
         if (!sResult) return 'failed';
-        const settle = (aDoc: StudioDoc) => getStudio().doc?.id === aDoc.id && settleStudio(aDoc, sContent);
+        const isSameDraft = () => getStudioDraftId() === sDraftId && getStudio().doc?.id === doc.id;
+        const settle = (aDoc: StudioDoc) => isSameDraft() && settleStudio(aDoc, sContent, sDraftId);
         if (sResult.ok) {
             const { id, name, version } = sResult.data;
-            settle({ id, name, version });
+            // If another window wrote a higher revision right after our INSERT, settle baseline to the version we wrote.
+            const sWritten = version > doc.version + 1 ? doc.version + 1 : version;
+            const sWrittenName = version > doc.version + 1 ? doc.name : name;
+            settle({ id, name: sWrittenName, version: sWritten });
             put(sResult.data);
-            showTranslatedToast(Toast.success, (t) => t('workspace.library.tab.saved.success', { version }), {
+            showTranslatedToast(Toast.success, (t) => t('workspace.library.tab.saved.success', { version: sWritten }), {
                 id: 'library-save',
                 duration: 8000,
                 action: { label: <LiveText render={(t) => t('workspace.library.tab.see-versions.label')} />, onClick: () => showDocument(id) },
@@ -93,15 +126,38 @@ export const useStudioDoc = () => {
             return 'saved';
         }
         if (sResult.cause === 'failed') {
+            if (sResult.code === 'no-response' && !sResult.beforeWrite) {
+                // The write might have landed. Block duplicate writes to this version/name and refresh list without settling.
+                markStudioUncertainDoc(doc, sDraftId);
+                markStudioUncertainName(fullName(doc.name), sDraftId);
+                void reload();
+                showTranslatedToast(Toast.error, (t) => t('workspace.studio.save-uncertain.error', { name: doc.name }), {
+                    id: 'library-save',
+                    duration: 8000,
+                    action: {
+                        label: <LiveText render={(t) => t('workspace.library.tab.save-copy.label')} />,
+                        onClick: () => {
+                            if (isSameDraft()) setDialog({ kind: 'name', name: doc.name, blocked: [doc.name], uncertain: true });
+                        },
+                    },
+                });
+                return 'failed';
+            }
             showTranslatedToast(Toast.error, (t) => t('workspace.library.tab.save-failed.error', { name: doc.name, reason: workspaceFailureText(sResult, t) }), {
                 id: 'library-save',
                 duration: 8000,
-                action: { label: <LiveText render={(t) => t('new-board.try-again.label')} />, onClick: () => void save() },
+                action: {
+                    label: <LiveText render={(t) => t('new-board.try-again.label')} />,
+                    onClick: () => {
+                        if (isSameDraft()) void save();
+                    },
+                },
             });
             return 'failed';
         }
         // a newer version, or none at all: the list says which, and the dialog what can be done
         await reload();
+        if (!isSameDraft()) return 'failed';
         setDialog(sResult.cause === 'conflict' ? { kind: 'newer' } : { kind: 'name', name: doc.name });
         return 'asked';
     }, [put, reload, showDocument]);
@@ -119,12 +175,31 @@ const suggestName = ({ sources }: StudioSetup) => {
         .slice(0, 120);
 };
 
+const mergeBlocked = (aInitial: readonly string[], aStored: readonly string[]) => {
+    const sList: string[] = [];
+    for (const aName of [...aInitial, ...aStored]) {
+        const sFull = fullName(aName);
+        if (sFull && !sList.some((aOne) => compareString(aOne, sFull))) sList.push(sFull);
+    }
+    return sList;
+};
+
 /** Names the analysis, and makes it a document of My workspace. */
-export const StudioNameModal = ({ name, onClose, onSaved }: { name?: string; onClose: () => void; onSaved?: () => void }) => {
+export const StudioNameModal = ({
+    name,
+    blocked = [],
+    uncertain,
+    onClose,
+    onSaved,
+}: StudioNameOptions & { onClose: () => void; onSaved?: () => void }) => {
     const { t } = useTranslation();
     const { docs, put, reload } = useLibrary();
     const showDocument = useShowDocument();
     const [sName, setName] = useState(() => name ?? suggestName(getStudio().setup));
+    const [sBlocked, setBlocked] = useState<string[]>(() => mergeBlocked(blocked, getStudioUncertainNames()));
+    const sFull = fullName(sName);
+    const sIsBlocked = sBlocked.some((aName) => compareString(aName, sFull));
+    const sUncertainName = uncertain || sBlocked.length > 0 ? sBlocked[sBlocked.length - 1] : undefined;
     /** Empty, or the name there is already. */
     const [sError, setError] = useState<{ taken?: string }>();
     const [sFailure, setFailure] = useState<WorkspaceFailure>();
@@ -132,15 +207,19 @@ export const StudioNameModal = ({ name, onClose, onSaved }: { name?: string; onC
     const [sIsBusy, setIsBusy] = useState(false);
 
     const handleSave = async () => {
-        if (sIsBusy) return;
+        if (sIsBusy || sIsBlocked) return;
         if (!sName.trim()) return setError({});
-        const sFull = withKind(sName.trim(), 'analysis');
+        const sDraftId = getStudioDraftId();
         const sContent = encodeStudio(getStudio().setup);
         setIsBusy(true);
         setFailure(undefined);
         if (sSetup) setSetup({ ...sSetup, steps: [] });
         // the list may not be read yet, or be old
         const sList = await reload();
+        if (getStudioDraftId() !== sDraftId) {
+            setIsBusy(false);
+            return onClose();
+        }
         if (!sList?.ok || (sList.data ?? docs).some((aDoc) => aDoc.name === sFull)) {
             setIsBusy(false);
             setSetup(undefined);
@@ -153,6 +232,7 @@ export const StudioNameModal = ({ name, onClose, onSaved }: { name?: string; onC
         );
         setIsBusy(false);
         if (!sResult) return;
+        const sDraftChanged = getStudioDraftId() !== sDraftId;
         if (!sResult.ok) {
             if (sResult.cause === 'unread') {
                 void reload();
@@ -163,19 +243,28 @@ export const StudioNameModal = ({ name, onClose, onSaved }: { name?: string; onC
                 );
                 return onClose();
             }
+            if (sDraftChanged) return onClose();
             setSetup(sResult.setup);
+            if (sResult.cause === 'failed' && sResult.code === 'no-response' && !sResult.beforeWrite) {
+                markStudioUncertainName(sFull, sDraftId);
+                setBlocked((aNames) => (aNames.some((aOne) => compareString(aOne, sFull)) ? aNames : [...aNames, sFull]));
+                void reload();
+                return;
+            }
             return sResult.setup ? undefined : setFailure(sResult);
         }
         const { id, version } = sResult.data;
-        settleStudio({ id, name: sResult.data.name, version }, sContent);
+        const sWritten = version > 1 ? 1 : version;
+        const sWrittenName = version > 1 ? sFull : sResult.data.name;
         put(sResult.data);
+        if (!sDraftChanged) settleStudio({ id, name: sWrittenName, version: sWritten }, sContent, sDraftId);
         showTranslatedToast(Toast.success, (translate) => translate('workspace.studio.saved-new.success', { name: sFull }), {
             id: 'library-save',
             duration: 8000,
             action: { label: <LiveText render={(translate) => translate('workspace.studio.show.label')} />, onClick: () => showDocument(id) },
         });
         onClose();
-        onSaved?.();
+        if (!sDraftChanged) onSaved?.();
     };
 
     if (sSetup) return <FirstSaveModal setup={sSetup} running={sIsBusy} onClose={onClose} onRetry={() => void handleSave()} />;
@@ -193,7 +282,11 @@ export const StudioNameModal = ({ name, onClose, onSaved }: { name?: string; onC
                     autoComplete="off"
                     maxLength={240}
                     value={sName}
-                    error={sError && (sError.taken ? t('workspace.studio.name-taken.error', { name: sError.taken }) : t('workspace.library.name.error'))}
+                    error={
+                        sIsBlocked
+                            ? t('workspace.studio.name-uncertain.error')
+                            : sError && (sError.taken ? t('workspace.studio.name-taken.error', { name: sError.taken }) : t('workspace.library.name.error'))
+                    }
                     onChange={(aEvent) => {
                         setName(aEvent.target.value);
                         setError(undefined);
@@ -202,11 +295,12 @@ export const StudioNameModal = ({ name, onClose, onSaved }: { name?: string; onC
                     data-testid="studio-save-name"
                 />
                 <p>{t('workspace.studio.save-new.hint')}</p>
+                {sUncertainName ? <Alert variant="warning" message={t('workspace.studio.save-uncertain.error', { name: sUncertainName })} /> : null}
                 {sFailure ? <Alert title={t('workspace.studio.save-new.error')} message={workspaceFailureText(sFailure, t)} /> : null}
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>
-                <Modal.Confirm loading={sIsBusy} onClick={() => void handleSave()} data-testid="studio-save-confirm">
+                <Modal.Confirm loading={sIsBusy} disabled={sIsBlocked} onClick={() => void handleSave()} data-testid="studio-save-confirm">
                     {t('save-dialog.save.label')}
                 </Modal.Confirm>
             </Modal.Footer>

@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { RecoilRoot, type MutableSnapshot } from 'recoil';
+import { RecoilRoot, useRecoilValue, type MutableSnapshot } from 'recoil';
 import * as catalog from '@/api/repository/catalog';
 import { StatementError } from '@/api/repository/sysTable';
 import { listImportJobs } from '@/api/repository/importJobs';
+import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import i18n from '@/i18n';
 import { gCatalogTarget } from '@/recoil/catalog';
+import { gStudioSources } from '@/recoil/stages';
 import { CatalogScreen } from './CatalogScreen';
 
 const mockOpen = jest.fn();
@@ -42,10 +44,12 @@ const SCHEMA: catalog.CatalogSchema = {
     axis: { column: 'TIME', kind: 'time' },
 };
 
+const StudioRequest = () => <output data-testid="studio-request">{JSON.stringify(useRecoilValue(gStudioSources))}</output>;
 const show = (aTarget?: (aSnapshot: MutableSnapshot) => void) =>
     render(
         <RecoilRoot initializeState={aTarget}>
             <CatalogScreen />
+            <StudioRequest />
         </RecoilRoot>,
     );
 
@@ -85,6 +89,82 @@ it('shows the tags and period another screen asked for', async () => {
     expect(mocked.readLatestRows).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['d'], range: [NOW - 5000, NOW] }), 200);
 });
 
+const expectStudio = (aSources: object[]) => {
+    fireEvent.click(screen.getByTestId('catalog-open-studio'));
+    expect(JSON.parse(screen.getByTestId('studio-request').textContent!)).toEqual(aSources);
+    expect(mockOpen).toHaveBeenCalledWith('studio', { name: SCREEN_TITLES.studio, code: undefined, savedCode: false });
+};
+
+it('hands the picked tags and the selected value column to Analysis studio', async () => {
+    mocked.readSchema.mockResolvedValue({ ...SCHEMA, columns: [...SCHEMA.columns, column('RPM', 'DOUBLE', '')] });
+    const sTable = { database: TABLE.database, user: TABLE.user, table: TABLE.name };
+    show(({ set }) => set(gCatalogTarget, { ...sTable, tags: ['d', 'a'] }));
+    await screen.findByText('chart of d, a');
+    fireEvent.click(screen.getByTestId('catalog-aggregate'));
+    await act(async () => {
+        fireEvent.click(screen.getByTestId('catalog-value-RPM'));
+    });
+    fireEvent.click(screen.getByTestId('catalog-open-in'));
+    expectStudio(['d', 'a'].map((tag) => ({ ...sTable, tag, value: 'RPM' })));
+});
+
+it.each([
+    ['LOG', catalog.LOG_AXIS, '_ARRIVAL_TIME'],
+    ['TRANSACTION', undefined, 'STAMP'],
+] as const)('hands a readable %s table with its time and numeric columns to Analysis studio', async (kind, axis, time) => {
+    mocked.listCatalogTables.mockResolvedValue([{ ...TABLE, kind }]);
+    mocked.readSchema.mockResolvedValue({
+        columns: [column('STAMP', 'DATETIME', ''), column('SPEED', 'DOUBLE', '')],
+        listed: [],
+        indexes: [],
+        axis,
+    });
+    show();
+    await screen.findByTestId('grid');
+    expectStudio([{ database: TABLE.database, user: TABLE.user, table: TABLE.name, time, value: 'SPEED' }]);
+});
+
+it('does not offer Analysis studio for a table without a numeric column, a TAG without a numeric column, or a KV table, and supports DECIMAL', async () => {
+    mocked.listCatalogTables.mockResolvedValue([{ ...TABLE, kind: 'LOG' }]);
+    mocked.readSchema.mockResolvedValue({ columns: [column('MSG', 'VARCHAR(80)', '')], listed: [], indexes: [], axis: catalog.LOG_AXIS });
+    const sFirst = show();
+    await screen.findByTestId('grid');
+    expect(screen.queryByTestId('catalog-open-studio')).toBeNull();
+    sFirst.unmount();
+
+    // TAG table without any numeric column must not offer Analysis studio
+    mocked.listCatalogTables.mockResolvedValue([TABLE]);
+    mocked.readSchema.mockResolvedValue({ ...SCHEMA, columns: [column('NAME', 'VARCHAR(80)', 'tag name'), column('TIME', 'DATETIME', 'base time')] });
+    const sTag = show();
+    await screen.findByTestId('grid');
+    expect(screen.queryByTestId('catalog-open-studio')).toBeNull();
+    sTag.unmount();
+
+    // KV table must not offer Analysis studio (matches AddSourceModal)
+    mocked.listCatalogTables.mockResolvedValue([{ ...TABLE, kind: 'KV' }]);
+    mocked.readSchema.mockResolvedValue({ columns: [column('STAMP', 'DATETIME', ''), column('SPEED', 'DOUBLE', '')], listed: [], indexes: [] });
+    const sKv = show();
+    await screen.findByTestId('grid');
+    expect(screen.queryByTestId('catalog-open-studio')).toBeNull();
+    sKv.unmount();
+
+    // TRANSACTION table with only a DECIMAL column offers Analysis studio
+    mocked.listCatalogTables.mockResolvedValue([{ ...TABLE, kind: 'TRANSACTION' }]);
+    mocked.readSchema.mockResolvedValue({ columns: [column('STAMP', 'DATETIME', ''), column('PRICE', 'DECIMAL(18,4)', '')], listed: [], indexes: [] });
+    show();
+    await screen.findByTestId('grid');
+    expectStudio([{ database: TABLE.database, user: TABLE.user, table: TABLE.name, time: 'STAMP', value: 'PRICE' }]);
+});
+
+it('keeps other tools available for distance tags without offering Analysis studio', async () => {
+    mocked.readSchema.mockResolvedValue({ ...SCHEMA, axis: { kind: 'distance', column: 'KM' } });
+    show();
+    await screen.findByText('chart of a, b, c');
+    fireEvent.click(screen.getByTestId('catalog-open-in'));
+    expect(screen.getByTestId('catalog-open-taz')).toBeEnabled();
+    expect(screen.queryByTestId('catalog-open-studio')).toBeNull();
+});
+
 it('waits to be asked before it reads a great many rows', async () => {
     mocked.listTags.mockResolvedValue([{ name: 'a', rows: 50_000_000, range: [NOW - HOUR, NOW] }]);
     show();
@@ -109,6 +189,7 @@ it('reads nothing of a table this account may not read, but shows its columns', 
     expect(screen.getByText('columns here')).toBeTruthy();
     expect(mocked.readLatestRows).not.toHaveBeenCalled();
     expect(mocked.readExtent).not.toHaveBeenCalled();
+    expect(screen.getByTestId('catalog-open-in')).toBeDisabled();
 });
 
 it('offers an import when there is no table, and another try when the list fails', async () => {

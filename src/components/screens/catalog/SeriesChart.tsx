@@ -15,12 +15,13 @@ export interface SeriesChartProps {
     range: CatalogRange;
     axis: CatalogAxis['kind'];
     onPick: (aRange: CatalogRange) => void;
+    onSelectAt?: (aAt: number) => void;
     /** Little room upward: three values on the axis at most. */
     isLow?: boolean;
 }
 
 /** The picked tags over the range. Dragging across it picks a part. */
-export const SeriesChart = ({ series, range, axis, onPick, isLow = false }: SeriesChartProps) => {
+export const SeriesChart = ({ series, range, axis, onPick, onSelectAt, isLow = false }: SeriesChartProps) => {
     useTranslation();
     const sTheme = useThemeVersion();
     // the option holds the theme's colors as they are now
@@ -37,12 +38,18 @@ export const SeriesChart = ({ series, range, axis, onPick, isLow = false }: Seri
         if (!sDrag) return;
         setDrag(null);
         const [sLeft, sRight] = [Math.min(sDrag.from, sDrag.to), Math.max(sDrag.from, sDrag.to)];
-        if (sRight - sLeft < LEAST_DRAG) return;
         const sWidth = sBox.current!.clientWidth - GRID.left - GRID.right;
+        if (sWidth <= 0) return;
         const at = (aX: number) => range[0] + ((aX - GRID.left) / sWidth) * (range[1] - range[0]);
         // no finer than a pixel can tell: whole milliseconds, or a round part of a distance
         const sUnit = axis === 'time' ? 1 : 10 ** Math.floor(Math.log10((range[1] - range[0]) / sWidth));
-        const round = (aAt: number) => Number((Math.round(aAt / sUnit) * sUnit).toPrecision(12));
+        const sClick = sRight - sLeft < LEAST_DRAG;
+        // Time axes keep exact integer milliseconds on both clicks and drags; distance axes keep 12-digit rounding.
+        const round = (aAt: number) => (axis === 'time' ? Math.round(aAt) : Number((Math.round(aAt / sUnit) * sUnit).toPrecision(12)));
+        if (sClick) {
+            onSelectAt?.(round(at(sDrag.from)));
+            return;
+        }
         const sPicked: CatalogRange = [round(at(sLeft)), round(at(sRight))];
         if (sPicked[1] > sPicked[0]) onPick(sPicked);
     };
