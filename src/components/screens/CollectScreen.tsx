@@ -11,6 +11,7 @@ import { FlowView } from './collect/FlowView';
 import { FLOW_METRICS } from './collect/metricNames';
 import { TagHealthView } from './collect/TagHealthView';
 import { useTagHealth } from './collect/useTagHealth';
+import styles from './monitor/Monitor.module.scss';
 
 // Collection health (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages2.js M.collect and more.js): the append
 // traffic of the whole server, and whether each tag of a table still gets its readings.
@@ -32,7 +33,7 @@ export const CollectScreen = () => {
     const health = useTagHealth(sIsActive && sTab === 'tags');
     const { stats } = health;
     return (
-        <Screen.Root data-testid="screen-collect">
+        <Screen.Root className={styles.screen} data-testid="screen-collect">
             {sTab === 'flow' ? (
                 <MetricsHeader screen="collect" title={sTitle} metrics={metrics} />
             ) : (
@@ -45,7 +46,7 @@ export const CollectScreen = () => {
             <MonitorTabs tabs={TABS.map(({ value, label }) => ({ value, label: t(label) }))} value={sTab} onPick={setTab} label={sTitle} testId="collect-tab" />
             {sTab === 'flow' ? (
                 <MetricsBody screen="collect" metrics={metrics}>
-                    {(aMetrics) => <FlowView metrics={aMetrics} isLive={typeof metrics.period === 'string'} now={metrics.readAt ?? 0} onZoom={metrics.pick} />}
+                    {(aMetrics) => <FlowView metrics={aMetrics} now={metrics.readAt ?? 0} onZoom={metrics.pick} />}
                 </MetricsBody>
             ) : (
                 <TagHealthView health={health} />

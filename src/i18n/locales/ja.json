@@ -11726,9 +11726,6 @@
             "per-hours": {
                 "label": "{{hours}}時間あたり"
             },
-            "a-minute": {
-                "label": "/分"
-            },
             "average": {
                 "hint": "平均 {{value}}/分",
                 "label": "平均"
@@ -11839,9 +11836,6 @@
                 "title": "追加された行",
                 "label": "行"
             },
-            "average-period": {
-                "hint": "この期間の平均"
-            },
             "total": {
                 "label": "この期間の合計",
                 "hint": "SQL INSERT は含みません"
@@ -11852,12 +11846,6 @@
             },
             "errors": {
                 "label": "エラー"
-            },
-            "connections-opened": {
-                "label": "開かれた Append 接続"
-            },
-            "connections-closed": {
-                "hint": "{{total}} 件切断"
             },
             "connections": {
                 "title": "Append 接続"

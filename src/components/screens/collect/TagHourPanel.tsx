@@ -58,11 +58,33 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
 
     const sRows = data.buckets.reduce((aSum, { rows }) => aSum + rows, 0);
     const sIntervals = hourIntervals(data, tag.first);
+    const sFacts: { label: string; value: string }[] = [
+        { label: t('workspace.collect.hour-rows.label'), value: whole(sRows) },
+        ...(typeof data.latest === 'number' ? [{ label: t('workspace.collect.latest.label'), value: compact(data.latest) }] : []),
+        ...(sIntervals
+            ? [
+                  { label: t('workspace.collect.usual.label'), value: span(sIntervals.usual) },
+                  { label: t('workspace.collect.longest.label'), value: span(sIntervals.longest) },
+                  { label: t('workspace.collect.gaps.label'), value: whole(sIntervals.gaps) },
+              ]
+            : []),
+        ...(tag.written !== tag.newest ? [{ label: t('workspace.collect.written.label'), value: dayClock(tag.written, now) }] : []),
+    ];
+    const sExplore = (
+        <Button
+            variant="secondary"
+            size="sm"
+            className={`${styles.button} ${styles.buttonQuiet}`}
+            icon={<LuDatabase size={15} />}
+            onClick={explore}
+            data-testid="collect-tag-explore"
+        >
+            {t('workspace.collect.explore.label')}
+        </Button>
+    );
     return (
         <div className={styles.hour} data-testid="collect-tag-hour">
-            {!sRows ? (
-                <p className={styles.hourNote}>{t('workspace.collect.hour-empty.message')}</p>
-            ) : data.column ? (
+            {sRows && data.column ? (
                 <MonitorChart
                     title={t('workspace.monitor.last-hour.label')}
                     unit={t('workspace.collect.hour-chart.label', { column: data.column, seconds: HOUR_STEP_SECONDS })}
@@ -70,49 +92,25 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
                     from={data.from}
                     to={data.to}
                     format={compact}
-                    height={120}
+                    height={136}
                     fit
                     seconds
                     marks={sMarks}
+                    action={sExplore}
                 />
             ) : (
-                <p className={styles.hourNote}>{t('workspace.collect.no-numbers.message')}</p>
+                <div className={styles.hourHead}>
+                    <p className={styles.hourNote}>{t(sRows ? 'workspace.collect.no-numbers.message' : 'workspace.collect.hour-empty.message')}</p>
+                    {sExplore}
+                </div>
             )}
             <dl className={styles.facts}>
-                <dt>{t('workspace.collect.hour-rows.label')}</dt>
-                <dd>{whole(sRows)}</dd>
-                {typeof data.latest === 'number' ? (
-                    <>
-                        <dt>{t('workspace.collect.latest.label')}</dt>
-                        <dd>{compact(data.latest)}</dd>
-                    </>
-                ) : null}
-                {sIntervals ? (
-                    <>
-                        <dt>{t('workspace.collect.usual.label')}</dt>
-                        <dd>{span(sIntervals.usual)}</dd>
-                        <dt>{t('workspace.collect.longest.label')}</dt>
-                        <dd>{span(sIntervals.longest)}</dd>
-                        <dt>{t('workspace.collect.gaps.label')}</dt>
-                        <dd>{whole(sIntervals.gaps)}</dd>
-                    </>
-                ) : null}
-                {tag.written !== tag.newest ? (
-                    <>
-                        <dt>{t('workspace.collect.written.label')}</dt>
-                        <dd>{dayClock(tag.written, now)}</dd>
-                    </>
-                ) : null}
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    className={`${styles.button} ${styles.buttonQuiet}`}
-                    icon={<LuDatabase size={15} />}
-                    onClick={explore}
-                    data-testid="collect-tag-explore"
-                >
-                    {t('workspace.collect.explore.label')}
-                </Button>
+                {sFacts.map(({ label, value }) => (
+                    <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{value}</dd>
+                    </div>
+                ))}
             </dl>
         </div>
     );

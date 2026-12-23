@@ -11780,9 +11780,6 @@
             "per-hours": {
                 "label": "per {{hours}} hours"
             },
-            "a-minute": {
-                "label": "/min"
-            },
             "average": {
                 "hint": "Average {{value}}/min",
                 "label": "Average"
@@ -11894,9 +11891,6 @@
                 "title": "Rows appended",
                 "label": "rows"
             },
-            "average-period": {
-                "hint": "Average of the period"
-            },
             "total": {
                 "label": "Total in the period",
                 "hint": "SQL INSERT is not counted"
@@ -11907,12 +11901,6 @@
             },
             "errors": {
                 "label": "Errors"
-            },
-            "connections-opened": {
-                "label": "Append connections opened"
-            },
-            "connections-closed": {
-                "hint": "{{total}} closed"
             },
             "connections": {
                 "title": "Append connections"

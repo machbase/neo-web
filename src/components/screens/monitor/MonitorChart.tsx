@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import EChart from '@/components/chart/EChart';
 import { useThemeVersion } from '@/design-system/theme';
@@ -24,6 +24,8 @@ export interface MonitorChartProps {
     unit: string;
     /** Beside the title, in place of the unit. */
     note?: string;
+    /** What the note leaves out, at the pointer. */
+    noteHint?: string;
     series: readonly ChartSeries[];
     from: number;
     to: number;
@@ -40,6 +42,8 @@ export interface MonitorChartProps {
     /** In place of where each line ends: a bar chart tells the period's total. */
     values?: readonly ChartValue[];
     seconds?: boolean;
+    /** At the end of the title's line. */
+    action?: ReactNode;
     /** Charts of the same group show the same moment under the pointer. */
     group?: string;
     /** Dragging over the chart picks this period. */
@@ -66,6 +70,7 @@ export const MonitorChart = ({
     title,
     unit,
     note = unit,
+    noteHint,
     series,
     from,
     to,
@@ -78,6 +83,7 @@ export const MonitorChart = ({
     marks,
     values,
     seconds,
+    action,
     group,
     onZoom,
     'data-testid': testId,
@@ -133,20 +139,23 @@ export const MonitorChart = ({
     return (
         <section className={styles.chart} data-testid={testId}>
             <header>
-                <h4 title={note ? `${title} · ${note}` : title}>
-                    {title}
-                    {note ? <small>{note}</small> : null}
-                </h4>
-                <ul className={styles.values}>
-                    {sValues.map(({ name, color, text }) => (
-                        <li key={name} className={color ? undefined : styles.lesser}>
-                            {/* the only one is what the title says */}
-                            {sValues.length > 1 && color ? <i style={{ background: color }} aria-hidden="true" /> : null}
-                            <b>{text}</b>
-                            {sValues.length > 1 ? <span title={name}>{name}</span> : null}
-                        </li>
-                    ))}
-                </ul>
+                <div>
+                    <h4 title={note ? `${title} · ${note}` : title}>
+                        {title}
+                        {note ? <small title={noteHint}>{note}</small> : null}
+                    </h4>
+                    <ul className={styles.values}>
+                        {sValues.map(({ name, color, text }) => (
+                            <li key={name} className={color ? undefined : styles.lesser}>
+                                {/* the only one is what the title says */}
+                                {sValues.length > 1 && color ? <i style={{ background: color }} aria-hidden="true" /> : null}
+                                <b>{text}</b>
+                                {sValues.length > 1 ? <span title={name}>{name}</span> : null}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+                {action}
             </header>
             <div
                 ref={sPlot}

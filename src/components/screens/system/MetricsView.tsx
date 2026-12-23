@@ -5,7 +5,7 @@ import type { Metrics } from '../monitor/metricSeries';
 import { barPoints, barStep, linePoints, summarize } from '../monitor/metricSeries';
 import { LINE_COLORS, type ChartSeries } from '../monitor/chartOption';
 import { MonitorChart } from '../monitor/MonitorChart';
-import { compact, dayClock, perStep, whole } from '../monitor/monitorFormat';
+import { compact, noteOf, perStep, totalNote, whole } from '../monitor/monitorFormat';
 import styles from '../monitor/Monitor.module.scss';
 
 const PER_MB = 1e-6;
@@ -42,9 +42,6 @@ export interface MetricsViewProps {
     onZoom: (aPeriod: { from: number; to: number }) => void;
 }
 
-/** What stands beside a chart's title. */
-const noteOf = (...aParts: (string | undefined)[]) => aParts.filter(Boolean).join(' · ');
-
 export const MetricsView = ({ metrics, now, onZoom }: MetricsViewProps) => {
     const { t } = useTranslation();
     const s = useMemo(() => seriesOf(metrics, t), [metrics, t]);
@@ -55,13 +52,6 @@ export const MetricsView = ({ metrics, now, onZoom }: MetricsViewProps) => {
     };
     const s4xx = summarize(metrics, 'http:status_4xx', true).total;
     const s5xx = summarize(metrics, 'http:status_5xx', true);
-    const sErrorsNote =
-        s5xx.lastAt === undefined
-            ? t('workspace.monitor.none.hint')
-            : noteOf(
-                  t('workspace.collect.total.label'),
-                  t(metrics.window.stepMinutes === 1 ? 'workspace.monitor.last-at.hint' : 'workspace.monitor.last-around.hint', { time: dayClock(s5xx.lastAt, now) }),
-              );
     const sPerMinute = t('workspace.monitor.per-minute.label');
     const sChart = { from, to, onZoom, group: 'system-status' };
     return (
@@ -110,7 +100,7 @@ export const MetricsView = ({ metrics, now, onZoom }: MetricsViewProps) => {
                 {...sChart}
                 title={t('workspace.system.error-responses.label')}
                 unit={perStep(barStep(metrics.window))}
-                note={sErrorsNote}
+                note={totalNote(s5xx.lastAt, metrics.window.stepMinutes, now)}
                 kind="bar"
                 series={s.errors}
                 format={whole}

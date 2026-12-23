@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuChevronDown, LuChevronRight, LuCircleCheck, LuCircleX, LuSearch, LuTriangleAlert } from 'react-icons/lu';
 import { TableVirtuoso, type TableComponents } from 'react-virtuoso';
@@ -20,8 +20,6 @@ const STATES: Readonly<Record<TagState, typeof LuCircleX>> = {
     late: LuTriangleAlert,
     stopped: LuCircleX,
 };
-const HEADER = 32;
-const ROW = 36;
 
 const lastText = (aTag: TagHealth, t: TFunction) =>
     isAhead(aTag)
@@ -61,15 +59,15 @@ const HeaderRow = () => {
     const { t } = useTranslation();
     return (
         <tr>
-            <th style={{ width: 130 }}>{t('workspace.loads.status.label')}</th>
+            <th className={styles.stateColumn}>{t('workspace.loads.status.label')}</th>
             <th>{t('series-editor.tag.label')}</th>
-            <th className={styles.number} style={{ width: '32%' }}>
+            <th className={`${styles.number} ${styles.lastColumn}`}>
                 {t('workspace.collect.last-reading.label')}
             </th>
-            <th className={styles.number} style={{ width: 150 }}>
+            <th className={`${styles.number} ${styles.totalColumn}`}>
                 {t('workspace.collect.total-rows.label')}
             </th>
-            <th style={{ width: 48 }} aria-label={t('workspace.activity.details.label')} />
+            <th className={styles.toggleColumn} aria-label={t('workspace.activity.details.label')} />
         </tr>
     );
 };
@@ -80,7 +78,6 @@ const tableName = ({ user, table }: TagTable) => (user === getUserName()?.toUppe
 export const TagHealthView = ({ health }: { health: TagHealthState }) => {
     const { t } = useTranslation();
     const { tables, table, stats, counts, tags, openTag, toggleTag, revision } = health;
-    const [sListHeight, setListHeight] = useState<number>();
     const sNow = stats.data ? stats.data.now + Date.now() - (stats.readAt ?? 0) : Date.now();
     const sItems = useMemo(() => tags.flatMap((tag): Item[] => (tag.tag === openTag ? [{ tag }, { tag, isHour: true }] : [{ tag }])), [tags, openTag]);
     const sContext = useMemo(() => ({ openTag, onToggle: toggleTag }), [openTag, toggleTag]);
@@ -103,12 +100,18 @@ export const TagHealthView = ({ health }: { health: TagHealthState }) => {
                             {filterLabel(tag.state, t)}
                         </span>
                     </td>
-                    <td title={tag.tag}>{tag.tag}</td>
-                    <td className={styles.number}>
-                        <span className={styles.quiet}>{dayClock(tag.last, sNow, true)}</span>
-                        {'\u00a0\u00a0 '}
-                        {lastText(tag, t)}
+                    <td className={styles.tagName} title={tag.tag}>
+                        {tag.tag}
                     </td>
+                    {tag.state === 'ok' ? (
+                        <td className={styles.number} title={dayClock(tag.last, sNow, true)}>
+                            {lastText(tag, t)}
+                        </td>
+                    ) : (
+                        <td className={styles.number}>
+                            <span className={styles.quiet}>{dayClock(tag.last, sNow, true)}</span> <span className={`${styles.age} ${styles[tag.state]}`}>{lastText(tag, t)}</span>
+                        </td>
+                    )}
                     <td className={styles.number}>{whole(tag.rows)}</td>
                     <td className={styles.number}>
                         <button
@@ -122,7 +125,7 @@ export const TagHealthView = ({ health }: { health: TagHealthState }) => {
                             }}
                             data-testid="collect-tag-toggle"
                         >
-                            {sIsOpen ? <LuChevronDown size={15} /> : <LuChevronRight size={15} />}
+                            {sIsOpen ? <LuChevronDown size={14} /> : <LuChevronRight size={14} />}
                         </button>
                     </td>
                 </>
@@ -250,9 +253,6 @@ export const TagHealthView = ({ health }: { health: TagHealthState }) => {
                     <TableVirtuoso
                         key={table.id}
                         className={styles.rows}
-                        // as tall as its rows, up to the space there is
-                        style={{ flexBasis: sListHeight ?? HEADER + sItems.length * ROW }}
-                        totalListHeightChanged={setListHeight}
                         data={sItems}
                         context={sContext}
                         computeItemKey={itemKey}

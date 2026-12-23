@@ -1,7 +1,8 @@
 @use '@/design-system/tokens' as t;
 
 // System status and collection health (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css and more.css:
-// .tb, .mxs, .mx, .g3, .gh, .cx, .col2, .evs, .flat, .cgd). Weights stay at 500 or less. The screen root is the size container.
+// .tb, .mxs, .mx, .g3, .gh, .cx, .col2, .evs, .flat, .cgd) and, since 12/23, 큰숫자-구현/B-홈과상태.md: no cards, a darker well for what
+// is shown. Weights stay at 500 or less. The screen root is the size container.
 
 // the edge of the page's text, and how far a row's background reaches past it
 $edge: 16px;
@@ -21,16 +22,40 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     gap: 7px;
     font-size: 13px;
     font-weight: 500;
+    border-radius: t.rounded(6px);
 }
 
 .buttonQuiet.buttonQuiet {
-    color: t.$text-primary;
+    color: t.$text-soft;
+    font-weight: 400;
+    border-color: $button-line;
+
+    svg {
+        width: 15px;
+        height: 15px;
+        color: t.$text-tertiary;
+    }
+
+    &:hover:not(:disabled) {
+        background: $button-hover;
+    }
 }
 
 .iconButton.iconButton {
     width: 30px;
     height: 30px;
     min-height: 30px;
+    border-radius: t.rounded(6px);
+}
+
+.pickPeriod.pickPeriod {
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    margin-left: -4px;
 }
 
 .isReading svg {
@@ -86,7 +111,8 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     margin: 0;
     overflow: hidden;
     color: t.$text-tertiary;
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 18px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -98,10 +124,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     justify-content: flex-end;
     gap: 8px;
     margin-left: auto;
-}
-
-.auto {
-    width: 176px;
 }
 
 .zoomed {
@@ -137,7 +159,8 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     display: inline-flex;
     flex: none;
     padding: 2px;
-    border: 1px solid t.$border-color-default;
+    background: $well;
+    border: 1px solid $field-line;
     border-radius: 7px;
 
     button {
@@ -153,7 +176,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 
     button:hover {
-        color: t.$text-primary;
+        color: t.$text-soft;
     }
 
     button:focus-visible {
@@ -164,7 +187,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     button[aria-pressed='true'] {
         color: t.$text-primary;
         font-weight: 500;
-        background: t.alpha(t.$neutral-main, 0.3);
+        background: t.alpha(t.$neutral-main, 0.28);
     }
 
     small {
@@ -230,91 +253,13 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 // ---------- the metrics ----------
 
 .page {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
     padding: 16px $edge;
     overflow: auto;
     scrollbar-width: thin;
-}
-
-.tiles {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 12px;
-}
-
-.tilesFour {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.tile {
-    min-width: 0;
-    padding: 14px 16px 12px;
-    background: t.$bg-elevated;
-    border: 1px solid t.$border-color-default;
-    border-radius: 8px;
-
-    > span {
-        color: t.$text-secondary;
-        font-size: 12.5px;
-    }
-
-    b {
-        display: block;
-        margin-top: 2px;
-        font-size: 22px;
-        font-weight: 500;
-        letter-spacing: -0.02em;
-        line-height: 1.3;
-    }
-
-    b small {
-        margin-left: 3px;
-        color: t.$text-tertiary;
-        font-size: 13px;
-        font-weight: 400;
-        letter-spacing: 0;
-    }
-
-    em {
-        display: block;
-        min-height: 18px;
-        margin-top: 2px;
-        overflow: hidden;
-        color: t.$text-tertiary;
-        font-size: 12px;
-        font-style: normal;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-}
-
-.alertDot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: 6px;
-    vertical-align: 1px;
-    background: t.$error-main;
-    border-radius: 50%;
-}
-
-.spark {
-    display: block;
-    width: 100%;
-    height: 28px;
-    margin-top: 6px;
-    overflow: visible;
-
-    path {
-        fill: none;
-        stroke: t.$accent-text;
-        stroke-width: 1.5;
-    }
-}
-
-.sparkAlert path {
-    stroke: t.$error-main;
 }
 
 .charts {
@@ -334,6 +279,18 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     container: chart / inline-size;
 
     header {
+        display: flex;
+        flex: none;
+        gap: 16px;
+        align-items: flex-start;
+    }
+
+    header > div {
+        flex: 1;
+        min-width: 0;
+    }
+
+    header > button {
         flex: none;
     }
 
@@ -494,56 +451,56 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 .flow {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 310px;
-    gap: 14px;
-    align-items: start;
-    margin-top: 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(248px, 1.35fr);
+    grid-auto-rows: minmax(184px, 1fr);
+    flex: 1 0 auto;
+    gap: 24px;
+
+    // the rows appended, over the rest
+    > :first-child {
+        grid-column: 1 / -1;
+    }
 }
 
-.stack,
-.events {
-    min-width: 0;
-    background: t.$bg-elevated;
-    border: 1px solid t.$border-color-default;
-    border-radius: 8px;
-}
-
-// charts that share a card, or stand in an opened row
-.stack > section,
-.hour > section {
-    padding: 12px 16px;
-}
-
-.stack > section + section {
-    border-top: 1px solid t.$border-color-default;
+.flowTwo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .events {
+    flex: none;
+    margin-top: 24px;
+
     h4 {
-        margin: 0;
-        padding: 11px 16px;
-        font-size: 13px;
+        margin: 0 0 8px;
+        color: t.$text-primary;
+        font-size: 15px;
         font-weight: 500;
+        line-height: 22px;
     }
 
     h4 small {
-        margin-left: 6px;
+        margin-left: 8px;
         color: t.$text-tertiary;
         font-size: 12px;
         font-weight: 400;
     }
 
     ol {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0 56px;
         margin: 0;
-        padding: 0 16px 12px;
+        padding: 4px 16px;
         list-style: none;
+        background: $well;
+        border-radius: t.rounded(10px);
     }
 
     li {
         display: flex;
         gap: 12px;
-        padding: 10px 0;
-        border-top: 1px solid t.$border-color-default;
+        padding: 8px 0;
     }
 
     li > div {
@@ -551,23 +508,53 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         overflow-wrap: anywhere;
     }
 
-    li:only-child.quiet {
-        color: t.$text-tertiary;
-    }
-
     time {
         flex: none;
-        width: 54px;
+        min-width: 40px;
         color: t.$text-tertiary;
         font-size: 12px;
         font-variant-numeric: tabular-nums;
         line-height: 20px;
     }
 
+    time span {
+        display: block;
+        white-space: nowrap;
+    }
+
     p {
         margin: 0;
         color: t.$text-secondary;
+        font-size: 13px;
     }
+}
+
+.eventError,
+.eventPause {
+    display: flex;
+    gap: 6px;
+    color: t.$text-soft;
+    line-height: 19.5px;
+
+    svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-top: 3px;
+    }
+}
+
+.eventError svg {
+    color: t.$error-text;
+}
+
+.eventPause svg {
+    color: t.$warning-text;
+}
+
+.events .eventsNote {
+    grid-column: 1 / -1;
+    color: t.$text-tertiary;
 }
 
 // ---------- a state: its mark and its word ----------
@@ -587,32 +574,45 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 }
 
 .ok {
-    color: t.$success-text;
+    color: t.$text-tertiary;
+
+    // nothing to look at: quieter than the other two
+    svg {
+        color: t.alpha(t.$success-text, 0.68);
+    }
 }
 
-.late svg {
+.late {
     color: t.$warning-text;
 }
 
 .stopped {
     color: t.$error-text;
+    font-weight: 500;
 }
 
-// ---------- a tab that is one table: no card, thin lines on the page; its text starts under the title ----------
+.age {
+    margin-left: 4px;
+    font-weight: 500;
+}
+
+// ---------- a tab that is one table: its well takes the height there is, whatever the number of rows ----------
 
 .sheet {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    margin: 4px ($edge - $reach) $edge;
+    margin: $edge $edge 8px;
 }
 
 .rows {
-    flex: 0 1 auto;
+    flex: 1 1 0;
     min-height: 0;
     overflow: auto;
     scrollbar-width: thin;
+    background: $well;
+    border-radius: t.rounded(10px);
 }
 
 .table {
@@ -626,23 +626,33 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         z-index: 1;
         height: 32px;
         padding: 0 $reach;
-        color: t.$text-tertiary;
-        font-size: 11.5px;
-        font-weight: 400;
-        letter-spacing: 0.02em;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
         text-align: left;
         white-space: nowrap;
-        background: t.$bg-secondary;
-        box-shadow: inset 0 -1px t.$border-color-default;
+        background: $well;
+        box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.62);
     }
 
     td {
-        height: 36px;
+        height: 40px;
         padding: 0 $reach;
         overflow: hidden;
+        color: t.$text-soft;
         text-overflow: ellipsis;
         white-space: nowrap;
-        box-shadow: inset 0 -1px t.$border-color-default;
+        box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.46);
+    }
+
+    th:first-child,
+    td:first-child {
+        padding-left: 16px;
+    }
+
+    th:last-child,
+    td:last-child {
+        padding-right: 16px;
     }
 
     td small {
@@ -654,16 +664,12 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 .fixed {
     table-layout: fixed;
+    min-width: 540px;
 }
 
 .number.number {
     font-variant-numeric: tabular-nums;
     text-align: right;
-}
-
-.mono {
-    font-family: 'D2Coding', monospace;
-    font-size: 12.5px;
 }
 
 .quiet {
@@ -674,36 +680,12 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     color: t.$error-text;
 }
 
-.link {
-    padding: 0;
-    color: t.$accent-text;
-    font: inherit;
-    font-weight: 500;
-    white-space: nowrap;
-    background: none;
-    border: 0;
-    cursor: pointer;
-
-    &:hover {
-        text-decoration: underline;
-    }
-
-    &:focus-visible {
-        outline: 2px solid t.$border-color-focus;
-        outline-offset: -2px;
-    }
-}
-
 .foot {
-    // over the last row's own line, or where a longer list is cut
-    position: relative;
-    box-shadow: 0 -1px t.$border-color-default;
     display: flex;
     flex: none;
     gap: 16px;
     align-items: center;
     min-height: 32px;
-    padding: 0 $reach;
     overflow: hidden;
     color: t.$text-tertiary;
     font-size: 12px;
@@ -736,23 +718,22 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     padding: 12px $edge 0;
 
     > label {
-        margin-left: 8px;
-        color: t.$text-secondary;
-        font-size: 12.5px;
+        color: t.$text-tertiary;
+        font-size: 13px;
         white-space: nowrap;
     }
 }
 
-.tables {
-    width: 200px;
+.interval,
+.search {
+    :global(:root:not([data-neo-scheme])) & {
+        --neo-field-bg: #{$well};
+        --neo-field-border: #{$field-line};
+    }
 }
 
 .interval {
     width: 64px;
-}
-
-.unit {
-    width: 100px;
 }
 
 .search {
@@ -760,16 +741,37 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     margin-left: auto;
 }
 
+.stateColumn {
+    width: 130px;
+}
+
+.lastColumn {
+    width: 32%;
+}
+
+.totalColumn {
+    width: 150px;
+}
+
+.toggleColumn {
+    width: 48px;
+}
+
 .tagRow {
     cursor: pointer;
 
     &:hover td {
-        background: t.alpha(t.$neutral-main, 0.08);
+        background: t.$soft-hover-bg;
     }
 }
 
+.table .tagName {
+    color: t.$text-primary;
+}
+
+// an opened row and its hour are one, on the page's own ground
 .tagRowOpen.tagRowOpen td {
-    background: t.alpha(t.$neutral-main, 0.16);
+    background: t.$bg-primary;
     box-shadow: none;
 }
 
@@ -780,7 +782,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     width: 24px;
     height: 24px;
     padding: 0;
-    color: t.$text-tertiary;
+    color: t.$text-soft;
     vertical-align: middle;
     background: none;
     border: 0;
@@ -797,57 +799,79 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     height: auto;
     padding: 0;
     white-space: normal;
-    background: t.alpha(t.$neutral-main, 0.08);
+    background: t.$bg-primary;
 }
 
 .hour {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 190px;
-    gap: 12px;
-    padding: 4px $reach 14px 0;
+    padding: 12px 20px 26px 28px;
+
+    .hourNote {
+        padding: 0;
+    }
+}
+
+.hourHead {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .hourNote {
     margin: 0;
-    padding: 14px $reach;
+    padding: 12px 28px 26px;
     color: t.$text-tertiary;
 }
 
+// one line under the chart, as long as there is room
 .facts {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 6px 12px;
-    align-content: start;
-    margin: 0;
-    padding-top: 12px;
-    font-size: 12.5px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 40px;
+    margin: 16px 0 0;
 
     dt {
         color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
     }
 
     dd {
         margin: 0;
+        color: t.$text-soft;
+        font-size: 13px;
         font-variant-numeric: tabular-nums;
-        text-align: right;
-        overflow-wrap: anywhere;
-    }
-
-    > button {
-        grid-column: 1 / -1;
-        margin-top: 6px;
+        line-height: 19.5px;
     }
 }
 
 // ---------- narrow ----------
 
-@container (max-width: 1000px) {
-    .tiles {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+@container (max-width: 900px) {
+    .charts,
+    .flow {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .flow {
-        grid-template-columns: minmax(0, 1fr) 250px;
+    .events ol {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    // no wider than what they hold: the rest is the tag's name's
+    .stateColumn {
+        width: 80px;
+    }
+
+    .lastColumn {
+        width: 150px;
+    }
+
+    .totalColumn {
+        width: 84px;
+    }
+
+    .toggleColumn {
+        width: 24px;
     }
 }
 
@@ -855,31 +879,16 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     .search {
         margin-left: 0;
     }
+}
 
-    .hour {
-        grid-template-columns: minmax(0, 1fr);
-        padding-left: $reach;
-    }
-
+@container (max-width: 560px) {
+    .charts,
     .flow {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 
-@container (max-width: 900px) {
-    .charts {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@container (max-width: 560px) {
-    .charts {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-
-// ---------- the screens in the new look: no cards, a darker well for what is shown (12/23) ----------
-// Only System status so far. Over the parts Collection health shares, and over the frame the other screens keep.
+// ---------- over the parts these two screens share with others: the frame, the tabs, the design system's fields ----------
 
 .screen.screen {
     background: t.$bg-primary;
@@ -920,55 +929,10 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         }
     }
 
-    .button {
-        border-radius: t.rounded(6px);
-    }
-
-    .buttonQuiet {
-        color: t.$text-soft;
-        font-weight: 400;
-        border-color: $button-line;
-
-        svg {
-            width: 15px;
-            height: 15px;
-            color: t.$text-tertiary;
-        }
-
-        &:hover:not(:disabled) {
-            background: $button-hover;
-        }
-    }
-
-    .iconButton {
-        border-radius: t.rounded(6px);
-    }
-
-    .pickPeriod {
-        --ghost-hover-bg: #{t.$soft-hover-bg};
-
-        width: 28px;
-        min-width: 28px;
-        height: 28px;
-        min-height: 28px;
-        margin-left: -4px;
-    }
-
-    .segments {
-        background: $well;
-        border-color: $field-line;
-
-        button:hover:not([aria-pressed='true']) {
-            color: t.$text-soft;
-        }
-
-        button[aria-pressed='true'] {
-            background: t.alpha(t.$neutral-main, 0.28);
-        }
-    }
-
     // as wide as its words
-    .auto {
+    .auto,
+    .tables,
+    .unit {
         width: auto;
 
         [aria-haspopup] {
@@ -985,63 +949,25 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         }
     }
 
+    .interval,
+    .search {
+        div:has(> input) {
+            height: 30px;
+            border-radius: t.rounded(6px);
+        }
+
+        input,
+        input::placeholder {
+            font-size: 13px;
+        }
+    }
+
     .tabs {
         border-bottom-color: t.alpha(t.$border-color-default, 0.62);
 
         button:hover:not([aria-selected='true']) {
             color: t.$text-soft;
         }
-    }
-
-    .page {
-        display: flex;
-        flex-direction: column;
-    }
-
-    // a tab that is one table: its well takes the height there is, whatever the number of rows
-    .sheet {
-        margin: $edge $edge 8px;
-    }
-
-    .rows {
-        flex: 1 1 0;
-        background: $well;
-        border-radius: t.rounded(10px);
-    }
-
-    .table {
-        th {
-            color: t.$text-muted;
-            font-size: 11px;
-            font-weight: 500;
-            letter-spacing: 0;
-            background: $well;
-            box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.62);
-        }
-
-        td {
-            height: 40px;
-            box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.46);
-
-            &:not([class]) {
-                color: t.$text-soft;
-            }
-        }
-
-        th:first-child,
-        td:first-child {
-            padding-left: 16px;
-        }
-
-        th:last-child,
-        td:last-child {
-            padding-right: 16px;
-        }
-    }
-
-    .foot {
-        padding: 0;
-        box-shadow: none;
     }
 }
 

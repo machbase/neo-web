@@ -56,6 +56,18 @@ export const span = (aMs: number): string => {
     return i18n.t('workspace.monitor.days.label', { count: sDays, countText: whole(sDays) });
 };
 
+/** What stands beside a chart's title. */
+export const noteOf = (...aParts: (string | undefined)[]): string => aParts.filter(Boolean).join(' · ');
+
+/** For a chart that tells the period's total: `Total in the period · Last at 13:42`. */
+export const totalNote = (aLastAt: number | undefined, aStepMinutes: number, aNow: number): string =>
+    aLastAt === undefined
+        ? i18n.t('workspace.monitor.none.hint')
+        : noteOf(
+              i18n.t('workspace.collect.total.label'),
+              i18n.t(aStepMinutes === 1 ? 'workspace.monitor.last-at.hint' : 'workspace.monitor.last-around.hint', { time: dayClock(aLastAt, aNow) }),
+          );
+
 /** `per minute`, `per 20 minutes`, `per 2 hours`. */
 export const perStep = (aMinutes: number): string => 
     aMinutes === 1

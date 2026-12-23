@@ -11727,9 +11727,6 @@
             "per-hours": {
                 "label": "{{hours}}시간당"
             },
-            "a-minute": {
-                "label": "/분"
-            },
             "average": {
                 "hint": "평균 {{value}}/분",
                 "label": "평균"
@@ -11840,9 +11837,6 @@
                 "title": "추가된 행",
                 "label": "행"
             },
-            "average-period": {
-                "hint": "이 기간의 평균"
-            },
             "total": {
                 "label": "이 기간의 합계",
                 "hint": "SQL INSERT는 포함하지 않음"
@@ -11853,12 +11847,6 @@
             },
             "errors": {
                 "label": "오류"
-            },
-            "connections-opened": {
-                "label": "열린 Append 연결"
-            },
-            "connections-closed": {
-                "hint": "{{total}}개 닫힘"
             },
             "connections": {
                 "title": "Append 연결"

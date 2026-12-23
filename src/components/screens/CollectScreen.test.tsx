@@ -3,6 +3,7 @@ import { RecoilRoot, useRecoilValue } from 'recoil';
 import { readTagHour, readTagStats, readTagTables } from '@/api/repository/collectHealth';
 import { readMetrics } from '@/api/repository/systemStatus';
 import { gCatalogTarget, type CatalogTarget } from '@/recoil/catalog';
+import { CLOSED, ERRORS, OPENED, ROLLUP, ROWS } from './collect/metricNames';
 import { CollectScreen } from './CollectScreen';
 
 const mockOpen = { example: jest.fn(), screen: jest.fn() };
@@ -17,7 +18,7 @@ jest.mock('@/api/repository/collectHealth', () => ({
 }));
 jest.mock('@/features/tabs/runtime', () => ({ useActiveTabKind: () => 'collect' }));
 jest.mock('./home/useHomeOpen', () => ({ useHomeOpen: () => mockOpen }));
-jest.mock('./monitor/MonitorChart', () => ({ MonitorChart: ({ title }: { title: string }) => <div>{title}</div> }));
+jest.mock('@/components/chart/EChart', () => ({ __esModule: true, default: () => null }));
 // it draws nothing without a height, which jsdom does not have
 jest.mock('react-virtuoso', () => ({
     TableVirtuoso: ({ data, context, components: { Table, TableRow }, itemContent, computeItemKey }: any) => (
@@ -62,6 +63,57 @@ describe('CollectScreen', () => {
         (readMetrics as jest.Mock).mockResolvedValue({ status: 'missing' });
         mockTables.mockResolvedValue([TABLE]);
         mockStats.mockResolvedValue({ now: NOW, tags: [stat('motor_01', 100), stat('motor_02', 3000), stat('motor_03', 60_000)] });
+    });
+
+    const bucket = (aAt: number, sum: number) => ({ at: aAt, sum, min: sum, max: sum, count: 1 });
+    const showFlow = async (aBuckets: object) => {
+        const sFrom = Math.floor(NOW / 60_000) * 60_000 - 120_000;
+        const sTimes = [sFrom, sFrom + 60_000, sFrom + 120_000];
+        (readMetrics as jest.Mock).mockResolvedValue({
+            status: 'ok',
+            window: { from: sFrom, to: sTimes[2], stepMinutes: 1 },
+            buckets: {
+                'ps:cpu_percent': sTimes.map((aAt) => bucket(aAt, 1)),
+                [ROWS]: sTimes.map((aAt) => bucket(aAt, 2000)),
+                [ERRORS]: [bucket(sTimes[1], 3)],
+                [ROLLUP]: [],
+                [OPENED]: [bucket(sTimes[0], 5)],
+                [CLOSED]: [bucket(sTimes[2], 4)],
+                ...aBuckets,
+            },
+            recent: {},
+            recordedAt: NOW,
+        });
+        render(
+            <RecoilRoot>
+                <CollectScreen />
+            </RecoilRoot>,
+        );
+        await act(async () => {});
+    };
+
+    it('tells the append traffic over its charts, and what went wrong under them', async () => {
+        await showFlow({ [ROLLUP]: [bucket(NOW, 700)] });
+        expect(screen.getByTestId('collect-chart-rows')).toHaveTextContent('Rows appendedper minute · Average 2K/min · Total in the period 6K rows');
+        expect(screen.getByTitle('SQL INSERT is not counted')).toBeInTheDocument();
+        expect(screen.getByTestId('collect-chart-errors')).toHaveTextContent(/^Append errorsTotal in the period · Last at .+3$/);
+        expect(screen.getByTestId('collect-chart-rollup')).toHaveTextContent('Waiting for rolluprows · Highest 700');
+        expect(screen.getByTestId('collect-chart-connections')).toHaveTextContent('Append connectionsTotal in the period5Opened4Closed');
+        expect(screen.getByTestId('collect-events')).toHaveTextContent('3 append errors');
+    });
+
+    it('leaves the rollup out when the server does not record it', async () => {
+        await showFlow({});
+        expect(screen.queryByTestId('collect-chart-rollup')).toBeNull();
+        expect(screen.getByTestId('collect-chart-connections')).toBeInTheDocument();
+    });
+
+    it('tells the time of a late tag in its row, and that of one on time at the pointer', async () => {
+        await showTags();
+        const [sStopped, , sOk] = screen.getAllByTestId('collect-tag').map((aRow) => aRow.children[2]);
+        expect(sStopped.textContent).toMatch(/\d\d:\d\d:\d\d 1 min ago$/);
+        expect(sOk.textContent).toBe('just now');
+        expect(sOk).toHaveAttribute('title', expect.stringMatching(/\d\d:\d\d:\d\d$/));
     });
 
     it('lists the tags with the worst first, by the expected interval', async () => {

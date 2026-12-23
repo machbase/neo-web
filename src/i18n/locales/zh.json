@@ -11735,9 +11735,6 @@
             "per-hours": {
                 "label": "每 {{hours}} 小时"
             },
-            "a-minute": {
-                "label": "/分钟"
-            },
             "average": {
                 "hint": "平均 {{value}}/分钟",
                 "label": "平均值"
@@ -11848,9 +11845,6 @@
                 "title": "追加的行",
                 "label": "行"
             },
-            "average-period": {
-                "hint": "此时间段的平均值"
-            },
             "total": {
                 "label": "此时间段合计",
                 "hint": "不包括 SQL INSERT"
@@ -11861,12 +11855,6 @@
             },
             "errors": {
                 "label": "错误"
-            },
-            "connections-opened": {
-                "label": "打开的 Append 连接"
-            },
-            "connections-closed": {
-                "hint": "{{total}} 个已关闭"
             },
             "connections": {
                 "title": "Append 连接"

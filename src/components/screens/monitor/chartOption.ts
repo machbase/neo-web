@@ -224,10 +224,10 @@ export const chartOption = (aInput: ChartInput) => {
             silent: true,
             symbol: 'none',
             animation: false,
-            lineStyle: { color: sErrorText, type: 'dashed', width: 1.5 },
+            lineStyle: { color: sErrorText, type: 'dashed', width: 1.75 },
             data: marks.map(({ at, label }) => ({
                 xAxis: at,
-                label: { formatter: label, color: sErrorText, fontSize: 11, position: 'end', align: at - from > (to - from) / 2 ? 'right' : 'left' },
+                label: { formatter: label, color: sErrorText, fontSize: 11, fontWeight: 500, position: 'end', align: at - from > (to - from) / 2 ? 'right' : 'left' },
             })),
         };
 
