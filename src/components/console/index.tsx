@@ -1,7 +1,7 @@
 import { consoleMessage } from './connectionMessages';
 import { useTranslation } from 'react-i18next';
 import './index.scss';
-import { logLevelColor, logRepeatBadgeStyle } from './logLevelColor';
+import { logLevelColor, logRepeatBadgeStyle, worstLogMark, type LogMark } from './logLevelColor';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRecoilState } from 'recoil';
 import { gShellList } from '@/recoil/recoil';
@@ -38,15 +38,18 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
     }, [sSelectLine]);
     const consoleRef = useRef<any>(null);
     const [sShellList] = useRecoilState<any>(gShellList);
-    const [sNewLog, setNewLog] = useState(false);
+    // the worst level among the logs that came while the log lines were out of sight: null when there are none
+    const [sUnseenLevel, setUnseenLevel] = useState<LogMark | null>(null);
+    const sLastLogRef = useRef<any>(undefined);
+    const sIsFolded = pTerminalSizes[1] === CONSOLE_FOLDED_SIZE;
+    const sIsLogShown = !sIsFolded && (!sConsoleTab.length || sSelectedTab === sConsoleTab[0].id);
 
     const setColor = logLevelColor;
 
     useEffect(() => {
-        setNewLog(true);
-        setTimeout(() => {
-            setNewLog(false);
-        }, 2000);
+        const sNewLogs = sConsoleList.slice(sConsoleList.lastIndexOf(sLastLogRef.current) + 1);
+        sLastLogRef.current = sConsoleList[sConsoleList.length - 1];
+        if (!sIsLogShown && sNewLogs.length) setUnseenLevel((aPrev) => worstLogMark(aPrev, sNewLogs));
         sConsoleList[sConsoleList.length - 1] && sConsoleList[sConsoleList.length - 1].level === 'ERROR' && setSelectedTab(sConsoleTab[0]?.id);
         if (consoleRef.current) {
             consoleRef.current.scrollTo({
@@ -55,6 +58,13 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
             });
         }
     }, [sConsoleList]);
+
+    // The log lines come into sight: from the last one, with nothing left to point at.
+    useEffect(() => {
+        if (!sIsLogShown) return;
+        setUnseenLevel(null);
+        if (consoleRef.current) consoleRef.current.scrollTop = consoleRef.current.scrollHeight;
+    }, [sIsLogShown]);
 
     useEffect(() => {
         const defaultTabId = getId();
@@ -69,8 +79,12 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
         setSelectedTab(defaultTabId);
     }, []);
 
+    const unfold = () => pSetTerminalSizes(['72%', '28%']);
+
+    // a folded console opens, or the tab picked would stay out of sight
     const handleSelectedTab = (aValue: string) => {
         setSelectedTab(aValue);
+        if (sIsFolded) unfold();
     };
 
     const handleAddShell = (aItem: any) => {
@@ -85,6 +99,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
             },
         ]);
         setSelectedTab(sId);
+        if (sIsFolded) unfold();
     };
 
     const deleteConsoleTab = (aEvent: any, aValue: any) => {
@@ -119,8 +134,6 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
         return sExtensionListWithoutTerm.concat(sShellList ?? []);
     }, [sShellList]);
 
-    const sIsFolded = pTerminalSizes[1] === CONSOLE_FOLDED_SIZE;
-
     return (
         <Page>
             <div className="console-form" data-testid="console-panel">
@@ -140,8 +153,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                 <ConsoleTab
                                     pDeleteConsoleTab={deleteConsoleTab}
                                     pSelectedTab={sSelectedTab}
-                                    pNewLog={sNewLog}
-                                    pConsoleList={sConsoleList}
+                                    pUnseenLevel={sIsLogShown ? null : sUnseenLevel}
                                     pHandleSelectedTab={() => handleSelectedTab(aItem.id)}
                                     pTab={aItem}
                                 />
@@ -197,7 +209,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                             // isToolTip
                             // toolTipContent={sIsFolded ? 'Expand' : 'Collapse'}
                             // toolTipPlace="top"
-                            onClick={sIsFolded ? () => pSetTerminalSizes(['72%', '28%']) : () => pSetTerminalSizes(['', CONSOLE_FOLDED_SIZE])}
+                            onClick={sIsFolded ? unfold : () => pSetTerminalSizes(['', CONSOLE_FOLDED_SIZE])}
                         />
                     </Button.Group>
                 </div>
@@ -211,6 +223,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                     }}
                                     className={aItem.type === 'console' ? 'is-console' : 'display-none'}
                                 >
+                                    {aItem.type === 'console' && isEmpty(sConsoleList) && <p className="no-logs">{t('shell-ui.no-logs.message')}</p>}
                                     {!isEmpty(sConsoleList) &&
                                         sConsoleList.map((bItem: any, aIdx: number) => {
                                             return (

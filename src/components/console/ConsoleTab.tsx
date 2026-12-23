@@ -1,11 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef } from 'react';
-import { VscRecord } from '@/assets/icons/Icon';
 import { logLevelColor } from './logLevelColor';
 import icons from '@/utils/icons';
 import './ConsoleTab.scss';
 
-const ConsoleTab = ({ pSelectedTab, pNewLog, pDeleteConsoleTab, pHandleSelectedTab, pTab, pConsoleList }: any) => {
+const ConsoleTab = ({ pSelectedTab, pUnseenLevel, pDeleteConsoleTab, pHandleSelectedTab, pTab }: any) => {
     const { t } = useTranslation();
     const name = pTab.type === 'console' ? t('shell-ui.console.label') : pTab.name;
     const sRef = useRef<HTMLDivElement>(null);
@@ -26,10 +25,8 @@ const ConsoleTab = ({ pSelectedTab, pNewLog, pDeleteConsoleTab, pHandleSelectedT
                     {icons('close')}
                 </span>
             )}
-            {pNewLog && pTab.type === 'console' && (
-                <span className="tab-new">
-                    <VscRecord size={8} style={{ minWidth: 8, minHeight: 8 }} color={logLevelColor(pConsoleList[pConsoleList.length - 1]?.level)} />
-                </span>
+            {pUnseenLevel && pTab.type === 'console' && (
+                <span className="tab-new" role="img" data-level={pUnseenLevel} aria-label={t('shell-ui.new-logs.label')} style={{ background: logLevelColor(pUnseenLevel) }} />
             )}
         </div>
     );

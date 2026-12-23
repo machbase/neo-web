@@ -111,6 +111,15 @@
             box-sizing: border-box;
         }
 
+        .no-logs {
+            grid-column: 1 / -1;
+            margin: 0;
+            padding: 0 16px 0 24px;
+            color: t.$console-text-muted;
+            font-size: 13px;
+            line-height: 20px;
+        }
+
         .task {
             display: grid;
             grid-column: 1 / -1;

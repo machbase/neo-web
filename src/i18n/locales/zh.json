@@ -1328,6 +1328,12 @@
         "clear": {
             "label": "清除"
         },
+        "new-logs": {
+            "label": "有新日志"
+        },
+        "no-logs": {
+            "message": "暂无日志。服务器发送新日志后会显示在此处。"
+        },
         "console": {
             "label": "控制台"
         }

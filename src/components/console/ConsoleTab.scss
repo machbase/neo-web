@@ -1,7 +1,6 @@
 @use '@/design-system/tokens' as t;
 
 .console-tab-item {
-    position: relative;
     display: flex;
     flex: 0 0 auto;
     align-items: center;
@@ -44,12 +43,12 @@
         opacity: 1;
     }
 
-    // shown for two seconds: over the tab's edge, so the tabs beside it do not move
+    // logs came while their lines were out of sight: 7px after the name, 8px from the tab's end
     .tab-new {
-        position: absolute;
-        right: 1px;
-        top: 50%;
-        display: flex;
-        transform: translateY(-50%);
+        flex: none;
+        width: 7px;
+        height: 7px;
+        margin: 0 -2px 0 7px;
+        border-radius: 50%;
     }
 }

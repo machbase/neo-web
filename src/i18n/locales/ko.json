@@ -1328,6 +1328,12 @@
         "clear": {
             "label": "지우기"
         },
+        "new-logs": {
+            "label": "새 기록 있음"
+        },
+        "no-logs": {
+            "message": "기록이 없습니다. 서버가 새 기록을 보내면 여기에 나옵니다."
+        },
         "console": {
             "label": "콘솔"
         }

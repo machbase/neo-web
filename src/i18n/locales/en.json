@@ -1329,6 +1329,12 @@
         "clear": {
             "label": "Clear"
         },
+        "new-logs": {
+            "label": "New logs"
+        },
+        "no-logs": {
+            "message": "No logs yet. New logs from the server appear here."
+        },
         "console": {
             "label": "Console"
         }
