@@ -10675,6 +10675,12 @@
             "close-panel": {
                 "label": "Close panel"
             },
+            "hide-list": {
+                "label": "Hide list"
+            },
+            "show-list": {
+                "label": "Show list"
+            },
             "close-detail": {
                 "label": "Close the detail"
             },

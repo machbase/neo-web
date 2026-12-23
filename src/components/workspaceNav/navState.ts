@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
 
-// What the left menu keeps in the browser: icons only or names too, and which groups are folded.
+// What the left menu keeps in the browser: icons only or names too, which groups are folded and which lists hidden.
 
 const MINI_KEY = 'neo.workspaceNav.mini';
 const FOLDED_KEY = 'neo.workspaceNav.folded';
+const HIDDEN_KEY = 'neo.workspaceNav.hiddenLists';
 
 /** The menu's widths: with names, and icons only (the mockup's). Home sizes the menu's column by these. */
 export const NAV_WIDTH = 216;
@@ -41,16 +42,28 @@ export const useNavMini = (): [boolean, (aMini: boolean) => void] => {
     return [sMini, setMini];
 };
 
+const readSet = (aKey: string): Set<string> => {
+    try {
+        const sList = JSON.parse(read(aKey) ?? '[]');
+        return new Set(Array.isArray(sList) ? sList.filter((aItem) => typeof aItem === 'string') : []);
+    } catch {
+        return new Set();
+    }
+};
+
+/** Whether a screen's list was hidden when the screen was last seen; remembered in this browser, each screen its own. */
+export const isListHidden = (aPanel: string) => readSet(HIDDEN_KEY).has(aPanel);
+export const setListHidden = (aPanel: string, aHidden: boolean) => {
+    const sHidden = readSet(HIDDEN_KEY);
+    if (sHidden.has(aPanel) === aHidden) return;
+    if (aHidden) sHidden.add(aPanel);
+    else sHidden.delete(aPanel);
+    write(HIDDEN_KEY, JSON.stringify([...sHidden]));
+};
+
 /** The folded groups, by title; remembered in this browser. */
 export const useNavFolded = (): [ReadonlySet<string>, (aTitle: string) => void] => {
-    const [sFolded, setFolded] = useState<ReadonlySet<string>>(() => {
-        try {
-            const sList = JSON.parse(read(FOLDED_KEY) ?? '[]');
-            return new Set(Array.isArray(sList) ? sList.filter((aItem) => typeof aItem === 'string') : []);
-        } catch {
-            return new Set();
-        }
-    });
+    const [sFolded, setFolded] = useState<ReadonlySet<string>>(() => readSet(FOLDED_KEY));
     const toggle = useCallback((aTitle: string) => {
         setFolded((aPrev) => {
             const sNext = new Set(aPrev);
@@ -62,10 +75,3 @@ export const useNavFolded = (): [ReadonlySet<string>, (aTitle: string) => void] 
     }, []);
     return [sFolded, toggle];
 };
-
-/**
- * How the logo's two parts sit (the mockup's ?logo=): A — NEO raised at the wordmark's upper right,
- * B — on its baseline, C — after a thin divider. The logo is one picture, cut into the two by CSS.
- */
-export type LogoLayout = 'A' | 'B' | 'C';
-export const LOGO_LAYOUT: LogoLayout = 'A';

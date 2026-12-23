@@ -10624,6 +10624,12 @@
             "close-panel": {
                 "label": "パネルを閉じる"
             },
+            "hide-list": {
+                "label": "一覧を隠す"
+            },
+            "show-list": {
+                "label": "一覧を表示"
+            },
             "close-detail": {
                 "label": "詳細を閉じる"
             },

@@ -38,7 +38,7 @@ import { localizeScreenTitle } from '@/i18n/tabTitle';
 //   jsh     the JSH shell, a terminal tab
 //   panel   only the side panel; it is never the current item (a panel is not a tab)
 // `panel` on a screen or a panel item names the side panel it opens (gSelectedExtension); an item with
-// one shows the corner triangle.
+// one is marked while that panel is open.
 
 export type ToolKind = 'sql' | 'tql' | 'wrk' | 'taz' | 'dsh';
 
@@ -154,6 +154,11 @@ export const itemLabel = (item: NavItem, t: TFunction) => {
 
 /** The new side panels (the workspace screens' lists); the others are the existing panels, drawn as they are. */
 export const NEW_PANELS: readonly PanelId[] = ['LIBRARY', 'CATALOG', 'STAGES'];
+
+/** The panel each screen with a list opens. */
+export const SCREEN_PANEL: Readonly<Record<string, PanelId>> = Object.fromEntries(
+    NAV_ITEMS.filter((aItem) => aItem.opens === 'screen' && aItem.panel).map((aItem) => [aItem.key, aItem.panel as PanelId]),
+);
 
 /** Keep the same name in the menu, quick find and the panel header. */
 export const panelTitle = (id: PanelId, t: TFunction) => {

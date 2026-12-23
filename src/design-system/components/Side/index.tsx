@@ -16,6 +16,8 @@ export interface SideWrapperProps {
     children: React.ReactNode;
     /** The open panel's name: draws the title row. */
     title?: string;
+    /** Stands before the title. */
+    toggle?: React.ReactNode;
     /** The title row's close button. */
     onClose?: (event: React.MouseEvent) => void;
 }
@@ -145,7 +147,7 @@ const ROW_TOOLTIP_ID = 'side-row-tooltip';
  * The side frame. With a title it draws the one row every panel shares (#1610): the panel's name, the panel's
  * own buttons (Side.HeaderActions: New, the rest, then Side.Refresh) and Close, the same whichever panel is open. The row is the frame's, so a panel that breaks still has its name and its way out.
  */
-const SideWrapper = ({ children, title, onClose }: SideWrapperProps) => {
+const SideWrapper = ({ children, title, toggle, onClose }: SideWrapperProps) => {
     const { t } = useTranslation();
     const closeLabel = t('workspace.controls.close-panel.label');
     const [sLead, setLead] = useState<HTMLElement | null>(null);
@@ -156,6 +158,7 @@ const SideWrapper = ({ children, title, onClose }: SideWrapperProps) => {
         <div className={styles.sideWrapper}>
             {title ? (
                 <header className={styles.sideHeader} data-testid="side-panel-header">
+                    {toggle}
                     <span className={styles.sideHeaderLead} ref={setLead} />
                     <h2 className={styles.sideHeaderTitle}>{title}</h2>
                     <div className={styles.sideHeaderActions}>

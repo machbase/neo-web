@@ -28,6 +28,8 @@ import { CameraPage } from '../side/Camera/cameraPage';
 import { EventPage } from '../side/Camera/Event';
 import { ServerPage } from '../side/Camera/serverPage';
 import { SCREEN_COMPONENTS } from '../screens';
+import { WithList } from '../workspaceNav/ListToggle';
+import { SCREEN_PANEL } from '../workspaceNav/menu';
 import { SCREEN_KINDS, type ScreenKind } from '@/features/tabs/core/screens';
 import { useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { boardKind } from '@/features/tabs/runtime/boardProjection';
@@ -84,7 +86,8 @@ const management = (board: GBoardListType) => ({ ownerTabId: board.id, mode: boa
 const screenTabs = Object.fromEntries(
     SCREEN_KINDS.map((kind) => {
         const Component = SCREEN_COMPONENTS[kind];
-        return [kind, () => <Component />];
+        const sList = SCREEN_PANEL[kind];
+        return [kind, () => (sList ? <WithList panel={sList}><Component /></WithList> : <Component />)];
     }),
 ) as unknown as Record<ScreenKind, TabContentRenderer>;
 

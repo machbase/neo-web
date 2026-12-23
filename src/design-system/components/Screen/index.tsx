@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { type ReactNode, type KeyboardEvent } from 'react';
+import { createContext, useContext, type ReactNode, type KeyboardEvent } from 'react';
 import { LuCircleAlert, LuInbox, LuLock, LuX } from 'react-icons/lu';
 import styles from './index.module.scss';
 
@@ -20,14 +20,18 @@ import styles from './index.module.scss';
 
 export interface ScreenRootProps {
     children: ReactNode;
+    className?: string;
     'data-testid'?: string;
 }
 
-const Root = ({ children, 'data-testid': testId }: ScreenRootProps) => (
-    <section className={styles.root} data-testid={testId}>
+const Root = ({ children, className, 'data-testid': testId }: ScreenRootProps) => (
+    <section className={className ? `${styles.root} ${className}` : styles.root} data-testid={testId}>
         {children}
     </section>
 );
+
+/** What stands before the title in every header under it, whichever the screen is showing. */
+const LeadContext = createContext<ReactNode>(null);
 
 export interface ScreenHeaderProps {
     title: string;
@@ -45,6 +49,7 @@ export interface ScreenHeaderProps {
 
 const Header = ({ title, titleField, titleAction, meta, actions, children }: ScreenHeaderProps) => (
     <header className={`${styles.header} ${children ? styles.headerFilled : ''}`}>
+        {useContext(LeadContext)}
         {/* the screen's focus target: opening the screen from the menu or a tab moves focus here */}
         <h2 className={`${styles.title} ${titleField ? styles.titleEdited : ''}`} tabIndex={-1} title={titleField ? undefined : title} data-screen-title>
             {titleField ?? title}
@@ -228,4 +233,4 @@ const Pending = () => {
     return <p className={styles.pending}>{t('workspace.pending.message')}</p>;
 };
 
-export const Screen = { Root, Header, FilterBar, Body, SectionLabel, Card, Split, Detail, Table, State, Pending };
+export const Screen = { Root, Lead: LeadContext.Provider, Header, FilterBar, Body, SectionLabel, Card, Split, Detail, Table, State, Pending };

@@ -10625,6 +10625,12 @@
             "close-panel": {
                 "label": "패널 닫기"
             },
+            "hide-list": {
+                "label": "목록 숨기기"
+            },
+            "show-list": {
+                "label": "목록 보기"
+            },
             "close-detail": {
                 "label": "상세 정보 닫기"
             },

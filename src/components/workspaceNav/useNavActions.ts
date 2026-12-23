@@ -5,7 +5,8 @@ import { useManagementTabs, useTabRuntimeCommands, useTabSelector, useTabsRuntim
 import type { TabsState } from '@/features/tabs/core';
 import { SCREEN_TITLES, isScreenKind } from '@/features/tabs/core/screens';
 import { newBoardFields } from '@/components/newBoard/useNewBoardOpen';
-import { NAV_ITEMS, NEW_PANELS, type NavItem, type PanelId } from './menu';
+import { NEW_PANELS, SCREEN_PANEL, type NavItem, type PanelId } from './menu';
+import { isListHidden, setListHidden } from './navState';
 
 // What the left menu's items do (#1610) and which one is current.
 //
@@ -15,8 +16,8 @@ import { NAV_ITEMS, NEW_PANELS, type NavItem, type PanelId } from './menu';
 // - tool    the last tab of that kind, or a new editor of it (a New tab turned into one, as its cards do).
 // - jsh     the JSH terminal tab, or a new one.
 // The current item is the open tab's (one tab, one item). A new panel (a screen's list) belongs to its screen:
-// it opens when that screen's tab becomes current and closes when another does. The existing panels stay
-// open whatever tab is picked.
+// it is as it was left when that screen's tab becomes current, open or hidden, and closes when another does; the
+// menu's item always opens it. The existing panels stay open whatever tab is picked.
 
 /** A server's list entry (the shells list Home reads): what a New tab card opens. */
 export interface ServerEntry {
@@ -40,11 +41,6 @@ const keyOfActive = (aState: TabsState): string => {
 /** Opens a side panel from outside the menu (the home screen's "Connect sources"), the way its menu item does. */
 const sPanelOpeners = new Set<(aId: PanelId) => void>();
 export const requestSidePanel = (aId: PanelId) => sPanelOpeners.forEach((aOpen) => aOpen(aId));
-
-/** The panel each screen with a list opens. */
-const SCREEN_PANEL: Readonly<Record<string, PanelId>> = Object.fromEntries(
-    NAV_ITEMS.filter((aItem) => aItem.opens === 'screen' && aItem.panel).map((aItem) => [aItem.key, aItem.panel as PanelId]),
-);
 
 export interface NavActionsProps {
     pOpenSideBar: () => void;
@@ -71,6 +67,7 @@ export const useNavActions = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEul
         return !sLicense?.eulaRequired;
     };
     const openPanel = (aId: PanelId) => {
+        setListHidden(aId, false);
         if (!pIsSidebar) pOpenSideBar();
         selectSidePanel(aId);
     };
@@ -135,18 +132,24 @@ export const useNavActions = ({ pOpenSideBar, pCloseSideBar, pIsSidebar, pSetEul
         }
     };
 
-    // A screen's list follows its tab: picking the tab (in the tab bar too) opens the list, another tab closes it.
-    // The panel state is read through a ref: only a change of the current tab moves the panels.
-    const sPanelRef = useRef({ pIsSidebar, sSelectedExtension, eulaRequired: !!sLicense?.eulaRequired, openPanel, closePanel });
-    sPanelRef.current = { pIsSidebar, sSelectedExtension, eulaRequired: !!sLicense?.eulaRequired, openPanel, closePanel };
+    // A screen's list follows its tab: picking the tab (in the tab bar too) puts it as it was left there, another tab
+    // closes it. While the screen is current, what becomes of its list is remembered; another panel over it is not.
+    const sShown = pIsSidebar ? sSelectedExtension : '';
+    const sPanelRef = useRef({ eulaRequired: !!sLicense?.eulaRequired, openPanel, closePanel });
+    sPanelRef.current = { eulaRequired: !!sLicense?.eulaRequired, openPanel, closePanel };
+    const sSeenRef = useRef<string>();
     useEffect(() => {
+        const sHasArrived = sSeenRef.current !== sCurrent;
+        sSeenRef.current = sCurrent;
         const sNow = sPanelRef.current;
         if (sNow.eulaRequired) return;
-        const sWant = isScreenKind(sCurrent) ? SCREEN_PANEL[sCurrent] : undefined;
-        if (sWant) {
-            if (!(sNow.pIsSidebar && sNow.sSelectedExtension === sWant)) sNow.openPanel(sWant);
-        } else if (sNow.pIsSidebar && (NEW_PANELS as readonly string[]).includes(sNow.sSelectedExtension)) sNow.closePanel();
-    }, [sCurrent]);
+        const sList = isScreenKind(sCurrent) ? SCREEN_PANEL[sCurrent] : undefined;
+        if (!sHasArrived) {
+            if (sList && (sShown === '' || sShown === sList)) setListHidden(sList, sShown === '');
+        } else if (sList && !isListHidden(sList)) {
+            if (sShown !== sList) sNow.openPanel(sList);
+        } else if ((NEW_PANELS as readonly string[]).includes(sShown)) sNow.closePanel();
+    }, [sCurrent, sShown]);
 
     // requestSidePanel: open (never toggle) the panel, the EULA asked first as for a menu item.
     useEffect(() => {

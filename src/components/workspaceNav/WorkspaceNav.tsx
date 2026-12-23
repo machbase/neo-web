@@ -21,7 +21,7 @@ import { LicenseModal } from '../modal/LicenseModal';
 import { StatzTableModal } from '../modal/StatzTableModal';
 import sLogo from '@/assets/image/logo_machbaseNeo_general_a.png';
 import { NAV_GROUPS, NAV_ITEMS, groupLabel, itemLabel, type NavItem } from './menu';
-import { LOGO_LAYOUT, useNavFolded } from './navState';
+import { useNavFolded } from './navState';
 import { NavVersion } from './NavVersion';
 import type { NeoUpdateStatus } from '@/api/repository/neoUpdate';
 import { useNavActions, type NavActionsProps } from './useNavActions';
@@ -121,7 +121,6 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
             >
                 <Icon size={16} aria-hidden="true" />
                 {pMini ? null : <span className={styles.label}>{label}</span>}
-                {aItem.panel && !pMini ? <LuChevronRight size={12} className={styles.mark} aria-hidden="true" /> : null}
             </button>
         );
     };
@@ -130,8 +129,8 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
         <nav className={pMini ? `${styles.nav} ${styles.mini}` : styles.nav} aria-label={t('workspace.menu.main.label')} data-testid="workspace-nav" data-workspace-nav="">
             <div className={styles.brand}>
                 {pMini ? null : (
-                    // one picture, cut into the wordmark and NEO; LOGO_LAYOUT places the two
-                    <span className={`${styles.logo} ${styles[`logo${LOGO_LAYOUT}`]}`} role="img" aria-label="Machbase Neo">
+                    // one picture, cut into the wordmark and NEO
+                    <span className={styles.logo} role="img" aria-label="Machbase Neo">
                         <i className={styles.logoWord} style={{ backgroundImage: `url(${sLogo})` }} />
                         <i className={styles.logoNeo} style={{ backgroundImage: `url(${sLogo})` }} />
                     </span>

@@ -11,7 +11,8 @@ import { StagesSide } from './Stages';
 import { ErrorBoundary, Side } from '@/design-system/components';
 import { TimerSide } from './Timer';
 import { ShellSide } from './Shell';
-import { panelTitle, type PanelId } from '@/components/workspaceNav/menu';
+import { HideList } from '@/components/workspaceNav/ListToggle';
+import { NEW_PANELS, panelTitle, type PanelId } from '@/components/workspaceNav/menu';
 
 export const SidePanel = ({
     pGetInfo,
@@ -23,13 +24,18 @@ export const SidePanel = ({
     pSavedPath: any;
     pSelectedExtension: any;
     /** Closes the side bar: the title row's close button. */
-    pOnClose?: (event: React.MouseEvent) => void;
+    pOnClose?: (event?: React.MouseEvent) => void;
 }) => {
     const { t } = useTranslation();
+    const sIsList = (NEW_PANELS as readonly string[]).includes(pSelectedExtension);
     return (
         // Every panel under the same title row, named as the menu item that opens it (the server's version, once
         // this panel's top line, is the menu's now).
-        <Side.Root title={panelTitle(pSelectedExtension as PanelId, t)} onClose={pOnClose}>
+        <Side.Root
+            title={panelTitle(pSelectedExtension as PanelId, t)}
+            toggle={sIsList && pOnClose ? <HideList key={pSelectedExtension} onHide={() => pOnClose()} /> : undefined}
+            onClose={sIsList ? undefined : pOnClose}
+        >
             {/* The explorer stays mounted and hides itself while another panel is open; this wrapper hides
                 its error card the same way, or the card would sit on top of whichever panel is showing. */}
             <div style={{ display: pSelectedExtension === 'EXPLORER' ? 'contents' : 'none' }}>

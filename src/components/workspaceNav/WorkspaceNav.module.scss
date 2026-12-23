@@ -67,6 +67,8 @@
 // dark screen, as it is on a light one.
 .logo {
     display: flex;
+    align-items: flex-end;
+    gap: 6px;
     filter: brightness(0) invert(1);
 
     i {
@@ -87,51 +89,11 @@
 }
 
 .logoNeo {
+    // its letters stand on the wordmark's baseline
+    margin-bottom: 1px;
     width: 25px;
     height: 8px;
     background-position: -44.6px -18.4px;
-}
-
-// A: NEO raised at the wordmark's upper right
-.logoA {
-    align-items: flex-start;
-    gap: 4px;
-
-    .logoNeo {
-        margin-top: -3px;
-    }
-}
-
-// B: NEO on the wordmark's baseline
-.logoB {
-    align-items: flex-end;
-    gap: 6px;
-
-    .logoNeo {
-        margin-bottom: 0.5px;
-    }
-}
-
-// C: NEO after a thin divider
-.logoC {
-    align-items: center;
-    gap: 8px;
-
-    .logoNeo {
-        position: relative;
-        margin-left: 9px;
-
-        &::before {
-            content: '';
-            position: absolute;
-            top: -2px;
-            bottom: -2px;
-            left: -9px;
-            width: 1px;
-            background: currentColor;
-            opacity: 0.35;
-        }
-    }
 }
 
 // The server's version, under the logo
@@ -276,13 +238,23 @@
     width: 100%;
     color: t.$gnb-text;
 
-    svg:not(.mark) {
+    svg {
         color: t.$gnb-icon;
     }
 
+    // fainter than the open tab's
     &:hover {
-        background: t.$gnb-hover-bg;
+        background: t.alpha(t.$gnb-hover-bg, 0.6);
         color: t.$text-primary;
+    }
+
+    // the item of an open side panel: its icon and its name, no background
+    &.open {
+        color: t.$text-primary;
+
+        svg {
+            color: t.$gnb-active-icon;
+        }
     }
 
     // the open tab's item: a background, no bar
@@ -292,26 +264,10 @@
         color: t.$gnb-active-text;
         font-weight: 500;
 
-        svg:not(.mark) {
+        svg {
             color: t.$gnb-active-icon;
         }
     }
-}
-
-// An item with a side panel: a small chevron at its right end, faint at rest, darker under the pointer or
-// the keyboard, the accent while the panel is open. Icons only: no chevron, the tooltip says the name.
-.item .mark {
-    margin-left: auto;
-    color: t.$text-muted;
-}
-
-.item:hover .mark,
-.item:focus-visible .mark {
-    color: t.$gnb-text;
-}
-
-.item.open .mark {
-    color: t.$gnb-active-icon;
 }
 
 .rule {
