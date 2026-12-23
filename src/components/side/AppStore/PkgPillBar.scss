@@ -22,7 +22,7 @@
     flex-shrink: 0;
     align-items: center;
     gap: 4px;
-    padding: 2px 10px 0;
+    padding: 2px 17px 0;
     overflow: hidden;
 
     // THE ONLY SIGN THAT THIS BAR SCROLLS.
@@ -51,8 +51,8 @@
     &::before {
         // Starts where the SCROLLER does, so the left fade marks its edge and not
         // the bar's — otherwise it would wash out the pinned chip and the divider.
-        // 10 padding + 26 chip + 4 gap + 2 margin + 1 divider + 2 margin + 4 gap.
-        left: 49px;
+        // 17 padding + 26 chip + 4 gap + 2 margin + 1 divider + 2 margin + 4 gap.
+        left: 56px;
         background: linear-gradient(to right, t.$side-bg, transparent);
     }
 

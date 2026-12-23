@@ -18,8 +18,8 @@ $search-match-bg: color-mix(in srgb, var(--neo-accent-light, rgb(0, 108, 210)) 3
 // to a white one rather than tinting blue on blue.
 $search-match-bg-onsel: color-mix(in srgb, var(--neo-selected-text, rgb(243, 243, 243)) 28%, transparent);
 $filter-badge-active: var(--neo-side-selected-bg, var(--neo-hover-bg, rgba(255, 255, 255, 0.08)));
-// Below this the panel drops to 6px side padding and gives up the secondary
-// counts; the name is the last thing to go.
+// Below this the search field tightens inside, on the title's line, and the panel gives up the
+// secondary counts; the name is the last thing to go.
 $explorer-narrow-bp: 220px;
 
 .db-explorer-search-wrap {
@@ -31,7 +31,7 @@ $explorer-narrow-bp: 220px;
     @include t.search-box(t.$field-icon);
     // the menu's Quick find, and the app store's search
     @include t.nav-search;
-    margin: 8px 10px 2px;
+    margin: 8px 17px 2px;
 
     &.is-active .db-explorer-search-count {
         color: t.$text-secondary;
@@ -99,7 +99,7 @@ $explorer-narrow-bp: 220px;
     align-items: center;
     gap: 6px;
     height: 24px;
-    padding: 0 19px;
+    padding: 0 17px;
     font-size: 11px;
     color: t.$side-text-muted;
 
@@ -437,7 +437,7 @@ $explorer-narrow-bp: 220px;
 
 // ------------------------------------------------------------ narrow panel
 
-// Under #{$explorer-narrow-bp} the side padding tightens and the secondary counts
+// Under #{$explorer-narrow-bp} the search field tightens inside and the secondary counts
 // stand down, so the table name — the thing being searched for — keeps its width
 // the longest. Driven by a ResizeObserver in DBExplorer rather than a container
 // query: the tree rows and the band sit in different subtrees, the split pane
@@ -446,7 +446,6 @@ $explorer-narrow-bp: 220px;
 .db-explorer-search-wrap.is-narrow {
     .db-explorer-search {
         gap: 4px;
-        margin: 8px 6px 2px;
         padding: 0 6px;
     }
 
@@ -456,6 +455,5 @@ $explorer-narrow-bp: 220px;
 
     .db-explorer-filter-summary {
         gap: 4px;
-        padding: 0 13px;
     }
 }

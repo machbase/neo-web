@@ -37,7 +37,7 @@ $version-accent: var(--neo-accent-text, #4199ff);
     }
 }
 
-// The title row (Side.Root title): the panel's name, its buttons and Close. The name starts where the rows' icons do.
+// The title row (Side.Root title): the panel's name, its buttons and Close. The name starts where the rows' icons do, and Close ends where the rows do and the search field under it.
 .sideHeader {
     display: flex;
     flex: none;
@@ -45,7 +45,7 @@ $version-accent: var(--neo-accent-text, #4199ff);
     box-sizing: border-box;
     height: 44px;
     gap: 6px;
-    padding: 4px 7px 0 17px;
+    padding: 4px 17px 0;
     background: c.$side-header-bg;
 }
 
