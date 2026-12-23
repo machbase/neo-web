@@ -3,6 +3,7 @@ import { RecoilRoot, useRecoilValue } from 'recoil';
 import { readTagHour, readTagStats, readTagTables } from '@/api/repository/collectHealth';
 import { readMetrics } from '@/api/repository/systemStatus';
 import { gCatalogTarget, type CatalogTarget } from '@/recoil/catalog';
+import { gStudioSources } from '@/recoil/stages';
 import { CLOSED, ERRORS, OPENED, ROLLUP, ROWS } from './collect/metricNames';
 import { CollectScreen } from './CollectScreen';
 
@@ -42,8 +43,10 @@ const stat = (tag: string, aAge: number) => ({ tag, rows: 10, first: 0, newest: 
 const TABLE = { database: 'MACHBASEDB', user: 'SYS', table: 'VIBRATION', id: 5, databaseId: -1 };
 
 let sTarget: CatalogTarget | null;
+let sSources: unknown;
 const Target = () => {
     sTarget = useRecoilValue(gCatalogTarget);
+    sSources = useRecoilValue(gStudioSources);
     return null;
 };
 const showTags = async () => {
@@ -146,6 +149,17 @@ describe('CollectScreen', () => {
         fireEvent.click(screen.getByTestId('collect-tag-explore'));
         expect(sTarget).toEqual({ database: 'MACHBASEDB', user: 'SYS', table: 'VIBRATION', tags: ['motor_03'], from: sHour.from, to: sHour.to });
         expect(mockOpen.screen).toHaveBeenCalledWith('catalog');
+    });
+
+    it('hands an opened tag to the analysis studio, with nothing in its last hour too', async () => {
+        await showTags();
+        mockHour.mockResolvedValue({ from: NOW - 3_600_000, to: NOW, column: 'VALUE', buckets: [] });
+        await act(async () => void fireEvent.click(screen.getAllByTestId('collect-tag-toggle')[0]));
+        expect(screen.getByText('No rows in the last hour.')).toBeInTheDocument();
+        expect(screen.getByTestId('collect-tag-explore')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Add to Analysis studio' }));
+        expect(sSources).toEqual([{ database: 'MACHBASEDB', user: 'SYS', table: 'VIBRATION', tag: 'motor_03' }]);
+        expect(mockOpen.screen).toHaveBeenCalledWith('studio');
     });
 
     it('says when there is no tag table, and when the list could not be read', async () => {

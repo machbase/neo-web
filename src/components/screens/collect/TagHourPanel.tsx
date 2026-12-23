@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuDatabase } from 'react-icons/lu';
+import { LuDatabase, LuMicroscope } from 'react-icons/lu';
 import { useSetRecoilState } from 'recoil';
 import { HOUR_MS, HOUR_STEP_SECONDS, readTagHour, type TagTable } from '@/api/repository/collectHealth';
 import { Button } from '@/design-system/components';
 import { gCatalogTarget } from '@/recoil/catalog';
+import { gStudioSources } from '@/recoil/stages';
 import { useHomeOpen } from '../home/useHomeOpen';
 import { LINE_COLORS } from '../monitor/chartOption';
 import { MonitorChart } from '../monitor/MonitorChart';
@@ -30,6 +31,7 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
     sNow.current = now;
     const open = useHomeOpen();
     const setCatalogTarget = useSetRecoilState(gCatalogTarget);
+    const setStudioSources = useSetRecoilState(gStudioSources);
     const read = useCallback(() => readTagHour(table, tag.tag, sNow.current), [table, tag.tag, revision]);
     const { data, reason, refresh } = usePolled(read, { active: true, every: null, subject: `${table.id}/${tag.tag}` });
 
@@ -42,6 +44,10 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
         const { from, to } = data?.buckets.length ? data : { from: tag.last - HOUR_MS, to: tag.last };
         setCatalogTarget({ database: table.database, user: table.user, table: table.table, tags: [tag.tag], from, to });
         open.screen('catalog');
+    };
+    const addToStudio = () => {
+        setStudioSources([{ database: table.database, user: table.user, table: table.table, tag: tag.tag }]);
+        open.screen('studio');
     };
 
     if (!data)
@@ -70,17 +76,29 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
             : []),
         ...(tag.written !== tag.newest ? [{ label: t('workspace.collect.written.label'), value: dayClock(tag.written, now) }] : []),
     ];
-    const sExplore = (
-        <Button
-            variant="secondary"
-            size="sm"
-            className={`${styles.button} ${styles.buttonQuiet}`}
-            icon={<LuDatabase size={15} />}
-            onClick={explore}
-            data-testid="collect-tag-explore"
-        >
-            {t('workspace.collect.explore.label')}
-        </Button>
+    const sActions = (
+        <div className={styles.hourActions}>
+            <Button
+                variant="secondary"
+                size="sm"
+                className={`${styles.button} ${styles.buttonQuiet}`}
+                icon={<LuDatabase size={15} />}
+                onClick={explore}
+                data-testid="collect-tag-explore"
+            >
+                {t('workspace.collect.explore.label')}
+            </Button>
+            <Button
+                variant="secondary"
+                size="sm"
+                className={`${styles.button} ${styles.buttonQuiet}`}
+                icon={<LuMicroscope size={15} />}
+                onClick={addToStudio}
+                data-testid="collect-tag-studio"
+            >
+                {t('workspace.stages.add-studio.label')}
+            </Button>
+        </div>
     );
     return (
         <div className={styles.hour} data-testid="collect-tag-hour">
@@ -96,12 +114,12 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
                     fit
                     seconds
                     marks={sMarks}
-                    action={sExplore}
+                    action={sActions}
                 />
             ) : (
                 <div className={styles.hourHead}>
                     <p className={styles.hourNote}>{t(sRows ? 'workspace.collect.no-numbers.message' : 'workspace.collect.hour-empty.message')}</p>
-                    {sExplore}
+                    {sActions}
                 </div>
             )}
             <dl className={styles.facts}>

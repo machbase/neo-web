@@ -285,13 +285,9 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         align-items: flex-start;
     }
 
-    header > div {
+    header > :first-child {
         flex: 1;
         min-width: 0;
-    }
-
-    header > button {
-        flex: none;
     }
 
     h4 {
@@ -357,6 +353,18 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         font-size: 12px;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+}
+
+// its buttons do not fit beside the title
+@container chart (max-width: 680px) {
+    .chart header {
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .chart header > :first-child {
+        width: 100%;
     }
 }
 
@@ -810,8 +818,17 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 }
 
+.hourActions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 100%;
+}
+
 .hourHead {
     display: flex;
+    flex-wrap: wrap;
     gap: 16px;
     align-items: center;
     justify-content: space-between;
