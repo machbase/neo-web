@@ -61,7 +61,7 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
         <Modal.Root
             isOpen
             onClose={pOnClose}
-            className={`${styles.dialog} ${styles.narrow}`}
+            className={`${styles.dialog} ${styles.narrow} ${dialog.typeface}`}
             data-testid="stage-register-modal"
             onKeyDown={(aEvent) => {
                 if (aEvent.key === 'Enter' && (aEvent.target as HTMLElement).tagName === 'INPUT') void handleRegister();
