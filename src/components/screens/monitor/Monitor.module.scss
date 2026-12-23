@@ -228,7 +228,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     flex: none;
     gap: 24px;
     padding: 0 $edge;
-    border-bottom: 1px solid t.$border-color-default;
+    border-bottom: 1px solid t.alpha(t.$border-color-default, 0.62);
 
     button {
         height: 36px;
@@ -242,7 +242,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 
     button:hover {
-        color: t.$text-primary;
+        color: t.$text-soft;
     }
 
     button:focus-visible {
@@ -1001,14 +1001,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         input,
         input::placeholder {
             font-size: 13px;
-        }
-    }
-
-    .tabs {
-        border-bottom-color: t.alpha(t.$border-color-default, 0.62);
-
-        button:hover:not([aria-selected='true']) {
-            color: t.$text-soft;
         }
     }
 }

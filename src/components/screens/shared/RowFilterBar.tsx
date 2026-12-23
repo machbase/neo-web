@@ -62,6 +62,7 @@ export const RowFilterBar = ({ filter, columns, total, found }: RowFilterBarProp
                     <Button
                         size="icon"
                         variant="ghost"
+                        className={styles.add}
                         icon={<LuPlus size={16} />}
                         isToolTip
                         toolTipContent={t('workspace.shared.filter.add.tooltip')}
@@ -78,7 +79,7 @@ export const RowFilterBar = ({ filter, columns, total, found }: RowFilterBarProp
                     <span key={`${sLabel}-${i}`} className={styles.chip}>
                         <span title={sLabel}>{sLabel}</span>
                         <button type="button" aria-label={t('workspace.shared.open-in.remove.aria-label', { name: sLabel })} onClick={() => filter.drop(i)}>
-                            <LuX size={13} />
+                            <LuX size={12} />
                         </button>
                     </span>
                 );

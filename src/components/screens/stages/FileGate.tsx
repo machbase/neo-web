@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
+import { LuBoxes, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { formatOfFile, type StageEntry } from '@/api/repository/stages';
 import { Button, Screen } from '@/design-system/components';
 import type { StageFileRef } from '@/recoil/stages';
@@ -16,11 +17,12 @@ export interface FileGateProps {
     /** Opens the list to choose another file from. */
     onChoose: () => void;
     children: (aFile: KnownFile) => ReactNode;
+    className?: string;
     'data-testid': string;
 }
 
 /** Shows the file once its stage has listed it, or says why it cannot be shown. */
-export const FileGate = ({ file, stages, onChoose, children, 'data-testid': testId }: FileGateProps) => {
+export const FileGate = ({ file, stages, onChoose, children, className, 'data-testid': testId }: FileGateProps) => {
     const { t } = useTranslation();
     const { error, loading, loadedAt, reload, reloadFolder } = stages;
     const sFolder = stages.folderOf(file);
@@ -33,9 +35,10 @@ export const FileGate = ({ file, stages, onChoose, children, 'data-testid': test
             return (
                 <Screen.State
                     variant="error"
+                    icon={<LuTriangleAlert size={22} />}
                     title={t('workspace.stages.list.error')}
                     actions={
-                        <Button loading={loading} onClick={() => void reload()}>
+                        <Button loading={loading} icon={<LuRefreshCw size={15} />} onClick={() => void reload()}>
                             {t('new-board.try-again.label')}
                         </Button>
                     }
@@ -53,9 +56,10 @@ export const FileGate = ({ file, stages, onChoose, children, 'data-testid': test
             return (
                 <Screen.State
                     variant="error"
+                    icon={<LuTriangleAlert size={22} />}
                     title={t('workspace.stages.files.error', { stage: sName })}
                     actions={
-                        <Button loading={sFolder.loading} onClick={() => reloadFolder(file.stage)}>
+                        <Button loading={sFolder.loading} icon={<LuRefreshCw size={15} />} onClick={() => reloadFolder(file.stage)}>
                             {t('new-board.try-again.label')}
                         </Button>
                     }
@@ -72,6 +76,7 @@ export const FileGate = ({ file, stages, onChoose, children, 'data-testid': test
         return (
             <Screen.State
                 variant="empty"
+                icon={<LuBoxes size={22} />}
                 title={t('workspace.stages.missing.title')}
                 actions={<Button onClick={onChoose}>{t('workspace.stages.choose.label')}</Button>}
             >
@@ -80,7 +85,7 @@ export const FileGate = ({ file, stages, onChoose, children, 'data-testid': test
         );
     };
     return (
-        <Screen.Root data-testid={testId}>
+        <Screen.Root className={className} data-testid={testId}>
             <Screen.Header title={file.path} meta={t('workspace.stages.stage.name.label', { stage: sName })} />
             {state()}
         </Screen.Root>

@@ -4,7 +4,7 @@ import { EChart } from '@/components/chart/EChart';
 import type { CatalogAxis, CatalogRange } from '@/api/repository/catalog';
 import { useThemeVersion } from '@/design-system/theme';
 import { spokenRange } from './catalogModel';
-import { GRID, seriesChartOption, seriesLabel, type ChartSeries } from './seriesOption';
+import { GRID, seriesChartOption, seriesLabel, TAG_COLORS, type ChartSeries } from './seriesOption';
 import styles from './Catalog.module.scss';
 
 /** A shorter drag is a click that slipped. */
@@ -81,7 +81,13 @@ export const SeriesChart = ({ series, range, axis, onPick, onSelectAt, isLow = f
             {sDrag ? (
                 <span
                     className={styles.drag}
-                    style={{ left: Math.min(sDrag.from, sDrag.to), width: Math.abs(sDrag.to - sDrag.from), top: GRID.top, bottom: GRID.bottom }}
+                    style={{
+                        left: Math.min(sDrag.from, sDrag.to),
+                        width: Math.abs(sDrag.to - sDrag.from),
+                        top: GRID.top,
+                        bottom: GRID.bottom,
+                        background: `color-mix(in srgb, ${TAG_COLORS[0]} 14%, transparent)`,
+                    }}
                 />
             ) : null}
         </div>

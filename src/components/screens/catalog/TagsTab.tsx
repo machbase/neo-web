@@ -44,7 +44,7 @@ export const TagsTab = ({ data, value, loading, onPick }: TagsTabProps) => {
                     <Input
                         fullWidth
                         type="search"
-                        leftIcon={<LuSearch size={15} />}
+                        leftIcon={<LuSearch size={16} />}
                         aria-label={t('workspace.catalog.search-tags.label')}
                         placeholder={t('workspace.catalog.search-tags.label')}
                         value={text}
@@ -52,7 +52,7 @@ export const TagsTab = ({ data, value, loading, onPick }: TagsTabProps) => {
                         data-testid="catalog-tags-search"
                     />
                 </div>
-                <span className={styles.quiet} role="status" data-testid="catalog-tags-count">
+                <span className={styles.soft} role="status" data-testid="catalog-tags-count">
                     {sCount}
                 </span>
             </div>
@@ -60,7 +60,7 @@ export const TagsTab = ({ data, value, loading, onPick }: TagsTabProps) => {
                 <TableVirtuoso
                     className={styles.flat}
                     data={found as CatalogTag[]}
-                    fixedItemHeight={36}
+                    fixedItemHeight={40}
                     computeItemKey={(_, { name }) => name}
                     data-testid="catalog-tags-table"
                     context={onPick}
@@ -79,22 +79,22 @@ export const TagsTab = ({ data, value, loading, onPick }: TagsTabProps) => {
                         <>
                             <td>
                                 <button type="button" className={styles.name} title={name} aria-label={t('workspace.catalog.show-tag.aria-label', { name })}>
-                                    <LuTag size={15} aria-hidden />
+                                    <LuTag size={16} aria-hidden />
                                     <span>{name}</span>
                                 </button>
                             </td>
                             <td className={styles.number}>{rows === undefined ? '–' : formatCount(rows)}</td>
-                            <td className={`${styles.number} ${styles.quiet}`} title={range && formatPlace(sAxis!, range[0])}>
+                            <td className={`${styles.number} ${styles.soft}`} title={range && formatPlace(sAxis!, range[0])}>
                                 {!range ? '–' : sIsTime ? `${formatDate(range[0])} ${formatClock(range[0])}` : formatPlace('distance', range[0])}
                             </td>
-                            <td className={`${styles.number} ${styles.quiet}`} title={range && formatPlace(sAxis!, range[1])}>
+                            <td className={`${styles.number} ${styles.soft}`} title={range && formatPlace(sAxis!, range[1])}>
                                 {!range ? '–' : sIsTime ? formatAgo(range[1], sNow) : formatPlace('distance', range[1])}
                             </td>
-                            <td className={`${styles.number} ${styles.mono}`}>
+                            <td className={styles.number}>
                                 {value ? <LatestValue table={table} schema={schema!} tag={name} value={value} unit={unit} /> : '–'}
                             </td>
                             <td className={styles.chevron}>
-                                <LuChevronRight size={15} aria-hidden />
+                                <LuChevronRight size={14} aria-hidden />
                             </td>
                         </>
                     )}

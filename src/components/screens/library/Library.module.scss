@@ -271,12 +271,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 .lines,
 .cells {
     [data-code] > div {
-        padding: 0 $edge 0 8px;
-
-        > i {
-            box-sizing: border-box;
-        }
-
         // a line that came or went has its sign in its own color
         &:not([class]) > i {
             color: t.$text-muted;

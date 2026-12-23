@@ -61,7 +61,7 @@ export const FileScreen = ({ file }: { file: KnownFile }) => {
     };
 
     return (
-        <Screen.Root data-testid="screen-catalog">
+        <Screen.Root className={styles.screen} data-testid="screen-catalog">
             <div className={styles.pane}>
                 <Screen.Header
                     title={file.path}
@@ -70,7 +70,7 @@ export const FileScreen = ({ file }: { file: KnownFile }) => {
                         <>
                             <FileButtons file={file} disabled={!head.data || !!head.error} sql={state.sql} />
                             <IconButton
-                                variant="secondary"
+                                variant="ghost"
                                 size="icon"
                                 className={styles.iconButton}
                                 icon={<LuBoxes size={16} />}
@@ -170,7 +170,7 @@ const FileDataTab = ({ file, state, filter, chart, onChart }: FileDataTabProps) 
                         </button>
                     </span>
                 ) : range ? (
-                    <span className={styles.quiet}>
+                    <span className={styles.soft}>
                         {t('workspace.catalog.whole-file.label')} · {formatRange('time', range)}
                     </span>
                 ) : null}
@@ -178,7 +178,7 @@ const FileDataTab = ({ file, state, filter, chart, onChart }: FileDataTabProps) 
                     <IconButton
                         variant="ghost"
                         size="icon"
-                        className={filter.open ? `${styles.iconButton} ${styles.on}` : styles.iconButton}
+                        className={filter.open ? `${styles.smallIcon} ${styles.on}` : styles.smallIcon}
                         icon={<LuFilter size={16} />}
                         aria-label={t('workspace.catalog.filter.label')}
                         title={t('workspace.catalog.filter.label')}
@@ -245,22 +245,21 @@ const FileDataTab = ({ file, state, filter, chart, onChart }: FileDataTabProps) 
                                 {t('error-page.retry.label')}
                             </button>
                         </p>
-                    ) : rows.data && sFound.length ? (
+                    ) : rows.data && sTotal ? (
                         <DataGrid
                             columns={sNames}
                             types={rows.data.columns.map(({ type }) => type)}
                             rows={sFound}
                             schema={rows.data.columns.map((aColumn) => ({ name: aColumn.name, type: typeText(aColumn) }))}
+                            empty={t('workspace.catalog.no-match.message')}
                         />
                     ) : (
                         <p className={styles.none} role="status">
                             {rows.loading
                                 ? t('workspace.catalog.rows-loading.message')
-                                : sTotal
-                                  ? t('workspace.catalog.no-match.message')
-                                  : zoom
-                                    ? t('workspace.catalog.no-rows-period.message')
-                                    : t('workspace.catalog.no-rows-file.message')}
+                                : zoom
+                                  ? t('workspace.catalog.no-rows-period.message')
+                                  : t('workspace.catalog.no-rows-file.message')}
                         </p>
                     )}
                     <footer className={styles.foot}>

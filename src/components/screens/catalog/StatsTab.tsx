@@ -43,7 +43,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
 
     return (
         <>
-            <div className={styles.bar}>
+            <div className={`${styles.bar} ${styles.barOver}`}>
                 <TagPicker data={data} value={settings.value} onChange={state.setTags} />
                 {schema?.axis ? <PeriodBar axis={sAxis} {...state} /> : null}
             </div>
@@ -148,7 +148,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
                                 <h3 className={styles.heading}>{t('workspace.catalog.distribution.title')}</h3>
                                 <div className={styles.histograms} style={{ '--n': sSummaries.length } as React.CSSProperties}>
                                     {sSummaries.map((aSummary) => (
-                                        <Histogram key={aSummary.tag} summary={aSummary} axis={sAxis} color={colorOf(aSummary.tag)} />
+                                        <Histogram key={aSummary.tag} summary={aSummary} axis={sAxis} color={colorOf(aSummary.tag)} unit={unit} />
                                     ))}
                                 </div>
                             </>
@@ -214,15 +214,16 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
     );
 };
 
-const Histogram = ({ summary: { tag, stats, bars }, axis, color }: { summary: TagSummary; axis: CatalogAxis['kind']; color: string }) => {
+const Histogram = ({ summary: { tag, stats, bars }, axis, color, unit }: { summary: TagSummary; axis: CatalogAxis['kind']; color: string; unit?: string }) => {
     const { t } = useTranslation();
     const sMost = Math.max(...bars, 1);
     const { min = 0, max = 0, count } = stats;
     const valueAt = (aBar: number) => min + ((max - min) * aBar) / BARS;
     return (
-        <section className={`${styles.panel} ${styles.histogram}`} data-testid="catalog-histogram">
+        <section className={styles.histogram} data-testid="catalog-histogram">
             <h3>
                 <TagName name={tag} color={color} />
+                {unit ? <small>{unit}</small> : null}
             </h3>
             {bars.length ? (
                 <>
@@ -274,16 +275,7 @@ export const ColumnStatsTab = ({ state, rows: { data, loading, error, reload }, 
                     </button>
                 </p>
             ) : data?.rows.length ? (
-                <section className={styles.panel}>
-                    <ColumnStatsTable
-                        columns={data.columns}
-                        types={data.types}
-                        typeNames={sTypeNames}
-                        rows={data.rows}
-                        onPick={onPick}
-                        stickyHead={false}
-                    />
-                </section>
+                <ColumnStatsTable columns={data.columns} types={data.types} typeNames={sTypeNames} rows={data.rows} onPick={onPick} stickyHead={false} />
             ) : (
                 <p className={styles.none} role="status">
                     {loading || state.loading ? t('workspace.catalog.rows-loading.message') : t('workspace.catalog.no-rows-table.message')}

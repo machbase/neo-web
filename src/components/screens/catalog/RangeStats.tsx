@@ -58,7 +58,7 @@ export const RangeStats = ({ data, value, range }: { data: TableData; value: str
                     <Button
                         variant="secondary"
                         size="sm"
-                        className={styles.button}
+                        className={`${styles.button} ${styles.low}`}
                         icon={<LuSave size={15} />}
                         disabled={!stats || loading}
                         onClick={() => setIsSaving(true)}

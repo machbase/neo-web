@@ -53,7 +53,7 @@ export const TagPicker = ({ data, value, onChange }: TagPickerProps) => {
                 onClick={() => setIsOpen(!sIsOpen)}
                 data-testid="catalog-tags"
             >
-                <LuTag size={15} aria-hidden />
+                <LuTag size={14} aria-hidden />
                 <span>{sNames}</span>
                 <small>{t('workspace.catalog.picked-tags.label', { picked: tags.length, total: formatCount(tagCount) })}</small>
             </button>

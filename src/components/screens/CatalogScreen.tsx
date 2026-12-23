@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { LuArrowUpRight, LuCodeXml, LuDownload, LuMicroscope, LuSlidersHorizontal, LuCloudUpload } from 'react-icons/lu';
+import { LuArrowUpRight, LuCloudUpload, LuCodeXml, LuDatabase, LuDownload, LuMicroscope, LuRefreshCw, LuSlidersHorizontal, LuTriangleAlert } from 'react-icons/lu';
 import { useSetRecoilState } from 'recoil';
 import { newestRowsSql, type CatalogTable } from '@/api/repository/catalog';
 import { STUDIO_TABLE_KINDS, studioNumericColumns } from '@/api/repository/studio';
@@ -59,20 +59,21 @@ export const CatalogScreen = () => {
 
     if (file)
         return (
-            <FileGate file={file} stages={stages} onChoose={() => chooseFromList('CATALOG')} data-testid="screen-catalog">
+            <FileGate file={file} stages={stages} onChoose={() => chooseFromList('CATALOG')} className={styles.screen} data-testid="screen-catalog">
                 {(aFile) => <FileScreen key={versionOf(aFile)} file={aFile} />}
             </FileGate>
         );
     if (current) return <TableScreen key={sAsked.current.times} table={current} target={target} version={loadedAt ?? 0} />;
     return (
-        <Screen.Root data-testid="screen-catalog">
+        <Screen.Root className={styles.screen} data-testid="screen-catalog">
             <Screen.Header title={target?.table ?? localizeScreenTitle('catalog', t)} />
             {error ? (
                 <Screen.State
                     variant="error"
+                    icon={<LuTriangleAlert size={22} />}
                     title={t('workspace.catalog.load.error')}
                     actions={
-                        <Button loading={loading} onClick={() => void reload()}>
+                        <Button loading={loading} icon={<LuRefreshCw size={15} />} onClick={() => void reload()}>
                             {t('new-board.try-again.label')}
                         </Button>
                     }
@@ -86,6 +87,7 @@ export const CatalogScreen = () => {
             ) : target && tables.length ? (
                 <Screen.State
                     variant="empty"
+                    icon={<LuDatabase size={22} />}
                     title={t('workspace.catalog.missing.title')}
                     actions={<Button onClick={() => chooseFromList('CATALOG')}>{t('workspace.catalog.choose.label')}</Button>}
                 >
@@ -94,9 +96,10 @@ export const CatalogScreen = () => {
             ) : (
                 <Screen.State
                     variant="empty"
+                    icon={<LuDatabase size={22} />}
                     title={t('workspace.catalog.empty.title')}
                     actions={
-                        <Button onClick={() => open('import', { name: SCREEN_TITLES.import, code: undefined, savedCode: false })}>
+                        <Button icon={<LuCloudUpload size={15} />} onClick={() => open('import', { name: SCREEN_TITLES.import, code: undefined, savedCode: false })}>
                             {t('workspace.home.import.label')}
                         </Button>
                     }
@@ -173,7 +176,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
     ].filter(Boolean);
 
     return (
-        <Screen.Root data-testid="screen-catalog">
+        <Screen.Root className={styles.screen} data-testid="screen-catalog">
             <div className={styles.pane}>
                 <Screen.Header
                     title={table.name}
@@ -188,7 +191,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                             <Button
                                 variant="secondary"
                                 size="sm"
-                                className={`${styles.button} ${styles.shrinks}`}
+                                className={styles.button}
                                 icon={<LuCodeXml size={15} />}
                                 aria-label={t('workspace.catalog.open-sql.label')}
                                 title={t('workspace.catalog.open-sql.label')}
@@ -258,7 +261,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                                 </Button>
                             ) : null}
                             <IconButton
-                                variant="secondary"
+                                variant="ghost"
                                 size="icon"
                                 className={styles.iconButton}
                                 icon={<LuCloudUpload size={16} />}
@@ -268,7 +271,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                                 data-testid="catalog-import"
                             />
                             <IconButton
-                                variant="secondary"
+                                variant="ghost"
                                 size="icon"
                                 className={styles.iconButton}
                                 icon={<LuDownload size={16} />}
@@ -311,8 +314,9 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
             return (
                 <Screen.State
                     variant="error"
+                    icon={<LuTriangleAlert size={22} />}
                     title={t('workspace.catalog.read.error')}
-                    actions={<Button onClick={state.reload}>{t('new-board.try-again.label')}</Button>}
+                    actions={<Button icon={<LuRefreshCw size={15} />} onClick={state.reload}>{t('new-board.try-again.label')}</Button>}
                 >
                     {state.error}
                 </Screen.State>

@@ -43,7 +43,7 @@ export const PeriodBar = ({ axis, period, range, zoom, setPeriod, setZoom }: Per
             <IconButton
                 variant="ghost"
                 size="icon"
-                className={styles.iconButton}
+                className={`${styles.smallIcon} ${styles.pickPeriod}`}
                 icon={<LuTimer size={16} />}
                 aria-label={sSetLabel}
                 title={sSetLabel}

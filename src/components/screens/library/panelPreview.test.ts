@@ -90,10 +90,9 @@ describe('a panel in My workspace', () => {
 it("marks where an analysis' lines end, larger for one alone, and leaves room over a low plot", () => {
     const series = (aName: string) => ({ name: aName, color: '#123456', points: [{ at: 1, value: 2, low: 1, high: 3 }] });
     const drawn = (aNames: string[], aIsLow = false) => quietChart(seriesChartOption(aNames.map(series), [0, 2], 'time', aIsLow), aIsLow);
-    const sizes = (aOption: any) => aOption.series.map(({ markPoint }: any) => markPoint?.symbolSize);
-    // each line stands on the two that draw its band
-    expect(sizes(drawn(['a']))).toEqual([undefined, undefined, 8]);
-    expect(sizes(drawn(['a', 'b']))).toEqual([undefined, undefined, 6, undefined, undefined, 6]);
+    const sizes = (aOption: any) => aOption.series.filter(({ type }: any) => type === 'scatter').map(({ data }: any) => data.map(({ symbolSize }: any) => symbolSize));
+    expect(sizes(drawn(['a']))).toEqual([[8]]);
+    expect(sizes(drawn(['a', 'b']))).toEqual([[6], [6]]);
     expect(drawn(['a'], true).grid.top).toBeGreaterThan(drawn(['a']).grid.top);
 });
 

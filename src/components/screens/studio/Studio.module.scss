@@ -608,8 +608,9 @@ $edge: 16px;
 // where the two are furthest apart; the line sits on the exact point while the label stays bounded within the plot
 .largestLine {
     position: absolute;
-    top: 12px;
-    bottom: 26px;
+    // the plot's own room (catalog/seriesOption.ts, GRID)
+    top: 16px;
+    bottom: 28px;
     border-left: 1.5px dashed t.$error-main;
     pointer-events: none;
 }

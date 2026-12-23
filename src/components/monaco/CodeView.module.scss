@@ -13,7 +13,7 @@
     > div {
         display: flex;
         min-height: 20px;
-        padding-right: 14px;
+        padding-right: 16px;
         // a long document's lines off the screen are not laid out
         content-visibility: auto;
         contain-intrinsic-height: auto 20px;
@@ -21,9 +21,12 @@
 
     i {
         flex: none;
+        box-sizing: border-box;
         width: 40px;
+        // with the numbers only: code without them starts where the words around it do
+        margin-left: 8px;
         padding-right: 14px;
-        color: t.$text-tertiary;
+        color: t.$text-muted;
         font-style: normal;
         text-align: right;
         user-select: none;

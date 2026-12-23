@@ -26,6 +26,10 @@
     }
 }
 
+$well: t.$bg-well;
+$row-line: t.alpha(t.$border-color-default, 0.46);
+$field-line: t.alpha(t.$border-color-default, 0.77);
+
 // ---------- the filter row ----------
 
 .filter {
@@ -35,31 +39,68 @@
     align-items: center;
     gap: 8px;
     padding: 8px 16px;
-    border-bottom: 1px solid t.$border-color-default;
+    // its fields'
+    --neo-field-bg: #{$well};
+    border-bottom: 1px solid $row-line;
 
-    .column {
-        width: 170px;
-    }
-
+    // as wide as their words
+    .column,
     .op {
-        width: 140px;
+        width: auto;
+        max-width: 240px;
     }
 
     .value {
         width: 160px;
     }
+
+    [aria-haspopup],
+    .value div:has(> input) {
+        height: 28px;
+        font-size: 13px;
+        font-weight: 400;
+        border-radius: t.rounded(6px);
+
+        &:not(:focus, :focus-within, [aria-expanded='true']) {
+            border-color: $field-line;
+        }
+    }
+
+    input,
+    input::placeholder {
+        font-size: 13px;
+    }
+
+    .link {
+        font-weight: 500;
+    }
+}
+
+.add.add {
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    border-radius: t.rounded(6px);
 }
 
 .chip {
     display: inline-flex;
     align-items: center;
     max-width: 320px;
-    height: 26px;
-    padding: 0 3px 0 10px;
+    box-sizing: border-box;
+    height: 28px;
+    padding: 0 2px 0 10px;
     gap: 4px;
-    font-size: 12px;
-    background: t.alpha(t.$neutral-main, 0.3);
-    border-radius: 5px;
+    color: t.$text-soft;
+    font-size: 13px;
+    background: $well;
+    border: 1px solid $field-line;
+    border-radius: t.rounded(6px);
 
     span {
         overflow: hidden;
@@ -71,8 +112,8 @@
         display: grid;
         flex: none;
         place-items: center;
-        width: 20px;
-        height: 20px;
+        width: 24px;
+        height: 24px;
         padding: 0;
         color: t.$text-tertiary;
         background: none;
@@ -102,18 +143,18 @@
 
     table {
         width: 100%;
-        border-collapse: collapse;
+        border-spacing: 0;
     }
 
     th {
         height: 32px;
         padding: 0 12px;
-        color: t.$text-tertiary;
-        font-size: 12px;
-        font-weight: 400;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
         text-align: left;
         white-space: nowrap;
-        box-shadow: inset 0 -1px t.$border-color-default;
+        box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.62);
     }
 
     &.sticky th {
@@ -124,14 +165,19 @@
     }
 
     td {
-        height: 44px;
+        height: 40px;
         padding: 0 12px;
+        color: t.$text-soft;
         white-space: nowrap;
-        border-bottom: 1px solid t.$border-color-default;
+        box-shadow: inset 0 -1px $row-line;
     }
 
     :is(th, td):first-child {
         padding-left: 16px;
+    }
+
+    :is(th, td):last-child {
+        padding-right: 16px;
     }
 
     small {
@@ -152,8 +198,11 @@
     }
 }
 
-.mono {
-    font-family: 'D2Coding', monospace;
+// the table alone; what is said of it stands under, on the page
+.well {
+    overflow-x: auto;
+    background: $well;
+    border-radius: t.rounded(10px);
 }
 
 .bars {
@@ -175,7 +224,7 @@
     }
 
     button:hover {
-        background: t.$hover-bg;
+        background: t.$soft-hover-bg;
     }
 
     button:focus-visible {
@@ -185,7 +234,6 @@
 
     i {
         width: 100%;
-        background: t.$accent-main;
         border-radius: 2px 2px 0 0;
         opacity: 0.75;
     }

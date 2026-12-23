@@ -98,22 +98,13 @@ export const previewOption = (aPanel: any, aOption: any): any => {
     return sOption;
 };
 
-/** An analysis' chart as the others here are drawn: its lines end in a dot, and its axes are quiet. Over the plot of a low one stands where it is highest (studio/Studio: .largest). */
-export const quietChart = (aOption: any, aIsLow: boolean): any => {
-    const isLine = (aSeries: any) => !aSeries.stack;
-    const sLines = aOption.series.filter(isLine).length;
-    return {
-        ...aOption,
-        grid: { ...aOption.grid, top: aIsLow ? 22 : 16, bottom: 28 },
-        xAxis: { ...quietAxis(aOption.xAxis), splitLine: { show: false } },
-        yAxis: quietAxis(aOption.yAxis),
-        series: aOption.series.map((aSeries: any) =>
-            isLine(aSeries)
-                ? { ...aSeries, lineStyle: { ...aSeries.lineStyle, width: 2 }, markPoint: endPoint(aSeries.itemStyle.color, sLines === 1) }
-                : aSeries,
-        ),
-    };
-};
+/** An analysis' chart with the axes of the others here. Over the plot of a low one stands where it is highest (studio/Studio: .largest). */
+export const quietChart = (aOption: any, aIsLow: boolean): any => ({
+    ...aOption,
+    grid: { ...aOption.grid, top: aIsLow ? 22 : aOption.grid.top },
+    xAxis: { ...quietAxis(aOption.xAxis), splitLine: { show: false } },
+    yAxis: quietAxis(aOption.yAxis),
+});
 
 const isPlain = (aUnit: any) => !aUnit?.outFormat || aUnit.outFormat === 'percent' || aUnit.outFormat === 'temperature';
 

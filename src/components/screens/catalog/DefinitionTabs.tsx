@@ -30,7 +30,7 @@ export const ColumnsTab = ({ data: { schema } }: { data: TableData }) => {
         <div className={styles.flatTable} data-testid="catalog-columns">
             <Screen.Table
                 columns={[
-                    { key: 'name', label: t('workspace.catalog.column.label'), render: ({ name }) => <span className={styles.mono}>{name}</span> },
+                    { key: 'name', label: t('workspace.catalog.column.label') },
                     { key: 'type', label: t('workspace.catalog.type.label') },
                     { key: 'role', label: t('workspace.catalog.role.label'), render: ({ role }) => quiet(roleText(role, t)) },
                 ]}
@@ -47,7 +47,7 @@ export const IndexesTab = ({ data: { schema } }: { data: TableData }) => {
         <div className={styles.flatTable} data-testid="catalog-indexes">
             <Screen.Table
                 columns={[
-                    { key: 'name', label: t('workspace.catalog.index.label'), render: ({ name }) => <span className={styles.mono}>{name}</span> },
+                    { key: 'name', label: t('workspace.catalog.index.label') },
                     { key: 'kind', label: t('workspace.catalog.index-kind.label'), render: ({ kind }) => quiet(kind) },
                     { key: 'columns', label: t('workspace.catalog.columns.label'), render: ({ columns }) => columns.join(', ') },
                 ]}
@@ -80,22 +80,20 @@ export const DdlTab = ({ data: { table, schema, version } }: { data: TableData }
         <div className={`${styles.scroll} ${styles.first}`}>
             <section className={styles.ddl}>
                 <CodeView language="sql" text={sText} data-testid="catalog-ddl" />
-                <footer>
-                    <span className={styles.quiet}>{sIsView ? '' : t('workspace.catalog.ddl.hint')}</span>
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        className={styles.button}
-                        icon={<LuCopy size={15} />}
-                        onClick={() => {
-                            ClipboardCopy(sText);
-                            showTranslatedToast(Toast.success, (translate) => translate('workspace.catalog.ddl-copy.success'), { id: 'catalog-ddl' });
-                        }}
-                        data-testid="catalog-ddl-copy"
-                    >
-                        {t('workspace.catalog.ddl-copy.label')}
-                    </Button>
-                </footer>
+                {sIsView ? null : <p className={styles.quiet}>{t('workspace.catalog.ddl.hint')}</p>}
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    className={styles.button}
+                    icon={<LuCopy size={15} />}
+                    onClick={() => {
+                        ClipboardCopy(sText);
+                        showTranslatedToast(Toast.success, (translate) => translate('workspace.catalog.ddl-copy.success'), { id: 'catalog-ddl' });
+                    }}
+                    data-testid="catalog-ddl-copy"
+                >
+                    {t('workspace.catalog.ddl-copy.label')}
+                </Button>
             </section>
         </div>
     );

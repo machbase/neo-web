@@ -80,7 +80,7 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
                     <IconButton
                         variant="ghost"
                         size="icon"
-                        className={filter.open ? `${styles.iconButton} ${styles.on}` : styles.iconButton}
+                        className={filter.open ? `${styles.smallIcon} ${styles.on}` : styles.smallIcon}
                         icon={<LuFilter size={16} />}
                         aria-label={t('workspace.catalog.filter.label')}
                         title={t('workspace.catalog.filter.label')}
@@ -106,10 +106,7 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
             </div>
             <div className={styles.scroll}>
                 {sHasChart && chart ? (
-                    <section
-                        className={zoom ? `${styles.chartCard} ${styles.withStats}` : styles.chartCard}
-                        aria-label={t('workspace.catalog.chart.aria-label')}
-                    >
+                    <section className={styles.chartCard} aria-label={t('workspace.catalog.chart.aria-label')}>
                         <ChartPart
                             title={settings.value}
                             words={[data.unit, aggregateWords(), compareWords()]}
@@ -136,19 +133,23 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
                                 {t('error-page.retry.label')}
                             </button>
                         </p>
-                    ) : rows.data && sFound.length ? (
-                        <DataGrid columns={rows.data.columns} types={rows.data.types} rows={sFound} schema={schema?.columns ?? []} />
+                    ) : rows.data && sTotal ? (
+                        <DataGrid
+                            columns={rows.data.columns}
+                            types={rows.data.types}
+                            rows={sFound}
+                            schema={schema?.columns ?? []}
+                            empty={t('workspace.catalog.no-match.message')}
+                        />
                     ) : (
                         <p className={styles.none} role="status">
                             {rows.loading || state.loading
                                 ? t('workspace.catalog.rows-loading.message')
-                                : sTotal
-                                  ? t('workspace.catalog.no-match.message')
-                                  : range && data.extent?.rows
-                                    ? sAxis?.kind === 'distance'
-                                        ? t('workspace.catalog.no-rows-range.message')
-                                        : t('workspace.catalog.no-rows-period.message')
-                                    : t('workspace.catalog.no-rows-table.message')}
+                                : range && data.extent?.rows
+                                  ? sAxis?.kind === 'distance'
+                                      ? t('workspace.catalog.no-rows-range.message')
+                                      : t('workspace.catalog.no-rows-period.message')
+                                  : t('workspace.catalog.no-rows-table.message')}
                         </p>
                     )}
                     <footer className={styles.foot}>

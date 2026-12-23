@@ -31,7 +31,7 @@ const Part = <T,>({ title, note, read, children }: { title: string; note?: strin
                 {note ? <small>{note}</small> : null}
             </h3>
             {read.error ? (
-                <p className={`${styles.problem} ${styles.under}`} role="alert">
+                <p className={`${styles.problem} ${styles.words}`} role="alert">
                     {read.error}{' '}
                     <button type="button" className={styles.link} onClick={read.reload}>
                         {t('error-page.retry.label')}
@@ -40,7 +40,7 @@ const Part = <T,>({ title, note, read, children }: { title: string; note?: strin
             ) : read.data ? (
                 children(read.data)
             ) : (
-                <p className={styles.under}>{t('workspace.catalog.loading.message')}</p>
+                <p className={styles.words}>{t('workspace.catalog.loading.message')}</p>
             )}
         </section>
     );
@@ -117,22 +117,21 @@ export const OverviewTab = ({ data: { table, schema, extent, tagCount, version }
                                 <div className={styles.flow} data-testid="catalog-rollups">
                                     <Screen.Table
                                         columns={[
-                                            { key: 'name', label: t('common.name.label'), render: ({ name }) => <span className={styles.mono}>{name}</span> },
+                                            { key: 'name', label: t('common.name.label') },
                                             {
                                                 key: 'interval',
                                                 label: t('workspace.catalog.interval.label'),
-                                                align: 'right',
                                                 render: ({ interval }) => formatDuration(interval),
                                             },
                                             {
                                                 key: 'source',
                                                 label: t('workspace.catalog.source.label'),
-                                                render: ({ source }) => <span className={`${styles.mono} ${styles.quiet}`}>{source}</span>,
+                                                render: ({ source }) => <span className={styles.soft}>{source}</span>,
                                             },
                                             {
                                                 key: 'column',
                                                 label: t('workspace.catalog.column.label'),
-                                                render: ({ column }) => <span className={`${styles.mono} ${styles.quiet}`}>{column}</span>,
+                                                render: ({ column }) => <span className={styles.soft}>{column}</span>,
                                             },
                                             {
                                                 key: 'state',
@@ -160,16 +159,16 @@ export const OverviewTab = ({ data: { table, schema, extent, tagCount, version }
                                     />
                                 </div>
                             ) : (
-                                <p className={styles.under}>{t('workspace.catalog.no-rollup.message')}</p>
+                                <p className={styles.words}>{t('workspace.catalog.no-rollup.message')}</p>
                             )
                         }
                     </Part>
                     <Part title={t('workspace.catalog.retention.title')} read={sRetention}>
                         {(aPolicies) =>
                             aPolicies.length ? (
-                                <>
+                                <div className={styles.words}>
                                     {aPolicies.map(({ policy, keeps, checks, state, deletedAt }) => (
-                                        <p key={policy} className={styles.under}>
+                                        <p key={policy}>
                                             <TaggedText
                                                 i18nKey="workspace.catalog.retention.body"
                                                 values={{ policy, keeps: formatDuration(keeps * 1000), checks: formatDuration(checks * 1000) }}
@@ -184,9 +183,9 @@ export const OverviewTab = ({ data: { table, schema, extent, tagCount, version }
                                             {deletedAt ? ` ${t('workspace.catalog.retention-deleted.hint', { time: formatDateTime(deletedAt) })}` : ''}
                                         </p>
                                     ))}
-                                </>
+                                </div>
                             ) : (
-                                <p className={styles.under}>{t('workspace.catalog.no-retention.message')}</p>
+                                <p className={styles.words}>{t('workspace.catalog.no-retention.message')}</p>
                             )
                         }
                     </Part>

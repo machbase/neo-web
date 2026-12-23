@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { LuCloudUpload, LuCodeXml, LuMicroscope } from 'react-icons/lu';
+import { LuCloudUpload, LuCodeXml, LuMicroscope, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { isLocalTime, stageFileQuery, type StageColumn } from '@/api/repository/stages';
 import { Button, Screen } from '@/design-system/components';
 import { useOpenEditor } from '../shared/useOpenInTool';
@@ -32,7 +32,7 @@ export const FileButtons = ({ file, disabled, sql, isMain }: FileButtonsProps) =
             <Button
                 variant="secondary"
                 size="sm"
-                className={button}
+                className={isMain ? button : catalog.button}
                 icon={<LuCodeXml size={15} />}
                 aria-label={t('workspace.stages.open-sql.label')}
                 title={t('workspace.stages.open-sql.label')}
@@ -58,7 +58,7 @@ export const FileButtons = ({ file, disabled, sql, isMain }: FileButtonsProps) =
             <Button
                 variant={isMain ? 'primary' : 'secondary'}
                 size="sm"
-                className={isMain ? `${button} ${styles.main}` : button}
+                className={isMain ? `${button} ${catalog.filled} ${styles.main}` : button}
                 icon={<LuCloudUpload size={15} />}
                 aria-label={t('workspace.stages.load.label')}
                 title={t('workspace.stages.load.label')}
@@ -79,7 +79,7 @@ export const FileColumns = ({ columns, uses }: { columns: readonly StageColumn[]
         <div className={catalog.flatTable} data-testid="stage-file-columns">
             <Screen.Table
                 columns={[
-                    { key: 'name', label: t('workspace.stages.columns.name.label'), render: ({ name }) => <span className={catalog.mono}>{name}</span> },
+                    { key: 'name', label: t('workspace.stages.columns.name.label') },
                     {
                         key: 'type',
                         label: t('workspace.stages.columns.type.label'),
@@ -113,8 +113,9 @@ export const FileUnread = ({ rows }: { rows: FileRows }) => {
     return rows.error ? (
         <Screen.State
             variant="error"
+            icon={<LuTriangleAlert size={22} />}
             title={t('workspace.stages.file.read.error')}
-            actions={<Button onClick={rows.reload}>{t('new-board.try-again.label')}</Button>}
+            actions={<Button icon={<LuRefreshCw size={15} />} onClick={rows.reload}>{t('new-board.try-again.label')}</Button>}
         >
             {rows.error}
         </Screen.State>

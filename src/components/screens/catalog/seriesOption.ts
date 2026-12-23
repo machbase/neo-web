@@ -1,19 +1,14 @@
 import i18n from '@/i18n';
-import { APP_CHART_LINE, resolveEchartsColor } from '@/design-system/theme';
+import { resolveEchartsColor } from '@/design-system/theme';
 import type { CatalogAxis, CatalogRange } from '@/api/repository/catalog';
-import { ChartSeriesColorList } from '@/utils/constants';
 import { formatPlace, formatValue, valueAxis, valueRange, type SeriesPoint } from './catalogModel';
+import styles from './Catalog.module.scss';
 
 /** The plot's place in the chart's box; a drag over it is measured from these too. */
-export const GRID = { left: 48, right: 16, top: 12, bottom: 26 };
+export const GRID = { left: 48, right: 16, top: 16, bottom: 28 };
 
-/** A tag's colour, by its place among the picked ones. */
-export const TAG_COLORS = [
-    'var(--neo-accent-text, #4199ff)',
-    'var(--neo-success-fill, #009688)',
-    'var(--neo-warning-main, #d67f00)',
-    ChartSeriesColorList[7],
-] as const;
+/** A tag's colour, by its place among the picked ones. The first three are the monitoring charts' lines too (monitor/chartOption.ts). */
+export const TAG_COLORS = ['#6f93ff', '#1fa99a', '#d97a2b', '#cc44c4'] as const;
 
 export interface ChartSeries {
     name: string;
@@ -32,7 +27,7 @@ const faint = (aColor: string) => {
         ? `rgba(${sParts
               .slice(1)
               .map((aPart) => parseInt(aPart, 16))
-              .join(', ')}, 0.2)`
+              .join(', ')}, 0.13)`
         : aColor;
 };
 
@@ -40,6 +35,7 @@ const faint = (aColor: string) => {
 const tooltip = (aSeries: readonly ChartSeries[], aColors: readonly string[], aAxis: CatalogAxis['kind']) => (aParams: any) => {
     const sAt = Number((Array.isArray(aParams) ? aParams[0] : aParams)?.axisValue);
     const sBox = document.createElement('div');
+    sBox.className = styles.tip;
     sBox.append(formatPlace(aAxis, sAt));
     aSeries.forEach(({ name, dashed, points }, i) => {
         // each tag has its own places: the nearest one to where the pointer is
@@ -48,18 +44,16 @@ const tooltip = (aSeries: readonly ChartSeries[], aColors: readonly string[], aA
             undefined,
         );
         const sLine = document.createElement('div');
-        const sDot = document.createElement('i');
-        sDot.style.cssText = `display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:2px;background:${aColors[i]}`;
+        const sMark = document.createElement('i');
+        sMark.style.background = aColors[i];
         const sNumber = document.createElement('b');
-        sNumber.style.cssText = 'font-weight:500;margin-left:8px';
         sNumber.textContent =
             sPoint?.value === null || !sPoint
                 ? i18n.t('workspace.catalog.no-value.label')
                 : `${formatValue(sPoint.value)}${sPoint.low !== undefined ? ` (${valueRange(sPoint.low, sPoint.high)})` : ''}`;
         const sName = document.createElement('span');
-        sName.style.cssText = 'display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:nowrap';
         sName.textContent = seriesLabel({ name, dashed });
-        sLine.append(sDot, sName, sNumber);
+        sLine.append(sMark, sNumber, sName);
         sBox.append(sLine);
     });
     return sBox;
@@ -69,8 +63,11 @@ const tooltip = (aSeries: readonly ChartSeries[], aColors: readonly string[], aA
 const tickText = (aValue: number) => (Math.abs(aValue) >= 1e9 ? aValue.toExponential(2) : aValue.toLocaleString('en-US', { maximumSignificantDigits: 6 }));
 
 export const seriesChartOption = (aSeries: readonly ChartSeries[], aRange: CatalogRange, aAxis: CatalogAxis['kind'], aIsLow = false) => {
-    const sText = resolveEchartsColor('var(--neo-text-tertiary, #a3a3a3)', '#a3a3a3');
-    const sGrid = resolveEchartsColor(APP_CHART_LINE, '#323333');
+    const sText = resolveEchartsColor('var(--neo-text-muted, #818181)', '#818181');
+    const sPointer = resolveEchartsColor('var(--neo-text-tertiary, #a3a3a3)', '#a3a3a3');
+    const sWell = resolveEchartsColor('var(--neo-bg-well, #141414)', '#141414');
+    const sAxisLine = resolveEchartsColor('var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', 'rgba(255, 255, 255, 0.13)');
+    const sGrid = resolveEchartsColor('color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent)', 'rgba(255, 255, 255, 0.06)');
     const sColors = aSeries.map(({ color }) => resolveEchartsColor(color, '#4199ff'));
     let sLow = Infinity;
     let sHigh = -Infinity;
@@ -81,7 +78,7 @@ export const seriesChartOption = (aSeries: readonly ChartSeries[], aRange: Catal
             sHigh = Math.max(sHigh, high ?? value);
         }
     const sAxisText = { color: sText, fontSize: 11, hideOverlap: true };
-    const sLine = { lineStyle: { color: sGrid } };
+    const sIsOnly = aSeries.length === 1;
     // the message holds the date letters bare (`MMM d`), since braces in a message are read as its variables
     const sDay = i18n.t('workspace.monitor.axis-day.label').replace(/M+|d/g, '{$&}');
     return {
@@ -91,8 +88,8 @@ export const seriesChartOption = (aSeries: readonly ChartSeries[], aRange: Catal
             type: aAxis === 'time' ? 'time' : 'value',
             min: aRange[0],
             max: aRange[1],
-            axisLine: { ...sLine, onZero: false },
-            axisTick: sLine,
+            axisLine: { lineStyle: { color: sAxisLine }, onZero: false },
+            axisTick: { length: 4, lineStyle: { color: sAxisLine } },
             splitLine: { show: false },
             axisLabel:
                 aAxis === 'time'
@@ -116,19 +113,22 @@ export const seriesChartOption = (aSeries: readonly ChartSeries[], aRange: Catal
             splitNumber: aIsLow ? 2 : 4,
             // the edges are not round values: nothing is drawn at them
             axisLabel: { ...sAxisText, showMinLabel: false, showMaxLabel: false, formatter: tickText },
-            splitLine: { ...sLine, showMinLine: false, showMaxLine: false },
+            splitLine: { lineStyle: { color: sGrid }, showMinLine: false, showMaxLine: false },
         },
         tooltip: {
             trigger: 'axis',
             confine: true,
-            backgroundColor: resolveEchartsColor('var(--neo-tooltip-bg, #222222)', '#222222'),
-            borderColor: resolveEchartsColor('var(--neo-tooltip-border, transparent)', 'transparent'),
-            textStyle: { color: resolveEchartsColor('var(--neo-tooltip-text, #ffffff)', '#ffffff'), fontSize: 12 },
-            axisPointer: { type: 'line', lineStyle: { color: sText, type: 'solid', opacity: 0.6 } },
+            // the box is the formatter's (.tip)
+            padding: 0,
+            backgroundColor: 'transparent',
+            borderWidth: 0,
+            extraCssText: 'box-shadow: none',
+            axisPointer: { type: 'line', lineStyle: { color: sPointer, type: 'solid', opacity: 1 } },
             formatter: tooltip(aSeries, sColors, aAxis),
         },
         series: aSeries.flatMap(({ name, points, dashed }, i) => {
             const sBand = { type: 'line', stack: `band-${i}`, stackStrategy: 'all', symbol: 'none', silent: true, lineStyle: { opacity: 0 } };
+            const sLast = points.map(({ value }) => value !== null).lastIndexOf(true);
             const isAlone = (aIndex: number) => (points[aIndex - 1]?.value ?? null) === null && (points[aIndex + 1]?.value ?? null) === null;
             return [
                 ...(points.some(({ low }) => low !== undefined)
@@ -145,14 +145,30 @@ export const seriesChartOption = (aSeries: readonly ChartSeries[], aRange: Catal
                 {
                     name,
                     type: 'line',
-                    // a value with nothing on either side has no line to be on
+                    // only at the pointer
+                    showSymbol: false,
                     symbol: 'circle',
-                    showAllSymbol: true,
-                    symbolSize: (_: unknown, { dataIndex }: { dataIndex: number }) => (isAlone(dataIndex) ? 4 : 0),
-                    lineStyle: { color: sColors[i], width: 1.5, type: dashed ? 'dashed' : 'solid', opacity: dashed ? 0.7 : 1 },
-                    itemStyle: { color: sColors[i] },
-                    emphasis: { disabled: true },
+                    symbolSize: 8,
+                    lineStyle: { color: sColors[i], width: 2, type: dashed ? [4, 3] : 'solid' },
+                    itemStyle: { color: sColors[i], borderColor: sWell, borderWidth: 2 },
+                    emphasis: { scale: false, lineStyle: { width: 2 } },
                     data: points.map(({ at, value }) => [at, value]),
+                },
+                {
+                    // where the line ends, and the values with nothing on either side, which have no line to be on
+                    name: `${name} dots`,
+                    type: 'scatter',
+                    silent: true,
+                    tooltip: { show: false },
+                    z: 3,
+                    // a scatter's points are see-through unless told
+                    itemStyle: { color: sColors[i], opacity: 1 },
+                    data: points.flatMap(({ at, value }, aIndex) => {
+                        if (value === null) return [];
+                        if (aIndex === sLast)
+                            return [{ value: [at, value], symbolSize: sIsOnly ? 8 : 6, itemStyle: { borderColor: sWell, borderWidth: sIsOnly ? 2 : 1.5 } }];
+                        return isAlone(aIndex) ? [{ value: [at, value], symbolSize: 4 }] : [];
+                    }),
                 },
             ];
         }),

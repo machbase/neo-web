@@ -22,34 +22,30 @@ export interface ChartPartProps {
     onPick: (aRange: CatalogRange) => void;
 }
 
-/** The chart under its name, how it was put together and each line's last value. */
+/** The chart under each line's last value, with its name and how it was put together at the other end. */
 export const ChartPart = ({ title, words, axis, series, waiting, cover, isPart, onPick }: ChartPartProps) => {
     const { t } = useTranslation();
     const { data: sAnswer, error, reload, loading } = series;
+    const sWords = words.filter(Boolean).join(', ');
+    const sLines = (sAnswer?.series ?? []).filter(({ dashed }) => !dashed);
     const sIsEmpty = sAnswer && !sAnswer.series.some(({ points }) => points.length);
     return (
         <>
             <header className={styles.chartHead}>
                 <h3>{title}</h3>
-                <p>
-                    {words.filter(Boolean).join(', ')}
+                <p title={sWords || undefined}>
+                    {sWords}
                     {isPart || !sAnswer || sIsEmpty ? '' : ` · ${t('workspace.catalog.chart.hint')}`}
                 </p>
                 <ul>
-                    {(sAnswer?.series ?? [])
-                        .filter(({ dashed }) => !dashed)
-                        .map(({ name, color, points }, _, aAll) => (
-                            <li key={name} title={name}>
-                                {/* a single line that goes by the chart's own name needs no legend */}
-                                {name === title && aAll.length === 1 ? null : (
-                                    <>
-                                        <i style={{ background: color }} />
-                                        <span>{name}</span>
-                                    </>
-                                )}
-                                <b>{formatValue(points.at(-1)?.value)}</b>
-                            </li>
-                        ))}
+                    {sLines.map(({ name, color, points }) => (
+                        <li key={name} title={name}>
+                            {/* a single line needs no legend: what it is of was picked right over the chart */}
+                            {sLines.length > 1 ? <i style={{ background: color }} /> : null}
+                            <b>{formatValue(points.at(-1)?.value)}</b>
+                            {sLines.length > 1 ? <span>{name}</span> : null}
+                        </li>
+                    ))}
                 </ul>
             </header>
             <div className={loading ? `${styles.plotBox} ${styles.stale}` : styles.plotBox}>
