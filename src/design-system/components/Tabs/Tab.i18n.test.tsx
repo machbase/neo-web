@@ -30,7 +30,7 @@ test.each([
     ['catalog', 'Data explorer', '데이터 탐색기'],
     ['stages', 'Stages', '스테이지'],
     ['import', 'Import data', '데이터 가져오기'],
-    ['loads', 'Load history', '적재 기록'],
+    ['loads', 'Load history', '적재 이력'],
     ['studio', 'Analysis studio', '분석 스튜디오'],
     ['system', 'System status', '시스템 상태'],
     ['collect', 'Collection health', '수집 상태'],

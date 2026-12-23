@@ -186,7 +186,7 @@ describe('localized workspace navigation', () => {
         const labels = within(screen.getByTestId('workspace-nav')).getAllByRole('button').map(button => button.textContent);
         expect(labels).toEqual(expect.arrayContaining([
             '작업 공간', '데이터', '수집', '분석', '시각화', '모니터링', '개발', '관리', '도움말',
-            '홈', '내 작업 공간', '쿼리 이력', '데이터 탐색기', '스테이지', '데이터 가져오기', '적재 기록', '분석 스튜디오', '시스템 상태', '수집 상태',
+            '홈', '내 작업 공간', '쿼리 이력', '데이터 탐색기', '스테이지', '데이터 가져오기', '적재 이력', '분석 스튜디오', '시스템 상태', '수집 상태',
             'SQL 편집기', 'TQL 편집기', '워크시트', '태그 분석기', '대시보드',
         ]));
         const t = i18n.getFixedT('ko');
