@@ -1,0 +1,146 @@
+@use '@/design-system/tokens' as t;
+
+// My workspace's dialogs (#1610), as the mockup's (neo-web-1610-시안소스/v3, style.css .dlg, lib0.css .vwl).
+$side: 20px;
+
+// twice: over the design system's dialog, which the other screens keep
+.dialog.dialog {
+    width: 460px;
+    min-width: 0;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 32px);
+    border-radius: t.rounded(10px);
+    box-shadow: t.$shadow-xl;
+}
+
+.wide.wide {
+    width: 560px;
+}
+
+.header.header {
+    flex: none;
+    min-height: 28px;
+    padding: 12px 10px 4px $side;
+}
+
+.title.title {
+    min-width: 0;
+    font-size: 14px;
+    line-height: 21px;
+}
+
+.close.close {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    color: t.$text-tertiary;
+    border-radius: t.rounded(6px);
+
+    &:hover {
+        color: t.$text-soft;
+        background: t.$soft-hover-bg;
+    }
+}
+
+.body.body {
+    gap: 12px;
+    padding: 4px $side 16px;
+    font-size: 13px;
+    line-height: 1.5;
+    --label-text: #{t.$text-secondary};
+
+    > p {
+        margin: 0;
+        color: t.$text-secondary;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+
+        // the app's font has one weight: what stands out does so by its color
+        b {
+            color: t.$text-primary;
+        }
+
+        // text needs more room over the buttons than a list or a field, which end in a line
+        &:last-child {
+            margin-bottom: 12px;
+        }
+    }
+
+    > .hint {
+        color: t.$text-tertiary;
+    }
+}
+
+.footer.footer {
+    flex: none;
+    padding: 12px $side;
+    border-top: 1px solid t.alpha(t.$border-color-default, 0.77);
+
+    // as the page's own buttons stand
+    button {
+        box-sizing: border-box;
+        height: 30px;
+        min-height: 30px;
+        padding: 0 12px;
+        font-size: 13px;
+        border-radius: t.rounded(6px);
+
+        // the button fills this with its icon
+        :has(> svg) {
+            width: 15px;
+            height: 15px;
+        }
+    }
+}
+
+// the accounts a document can be shared with: the boxes start where the text over them does
+.accounts {
+    flex: none;
+    max-height: 284px;
+    margin: 4px (-$side) 0;
+    padding: 0 12px;
+    color: t.$text-primary;
+    overflow: auto;
+    list-style: none;
+    scrollbar-width: thin;
+
+    li {
+        display: flex;
+        align-items: center;
+        min-height: 38px;
+
+        > :first-child {
+            flex: 1;
+            min-width: 0;
+        }
+    }
+
+    // the whole row is the box to check
+    label {
+        gap: 10px;
+        height: 34px;
+        padding: 0 8px;
+        border-radius: t.rounded(6px);
+
+        &:hover {
+            background: t.$soft-hover-bg;
+        }
+
+        > [type='checkbox'] + span {
+            box-sizing: border-box;
+            width: 16px;
+            height: 16px;
+            border-radius: t.rounded(4px);
+        }
+
+        > [type='checkbox']:not(:checked) + span {
+            border-color: t.$border-color-strong;
+        }
+
+        > :last-child {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+}

@@ -20,6 +20,7 @@ import { formatCount, formatSize } from '../history/historyModel';
 import { StageModal } from '../shared/StageModal';
 import { docLinkOf, linkToDoc, markSaved } from './docTab';
 import { canSaveTab, languageOf, suggestName, tabContent, tabSummary, withKind } from './documentKinds';
+import { DocumentDialog } from './DocumentDialog';
 import { FirstSaveModal } from './FirstSaveModal';
 import { useDocTab, useShowDocument } from './useDocTab';
 import { useLibrary } from './useLibrary';
@@ -122,6 +123,8 @@ export const AddDocumentModal = ({ onClose, tabId, name }: AddDocumentModalProps
     // the first document makes the table it is kept in: how that went, once it did not go through
     const [sSetup, setSetup] = useState<WorkspaceFailure['setup']>();
     const [sTakenOver, setTakenOver] = useState<'file' | 'stage'>();
+    // over an open tab it is one of that screen's dialogs
+    const sGround = tabId ? '' : dialog.ground;
 
     const choose = (aRow: Row | undefined) => {
         setPicked(aRow);
@@ -277,6 +280,7 @@ export const AddDocumentModal = ({ onClose, tabId, name }: AddDocumentModalProps
                 onClose={onClose}
                 onSaveFile={sPicked?.tab ? () => setTakenOver('file') : undefined}
                 onRetry={() => void handleSave()}
+                className={sGround}
             />
         );
 
@@ -311,150 +315,153 @@ export const AddDocumentModal = ({ onClose, tabId, name }: AddDocumentModalProps
     const sCut = sStages?.ok ? sStages.data.cut : [];
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={list.dialog} data-testid="library-add-modal">
-            <Modal.Header>
-                <Modal.Title>{t('workspace.library.add.title')}</Modal.Title>
-                <Modal.Close />
-            </Modal.Header>
-            <Modal.Body>
-                <div className={list.head}>
-                    <div className={list.segment} role="group" aria-label={t('workspace.library.add.sources.aria-label')}>
-                        {(
-                            [
-                                ['tabs', 'workspace.library.add.tabs.label', sTabs.length],
-                                ['stages', 'workspace.library.add.stages.label', sStages?.ok ? sFiles.length : ''],
-                            ] as const
-                        ).map(([aSource, aLabel, aCount]) => (
-                            <button
-                                key={aSource}
-                                type="button"
-                                aria-pressed={aSource === sSource}
-                                onClick={() => handleSource(aSource)}
-                                data-testid={`library-add-${aSource}`}
-                            >
-                                {t(aLabel)} <span>{aCount}</span>
-                            </button>
-                        ))}
-                    </div>
-                    <label className={list.search}>
-                        <LuSearch size={16} aria-hidden />
-                        <input
-                            type="text"
-                            value={sQuery}
-                            placeholder={t(sIsStages ? 'workspace.library.add.search-stages.placeholder' : 'workspace.library.add.search-tabs.placeholder')}
-                            aria-label={t(sIsStages ? 'workspace.library.add.search-stages.placeholder' : 'workspace.library.add.search-tabs.placeholder')}
-                            onChange={(aEvent) => handleSearch(aEvent.target.value)}
-                            data-testid="library-add-search"
-                        />
-                    </label>
+        <DocumentDialog
+            title={t('workspace.library.add.title')}
+            isWide
+            onClose={onClose}
+            className={`${list.dialog} ${sGround}`}
+            data-testid="library-add-modal"
+            footer={
+                <>
+                    <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>
+                    <Button loading={sIsSaving} disabled={!sPicked} onClick={() => void handleSave()} data-testid="library-add-confirm">
+                        {sSame ? t('workspace.library.save-version.label', { version: sSame.version + 1 }) : t('group-widget.add.label')}
+                    </Button>
+                </>
+            }
+        >
+            <div className={list.head}>
+                <div className={`${list.segment} ${styles.segment}`} role="group" aria-label={t('workspace.library.add.sources.aria-label')}>
+                    {(
+                        [
+                            ['tabs', 'workspace.library.add.tabs.label', sTabs.length],
+                            ['stages', 'workspace.library.add.stages.label', sStages?.ok ? sFiles.length : ''],
+                        ] as const
+                    ).map(([aSource, aLabel, aCount]) => (
+                        <button
+                            key={aSource}
+                            type="button"
+                            aria-pressed={aSource === sSource}
+                            onClick={() => handleSource(aSource)}
+                            data-testid={`library-add-${aSource}`}
+                        >
+                            {t(aLabel)} <span>{aCount}</span>
+                        </button>
+                    ))}
                 </div>
-                <div
-                    className={list.list}
-                    role="radiogroup"
-                    aria-label={t(sIsStages ? 'workspace.library.add.stages.label' : 'workspace.library.add.tabs.label')}
-                    ref={sListRef}
-                    onKeyDown={handleListKey}
-                    data-testid="library-add-list"
-                >
-                    {sShown.map((aRow, aIndex) => {
-                        const sIsPicked = aRow.key === sPicked?.key;
-                        return (
-                            <button
-                                key={aRow.key}
-                                type="button"
-                                role="radio"
-                                aria-checked={sIsPicked}
-                                tabIndex={sIsPicked || (aIndex === 0 && !sShown.some((aOther) => aOther.key === sPicked?.key)) ? 0 : -1}
-                                autoFocus={sIsPicked}
-                                onClick={() => choose(aRow)}
-                                data-testid={`library-add-row-${aRow.key}`}
-                            >
-                                <i aria-hidden>{icons(aRow.icon)}</i>
-                                <span>
-                                    <b title={aRow.name}>{aRow.name}</b>
-                                    <em>{aRow.detail}</em>
-                                </span>
-                                <small>{aRow.note}</small>
-                            </button>
-                        );
-                    })}
-                    {sShown.length === 0 ? none() : null}
-                    {sRows.length > sShown.length ? (
-                        <p>{t('workspace.library.add.more.message', { countText: formatCount(sRows.length - sShown.length) })}</p>
-                    ) : null}
-                    {sIsStages && sCut.length ? <p>{t('workspace.library.add.cut.message', { stages: sCut.join(', ') })}</p> : null}
-                    {sIsStages
-                        ? sUnread.map(({ stage, reason }) => (
-                              <p key={stage} role="alert">
-                                  {t('workspace.library.add.unlisted.error', { stage })} <span>{reason}</span>
-                              </p>
-                          ))
-                        : null}
-                </div>
-                {sIsStages && sStages?.ok ? (
-                    <p className={list.note}>
-                        <TaggedText
-                            i18nKey="workspace.library.add.folder.hint"
-                            values={{}}
-                            components={{
-                                stage: <button type="button" className={list.link} onClick={() => setTakenOver('stage')} data-testid="library-add-stage" />,
-                            }}
-                        />
-                    </p>
-                ) : null}
-                {sPicked ? (
-                    <>
-                        <Input
-                            id={sNameId}
-                            label={t('common.name.label')}
-                            fullWidth
-                            autoComplete="off"
-                            maxLength={255}
-                            value={sName}
-                            error={sIsNameless ? t('workspace.library.name.error') : undefined}
-                            data-testid="library-add-name"
-                            onChange={(aEvent) => {
-                                setName(aEvent.target.value);
-                                setIsNameless(false);
-                            }}
-                            onKeyDown={(aEvent) => {
-                                if (aEvent.key === 'Enter' && !aEvent.nativeEvent.isComposing) void handleSave();
-                            }}
-                        />
-                        {sContent ? (
-                            <details
-                                className={styles.peek}
-                                key={sPicked.key}
-                                onToggle={(aEvent) => setPeeked(aEvent.currentTarget.open ? sPicked.key : undefined)}
-                            >
-                                <summary data-testid="library-add-content">{t('workspace.library.add.peek.label')}</summary>
-                                <div>
-                                    <CodeView language={languageOf(sKind)!} text={sContent} />
-                                </div>
-                            </details>
-                        ) : null}
-                        <p className={list.note}>
-                            {sSame
-                                ? t('workspace.library.next-version.hint', { name: sSame.name, version: sSame.version })
-                                : sPicked.file
-                                  ? t('workspace.library.add.file.hint')
-                                  : t('workspace.library.add.version.hint')}
-                        </p>
-                    </>
-                ) : null}
-                {sFailure ? (
-                    <Alert
-                        title={t('workspace.library.save.error')}
-                        message={sFailure === 'closed' ? t('workspace.library.add.closed.error') : workspaceFailureText(sFailure, t)}
+                <label className={list.search}>
+                    <LuSearch size={16} aria-hidden />
+                    <input
+                        type="text"
+                        value={sQuery}
+                        placeholder={t(sIsStages ? 'workspace.library.add.search-stages.placeholder' : 'workspace.library.add.search-tabs.placeholder')}
+                        aria-label={t(sIsStages ? 'workspace.library.add.search-stages.placeholder' : 'workspace.library.add.search-tabs.placeholder')}
+                        onChange={(aEvent) => handleSearch(aEvent.target.value)}
+                        data-testid="library-add-search"
                     />
+                </label>
+            </div>
+            <div
+                className={`${list.list} ${styles.list}`}
+                role="radiogroup"
+                aria-label={t(sIsStages ? 'workspace.library.add.stages.label' : 'workspace.library.add.tabs.label')}
+                ref={sListRef}
+                onKeyDown={handleListKey}
+                data-testid="library-add-list"
+            >
+                {sShown.map((aRow, aIndex) => {
+                    const sIsPicked = aRow.key === sPicked?.key;
+                    return (
+                        <button
+                            key={aRow.key}
+                            type="button"
+                            role="radio"
+                            aria-checked={sIsPicked}
+                            tabIndex={sIsPicked || (aIndex === 0 && !sShown.some((aOther) => aOther.key === sPicked?.key)) ? 0 : -1}
+                            autoFocus={sIsPicked}
+                            onClick={() => choose(aRow)}
+                            data-testid={`library-add-row-${aRow.key}`}
+                        >
+                            <i aria-hidden>{icons(aRow.icon)}</i>
+                            <span>
+                                <b title={aRow.name}>{aRow.name}</b>
+                                <em>{aRow.detail}</em>
+                            </span>
+                            <small>{aRow.note}</small>
+                        </button>
+                    );
+                })}
+                {sShown.length === 0 ? none() : null}
+                {sRows.length > sShown.length ? (
+                    <p>{t('workspace.library.add.more.message', { countText: formatCount(sRows.length - sShown.length) })}</p>
                 ) : null}
-            </Modal.Body>
-            <Modal.Footer>
-                <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>
-                <Button loading={sIsSaving} disabled={!sPicked} onClick={() => void handleSave()} data-testid="library-add-confirm">
-                    {sSame ? t('workspace.library.save-version.label', { version: sSame.version + 1 }) : t('group-widget.add.label')}
-                </Button>
-            </Modal.Footer>
-        </Modal.Root>
+                {sIsStages && sCut.length ? <p>{t('workspace.library.add.cut.message', { stages: sCut.join(', ') })}</p> : null}
+                {sIsStages
+                    ? sUnread.map(({ stage, reason }) => (
+                          <p key={stage} role="alert">
+                              {t('workspace.library.add.unlisted.error', { stage })} <span>{reason}</span>
+                          </p>
+                      ))
+                    : null}
+            </div>
+            {sIsStages && sStages?.ok ? (
+                <p className={list.note}>
+                    <TaggedText
+                        i18nKey="workspace.library.add.folder.hint"
+                        values={{}}
+                        components={{
+                            stage: <button type="button" className={list.link} onClick={() => setTakenOver('stage')} data-testid="library-add-stage" />,
+                        }}
+                    />
+                </p>
+            ) : null}
+            {sPicked ? (
+                <>
+                    <Input
+                        id={sNameId}
+                        className={styles.name}
+                        label={t('common.name.label')}
+                        fullWidth
+                        autoComplete="off"
+                        maxLength={255}
+                        value={sName}
+                        error={sIsNameless ? t('workspace.library.name.error') : undefined}
+                        data-testid="library-add-name"
+                        onChange={(aEvent) => {
+                            setName(aEvent.target.value);
+                            setIsNameless(false);
+                        }}
+                        onKeyDown={(aEvent) => {
+                            if (aEvent.key === 'Enter' && !aEvent.nativeEvent.isComposing) void handleSave();
+                        }}
+                    />
+                    {sContent ? (
+                        <details
+                            className={styles.peek}
+                            key={sPicked.key}
+                            onToggle={(aEvent) => setPeeked(aEvent.currentTarget.open ? sPicked.key : undefined)}
+                        >
+                            <summary data-testid="library-add-content">{t('workspace.library.add.peek.label')}</summary>
+                            <div>
+                                <CodeView language={languageOf(sKind)!} text={sContent} />
+                            </div>
+                        </details>
+                    ) : null}
+                    <p>
+                        {sSame
+                            ? t('workspace.library.next-version.hint', { name: sSame.name, version: sSame.version })
+                            : sPicked.file
+                              ? t('workspace.library.add.file.hint')
+                              : t('workspace.library.add.version.hint')}
+                    </p>
+                </>
+            ) : null}
+            {sFailure ? (
+                <Alert
+                    title={t('workspace.library.save.error')}
+                    message={sFailure === 'closed' ? t('workspace.library.add.closed.error') : workspaceFailureText(sFailure, t)}
+                />
+            ) : null}
+        </DocumentDialog>
     );
 };

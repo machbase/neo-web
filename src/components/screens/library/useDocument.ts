@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getSharedDoc } from '@/api/repository/workspaceShares';
 import { getWorkspaceDoc, getWorkspaceDocContent, type WorkspaceDoc, type WorkspaceDocView, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
 
 interface DocumentState {
@@ -27,8 +28,8 @@ const withoutUnread = (aState: DocumentState, aRevision: number): DocumentState 
 const withContent = (aState: DocumentState, aRevision: number, aResult: Awaited<ReturnType<typeof getWorkspaceDocContent>>): DocumentState =>
     aResult.ok ? { ...withoutUnread(aState, aRevision), contents: { ...aState.contents, [aRevision]: aResult.data } } : { ...aState, unread: { ...aState.unread, [aRevision]: aResult } };
 
-/** One document of My workspace: its latest version, and the content of the version on screen. */
-export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => {
+/** One document of My workspace: its latest version, and the content of the version on screen. `aIsShared`: one shared with this account, at its published version. */
+export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined, aIsShared = false) => {
     const [sState, setState] = useState<DocumentState>(() => blank(aId));
     const sShown = sState.id === aId ? sState : blank(aId);
     const sCurrentId = useRef(aId);
@@ -40,8 +41,8 @@ export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => 
     /** Whether the document is still the one on screen: another may be picked while a request is out. */
     const isCurrent = useCallback((aDocId: string) => sCurrentId.current === aDocId, []);
 
-    /** Takes a view of the latest version; `hold` keeps the version on screen there. One of another document is not taken. */
-    const accept = useCallback((aView: WorkspaceDocView, aHold = false) => {
+    /** Takes a view of the latest version; `hold` keeps the version on screen there, 'picked' only one that was picked. One of another document is not taken. */
+    const accept = useCallback((aView: WorkspaceDocView, aHold: boolean | 'picked' = false) => {
         if (sCurrentId.current !== aView.id) return;
         sTaken.current = aView;
         setState((aState) => {
@@ -51,7 +52,7 @@ export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => 
                 view: aView,
                 contents: { ...sBase.contents, [aView.version]: aView.content },
                 unread: sBase.unread,
-                selected: aHold ? sBase.selected || (sBase.view?.version ?? 0) : 0,
+                selected: aHold ? sBase.selected || (aHold === 'picked' ? 0 : (sBase.view?.version ?? 0)) : 0,
             };
         });
     }, []);
@@ -68,23 +69,23 @@ export const useDocument = (aId: string, aSummary: WorkspaceDoc | undefined) => 
                 setState((aState) => (aState.id === aId ? withContent(aState, aRevision, sResult) : aState));
                 if (!sResult.ok) fail(sResult);
             } else {
-                const sResult = await getWorkspaceDoc(aId).catch(() => undefined);
+                const sResult = await (aIsShared ? getSharedDoc : getWorkspaceDoc)(aId).catch(() => undefined);
                 if (!sResult || sCurrentId.current !== aId) return;
                 if (!sResult.ok) return fail(sResult);
                 accept(sResult.data, aHold);
             }
         },
-        [aId, accept],
+        [aId, accept, aIsShared],
     );
 
-    // the document itself: when it is picked, and when the list says it has moved on
+    // the document itself: when it is picked, and when the list, each time it is read, says it has moved on
     const sKnown = sShown.view;
     const sIsCurrent = !!sKnown && (!aSummary || sKnown.version === aSummary.version);
     useEffect(() => {
         const sIsTaken = !!sKnown && sTaken.current?.id === aId && sTaken.current.version === aSummary?.version;
         if (!sIsCurrent && !sIsTaken) void read(0, !!sKnown && sShown.selected !== 0);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [aId, aSummary?.version]);
+    }, [aId, aSummary]);
 
     // the other versions' contents, one at a time once the document is on screen: what each changed is worked out from them
     const sContents = useRef(sShown.contents);

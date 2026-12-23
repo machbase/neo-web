@@ -9810,13 +9810,24 @@
         },
         "library": {
             "title": "マイワークスペース",
-            "denied": {
-                "title": "現在、マイワークスペースを利用できるのはSYSアカウントのみです",
-                "body": "アカウント間で文書を共有できるようになると、他のアカウントでも利用できます。",
-                "message": "現在はSYSアカウントでのみ利用できます。"
-            },
             "search": {
-                "placeholder": "文書を検索"
+                "placeholder": "文書・所有者を検索",
+                "aria-label": "文書・所有者を検索"
+            },
+            "own": {
+                "title": "自分の文書"
+            },
+            "shared-in": {
+                "title": "共有された文書"
+            },
+            "shared-by": {
+                "label": "{{name}} 所有 · 閲覧"
+            },
+            "private": {
+                "label": "自分のみ"
+            },
+            "share-button": {
+                "label": "共有"
             },
             "no-match": {
                 "message": "一致する文書はありません"
@@ -9871,6 +9882,15 @@
             "conflict-restore": {
                 "error": "新しいバージョンが保存されたため、文書を復元できませんでした。"
             },
+            "conflict-share": {
+                "error": "新しいバージョンが保存されたため、文書を共有できませんでした。"
+            },
+            "conflict-share-latest": {
+                "error": "新しいバージョンが保存されたため、最新バージョンを共有できませんでした。"
+            },
+            "conflict-share-first": {
+                "body": "文書は共有されませんでした。"
+            },
             "conflict-delete": {
                 "error": "新しいバージョンが保存されたため、文書を削除できませんでした。"
             },
@@ -9913,8 +9933,8 @@
             "restored": {
                 "label": "v{{version}} から復元"
             },
-            "published": {
-                "label": "v{{version}} を公開"
+            "same-as": {
+                "label": "v{{version}} と同じ"
             },
             "created": {
                 "label": "初回保存"
@@ -10118,6 +10138,18 @@
                 },
                 "removed-mark": {
                     "label": "削除"
+                },
+                "moved": {
+                    "label": "移動"
+                },
+                "moved-mark": {
+                    "label": "移動"
+                },
+                "resized": {
+                    "label": "サイズ変更"
+                },
+                "resized-mark": {
+                    "label": "サイズ変更"
                 }
             },
             "part": {
@@ -10163,6 +10195,15 @@
                 "text": {
                     "label": "テキスト"
                 },
+                "moved": {
+                    "label": "{{name}} を移動"
+                },
+                "resized": {
+                    "label": "{{name}} のサイズを変更"
+                },
+                "source-order": {
+                    "label": "データソースの順序"
+                },
                 "layout": {
                     "label": "グラフ配置"
                 },
@@ -10170,84 +10211,31 @@
                     "label": "差の設定"
                 }
             },
-            "note": {
-                "place": {
-                    "label": "位置またはサイズ"
-                },
-                "settings": {
-                    "label": "設定"
-                },
-                "tags-added": {
-                    "label_other": "タグ {{tags}} を追加"
-                },
-                "tags-removed": {
-                    "label_other": "タグ {{tags}} を削除"
-                }
-            },
             "diff": {
                 "line": {
                     "added": {
                         "summary_other": "{{countText}}行を追加"
-                    },
-                    "changed": {
-                        "summary_other": "{{countText}}行を変更"
                     },
                     "removed": {
                         "summary_other": "{{countText}}行を削除"
                     }
                 },
                 "panel": {
-                    "added": {
-                        "summary_other": "パネル{{countText}}個を追加"
-                    },
-                    "changed": {
-                        "summary_other": "パネル{{countText}}個を変更"
-                    },
-                    "removed": {
-                        "summary_other": "パネル{{countText}}個を削除"
-                    },
                     "kept": {
                         "summary_other": "パネル{{countText}}個は変更なし"
                     }
                 },
                 "chart": {
-                    "added": {
-                        "summary_other": "グラフ{{countText}}個を追加"
-                    },
-                    "changed": {
-                        "summary_other": "グラフ{{countText}}個を変更"
-                    },
-                    "removed": {
-                        "summary_other": "グラフ{{countText}}個を削除"
-                    },
                     "kept": {
                         "summary_other": "グラフ{{countText}}個は変更なし"
                     }
                 },
                 "cell": {
-                    "added": {
-                        "summary_other": "セル{{countText}}個を追加"
-                    },
-                    "changed": {
-                        "summary_other": "セル{{countText}}個を変更"
-                    },
-                    "removed": {
-                        "summary_other": "セル{{countText}}個を削除"
-                    },
                     "kept": {
                         "summary_other": "セル{{countText}}個は変更なし"
                     }
                 },
                 "source": {
-                    "added": {
-                        "summary_other": "データソース{{countText}}個を追加"
-                    },
-                    "changed": {
-                        "summary_other": "データソース{{countText}}個を変更"
-                    },
-                    "removed": {
-                        "summary_other": "データソース{{countText}}個を削除"
-                    },
                     "kept": {
                         "summary_other": "データソース{{countText}}個は変更なし"
                     }
@@ -10255,9 +10243,6 @@
                 "more": {
                     "added": {
                         "summary": "{{countText}}件追加"
-                    },
-                    "changed": {
-                        "summary": "{{countText}}件変更"
                     },
                     "removed": {
                         "summary": "{{countText}}件削除"
@@ -10368,6 +10353,100 @@
             "kind": {
                 "analysis": {
                     "label": "分析"
+                }
+            },
+            "share": {
+                "title": "文書を共有",
+                "body": "選択したアカウントは共有中のバージョン（v{{version}}）の内容を閲覧できるだけです。その後に保存した内容は表示されません。",
+                "loading": {
+                    "message": "アカウントを読み込み中…"
+                },
+                "none": {
+                    "message": "共有できる他のアカウントがありません。"
+                },
+                "save": {
+                    "label": "保存"
+                },
+                "error": "共有設定は保存されませんでした。"
+            },
+            "share-first": {
+                "body": "選択したアカウントは最新バージョン（v{{version}}）の内容を閲覧できるだけです。その後に保存した内容は表示されません。",
+                "error": "共有できませんでした。"
+            },
+            "share-latest": {
+                "label": "最新バージョンを共有",
+                "tooltip": "共有先のアカウントに表示されるバージョンが v{{version}} から最新バージョンに変わります。",
+                "success_other": "{{count}} 件のアカウントが最新バージョンを閲覧できます",
+                "error": "共有中のバージョンは変更されませんでした。"
+            },
+            "share-version": {
+                "success_other": "{{count}} 件のアカウントが v{{version}} を閲覧できます",
+                "error": "v{{version}} を共有できませんでした。{{reason}}"
+            },
+            "share-none": {
+                "success": "自分だけが閲覧できるようになりました"
+            },
+            "share-unconfirmed": {
+                "error": "共有されたかどうかを確認できませんでした。"
+            },
+            "share-load": {
+                "error": "共有先のアカウントを読み込めませんでした。"
+            },
+            "shared-with": {
+                "label": "{{names}} と共有中"
+            },
+            "shared-count": {
+                "label_other": "{{count}} 件のアカウントと共有中"
+            },
+            "shared-version": {
+                "label_other": "v{{version}} を {{count}} 件のアカウントと共有中"
+            },
+            "shared-now": {
+                "label": "共有中"
+            },
+            "shared-unknown": {
+                "label": "共有状態不明"
+            },
+            "delete-shared": {
+                "body_other": "共有先の {{count}} 件のアカウントからも閲覧できなくなります。"
+            },
+            "delete-shared-unknown": {
+                "body": "共有先のアカウントからも閲覧できなくなります。"
+            },
+            "shared-none": {
+                "title": "共有された文書はありません",
+                "body": "SYSアカウントが文書を共有すると、ここに表示されます。"
+            },
+            "unshared": {
+                "body": "文書が削除されたか、共有が解除されました。"
+            },
+            "view-only": {
+                "label": "共有された文書 · 閲覧のみ"
+            },
+            "layout": {
+                "title": "配置",
+                "version": {
+                    "aria-label": "v{{version}} の配置"
+                }
+            },
+            "setting": {
+                "width": {
+                    "label": "幅"
+                },
+                "height": {
+                    "label": "高さ"
+                },
+                "on": {
+                    "label": "オン"
+                },
+                "off": {
+                    "label": "オフ"
+                },
+                "other": {
+                    "label": "その他の設定"
+                },
+                "becomes": {
+                    "label": "変更後"
                 }
             }
         },

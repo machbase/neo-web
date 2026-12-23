@@ -4,3 +4,9 @@
 .plain.plain:not(:disabled) {
     color: t.$text-primary;
 }
+
+// a dialog one of them opens, and the fields in it. Not one over a tab of the existing screens
+:global(:root:not([data-neo-scheme])) .ground {
+    --neo-dialog-bg: #262626;
+    --neo-field-bg: #262626;
+}

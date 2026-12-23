@@ -1,7 +1,57 @@
 @use '@/design-system/tokens' as t;
 
-// My workspace's document (#1610): the version on screen over the whole width, its versions in a column on the right
-// with one line between. Only the content and the list scroll; under 520px the list goes below and the page scrolls.
+// My workspace's document (#1610): the version on screen over the whole width, its versions in a column on the right.
+// Three grounds, each a step darker: the page, the well what is shown stands in (a text, a chart), the frame around.
+// Only the content and the list scroll; under 520px the list goes below and the page scrolls.
+$well: t.$bg-well;
+$edge: 16px;
+// lines and grounds that are a part of the ones there are: a button's line, a field's (and under the pointer), a
+// button's ground under the pointer
+$button-line: t.alpha(t.$border-color-strong, 0.36);
+$field-line: t.alpha(t.$border-color-default, 0.77);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.61);
+$button-hover: t.alpha(t.$list-hover-bg, 0.77);
+
+// twice: the frame has a ground of its own
+.page.page {
+    background: t.$bg-primary;
+
+    // its icon buttons (the design system's ghost button)
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    [data-screen-title] {
+        font-size: 20px;
+        line-height: 28px;
+    }
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+
+    // nothing to show, or it could not be read
+    [data-state] {
+        > i {
+            background: t.alpha(t.$border-color-default, 0.38);
+        }
+
+        > h3 {
+            font-size: 15px;
+            line-height: 22px;
+        }
+
+        > p {
+            color: t.$text-tertiary;
+        }
+    }
+}
+
+@mixin well {
+    background: $well;
+    border-radius: t.rounded(10px);
+}
+
 .document {
     display: flex;
     flex: 1;
@@ -24,8 +74,7 @@
     gap: 4px 16px;
     box-sizing: border-box;
     min-height: 44px;
-    padding: 6px 16px;
-    border-bottom: 1px solid t.$border-color-default;
+    padding: 0 0 6px $edge;
 
     p {
         display: flex;
@@ -36,13 +85,13 @@
         min-width: 0;
         margin: 0;
         color: t.$text-tertiary;
-        font-size: 12.5px;
+        font-size: 12px;
         line-height: 20px;
     }
 
     b {
         margin-right: 2px;
-        color: t.$text-primary;
+        color: t.$text-soft;
         font-size: 13px;
         font-weight: 500;
     }
@@ -64,9 +113,119 @@
     gap: 8px;
 }
 
-// a secondary button that reads as one to press, not as a disabled one
-.plain.plain:not(:disabled) {
-    color: t.$text-primary;
+// the page's buttons stand in one height
+.action.action {
+    gap: 7px;
+    box-sizing: border-box;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 12px;
+    font-size: 13px;
+    border-radius: t.rounded(6px);
+
+    // the button fills this with its icon
+    &:not(.square) :has(> svg) {
+        width: 15px;
+        height: 15px;
+    }
+}
+
+// the ones that are not the page's main one: a line around the words, and no ground. Only the ground answers the pointer
+.outlined.outlined {
+    font-weight: 400;
+    border-color: $button-line;
+
+    &:not(:disabled) {
+        color: t.$text-soft;
+
+        &:hover {
+            color: t.$text-soft;
+            background: $button-hover;
+        }
+
+        svg,
+        &:hover svg {
+            color: t.$text-tertiary;
+        }
+    }
+}
+
+.square.square {
+    --ghost-hover-bg: #{$button-hover};
+    width: 30px;
+    padding: 0;
+}
+
+.tool.tool {
+    border-radius: t.rounded(6px);
+}
+
+// how new the document is, then who sees it: said whole, a long name beside it is cut short
+.meta {
+    display: flex;
+    font-size: 12px;
+    line-height: 18px;
+
+    i {
+        margin: 0 6px;
+        font-style: normal;
+    }
+}
+
+.page > header > p:has(> .meta) {
+    flex-shrink: 0;
+    flex-basis: auto;
+    // the focus ring of the words that open the share dialog is not cut off
+    overflow: visible;
+}
+
+// words in a line that open something
+.link {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    background: none;
+    border: 0;
+    border-radius: t.rounded(4px);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+    }
+}
+
+@container (max-width: 600px) {
+    .meta > span:first-child:not(:last-child) {
+        display: none;
+    }
+}
+
+// the buttons go below; what is beside the name still cuts it short rather than going there too
+@container (max-width: 460px) {
+    .page > header:has(.meta) {
+        flex-wrap: wrap;
+
+        > h2 {
+            flex: 1 1 0;
+            max-width: max-content;
+        }
+
+        > p {
+            flex-grow: 0;
+        }
+
+        > div:last-child {
+            flex-basis: 100%;
+            justify-content: flex-end;
+        }
+    }
 }
 
 .content {
@@ -74,19 +233,54 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 12px 16px 16px;
+    padding: 0 0 $edge $edge;
     overflow: auto;
+    scrollbar-width: thin;
     container: content / inline-size;
 }
 
-// a changed line's color runs from edge to edge
+// the versions' list keeps its own distance; without one the page's edge is there
+.main:last-child {
+    .head {
+        padding-right: $edge;
+    }
+
+    .content:not(.lines) {
+        padding-right: $edge;
+    }
+
+    .lines {
+        margin-right: $edge;
+    }
+}
+
+// a text is one well, as high as the page; a changed line's color runs from edge to edge of it
 .lines {
-    padding-inline: 0;
+    @include well;
+    margin: 0 0 $edge $edge;
+    padding: 12px 0;
 
     .note.note,
     .change > p,
     > .waiting {
-        padding-inline: 16px;
+        padding-inline: $edge;
+    }
+}
+
+// a text's lines start near the well's edge, their numbers behind them
+.lines,
+.cells {
+    [data-code] > div {
+        padding: 0 $edge 0 8px;
+
+        > i {
+            box-sizing: border-box;
+        }
+
+        // a line that came or went has its sign in its own color
+        &:not([class]) > i {
+            color: t.$text-muted;
+        }
     }
 }
 
@@ -106,24 +300,32 @@
 // the ways of looking at a version
 .segment {
     display: inline-flex;
+    box-sizing: border-box;
+    height: 30px;
     padding: 2px;
-    border: 1px solid t.$border-color-default;
-    border-radius: t.rounded(6px);
+    background: $well;
+    border: 1px solid $field-line;
+    border-radius: t.rounded(7px);
 
     button {
         height: 24px;
-        padding: 0 9px;
+        padding: 0 10px;
         color: t.$text-secondary;
         font: inherit;
-        font-size: 12.5px;
+        font-size: 13px;
         background: none;
         border: 0;
-        border-radius: t.rounded(4px);
+        border-radius: t.rounded(5px);
         cursor: pointer;
+
+        &:hover {
+            color: t.$text-soft;
+        }
 
         &[aria-pressed='true'] {
             color: t.$text-primary;
-            background: t.alpha(t.$neutral-main, 0.3);
+            font-weight: 500;
+            background: t.alpha(t.$neutral-main, 0.28);
         }
 
         &:disabled {
@@ -153,10 +355,10 @@
     flex: 0 0 264px;
     box-sizing: border-box;
     min-height: 0;
-    padding: 8px;
+    margin-left: 8px;
+    padding: 8px 8px $edge;
     overflow: auto;
     scrollbar-width: thin;
-    border-left: 1px solid t.$border-color-default;
 
     h4 {
         margin: 0;
@@ -180,7 +382,7 @@
         padding: 6px 8px;
         color: t.$text-primary;
         font: inherit;
-        font-size: 12.5px;
+        font-size: 13px;
         line-height: 20px;
         text-align: left;
         background: none;
@@ -189,7 +391,7 @@
         cursor: pointer;
 
         &:hover {
-            background: t.$table-row-hover-bg;
+            background: t.$soft-hover-bg;
         }
 
         &[aria-current='true'] {
@@ -199,6 +401,10 @@
             em,
             small {
                 color: t.$text-secondary;
+            }
+
+            .sharedNow {
+                color: color-mix(in srgb, t.$accent-text 90%, t.$text-primary);
             }
         }
 
@@ -258,18 +464,171 @@
     }
 
     small {
+        display: flex;
+        flex-wrap: wrap;
         grid-column: 2 / -1;
+        gap: 0 8px;
+        align-items: center;
+        min-width: 0;
         font-size: 12px;
         line-height: 18px;
+    }
+
+    // the version the accounts it is shared with see
+    .sharedNow {
+        display: inline-flex;
+        gap: 5px;
+        align-items: center;
+        color: t.$accent-text;
     }
 
     // how much it changed is not known here (yet)
     .unsaid {
         width: 14px;
         height: 6px;
-        background: t.$border-color-strong;
+        background: t.alpha(t.$border-color-strong, 0.45);
         border-radius: 1px;
     }
+}
+
+// a chart's name, where its series stand now, and the chart in a well of its own
+.card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    container: card / inline-size;
+
+    h3 {
+        display: flex;
+        flex: none;
+        gap: 8px;
+        align-items: baseline;
+        margin: 0;
+        color: t.$text-soft;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 20px;
+
+        span,
+        small {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        small {
+            flex: none;
+            max-width: 60%;
+            color: t.$text-tertiary;
+            font-size: 12px;
+            font-weight: 400;
+        }
+    }
+}
+
+// one height, with its values there or on their way: the chart under it is not drawn again for them
+.values {
+    display: flex;
+    flex: none;
+    gap: 0 20px;
+    align-items: baseline;
+    box-sizing: border-box;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+
+    li {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        min-width: 0;
+    }
+
+    i {
+        flex: none;
+        align-self: center;
+        width: 3px;
+        height: 18px;
+        // nearer its value than the value is to the name
+        margin-right: -1px;
+        border-radius: 2px;
+    }
+
+    b {
+        flex: none;
+        color: t.$text-primary;
+        font-size: 28px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.4px;
+        line-height: 36px;
+    }
+
+    span {
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    // many of them: two lines, the rest a scroll away
+    &[data-size='small'] {
+        flex-wrap: wrap;
+        gap: 0 12px;
+        align-content: flex-start;
+        overflow: auto;
+        scrollbar-width: thin;
+
+        li {
+            gap: 5px;
+            align-items: center;
+            max-width: 100%;
+            height: 18px;
+        }
+
+        i {
+            height: 10px;
+        }
+
+        b {
+            font-size: 12px;
+            letter-spacing: 0;
+            line-height: 18px;
+        }
+    }
+}
+
+@container card (max-width: 520px) {
+    .values:not([data-size='small']) b {
+        font-size: 24px;
+    }
+}
+
+@container card (max-width: 340px) {
+    .values:not([data-size='small']) {
+        gap: 0 8px;
+
+        li {
+            gap: 4px;
+        }
+
+        b {
+            font-size: 18px;
+        }
+    }
+}
+
+.plot {
+    @include well;
+    position: relative;
+    flex: 1;
+    min-height: 120px;
+    margin-top: 8px;
+    overflow: hidden;
 }
 
 // a dashboard's panels fill the height there is; past that they scroll
@@ -278,7 +637,7 @@
     flex: 1 0 auto;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: minmax(200px, 1fr);
-    gap: 20px 32px;
+    gap: 24px;
 
     > :last-child:nth-child(odd) {
         grid-column: 1 / -1;
@@ -286,66 +645,92 @@
 }
 
 .chart {
-    position: relative;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
+    position: absolute;
+    inset: 0;
 
-    // the dashboard frames its panels; here a panel stands on the screen
+    > .note {
+        padding: 12px $edge;
+    }
+
+    // the dashboard frames its panels; here a panel is what the well holds
     > :global(.panel-wrap) {
-        position: absolute;
-        inset: 0;
-        height: auto;
-        padding: 0;
+        --page-dark-chart-bg: #{$well};
+        box-sizing: border-box;
+        height: 100%;
+        padding: 8px;
         border: 0;
+        border-radius: 0;
         box-shadow: none;
+
+        // the dark theme's charts and the ones without a theme stand on the well itself
+        &:is([data-chart-theme='dark'], :not([data-chart-theme])) {
+            background: none !important;
+        }
     }
 }
 
-// the analyzer's chart has one height; its navigator and its range buttons are cut off
+// an analyzer's charts share the height there is, one under another
 .tazCharts {
-    display: grid;
-    gap: 20px;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 24px;
 
-    h3 {
-        margin: 0 0 4px;
-        font-size: 13px;
-        font-weight: 500;
+    > .card {
+        flex: 1 0 auto;
+    }
+
+    .plot {
+        min-height: 240px;
     }
 }
 
 .tazChart {
-    height: 244px;
-    overflow: hidden;
+    position: absolute;
+    inset: 8px;
 
-    :global(.chart) {
-        display: block;
+    > div {
         width: 100%;
-
-        > button {
-            display: none;
-        }
+        height: 100%;
     }
 
-    :global(.chart-body) {
-        position: relative;
+    > p {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        padding: 0 $edge;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-align: center;
     }
 }
 
+// the words keep a width that reads well; code takes what there is
 .cells {
     display: grid;
-    gap: 14px;
-    max-width: 960px;
+    gap: 24px;
 
     > p {
         margin: 0;
         white-space: pre-wrap;
     }
+
+    [data-code] {
+        @include well;
+        padding: 12px 0;
+    }
+
+    // the words over it are about it
+    > :not([data-code]) + [data-code] {
+        margin-top: -12px;
+    }
 }
 
 .changes {
     display: grid;
-    gap: 20px 32px;
+    gap: 24px;
 }
 
 .changesWide {
@@ -355,7 +740,12 @@
 .change {
     min-width: 0;
 
-    > p {
+    // told as it was and as it is: both side by side
+    &[data-whole] {
+        grid-column: 1 / -1;
+    }
+
+    p {
         display: flex;
         flex-wrap: wrap;
         gap: 0 8px;
@@ -365,21 +755,154 @@
         line-height: 20px;
     }
 
-    b {
+    p b {
         color: var(--how-text, t.$text-secondary);
         font-weight: 500;
     }
 
-    > p span:first-of-type {
+    p span:first-of-type {
         color: t.$text-primary;
     }
 
-    .chart {
-        height: clamp(180px, 32vh, 340px);
+    .card {
+        height: clamp(240px, 38vh, 400px);
     }
 
-    &[data-how='removed'] :is(.chart, .tazChart) {
+    &[data-how='removed'] .card {
         opacity: 0.5;
+    }
+}
+
+// one version's drawing beside the other's
+.pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    margin-top: 8px;
+
+    figure {
+        min-width: 0;
+        margin: 0;
+    }
+
+    figcaption {
+        margin-bottom: 4px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+    }
+}
+
+// where the panels stand: the ones that did not change stay in the back
+.map {
+    position: relative;
+    width: 100%;
+    background: $well;
+    border-radius: t.rounded(4px);
+
+    div {
+        position: absolute;
+        box-sizing: border-box;
+        padding: 1.5px;
+    }
+
+    span {
+        display: block;
+        box-sizing: border-box;
+        height: 100%;
+        padding: 3px 6px;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 11px;
+        line-height: 14px;
+        overflow-wrap: anywhere;
+        border: 1px solid t.$border-color-default;
+        border-radius: t.rounded(3px);
+    }
+
+    [data-how] span {
+        color: t.$text-primary;
+        background: t.$bg-elevated;
+        border-color: var(--how-fill, t.$border-color-strong);
+    }
+}
+
+// a panel that only went elsewhere or got another size, in a line
+.moved {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    align-items: baseline;
+    margin-top: 8px;
+
+    p {
+        margin: 0;
+    }
+
+    .settings,
+    .settings > div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 16px;
+    }
+
+    .settings > div {
+        gap: 0 6px;
+    }
+}
+
+// a setting's name, and what it was and is
+.settings {
+    display: grid;
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+    gap: 0 16px;
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 22px;
+
+    > div {
+        display: contents;
+    }
+
+    dt {
+        color: t.$text-tertiary;
+    }
+
+    dd {
+        min-width: 0;
+        margin: 0;
+        color: t.$text-primary;
+        overflow-wrap: anywhere;
+
+        // of the document itself: the name is told already
+        &:first-child {
+            grid-column: 1 / -1;
+        }
+    }
+
+    del,
+    ins {
+        text-decoration: none;
+    }
+
+    del {
+        color: t.$text-tertiary;
+    }
+
+    svg {
+        margin: 0 6px;
+        color: t.$text-tertiary;
+        vertical-align: -2px;
+    }
+
+    i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 5px;
+        vertical-align: -1px;
+        border: 1px solid t.$border-color-strong;
+        border-radius: 2px;
     }
 }
 
@@ -390,6 +913,10 @@
     font-size: 12.5px;
     line-height: 20px;
 
+    .content > & {
+        padding-bottom: 12px;
+    }
+
     .changes + & {
         padding-top: 16px;
         padding-bottom: 0;
@@ -398,12 +925,24 @@
 
 @container content (max-width: 520px) {
     .charts,
+    .pair,
     .changesWide {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 
 @container (max-width: 760px) {
+    // the button's icon, and its name in the tooltip: the words beside the title keep their room
+    .action:has(.shareLabel) {
+        gap: 0;
+        width: 30px;
+        padding: 0;
+    }
+
+    .shareLabel {
+        display: none;
+    }
+
     .versions {
         flex-basis: 200px;
 
@@ -435,24 +974,18 @@
         overflow: visible;
     }
 
+    // the list is under them, not beside
+    .head,
+    .content:not(.lines) {
+        padding-right: $edge;
+    }
+
+    .lines {
+        margin-right: $edge;
+    }
+
     .versions {
-        border-top: 1px solid t.$border-color-default;
-        border-left: 0;
-    }
-}
-
-.dialog {
-    width: 460px;
-
-    p {
-        margin: 0;
-        line-height: 1.5;
-        word-break: keep-all;
-        overflow-wrap: anywhere;
-    }
-
-    b {
-        font-weight: 500;
+        margin-right: 8px;
     }
 }
 
@@ -462,6 +995,20 @@
     gap: 6px;
     align-items: center;
     margin-left: -9px;
+
+    :global(:root:not([data-neo-scheme])) & {
+        --neo-field-bg: #{$well};
+        --neo-field-border: #{$field-line};
+    }
+
+    // clear of the button that shows the list
+    [data-list-toggle] + * & {
+        margin-left: -5px;
+
+        input {
+            padding-left: 4px;
+        }
+    }
 
     input {
         box-sizing: border-box;
@@ -474,6 +1021,10 @@
         border: 1px solid t.$field-border;
         border-radius: t.rounded(6px);
         outline: none;
+
+        &:hover {
+            border-color: $field-hover-line;
+        }
 
         &:focus {
             border-color: t.$border-color-focus;

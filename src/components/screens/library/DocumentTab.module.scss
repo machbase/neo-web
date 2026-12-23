@@ -75,13 +75,3 @@ $band: 42px;
 .over + * {
     height: calc(100% - #{$band}) !important;
 }
-
-.dialog {
-    width: 460px;
-    max-width: calc(100vw - 32px);
-
-    p {
-        margin: 0;
-        line-height: 1.5;
-    }
-}

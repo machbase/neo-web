@@ -26,8 +26,10 @@ export const useShowDocument = () => {
     );
 };
 
-/** Tabs whose content is on its way: a second save of one waits for its answer. */
+/** Tabs whose content is on its way. */
 const sSaving = new Set<string>();
+/** The ones asked to be saved again meanwhile: what was changed since goes after the answer. */
+const sAgain = new Set<string>();
 
 /** What the editors do with a tab that holds a document of My workspace. */
 export const useDocTab = () => {
@@ -50,7 +52,10 @@ export const useDocTab = () => {
             const sTab = read.getBoards().find((aBoard) => aBoard.id === aTabId);
             const sLink = docLinkOf(sTab);
             if (!sTab || !sLink) return 'none';
-            if (sSaving.has(aTabId)) return 'failed';
+            if (sSaving.has(aTabId)) {
+                sAgain.add(aTabId);
+                return 'failed';
+            }
             if (!aOver && isBoardSaved(sTab)) {
                 showTranslatedToast(Toast.info, (t) => t('workspace.library.tab.unchanged.message', { version: sLink.version }), { id: 'library-save' });
                 return 'saved';
@@ -60,6 +65,7 @@ export const useDocTab = () => {
             const sResult = await saveWorkspaceDoc(sDoc, tabContent(sTab))
                 .catch(() => undefined)
                 .finally(() => sSaving.delete(aTabId));
+            const sIsAsked = sAgain.delete(aTabId);
             // the session ended
             if (!sResult) return 'failed';
             const settle = (aSaved: Pick<WorkspaceDoc, 'id' | 'name' | 'version'>) =>
@@ -71,6 +77,8 @@ export const useDocTab = () => {
             if (sResult.ok) {
                 settle(sResult.data);
                 put(sResult.data);
+                const sNow = read.getBoards().find((aBoard) => aBoard.id === aTabId);
+                if (sIsAsked && sNow && !isBoardSaved(sNow)) return save(aTabId);
                 showTranslatedToast(Toast.success, (t) => t('workspace.library.tab.saved.success', { version: sResult.data.version }), {
                     id: 'library-save',
                     duration: 8000,
@@ -106,19 +114,20 @@ export const useDocTab = () => {
             return 'asked';
         };
 
-        /** The document has another name at `aDoc.version`: its tabs take it, and the ones at the version before move on with it. */
-        const carryName = (aDoc: Pick<WorkspaceDoc, 'id' | 'name' | 'version'>) => {
+        /** `aDoc.version` holds what the version before it did, being its new name or its publication: tabs at that one move on to it, and all take the name. */
+        const carryOn = (aDoc: Pick<WorkspaceDoc, 'id' | 'name' | 'version'>) => {
             // an analysis is not in a tab of its own
             renameStudio({ id: aDoc.id, name: aDoc.name, version: aDoc.version });
             updateBoards((aBoards) =>
                 aBoards.map((aBoard) => {
                     const sLink = docLinkOf(aBoard);
                     if (sLink?.id !== aDoc.id) return aBoard;
-                    return linkToDoc(aBoard, { ...aDoc, version: sLink.version === aDoc.version - 1 ? aDoc.version : sLink.version });
+                    const version = sLink.version === aDoc.version - 1 ? aDoc.version : sLink.version;
+                    return version === sLink.version && aBoard.name === aDoc.name ? aBoard : linkToDoc(aBoard, { ...aDoc, version });
                 }),
             );
         };
 
-        return { save, relink, carryName };
+        return { save, relink, carryOn };
     }, [read, updateBoards, put, reload, showDocument, setDialog]);
 };

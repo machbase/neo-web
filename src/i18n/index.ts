@@ -16,6 +16,19 @@ function readLanguage() {
     }
 }
 
+// A Korean particle after a version number is written both ways, and the one it takes is how the last digit is read:
+// `v6과(와)` is `v6과`, `v9이(가)` is `v9가`. 으로 follows 1, 7 and 8 as if they ended in a vowel
+i18n.use({
+    type: 'postProcessor',
+    name: 'version-particle',
+    process: (text: string) =>
+        text.replace(
+            /(\bv\d*(\d))(?:(을|이|과|은)\((를|가|와|는)\)|으로\(로\))/g,
+            (_, version: string, digit: string, closed?: string, open?: string) =>
+                version + (closed ? ('013678'.includes(digit) ? closed : open) : '036'.includes(digit) ? '으로' : '로'),
+        ),
+});
+
 void i18n.use(initReactI18next).init({
     resources: {
         en: { translation: en },
@@ -26,6 +39,7 @@ void i18n.use(initReactI18next).init({
     lng: readLanguage() ?? DEFAULT_LANGUAGE,
     fallbackLng: DEFAULT_LANGUAGE,
     interpolation: { escapeValue: false },
+    postProcess: 'version-particle',
     load: 'currentOnly',
     initAsync: false,
 });

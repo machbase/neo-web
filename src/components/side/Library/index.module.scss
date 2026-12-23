@@ -4,7 +4,15 @@
     @include t.search-box(t.$field-icon);
     @include t.nav-search;
     flex: none;
-    margin: 8px 10px 2px;
+    margin: 8px 17px 2px;
+    // the well of the page beside it
+    background: t.$bg-well;
+    border-color: t.alpha(t.$border-color-default, 0.77);
+
+    &:hover:not(:focus-within) {
+        background: linear-gradient(t.alpha(t.$side-hover-bg, 0.62), t.alpha(t.$side-hover-bg, 0.62)), t.$bg-well;
+        border-color: t.alpha(t.$border-color-default, 0.77);
+    }
 
     input {
         flex: 1;
@@ -60,7 +68,7 @@
     align-items: center;
     min-height: 24px;
     margin: 0;
-    padding: 0 16px;
+    padding: 0 17px;
     color: t.$side-text-muted;
     font-size: 11px;
 
@@ -83,6 +91,26 @@
         &:hover {
             text-decoration: underline;
         }
+    }
+}
+
+// how many accounts see the document: on its name's line, not between the two. Sharing is one color wherever it is
+// said (screens/library: .link)
+.shared.shared {
+    top: 7px;
+    align-self: flex-start;
+    color: t.$accent-text;
+
+    span {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        line-height: 16px;
+    }
+
+    // a selected row is lighter
+    [aria-current='true'] > & {
+        color: color-mix(in srgb, t.$accent-text 90%, t.$text-primary);
     }
 }
 

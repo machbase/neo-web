@@ -52,3 +52,18 @@ test('all languages work when browser storage is unavailable', async () => {
         expect(i18n.t('login.user.placeholder')).toBe(label);
     }
 });
+
+test('has the particle that goes with a version number, in Korean, and touches nothing else', () => {
+    localStorage.setItem(LANGUAGE_KEY, 'ko');
+    const i18n = loadI18n();
+    const said = (key: string, version: number) => i18n.t(key, { version, count: 2, name: 'TAG1', reason: '' }) as string;
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((aVersion) => said('workspace.library.same-as.label', aVersion))).toEqual(
+        ['v1과', 'v2와', 'v3과', 'v4와', 'v5와', 'v6과', 'v7과', 'v8과', 'v9와', 'v10과'].map((aText) => `${aText} 같음`),
+    );
+    expect(said('workspace.library.conflict-version.body', 9)).toContain('v9가 저장');
+    expect(said('workspace.library.conflict-version.body', 13)).toContain('v13이 저장');
+    expect(said('workspace.library.share-version.success', 12)).toContain('v12를');
+    // a name that ends in a number, and a day of the week in brackets
+    i18n.addResourceBundle('ko', 'translation', { 'particle-check': "'{{name}}'을(를) v3으로(로) v7으로(로) v2으로(로) 12월 3일(화)" }, true, true);
+    expect(said('particle-check', 1)).toBe("'TAG1'을(를) v3으로 v7로 v2로 12월 3일(화)");
+});

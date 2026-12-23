@@ -19,16 +19,18 @@ export interface UseRenameParams {
     onConflict: (aId: string) => void;
     /** Closed with a key: the focus was in the field that is gone. */
     onClosed: () => void;
+    /** While a new name is being saved: nothing else is to be made of the same version. */
+    onBusy: (aId: string, aIsBusy: boolean) => void;
 }
 
 /**
  * Renames the document where its name stands. Enter and a press outside keep the name, Esc leaves it as it was.
  * A new name is a new version with the same content; the same name again is none.
  */
-export const useRename = ({ view, onRenamed, onConflict, onClosed }: UseRenameParams) => {
+export const useRename = ({ view, onRenamed, onConflict, onClosed, onBusy }: UseRenameParams) => {
     const { t } = useTranslation();
     const { docs, reload } = useLibrary();
-    const { carryName } = useDocTab();
+    const { carryOn } = useDocTab();
     const [sAsk, setAsk] = useRecoilState(gLibraryAsk);
     const [sEdit, setEdit] = useState<{ doc: WorkspaceDocView; value: string; /** Its key. */ error?: string }>();
     const sField = useRef<HTMLInputElement>(null);
@@ -64,25 +66,30 @@ export const useRename = ({ view, onRenamed, onConflict, onClosed }: UseRenamePa
     }, [sEdit, sIsShown]);
 
     const rename = async (aDoc: WorkspaceDocView, aName: string) => {
+        onBusy(aDoc.id, true);
         const sResult = await renameWorkspaceDoc(aDoc, aName).catch(() => undefined);
+        onBusy(aDoc.id, false);
         if (!sResult) return;
         if (sResult.ok) {
-            carryName(sResult.data);
+            carryOn(sResult.data);
             onRenamed(sResult.data);
             showTranslatedToast(Toast.success, (t) => t('workspace.library.rename.success', { version: sResult.data.version }), { id: 'library-rename' });
         } else if (sResult.cause === 'conflict') onConflict(aDoc.id);
         else if (sResult.cause === 'unread') {
-            carryName({ id: aDoc.id, name: aName, version: aDoc.version + 1 });
+            carryOn({ id: aDoc.id, name: aName, version: aDoc.version + 1 });
             void reload();
             showTranslatedToast(Toast.error, (t) => t('workspace.library.rename-unread.error', { name: aName, reason: workspaceFailureText(sResult, t) }), {
                 id: 'library-rename',
             });
-        } else
+        } else {
+            // deleted elsewhere: the list is to say so
+            if (sResult.cause === 'missing') void reload();
             showTranslatedToast(Toast.error, (t) => t('workspace.library.rename-failed.error', { name: aDoc.name, reason: workspaceFailureText(sResult, t) }), {
                 id: 'library-rename',
                 duration: 8000,
-                action: { label: <LiveText render={(t) => t('new-board.try-again.label')} />, onClick: () => void rename(aDoc, aName) },
+                action: sResult.cause === 'missing' ? undefined : { label: <LiveText render={(t) => t('new-board.try-again.label')} />, onClick: () => void rename(aDoc, aName) },
             });
+        }
     };
 
     const commit = (aByKey: boolean) => {

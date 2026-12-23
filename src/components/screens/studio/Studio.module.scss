@@ -805,52 +805,131 @@ $edge: 16px;
 
 // ---------- in My workspace ----------
 
+// drawn as its other charts are (library/ChartCard): a name, the values now, and a well the chart stands in
 .preview,
 .previewOne {
     display: flex;
     flex-direction: column;
 
-    // on the document's own background, as its other previews are
     .charts {
+        gap: 12px;
+        container: card / inline-size;
         background: none;
         border: 0;
     }
 
     .chartHead {
-        padding-right: 0;
-        padding-left: 0;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        padding: 0;
+
+        h3 {
+            color: t.$text-soft;
+            font-size: 13px;
+            line-height: 20px;
+        }
+
+        p {
+            flex: 1 1 0;
+            line-height: 20px;
+        }
+
+        ul,
+        > b {
+            flex: 1 0 100%;
+            gap: 20px;
+            height: 36px;
+        }
+
+        li {
+            gap: 8px;
+            align-items: baseline;
+
+            i {
+                align-self: center;
+                width: 3px;
+                height: 18px;
+                margin-right: -1px;
+            }
+
+            b {
+                order: 1;
+            }
+
+            span {
+                order: 2;
+                color: t.$text-tertiary;
+                font-size: 12px;
+            }
+        }
 
         b {
             color: t.$text-primary;
+            font-size: 28px;
+            letter-spacing: -0.4px;
+            line-height: 36px;
         }
     }
 
+    .values,
     .difference {
+        min-height: 184px;
         border-top: 0;
     }
 
     .noDifference {
-        padding: 10px 0 0;
+        padding: 0;
+        font-size: 12px;
         border-top: 0;
     }
 
     // the charts are only shown here: nothing answers a drag
     .plot {
+        margin-top: 8px;
+        background: t.$bg-well;
+        border-radius: t.rounded(10px);
         pointer-events: none;
+    }
+
+    // its chart leaves this room (library/panelPreview: quietChart)
+    .largest {
+        top: 22px;
+        bottom: 28px;
+
+        em {
+            top: -14px;
+            font-size: 11px;
+            font-weight: 500;
+        }
     }
 }
 
 .preview {
-    height: 100%;
-    min-height: 420px;
+    flex: 1 0 auto;
 }
 
 .previewOne .charts {
-    height: clamp(180px, 32vh, 340px);
+    height: clamp(240px, 38vh, 400px);
 }
 
-.previewPeriod {
-    margin: 0;
-    color: t.$text-tertiary;
-    font-size: 12.5px;
+@container card (max-width: 520px) {
+    :is(.preview, .previewOne) .chartHead b {
+        font-size: 24px;
+    }
+}
+
+@container card (max-width: 340px) {
+    :is(.preview, .previewOne) .chartHead {
+        ul {
+            gap: 8px;
+        }
+
+        li {
+            gap: 4px;
+        }
+
+        b {
+            font-size: 18px;
+        }
+    }
 }

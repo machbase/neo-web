@@ -9819,13 +9819,24 @@
         },
         "library": {
             "title": "我的工作区",
-            "denied": {
-                "title": "目前仅 SYS 账号可使用“我的工作区”",
-                "body": "支持跨账号共享文档后，其他账号也可使用此功能。",
-                "message": "目前仅限 SYS 账号使用。"
-            },
             "search": {
-                "placeholder": "搜索文档"
+                "placeholder": "搜索文档、所有者",
+                "aria-label": "搜索文档、所有者"
+            },
+            "own": {
+                "title": "我的文档"
+            },
+            "shared-in": {
+                "title": "共享给我的文档"
+            },
+            "shared-by": {
+                "label": "{{name}} 所有 · 可查看"
+            },
+            "private": {
+                "label": "仅自己可见"
+            },
+            "share-button": {
+                "label": "共享"
             },
             "no-match": {
                 "message": "没有匹配的文档"
@@ -9880,6 +9891,15 @@
             "conflict-restore": {
                 "error": "已有更新的版本，无法还原文档。"
             },
+            "conflict-share": {
+                "error": "已有更新的版本，无法共享文档。"
+            },
+            "conflict-share-latest": {
+                "error": "已有更新的版本，无法共享最新版本。"
+            },
+            "conflict-share-first": {
+                "body": "文档未共享。"
+            },
             "conflict-delete": {
                 "error": "已有更新的版本，无法删除文档。"
             },
@@ -9922,8 +9942,8 @@
             "restored": {
                 "label": "从 v{{version}} 还原"
             },
-            "published": {
-                "label": "已发布 v{{version}}"
+            "same-as": {
+                "label": "与 v{{version}} 相同"
             },
             "created": {
                 "label": "首次保存"
@@ -10127,6 +10147,18 @@
                 },
                 "removed-mark": {
                     "label": "删除"
+                },
+                "moved": {
+                    "label": "移动"
+                },
+                "moved-mark": {
+                    "label": "移动"
+                },
+                "resized": {
+                    "label": "调整大小"
+                },
+                "resized-mark": {
+                    "label": "调整大小"
                 }
             },
             "part": {
@@ -10172,6 +10204,15 @@
                 "text": {
                     "label": "文本"
                 },
+                "moved": {
+                    "label": "移动 {{name}}"
+                },
+                "resized": {
+                    "label": "调整 {{name}} 的大小"
+                },
+                "source-order": {
+                    "label": "数据源顺序"
+                },
                 "layout": {
                     "label": "图表布局"
                 },
@@ -10179,84 +10220,31 @@
                     "label": "差值设置"
                 }
             },
-            "note": {
-                "place": {
-                    "label": "位置或大小"
-                },
-                "settings": {
-                    "label": "设置"
-                },
-                "tags-added": {
-                    "label_other": "新增标签 {{tags}}"
-                },
-                "tags-removed": {
-                    "label_other": "删除标签 {{tags}}"
-                }
-            },
             "diff": {
                 "line": {
                     "added": {
                         "summary_other": "新增 {{countText}} 行"
-                    },
-                    "changed": {
-                        "summary_other": "更改 {{countText}} 行"
                     },
                     "removed": {
                         "summary_other": "删除 {{countText}} 行"
                     }
                 },
                 "panel": {
-                    "added": {
-                        "summary_other": "新增 {{countText}} 个面板"
-                    },
-                    "changed": {
-                        "summary_other": "更改 {{countText}} 个面板"
-                    },
-                    "removed": {
-                        "summary_other": "删除 {{countText}} 个面板"
-                    },
                     "kept": {
                         "summary_other": "{{countText}} 个面板未更改"
                     }
                 },
                 "chart": {
-                    "added": {
-                        "summary_other": "新增 {{countText}} 个图表"
-                    },
-                    "changed": {
-                        "summary_other": "更改 {{countText}} 个图表"
-                    },
-                    "removed": {
-                        "summary_other": "删除 {{countText}} 个图表"
-                    },
                     "kept": {
                         "summary_other": "{{countText}} 个图表未更改"
                     }
                 },
                 "cell": {
-                    "added": {
-                        "summary_other": "新增 {{countText}} 个单元格"
-                    },
-                    "changed": {
-                        "summary_other": "更改 {{countText}} 个单元格"
-                    },
-                    "removed": {
-                        "summary_other": "删除 {{countText}} 个单元格"
-                    },
                     "kept": {
                         "summary_other": "{{countText}} 个单元格未更改"
                     }
                 },
                 "source": {
-                    "added": {
-                        "summary_other": "新增 {{countText}} 个数据源"
-                    },
-                    "changed": {
-                        "summary_other": "更改 {{countText}} 个数据源"
-                    },
-                    "removed": {
-                        "summary_other": "删除 {{countText}} 个数据源"
-                    },
                     "kept": {
                         "summary_other": "{{countText}} 个数据源未更改"
                     }
@@ -10264,9 +10252,6 @@
                 "more": {
                     "added": {
                         "summary": "新增 {{countText}}"
-                    },
-                    "changed": {
-                        "summary": "更改 {{countText}}"
                     },
                     "removed": {
                         "summary": "删除 {{countText}}"
@@ -10377,6 +10362,100 @@
             "kind": {
                 "analysis": {
                     "label": "分析"
+                }
+            },
+            "share": {
+                "title": "共享文档",
+                "body": "所选账号只能查看正在共享的版本（v{{version}}）。之后保存的内容不会显示给他们。",
+                "loading": {
+                    "message": "正在加载账号…"
+                },
+                "none": {
+                    "message": "没有可共享的其他账号。"
+                },
+                "save": {
+                    "label": "保存"
+                },
+                "error": "未能保存共享设置。"
+            },
+            "share-first": {
+                "body": "所选账号只能查看最新版本（v{{version}}）。之后保存的内容不会显示给他们。",
+                "error": "无法共享。"
+            },
+            "share-latest": {
+                "label": "共享最新版本",
+                "tooltip": "可查看此文档的账号看到的版本将从 v{{version}} 变为最新版本。",
+                "success_other": "{{count}} 个账号可以查看最新版本",
+                "error": "正在共享的版本未更改。"
+            },
+            "share-version": {
+                "success_other": "{{count}} 个账号可以查看 v{{version}}",
+                "error": "无法共享 v{{version}}。{{reason}}"
+            },
+            "share-none": {
+                "success": "现在仅自己可见"
+            },
+            "share-unconfirmed": {
+                "error": "无法确认是否已共享。"
+            },
+            "share-load": {
+                "error": "无法加载可查看此文档的账号。"
+            },
+            "shared-with": {
+                "label": "已共享给 {{names}}"
+            },
+            "shared-count": {
+                "label_other": "已共享给 {{count}} 个账号"
+            },
+            "shared-version": {
+                "label_other": "v{{version}} 已共享给 {{count}} 个账号"
+            },
+            "shared-now": {
+                "label": "共享中"
+            },
+            "shared-unknown": {
+                "label": "共享状态未知"
+            },
+            "delete-shared": {
+                "body_other": "可查看此文档的 {{count}} 个账号也将无法再查看。"
+            },
+            "delete-shared-unknown": {
+                "body": "可查看此文档的账号也将无法再查看。"
+            },
+            "shared-none": {
+                "title": "没有共享给您的文档",
+                "body": "SYS 账号共享文档后，会显示在这里。"
+            },
+            "unshared": {
+                "body": "此文档已删除或不再共享给您。"
+            },
+            "view-only": {
+                "label": "共享给您的文档 · 仅可查看"
+            },
+            "layout": {
+                "title": "布局",
+                "version": {
+                    "aria-label": "v{{version}} 的布局"
+                }
+            },
+            "setting": {
+                "width": {
+                    "label": "宽度"
+                },
+                "height": {
+                    "label": "高度"
+                },
+                "on": {
+                    "label": "开启"
+                },
+                "off": {
+                    "label": "关闭"
+                },
+                "other": {
+                    "label": "其他设置"
+                },
+                "becomes": {
+                    "label": "更改为"
                 }
             }
         },

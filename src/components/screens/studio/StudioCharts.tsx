@@ -4,7 +4,7 @@ import type { CatalogRange } from '@/api/repository/catalog';
 import type { DiffMetric, FineDifference, StudioSource } from '@/api/repository/studio';
 import { Dropdown } from '@/design-system/components';
 import { formatClock, formatDateTime, formatValue } from '../catalog/catalogModel';
-import { SeriesChart } from '../catalog/SeriesChart';
+import { SeriesChart, type SeriesChartProps } from '../catalog/SeriesChart';
 import { GRID, type ChartSeries } from '../catalog/seriesOption';
 import { compareDecimalMagnitude } from './decimal';
 import {
@@ -44,12 +44,15 @@ export interface StudioChartsProps {
     onSelectAt?: (aAt: number) => void;
     /** In place of a single chart's own title and words. */
     title?: { name: string; words: string };
+    /** Told with the values, where nothing over them tells it. */
+    period?: string;
     /** The one source there is: another would give a difference. */
     isAlone?: boolean;
     /** Rendered centered over the empty plot while keeping axes, headers, and controls intact. */
     empty?: StudioEmptyOverlay;
     /** Absent where there is nothing to look closer at it with. */
     onPick?: (aRange: CatalogRange) => void;
+    adjustOption?: SeriesChartProps['adjustOption'];
 }
 
 const nothing = () => undefined;
@@ -151,6 +154,7 @@ const DiffControls = ({
 export const StudioCharts = ({
     view,
     title,
+    period,
     isAlone,
     empty,
     onPick = nothing,
@@ -159,6 +163,7 @@ export const StudioCharts = ({
     requestedDiff,
     layout = 'auto',
     allSources = view.sources.map(({ source }) => source),
+    adjustOption,
 }: StudioChartsProps) => {
     const { t } = useTranslation();
     const { sources, rows, range, step } = view;
@@ -231,7 +236,13 @@ export const StudioCharts = ({
                         <h3>{title?.name ?? (sGroups.length > 1 && unit ? unit : t('workspace.studio.values.title'))}</h3>
                         <p>
                             {title?.words ??
-                                [sGroups.length > 1 ? '' : unit, t('workspace.studio.average-band.label', { average: sWords })].filter(Boolean).join(', ')}
+                                [
+                                    sGroups.length > 1 ? '' : unit,
+                                    t('workspace.studio.average-band.label', { average: sWords }),
+                                    aGroupIndex === 0 ? period : '',
+                                ]
+                                    .filter(Boolean)
+                                    .join(', ')}
                         </p>
                         <ul>
                             {at.map((aAt) => (
@@ -251,7 +262,7 @@ export const StudioCharts = ({
                         </ul>
                     </header>
                     <div className={styles.plot}>
-                        <SeriesChart series={at.map(seriesOf)} range={range} axis="time" onPick={onPick} onSelectAt={onSelectAt} />
+                        <SeriesChart series={at.map(seriesOf)} range={range} axis="time" onPick={onPick} onSelectAt={onSelectAt} adjustOption={adjustOption} />
                         {empty && aGroupIndex === 0 ? (
                             <div className={styles.emptyOverlay} data-testid="studio-empty-overlay">
                                 <div className={styles.emptyCard} role="status">
@@ -306,6 +317,7 @@ export const StudioCharts = ({
                                 onPick={onPick}
                                 onSelectAt={onSelectAt}
                                 isLow
+                                adjustOption={adjustOption}
                             />
                             {sLargest && sBestEntry ? (
                                 <Largest

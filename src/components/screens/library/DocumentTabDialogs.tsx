@@ -6,11 +6,11 @@ import { useTabById } from '@/features/tabs/runtime';
 import { gLibraryTabDialog } from '@/recoil/library';
 import { AddDocumentModal } from './AddDocumentModal';
 import { docLinkOf } from './docTab';
+import { DocumentDialog } from './DocumentDialog';
 import { useOpenNewer } from './DocumentTab';
 import { useDocTab } from './useDocTab';
 import { useLibrary } from './useLibrary';
-import styles from './DocumentTab.module.scss';
-import library from './Library.module.scss';
+import dialog from '../shared/Dialog.module.scss';
 
 /** Asked before a tab is saved over a version it has not seen. */
 const NewerVersionModal = ({ tabId, onClose }: { tabId: string; onClose: () => void }) => {
@@ -25,51 +25,51 @@ const NewerVersionModal = ({ tabId, onClose }: { tabId: string; onClose: () => v
     if (!sTab || !sLink) return null;
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={styles.dialog} data-testid="document-newer-modal">
-            <Modal.Header>
-                <Modal.Title>{t('workspace.library.conflict.title')}</Modal.Title>
-                <Modal.Close />
-            </Modal.Header>
-            <Modal.Body>
-                <p>
-                    {sLatest
-                        ? t('workspace.library.newer.body', { latest: sLatest.version, version: sLink.version, next: sLatest.version + 1 })
-                        : t('workspace.library.newer-unread.body', { version: sLink.version })}
-                </p>
-            </Modal.Body>
-            <Modal.Footer>
-                <Modal.Cancel className={library.plain}>{t('common.cancel.label')}</Modal.Cancel>
-                {sLatest ? (
-                    <>
-                        <Button
-                            variant="secondary"
-                            className={library.plain}
-                            loading={newer.isOpening}
-                            onClick={async () => {
-                                await newer.open(sLatest);
-                                onClose();
-                            }}
-                            data-testid="document-newer-open"
-                        >
-                            {t('workspace.library.tab.open-version.label', { version: sLatest.version })}
-                        </Button>
-                        <Modal.Confirm
-                            loading={sIsSaving}
-                            onClick={async () => {
-                                setIsSaving(true);
-                                const sEnd = await save(tabId, sLatest);
-                                setIsSaving(false);
-                                // a version came in between once more: this dialog names it now
-                                if (sEnd === 'saved' || sEnd === 'none') onClose();
-                            }}
-                            data-testid="document-newer-save"
-                        >
-                            {t('workspace.library.save-version.label', { version: sLatest.version + 1 })}
-                        </Modal.Confirm>
-                    </>
-                ) : null}
-            </Modal.Footer>
-        </Modal.Root>
+        <DocumentDialog
+            title={t('workspace.library.conflict.title')}
+            onClose={onClose}
+            data-testid="document-newer-modal"
+            footer={
+                <>
+                    <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>
+                    {sLatest ? (
+                        <>
+                            <Button
+                                variant="secondary"
+                                className={dialog.plain}
+                                loading={newer.isOpening}
+                                onClick={async () => {
+                                    await newer.open(sLatest);
+                                    onClose();
+                                }}
+                                data-testid="document-newer-open"
+                            >
+                                {t('workspace.library.tab.open-version.label', { version: sLatest.version })}
+                            </Button>
+                            <Modal.Confirm
+                                loading={sIsSaving}
+                                onClick={async () => {
+                                    setIsSaving(true);
+                                    const sEnd = await save(tabId, sLatest);
+                                    setIsSaving(false);
+                                    // a version came in between once more: this dialog names it now
+                                    if (sEnd === 'saved' || sEnd === 'none') onClose();
+                                }}
+                                data-testid="document-newer-save"
+                            >
+                                {t('workspace.library.save-version.label', { version: sLatest.version + 1 })}
+                            </Modal.Confirm>
+                        </>
+                    ) : null}
+                </>
+            }
+        >
+            <p>
+                {sLatest
+                    ? t('workspace.library.newer.body', { latest: sLatest.version, version: sLink.version, next: sLatest.version + 1 })
+                    : t('workspace.library.newer-unread.body', { version: sLink.version })}
+            </p>
+        </DocumentDialog>
     );
 };
 

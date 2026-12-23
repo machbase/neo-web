@@ -13,7 +13,12 @@ import styles from './Library.module.scss';
 export const CELL_LANGUAGES: Readonly<Record<string, string>> = { mrk: 'markdown', sql: 'sql', tql: 'tql', shell: 'go' };
 
 // the screen's text, on the screen's own background (the markdown's stylesheet is inside its shadow root)
-const MARKDOWN_CSS = '.markdown-body{padding:0;font-family:inherit;font-size:13px;line-height:20px;background:none}.markdown-body>:first-child{margin-top:0}.markdown-body>:last-child{margin-bottom:0}.markdown-body h1,.markdown-body h2{padding:0;border:0;font-size:16px}';
+const MARKDOWN_CSS =
+    '.markdown-body{padding:0;color:var(--neo-text-secondary, #c4c4c4);font-family:inherit;font-size:13px;line-height:20px;background:none}' +
+    '.markdown-body :is(p,ul,ol,h1,h2,h3,h4){max-width:720px}' +
+    '.markdown-body :is(h1,h2,h3,h4){color:var(--neo-text-primary, #f1f1f1);margin:16px 0 4px;padding:0;border:0;font-size:15px;font-weight:500;line-height:22px}' +
+    // the server wraps the text in an article and a div: the space above the first and below the last is the page's
+    '.markdown-body :is(article,article>div)>:first-child{margin-top:0}.markdown-body :is(article,article>div)>:last-child{margin-bottom:0}';
 
 const NO_PARTS: Readonly<Record<PartedKind, string>> = {
     dsh: 'workspace.library.no-panels.message',
@@ -38,14 +43,7 @@ const Board = ({ parts, dashboard }: DocumentParts) => {
     const sRollups = useRollups(true);
     return (
         <div className={styles.tazCharts}>
-            {parts.map((aPart) =>
-                aPart.chart ? (
-                    <section key={aPart.id}>
-                        <h3>{aPart.name}</h3>
-                        <TazChart panel={aPart.chart} board={dashboard} rollups={sRollups} />
-                    </section>
-                ) : null,
-            )}
+            {parts.map((aPart) => (aPart.chart ? <TazChart key={aPart.id} panel={aPart.chart} board={dashboard} rollups={sRollups} /> : null))}
         </div>
     );
 };

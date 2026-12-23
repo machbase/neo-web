@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { sourceKey, type StudioSource } from '@/api/repository/studio';
 import { formatRange } from '../catalog/catalogModel';
 import { ReadFirst } from '../catalog/ReadFirst';
+import { quietChart } from '../library/panelPreview';
 import { StudioCharts } from './StudioCharts';
 import { placeWords, sourceLabel, stepWords, type StudioSetup } from './studioModel';
 import { useStudioData, type StudioView } from './useStudioData';
@@ -27,8 +28,8 @@ const onlyOf = (aView: StudioView, aSource: StudioSource): StudioView | undefine
           };
 };
 
-/** A saved analysis in My workspace (#1610): its charts, worked out now from the sources as they are. */
-export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: StudioSource }) => {
+/** A saved analysis in My workspace (#1610): its charts, worked out now from the sources as they are. With `only`, one source's; `name` stands over it in place of the source's. */
+export const StudioPreview = ({ setup, only, name }: { setup: StudioSetup; only?: StudioSource; name?: string }) => {
     const { t } = useTranslation();
     const { described, shared, view, isReading, cost, allow, refresh } = useStudioData(setup);
     const sFailed = described
@@ -40,7 +41,7 @@ export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: Stud
         () =>
             only && sView
                 ? {
-                      name: sourceLabel(only, setup.sources),
+                      name: name ?? sourceLabel(only, setup.sources),
                       words: [placeWords(only), sUnit, stepWords(sView.step), formatRange('time', sView.range)]
                           .filter(Boolean)
                           .join(', '),
@@ -48,7 +49,7 @@ export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: Stud
                 : undefined,
         // the words are in the language of `t`
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [only, sView, sUnit, setup.sources, t],
+        [only, name, sView, sUnit, setup.sources, t],
     );
     const again = (
         <button type="button" className={styles.link} onClick={() => refresh()}>
@@ -76,10 +77,15 @@ export const StudioPreview = ({ setup, only }: { setup: StudioSetup; only?: Stud
                     </p>
                 ) : null
             ) : sView ? (
-                <>
-                    {only ? null : <p className={styles.previewPeriod}>{formatRange('time', sView.range)}</p>}
-                    <Charts view={sView} title={sTitle} layout={setup.layout} allSources={setup.sources} requestedDiff={setup.diff} />
-                </>
+                <Charts
+                    view={sView}
+                    title={sTitle}
+                    period={only ? undefined : formatRange('time', sView.range)}
+                    layout={setup.layout}
+                    allSources={setup.sources}
+                    requestedDiff={setup.diff}
+                    adjustOption={quietChart}
+                />
             ) : sFailed.length && !view.loading ? null : only && !isReading && !view.loading && view.data ? (
                 <p className={catalog.none}>{t('workspace.studio.no-values.label')}</p>
             ) : (

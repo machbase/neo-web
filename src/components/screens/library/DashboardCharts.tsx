@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import moment from 'moment';
 import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
@@ -11,11 +11,15 @@ import { getPanelLoadError } from '@/utils/CheckDataCompatibility';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '@/utils/constants';
 import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
 import { pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
-import { setUnitTime } from '@/utils/dashboardUtil';
+import { calcInterval, setUnitTime } from '@/utils/dashboardUtil';
+import { replaceVariablesInTql } from '@/utils/TqlVariableReplacer';
+import { ChartCard, type SeriesValue } from './ChartCard';
+import { chartValues, hasValues, panelUnit, previewOption } from './panelPreview';
 import styles from './Library.module.scss';
 
 // A saved dashboard's panels (#1610), drawn by the dashboard's own Panel as /view draws them: with the board's time
-// range, and the chart theme each was saved in. They are drawn once and do not refresh on their own.
+// range, and the chart theme each was saved in. What each is called and stands at is told over it, not in it
+// (panelPreview). They are drawn once and do not refresh on their own.
 
 interface TimeRange {
     min: number;
@@ -92,7 +96,19 @@ const useSize = () => {
     return [sRef, sSize] as const;
 };
 
-export const PreviewPanel = ({ panel, board, name }: { panel: any; board: PreviewBoard | undefined; name: string }) => {
+const NO_VALUES: readonly SeriesValue[] = [];
+
+/** The panel's name with the board's variables in it, as a chart writes it. */
+const nameIn = (aName: string, { dashboard, range }: PreviewBoard) => {
+    try {
+        return replaceVariablesInTql(aName, dashboard.variables ?? [], { interval: calcInterval(range.min, range.max, 0), start: range.min, end: range.max });
+    } catch {
+        return aName;
+    }
+};
+
+/** `shownAs` stands over it in place of its name. */
+export const PreviewPanel = ({ panel, board, name: aName, shownAs }: { panel: any; board: PreviewBoard | undefined; name: string; shownAs?: string }) => {
     const { t } = useTranslation();
     const [sRef, sSize] = useSize();
     const sIsActive = useActiveTabKind() === 'library';
@@ -104,6 +120,8 @@ export const PreviewPanel = ({ panel, board, name }: { panel: any; board: Previe
         () =>
             sSize && {
                 ...panel,
+                // a map writes its name over itself
+                title: panel.type === 'Geomap' ? '' : panel.title,
                 w: sSize.width,
                 h: sSize.height / (GRID_LAYOUT_ROW_HEIGHT + 10) + 1,
                 timeRange: { ...panel.timeRange, refresh: 'Off' },
@@ -111,36 +129,55 @@ export const PreviewPanel = ({ panel, board, name }: { panel: any; board: Previe
             },
         [panel, sSize],
     );
+    const name = useMemo(() => (board ? nameIn(aName, board) : aName), [aName, board]);
+    const [sValues, setValues] = useState<{ of: any; values: readonly SeriesValue[] }>();
+    const adjustOption = useCallback((aOption: any) => previewOption(panel, aOption), [panel]);
+    const handleChart = useCallback(
+        (aChart: any) => {
+            const read = () => {
+                const values = chartValues(aChart, panel);
+                setValues((aNow) => (aNow && aNow.of === panel && JSON.stringify(aNow.values) === JSON.stringify(values) ? aNow : { of: panel, values }));
+            };
+            // each series comes with an answer of its own, and is there once it is drawn
+            aChart.on('rendered', read);
+            read();
+        },
+        [panel],
+    );
     return (
-        <div ref={sRef} className={styles.chart} role="group" aria-label={name} data-testid="library-panel">
-            {sError ? (
-                <ErrorCard
-                    name={`library-panel:${panel.id}`}
-                    variant="unit"
-                    title={t('workspace.library.panel-damaged.title')}
-                    message={t('workspace.library.panel-damaged.error', { reason: sError })}
-                />
-            ) : panel.type === 'Video' ? (
-                // it would ask a camera or a video server for its picture
-                <p className={styles.note}>{t('workspace.library.video.message', { name })}</p>
-            ) : sPanel && sInfo && board ? (
-                <ErrorBoundary name={`library-panel:${panel.id}`} variant="unit" resetKeys={[panel]}>
-                    <Panel
-                        pIsView
-                        pIsHeader={false}
-                        pLoopMode={false}
-                        pIsActiveTab={sIsActive}
-                        ownerBasePath=""
-                        pBoardInfo={sInfo}
-                        pPanelInfo={sPanel}
-                        pModifyState={{ id: '', state: false }}
-                        pSetModifyState={() => null}
-                        pParentWidth={GRID_LAYOUT_COLS}
-                        pChartVariableId={board.chartId}
-                        pBoardTimeMinMax={board.range}
+        <ChartCard name={shownAs ?? name} label={name} note={panelUnit(panel)} values={!sError && hasValues(panel.type) ? (sValues && sValues.of === panel ? sValues.values : NO_VALUES) : undefined} data-testid="library-panel">
+            <div ref={sRef} className={styles.chart}>
+                {sError ? (
+                    <ErrorCard
+                        name={`library-panel:${panel.id}`}
+                        variant="unit"
+                        title={t('workspace.library.panel-damaged.title')}
+                        message={t('workspace.library.panel-damaged.error', { reason: sError })}
                     />
-                </ErrorBoundary>
-            ) : null}
-        </div>
+                ) : panel.type === 'Video' ? (
+                    // it would ask a camera or a video server for its picture
+                    <p className={styles.note}>{t('workspace.library.video.message', { name })}</p>
+                ) : sPanel && sInfo && board ? (
+                    <ErrorBoundary name={`library-panel:${panel.id}`} variant="unit" resetKeys={[panel]}>
+                        <Panel
+                            pIsView
+                            pIsHeader={false}
+                            pLoopMode={false}
+                            pIsActiveTab={sIsActive}
+                            ownerBasePath=""
+                            pBoardInfo={sInfo}
+                            pPanelInfo={sPanel}
+                            pModifyState={{ id: '', state: false }}
+                            pSetModifyState={() => null}
+                            pParentWidth={GRID_LAYOUT_COLS}
+                            pChartVariableId={board.chartId}
+                            pBoardTimeMinMax={board.range}
+                            pAdjustOption={adjustOption}
+                            pOnChart={handleChart}
+                        />
+                    </ErrorBoundary>
+                ) : null}
+            </div>
+        </ChartCard>
     );
 };
