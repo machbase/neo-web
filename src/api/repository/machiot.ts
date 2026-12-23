@@ -57,7 +57,8 @@ const getTqlChart = (aData: string, aType?: 'dsh' | 'pkg', signal?: AbortSignal,
         ...(aTimes && {
             onDownloadProgress: ({ event }: AxiosProgressEvent) => {
                 // a refused login is answered first, and the request is sent again
-                if (!((event?.target as XMLHttpRequest | undefined)?.status! >= 400)) aTimes.begun ??= performance.now();
+                const sStatus = (event?.target as XMLHttpRequest | undefined)?.status ?? 0;
+                if (sStatus < 400) aTimes.begun ??= performance.now();
             },
             // the first thing done with a whole response, before any of it is read; the text goes on as it is
             transformResponse: (aText: unknown) => {
