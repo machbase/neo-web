@@ -24,7 +24,7 @@ function setup() {
     const initial = { id: 'd', type: 'dsh', name: 'New', path: '', dashboard: { timeRange: { start: 'now-1h', end: 'now' }, panels: [] } };
     const props = { pLoopMode: false, pPanelId: '', pSetCreateModal: jest.fn(), pSetType: jest.fn(), pModifyState: {id: '', state: false},
         pSetModifyState: jest.fn(), pMoveTimeRange: jest.fn(), pMoveDistanceRange: jest.fn(), pSetTimeRangeModal: jest.fn(),
-        pSetIsSaveModal: jest.fn(), pBoardTimeMinMax: undefined, pChartVariableId: 'chart', pSetBoardTimeMinMax: jest.fn() };
+        pSetIsSaveModal: jest.fn(), pHandleSave: jest.fn(), pBoardTimeMinMax: undefined, pChartVariableId: 'chart', pSetBoardTimeMinMax: jest.fn() };
     let commands!: ReturnType<typeof useTabRuntimeCommands>;
     let read!: ReturnType<typeof useReadTabsTransaction>;
     let release!: () => void;
@@ -87,4 +87,20 @@ it.each(['close', 'replace', 'session exit'])('rejects a stale panel callback af
     expect(props.pSetCreateModal).not.toHaveBeenCalled();
     expect(props.pSetIsSaveModal).not.toHaveBeenCalled();
     expect(props.pSetBoardTimeMinMax).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['asks where to keep a new dashboard', undefined, 'pSetIsSaveModal'],
+    ['saves a document of My workspace as its next version, and asks for no file', 'workspace:d1@4', 'pHandleSave'],
+] as const)('%s once a panel is saved', async (_name, templateKey, called) => {
+    const { commands, typeDraft, save, props, read } = setup();
+    act(() => { commands.updateBoards(boards => boards.map(b => ({ ...b, templateKey }))); });
+    await typeDraft();
+    await save();
+    expect(read.getBoards()[0].dashboard.panels).toEqual([expect.objectContaining({ title: 'first panel' })]);
+    expect(props[called]).toHaveBeenCalledTimes(1);
+    expect(props[called === 'pHandleSave' ? 'pSetIsSaveModal' : 'pHandleSave']).not.toHaveBeenCalled();
+    // a file is written with the panel, before the times of its first one are known: a document is too
+    if (called === 'pHandleSave') expect(props.pHandleSave.mock.invocationCallOrder[0]).toBeLessThan(props.pSetBoardTimeMinMax.mock.invocationCallOrder[0]);
+    expect(mockSave).not.toHaveBeenCalled();
 });

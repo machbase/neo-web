@@ -466,6 +466,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                         pMoveDistanceRange={moveDistanceRange}
                         pSetTimeRangeModal={setTimeRangeModal}
                         pSetIsSaveModal={pSetIsSaveModal}
+                        pHandleSave={pHandleSaveModalOpen}
                         pBoardTimeMinMax={sBoardTimeMinMax}
                         pChartVariableId={sChartVariableId}
                         pSetBoardTimeMinMax={setBoardTimeMinMax}

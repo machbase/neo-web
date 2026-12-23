@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import CreatePanelBody from './CreatePanelBody';
 import CreatePanelFooter from './CreatePanelFooter';
 import CreatePanelRight from './CreatePanelRight';
+import { docLinkOf } from '@/components/screens/library/docTab';
 import { useSelectedTabId, useTabDialog } from '@/features/tabs/runtime';
 import { createDefaultTagTableOption, getChartDefaultWidthSize, getTableType, PanelIdParser, setUnitTime } from '@/utils/dashboardUtil';
 import { TableTypeOrderList } from '@/components/side/DBExplorer/utils';
@@ -50,6 +51,7 @@ const CreatePanel = ({
     pMoveTimeRange,
     pMoveDistanceRange,
     pSetIsSaveModal,
+    pHandleSave,
     pBoardTimeMinMax,
     pChartVariableId,
     pSetBoardTimeMinMax,
@@ -66,6 +68,8 @@ const CreatePanel = ({
     pMoveDistanceRange: any;
     pSetTimeRangeModal: (aValue: boolean) => void;
     pSetIsSaveModal: any;
+    /** Saves the dashboard where it is kept. */
+    pHandleSave: () => void;
     pBoardTimeMinMax: any;
     pChartVariableId: string;
     pSetBoardTimeMinMax: (aTimeRange: { min: number; max: number }) => void;
@@ -92,6 +96,8 @@ const CreatePanel = ({
             ...board, dashboard: { ...board.dashboard, panels: edit(board.dashboard.panels) },
         }));
         if (target?.path && dialog.current()) void saveBoard(target);
+        // a document of My workspace is on no file, and is saved as its next version
+        else if (docLinkOf(target) && dialog.current()) pHandleSave();
         return target;
     };
 
@@ -394,7 +400,7 @@ const CreatePanel = ({
         dialog.dismiss();
         pSetType(undefined);
         pSetCreateModal(false);
-        if (current.path === '') pSetIsSaveModal(true);
+        if (current.path === '' && !docLinkOf(current)) pSetIsSaveModal(true);
     };
     const handleDiscard = () => {
         if (!dialog.current()) return;
