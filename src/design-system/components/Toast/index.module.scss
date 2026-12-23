@@ -15,6 +15,14 @@
         margin: 0;
         padding: 0;
     }
+
+    // as narrow as the toast may be, whatever does not wrap in the message: the button after it stays in sight
+    > div,
+    .toast,
+    .toast__message,
+    .toast__message > * {
+        min-width: 0;
+    }
 }
 
 // Toast content
