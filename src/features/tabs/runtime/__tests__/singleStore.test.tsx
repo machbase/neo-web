@@ -56,9 +56,10 @@ it('실제 App의 기본 저장소 하나로 두 방향에서 본문과 선택�
         commands.closeOtherTabs(id);
     });
     expect(app.order).toBe(app.typedOrder);
-    expect(app.active).toMatchObject({ code: 'A' });
-    expect(app.item).toMatchObject({ title: 'draft.sql', isSaved: false, isActive: true });
-    act(() => { app.commands.updateBoards(([tab]) => [{ ...tab, code: 'B' }]); });
+    // the home screen stays when the others are closed
+    expect(app.active).toMatchObject({ type: 'home' });
+    expect(app.store.getActiveTab()).toMatchObject({ payload: { kind: 'sql', document: 'A' } });
+    act(() => { app.commands.updateBoards(([home, tab]) => [home, { ...tab, code: 'B' }]); });
     expect(app.store.getActiveTab()).toMatchObject({ meta: { userEditRevision: 1 }, payload: { kind: 'sql', document: 'B' } });
 });
 

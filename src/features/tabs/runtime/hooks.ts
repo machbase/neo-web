@@ -10,7 +10,7 @@ import { fromBoardDraft, toBoardList, toBoardView } from './boardProjection';
 import { revisions } from './boardTransaction';
 import type { GBoardListType } from './types';
 
-export { useTabOrder, useTabPanelIds, useActiveTabId as useSelectedTabId, useActiveTabKind,
+export { useTabOrder, usePinnedTabId, useTabPanelIds, useActiveTabId as useSelectedTabId, useActiveTabKind,
     useTabSelector, useTabShallowSelector } from '../store/selectors';
 
 export function useTabMetaById(tabId: string | undefined) {

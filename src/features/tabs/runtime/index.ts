@@ -6,6 +6,7 @@ export type { TabAdapterMeta, TabRevisions, TabStateSnapshot, TabsRuntimeStore }
 export {
     useTabSelector, useTabShallowSelector,
     useTabOrder,
+    usePinnedTabId,
     useTabPanelIds,
     useTabMetaById,
     useTabListItem,

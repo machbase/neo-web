@@ -1,5 +1,5 @@
 import { SaveCricle } from '@/assets/icons/Icon';
-import { useTabListItem, type GBoardListType, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { usePinnedTabId, useTabListItem, type GBoardListType, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { localizeTabTitle } from '@/i18n/tabTitle';
 import icons from '@/utils/icons';
 import { memo, useState } from 'react';
@@ -16,6 +16,7 @@ const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
     const id = tabId ?? pBoard.id;
     const item = useTabListItem(id, 'openEditors', pBoard);
     const { closeTab } = useTabRuntimeCommands();
+    const isPinned = usePinnedTabId() === id;
     const [sHover, setHover] = useState(false);
     if (!item) return null;
     const title = localizeTabTitle(item, t);
@@ -31,7 +32,7 @@ const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
                 <Side.ItemText>{title}</Side.ItemText>
             </Side.ItemContent>
             <Side.ItemAction>
-                {sHover ? (
+                {sHover && !isPinned ? (
                     <span onClick={handleClose} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {icons('close')}
                     </span>

@@ -2,7 +2,7 @@ import { useTabListItem } from '@/features/tabs/runtime/hooks';
 import type { GBoardListType } from '@/features/tabs/runtime/types';
 import { localizeTabTitle } from '@/i18n/tabTitle';
 import icons from '@/utils/icons';
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './Tab.module.scss';
 
@@ -24,14 +24,18 @@ type TabProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoard: GB
     pOnContextMenu: (event: React.MouseEvent<HTMLButtonElement>, boardId: string) => void;
     /** Its menu is open: it looks as it does under the pointer, which is over the menu now. */
     pIsMenuOpen?: boolean;
+    /** Always there: no cross, and it does not move. */
+    pIsPinned?: boolean;
 };
 
 /** The space between two tabs (Tabs/index.module.scss, .tabs__list). */
 const TAB_GAP = 4;
 
-const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTabDragInfo, pOnCloseTab, pOnContextMenu, pIsMenuOpen }: TabProps) => {
+const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo, pSetTabDragInfo, pOnCloseTab, pOnContextMenu, pIsMenuOpen, pIsPinned }: TabProps) => {
     const { t } = useTranslation();
     const [sHover, setHover] = useState(false);
+    // a tab moved to another place leaves the pointer without a mouseleave
+    useEffect(() => setHover(false), [pIdx]);
     const id = tabId ?? pBoard.id;
     const item = useTabListItem(id, 'tabBar', pBoard);
     if (!item) return null;
@@ -104,27 +108,29 @@ const Tab = ({ tabId, pBoard, pSelectedTab, pSetSelectedTab, pIdx, pTabDragInfo,
         >
             <div
                 // add event
-                draggable
+                draggable={!pIsPinned}
                 onDragStart={handleDragStart}
                 onDragEnd={handleDragEnd}
                 onDragOver={handleDragOver}
-                onAuxClick={handleAuxClick}
-                className={styles['tab-inner']}
+                onAuxClick={pIsPinned ? undefined : handleAuxClick}
+                className={pIsPinned ? `${styles['tab-inner']} ${styles['tab-pinned']}` : styles['tab-inner']}
             >
                 <span className={styles['tab-icon']}>{icons(item.iconKey)}</span>
                 <span className={styles['tab-text']}>{title}</span>
-                {/* The place at the end keeps its width: the cross under the pointer, the unsaved dot otherwise. */}
-                <span className={styles['tab-end']}>
-                    {sHover ? (
-                        <span className={styles['tab_close']} onClick={closeTab} data-testid="close" title={t('worksheet-result.close-tab.label')}>
-                            {icons('close')}
-                        </span>
-                    ) : item.isSaved ? (
-                        <span data-testid="saved" />
-                    ) : (
-                        <span className={styles['tab-dot']} data-testid="unsaved" />
-                    )}
-                </span>
+                {pIsPinned ? null : (
+                    // the place at the end keeps its width: the cross under the pointer, the unsaved dot otherwise
+                    <span className={styles['tab-end']}>
+                        {sHover ? (
+                            <span className={styles['tab_close']} onClick={closeTab} data-testid="close" title={t('worksheet-result.close-tab.label')}>
+                                {icons('close')}
+                            </span>
+                        ) : item.isSaved ? (
+                            <span data-testid="saved" />
+                        ) : (
+                            <span className={styles['tab-dot']} data-testid="unsaved" />
+                        )}
+                    </span>
+                )}
             </div>
         </button>
     );

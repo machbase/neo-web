@@ -225,13 +225,13 @@ $gnb-hover-bg: themed(gnb-hover-bg, $hover-bg);
 // The tab bar above the editors
 $tabbar-bg: themed(tabbar-bg, $bg-frame);
 $tabbar-active-text: themed(tabbar-active-text, $text-primary);
-$tabbar-inactive-text: themed(tabbar-inactive-text, $text-tertiary);
+$tabbar-inactive-text: themed(tabbar-inactive-text, $text-secondary);
 $tabbar-marker: themed(tabbar-marker, $accent-main);
 // Its tabs: separate chips on the floor, each a step of white over whatever the bar is — the open one, one under
 // the pointer, the rest. No shared token is one of these steps, so they keep values of their own.
-$tabbar-active-bg: themed(tabbar-active-bg, rgba(255, 255, 255, 0.16));
-$tabbar-hover-bg: themed(tabbar-hover-bg, rgba(255, 255, 255, 0.1));
-$tabbar-tab-bg: themed(tabbar-tab-bg, rgba(255, 255, 255, 0.055));
+$tabbar-active-bg: themed(tabbar-active-bg, rgba(255, 255, 255, 0.092));
+$tabbar-hover-bg: themed(tabbar-hover-bg, rgba(255, 255, 255, 0.046));
+$tabbar-tab-bg: themed(tabbar-tab-bg, transparent);
 
 // The side panel (explorer, DB explorer, packages, …) and its section headers
 $side-bg: themed(side-bg, $bg-dock);

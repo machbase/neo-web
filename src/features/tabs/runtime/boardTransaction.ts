@@ -1,4 +1,4 @@
-import { fileLinkRevision, type TabId, type TabRecord, type TabsState } from '../core';
+import { fileLinkRevision, isPinnedTab, type TabId, type TabRecord, type TabsState } from '../core';
 import type { TabStoreApi } from '../store/createTabStore';
 import { cacheBoardView, editorContent, fromBoardDraft, sameData, toBoardList, toBoardView } from './boardProjection';
 import type { GBoardListType as Board } from './types';
@@ -161,9 +161,10 @@ function updateBoards(store: TabStoreApi, before: TabsState, boards: Board[], in
             targetOrder = merged;
         }
     }
-    let index = 0;
+    // the pinned tab keeps its place, and the others are put in order after it
+    let index = store.getState().order.filter(id => isPinnedTab(store.getState(), id)).length;
     for (const id of targetOrder) {
-        if (!store.getTab(id)) continue;
+        if (!store.getTab(id) || isPinnedTab(store.getState(), id)) continue;
         const at = store.getState().order[index++];
         if (at !== id) commands.reorderTabById(id, at);
     }

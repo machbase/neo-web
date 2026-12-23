@@ -34,6 +34,10 @@
     padding: 0 3px 0 12px;
 }
 
+.tab-pinned {
+    padding-right: 14px;
+}
+
 // an icon in one colour takes the tab's; the file types keep their own
 .tab-icon {
     display: flex;
@@ -44,6 +48,10 @@
     svg {
         width: 15px;
         height: 15px;
+    }
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
     }
 }
 

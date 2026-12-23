@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '@/i18n';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { GBoardListType } from '@/features/tabs/runtime/types';
@@ -98,4 +98,24 @@ test('keeps plain file names untouched even when matching i18n keys or English p
         view.unmount();
         await act(async () => { await i18n.changeLanguage('en'); });
     }
+});
+
+test('the pinned tab has no cross and does not move, on the bar or among the open tabs', () => {
+    const onClose = jest.fn();
+    const tab = (isPinned: boolean) => (
+        <TabsTestRoot initialBoards={[base({ type: isPinned ? 'home' : 'new' })]} initialSelectedTab="1">
+            <Tab {...props} tabId="1" pOnCloseTab={onClose} pIsPinned={isPinned} />
+        </TabsTestRoot>
+    );
+    const { unmount } = render(tab(true));
+    const home = screen.getByRole('tab');
+    fireEvent.mouseEnter(home);
+    expect(screen.queryByTestId('close')).toBeNull();
+    fireEvent(home.firstElementChild!, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(home.firstElementChild).toHaveAttribute('draggable', 'false');
+    unmount();
+    render(tab(false));
+    fireEvent.mouseEnter(screen.getByRole('tab'));
+    expect(screen.getByTestId('close')).toBeInTheDocument();
 });

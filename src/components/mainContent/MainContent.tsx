@@ -4,7 +4,7 @@ import type { TabId } from '@/features/tabs/core';
 import { revisions } from '@/features/tabs/runtime/boardTransaction';
 import { EDITABLE_FILE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import {
-    TabSplitLayoutProvider, TabTargetDatabaseProvider, type GBoardListType, useAuthExpired, useReadTabsTransaction,
+    TabSplitLayoutProvider, TabTargetDatabaseProvider, type GBoardListType, useAuthExpired, usePinnedTabId, useReadTabsTransaction,
     useSelectedTabId, useTabById, useTabMetaById, useTabOrder, useTabPanelIds, useTabRuntimeCommands, useTabShallowSelector,
 } from '@/features/tabs/runtime';
 import { ErrorBoundary, Tabs } from '@/design-system/components';
@@ -41,7 +41,7 @@ const DEFAULT_CONTEXT_MENU_STATE = {
 // Keep each title's error boundary independent from its panel and other tabs.
 const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab> & { tabId: string }) {
     const { t } = useTranslation();
-    const { tabId, pIdx, pOnCloseTab } = props;
+    const { tabId, pIdx, pOnCloseTab, pIsPinned } = props;
     const resetKeys = useTabShallowSelector(({ tabById }) => {
         const meta = revisions(tabById[tabId as TabId]);
         return [meta?.remountRevision, meta?.fileLinkRevision, meta?.externalSyncRevision];
@@ -53,7 +53,7 @@ const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab
                     name={`tab-title:${tabId}`}
                     variant="inline"
                     resetKeys={resetKeys}
-                    actions={[{ label: t('common.close.label'), testId: 'close-tab', onClick: () => pOnCloseTab(tabId) }]}
+                    actions={pIsPinned ? [] : [{ label: t('common.close.label'), testId: 'close-tab', onClick: () => pOnCloseTab(tabId) }]}
                     fallbackStyle={{ width: 200, height: 40 }}
                 >
                     <Tab {...props} />
@@ -95,7 +95,7 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
                     name={`tab:${board.type}:${board.name || tabId}`}
                     variant="tab"
                     resetKeys={[tabMeta.remountRevision, tabMeta.selectedTableRevision, tabMeta.externalSyncRevision]}
-                    actions={[{ label: t('worksheet-result.close-tab.label'), testId: 'close-tab', onClick: () => onClose(tabId) }]}
+                    actions={board.type === 'home' ? [] : [{ label: t('worksheet-result.close-tab.label'), testId: 'close-tab', onClick: () => onClose(tabId) }]}
                 >
                     <DocumentBand tabId={tabId} over />
                     <Renderer
@@ -119,6 +119,7 @@ const isSaveCheck = (type: string) => type !== 'taz' && EDITABLE_FILE_EXTENSIONS
 const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, pSetDragStat, pDragStat, pTabBarSlot }: any) => {
     const { t, i18n } = useTranslation();
     const tabIds: readonly string[] = useTabOrder();
+    const sPinnedId = usePinnedTabId();
     const sSelectedTab = useSelectedTabId();
     const panelIds = useTabPanelIds();
     const [saveOwner, setSaveOwner] = useState<GBoardListType>();
@@ -270,11 +271,27 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         };
     }, []);
 
+    const tabHeader = (tabId: string, index: number) => (
+        <TabHeader
+            key={tabId}
+            tabId={tabId}
+            pSetSelectedTab={selectTab}
+            pIdx={index}
+            pTabDragInfo={dragInfo}
+            pSetTabDragInfo={setTabDragInfo}
+            pOnCloseTab={closeTabById}
+            pOnContextMenu={handleTabContextMenu}
+            pIsMenuOpen={sTabContextMenu.open && sTabContextMenu.targetTabId === tabId}
+            pIsPinned={tabId === sPinnedId}
+        />
+    );
+
     const tabBar = (
         // its own failure: the bar breaking leaves the open page, and a page breaking the bar
         <ErrorBoundary name="region:tab-bar" variant="inline">
             <Tabs.Header>
                 <TabStrip
+                    pinned={sPinnedId ? tabHeader(sPinnedId, tabIds.indexOf(sPinnedId)) : null}
                     activeTabId={sSelectedTab}
                     count={tabIds.length}
                     onScroll={closeTabContextMenu}
@@ -293,24 +310,12 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                                 break;
                             }
                         }
-                        const id = tabIds[targetIdx];
+                        const id = tabIds.filter((tabId) => tabId !== sPinnedId)[targetIdx];
                         if (!id) return;
                         setTabDragInfo(prev => !prev.draggedTabId || prev.targetTabId === id ? prev : { ...prev, targetTabId: id });
                     }}
                 >
-                    {tabIds.map((tabId, index) => (
-                        <TabHeader
-                            key={tabId}
-                            tabId={tabId}
-                            pSetSelectedTab={selectTab}
-                            pIdx={index}
-                            pTabDragInfo={dragInfo}
-                            pSetTabDragInfo={setTabDragInfo}
-                            pOnCloseTab={closeTabById}
-                            pOnContextMenu={handleTabContextMenu}
-                            pIsMenuOpen={sTabContextMenu.open && sTabContextMenu.targetTabId === tabId}
-                        />
-                    ))}
+                    {tabIds.map((tabId, index) => (tabId === sPinnedId ? null : tabHeader(tabId, index)))}
                 </TabStrip>
                 <Tabs.Actions>
                     <OpenTabsMenu tabIds={tabIds} onSelect={selectTab} />
@@ -354,7 +359,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                     position={{ x: sTabContextMenu.x, y: sTabContextMenu.y }}
                     onClose={closeTabContextMenu}
                 >
-                    <ContextMenu.Item onClick={() => closeTabById(sTabContextMenu.targetTabId)}>
+                    <ContextMenu.Item onClick={() => closeTabById(sTabContextMenu.targetTabId)} disabled={sTabContextMenu.targetTabId === sPinnedId}>
                         <Close size={16} />
                         <span>{t('common.close.label')}</span>
                     </ContextMenu.Item>
@@ -363,7 +368,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                             closeOtherTabs(sTabContextMenu.targetTabId);
                             closeTabContextMenu();
                         }}
-                        disabled={tabIds.length <= 1}
+                        disabled={!tabIds.some((tabId) => tabId !== sPinnedId && tabId !== sTabContextMenu.targetTabId)}
                     >
                         <VscMultipleWindows size={16} />
                         <span>{t('worksheet-result.close-other.label')}</span>

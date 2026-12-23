@@ -10,6 +10,8 @@ import type { OwnerSnapshot, TabPayload, TabsState } from '..';
 
 const id = (seq: number) => allocateTabId(3, seq);
 const initial = createInitialTabsState(3);
+/** A session whose first tab is an ordinary one, for what holds of any tab but the pinned home. */
+const plain: TabsState = { ...initial, tabById: { [id(1)]: createTabRecord(id(1), { kind: 'new' }) } };
 const add = (state: TabsState, seq: number, payload: TabPayload = { kind: 'new' }) =>
     openTab(state, createTabRecord(id(seq), payload));
 const owner = (seq: number, remountRevision = 0): OwnerSnapshot =>
@@ -40,7 +42,7 @@ it('uses canonical non-integer ids, including gaps and safe counter limits', () 
 });
 
 it('moves only display order, preserving insertion order and all unrelated references', () => {
-    const state = add(add(initial, 10, sql), 2);
+    const state = add(add(plain, 10, sql), 2);
     const next = reorderTabById(state, id(2), id(1));
     expect(next.order).toEqual([id(2), id(1), id(10)]);
     expect(state.order).toEqual([id(1), id(10), id(2)]);
@@ -70,7 +72,7 @@ it('opens one app view per package and leaves focus on the draft for late backgr
 });
 
 it('closes to the next or previous neighbor and uses a pre-reserved fresh id for the last tab', () => {
-    const state = add(add(initial, 42), 2);
+    const state = add(add(plain, 42), 2);
     const middle = closeTab(selectTab(state, id(42)), id(42), id(43));
     expect(middle.activeTabId).toBe(id(2));
     expect(middle.tabById[id(2)]).toBe(state.tabById[id(2)]);
@@ -88,6 +90,28 @@ it('closes to the next or previous neighbor and uses a pre-reserved fresh id for
     expect(only.tabById[id(42)]).toBe(state.tabById[id(42)]);
     expect(closeOtherTabs(only, id(42))).toBe(only);
     [state, middle, left, last, only].forEach(expectValid);
+});
+
+it('keeps the home screen first whatever closes, moves or replaces a tab (#1610)', () => {
+    const state = add(add(initial, 2, sql), 3);
+    expect(closeTab(state, id(1), id(9))).toBe(state);
+    expect(closeTab(initial, id(1), id(9))).toBe(initial);
+    expect(reorderTabById(state, id(1), id(3))).toBe(state);
+    expect(reorderTabById(state, id(3), id(1))).toBe(state);
+    expect(replaceTabPayload(state, owner(1), sql)).toBe(state);
+
+    const others = closeOtherTabs(state, id(2));
+    expect(others.order).toEqual([id(1), id(2)]);
+    expect(others.activeTabId).toBe(id(2));
+    expect(closeOtherTabs(others, id(2))).toBe(others);
+    const home = closeOtherTabs(state, id(1));
+    expect(home.order).toEqual([id(1)]);
+    expect(closeTab(others, id(2), id(9))).toMatchObject({ order: [id(1)], activeTabId: id(1) });
+
+    // a session without one gets it at the front
+    const opened = add(add(plain, 2, sql), 3, { kind: 'home', page: {} });
+    expect(opened.order).toEqual([id(3), id(1), id(2)]);
+    [state, others, home, opened].forEach(expectValid);
 });
 
 it('edits a background owner only, preserving selection and ignoring stale or mismatched editors', () => {
@@ -209,7 +233,7 @@ it('remounts on kind, target, camera mode, event refresh and timer/bridge creati
     const event = { kind: 'event', page: { alias: 'a' } } as const;
     const refreshed = add(add(initial, 2, event), 3, event);
     expect(refreshed.tabById[id(2)]?.meta.remountRevision).toBe(1);
-    let state = initial;
+    let state = plain;
     for (const [index, mode] of (['readonly', 'edit', 'readonly', 'create'] as const).entries()) {
         state = replaceTabPayload(state, owner(1, index), { kind: 'camera', page: { mode, alias: 's', cameraId: 'A' } });
         expect(state.tabById[id(1)]?.meta.remountRevision).toBe(index + 1);

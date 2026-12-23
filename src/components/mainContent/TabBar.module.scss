@@ -10,7 +10,15 @@
 
 .strip .list {
     max-width: 100%;
-    overflow-x: auto;
+    overflow: visible;
+}
+
+.scroller {
+    position: relative;
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    overflow: auto hidden;
     scroll-padding: 0 28px;
     scrollbar-width: none;
 
@@ -57,10 +65,6 @@
     }
 }
 
-.left {
-    left: 0;
-}
-
 .right {
     right: 0;
 }
@@ -74,6 +78,10 @@
     font-size: 13px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
 
     &:hover,
     &[aria-expanded='true'] {
@@ -103,9 +111,9 @@
     }
 }
 
-// the open tab: the tab bar's own mark of it, under the pointer too (doubled: over the menu's hover)
+// the open tab, lighter than its mark on the bar: the menu's ground is (doubled: over the menu's hover)
 .openTabsMenu.openTabsMenu .current.current {
-    background: t.$tabbar-active-bg;
+    background: t.alpha(t.$neutral-main, 0.19);
     font-weight: 500;
     color: t.$tabbar-active-text;
 }

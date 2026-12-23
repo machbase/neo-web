@@ -11,6 +11,8 @@ const OPEN_TAB = '[role="tab"][aria-selected="true"]';
 
 type Side = 'left' | 'right';
 interface TabStripProps {
+    /** The tab that stays at the left end, whatever the others are scrolled to. */
+    pinned?: React.ReactNode;
     children: React.ReactNode;
     /** The open tab, brought into sight whenever it changes, and how many there are. */
     activeTabId: string;
@@ -21,17 +23,18 @@ interface TabStripProps {
 }
 
 /** The tabs in one line. When they do not fit, a button on each side that hides some scrolls a screenful, to a tab's edge. */
-export const TabStrip = ({ children, activeTabId, count, onDragOver, onScroll }: TabStripProps) => {
+export const TabStrip = ({ pinned, children, activeTabId, count, onDragOver, onScroll }: TabStripProps) => {
     const { t } = useTranslation();
     const listRef = useRef<HTMLDivElement>(null);
-    const [hidden, setHidden] = useState({ left: false, right: false });
+    const [hidden, setHidden] = useState({ left: false, right: false, start: 0 });
 
     const measure = useCallback(() => {
         const list = listRef.current;
         if (!list) return;
         const left = list.scrollLeft > 1;
         const right = list.scrollWidth - list.clientWidth - list.scrollLeft > 1;
-        setHidden((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+        const start = list.offsetLeft;
+        setHidden((prev) => (prev.left === left && prev.right === right && prev.start === start ? prev : { left, right, start }));
     }, []);
 
     // Scrolled to where the open tab is not whole: the user is looking at the others, and only opening a tab moves them
@@ -95,6 +98,7 @@ export const TabStrip = ({ children, activeTabId, count, onDragOver, onScroll }:
                 type="button"
                 tabIndex={-1}
                 className={`${styles.scroll} ${styles[side]}`}
+                style={side === 'left' ? { left: hidden.start } : undefined}
                 aria-label={t(side === 'left' ? 'workspace.controls.tabs-left.label' : 'workspace.controls.tabs-right.label')}
                 data-testid={`tabs-scroll-${side}`}
                 onClick={() => scrollTo(side)}
@@ -105,17 +109,22 @@ export const TabStrip = ({ children, activeTabId, count, onDragOver, onScroll }:
 
     return (
         <div className={styles.strip}>
-            <Tabs.List
-                listRef={listRef}
-                className={styles.list}
-                onScroll={handleScroll}
-                onWheel={(event) => {
-                    // a wheel is vertical, the strip is not; a trackpad's sideways move scrolls it by itself
-                    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY;
-                }}
-                onDragOver={onDragOver}
-            >
-                {children}
+            <Tabs.List className={styles.list}>
+                {pinned}
+                <div
+                    ref={listRef}
+                    role="presentation"
+                    className={styles.scroller}
+                    data-testid="tabs-scroller"
+                    onScroll={handleScroll}
+                    onWheel={(event) => {
+                        // a wheel is vertical, the strip is not; a trackpad's sideways move scrolls it by itself
+                        if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY;
+                    }}
+                    onDragOver={onDragOver}
+                >
+                    {children}
+                </div>
             </Tabs.List>
             {button('left')}
             {button('right')}

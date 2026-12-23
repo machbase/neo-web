@@ -65,6 +65,11 @@ function owner(store: TabStoreApi, id: TabId): OwnerSnapshot {
     };
 }
 
+/** A session whose first tab is an ordinary one, for what holds of any tab but the pinned home. */
+const plainStore = () => createTabStore({
+    initialState: { sessionRevision: 1, order: ['s1-t1' as TabId], activeTabId: 's1-t1' as TabId, tabById: { ['s1-t1' as TabId]: createTabRecord('s1-t1' as TabId, { kind: 'new' }) } },
+});
+
 it('목록의 원시값 8개가 같으면 같은 결과를 유지하며 반복 렌더 오류가 없다', () => {
     const store = createTabStore();
     const { commands } = store;
@@ -93,7 +98,7 @@ it('목록의 원시값 8개가 같으면 같은 결과를 유지하며 반복 �
 });
 
 it.each(['혼합', 'TAZ'])('30개 탭에서 20번 입력해도 비활성 %s 탭 29개의 목록과 편집기는 추가 렌더 0회', group => {
-    const store = createTabStore();
+    const store = plainStore();
     const { commands } = store;
     const active = commands.openTab(sql);
     commands.closeOtherTabs(active);
@@ -174,7 +179,7 @@ it('터미널은 두 목록에서 제목이 같고 아이콘만 다르다', () =
 });
 
 it('탭 순서를 바꿔도 패널 DOM 순서와 노드를 유지하고 닫은 패널만 뺀다', () => {
-    const store = createTabStore();
+    const store = plainStore();
     const { commands } = store;
     const first = store.getState().activeTabId;
     const second = commands.openTab({ kind: 'appView', page: { appName: 'demo' } });
@@ -288,7 +293,7 @@ it('insertTab과 replaceTabPayload도 싱글턴 탭과 동일 appView 중복을 
 });
 
 it('닫힌 탭의 번호나 마지막 탭의 번호를 다시 쓰지 않는다', () => {
-    const store = createTabStore();
+    const store = plainStore();
     const { commands } = store;
     const first = store.getState().activeTabId;
     const second = commands.openTab(sql);
@@ -366,7 +371,7 @@ it('한 탭에서 앱을 바꾸면 두 앱의 이전 요청을 지우고 교체�
 });
 
 it('이미 선택된 앱 탭을 다시 누르거나 다른 탭을 닫아도 앱 패널 열기 요청을 취소하지 않는다', () => {
-    const store = createTabStore();
+    const store = plainStore();
     const { commands, latestRequests } = store;
     const other = commands.openTab(sql);
     const appId = commands.openTab({ kind: 'appView', page: { appName: 'A' } });

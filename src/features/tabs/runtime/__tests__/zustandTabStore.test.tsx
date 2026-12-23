@@ -221,20 +221,35 @@ test('선택이 사라지면 남은 탭을 선택하고 오래된 다른 탭 닫
     });
 });
 
-test.each(['closeTab', 'closeOtherTabs'] as const)('%s은 빈 목록에서도 유효한 새 탭을 만들고 마지막 탭 번호를 재사용하지 않는다', command => {
+test.each(['closeTab', 'closeOtherTabs'] as const)('%s은 빈 목록에서도 홈을 남기고 닫은 탭의 번호를 재사용하지 않는다', command => {
     const { commands, read } = setup([]).result.current;
     act(() => {
         commands[command]('missing');
-        // a session starts on the home screen; closing the last tab leaves a New tab
+        // a session starts on the home screen, which cannot be closed
         expect(read.getBoards()).toMatchObject([{ type: 'home', id: 's1-t1' }]);
         expect(read.getSelectedTabId()).toBe('s1-t1');
         commands.allocateTabId();
         commands.closeTab('s1-t1');
-        expect(read.getBoards()).toMatchObject([{ type: 'new', id: 's1-t3' }]);
-        expect(read.getSelectedTabId()).toBe('s1-t3');
-        expect(read.getTabMeta('s1-t1')).toBeUndefined();
-        expect(commands.allocateTabId()).toBe('s1-t4');
+        expect(read.getBoards()).toMatchObject([{ type: 'home', id: 's1-t1' }]);
+        commands.addNewTab();
+        const opened = read.getSelectedTabId();
+        commands.closeTab(opened);
+        expect(read.getSelectedTabId()).toBe('s1-t1');
+        expect(read.getTabMeta(opened)).toBeUndefined();
+        expect(commands.allocateTabId()).not.toBe(opened);
     });
+});
+
+test('묶음 변경이 홈을 빼거나 뒤로 보내도 홈은 맨 앞에 남고 나머지만 그 순서로 놓인다', () => {
+    const home = board('home', 'home', undefined), a = board('a'), b = board('b'), c = board('c');
+    const { commands, read } = setup([home, a, b, c]).result.current;
+    const ids = () => read.getBoards().map(({ id }) => id);
+    act(() => { commands.updateBoards(() => [c, b, a]); });
+    expect(ids()).toEqual(['home', 'c', 'b', 'a']);
+    act(() => { commands.updateBoards(([first, ...rest]) => [...rest, first]); });
+    expect(ids()).toEqual(['home', 'c', 'b', 'a']);
+    act(() => { commands.updateBoards(() => [b]); });
+    expect(ids()).toEqual(['home', 'b']);
 });
 
 test('다른 탭을 닫으면 남은 탭의 강조만 유지하고 닫힌 앱마다 한 번씩 처리한다', () => {

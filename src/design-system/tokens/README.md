@@ -836,11 +836,11 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-gnb-hover-bg` | `rgba(255, 255, 255, 0.08)` | `--neo-hover-bg` |
 | `--neo-tabbar-bg` | `#141414` | `--neo-bg-frame` |
 | `--neo-tabbar-active-text` | `#f1f1f1` | `--neo-text-primary` |
-| `--neo-tabbar-inactive-text` | `#a3a3a3` | `--neo-text-tertiary` |
+| `--neo-tabbar-inactive-text` | `#c4c4c4` | `--neo-text-secondary` |
 | `--neo-tabbar-marker` | `#005fb8` | `--neo-accent-main` |
-| `--neo-tabbar-active-bg` | `rgba(255, 255, 255, 0.16)` |  |
-| `--neo-tabbar-hover-bg` | `rgba(255, 255, 255, 0.1)` |  |
-| `--neo-tabbar-tab-bg` | `rgba(255, 255, 255, 0.055)` |  |
+| `--neo-tabbar-active-bg` | `rgba(255, 255, 255, 0.092)` |  |
+| `--neo-tabbar-hover-bg` | `rgba(255, 255, 255, 0.046)` |  |
+| `--neo-tabbar-tab-bg` | `transparent` |  |
 | `--neo-side-bg` | `#1c1c1c` | `--neo-bg-dock` |
 | `--neo-side-header-bg` | `#1c1c1c` | `--neo-bg-dock` |
 | `--neo-side-text` | `#c4c4c4` | `--neo-text-secondary` |

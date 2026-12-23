@@ -14,6 +14,9 @@ import type { SavedBaseline } from './unions';
 export const resetSession = (state: TabsState, revision = state.sessionRevision + 1): TabsState =>
     createInitialTabsState(revision);
 
+/** The home screen's tab: always there and always first. It cannot be closed, moved, or turned into another tab (#1610). */
+export const isPinnedTab = (state: TabsState, id: TabId) => state.tabById[id]?.payload.kind === 'home';
+
 function put(state: TabsState, meta: TabMeta, payload: TabPayload): TabsState {
     const current = state.tabById[meta.id];
     if (current?.meta === meta && current.payload === payload) return state;
@@ -62,7 +65,7 @@ export function insertTab(state: TabsState, tab: TabRecord, activate = false): T
     }
     return {
         ...state,
-        order: [...state.order, id],
+        order: tab.payload.kind === 'home' ? [id, ...state.order] : [...state.order, id],
         activeTabId: activate ? id : state.activeTabId,
         tabById: { ...state.tabById, [id]: tab },
     };
@@ -72,7 +75,7 @@ export function insertTab(state: TabsState, tab: TabRecord, activate = false): T
 // (and already closed) higher ids than any currently present in state.order.
 export function closeTab(state: TabsState, id: TabId, fallbackId: TabId): TabsState {
     const index = state.order.indexOf(id);
-    if (index === -1) return state;
+    if (index === -1 || isPinnedTab(state, id)) return state;
     if (state.order.length === 1) {
         if (parseTabId(fallbackId)?.sessionRevision !== state.sessionRevision || state.tabById[fallbackId]) return state;
         return {
@@ -91,14 +94,16 @@ export function closeTab(state: TabsState, id: TabId, fallbackId: TabId): TabsSt
 
 export function closeOtherTabs(state: TabsState, id: TabId): TabsState {
     const tab = state.tabById[id];
-    if (!tab || state.order.length === 1) return state;
-    return { ...state, order: [id], activeTabId: id, tabById: { [id]: tab } };
+    if (!tab) return state;
+    const order = state.order.filter(key => key === id || isPinnedTab(state, key));
+    if (order.length === state.order.length) return state;
+    return { ...state, order, activeTabId: id, tabById: Object.fromEntries(order.map(key => [key, state.tabById[key]])) };
 }
 
 export function reorderTabById(state: TabsState, id: TabId, targetId: TabId): TabsState {
     const from = state.order.indexOf(id);
     const to = state.order.indexOf(targetId);
-    if (from < 0 || to < 0 || from === to) return state;
+    if (from < 0 || to < 0 || from === to || isPinnedTab(state, id) || isPinnedTab(state, targetId)) return state;
     const order = [...state.order];
     order.splice(from, 1);
     order.splice(to, 0, id);
@@ -179,6 +184,7 @@ export function replaceTabPayload(state: TabsState, owner: OwnerSnapshot, payloa
     const conflict = existingTarget(state, payload);
     if (conflict && conflict.meta.id !== owner.ownerTabId) return state;
     const { meta, payload: previous } = state.tabById[owner.ownerTabId]!;
+    if (previous.kind === 'home' && payload.kind !== 'home') return state;
     if (intent === 'open' && (previous.kind === 'key' || previous.kind === 'token' || previous.kind === 'shell-manage') && previous.kind === payload.kind
         && previous.page.mode === 'create' && payload.page.mode === 'create') return state;
     if (previous.kind === 'DataViewer' && payload.kind === 'DataViewer') {

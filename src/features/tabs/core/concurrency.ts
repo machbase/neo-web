@@ -14,7 +14,7 @@ export enum SessionExitReason {
     RootErrorLogin = 'root_error_boundary',
 }
 
-// A session starts on the home screen (#1610). Closing the last tab still leaves a New tab (reducer closeTab).
+// A session starts on the home screen, which stays (#1610; reducer isPinnedTab).
 export function createInitialTabsState(sessionRevision: number): TabsState {
     const id = allocateTabId(sessionRevision, 1);
     return {
