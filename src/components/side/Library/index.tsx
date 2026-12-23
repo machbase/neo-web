@@ -5,6 +5,7 @@ import { LuFilter, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2, LuUs
 import { DOCUMENT_OWNER, getWorkspaceDoc, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { AddDocumentModal } from '@/components/screens/library/AddDocumentModal';
 import { kindIcon, kindName } from '@/components/screens/library/documentKinds';
+import { recordDocument } from '@/components/screens/library/recentDocument';
 import { useShowDocument } from '@/components/screens/library/useDocTab';
 import { useLibrary } from '@/components/screens/library/useLibrary';
 import { useOpenDocument } from '@/components/screens/library/useOpenDocument';
@@ -167,7 +168,10 @@ export const LibrarySide = () => {
                                     key={aDoc.id}
                                     data-testid={`library-item-${aDoc.id}`}
                                     active={sIsScreenOpen && aDoc.id === currentId}
-                                    onClick={() => showDocument(aDoc.id)}
+                                    onClick={() => {
+                                        recordDocument(aDoc);
+                                        showDocument(aDoc.id);
+                                    }}
                                     onContextMenu={(aEvent) => {
                                         aEvent.preventDefault();
                                         // one shared with this account can only be viewed

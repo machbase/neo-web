@@ -165,7 +165,16 @@ export const listWorkspaceDocs = () =>
     });
 
 /** A document at its latest version. */
-export const getWorkspaceDoc = (aId: string) => answer(() => viewOf(aId));
+export const getWorkspaceDoc = (aId: string) =>
+    answer(async () => {
+        try {
+            return await viewOf(aId);
+        } catch (aError) {
+            // no table, no document: Home may know one from a database that was here before
+            if (aError instanceof StatementError && !(await hasSysTable(TABLE_NAME))) return MISSING;
+            throw aError;
+        }
+    });
 
 /** What one version holds. */
 export const getWorkspaceDocContent = (aId: string, aRevision: number) =>

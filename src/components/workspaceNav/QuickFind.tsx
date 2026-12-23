@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { LuChevronDown, LuColumns3, LuSearch, LuTable2, LuTag } from 'react-icons/lu';
 import { useSetRecoilState } from 'recoil';
 import { getWorkspaceDocContent, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { recordDocument } from '@/components/screens/library/recentDocument';
 import { workspaceFailureText } from '@/components/screens/library/workspaceFailure';
 import { useLibrary } from '@/components/screens/library/useLibrary';
 import { useOpenDocument } from '@/components/screens/library/useOpenDocument';
@@ -105,6 +106,7 @@ export const QuickFind = ({ items, onRun, onClose }: QuickFindProps) => {
         openScreen('catalog');
     };
     const openVersions = (aDoc: WorkspaceDoc) => {
+        recordDocument(aDoc);
         library.pick(aDoc.id);
         openScreen('library');
     };

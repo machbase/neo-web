@@ -9800,6 +9800,9 @@
             "missing": {
                 "error": "无法打开 {{file}}，已将其从最近的文件中移除。{{reason}}"
             },
+            "missing-document": {
+                "error": "已将 {{name}} 从最近的文件中移除。{{reason}}"
+            },
             "favorites": {
                 "label": "收藏",
                 "message": "在最近文件中点亮星标，文件就会保留在这里。"

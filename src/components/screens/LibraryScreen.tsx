@@ -16,9 +16,10 @@ import { ConflictModal, DeleteModal, type Conflict } from './library/DocumentDia
 import { isParted } from './library/documentParts';
 import { DocumentPreview } from './library/DocumentPreview';
 import { ShareModal } from './library/ShareModal';
+import { renameDocument } from './library/recentDocument';
 import { useDocTab } from './library/useDocTab';
 import { useDocument } from './library/useDocument';
-import { useLibrary } from './library/useLibrary';
+import { useLibrary, usePutRow } from './library/useLibrary';
 import { useOpenDocument } from './library/useOpenDocument';
 import { useRename } from './library/useRename';
 import { workspaceFailureText } from './library/workspaceFailure';
@@ -66,6 +67,7 @@ export const LibraryScreen = () => {
     const { docs, allowed, loadedAt, loading, error, currentId, reload, put, putShares, drop, pick, reloadShares, sharesUnread } = library;
     const sSummary = docs.find((aDoc) => aDoc.id === currentId);
     const doc = useDocument(currentId, sSummary, !allowed);
+    const putRow = usePutRow();
     const openDocument = useOpenDocument();
     const { carryOn } = useDocTab();
     const openSqlEditor = useOpenSqlEditor();
@@ -94,6 +96,13 @@ export const LibraryScreen = () => {
     }, [currentId, pick]);
 
     const { view, revision, content, latest, contents, unread } = doc;
+    // the list it was picked from may be of an older version, with the name it had
+    useEffect(() => {
+        if (!view) return;
+        renameDocument(view);
+        if (sSummary && sSummary.version < view.version) putRow(view);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [view]);
     const isAsked = (aKind: 'delete' | 'share') => sDialog?.kind === aKind && sDialog.id === view?.id;
     const ask = (aKind: 'delete' | 'share') => view && setDialog({ kind: aKind, id: view.id });
 

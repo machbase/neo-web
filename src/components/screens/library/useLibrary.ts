@@ -8,6 +8,7 @@ import { getRequestSession } from '@/api/core/requestSession';
 import { listWorkspaceDocs, type WorkspaceDoc, type WorkspaceDocView, type WorkspaceResult } from '@/api/repository/workspaceDocs';
 import { gLibrary, gLibraryDocId } from '@/recoil/library';
 import { isCurUserEqualAdmin } from '@/utils';
+import { forgetDocument, recordDocument } from './recentDocument';
 
 let sLatest = 0;
 let sLatestShares = 0;
@@ -19,6 +20,19 @@ export interface Sharing {
     version: number;
 }
 
+/** Puts what was read of a document in place of its row in the list, which may have been read before the document was made. */
+export const usePutRow = () => {
+    const setState = useSetRecoilState(gLibrary);
+    return useCallback(
+        ({ id, name, kind, version, updated, published }: WorkspaceDocView) =>
+            setState((aState) => ({
+                ...aState,
+                docs: [{ id, name, kind, version, updated, published }, ...aState.docs.filter((aDoc) => aDoc.id !== id)].sort((a, b) => b.updated - a.updated),
+            })),
+        [setState],
+    );
+};
+
 /**
  * The workspace's documents, newest first, and the picked one. SYS's own; another account has the ones shared with it,
  * to view. `allowed` tells the two apart: whether documents can be made and changed.
@@ -28,6 +42,7 @@ export const useLibrary = () => {
     const [sState, setState] = useRecoilState(gLibrary);
     const sPicked = useRecoilValue(gLibraryDocId);
     const pick = useSetRecoilState(gLibraryDocId);
+    const putRow = usePutRow();
     const sAllowed = isCurUserEqualAdmin();
 
     /** Reads again whom the documents are shared with. One that fails leaves it unknown: "only you" is not to be said of a document that may be shared. */
@@ -68,14 +83,19 @@ export const useLibrary = () => {
 
     /** What a change answered, in place of the document's row. */
     const put = useCallback(
-        ({ id, name, kind, version, updated, published }: WorkspaceDocView) =>
-            setState((aState) => ({
-                ...aState,
-                docs: [{ id, name, kind, version, updated, published }, ...aState.docs.filter((aDoc) => aDoc.id !== id)].sort((a, b) => b.updated - a.updated),
-            })),
+        (aDoc: WorkspaceDocView) => {
+            recordDocument(aDoc);
+            putRow(aDoc);
+        },
+        [putRow],
+    );
+    const drop = useCallback(
+        (aId: string) => {
+            forgetDocument(aId);
+            setState((aState) => ({ ...aState, docs: aState.docs.filter((aDoc) => aDoc.id !== aId) }));
+        },
         [setState],
     );
-    const drop = useCallback((aId: string) => setState((aState) => ({ ...aState, docs: aState.docs.filter((aDoc) => aDoc.id !== aId) })), [setState]);
 
     /** Whom the document is shared with now, before they are all read again. */
     const putShares = useCallback(

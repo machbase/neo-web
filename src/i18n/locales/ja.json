@@ -9791,6 +9791,9 @@
             "missing": {
                 "error": "{{file}} を開けないため、最近のファイルから削除しました。{{reason}}"
             },
+            "missing-document": {
+                "error": "{{name}} を最近のファイルから削除しました。{{reason}}"
+            },
             "favorites": {
                 "label": "お気に入り",
                 "message": "最近のファイルで星印を付けると、ここに表示されます。"

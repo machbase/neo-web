@@ -94,6 +94,13 @@ describe('a document', () => {
         });
     });
 
+    it('is missing when the table is not there, and failed when that cannot be told', async () => {
+        server({ table: rows(), history: refused('Table _NEO_WS_REVISION does not exist.') });
+        await expect(getWorkspaceDoc('d1')).resolves.toMatchObject({ ok: false, cause: 'missing' });
+        server({ history: refused('Out of memory.') });
+        await expect(getWorkspaceDoc('d1')).resolves.toMatchObject({ ok: false, cause: 'failed', reason: 'Out of memory.' });
+    });
+
     it('is missing without rows, and has an empty text for NULL', async () => {
         server({ history: rows() });
         await expect(getWorkspaceDoc('d1')).resolves.toMatchObject({ ok: false, cause: 'missing' });

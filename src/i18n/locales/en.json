@@ -9814,6 +9814,9 @@
             "missing": {
                 "error": "Could not open {{file}}: {{reason}}. It was removed from Recent."
             },
+            "missing-document": {
+                "error": "{{name}} was removed from Recent files. {{reason}}"
+            },
             "favorites": {
                 "label": "Favorites",
                 "message": "Star a file in Recent files to keep it here."

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { getUserName } from '@/utils';
 
 /**
@@ -19,18 +19,31 @@ type FileLocation = Pick<RecentFile, 'name' | 'path'>;
 const MAX_RECENT_FILES = 8;
 const CHANGE_EVENT = 'neo-recent-files-change';
 
-const storageKey = () => `recentFiles:${String(getUserName() ?? '').toUpperCase()}`;
+/**
+ * A document of My workspace (#1610) is kept as a file is, with its id where a file has its directory, which starts
+ * with a slash. In a list of its own: the New tab, which opens files, does not have them.
+ */
+const DOCUMENT = 'workspace:';
+export const documentLocation = ({ id, name }: { id: string; name: string }): FileLocation => ({ name, path: `${DOCUMENT}${id}` });
+export const documentIdOf = ({ path }: Pick<RecentFile, 'path'>) => (path.startsWith(DOCUMENT) ? path.slice(DOCUMENT.length) : undefined);
+
+type List = 'recentFiles' | 'recentDocuments';
+const listOf = (aFile: FileLocation): List => (documentIdOf(aFile) === undefined ? 'recentFiles' : 'recentDocuments');
+const storageKey = (aList: List) => `${aList}:${String(getUserName() ?? '').toUpperCase()}`;
 
 const isRecentFile = (aItem: any): aItem is RecentFile =>
     typeof aItem?.name === 'string' && aItem.name !== '' && typeof aItem?.path === 'string' && typeof aItem?.openedAt === 'number';
 
-export const sameFile = (aFile: FileLocation, bFile: FileLocation) => aFile.name === bFile.name && aFile.path === bFile.path;
+/** A document is the same one under another name. */
+export const sameFile = (aFile: FileLocation, bFile: FileLocation) =>
+    aFile.path === bFile.path && (aFile.name === bFile.name || documentIdOf(aFile) !== undefined);
 
 const EMPTY: RecentFile[] = [];
-let sCache: { key: string; raw: string | null; list: RecentFile[] } | undefined;
+const sCaches: Partial<Record<List, { key: string; raw: string | null; list: RecentFile[] }>> = {};
 
-export const getRecentFiles = (): RecentFile[] => {
-    const sKey = storageKey();
+const readList = (aList: List): RecentFile[] => {
+    const sKey = storageKey(aList);
+    const sCache = sCaches[aList];
     let sRaw: string | null = null;
     try {
         sRaw = localStorage.getItem(sKey);
@@ -47,34 +60,58 @@ export const getRecentFiles = (): RecentFile[] => {
     } catch {
         sList = EMPTY;
     }
-    sCache = { key: sKey, raw: sRaw, list: sList };
+    sCaches[aList] = { key: sKey, raw: sRaw, list: sList };
     return sList;
 };
+export const getRecentFiles = () => readList('recentFiles');
+export const getRecentDocuments = () => readList('recentDocuments');
 
-const writeRecentFiles = (aList: RecentFile[]) => {
+const writeList = (aList: List, aFiles: RecentFile[]) => {
     try {
-        localStorage.setItem(storageKey(), JSON.stringify(aList));
+        localStorage.setItem(storageKey(aList), JSON.stringify(aFiles));
     } catch {
         return;
     }
     window.dispatchEvent(new Event(CHANGE_EVENT));
 };
 
+const newestOf = (...aLists: RecentFile[][]) =>
+    aLists
+        .flat()
+        .sort((aItem, bItem) => bItem.openedAt - aItem.openedAt)
+        .slice(0, MAX_RECENT_FILES);
+
 export const recordRecentFile = (aFile: { name: string; path: string }) => {
     if (!aFile?.name) return;
     const sEntry: RecentFile = { name: aFile.name, path: aFile.path || '/', openedAt: Date.now() };
-    writeRecentFiles([sEntry, ...getRecentFiles().filter((aItem) => !sameFile(aItem, sEntry))].slice(0, MAX_RECENT_FILES));
+    const sList = listOf(sEntry);
+    writeList(sList, [sEntry, ...readList(sList).filter((aItem) => !sameFile(aItem, sEntry))].slice(0, MAX_RECENT_FILES));
+};
+
+/** A document goes by its new name, at the place it has. */
+export const renameRecentFile = (aFile: FileLocation) => {
+    const sList = listOf(aFile);
+    const sFiles = readList(sList);
+    if (sFiles.some((aItem) => sameFile(aItem, aFile) && aItem.name !== aFile.name))
+        writeList(
+            sList,
+            sFiles.map((aItem) => (sameFile(aItem, aFile) ? { ...aItem, name: aFile.name } : aItem)),
+        );
 };
 
 export const removeRecentFile = (aFile: { name: string; path: string }) => {
-    writeRecentFiles(getRecentFiles().filter((aItem) => !sameFile(aItem, aFile)));
+    const sList = listOf(aFile);
+    writeList(
+        sList,
+        readList(sList).filter((aItem) => !sameFile(aItem, aFile)),
+    );
 };
 
 /** Puts back an entry taken off the list, at its place in time; one opened again since stays as it is. */
 export const restoreRecentFile = (aFile: RecentFile) => {
-    const sList = getRecentFiles();
-    if (sList.some((aItem) => sameFile(aItem, aFile))) return;
-    writeRecentFiles([...sList, aFile].sort((aItem, bItem) => bItem.openedAt - aItem.openedAt).slice(0, MAX_RECENT_FILES));
+    const sList = listOf(aFile);
+    if (readList(sList).some((aItem) => sameFile(aItem, aFile))) return;
+    writeList(sList, newestOf(readList(sList), [aFile]));
 };
 
 const subscribe = (aOnChange: () => void) => {
@@ -88,3 +125,10 @@ const subscribe = (aOnChange: () => void) => {
 };
 
 export const useRecentFiles = () => useSyncExternalStore(subscribe, getRecentFiles, () => EMPTY);
+
+/** The files and the documents, as Home lists them. */
+export const useRecentFilesAndDocuments = () => {
+    const sFiles = useRecentFiles();
+    const sDocuments = useSyncExternalStore(subscribe, getRecentDocuments, () => EMPTY);
+    return useMemo(() => newestOf(sFiles, sDocuments), [sFiles, sDocuments]);
+};

@@ -15,7 +15,7 @@ import { extractionExtension } from '@/utils';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import icons from '@/utils/icons';
 import { toggleFavoriteFile, useFavoriteFiles, type FavoriteFile } from '@/utils/favoriteFiles';
-import { removeRecentFile, restoreRecentFile, sameFile, useRecentFiles, type RecentFile } from '@/utils/recentFiles';
+import { documentIdOf, removeRecentFile, restoreRecentFile, sameFile, useRecentFilesAndDocuments, type RecentFile } from '@/utils/recentFiles';
 import { useShortTime } from '@/utils/shortTime';
 import { HOME_LISTS, homeListLabel, useHomeSettings, type HomeList, type HomeSettings } from './home/homeSettings';
 import { HomeSettingsModal } from './home/HomeSettingsModal';
@@ -100,7 +100,7 @@ const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove }: FileRowP
             <Row
                 type={extractionExtension(file.name).toLowerCase()}
                 title={file.name}
-                detail={file.path}
+                detail={documentIdOf(file) === undefined ? file.path : t('workspace.library.title')}
                 time={openedAt ? shortTime(openedAt) : undefined}
                 onClick={onOpen}
                 testId={`home-${onRemove ? 'recent' : 'favorite'}-${sKey}`}
@@ -141,7 +141,7 @@ export const HomeScreen = () => {
     useThemeVersion(); // the banner's drawing is the scheme's own
     const sVersion = useRecoilValue(gServerVersion);
     const sShells: HomeTool[] = useRecoilValue<any>(gShellList) ?? [];
-    const sRecents = useRecentFiles();
+    const sRecents = useRecentFilesAndDocuments();
     const sStatz = useStatzAccess();
     const sFavorites = useFavoriteFiles();
     const [sSettings, saveSettings] = useHomeSettings();
@@ -186,6 +186,12 @@ export const HomeScreen = () => {
     };
     // the row goes away with its buttons: the focus moves to the list's tab
     const focusList = () => sListTabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    /** One that is gone leaves the list, with the button pressed. Focus that has moved on by then stays. */
+    const openRecent = async (aFile: RecentFile) => {
+        const sPressed = document.activeElement;
+        const sIsGone = await open.file(aFile);
+        if (sIsGone && (document.activeElement === sPressed || document.activeElement === document.body)) focusList();
+    };
     const removeRecent = (aFile: RecentFile) => {
         removeRecentFile(aFile);
         focusList();
@@ -220,7 +226,7 @@ export const HomeScreen = () => {
                     file={aFile}
                     openedAt={aFile.openedAt}
                     starred={isStarred(aFile)}
-                    onOpen={() => open.file(aFile)}
+                    onOpen={() => openRecent(aFile)}
                     onStar={() => star(aFile)}
                     onRemove={() => removeRecent(aFile)}
                 />

@@ -11,6 +11,7 @@ import { DocumentBand, DocumentVersion } from './library/DocumentTab';
 import { DocumentTabDialogs } from './library/DocumentTabDialogs';
 import { useDocTab } from './library/useDocTab';
 import { isCurUserEqualAdmin } from '@/utils';
+import { getRecentDocuments } from '@/utils/recentFiles';
 import { LibraryScreen } from './LibraryScreen';
 
 jest.mock('@/api/repository/workspaceDocs');
@@ -59,6 +60,7 @@ let there: { version: number; published?: number; shares: { accountId: number; a
 
 beforeEach(() => {
     jest.resetAllMocks();
+    localStorage.clear();
     there = { version: 2, shares: [] };
     mock(getSharing).mockImplementation(async () => good({ ...there }));
     mock(isCurUserEqualAdmin).mockReturnValue(true);
@@ -445,12 +447,17 @@ it('says a newer version was saved, and leaves the version on screen until asked
 it('keeps the delete dialog open with the reason when it fails, and drops the document when it works', async () => {
     mock(deleteWorkspaceDoc).mockResolvedValueOnce(bad('failed')).mockResolvedValue(good(undefined));
     await show();
+    // picked in the list, it is one of Home's recent files
+    await click('library-item-d1');
+    expect(getRecentDocuments().map(({ path }) => path)).toEqual(['workspace:d1']);
     await click('library-delete');
     await click('library-delete-confirm');
     expect(screen.getByTestId('library-delete-modal')).toHaveTextContent('disk is full');
+    expect(getRecentDocuments()).toHaveLength(1);
     await click('library-delete-confirm');
     await waitFor(() => expect(screen.queryByTestId('library-delete-modal')).toBeNull());
     expect(screen.queryByTestId('library-item-d1')).toBeNull();
+    expect(getRecentDocuments()).toEqual([]);
 });
 
 it('says a document deleted elsewhere is gone, once the list is read again', async () => {

@@ -25,18 +25,36 @@ const parse = (aText: string): FavoriteFile[] => {
     }
 };
 
+/** Whether it could be written. */
+const write = (aList: FavoriteFile[]): boolean => {
+    try {
+        localStorage.setItem(storageKey(), JSON.stringify(aList));
+    } catch {
+        return false;
+    }
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+    return true;
+};
+
 /** Stars the file, or takes its star away; answers whether it is starred now. */
 export const toggleFavoriteFile = ({ name, path }: FavoriteFile): boolean => {
     const sList = parse(read());
     const sRest = sList.filter((aItem) => !sameFile(aItem, { name, path }));
     const sStarred = sRest.length === sList.length;
-    try {
-        localStorage.setItem(storageKey(), JSON.stringify(sStarred ? [...sRest, { name, path }] : sRest));
-    } catch {
-        return !sStarred;
-    }
-    window.dispatchEvent(new Event(CHANGE_EVENT));
-    return sStarred;
+    return write(sStarred ? [...sRest, { name, path }] : sRest) ? sStarred : !sStarred;
+};
+
+/** A starred document goes by its new name. */
+export const renameFavoriteFile = ({ name, path }: FavoriteFile) => {
+    const sList = parse(read());
+    if (sList.some((aItem) => sameFile(aItem, { name, path }) && aItem.name !== name))
+        write(sList.map((aItem) => (sameFile(aItem, { name, path }) ? { name, path } : aItem)));
+};
+
+export const removeFavoriteFile = (aFile: FavoriteFile) => {
+    const sList = parse(read());
+    const sRest = sList.filter((aItem) => !sameFile(aItem, aFile));
+    if (sRest.length < sList.length) write(sRest);
 };
 
 const subscribe = (aOnChange: () => void) => {
