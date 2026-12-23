@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
-import { LuPlus, LuSearch } from 'react-icons/lu';
+import { LuPlus } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { formatSize } from '@/components/screens/history/historyModel';
 import { StageModal } from '@/components/screens/shared/StageModal';
@@ -13,6 +13,8 @@ import { useActiveTabKind, useManagementTabs } from '@/features/tabs/runtime';
 import { gStageTarget, type StageFileRef } from '@/recoil/stages';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
+import { ListSearch } from '../Catalog/ListSearch';
+import { useFolds } from '../Catalog/useFolds';
 import styles from '../Catalog/index.module.scss';
 
 /** The stages this account sees, each with its files (#1610). The picked file opens in the screen. */
@@ -24,7 +26,6 @@ export const StagesSide = () => {
     const { open } = useManagementTabs();
     const sIsScreenOpen = useActiveTabKind() === 'stages';
     const [sQuery, setQuery] = useState('');
-    const [sFolded, setFolded] = useState<ReadonlySet<string>>(new Set());
     const [sIsRegistering, setIsRegistering] = useState(false);
 
     useEffect(() => {
@@ -32,25 +33,23 @@ export const StagesSide = () => {
     }, [reload]);
 
     const sText = sQuery.trim().toLowerCase();
+    const { isFolded, toggle, unfold } = useFolds(sText);
     const sCurrent = sTarget ?? firstFile(folders);
     // a file another screen asked for may be in a folded stage, or far down the list
     const sList = useRef<HTMLDivElement>(null);
     const sIsListed = !!sTarget && folders.some(({ files }) => files?.some((aFile) => isSameFile(aFile, sTarget)));
     useEffect(() => {
-        if (sTarget) setFolded((aFolded) => (aFolded.has(sTarget.stage) ? new Set([...aFolded].filter((aStage) => aStage !== sTarget.stage)) : aFolded));
-    }, [sTarget]);
+        if (sTarget) unfold(sTarget.stage);
+    }, [sTarget, unfold]);
     useEffect(() => {
         if (sIsListed) sList.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' });
     }, [sTarget, sIsListed, sIsScreenOpen]);
     const sShown = folders.map((aFolder) => ({ folder: aFolder, files: (aFolder.files ?? []).filter(({ path }) => path.toLowerCase().includes(sText)) }));
-    // searched for a file: a stage that has none like it steps aside, one that could not be read does not
-    const sFound = sText ? sShown.filter(({ folder, files }) => files.length || folder.reason) : sShown;
+    // searched for a file: a stage that has none like it steps aside, one whose files are not all here to be searched does not
+    const sFound = sText
+        ? sShown.filter(({ folder, files }) => files.length || folder.reason || folder.isCut || (folder.loading && !folder.files))
+        : sShown;
 
-    const toggle = (aStage: string) => {
-        const sNext = new Set(sFolded);
-        if (!sNext.delete(aStage)) sNext.add(aStage);
-        setFolded(sNext);
-    };
     const handlePick = ({ stage, path }: StageFileRef) => {
         setTarget({ stage, path });
         open('stages', { name: SCREEN_TITLES.stages, code: undefined, savedCode: false });
@@ -58,18 +57,13 @@ export const StagesSide = () => {
 
     return (
         <>
-            <div className={styles.search}>
-                <LuSearch size={16} aria-hidden />
-                <input
-                    type="text"
-                    value={sQuery}
-                    placeholder={t('workspace.stages.search.placeholder')}
-                    aria-label={t('workspace.stages.search.placeholder')}
-                    data-testid="stages-search"
-                    onChange={(aEvent) => setQuery(aEvent.target.value)}
-                    onKeyDown={(aEvent) => aEvent.key === 'Escape' && setQuery('')}
-                />
-            </div>
+            <ListSearch
+                value={sQuery}
+                onChange={setQuery}
+                placeholder={t('workspace.stages.search.placeholder')}
+                label={t('workspace.stages.search.placeholder')}
+                data-testid="stages-search"
+            />
             <Side.Container data-testid="stages-side">
                 <Side.Section>
                     <Side.HeaderActions>
@@ -105,7 +99,7 @@ export const StagesSide = () => {
                         <div ref={sList}>
                             {sFound.map(({ folder, files }) => {
                                 const { stage, canRead, canWrite } = folder;
-                                const sIsOpen = !!sText || !sFolded.has(stage);
+                                const sIsOpen = !isFolded(stage);
                                 return (
                                     <div key={stage} role="group" aria-label={t('workspace.stages.folder.aria-label', { stage })}>
                                         <Side.Item data-testid={`stages-folder-${stage}`} onClick={() => toggle(stage)}>

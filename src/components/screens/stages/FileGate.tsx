@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { formatOfFile, type StageEntry } from '@/api/repository/stages';
 import { Button, Screen } from '@/design-system/components';
 import type { StageFileRef } from '@/recoil/stages';
+import { Waiting } from '../shared/Waiting';
 import { stageLabel } from './stageModel';
 import type { useStages } from './useStages';
 
@@ -62,7 +63,12 @@ export const FileGate = ({ file, stages, onChoose, children, 'data-testid': test
                     {sFolder.reason}
                 </Screen.State>
             );
-        if (loadedAt === undefined || loading || (sFolder && !sFolder.files)) return <Screen.Body>{null}</Screen.Body>;
+        if (loadedAt === undefined || loading || (sFolder && !sFolder.files))
+            return (
+                <Screen.Body>
+                    <Waiting label={t('workspace.controls.loading.label')} />
+                </Screen.Body>
+            );
         return (
             <Screen.State
                 variant="empty"

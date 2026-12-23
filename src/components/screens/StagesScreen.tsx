@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { LuFileText, LuPlus } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
 import { stageFileQuery } from '@/api/repository/stages';
-import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
+import { chooseFromList } from '@/components/workspaceNav/useNavActions';
 import { Button, Screen } from '@/design-system/components';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
 import { gStageTarget } from '@/recoil/stages';
@@ -14,6 +14,7 @@ import { DataGrid } from './catalog/DataGrid';
 import { formatSize } from './history/historyModel';
 import { MonitorTabs } from './monitor/MonitorTabs';
 import { StageModal } from './shared/StageModal';
+import { Waiting } from './shared/Waiting';
 import { FileGate, type KnownFile } from './stages/FileGate';
 import { FileButtons, FileColumns, FileUnread } from './stages/FileParts';
 import { FileLoad } from './stages/LoadRecord';
@@ -38,10 +39,15 @@ export const StagesScreen = () => {
 
     if (sFile)
         return (
-            <FileGate file={sFile} stages={stages} onChoose={() => requestSidePanel('STAGES')} data-testid="screen-stages">
+            <FileGate file={sFile} stages={stages} onChoose={() => chooseFromList('STAGES')} data-testid="screen-stages">
                 {(aFile) => <FileScreen key={versionOf(aFile)} file={aFile} />}
             </FileGate>
         );
+    const sWaiting = (
+        <Screen.Body>
+            <Waiting label={t('workspace.controls.loading.label')} />
+        </Screen.Body>
+    );
     const state = () => {
         if (loadedAt === undefined)
             return error ? (
@@ -56,7 +62,9 @@ export const StagesScreen = () => {
                 >
                     {error} {t('workspace.stages.list.unsupported.hint')}
                 </Screen.State>
-            ) : null;
+            ) : (
+                sWaiting
+            );
         if (!folders.length)
             return (
                 <Screen.State
@@ -71,7 +79,7 @@ export const StagesScreen = () => {
                     {t('workspace.stages.empty.body')}
                 </Screen.State>
             );
-        if (reading) return null;
+        if (reading) return sWaiting;
         const sUnread = folders.find(({ reason }) => reason);
         if (sUnread)
             return (

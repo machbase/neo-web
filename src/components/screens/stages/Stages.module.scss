@@ -45,6 +45,11 @@ $edge: 16px;
     overflow: auto;
 }
 
+// inside the card's line
+.reading.reading {
+    padding: $edge;
+}
+
 // beside a column's type
 .stored {
     margin-left: 8px;

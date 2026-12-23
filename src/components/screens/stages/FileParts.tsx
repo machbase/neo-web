@@ -3,6 +3,7 @@ import { LuCloudUpload, LuCodeXml, LuMicroscope } from 'react-icons/lu';
 import { isLocalTime, stageFileQuery, type StageColumn } from '@/api/repository/stages';
 import { Button, Screen } from '@/design-system/components';
 import { useOpenEditor } from '../shared/useOpenInTool';
+import { Waiting } from '../shared/Waiting';
 import catalog from '../catalog/Catalog.module.scss';
 import type { KnownFile } from './FileGate';
 import { typeText } from './stageModel';
@@ -34,6 +35,7 @@ export const FileButtons = ({ file, disabled, sql, isMain }: FileButtonsProps) =
                 className={button}
                 icon={<LuCodeXml size={15} />}
                 aria-label={t('workspace.stages.open-sql.label')}
+                title={t('workspace.stages.open-sql.label')}
                 disabled={disabled}
                 onClick={() => openEditor('sql', { code: sql ?? stageFileQuery(file) })}
                 data-testid="stage-file-sql"
@@ -46,6 +48,7 @@ export const FileButtons = ({ file, disabled, sql, isMain }: FileButtonsProps) =
                 className={button}
                 icon={<LuMicroscope size={15} />}
                 aria-label={t('workspace.stages.add-studio.label')}
+                title={t('workspace.stages.add-studio.label')}
                 disabled={disabled}
                 onClick={() => addToStudio(file)}
                 data-testid="stage-file-studio"
@@ -58,6 +61,7 @@ export const FileButtons = ({ file, disabled, sql, isMain }: FileButtonsProps) =
                 className={isMain ? `${button} ${styles.main}` : button}
                 icon={<LuCloudUpload size={15} />}
                 aria-label={t('workspace.stages.load.label')}
+                title={t('workspace.stages.load.label')}
                 disabled={disabled}
                 onClick={() => load(file)}
                 data-testid="stage-file-import"
@@ -115,8 +119,6 @@ export const FileUnread = ({ rows }: { rows: FileRows }) => {
             {rows.error}
         </Screen.State>
     ) : (
-        <p className={catalog.none} role="status">
-            {t('workspace.stages.file.reading.message')}
-        </p>
+        <Waiting label={t('workspace.stages.file.reading.message')} className={styles.reading} />
     );
 };

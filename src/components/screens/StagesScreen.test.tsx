@@ -1,16 +1,18 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RecoilRoot, useRecoilValue } from 'recoil';
 import * as catalog from '@/api/repository/catalog';
 import { listImportJobs } from '@/api/repository/importJobs';
 import * as stages from '@/api/repository/stages';
 import { StatementError } from '@/api/repository/sysTable';
 import { StagesSide } from '@/components/side/Stages';
-import { gImportStageFiles, gStudioSources } from '@/recoil/stages';
+import { chooseFromList } from '@/components/workspaceNav/useNavActions';
+import { gImportStageFiles, gStageTarget, gStudioSources } from '@/recoil/stages';
 import { StagesScreen } from './StagesScreen';
 
 const mockOpen = jest.fn();
 const mockOpenEditor = jest.fn();
 jest.mock('@/features/tabs/runtime', () => ({ useManagementTabs: () => ({ open: mockOpen }), useActiveTabKind: () => 'stages' }));
+jest.mock('@/components/workspaceNav/useNavActions', () => ({ chooseFromList: jest.fn() }));
 jest.mock('./shared/useOpenInTool', () => ({ useOpenEditor: () => mockOpenEditor }));
 jest.mock('./shared/StageModal', () => ({ StageModal: () => <p>register here</p> }));
 jest.mock('./catalog/DataGrid', () => ({ DataGrid: ({ rows }: any) => <pre data-testid="grid">{JSON.stringify(rows)}</pre> }));
@@ -145,4 +147,88 @@ it('says why a server without stages has none, and offers to register the first 
     show();
     fireEvent.click(await screen.findByTestId('stages-empty-register'));
     await waitFor(() => expect(screen.getByText('register here')).toBeTruthy());
+});
+
+it('folds a stage in what was found without folding it for good', async () => {
+    show();
+    const folder = () => screen.getByTestId('stages-folder-SYS.PLC');
+    await screen.findByTestId('stages-file-SYS.PLC/motor.csv');
+    const look = (value: string) => fireEvent.change(screen.getByTestId('stages-search'), { target: { value } });
+    look('motor');
+    fireEvent.click(folder());
+    expect(folder()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('stages-file-SYS.PLC/motor.csv')).toBeNull();
+    // looking for something else starts over
+    look('press');
+    expect(screen.getByTestId('stages-file-SYS.PLC/b/press.parquet')).toBeTruthy();
+    fireEvent.click(folder());
+    fireEvent.click(screen.getByTestId('stages-search-clear'));
+    expect(screen.getByTestId('stages-search')).toHaveValue('');
+    expect(screen.getByTestId('stages-search')).toHaveFocus();
+    expect(folder()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('stages-file-SYS.PLC/readme.txt')).toBeTruthy();
+});
+
+it('keeps a stage whose files are not all listed when none of them is like what is searched for', async () => {
+    mockStages.mockResolvedValue({
+        ok: true,
+        data: ['SYS.CUT', 'SYS.PLC', 'SYS.SLOW'].map((stage) => ({ stage, canRead: true, canWrite: true })),
+    });
+    mockEntries.mockImplementation((aStage: string) =>
+        aStage === 'SYS.SLOW' ? new Promise(() => {}) : Promise.resolve({ ok: true, data: { files: [entry('motor.csv', aStage)], isCut: aStage === 'SYS.CUT' } }),
+    );
+    show();
+    await screen.findByTestId('stages-file-SYS.PLC/motor.csv');
+    fireEvent.change(screen.getByTestId('stages-search'), { target: { value: 'f_610' } });
+    expect(screen.queryByText('No matching files')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Files of SYS.CUT' })).toHaveTextContent('There are more files than are listed here.');
+    expect(screen.getByRole('group', { name: 'Files of SYS.SLOW' })).toHaveTextContent('Loading the files…');
+    expect(screen.queryByTestId('stages-folder-SYS.PLC')).toBeNull();
+});
+
+it('names its buttons under the pointer too: in a narrow window they are icons alone', async () => {
+    show();
+    await screen.findByTestId('grid');
+    expect(['sql', 'studio', 'import'].map((aName) => screen.getByTestId(`stage-file-${aName}`).title)).toEqual([
+        'Open in SQL',
+        'Add to Analysis studio',
+        'Load into a table',
+    ]);
+});
+
+it('draws lines while the list, its files or a file is read', async () => {
+    let list: (aValue: unknown) => void = () => {};
+    let files: (aValue: unknown) => void = () => {};
+    let rows: (aValue: unknown) => void = () => {};
+    mockStages.mockReturnValue(new Promise((aDone) => (list = aDone)));
+    mockEntries.mockReturnValue(new Promise((aDone) => (files = aDone)));
+    mockRows.mockReturnValue(new Promise((aDone) => (rows = aDone)));
+    show();
+    const lines = () => within(screen.getByTestId('screen-stages')).queryByRole('status');
+    await waitFor(() => expect(lines()).toHaveAccessibleName('Loading'));
+    await act(async () => list({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: false }] }));
+    expect(screen.getByRole('heading', { name: 'Stages' })).toBeTruthy();
+    expect(lines()).toHaveAccessibleName('Loading');
+    await act(async () => files({ ok: true, data: { files: FILES, isCut: false } }));
+    expect(screen.getByRole('heading', { name: 'motor.csv' })).toBeTruthy();
+    expect(lines()).toHaveAccessibleName('Reading the file…');
+    expect(lines()!.children).toHaveLength(6);
+    await act(async () => rows({ columns: ['v'], types: ['double'], rows: [[1]], ms: 1 }));
+    expect(lines()).toBeNull();
+});
+
+it('draws lines for a file asked for before its stage is listed, and offers the list once it is not there', async () => {
+    let files: (aValue: unknown) => void = () => {};
+    mockEntries.mockReturnValue(new Promise((aDone) => (files = aDone)));
+    render(
+        <RecoilRoot initializeState={({ set }) => set(gStageTarget, { stage: 'SYS.PLC', path: 'gone.csv' })}>
+            <StagesScreen />
+        </RecoilRoot>,
+    );
+    await waitFor(() => expect(mockEntries).toHaveBeenCalled());
+    expect(screen.getByRole('heading', { name: 'gone.csv' })).toBeTruthy();
+    expect(screen.getByRole('status')).toHaveAccessibleName('Loading');
+    await act(async () => files({ ok: true, data: { files: FILES, isCut: false } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another' }));
+    expect(chooseFromList).toHaveBeenCalledWith('STAGES');
 });
