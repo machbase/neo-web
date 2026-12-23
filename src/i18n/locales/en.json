@@ -11790,9 +11790,6 @@
             "highest": {
                 "hint": "Highest {{value}}"
             },
-            "average-highest": {
-                "hint": "Average · Highest {{value}}"
-            },
             "none": {
                 "hint": "None in the period"
             },
@@ -11810,30 +11807,18 @@
             "sessions": {
                 "label": "Sessions"
             },
-            "errors": {
-                "label": "SQL errors"
-            },
             "storage": {
                 "hint": "{{free}} free of {{total}}",
                 "error": "Could not be read"
             },
+            "storage-free": {
+                "label": "{{free}} free"
+            },
             "http-requests": {
                 "label": "HTTP requests"
             },
-            "http-total": {
-                "hint": "{{total}} in the period"
-            },
             "error-responses": {
                 "label": "Server error responses"
-            },
-            "server": {
-                "title": "Server"
-            },
-            "http": {
-                "title": "HTTP"
-            },
-            "sql": {
-                "title": "SQL and connections"
             },
             "traffic": {
                 "title": "HTTP traffic",
@@ -11845,14 +11830,8 @@
             "sent": {
                 "label": "Sent"
             },
-            "requests": {
-                "title": "Requests"
-            },
             "latency": {
                 "title": "Response time"
-            },
-            "server-errors": {
-                "title": "Server errors"
             },
             "status-5xx": {
                 "label": "5xx"
@@ -11902,19 +11881,6 @@
             },
             "engine": {
                 "label": "Engine {{version}}"
-            },
-            "errors-history": {
-                "label": "See all in Query history"
-            },
-            "errors-empty": {
-                "title": "No failed SQL",
-                "body": "SQL that fails in the SQL editor is listed here until you sign out or reload the page."
-            },
-            "errors-hidden": {
-                "message": "This SQL and its error are not kept, since they may hold a password."
-            },
-            "errors-total": {
-                "label": "{{total}} failed SQL since you signed in or reloaded"
             }
         },
         "collect": {

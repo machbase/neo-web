@@ -27,8 +27,8 @@ const meta = ({ data, readAt = 0 }: MetricsState, t: TFunction) => {
     return stepMinutes === 1 ? t('workspace.monitor.recorded.hint', { time }) : t('workspace.monitor.recorded-average.hint', { time, minutes: stepMinutes });
 };
 
-/** The title row over the metrics: the period, how often to read, and the server's own dashboard of them. */
-export const MetricsHeader = ({ screen, title, metrics }: { screen: MonitorScreen; title: string; metrics: MetricsState }) => {
+/** The title row over the metrics: when they were recorded and what else is told there (`aside`), the period, how often to read, and the server's own dashboard of them. */
+export const MetricsHeader = ({ screen, title, metrics, aside }: { screen: MonitorScreen; title: string; metrics: MetricsState; aside?: ReactNode }) => {
     const { t } = useTranslation();
     const { data, period, pick, reset, auto, setAuto, refresh, reading, readAt = 0 } = metrics;
     const open = useHomeOpen();
@@ -38,7 +38,10 @@ export const MetricsHeader = ({ screen, title, metrics }: { screen: MonitorScree
     return (
         <>
             <Screen.Header title={title}>
-                <p className={styles.meta}>{meta(metrics, t)}</p>
+                <p className={styles.meta}>
+                    {meta(metrics, t)}
+                    {aside}
+                </p>
                 <div className={styles.controls}>
                     {typeof period === 'object' ? (
                         <span className={styles.zoomed} data-testid={`${screen}-period-custom`}>
@@ -66,8 +69,8 @@ export const MetricsHeader = ({ screen, title, metrics }: { screen: MonitorScree
                     <IconButton
                         variant="ghost"
                         size="icon"
-                        className={styles.iconButton}
-                        icon={<LuTimer size={15} />}
+                        className={`${styles.iconButton} ${styles.pickPeriod}`}
+                        icon={<LuTimer size={16} />}
                         aria-label={t('workspace.monitor.custom.title')}
                         title={t('workspace.monitor.custom.title')}
                         onClick={() => setPicking(true)}
@@ -123,7 +126,7 @@ export const RefreshButton = ({ screen, reading, onRefresh }: { screen: MonitorS
             variant="ghost"
             size="icon"
             className={`${styles.iconButton} ${reading ? styles.isReading : ''}`}
-            icon={<LuRefreshCw size={15} />}
+            icon={<LuRefreshCw size={16} />}
             aria-label={t('dashboard-controls.refresh.label')}
             title={t('dashboard-controls.refresh.label')}
             onClick={onRefresh}

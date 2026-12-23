@@ -11737,9 +11737,6 @@
             "highest": {
                 "hint": "최고 {{value}}"
             },
-            "average-highest": {
-                "hint": "평균 · 최고 {{value}}"
-            },
             "none": {
                 "hint": "이 기간에 없음"
             },
@@ -11757,30 +11754,18 @@
             "sessions": {
                 "label": "세션"
             },
-            "errors": {
-                "label": "SQL 오류"
-            },
             "storage": {
                 "hint": "전체 {{total}} 중 {{free}} 남음",
                 "error": "읽지 못함"
             },
+            "storage-free": {
+                "label": "{{free}} 남음"
+            },
             "http-requests": {
                 "label": "HTTP 요청"
             },
-            "http-total": {
-                "hint": "이 기간에 {{total}}건"
-            },
             "error-responses": {
                 "label": "서버 오류 응답"
-            },
-            "server": {
-                "title": "서버"
-            },
-            "http": {
-                "title": "HTTP"
-            },
-            "sql": {
-                "title": "SQL과 연결"
             },
             "traffic": {
                 "title": "HTTP 전송량",
@@ -11792,14 +11777,8 @@
             "sent": {
                 "label": "보냄"
             },
-            "requests": {
-                "title": "요청"
-            },
             "latency": {
                 "title": "응답 시간"
-            },
-            "server-errors": {
-                "title": "서버 오류"
             },
             "status-5xx": {
                 "label": "5xx"
@@ -11848,19 +11827,6 @@
             },
             "engine": {
                 "label": "엔진 {{version}}"
-            },
-            "errors-history": {
-                "label": "쿼리 기록에서 모두 보기"
-            },
-            "errors-empty": {
-                "title": "실패한 SQL이 없습니다",
-                "body": "SQL 편집기에서 실패한 SQL이 로그아웃하거나 페이지를 새로고침할 때까지 여기에 표시됩니다."
-            },
-            "errors-hidden": {
-                "message": "비밀번호가 들어 있을 수 있어 이 SQL과 오류는 보관하지 않습니다."
-            },
-            "errors-total": {
-                "label": "로그인하거나 새로고침한 뒤 실패한 SQL {{total}}개"
             }
         },
         "collect": {

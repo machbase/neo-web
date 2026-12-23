@@ -114,13 +114,9 @@ export const FlowView = ({ metrics, isLive, now, onZoom }: FlowViewProps) => {
                         kind="bar"
                         series={s.errors}
                         format={whole}
-                        height={84}
+                        height={120}
                         least={2}
-                        legend={
-                            <span className={styles.legend}>
-                                <b>{whole(sErrors.total)}</b>
-                            </span>
-                        }
+                        values={[{ name: s.errors[0].name, color: s.errors[0].color, text: whole(sErrors.total) }]}
                         data-testid="collect-chart-errors"
                     />
                     {sHasRollup ? (
@@ -130,7 +126,7 @@ export const FlowView = ({ metrics, isLive, now, onZoom }: FlowViewProps) => {
                             unit={t('workspace.collect.rows.label')}
                             series={s.rollup}
                             format={compact}
-                            height={110}
+                            height={120}
                             least={9}
                             data-testid="collect-chart-rollup"
                         />
@@ -142,15 +138,9 @@ export const FlowView = ({ metrics, isLive, now, onZoom }: FlowViewProps) => {
                         kind="bar"
                         series={s.connections}
                         format={whole}
-                        height={84}
+                        height={120}
                         least={2}
-                        legend={s.connections.map(({ name, color }, i) => (
-                            <span key={name} className={styles.legend}>
-                                <i className={styles.legendBar} style={{ background: color }} />
-                                {name}
-                                <b>{whole([sOpened, sClosed][i].total)}</b>
-                            </span>
-                        ))}
+                        values={s.connections.map(({ name, color }, i) => ({ name, color, text: whole([sOpened, sClosed][i].total) }))}
                         data-testid="collect-chart-connections"
                     />
                 </div>

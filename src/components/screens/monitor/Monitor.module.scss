@@ -6,6 +6,13 @@
 // the edge of the page's text, and how far a row's background reaches past it
 $edge: 16px;
 $reach: 12px;
+// what is shown stands in a well of the page: a chart, a table
+$well: t.$bg-well;
+// a button's line, a field's, and a button's ground under the pointer, as My workspace's
+$button-line: t.alpha(t.$border-color-strong, 0.36);
+$field-line: t.alpha(t.$border-color-default, 0.77);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.61);
+$button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 .button.button {
     min-height: 30px;
@@ -310,96 +317,126 @@ $reach: 12px;
     stroke: t.$error-main;
 }
 
-.group {
-    margin: 32px 0 10px;
-    color: t.$text-tertiary;
-    font-size: 12px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-}
-
 .charts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-
-    > section {
-        background: t.$bg-elevated;
-        border: 1px solid t.$border-color-default;
-        border-radius: 8px;
-    }
+    // the rows share the height there is: a head of 56px, 8px, and a plot of 120px at the least
+    grid-auto-rows: minmax(184px, 1fr);
+    flex: 1 0 auto;
+    gap: 24px;
 }
 
+// A chart: what it is called, where its lines stand now, and the plot in a well under them. Its own width sizes the numbers.
 .chart {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    padding: 12px 16px 10px;
+    container: chart / inline-size;
 
     header {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 2px 10px;
-        min-height: 20px;
+        flex: none;
     }
 
     h4 {
-        flex: 1 1 auto;
-        min-width: 0;
         margin: 0;
         overflow: hidden;
+        color: t.$text-soft;
         font-size: 13px;
         font-weight: 500;
+        line-height: 20px;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
 
     h4 small {
-        margin-left: 6px;
+        margin-left: 8px;
         color: t.$text-tertiary;
         font-size: 12px;
         font-weight: 400;
     }
 }
 
-.legend {
-    display: inline-flex;
-    flex: none;
-    gap: 6px;
-    align-items: center;
-    color: t.$text-secondary;
-    font-size: 12px;
+// one height at every size: the plots beside each other start on one line
+.values {
+    display: flex;
+    gap: 0 20px;
+    align-items: baseline;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
 
-    i {
-        width: 10px;
-        height: 2px;
-        border-radius: 1px;
+    li {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        min-width: 0;
     }
 
-    i.legendBar {
-        width: 8px;
-        height: 8px;
+    i {
+        flex: none;
+        align-self: center;
+        width: 3px;
+        height: 18px;
+        // nearer its number than the number is to the name
+        margin-right: -1px;
         border-radius: 2px;
     }
 
     b {
+        flex: none;
         color: t.$text-primary;
+        font-size: 28px;
         font-weight: 500;
         font-variant-numeric: tabular-nums;
+        letter-spacing: -0.4px;
+        line-height: 36px;
+    }
+
+    span {
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 }
 
-.legendQuiet {
-    color: t.$text-tertiary;
-
-    b {
-        color: t.$text-secondary;
-        font-weight: 400;
+@container chart (max-width: 520px) {
+    .values b {
+        font-size: 24px;
     }
+}
+
+@container chart (max-width: 340px) {
+    .values {
+        gap: 0 8px;
+
+        li {
+            gap: 4px;
+        }
+
+        b {
+            font-size: 18px;
+        }
+    }
+}
+
+.values .lesser b {
+    color: t.$text-secondary;
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
 }
 
 .plot {
     position: relative;
-    margin-top: 6px;
+    flex: 1 1 0;
+    min-height: 120px;
+    margin-top: 8px;
+    background: $well;
+    border-radius: t.rounded(10px);
 }
 
 .plotZoom {
@@ -413,10 +450,46 @@ $reach: 12px;
 
 .brush {
     position: absolute;
-    top: 10px;
-    bottom: 22px;
-    background: t.alpha(t.$accent-main, 0.18);
+    // the plot's own room (chartOption.ts, GRID)
+    top: 16px;
+    bottom: 28px;
     pointer-events: none;
+}
+
+// The values at the pointer: large where it is, small in the charts that move with it
+.tip {
+    padding: 6px 10px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    line-height: 18px;
+    background: $well;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+
+    > div {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: t.$text-secondary;
+    }
+
+    i {
+        width: 8px;
+        height: 2px;
+        border-radius: 1px;
+    }
+
+    b {
+        color: t.$text-primary;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.tipSmall {
+    padding: 2px 7px;
+    box-shadow: none;
 }
 
 .flow {
@@ -433,6 +506,12 @@ $reach: 12px;
     background: t.$bg-elevated;
     border: 1px solid t.$border-color-default;
     border-radius: 8px;
+}
+
+// charts that share a card, or stand in an opened row
+.stack > section,
+.hour > section {
+    padding: 12px 16px;
 }
 
 .stack > section + section {
@@ -767,10 +846,6 @@ $reach: 12px;
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .charts {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
     .flow {
         grid-template-columns: minmax(0, 1fr) 250px;
     }
@@ -788,5 +863,211 @@ $reach: 12px;
 
     .flow {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@container (max-width: 900px) {
+    .charts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (max-width: 560px) {
+    .charts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+// ---------- the screens in the new look: no cards, a darker well for what is shown (12/23) ----------
+// Only System status so far. Over the parts Collection health shares, and over the frame the other screens keep.
+
+.screen.screen {
+    background: t.$bg-primary;
+
+    // its icon buttons (the design system's ghost button)
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{$button-hover};
+
+    [data-screen-title] {
+        font-size: 20px;
+        letter-spacing: -0.2px;
+        line-height: 28px;
+    }
+
+    [data-screen-title] ~ p {
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+
+    // nothing to show, or it could not be read
+    [data-state] {
+        > i {
+            background: t.alpha(t.$border-color-default, 0.38);
+        }
+
+        > h3 {
+            font-size: 15px;
+            line-height: 22px;
+        }
+
+        > p {
+            color: t.$text-tertiary;
+        }
+    }
+
+    .button {
+        border-radius: t.rounded(6px);
+    }
+
+    .buttonQuiet {
+        color: t.$text-soft;
+        font-weight: 400;
+        border-color: $button-line;
+
+        svg {
+            width: 15px;
+            height: 15px;
+            color: t.$text-tertiary;
+        }
+
+        &:hover:not(:disabled) {
+            background: $button-hover;
+        }
+    }
+
+    .iconButton {
+        border-radius: t.rounded(6px);
+    }
+
+    .pickPeriod {
+        --ghost-hover-bg: #{t.$soft-hover-bg};
+
+        width: 28px;
+        min-width: 28px;
+        height: 28px;
+        min-height: 28px;
+        margin-left: -4px;
+    }
+
+    .segments {
+        background: $well;
+        border-color: $field-line;
+
+        button:hover:not([aria-pressed='true']) {
+            color: t.$text-soft;
+        }
+
+        button[aria-pressed='true'] {
+            background: t.alpha(t.$neutral-main, 0.28);
+        }
+    }
+
+    // as wide as its words
+    .auto {
+        width: auto;
+
+        [aria-haspopup] {
+            height: 30px;
+            font-size: 13px;
+            font-weight: 400;
+            background: $well;
+            border-color: $field-line;
+            border-radius: t.rounded(6px);
+
+            &:hover:not(:disabled) {
+                border-color: $field-hover-line;
+            }
+        }
+    }
+
+    .tabs {
+        border-bottom-color: t.alpha(t.$border-color-default, 0.62);
+
+        button:hover:not([aria-selected='true']) {
+            color: t.$text-soft;
+        }
+    }
+
+    .page {
+        display: flex;
+        flex-direction: column;
+    }
+
+    // a tab that is one table: its well takes the height there is, whatever the number of rows
+    .sheet {
+        margin: $edge $edge 8px;
+    }
+
+    .rows {
+        flex: 1 1 0;
+        background: $well;
+        border-radius: t.rounded(10px);
+    }
+
+    .table {
+        th {
+            color: t.$text-muted;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0;
+            background: $well;
+            box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.62);
+        }
+
+        td {
+            height: 40px;
+            box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.46);
+
+            &:not([class]) {
+                color: t.$text-soft;
+            }
+        }
+
+        th:first-child,
+        td:first-child {
+            padding-left: 16px;
+        }
+
+        th:last-child,
+        td:last-child {
+            padding-right: 16px;
+        }
+    }
+
+    .foot {
+        padding: 0;
+        box-shadow: none;
+    }
+}
+
+.storage {
+    margin-left: 16px;
+
+    b {
+        margin: 0 8px 0 2px;
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    > i {
+        display: inline-block;
+        width: 72px;
+        height: 4px;
+        margin-right: 8px;
+        overflow: hidden;
+        vertical-align: middle;
+        background: t.$border-color-default;
+        border-radius: 2px;
+
+        > i {
+            display: block;
+            height: 100%;
+            background: t.$accent-main;
+        }
     }
 }

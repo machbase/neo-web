@@ -11736,9 +11736,6 @@
             "highest": {
                 "hint": "最高 {{value}}"
             },
-            "average-highest": {
-                "hint": "平均 · 最高 {{value}}"
-            },
             "none": {
                 "hint": "この期間にはなし"
             },
@@ -11756,30 +11753,18 @@
             "sessions": {
                 "label": "セッション"
             },
-            "errors": {
-                "label": "SQL エラー"
-            },
             "storage": {
                 "hint": "{{total}} 中 {{free}} の空き",
                 "error": "読み取り不可"
             },
+            "storage-free": {
+                "label": "空き {{free}}"
+            },
             "http-requests": {
                 "label": "HTTP リクエスト"
             },
-            "http-total": {
-                "hint": "この期間に {{total}} 件"
-            },
             "error-responses": {
                 "label": "サーバーエラー応答"
-            },
-            "server": {
-                "title": "サーバー"
-            },
-            "http": {
-                "title": "HTTP"
-            },
-            "sql": {
-                "title": "SQL と接続"
             },
             "traffic": {
                 "title": "HTTP トラフィック",
@@ -11791,14 +11776,8 @@
             "sent": {
                 "label": "送信"
             },
-            "requests": {
-                "title": "リクエスト"
-            },
             "latency": {
                 "title": "応答時間"
-            },
-            "server-errors": {
-                "title": "サーバーエラー"
             },
             "status-5xx": {
                 "label": "5xx"
@@ -11847,19 +11826,6 @@
             },
             "engine": {
                 "label": "エンジン {{version}}"
-            },
-            "errors-history": {
-                "label": "クエリ履歴ですべて表示"
-            },
-            "errors-empty": {
-                "title": "失敗した SQL はありません",
-                "body": "SQLエディターで失敗した SQL が、ログアウトするかページを再読み込みするまでここに表示されます。"
-            },
-            "errors-hidden": {
-                "message": "パスワードが含まれる可能性があるため、この SQL とエラーは保管されません。"
-            },
-            "errors-total": {
-                "label": "ログインまたは再読み込み以降に失敗した SQL {{total}} 件"
             }
         },
         "collect": {

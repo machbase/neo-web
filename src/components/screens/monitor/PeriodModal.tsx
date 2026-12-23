@@ -33,7 +33,7 @@ export const PeriodModal = ({ screen, from, to, onPick, onClose }: PeriodModalPr
                 ? t('workspace.monitor.future.error')
                 : '';
     return (
-        <Modal.Root isOpen onClose={onClose} data-testid={`${screen}-period-modal`}>
+        <Modal.Root isOpen onClose={onClose} className={dialog.ground} data-testid={`${screen}-period-modal`}>
             <Modal.Header>
                 <Modal.Title>{t('workspace.monitor.custom.title')}</Modal.Title>
                 <Modal.Close />

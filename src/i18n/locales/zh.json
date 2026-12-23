@@ -11745,9 +11745,6 @@
             "highest": {
                 "hint": "最高 {{value}}"
             },
-            "average-highest": {
-                "hint": "平均值 · 最高 {{value}}"
-            },
             "none": {
                 "hint": "此时间段内没有"
             },
@@ -11765,30 +11762,18 @@
             "sessions": {
                 "label": "会话"
             },
-            "errors": {
-                "label": "SQL 错误"
-            },
             "storage": {
                 "hint": "共 {{total}}，剩余 {{free}}",
                 "error": "无法读取"
             },
+            "storage-free": {
+                "label": "剩余 {{free}}"
+            },
             "http-requests": {
                 "label": "HTTP 请求"
             },
-            "http-total": {
-                "hint": "此时间段内 {{total}} 次"
-            },
             "error-responses": {
                 "label": "服务器错误响应"
-            },
-            "server": {
-                "title": "服务器"
-            },
-            "http": {
-                "title": "HTTP"
-            },
-            "sql": {
-                "title": "SQL 和连接"
             },
             "traffic": {
                 "title": "HTTP 流量",
@@ -11800,14 +11785,8 @@
             "sent": {
                 "label": "发送"
             },
-            "requests": {
-                "title": "请求"
-            },
             "latency": {
                 "title": "响应时间"
-            },
-            "server-errors": {
-                "title": "服务器错误"
             },
             "status-5xx": {
                 "label": "5xx"
@@ -11856,19 +11835,6 @@
             },
             "engine": {
                 "label": "引擎 {{version}}"
-            },
-            "errors-history": {
-                "label": "在查询历史中查看全部"
-            },
-            "errors-empty": {
-                "title": "没有失败的 SQL",
-                "body": "在 SQL 编辑器中失败的 SQL 会列在此处，直到您退出登录或重新加载页面。"
-            },
-            "errors-hidden": {
-                "message": "此 SQL 及其错误可能包含密码，因此不予保留。"
-            },
-            "errors-total": {
-                "label": "自登录或重新加载以来失败的 SQL：{{total}}"
             }
         },
         "collect": {

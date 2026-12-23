@@ -1,10 +1,13 @@
 import i18n from '@/i18n';
 import { resolveEchartsColor } from '@/design-system/theme';
 import { compact, dayClock } from './monitorFormat';
-import type { Point } from './metricSeries';
+import { MINUTE, type Point } from './metricSeries';
+import styles from './Monitor.module.scss';
 
 /** The plot's place in the chart's box: the drag over it is measured from these too. */
-export const GRID = { left: 44, right: 8, top: 10, bottom: 22 };
+export const GRID = { left: 48, right: 16, top: 16, bottom: 28 };
+/** Room over the plot for the words of a mark. */
+const MARK_TOP = 26;
 
 export interface ChartSeries {
     name: string;
@@ -18,12 +21,32 @@ export interface ChartMark {
     label: string;
 }
 
+/** The monitoring charts' own: a line's colour is not the accent's or a state's. */
 export const LINE_COLORS = {
-    first: 'var(--neo-accent-text, #4199ff)',
-    second: 'var(--neo-success-fill, #009688)',
-    third: 'var(--neo-warning-main, #d67f00)',
-    error: 'var(--neo-error-main, rgb(255, 83, 83))',
+    first: '#6f93ff',
+    second: '#1fa99a',
+    third: '#d97a2b',
+    error: '#fa6464',
 } as const;
+
+const AXIS_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+/** No two times on the axis are nearer than this. */
+const LABEL_WIDTH = 76;
+
+/** Minutes between two times on the axis: the least round step that leaves each its room. */
+export const axisStep = (aPeriod: number, aWidth: number): number => {
+    const sLeast = (aPeriod / MINUTE) * (LABEL_WIDTH / Math.max(LABEL_WIDTH, aWidth - GRID.left - GRID.right));
+    return AXIS_STEPS.find((aStep) => aStep >= sLeast) ?? Math.ceil(sLeast / 1440) * 1440;
+};
+
+/** The times that step falls on, counted from midnight. */
+export const axisTimes = (aFrom: number, aTo: number, aStep: number): number[] => {
+    const sStep = aStep * MINUTE;
+    const sMidnight = new Date(aFrom).setHours(0, 0, 0, 0);
+    const sTimes: number[] = [];
+    for (let sAt = sMidnight + Math.ceil((aFrom - sMidnight) / sStep) * sStep; sAt <= aTo; sAt += sStep) sTimes.push(sAt);
+    return sTimes;
+};
 
 export const latestValue = (aPoints: readonly Point[]): number | undefined => aPoints.filter(({ value }) => value !== null).at(-1)?.value ?? undefined;
 
@@ -38,6 +61,10 @@ export interface ChartInput {
     fit?: boolean;
     marks?: readonly ChartMark[];
     seconds?: boolean;
+    /** Minutes between two times on the axis (`axisStep`). */
+    step: number;
+    /** The pointer is over this chart, not over one that moves with it. */
+    isPointed: () => boolean;
 }
 
 const transparent = (aColor: string, aAlpha: number) => {
@@ -50,31 +77,44 @@ const transparent = (aColor: string, aAlpha: number) => {
         : aColor;
 };
 
-/** Built as elements: a name can hold any text. */
+/** The values at the pointer's time. The charts that only move with it tell theirs small, without the time. Built as elements: a name can hold any text. */
 const tooltip =
-    ({ series, format, seconds }: ChartInput, aColors: readonly string[]) =>
+    ({ series, format, seconds, isPointed }: ChartInput, aColors: readonly string[]) =>
     (aParams: any) => {
         const sAt = Number(aParams[0]?.axisValue);
+        const sIsPointed = isPointed();
         const sBox = document.createElement('div');
-        sBox.append(dayClock(sAt, Date.now(), seconds));
+        sBox.className = sIsPointed ? styles.tip : `${styles.tip} ${styles.tipSmall}`;
+        if (sIsPointed) sBox.append(dayClock(sAt, Date.now(), seconds));
         series.forEach(({ name, points }, i) => {
             const sValue = points.find(({ at }) => at === sAt)?.value;
             const sLine = document.createElement('div');
-            const sDot = document.createElement('i');
-            sDot.style.cssText = `display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:2px;background:${aColors[i]}`;
+            if (sIsPointed || series.length > 1) {
+                const sMark = document.createElement('i');
+                sMark.style.background = aColors[i];
+                sLine.append(sMark);
+            }
             const sNumber = document.createElement('b');
-            sNumber.style.cssText = 'font-weight:500;margin-right:6px';
             sNumber.textContent = sValue === null || sValue === undefined ? i18n.t('workspace.monitor.no-value.label') : format(sValue);
-            sLine.append(sDot, sNumber, series.length > 1 ? name : '');
+            sLine.append(sNumber, series.length > 1 ? name : '');
             sBox.append(sLine);
         });
         return sBox;
     };
 
+/** Beside the line at the pointer, on its other side where there is no room. */
+const besidePointer = (aPoint: number[], _params: unknown, _dom: unknown, _rect: unknown, { contentSize, viewSize }: { contentSize: number[]; viewSize: number[] }) => {
+    const sRight = aPoint[0] + 10;
+    return [sRight + contentSize[0] > viewSize[0] ? aPoint[0] - 10 - contentSize[0] : sRight, 4];
+};
+
 export const chartOption = (aInput: ChartInput) => {
-    const { series, from, to, kind, max, least, fit, marks = [] } = aInput;
-    const sText = resolveEchartsColor('var(--neo-text-tertiary, #a3a3a3)', '#a3a3a3');
+    const { series, from, to, kind, max, least, fit, marks = [], step } = aInput;
+    const sText = resolveEchartsColor('var(--neo-text-muted, #818181)', '#818181');
+    const sPointerColor = resolveEchartsColor('var(--neo-text-tertiary, #a3a3a3)', '#a3a3a3');
+    const sWell = resolveEchartsColor('var(--neo-bg-well, #141414)', '#141414');
     const sLineColor = resolveEchartsColor('var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', 'rgba(255, 255, 255, 0.13)');
+    const sGridColor = resolveEchartsColor('color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent)', 'rgba(255, 255, 255, 0.06)');
     const sErrorText = resolveEchartsColor('var(--neo-error-text, #fa6464)', '#fa6464');
     const sColors = series.map(({ color }) => resolveEchartsColor(color, '#4199ff'));
     const sValues = fit
@@ -99,7 +139,8 @@ export const chartOption = (aInput: ChartInput) => {
                     barMinHeight: 3,
                     barGap: '10%',
                     itemStyle: { color: sColor },
-                    data: points.map(({ at, value }) => [at, value || null]),
+                    // a step without any still answers the pointer, but its least height is not drawn
+                    data: points.map(({ at, value }) => (value === 0 ? { value: [at, 0], itemStyle: { opacity: 0 } } : [at, value])),
                 },
             ];
         const sBand = points.some(({ low }) => low !== undefined)
@@ -122,24 +163,25 @@ export const chartOption = (aInput: ChartInput) => {
                       symbol: 'none',
                       silent: true,
                       lineStyle: { opacity: 0 },
-                      areaStyle: { color: transparent(sColor, 0.16) },
+                      areaStyle: { color: transparent(sColor, 0.13) },
                       data: points.map(({ at, low, high }) => [at, low === undefined || high === undefined ? null : high - low]),
                   },
               ]
             : [];
+        const sLast = points.map(({ value }) => value !== null).lastIndexOf(true);
         const isAlone = (aIndex: number) => (points[aIndex - 1]?.value ?? null) === null && (points[aIndex + 1]?.value ?? null) === null;
         return [
             ...sBand,
             {
                 name,
                 type: 'line',
-                // a value with none on either side has no line to be on
-                showSymbol: true,
+                // only at the pointer
+                showSymbol: false,
                 symbol: 'circle',
-                symbolSize: (_: unknown, { dataIndex }: { dataIndex: number }) => (isAlone(dataIndex) ? 4 : 0),
-                lineStyle: { color: sColor, width: 1.5 },
-                itemStyle: { color: sColor },
-                emphasis: { disabled: true },
+                symbolSize: 8,
+                lineStyle: { color: sColor, width: 2, join: 'round' },
+                itemStyle: { color: sColor, borderColor: sWell, borderWidth: 2 },
+                emphasis: { scale: false, lineStyle: { width: 2 } },
                 ...(series.length === 1 && !sBand.length && !fit
                     ? {
                           areaStyle: {
@@ -159,6 +201,22 @@ export const chartOption = (aInput: ChartInput) => {
                     : {}),
                 data: points.map(({ at, value }) => [at, value]),
             },
+            {
+                // where the line ends, which the number over the chart tells, and the values with none on either side, which have no line to be on
+                name: `${name} dots`,
+                type: 'scatter',
+                silent: true,
+                tooltip: { show: false },
+                z: 3,
+                // a scatter's points are see-through unless told
+                itemStyle: { color: sColor, opacity: 1 },
+                data: points.flatMap(({ at, value }, aIndex) => {
+                    if (value === null) return [];
+                    if (aIndex === sLast)
+                        return [{ value: [at, value], symbolSize: series.length > 1 ? 6 : 8, itemStyle: { borderColor: sWell, borderWidth: series.length > 1 ? 1.5 : 2 } }];
+                    return isAlone(aIndex) ? [{ value: [at, value], symbolSize: 4 }] : [];
+                }),
+            },
         ];
     });
     if (marks.length)
@@ -173,9 +231,10 @@ export const chartOption = (aInput: ChartInput) => {
             })),
         };
 
+    const sTimes = axisTimes(from, to, step);
     return {
         animation: false,
-        grid: { ...GRID, top: marks.length ? 24 : GRID.top },
+        grid: { ...GRID, top: marks.length ? MARK_TOP : GRID.top },
         xAxis: {
             type: 'time',
             min: from,
@@ -183,12 +242,13 @@ export const chartOption = (aInput: ChartInput) => {
             // bars do not widen the axis: the charts above and below show the same moment at the same place
             containShape: false,
             axisLine: { lineStyle: { color: sLineColor } },
-            axisTick: { lineStyle: { color: sLineColor } },
+            axisTick: { length: 4, lineStyle: { color: sLineColor }, customValues: sTimes },
             splitLine: { show: false },
             axisLabel: {
                 color: sText,
                 fontSize: 11,
                 hideOverlap: true,
+                customValues: sTimes,
                 // the message holds the date letters bare (`MMM d`), since braces in a message are read as its variables
                 formatter: { day: i18n.t('workspace.monitor.axis-day.label').replace(/M+|d/g, '{$&}'), hour: '{HH}:{mm}', minute: '{HH}:{mm}', second: '{HH}:{mm}:{ss}' },
             },
@@ -203,15 +263,19 @@ export const chartOption = (aInput: ChartInput) => {
                 : { min: 0, max: max ?? (({ max: aTop }: { max: number }) => (Number.isFinite(aTop) && aTop > (least ?? 0) ? null : (least ?? 1))) }),
             ...(max === 100 ? { interval: 25 } : {}),
             axisLabel: { color: sText, fontSize: 11, formatter: compact, ...(fit ? { showMinLabel: false, showMaxLabel: false } : {}) },
-            splitLine: { lineStyle: { color: sLineColor }, ...(fit ? { showMinLine: false, showMaxLine: false } : {}) },
+            splitLine: { lineStyle: { color: sGridColor }, ...(fit ? { showMinLine: false, showMaxLine: false } : {}) },
         },
         tooltip: {
             trigger: 'axis',
             confine: true,
-            backgroundColor: resolveEchartsColor('var(--neo-tooltip-bg, #222222)', '#222222'),
-            borderColor: resolveEchartsColor('var(--neo-tooltip-border, transparent)', '#292929'),
-            textStyle: { color: resolveEchartsColor('var(--neo-tooltip-text, #ffffff)', '#ffffff'), fontSize: 12 },
-            axisPointer: { type: kind === 'bar' ? 'none' : 'line', lineStyle: { color: sText, type: 'solid', opacity: 0.6 } },
+            // the box is the formatter's: two looks, by where the pointer is
+            padding: 0,
+            backgroundColor: 'transparent',
+            borderWidth: 0,
+            extraCssText: 'box-shadow: none',
+            transitionDuration: 0,
+            position: besidePointer,
+            axisPointer: { type: 'line', lineStyle: { color: sPointerColor, type: 'solid', opacity: 1 } },
             formatter: tooltip(aInput, sColors),
         },
         series: sLines,

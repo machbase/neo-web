@@ -2,7 +2,6 @@ import { toEpochMs } from '@/components/newBoard/serverMetrics';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 import { clipBytes, historyErrorText, sqlHistoryText } from '@/utils/sqlHistoryText';
-import { keepSqlError } from './sqlErrors';
 import { hasSysTable, readRows, runStatement, StatementError } from './sysTable';
 import { SetupError, setUpSysTable, type SetupReport, type SysTableSpec } from './sysTableSetup';
 
@@ -253,7 +252,6 @@ let sAccount: number | null = null;
 
 /** Keeps a run of the SQL editor, when the table is there. Never rejects: the statement has run, whether it could be recorded or not. */
 export const recordQueryRun = async (aRun: EditorRun): Promise<void> => {
-    keepSqlError(aRun);
     if (!isCurUserEqualAdmin()) return;
     const sKnown = sAccount !== null;
     try {
