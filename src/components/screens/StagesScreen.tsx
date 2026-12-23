@@ -19,7 +19,7 @@ import { FileButtons, FileColumns, FileUnread } from './stages/FileParts';
 import { FileLoad } from './stages/LoadRecord';
 import { extensionOf, stageLabel, typeText } from './stages/stageModel';
 import { useFileHead, versionOf } from './stages/useFileRows';
-import { firstFile, useStagesOnce } from './stages/useStages';
+import { firstFile, useStages, useStagesOnce } from './stages/useStages';
 import catalog from './catalog/Catalog.module.scss';
 import styles from './stages/Stages.module.scss';
 
@@ -129,6 +129,8 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
     const [sTab, setTab] = useState<Tab>('data');
     const rows = useFileHead(format ? versionOf(file) : null, file, ROWS);
     const sName = `@${stage}/${path}`;
+    const sStageName = t('workspace.stages.stage.name.label', { stage: stageLabel(stage) });
+    const sIsReadOnly = useStages().folderOf(file)?.canWrite === false;
     const fact = (aLabel: string, aContent: React.ReactNode) => (
         <div>
             <dt>{aLabel}</dt>
@@ -179,7 +181,7 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
             <div className={catalog.pane}>
                 <Screen.Header
                     title={path}
-                    meta={t('workspace.stages.stage.name.label', { stage: stageLabel(stage) })}
+                    meta={sIsReadOnly ? `${sStageName} · ${t('workspace.shared.stage.read.label')}` : sStageName}
                     actions={
                         <FileButtons file={file} disabled={!rows.data || !!rows.error} sql={stageFileQuery({ ...file, clocks: rows.data?.clocks })} isMain />
                     }

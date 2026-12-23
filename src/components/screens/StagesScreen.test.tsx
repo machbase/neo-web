@@ -101,6 +101,28 @@ it('keeps the other stages when one could not be listed, and tries that one agai
     expect(mockEntries.mock.calls).toEqual([['SYS.LAB']]);
 });
 
+it('marks a stage this account only reads, in the list and over its file', async () => {
+    mockStages.mockResolvedValue({
+        ok: true,
+        data: [
+            { stage: 'SYS.PLC', canRead: true, canWrite: false },
+            { stage: 'SYS.OUT', canRead: true, canWrite: true },
+            { stage: 'KEV.OWN', canRead: false, canWrite: false },
+        ],
+    });
+    mockEntries.mockImplementation(async (aStage: string) => ({ ok: true, data: { files: [entry('motor.csv', aStage)], isCut: false } }));
+    show();
+    await screen.findByTestId('grid');
+    expect(screen.getByTestId('stages-folder-SYS.PLC').textContent).toContain('Read only');
+    expect(screen.getByTestId('stages-folder-SYS.OUT').textContent).not.toContain('Read only');
+    // one that is not even read says so below
+    expect(screen.getByTestId('stages-folder-KEV.OWN').textContent).not.toContain('Read only');
+    expect(screen.getByTestId('screen-stages').textContent).toContain('Read only');
+    fireEvent.click(screen.getByTestId('stages-file-SYS.OUT/motor.csv'));
+    await screen.findByTestId('grid');
+    expect(screen.getByTestId('screen-stages').textContent).not.toContain('Read only');
+});
+
 it('finds files in every stage, folded or not', async () => {
     show();
     fireEvent.click(await screen.findByTestId('stages-folder-SYS.PLC'));

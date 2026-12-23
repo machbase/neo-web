@@ -104,14 +104,16 @@ export const StagesSide = () => {
                     <Side.List>
                         <div ref={sList}>
                             {sFound.map(({ folder, files }) => {
-                                const { stage, canRead } = folder;
+                                const { stage, canRead, canWrite } = folder;
                                 const sIsOpen = !!sText || !sFolded.has(stage);
                                 return (
                                     <div key={stage} role="group" aria-label={t('workspace.stages.folder.aria-label', { stage })}>
                                         <Side.Item data-testid={`stages-folder-${stage}`} onClick={() => toggle(stage)}>
                                             <Side.ItemContent>
                                                 <Side.ItemIcon>{icons(sIsOpen ? 'openDirectory' : 'closedDirectory')}</Side.ItemIcon>
-                                                <Side.ItemText>{stageLabel(stage)}</Side.ItemText>
+                                                <Side.ItemText description={canRead && !canWrite ? t('workspace.shared.stage.read.label') : undefined}>
+                                                    {stageLabel(stage)}
+                                                </Side.ItemText>
                                             </Side.ItemContent>
                                             <Side.ItemMeta>{canRead && folder.files ? countOf(folder, t) : ''}</Side.ItemMeta>
                                             <Side.ItemArrow isOpen={sIsOpen} />
