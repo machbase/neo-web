@@ -1,0 +1,234 @@
+@import '@/assets/scss/theme.scss';
+
+.sql-header {
+    display: flex;
+    overflow-x: auto;
+    justify-content: start;
+    align-items: center;
+    padding: 0 1rem;
+    background-color: var(--neo-bg-primary, #1e1e1e);
+
+    .sql-header-play-btn {
+        min-width: 30px;
+        min-height: 30pxx;
+    }
+
+    svg {
+        min-width: 18px;
+        min-height: 18px;
+        border-radius: calc(5px * var(--neo-radius-scale, 1));
+        font-size: 18px;
+        cursor: pointer;
+        &:hover {
+            color: var(--neo-text-primary, #f1f1f1);
+        }
+    }
+    .divider {
+        display: flex;
+        height: 20px;
+        width: 2px;
+        margin: auto 8px;
+        background-color: var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
+    }
+    .sql-option-ctr {
+        display: flex;
+        align-items: center;
+    }
+}
+
+.sql-body {
+    background-color: var(--neo-bg-canvas, var(--neo-bg-primary, #1e1e1e));
+
+    .sql-error-body {
+        width: 100%;
+        font-size: 14px;
+        font-family: 'D2Coding';
+        overflow-y: auto;
+    }
+
+    .sql_tab {
+        background-color: var(--neo-bg-primary, #1e1e1e);
+        height: 40px;
+        display: flex;
+        padding-right: 16px;
+
+        .sub-tab-header-icon-ctr {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 18px;
+        }
+
+        .sql-tab-round-wrapper {
+            display: flex;
+            flex-direction: row;
+            width: calc(80% + 100px);
+            max-width: 600px;
+            padding: 0 15px;
+            overflow-y: auto;
+
+            .sql-tab-round {
+                display: flex;
+                align-items: end;
+                position: relative;
+                flex-basis: auto;
+                // flex: 1 0 20%;
+                width: 10rem;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+
+                .round_right_wrap {
+                    width: 15px;
+                    height: 15px;
+                    background-color: var(--neo-bg-primary, #1e1e1e);
+                    transform: scaleX(-1), scaleY(-1);
+                    position: absolute;
+                    bottom: 0px;
+                    left: -15px;
+
+                    .round_right {
+                        width: 15px;
+                        height: 15px;
+                        border-radius: 0 0 80% 0;
+                        background-color: var(--neo-bg-elevated, #2c2c2c);
+                    }
+                }
+
+                .round_left_wrap {
+                    width: 15px;
+                    height: 15px;
+                    background-color: var(--neo-bg-primary, #1e1e1e);
+                    transform: scaleX(-1), scaleY(-1);
+                    position: absolute;
+                    bottom: 0px;
+                    right: -15px;
+
+                    .round_left {
+                        width: 15px;
+                        height: 15px;
+                        border-radius: 0 0 0 80%;
+                        background-color: var(--neo-bg-elevated, #2c2c2c);
+                    }
+                }
+            }
+            .sql_tab_button {
+                margin-top: 4px;
+                width: 100%;
+                height: 36px;
+                font-size: 13px;
+                display: flex;
+                align-items: center;
+                position: relative;
+                background-color: var(--neo-bg-elevated, #2c2c2c);
+                cursor: pointer;
+
+                span {
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+
+                .tab-inner {
+                    width: 100%;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    .tab-name {
+                        display: flex;
+                        align-items: center;
+                        padding: 0px !important;
+
+                        svg {
+                            font-size: 15px;
+                            padding: 0 !important;
+                        }
+                    }
+                }
+                span {
+                    padding-left: 8px;
+                    color: var(--neo-text-muted, #818181);
+                }
+            }
+
+            .sql_tab_select {
+                color: var(--neo-warning-text, #ff9800);
+                background-color: var(--neo-bg-primary, #1e1e1e);
+                border-top-left-radius: calc(10px * var(--neo-radius-scale, 1));
+                border-top-right-radius: calc(10px * var(--neo-radius-scale, 1));
+                border-bottom-right-radius: 0px;
+                border-bottom-left-radius: 0px;
+                position: relative;
+
+                img {
+                    svg {
+                        fill: var(--neo-warning-text, #ff9800);
+                        stroke: var(--neo-warning-text, #ff9800);
+                    }
+                }
+                span {
+                    color: var(--neo-warning-text, #ff9800);
+                }
+            }
+
+            .sql_tab_none_select {
+                svg {
+                    fill: var(--neo-text-icon, #818181);
+                    stroke: var(--neo-text-icon, #818181);
+                }
+                &:hover {
+                    svg {
+                        fill: var(--neo-warning-text, #ff9800);
+                        stroke: var(--neo-warning-text, #ff9800);
+                    }
+                    span {
+                        color: var(--neo-warning-text, #ff9800);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Result pane layout: the env-directive warning banner stacks above the result/error body,
+// which keeps its own full height. The `.sql-body` block above matches no element, so these stay top level.
+.sql-result-body {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+}
+
+.sql-result-body-content {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.sql-env-warn-body {
+    flex: 0 0 auto;
+    width: 100%;
+    padding: 4px 1rem;
+    font-size: 13px;
+    font-family: 'D2Coding', monospace;
+    color: var(--neo-warning-text, #ff9800);
+    word-break: break-all;
+}
+
+/* Where the result came from. Sits under the table, outside the scroll area. */
+.sql-result-meta {
+    flex: 0 0 auto;
+    width: 100%;
+    padding: 3px 1rem 5px;
+    font-family: 'D2Coding', monospace;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--neo-text-muted, #818181);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* The chip points at a database that is no longer in the catalogue: no query was sent. */
+.sql-error-body--db-not-found {
+    border-left: 2px solid var(--neo-error-main, rgb(255, 83, 83));
+    color: var(--neo-error-text, #fa6464);
+}

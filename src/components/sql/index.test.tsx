@@ -11,6 +11,7 @@ jest.mock('@/api/repository/currentDatabase', () => ({
     getDatabases: () => [{ name: 'ACTIVE' }],
     findDatabaseByName: (name: string) => name === 'ACTIVE' ? { name } : undefined,
 }));
+jest.mock('@/components/chart', () => () => null);
 let mockTargetDatabase: string | null = null;
 jest.mock('@/components/database/targetDatabase/useTabTargetDatabase', () => ({
     useTabTargetDatabase: () => ({ databases: [], targetDatabase: mockTargetDatabase }),

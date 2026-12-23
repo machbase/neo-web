@@ -96,8 +96,7 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
                     resetKeys={[tabMeta.remountRevision, tabMeta.selectedTableRevision, tabMeta.externalSyncRevision]}
                     actions={[{ label: t('worksheet-result.close-tab.label'), testId: 'close-tab', onClick: () => onClose(tabId) }]}
                 >
-                    {/* the SQL editor draws it under its title row */}
-                    {kind === 'sql' ? null : <DocumentBand tabId={tabId} over />}
+                    <DocumentBand tabId={tabId} over />
                     <Renderer
                         {...props}
                         key={tabMeta.remountRevision}
