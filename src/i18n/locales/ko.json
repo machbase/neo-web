@@ -9901,33 +9901,33 @@
                 "label": "공유"
             },
             "no-match": {
-                "message": "일치하는 문서가 없습니다"
+                "message": "찾는 문서가 없습니다"
             },
             "load": {
                 "error": "문서를 불러오지 못했습니다"
             },
             "empty": {
-                "title": "저장된 문서가 없습니다"
+                "title": "저장한 문서가 없습니다"
             },
             "missing": {
                 "title": "문서를 찾을 수 없습니다",
                 "body": "삭제된 문서입니다."
             },
             "choose": {
-                "label": "다른 문서 선택"
+                "label": "목록에서 고르기"
             },
             "name": {
                 "error": "이름을 입력하세요."
             },
             "next-version": {
-                "hint": "{{name}} 문서가 v{{version}}으로(로) 저장되어 있습니다. 다음 버전으로 저장합니다."
+                "hint": "{{name}} 문서가 v{{version}}까지 있습니다. 그 문서의 다음 버전으로 저장합니다."
             },
             "save-version": {
                 "label": "v{{version}}으로(로) 저장"
             },
             "save": {
                 "error": "문서를 저장하지 못했습니다.",
-                "success": "{{name}} 문서를 v{{version}}으로(로) 저장했습니다."
+                "success": "{{name}}에 v{{version}}을(를) 저장했습니다."
             },
             "save-unread": {
                 "error": "{{name}} 문서를 저장했지만 불러오지 못했습니다. {{reason}}"
@@ -9937,21 +9937,21 @@
             },
             "delete": {
                 "title": "문서 삭제",
-                "body_other": "문서와 저장된 버전 {{count}}개가 모두 삭제됩니다. 삭제하면 되돌릴 수 없습니다.",
+                "body_other": "이 문서와 저장한 버전 {{count}}개를 모두 삭제합니다. 되돌릴 수 없습니다.",
                 "error": "문서를 삭제하지 못했습니다.",
-                "success": "{{name}} 문서를 삭제했습니다."
+                "success": "문서를 삭제했습니다: {{name}}"
             },
             "conflict": {
                 "title": "새 버전이 있습니다",
-                "body": "문서를 열어 둔 동안 새 버전이 저장됐습니다.",
-                "hint": "새 버전을 확인한 뒤 다시 시도하세요.",
+                "body": "이 문서를 보는 동안 새 버전이 저장됐습니다.",
+                "hint": "새 버전을 확인한 뒤 다시 하세요.",
                 "label": "새 버전 보기"
             },
             "conflict-version": {
-                "body": "문서를 열어 둔 동안 v{{version}}이(가) 저장됐습니다."
+                "body": "이 문서를 보는 동안 v{{version}}이(가) 저장됐습니다."
             },
             "conflict-restore": {
-                "error": "새 버전이 저장되어 문서를 복원하지 못했습니다."
+                "error": "새 버전이 저장되어 문서를 되돌리지 못했습니다."
             },
             "conflict-share": {
                 "error": "새 버전이 저장되어 문서를 공유하지 못했습니다."
@@ -9966,28 +9966,28 @@
                 "error": "새 버전이 저장되어 문서를 삭제하지 못했습니다."
             },
             "restore": {
-                "error": "버전을 복원하지 못했습니다.",
-                "success": "v{{source}}을(를) 복원해 v{{version}}을(를) 만들었습니다.",
-                "label": "v{{version}} 복원"
+                "error": "되돌리기는 반영되지 않았습니다.",
+                "success": "v{{source}} 내용으로 v{{version}}을(를) 만들었습니다.",
+                "label": "v{{version}}으로(로) 되돌리기"
             },
             "restore-unread": {
-                "error": "v{{version}}을(를) 복원했지만 불러오지 못했습니다. {{reason}}"
+                "error": "v{{version}}으로(로) 되돌렸지만 불러오지 못했습니다. {{reason}}"
             },
             "restore-version": {
-                "error": "v{{version}}을(를) 복원하지 못했습니다. {{reason}}"
+                "error": "v{{version}}으로(로) 되돌리지 못했습니다. {{reason}}"
             },
             "load-version": {
-                "error": "v{{version}}을(를) 불러오지 못했습니다"
+                "error": "v{{version}} 내용을 불러오지 못했습니다"
             },
             "load-document": {
                 "error": "이 문서를 불러오지 못했습니다"
             },
             "loading": {
-                "label": "내용을 불러오는 중"
+                "label": "내용 불러오는 중"
             },
             "empty-document": {
                 "title": "빈 문서입니다",
-                "body": "v{{version}}은(는) 내용 없이 저장됐습니다."
+                "body": "v{{version}}에는 저장된 내용이 없습니다."
             },
             "latest": {
                 "label": "최신 v{{version}}"
@@ -9996,13 +9996,13 @@
                 "title": "내용"
             },
             "mode": {
-                "aria-label": "버전 보기 방식"
+                "aria-label": "보는 방법"
             },
             "versions": {
-                "title": "버전 기록"
+                "title": "버전"
             },
             "restored": {
-                "label": "v{{version}}에서 복원"
+                "label": "v{{version}}에서 되돌림"
             },
             "same-as": {
                 "label": "v{{version}}과(와) 같음"
@@ -10011,7 +10011,7 @@
                 "label": "처음 저장"
             },
             "unchanged": {
-                "body": "v{{version}}과(와) 같습니다."
+                "body": "v{{version}}과(와) 내용이 같습니다."
             },
             "no-panels": {
                 "message": "이 대시보드에 패널이 없습니다."
@@ -10040,7 +10040,7 @@
             "add": {
                 "title": "내 작업 공간에 추가",
                 "sources": {
-                    "aria-label": "추가할 항목"
+                    "aria-label": "추가할 것"
                 },
                 "tabs": {
                     "label": "열린 탭"
@@ -10049,16 +10049,16 @@
                     "label": "스테이지 파일"
                 },
                 "search-tabs": {
-                    "placeholder": "이름, 내용 검색"
+                    "placeholder": "탭 이름, 내용 검색"
                 },
                 "search-stages": {
                     "placeholder": "파일, 스테이지 검색"
                 },
                 "edited": {
-                    "hint": "v{{version}}에서 수정됨"
+                    "hint": "v{{version}}에서 고침"
                 },
                 "unsaved": {
-                    "hint": "저장 안 됨"
+                    "hint": "저장한 적 없음"
                 },
                 "loading": {
                     "message": "파일을 불러오는 중…"
@@ -10067,13 +10067,13 @@
                     "error": "이 서버에서는 스테이지 파일을 사용할 수 없습니다."
                 },
                 "no-match": {
-                    "message": "일치하는 항목이 없습니다."
+                    "message": "찾는 것이 없습니다."
                 },
                 "no-files": {
                     "message": "읽을 수 있는 스테이지 파일이 없습니다."
                 },
                 "no-tabs": {
-                    "message": "저장할 내용이 있는 탭이 없습니다."
+                    "message": "저장할 탭이 없습니다."
                 },
                 "more": {
                     "message": "{{countText}}개가 더 있습니다. 검색해서 찾으세요."
@@ -10085,13 +10085,13 @@
                     "error": "{{stage}}의 파일 목록을 불러오지 못했습니다."
                 },
                 "folder": {
-                    "hint": "서버의 다른 폴더를 사용하려면 <stage>스테이지를 등록하세요</stage>"
+                    "hint": "다른 서버 폴더를 쓰려면 <stage>스테이지 등록</stage>"
                 },
                 "peek": {
-                    "label": "저장될 내용 보기"
+                    "label": "저장할 내용 보기"
                 },
                 "file": {
-                    "hint": "파일은 스테이지에 그대로 있고, 파일을 읽는 쿼리가 저장됩니다."
+                    "hint": "파일은 스테이지에 그대로 두고, 그 파일을 읽는 SQL을 저장합니다."
                 },
                 "open-file": {
                     "hint": "파일은 그대로 두고, 지금 내용을 문서로 따로 저장합니다."
@@ -10103,10 +10103,10 @@
                     "error": "탭이 닫혔습니다."
                 },
                 "done": {
-                    "success": "{{name}} 문서를 내 작업 공간에 추가했습니다."
+                    "success": "내 작업 공간에 추가했습니다: {{name}}"
                 },
                 "empty": {
-                    "body": "열린 탭이나 스테이지 파일을 추가하면 문서와 버전 기록이 여기에 표시됩니다."
+                    "body": "열려 있는 탭이나 스테이지 파일을 추가하면 버전과 함께 여기에 남습니다."
                 }
             },
             "tab-panels": {
@@ -10131,7 +10131,7 @@
                 "error": "{{name}} 문서의 이름을 바꾸지 못했습니다. {{reason}}"
             },
             "rename-refused": {
-                "error": "이름을 바꾸지 못했습니다. {{reason}}"
+                "error": "이름을 바꾸지 않았습니다. {{reason}}"
             },
             "name-taken": {
                 "error": "같은 이름의 문서가 있습니다."
@@ -10144,10 +10144,10 @@
             },
             "looks": {
                 "changes": {
-                    "label": "변경 내용"
+                    "label": "바뀐 곳"
                 },
                 "latest": {
-                    "label": "최신 버전과 비교"
+                    "label": "최신과 비교"
                 }
             },
             "copy": {
@@ -10155,23 +10155,23 @@
                 "success": "내용을 복사했습니다."
             },
             "since": {
-                "summary": "v{{version}}: {{changes}}"
+                "summary": "v{{version}}에서 {{changes}}"
             },
             "renamed": {
-                "summary": "이름 변경: {{from}} → {{to}}",
-                "label": "이름 변경"
+                "summary": "이름을 바꿈: {{from}} → {{to}}",
+                "label": "이름 바꿈"
             },
             "saved-by": {
                 "label": "{{name}} 저장"
             },
             "working-out": {
-                "label": "변경 내용을 확인하는 중"
+                "label": "바뀐 곳 계산 중"
             },
             "worked-out-from": {
-                "body": "변경 내용을 확인하려면 이 버전이 필요합니다. {{reason}}"
+                "body": "이 버전의 내용이 있어야 비교할 수 있습니다. {{reason}}"
             },
             "no-sources": {
-                "message": "이 분석에는 데이터 소스가 없습니다."
+                "message": "이 분석에는 원본이 없습니다."
             },
             "video": {
                 "message": "{{name}}: 비디오는 대시보드에서만 볼 수 있습니다."
@@ -10182,62 +10182,62 @@
             },
             "change": {
                 "none": {
-                    "label": "변경 없음"
+                    "label": "그대로"
                 },
                 "unknown": {
                     "label": "알 수 없음"
                 },
                 "nothing": {
-                    "label": "변경된 내용 없음"
+                    "label": "내용은 그대로"
                 },
                 "not-known": {
-                    "label": "변경 내용을 알 수 없음"
+                    "label": "바뀐 양을 알 수 없음"
                 },
                 "cut": {
-                    "label": "이전 버전이 더 이상 보관되지 않아 비교할 수 없음"
+                    "label": "앞 버전이 정리되어 비교할 수 없음"
                 }
             },
             "how": {
                 "added": {
-                    "label": "추가됨"
+                    "label": "더함"
                 },
                 "changed": {
-                    "label": "변경됨"
+                    "label": "바꿈"
                 },
                 "removed": {
-                    "label": "삭제됨"
+                    "label": "뺌"
                 },
                 "added-mark": {
-                    "label": "추가"
+                    "label": "더함"
                 },
                 "changed-mark": {
-                    "label": "변경"
+                    "label": "바꿈"
                 },
                 "removed-mark": {
-                    "label": "삭제"
+                    "label": "뺌"
                 },
                 "moved": {
-                    "label": "이동됨"
+                    "label": "옮김"
                 },
                 "moved-mark": {
-                    "label": "이동"
+                    "label": "옮김"
                 },
                 "resized": {
-                    "label": "크기 변경됨"
+                    "label": "크기 바꿈"
                 },
                 "resized-mark": {
-                    "label": "크기 변경"
+                    "label": "크기 바꿈"
                 }
             },
             "part": {
                 "added": {
-                    "label": "{{name}} 추가"
+                    "label": "{{name}} 더함"
                 },
                 "changed": {
-                    "label": "{{name}} 변경"
+                    "label": "{{name}} 바꿈"
                 },
                 "removed": {
-                    "label": "{{name}} 삭제"
+                    "label": "{{name}} 뺌"
                 },
                 "content": {
                     "label": "내용"
@@ -10264,7 +10264,7 @@
                     "label": "간격"
                 },
                 "missing": {
-                    "label": "한쪽에만 있는 시각"
+                    "label": "한쪽만 있는 시각"
                 },
                 "shell": {
                     "label": "Shell"
@@ -10273,13 +10273,13 @@
                     "label": "텍스트"
                 },
                 "moved": {
-                    "label": "{{name}} 이동"
+                    "label": "{{name}} 옮김"
                 },
                 "resized": {
-                    "label": "{{name}} 크기 변경"
+                    "label": "{{name}} 크기 바꿈"
                 },
                 "source-order": {
-                    "label": "데이터 소스 순서"
+                    "label": "원본 순서"
                 },
                 "layout": {
                     "label": "차트 배치"
@@ -10291,54 +10291,54 @@
             "diff": {
                 "line": {
                     "added": {
-                        "summary_other": "줄 {{countText}}개 추가"
+                        "summary_other": "{{countText}}줄 더함"
                     },
                     "removed": {
-                        "summary_other": "줄 {{countText}}개 삭제"
+                        "summary_other": "{{countText}}줄 뺌"
                     }
                 },
                 "panel": {
                     "kept": {
-                        "summary_other": "패널 {{countText}}개 변경 없음"
+                        "summary_other": "바뀌지 않은 패널 {{countText}}개"
                     }
                 },
                 "chart": {
                     "kept": {
-                        "summary_other": "차트 {{countText}}개 변경 없음"
+                        "summary_other": "바뀌지 않은 차트 {{countText}}개"
                     }
                 },
                 "cell": {
                     "kept": {
-                        "summary_other": "셀 {{countText}}개 변경 없음"
+                        "summary_other": "바뀌지 않은 셀 {{countText}}개"
                     }
                 },
                 "source": {
                     "kept": {
-                        "summary_other": "데이터 소스 {{countText}}개 변경 없음"
+                        "summary_other": "바뀌지 않은 원본 {{countText}}개"
                     }
                 },
                 "more": {
                     "added": {
-                        "summary": "{{countText}}개 추가"
+                        "summary": "{{countText}}줄 더함"
                     },
                     "removed": {
-                        "summary": "{{countText}}개 삭제"
+                        "summary": "{{countText}}줄 뺌"
                     }
                 }
             },
             "tab": {
                 "version": {
-                    "tooltip": "내 작업 공간에서 버전 기록 보기",
-                    "aria-label": "버전 {{version}}. 내 작업 공간에서 버전 기록 보기"
+                    "tooltip": "내 작업 공간에서 버전 보기",
+                    "aria-label": "v{{version}}, 내 작업 공간에서 버전 보기"
                 },
                 "saved": {
                     "success": "v{{version}}을(를) 저장했습니다."
                 },
                 "see-versions": {
-                    "label": "버전 기록 보기"
+                    "label": "버전 보기"
                 },
                 "unchanged": {
-                    "message": "v{{version}} 이후 변경된 내용이 없습니다."
+                    "message": "v{{version}} 이후 바뀐 내용이 없습니다."
                 },
                 "save-failed": {
                     "error": "{{name}} 문서를 저장하지 못했습니다. {{reason}}"
@@ -10350,10 +10350,10 @@
                     "body": "이 탭은 v{{version}}입니다."
                 },
                 "newer-edited": {
-                    "body": "이 탭의 내용은 v{{version}}에서 수정한 것입니다."
+                    "body": "지금 내용은 v{{version}}에서 고친 것입니다."
                 },
                 "save-copy": {
-                    "label": "사본 저장"
+                    "label": "사본으로 저장"
                 },
                 "open-version": {
                     "label": "v{{version}} 열기"
@@ -10362,49 +10362,49 @@
                     "label": "내 내용 유지"
                 },
                 "deleted": {
-                    "title": "이 문서는 삭제됐습니다.",
-                    "body": "이 탭의 내용은 새 문서로 저장할 수 있습니다."
+                    "title": "삭제된 문서입니다.",
+                    "body": "새 문서로 저장할 수 있습니다."
                 },
                 "save-new": {
                     "label": "새 문서로 저장"
                 }
             },
             "newer": {
-                "body": "v{{version}}을(를) 수정하는 동안 v{{latest}}이(가) 저장됐습니다. 내 내용을 v{{next}}으로(로) 저장하면 v{{latest}}의 내용은 버전 기록에만 남습니다."
+                "body": "v{{version}}에서 고치는 동안 v{{latest}}이(가) 저장됐습니다. 지금 내용을 v{{next}}으로(로) 저장하면 v{{latest}}의 내용은 버전 기록에만 남습니다."
             },
             "newer-unread": {
-                "body": "v{{version}}을(를) 수정하는 동안 새 버전이 저장됐지만 불러오지 못했습니다. 변경 내용은 저장되지 않았습니다."
+                "body": "v{{version}}에서 고치는 동안 새 버전이 저장됐지만 불러오지 못했습니다. 변경 내용은 저장되지 않았습니다."
             },
             "open-version": {
                 "error": "v{{version}}을(를) 열지 못했습니다. {{reason}}"
             },
             "setup": {
                 "saving": {
-                    "title": "저장 중"
+                    "title": "저장하는 중"
                 },
                 "failed": {
                     "title": "저장하지 못했습니다"
                 },
                 "running": {
-                    "body": "문서를 보관할 테이블을 만들고 확인하는 중입니다."
+                    "body": "저장할 테이블을 만들고 확인합니다."
                 },
                 "shape": {
-                    "error": "같은 이름의 테이블이 이미 있고 구조가 다릅니다. 이 테이블은 바꾸거나 지우지 않습니다."
+                    "error": "같은 이름의 테이블이 이미 있는데 구조가 다릅니다. 이 테이블은 고치거나 지우지 않습니다."
                 },
                 "unanswered": {
                     "error": "테이블이 만들어졌는지 알 수 없습니다."
                 },
                 "table": {
-                    "error": "첫 저장에 필요한 테이블을 만들지 못했습니다."
+                    "error": "처음 저장할 때 필요한 테이블을 만들지 못했습니다."
                 },
                 "indexes": {
-                    "error": "첫 저장에 필요한 테이블의 인덱스를 만들지 못했습니다."
+                    "error": "처음 저장할 때 필요한 테이블의 인덱스를 만들지 못했습니다."
                 },
                 "check": {
-                    "error": "첫 저장에 필요한 테이블을 확인하지 못했습니다."
+                    "error": "처음 저장할 때 필요한 테이블을 확인하지 못했습니다."
                 },
                 "kept": {
-                    "body": "작성하던 내용은 그대로 있습니다."
+                    "body": "편집하던 내용은 그대로 있습니다."
                 },
                 "use": {
                     "label": "문서 저장",
@@ -10415,11 +10415,11 @@
                 }
             },
             "filter": {
-                "label": "종류로 필터",
+                "label": "문서 종류 고르기",
                 "summary": "{{kinds}}만 · {{countText}}개 표시"
             },
             "filter-picked": {
-                "aria-label": "종류로 필터: {{countText}}개 선택"
+                "aria-label": "문서 종류 고르기: {{countText}}개 선택"
             },
             "kinds": {
                 "title": "문서 종류",
@@ -10429,7 +10429,7 @@
             },
             "kind": {
                 "analysis": {
-                    "label": "분석"
+                    "label": "분석 스튜디오"
                 }
             },
             "share": {
