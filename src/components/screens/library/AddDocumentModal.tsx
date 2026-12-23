@@ -10,6 +10,7 @@ import { isBoardSaved } from '@/utils/boardSaveStatus';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
 import { formatCount, formatSize } from '../history/historyModel';
+import { failureText } from '../stages/stageModel';
 import { StageModal } from '../shared/StageModal';
 import { docLinkOf } from './docTab';
 import { canSaveTab, suggestName, tabSummary } from './documentKinds';
@@ -167,7 +168,7 @@ export const AddDocumentModal = ({ onClose }: { onClose: () => void }) => {
         if (sIsStages && sStages && !sStages.ok)
             return (
                 <p role="alert">
-                    {t('workspace.library.add.stages-unusable.error')} <span>{sStages.reason}</span>
+                    {t('workspace.library.add.stages-unusable.error')} <span>{failureText(sStages, t)}</span>
                 </p>
             );
         if (sText) return <p>{t('workspace.library.add.no-match.message')}</p>;
@@ -261,9 +262,9 @@ export const AddDocumentModal = ({ onClose }: { onClose: () => void }) => {
                 ) : null}
                 {sIsStages && sCut.length ? <p>{t('workspace.library.add.cut.message', { stages: sCut.join(', ') })}</p> : null}
                 {sIsStages
-                    ? sUnread.map(({ stage, reason }) => (
+                    ? sUnread.map(({ stage, ...failure }) => (
                           <p key={stage} role="alert">
-                              {t('workspace.library.add.unlisted.error', { stage })} <span>{reason}</span>
+                              {t('workspace.library.add.unlisted.error', { stage })} <span>{failureText(failure, t)}</span>
                           </p>
                       ))
                     : null}

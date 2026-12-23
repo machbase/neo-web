@@ -9,7 +9,7 @@ $edge: 16px;
 // button's ground under the pointer
 $button-line: t.alpha(t.$border-color-strong, 0.36);
 $field-line: t.alpha(t.$border-color-default, 0.77);
-$field-hover-line: t.alpha(t.$border-color-strong, 0.61);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.58);
 $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 // twice: the frame has a ground of its own
@@ -28,22 +28,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
     svg[stroke-width='2'] {
         stroke-width: 1.75;
-    }
-
-    // nothing to show, or it could not be read
-    [data-state] {
-        > i {
-            background: t.alpha(t.$border-color-default, 0.38);
-        }
-
-        > h3 {
-            font-size: 15px;
-            line-height: 22px;
-        }
-
-        > p {
-            color: t.$text-tertiary;
-        }
     }
 }
 

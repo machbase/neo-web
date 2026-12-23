@@ -9883,7 +9883,7 @@
         "library": {
             "title": "マイワークスペース",
             "search": {
-                "placeholder": "文書・所有者を検索",
+                "placeholder": "文書を検索",
                 "aria-label": "文書・所有者を検索"
             },
             "own": {
@@ -10525,6 +10525,41 @@
                 },
                 "becomes": {
                     "label": "変更後"
+                }
+            },
+            "close": {
+                "one": {
+                    "body": "保存せずに閉じると、{{name}} の変更は失われます。"
+                },
+                "many": {
+                    "body_other": "保存せずに閉じると、{{count}} 件の文書の変更は失われます。"
+                },
+                "discard": {
+                    "label": "保存しない"
+                },
+                "discard-all": {
+                    "label": "すべて保存しない"
+                },
+                "save-all": {
+                    "label": "すべて保存"
+                },
+                "failed": {
+                    "error": "文書を保存できませんでした。"
+                },
+                "failed-some": {
+                    "error_other": "{{count}} 件の文書のうち 1 件を保存できませんでした。"
+                },
+                "failed-many": {
+                    "error_other": "{{count}} 件の文書を保存できませんでした。"
+                },
+                "not-closed": {
+                    "message": "タブは閉じていません。"
+                },
+                "none-closed": {
+                    "message": "タブは 1 つも閉じていません。"
+                },
+                "saved": {
+                    "success_other": "{{count}} 件の文書を保存しました。"
                 }
             }
         },

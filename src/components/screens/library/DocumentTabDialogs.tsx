@@ -3,13 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { useRecoilState } from 'recoil';
 import { Button, Modal } from '@/design-system/components';
 import { isScreenKind } from '@/features/tabs/core/screens';
-import { useActiveTabKind, useTabById } from '@/features/tabs/runtime';
+import { useActiveTabKind, useReadTabsTransaction, useTabById } from '@/features/tabs/runtime';
 import { gLibraryTabDialog } from '@/recoil/library';
 import { StudioNameModal } from '../studio/useStudioDoc';
+import { isBoardSaved } from '@/utils/boardSaveStatus';
 import { AddTabModal } from './AddTabModal';
+import { CloseDocumentsModal } from './CloseDocumentsModal';
 import { docLinkOf } from './docTab';
 import { DocumentDialog } from './DocumentDialog';
 import { useOpenNewer } from './DocumentTab';
+import { useCloseTabs } from './useCloseTabs';
 import { useDocTab } from './useDocTab';
 import { useLibrary } from './useLibrary';
 import dialog from '../shared/Dialog.module.scss';
@@ -81,14 +84,23 @@ export const DocumentTabDialogs = () => {
     const [sDialog, setDialog] = useRecoilState(gLibraryTabDialog);
     // one of the new screens' dialogs over them, one of the editors' over an editor
     const sGround = isScreenKind(useActiveTabKind()) ? dialog.ground : '';
+    const read = useReadTabsTransaction();
+    const { request } = useCloseTabs();
     if (!sDialog) return null;
-    const { kind, tabId, name } = sDialog;
+    const { kind, tabId, name, closing } = sDialog;
     /** This one only: saving may have asked the next question by now. */
     const close = () => setDialog((aNow) => (aNow === sDialog ? undefined : aNow));
+    if (kind === 'close') return closing ? <CloseDocumentsModal closing={closing} onClose={close} ground={sGround} /> : null;
+    /** On the way to closing tabs: once this one is saved the closing starts over. Left as it was, all of them stay. */
+    const closeAndGoOn = () => {
+        close();
+        const sTab = closing && read.getBoards().find((aBoard) => aBoard.id === tabId);
+        if (sTab && isBoardSaved({ ...sTab, hasUnsavedTazChanges: false })) request(closing);
+    };
     if (kind === 'studio') return <StudioNameModal key={tabId} name={name} onClose={close} ground={sGround} />;
     return kind === 'newer' ? (
-        <NewerVersionModal key={tabId} tabId={tabId} onClose={close} ground={sGround} />
+        <NewerVersionModal key={tabId} tabId={tabId} onClose={closeAndGoOn} ground={sGround} />
     ) : (
-        <AddTabModal key={tabId} tabId={tabId} name={name} onClose={close} ground={sGround} />
+        <AddTabModal key={tabId} tabId={tabId} name={name} onClose={closeAndGoOn} ground={sGround} />
     );
 };

@@ -9892,7 +9892,7 @@
         "library": {
             "title": "我的工作区",
             "search": {
-                "placeholder": "搜索文档、所有者",
+                "placeholder": "搜索文档",
                 "aria-label": "搜索文档、所有者"
             },
             "own": {
@@ -10534,6 +10534,41 @@
                 },
                 "becomes": {
                     "label": "更改为"
+                }
+            },
+            "close": {
+                "one": {
+                    "body": "如果不保存就关闭，{{name}} 的更改将会丢失。"
+                },
+                "many": {
+                    "body_other": "如果不保存就关闭，{{count}} 个文档的更改将会丢失。"
+                },
+                "discard": {
+                    "label": "不保存"
+                },
+                "discard-all": {
+                    "label": "全部不保存"
+                },
+                "save-all": {
+                    "label": "全部保存"
+                },
+                "failed": {
+                    "error": "无法保存文档。"
+                },
+                "failed-some": {
+                    "error_other": "{{count}} 个文档中有 1 个无法保存。"
+                },
+                "failed-many": {
+                    "error_other": "无法保存 {{count}} 个文档。"
+                },
+                "not-closed": {
+                    "message": "标签页未关闭。"
+                },
+                "none-closed": {
+                    "message": "没有关闭任何标签页。"
+                },
+                "saved": {
+                    "success_other": "已保存 {{count}} 个文档。"
                 }
             }
         },

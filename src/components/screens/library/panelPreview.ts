@@ -99,12 +99,16 @@ export const previewOption = (aPanel: any, aOption: any): any => {
 };
 
 /** An analysis' chart with the axes of the others here. Over the plot of a low one stands where it is highest (studio/Studio: .largest). */
-export const quietChart = (aOption: any, aIsLow: boolean): any => ({
-    ...aOption,
-    grid: { ...aOption.grid, top: aIsLow ? 22 : aOption.grid.top },
-    xAxis: { ...quietAxis(aOption.xAxis), splitLine: { show: false } },
-    yAxis: quietAxis(aOption.yAxis),
-});
+export const quietChart = (aOption: any, aIsLow: boolean): any => {
+    const sValues = quietAxis(aOption.yAxis);
+    return {
+        ...aOption,
+        grid: { ...aOption.grid, top: aIsLow ? 22 : aOption.grid.top },
+        xAxis: { ...quietAxis(aOption.xAxis), splitLine: { show: false } },
+        // in the size its longest value has room for
+        yAxis: { ...sValues, axisLabel: { ...sValues.axisLabel, fontSize: aOption.yAxis.axisLabel.fontSize } },
+    };
+};
 
 const isPlain = (aUnit: any) => !aUnit?.outFormat || aUnit.outFormat === 'percent' || aUnit.outFormat === 'temperature';
 

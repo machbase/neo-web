@@ -5,10 +5,11 @@ import en from '@/i18n/locales/en.json';
 import { createErrorLog, createFileOperationLog } from '@/components/console/connectionMessages';
 import { localizeLoadedBoardError } from './loadBoardFromFile';
 import { useTabOrder, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { useCloseTabs } from '@/components/screens/library/useCloseTabs';
 import { gCopyFileTree, gDeleteFileList, gDeleteFileTree, gFileTree, gRecentDirectory, gRenameFile, gReplaceTree } from '@/recoil/fileTree';
 import { isImage, extractionExtension } from '@/utils';
 import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Delete, Download, Update, Rename, TbFolderPlus, TbCloudDown, VscNewFile } from '@/assets/icons/Icon';
 import { useRecoilState, useSetRecoilState } from 'recoil';
 import { FileTree } from '../../fileTree/file-tree';
@@ -65,6 +66,8 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
     const tabIds = useTabOrder();
     const openFile = useOpenFileTab();
     const { selectTab } = useTabRuntimeCommands();
+    const { request: requestClose } = useCloseTabs();
+    const askToCloseTab = useCallback((tabId: string) => void requestClose({ tabId }), [requestClose]);
     const [sFileTree, setFileTree] = useRecoilState(gFileTree);
     const [rootDir, setRootDir] = useState<FileTreeType>(sParedData);
     const [selectedFile, setSelectedFile] = useState<FileType | undefined>(undefined);
@@ -468,7 +471,7 @@ export const FileExplorer = ({ pGetInfo, pSavedPath, pDisplay }: any) => {
                     {sIsTabsOpen && (
                         <Side.List>
                             {tabIds.map(tabId => (
-                                <OpenFile tabId={tabId} pSetSelectedTab={selectTab} key={tabId} />
+                                <OpenFile tabId={tabId} pSetSelectedTab={selectTab} pOnClose={askToCloseTab} key={tabId} />
                             ))}
                         </Side.List>
                     )}

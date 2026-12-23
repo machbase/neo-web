@@ -28,6 +28,7 @@ import { DocumentBand } from '@/components/screens/library/DocumentTab';
 import { DocumentTabDialogs } from '@/components/screens/library/DocumentTabDialogs';
 import { LibraryMenuItem } from '@/components/screens/library/LibraryMenuItem';
 import { docLinkOf } from '@/components/screens/library/docTab';
+import { useCloseTabs } from '@/components/screens/library/useCloseTabs';
 import { useDocTab } from '@/components/screens/library/useDocTab';
 import { SaveModal } from '../side/FileExplorer/SaveModal';
 import { useRevealPkgView } from '@/components/side/AppStore/pkgViews';
@@ -40,9 +41,9 @@ const DEFAULT_CONTEXT_MENU_STATE = {
 };
 
 // Keep each title's error boundary independent from its panel and other tabs.
-const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab> & { tabId: string }) {
+const TabHeader = memo(function TabHeader({ onCloseBroken, ...props }: React.ComponentProps<typeof Tab> & { tabId: string; onCloseBroken: (id: string) => void }) {
     const { t } = useTranslation();
-    const { tabId, pIdx, pOnCloseTab, pIsPinned } = props;
+    const { tabId, pIdx, pIsPinned } = props;
     const resetKeys = useTabShallowSelector(({ tabById }) => {
         const meta = revisions(tabById[tabId as TabId]);
         return [meta?.remountRevision, meta?.fileLinkRevision, meta?.externalSyncRevision];
@@ -54,7 +55,7 @@ const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab
                     name={`tab-title:${tabId}`}
                     variant="inline"
                     resetKeys={resetKeys}
-                    actions={pIsPinned ? [] : [{ label: t('common.close.label'), testId: 'close-tab', onClick: () => pOnCloseTab(tabId) }]}
+                    actions={pIsPinned ? [] : [{ label: t('common.close.label'), testId: 'close-tab', onClick: () => onCloseBroken(tabId) }]}
                     fallbackStyle={{ width: 200, height: 40 }}
                 >
                     <Tab {...props} />
@@ -130,7 +131,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
     const { save: saveDocument } = useDocTab();
     const { createSignal, isCurrentLifetime, releaseSignal } = sSaveRequests;
     const { getBoards: getSaveBoards, getStateSnapshot } = useReadTabsTransaction();
-    const { updateBoards, selectTab, selectTabAt, closeTab, closeOtherTabs, reorderTabById } = useTabRuntimeCommands();
+    const { updateBoards, selectTab, selectTabAt, closeTab, reorderTabById } = useTabRuntimeCommands();
     const [sTabContextMenu, setTabContextMenu] = useState(DEFAULT_CONTEXT_MENU_STATE);
     const [sTabDragInfo, setTabDragInfo] = useState<TabDragState>({ draggedTabId: null, targetTabId: null, end: false });
     const sBodyRef = useRef<any>(null);
@@ -211,6 +212,19 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         closeTabContextMenu();
     }, [closeTab, closeTabContextMenu]);
 
+    // as the user closes them: a document of My workspace that is not saved is asked about first
+    const { request: requestClose } = useCloseTabs();
+    const askToCloseTab = useCallback((tabId: string) => {
+        requestClose({ tabId });
+        closeTabContextMenu();
+    }, [requestClose, closeTabContextMenu]);
+    const closeFromMenu = (others: boolean) => {
+        // the dialog gives the focus back to what has it as it opens, and the menu is about to go
+        menuTabRef.current?.focus({ preventScroll: true });
+        requestClose({ tabId: sTabContextMenu.targetTabId, others });
+        closeTabContextMenu();
+    };
+
     const handleMoveTab = (keyNumber: number) => selectTabAt(keyNumber - 1);
 
     const menuTabRef = useRef<HTMLElement | null>(null);
@@ -280,7 +294,8 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
             pIdx={index}
             pTabDragInfo={dragInfo}
             pSetTabDragInfo={setTabDragInfo}
-            pOnCloseTab={closeTabById}
+            pOnCloseTab={askToCloseTab}
+            onCloseBroken={closeTabById}
             pOnContextMenu={handleTabContextMenu}
             pIsMenuOpen={sTabContextMenu.open && sTabContextMenu.targetTabId === tabId}
             pIsPinned={tabId === sPinnedId}
@@ -365,15 +380,12 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                     position={{ x: sTabContextMenu.x, y: sTabContextMenu.y }}
                     onClose={closeTabContextMenu}
                 >
-                    <ContextMenu.Item onClick={() => closeTabById(sTabContextMenu.targetTabId)} disabled={sTabContextMenu.targetTabId === sPinnedId}>
+                    <ContextMenu.Item onClick={() => closeFromMenu(false)} disabled={sTabContextMenu.targetTabId === sPinnedId}>
                         <Close size={16} />
                         <span>{t('common.close.label')}</span>
                     </ContextMenu.Item>
                     <ContextMenu.Item
-                        onClick={() => {
-                            closeOtherTabs(sTabContextMenu.targetTabId);
-                            closeTabContextMenu();
-                        }}
+                        onClick={() => closeFromMenu(true)}
                         disabled={!tabIds.some((tabId) => tabId !== sPinnedId && tabId !== sTabContextMenu.targetTabId)}
                     >
                         <VscMultipleWindows size={16} />

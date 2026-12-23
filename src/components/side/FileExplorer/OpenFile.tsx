@@ -9,9 +9,11 @@ import { Button, Side } from '@/design-system/components';
 type OpenFileProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoard: GBoardListType }) & {
     pSetSelectedTab: (id: string) => void;
     pIdx?: number;
+    /** In place of closing it at once. */
+    pOnClose?: (id: string) => void;
 };
 
-const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
+const OpenFile = ({ tabId, pBoard, pSetSelectedTab, pOnClose }: OpenFileProps) => {
     const { t } = useTranslation();
     const id = tabId ?? pBoard.id;
     const item = useTabListItem(id, 'openEditors', pBoard);
@@ -22,7 +24,8 @@ const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
     const title = localizeTabTitle(item, t);
     const handleClose = (event: React.MouseEvent) => {
         event.stopPropagation();
-        closeTab(id);
+        if (pOnClose) pOnClose(id);
+        else closeTab(id);
     };
 
     return (

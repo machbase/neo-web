@@ -9885,7 +9885,7 @@
         "library": {
             "title": "내 작업 공간",
             "search": {
-                "placeholder": "문서, 소유자 검색",
+                "placeholder": "문서 검색",
                 "aria-label": "문서, 소유자 검색"
             },
             "own": {
@@ -10527,6 +10527,41 @@
                 },
                 "becomes": {
                     "label": "다음으로 변경"
+                }
+            },
+            "close": {
+                "one": {
+                    "body": "저장하지 않고 닫으면 {{name}}의 바뀐 내용이 사라집니다."
+                },
+                "many": {
+                    "body_other": "저장하지 않고 닫으면 문서 {{count}}개의 바뀐 내용이 사라집니다."
+                },
+                "discard": {
+                    "label": "저장 안 함"
+                },
+                "discard-all": {
+                    "label": "모두 저장 안 함"
+                },
+                "save-all": {
+                    "label": "모두 저장"
+                },
+                "failed": {
+                    "error": "문서를 저장하지 못했습니다."
+                },
+                "failed-some": {
+                    "error_other": "문서 {{count}}개 중 1개를 저장하지 못했습니다."
+                },
+                "failed-many": {
+                    "error_other": "문서 {{count}}개를 저장하지 못했습니다."
+                },
+                "not-closed": {
+                    "message": "탭은 닫지 않았습니다."
+                },
+                "none-closed": {
+                    "message": "탭은 하나도 닫지 않았습니다."
+                },
+                "saved": {
+                    "success_other": "문서 {{count}}개를 저장했습니다."
                 }
             }
         },

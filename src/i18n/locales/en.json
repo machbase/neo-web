@@ -9907,7 +9907,7 @@
         "library": {
             "title": "My workspace",
             "search": {
-                "placeholder": "Document or owner",
+                "placeholder": "Search documents",
                 "aria-label": "Search documents and owners"
             },
             "own": {
@@ -10563,6 +10563,45 @@
                 },
                 "becomes": {
                     "label": "changed to"
+                }
+            },
+            "close": {
+                "one": {
+                    "body": "If you close without saving, the changes in {{name}} will be lost."
+                },
+                "many": {
+                    "body_one": "If you close without saving, the changes in {{count}} document will be lost.",
+                    "body_other": "If you close without saving, the changes in {{count}} documents will be lost."
+                },
+                "discard": {
+                    "label": "Don't save"
+                },
+                "discard-all": {
+                    "label": "Don't save any"
+                },
+                "save-all": {
+                    "label": "Save all"
+                },
+                "failed": {
+                    "error": "Could not save the document."
+                },
+                "failed-some": {
+                    "error_one": "Could not save 1 of {{count}} document.",
+                    "error_other": "Could not save 1 of {{count}} documents."
+                },
+                "failed-many": {
+                    "error_one": "Could not save {{count}} document.",
+                    "error_other": "Could not save {{count}} documents."
+                },
+                "not-closed": {
+                    "message": "The tab was not closed."
+                },
+                "none-closed": {
+                    "message": "No tab was closed."
+                },
+                "saved": {
+                    "success_one": "Saved {{count}} document.",
+                    "success_other": "Saved {{count}} documents."
                 }
             }
         },
