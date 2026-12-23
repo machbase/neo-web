@@ -119,7 +119,7 @@ const PeriodModal = ({
         <Modal.Root
             isOpen
             onClose={onClose}
-            className={`${styles.dialog} ${styles.wide}`}
+            className={`${styles.dialog} ${styles.wide} ${dialog.typeface}`}
             data-testid="catalog-period-modal"
             onKeyDown={(aEvent) => aEvent.key === 'Enter' && (aEvent.target as HTMLElement).tagName === 'INPUT' && !sProblem && onApply(sRange)}
         >

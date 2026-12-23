@@ -61,7 +61,6 @@ $reach: 12px;
     padding: 0 12px;
     gap: 7px;
     font-size: 13px;
-    font-weight: 500;
 
     &:not(:disabled) {
         color: t.$text-primary;
@@ -104,6 +103,7 @@ $reach: 12px;
 
         &[aria-pressed='true'] {
             color: t.$text-primary;
+            font-weight: 500;
             background: t.alpha(t.$neutral-main, 0.3);
         }
 

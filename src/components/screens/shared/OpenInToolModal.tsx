@@ -111,7 +111,7 @@ const OpenInTool = ({ onClose, source, from }: OpenInToolModalProps) => {
         onClose();
     };
     return (
-        <Modal.Root isOpen onClose={onClose} className={styles.dialog} data-testid="open-in-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.typeface}`} data-testid="open-in-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.shared.open-in.title')}</Modal.Title>
                 <Modal.Close />
