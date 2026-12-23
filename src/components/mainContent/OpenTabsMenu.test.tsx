@@ -102,7 +102,7 @@ test('a workspace screen and a user file with the same title stay distinct in th
     expect(menu.getAllByTitle('Query history')).toHaveLength(2);
     try {
         await act(async () => { await i18n.changeLanguage('ko'); });
-        expect(menu.getByTitle('쿼리 기록')).toHaveAttribute('aria-current', 'true');
+        expect(menu.getByTitle('쿼리 이력')).toHaveAttribute('aria-current', 'true');
         const file = menu.getByTitle('Query history');
         expect(file).not.toHaveAttribute('aria-current');
         fireEvent.click(file);

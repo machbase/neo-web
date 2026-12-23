@@ -26,7 +26,7 @@ test.each([
     ['new', 'new', '새 탭'],
     ['home', 'Home', '홈'],
     ['library', 'My workspace', '내 작업 공간'],
-    ['history', 'Query history', '쿼리 기록'],
+    ['history', 'Query history', '쿼리 이력'],
     ['catalog', 'Data explorer', '데이터 탐색기'],
     ['stages', 'Stages', '스테이지'],
     ['import', 'Import data', '데이터 가져오기'],

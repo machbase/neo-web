@@ -186,7 +186,7 @@ describe('localized workspace navigation', () => {
         const labels = within(screen.getByTestId('workspace-nav')).getAllByRole('button').map(button => button.textContent);
         expect(labels).toEqual(expect.arrayContaining([
             '작업 공간', '데이터', '수집', '분석', '시각화', '모니터링', '개발', '관리', '도움말',
-            '홈', '내 작업 공간', '쿼리 기록', '데이터 탐색기', '스테이지', '데이터 가져오기', '적재 기록', '분석 스튜디오', '시스템 상태', '수집 상태',
+            '홈', '내 작업 공간', '쿼리 이력', '데이터 탐색기', '스테이지', '데이터 가져오기', '적재 기록', '분석 스튜디오', '시스템 상태', '수집 상태',
             'SQL 편집기', 'TQL 편집기', '워크시트', '태그 분석기', '대시보드',
         ]));
         const t = i18n.getFixedT('ko');
@@ -205,7 +205,7 @@ describe('localized workspace navigation', () => {
         fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
         const input = screen.getByRole('combobox');
         fireEvent.change(input, { target: { value: ' QuErY ' } });
-        for (const [code, title] of [['ko', '쿼리 기록'], ['ja', 'クエリ履歴'], ['zh', '查询历史'], ['en', 'Query history']]) {
+        for (const [code, title] of [['ko', '쿼리 이력'], ['ja', 'クエリ履歴'], ['zh', '查询历史'], ['en', 'Query history']]) {
             await changeLanguage(code);
             expect(input).toHaveValue(' QuErY ');
             expect(screen.getByRole('option')).toHaveTextContent(title);
@@ -215,10 +215,10 @@ describe('localized workspace navigation', () => {
     });
 
     it.each([
-        ['ko', '기록'],
-        ['ja', '履歴'],
-        ['zh', '历史'],
-    ])('leaves the search keys to the %s input method until composition ends', async (code, query) => {
+        ['ko', '상태', 'collect'],
+        ['ja', '履歴', 'loads'],
+        ['zh', '历史', 'loads'],
+    ])('leaves the search keys to the %s input method until composition ends', async (code, query, second) => {
         setup();
         await changeLanguage(code);
         fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
@@ -242,7 +242,7 @@ describe('localized workspace navigation', () => {
         fireEvent.compositionEnd(input);
         fireEvent.keyDown(input, { key: 'ArrowDown' });
         fireEvent.keyDown(input, { key: 'Enter' });
-        expect(activeBoard()?.type).toBe('loads');
+        expect(activeBoard()?.type).toBe(second);
         expect(screen.queryByTestId('workspace-nav-find')).toBeNull();
     });
 
@@ -251,7 +251,7 @@ describe('localized workspace navigation', () => {
         fireEvent.click(item('Query history'));
         const historyId = sLatest.selectedTabId;
         await changeLanguage('ko');
-        for (const [query, type] of [['쿼리 기록', 'history'], ['내 작업 공간', 'library'], ['SQL 편집기', 'sql']]) {
+        for (const [query, type] of [['쿼리 이력', 'history'], ['내 작업 공간', 'library'], ['SQL 편집기', 'sql']]) {
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
             const field = screen.getByRole('combobox');
             fireEvent.change(field, { target: { value: query } });
