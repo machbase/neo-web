@@ -1,7 +1,7 @@
 import { getColumnIndexInfo, getTableInfo, getTableList } from './api';
 import { fetchQuery, fetchTqlWithoutConsole } from './database';
 import { clocksOf, isLocalTime, isTextFile, stageSource, type FileRef, type StageColumn } from './stages';
-import { StatementError } from './sysTable';
+import { NoAnswerError, StatementError } from './sysTable';
 import {
     buildRetentionQuery,
     CheckIndexFlag,
@@ -111,12 +111,12 @@ export interface CatalogRows {
 }
 
 const ask = async (aSql: string): Promise<{ columns: string[]; types: string[]; rows: any[][] }> => {
-    const { svrState, svrData, svrReason } = await fetchQuery(aSql);
-    if (!svrState) throw new StatementError(typeof svrReason === 'string' ? svrReason : 'The server did not answer.');
+    const { svrState, svrData, svrReason, svrUnanswered } = await fetchQuery(aSql);
+    if (!svrState) throw new (svrUnanswered ? NoAnswerError : StatementError)(typeof svrReason === 'string' ? svrReason : undefined);
     return { columns: svrData?.columns ?? [], types: svrData?.types ?? [], rows: svrData?.rows ?? [] };
 };
 const answered = (aResponse: any): any[][] => {
-    if (!aResponse?.success) throw new StatementError(aResponse?.data?.reason ?? aResponse?.reason ?? 'The server did not answer.');
+    if (!aResponse?.success) throw new StatementError(aResponse?.data?.reason ?? aResponse?.reason);
     return aResponse.data?.rows ?? [];
 };
 
@@ -337,6 +337,13 @@ export const readLatestValue = async (aTable: CatalogTable, aSchema: CatalogSche
         )
     ).rows[0]?.[0];
 
+/** A tag's last value in the range; undefined when it has none. */
+export const readLastValue = async ({ table, schema, tag, value, range }: SeriesQuery): Promise<unknown> => {
+    const v = nameSql(value);
+    const sWhere = [...conditions({ schema, tags: [tag], range }), `${v} IS NOT NULL`].join(' AND ');
+    return (await ask(`SELECT /*+ SCAN_BACKWARD(${nameSql(table.name)}) */ ${v} FROM ${pathOf(table)} WHERE ${sWhere} LIMIT 1`)).rows[0]?.[0];
+};
+
 /** Where a series' rows are, as SQL: a tag of a table, or a file. */
 interface SeriesSource {
     from: string;
@@ -528,6 +535,12 @@ export const readFileBins = async (aQuery: FileSeriesQuery, aStep: number): Prom
     }));
 export const readFilePoints = async (aQuery: FileSeriesQuery, aLimit: number): Promise<[number, number][]> =>
     (await pointsOf(fileSource(aQuery), aLimit)).filter(([, aValue]) => aValue !== null).map(([aAt, aValue]) => [aAt + aQuery.shift, Number(aValue)]);
+/** The column's last value in the range. Reads the whole file. */
+export const readFileLastValue = async (aQuery: FileSeriesQuery): Promise<number | undefined> => {
+    const { from, where, x, v } = fileSource(aQuery);
+    const [sRow] = (await ask(`SELECT ${v} FROM ${from} WHERE ${[...where, `${v} IS NOT NULL`].join(' AND ')} ORDER BY ${x} DESC LIMIT 1`)).rows;
+    return sRow && Number(sRow[0]);
+};
 
 // ---------- the table as a whole ----------
 

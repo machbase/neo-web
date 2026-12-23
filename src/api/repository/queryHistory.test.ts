@@ -114,6 +114,11 @@ describe('the account', () => {
         expect(statements().some((aSql) => aSql.includes('MACHBASEDB.SYS.'))).toBe(false);
     });
 
+    it("does not give the browser's words for a cut connection as the server's reason", async () => {
+        answer({ account: { message: 'Network Error' } });
+        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason: { code: 'no-response' } });
+    });
+
     it('that is not there reads and deletes nothing', async () => {
         answer({ account: good([]) });
         const reason = { code: 'account-missing', account: 'SYS' };

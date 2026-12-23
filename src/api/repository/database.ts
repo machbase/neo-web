@@ -65,7 +65,14 @@ const requestQuery = (query: string, preserveArrayNumbers = false): Promise<any>
 
 export const fetchQuery = async (query: string, preserveArrayNumbers = false) => {
     const sData = await requestQuery(query, preserveArrayNumbers);
-    return { svrState: sData?.success ?? false, svrData: sData?.data, svrReason: sData?.data?.reason ?? sData?.reason ?? sData?.toString() };
+    // a refusal is the server's own answer; a failed request, or a page put up by something in front of the server, has none
+    const sIsAnswer = typeof (sData?.success ?? sData?.data?.success) === 'boolean';
+    return {
+        svrState: sData?.success ?? false,
+        svrData: sData?.data,
+        svrReason: sData?.data?.reason ?? sData?.reason ?? sData?.toString(),
+        ...(sIsAnswer ? {} : { svrUnanswered: true }),
+    };
 };
 
 /** An empty error message lets the view supply a localized explanation. */

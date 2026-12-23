@@ -24,7 +24,7 @@ import {
     type CatalogTag,
 } from './catalog';
 import { isInstant, isLocalTime, isTextFile, readStageHead, stageSource, ZONE, type StageColumn } from './stages';
-import { NoAnswerError, StatementError } from './sysTable';
+import { NoAnswerError, readRows, StatementError } from './sysTable';
 
 // What the analysis studio (#1610) reads: a tag of a table, a time-ordered table, and a stage file as the same thing —
 // a time and a numeric value. Queries run over POST /api/query with rowsArray + ns.str + preserveArrayNumbers so small
@@ -248,10 +248,28 @@ let sListing: Promise<CatalogTable[]> | undefined;
 /** Several sources are looked up at once: they share one list. */
 const listTables = () => (sListing ??= listCatalogTables().finally(() => (sListing = undefined)));
 
+/**
+ * Why a table is not among the listed ones: the list leaves out those the account may not read, so the catalog is asked
+ * for it by name. Where that is not answered either, it is taken for gone.
+ */
+const failUnlisted = async ({ database, user, table }: StudioTableRef): Promise<never> => {
+    const sIsThere = await readRows(
+        'SELECT MT.ID FROM M$SYS_TABLES MT, M$SYS_USERS MU WHERE MT.USER_ID = MU.USER_ID' +
+            ` AND MT.DATABASE_NAME = ${sqlString(database)} AND MU.NAME = ${sqlString(user)} AND MT.NAME = ${sqlString(table)}`,
+    ).then(
+        (aRows) => aRows.length > 0,
+        (aError) => {
+            if (aError instanceof NoAnswerError) throw aError;
+            return false;
+        },
+    );
+    return sIsThere ? fail('denied', table) : fail('table-missing');
+};
+
 const describeTag = async (aSource: StudioTagRef & { value?: string }, aSignal?: AbortSignal): Promise<SourceInfo> => {
     const sTable = (await listTables()).find((aTable) => isSameCatalogTable(aTable, { ...aSource, name: aSource.table }));
-    if (!sTable) return fail('table-missing');
-    if (!sTable.readable) return fail('denied');
+    if (!sTable) return failUnlisted(aSource);
+    if (!sTable.readable) return fail('denied', sTable.name);
     const sSchema = await readSchema(sTable);
     const { tag, axis } = sSchema;
     if (!tag || axis?.kind !== 'time') return fail('not-by-time');
@@ -292,8 +310,8 @@ const tableTimeColumns = (aTable: CatalogTable, aSchema: CatalogSchema): string[
 
 const describeTable = async (aSource: StudioTableRef & { value?: string; time?: string }, aSignal?: AbortSignal): Promise<SourceInfo> => {
     const sTable = (await listTables()).find((aTable) => isSameCatalogTable(aTable, { ...aSource, name: aSource.table }));
-    if (!sTable) return fail('table-missing');
-    if (!sTable.readable) return fail('denied');
+    if (!sTable) return failUnlisted(aSource);
+    if (!sTable.readable) return fail('denied', sTable.name);
     if (sTable.kind === 'TAG') return fail('tag-missing');
     if (!STUDIO_TABLE_KINDS.has(sTable.kind)) return fail('not-by-time');
     const sSchema = await readSchema(sTable);
@@ -353,7 +371,7 @@ const timeColumns = async (aFile: StageFileRef, aColumns: readonly StageColumn[]
     let sTexts: readonly unknown[][] | undefined;
     if (isTextFile(aFile) && aColumns.some(isInstant)) {
         const sHead = await readStageHead(aFile, HEAD_ROWS, 'all_varchar=true');
-        if (!sHead.ok) throw new StatementError(sHead.reason);
+        if (!sHead.ok) throw new (sHead.unanswered ? NoAnswerError : StatementError)(sHead.reason);
         sTexts = sHead.data.rows;
     }
     const sTimes = aColumns.flatMap((aColumn, i): TimeColumn[] => {

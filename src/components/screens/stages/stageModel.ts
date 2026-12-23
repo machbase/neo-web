@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { isInstant, isLocalTime, type StageColumn } from '@/api/repository/stages';
 import type { CatalogRows } from '@/api/repository/catalog';
 import { isNumericType } from '@/design-system/components/Table/CommonTable';
@@ -12,6 +13,9 @@ export const stageLabel = (aStage: string) => {
     const sAt = aStage.indexOf('.');
     return aStage.slice(0, sAt).toUpperCase() === String(getUserName() ?? '').toUpperCase() ? aStage.slice(sAt + 1) : aStage;
 };
+
+/** Why a stage could not be read, in the reader's words where the server said nothing. */
+export const failureText = ({ reason, unanswered }: { reason: string; unanswered?: boolean }, t: TFunction) => (unanswered ? t('workspace.no-response.error') : reason);
 
 export const isSameFile = (a: StageFileRef | null | undefined, b: StageFileRef | null | undefined) => !!a && !!b && a.stage === b.stage && a.path === b.path;
 

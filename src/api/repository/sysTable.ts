@@ -3,7 +3,7 @@ import { sqlString } from '@/utils/queryText';
 
 // SQL over /web/api/query for the SYS tables the workspace screens keep their data in (#1610).
 
-/** A statement the server refused, or that did not reach it. */
+/** A statement the server refused, or that did not reach it: then there is no `reason`, and a screen says so in its own words. */
 export class StatementError extends Error {
     constructor(readonly reason?: string) {
         super(reason || 'The server did not answer.');
@@ -12,12 +12,16 @@ export class StatementError extends Error {
 /** No answer came back: the statement may have been carried out or not. */
 export class NoAnswerError extends StatementError {}
 
+/** Why a request failed. A refusal is the server's own answer; a failed request, or a page put up by something in front of the server, has none. */
+export const requestError = (aResponse: any): StatementError =>
+    new (typeof (aResponse?.success ?? aResponse?.data?.success) === 'boolean' ? StatementError : NoAnswerError)(
+        aResponse?.data?.reason || aResponse?.reason || aResponse?.message,
+    );
+
 const run = async (aConfig: object) => {
     const sResponse: any = await request(aConfig as any);
     if (sResponse?.success === true) return sResponse;
-    const sReason = sResponse?.data?.reason || sResponse?.reason || sResponse?.message;
-    // a refusal is the server's own answer; a failed request, or a page put up by something in front of the server, has none
-    throw new (typeof (sResponse?.success ?? sResponse?.data?.success) === 'boolean' ? StatementError : NoAnswerError)(sReason);
+    throw requestError(sResponse);
 };
 
 /** A statement's answer: its columns, their types, and the rows. */

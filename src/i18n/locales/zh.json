@@ -12050,8 +12050,8 @@
                 "label": "按标签"
             },
             "rows": {
-                "title": "追加的行",
-                "label": "行"
+                "label": "行",
+                "title": "追加的行"
             },
             "total": {
                 "label": "此时间段合计",
@@ -12708,14 +12708,14 @@
                 "distance": {
                     "label": "距离轴"
                 },
-                "axis": {
-                    "label": "基准轴"
-                },
                 "value": {
                     "label": "汇总值"
                 },
                 "key": {
                     "label": "主键"
+                },
+                "axis": {
+                    "label": "基准轴"
                 }
             },
             "table-name": {
@@ -12831,7 +12831,6 @@
                 "empty": {
                     "label": "空"
                 },
-                "title": "已排除：{{rows}}",
                 "first": {
                     "hint_other": "仅显示前 {{countText}} 条"
                 },
@@ -12840,7 +12839,8 @@
                 },
                 "download": {
                     "label": "下载为 CSV"
-                }
+                },
+                "title": "已排除：{{rows}}"
             },
             "checking": {
                 "title": "正在检查所有行",
@@ -13499,6 +13499,9 @@
                     "label": "查看 {{table}} 的加载历史。最近：{{status}}，{{time}}"
                 },
                 "title": "加载历史"
+            },
+            "no-answer": {
+                "hint": "服务器未响应。请检查连接后重试。"
             }
         },
         "studio": {

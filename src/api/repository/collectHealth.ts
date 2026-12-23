@@ -7,7 +7,7 @@ import { sqlIdentifier, sqlIdentifierPath, sqlString } from '@/utils/queryText';
 import { tagStatAxisColumns } from '@/utils/tagStatColumns';
 import { DATETIME_COLUMN_TYPE } from '@/utils/timeFieldColumns';
 import { getTableInfo, getTableList } from './api';
-import { readRows, StatementError } from './sysTable';
+import { readRows, requestError } from './sysTable';
 
 // What the collection health screen reads of the tag tables (#1610). `V$<TABLE>_STAT` holds one row for each tag, kept by
 // the engine as rows arrive (a tenth of a second behind them), so all the tags of a table cost one short read.
@@ -34,6 +34,8 @@ export interface TagStatsRead {
     tags: TagStat[];
     /** The server's clock: ages are counted from it, not from this computer's. */
     now: number;
+    /** How far apart the table's rows usually are (ms), where it can be told. */
+    usual?: number;
 }
 
 const BASE_COLUMNS = `BITAND(FLAG, ${E_COLUMN_FLAG.BASETIME}) <> 0`;
@@ -41,7 +43,7 @@ const BASE_COLUMNS = `BITAND(FLAG, ${E_COLUMN_FLAG.BASETIME}) <> 0`;
 /** The tag tables this account may read, that are ordered by time, and whose statistics can be asked for from this session. */
 export const readTagTables = async (): Promise<TagTable[]> => {
     const sList: any = await getTableList();
-    if (sList?.success !== true) throw new StatementError(sList?.data?.reason || sList?.reason);
+    if (sList?.success !== true) throw requestError(sList);
     const sTables: TagTable[] = (sList.data?.rows ?? [])
         .filter((aRow: any[]) => CheckTableFlag(aRow[E_TABLE_INFO.TB_TYPE]) === E_TABLE_TYPE.TAG && !isNeoInternalTable(aRow[E_TABLE_INFO.TB_NM]))
         .map((aRow: any[]) => ({
@@ -117,7 +119,7 @@ export const usualInterval = (aBuckets: readonly HourBucket[]): number | undefin
 
 const columnNames = async ({ databaseId, id }: TagTable) => {
     const sInfo: any = await getTableInfo(String(databaseId), String(id));
-    if (sInfo?.success !== true) throw new StatementError(sInfo?.data?.reason || sInfo?.reason);
+    if (sInfo?.success !== true) throw requestError(sInfo);
     const sColumns: { name: string; type: number; flag: number }[] = (sInfo.data?.rows ?? []).map(([name, type, , , flag]: any[]) => ({ name, type, flag }));
     const flagged = (aFlag: E_COLUMN_FLAG) => sColumns.find(({ flag }) => (flag & aFlag) !== 0)?.name;
     const sNumbers = sColumns.filter(({ name, type, flag }) => isNumericType(type) && !(flag & E_COLUMN_FLAG.METACOLUMN) && !name.startsWith('_'));
@@ -126,6 +128,31 @@ const columnNames = async ({ databaseId, id }: TagTable) => {
         time: sqlIdentifier(flagged(E_COLUMN_FLAG.BASETIME) ?? 'TIME'),
         value: (sNumbers.find(({ flag }) => (flag & E_COLUMN_FLAG.SUMMARIZED) !== 0) ?? sNumbers[0])?.name,
     };
+};
+
+/** Tags asked, and rows of each. */
+const SAMPLED_TAGS = 5;
+const SAMPLED_ROWS = 50;
+
+/** How far apart a table's rows usually are (ms), told by the newest rows of a few of its tags; undefined when they cannot tell. */
+export const readUsualInterval = async (aTable: TagTable, aTags: readonly TagStat[]): Promise<number | undefined> => {
+    // of one or two rows, the time between them may be anything
+    const sKnown = aTags.filter(({ rows }) => rows > 2);
+    if (!sKnown.length) return undefined;
+    const { tag, time } = await columnNames(aTable);
+    const sCount = Math.min(SAMPLED_TAGS, sKnown.length);
+    const sUsual = await Promise.all(
+        Array.from({ length: sCount }, async (_, i) => {
+            const sTag = sKnown[Math.floor((i * sKnown.length) / sCount)].tag;
+            const sTimes = (
+                await readRows(
+                    `SELECT /*+ SCAN_BACKWARD(${sqlIdentifier(aTable.table)}) */ ${time} FROM ${sqlIdentifierPath(aTable.database, aTable.user, aTable.table)} WHERE ${tag} = ${sqlString(sTag)} LIMIT ${SAMPLED_ROWS}`,
+                )
+            ).map(([aTime]) => toEpochMs(aTime));
+            return median(sTimes.slice(1).map((aTime, k) => sTimes[k] - aTime).filter((aStep) => aStep > 0));
+        }),
+    );
+    return median(sUsual.filter((aOne): aOne is number => aOne !== undefined));
 };
 
 /** One tag's last hour up to `aTo`: what its chart and its intervals need, worked out by the server. */

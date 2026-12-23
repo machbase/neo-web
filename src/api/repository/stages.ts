@@ -34,12 +34,13 @@ export interface StageFiles {
     /** The files READ can read. */
     files: StageFile[];
     /** The stages whose files could not be listed, and why. */
-    unread: { stage: string; reason: string }[];
+    unread: { stage: string; reason: string; unanswered?: true }[];
     /** The stages with more files than were asked for. */
     cut: string[];
 }
 
-export type StageResult<T> = { ok: true; data: T } | { ok: false; reason: string };
+/** `unanswered`: no answer came back, so a screen says that in its own words (stageModel failureText). */
+export type StageResult<T> = { ok: true; data: T } | { ok: false; reason: string; unanswered?: true };
 
 const answer = async <T>(aWork: () => Promise<T>): Promise<StageResult<T>> => {
     try {
@@ -47,7 +48,7 @@ const answer = async <T>(aWork: () => Promise<T>): Promise<StageResult<T>> => {
     } catch (aError) {
         // a request cancelled with its session is the caller's to drop
         if (!(aError instanceof StatementError)) throw aError;
-        return { ok: false, reason: aError.message };
+        return { ok: false, reason: aError.message, ...(aError instanceof NoAnswerError || !aError.reason ? { unanswered: true } : {}) };
     }
 };
 
@@ -106,7 +107,7 @@ export const listStageFiles = () =>
         const sLists = await Promise.all(sStages.map(({ stage }) => listStageEntries(stage)));
         sLists.forEach((aList, aIndex) => {
             const { stage } = sStages[aIndex];
-            if (!aList.ok) return sResult.unread.push({ stage, reason: aList.reason });
+            if (!aList.ok) return sResult.unread.push({ stage, reason: aList.reason, ...(aList.unanswered ? { unanswered: true } : {}) });
             if (aList.data.isCut) sResult.cut.push(stage);
             sResult.files.push(...aList.data.files.filter((aFile): aFile is StageFile => !!aFile.format));
         });

@@ -12043,8 +12043,8 @@
                 "label": "태그별 상태"
             },
             "rows": {
-                "title": "추가된 행",
-                "label": "행"
+                "label": "행",
+                "title": "추가된 행"
             },
             "total": {
                 "label": "이 기간 합계",
@@ -12701,14 +12701,14 @@
                 "distance": {
                     "label": "거리 축"
                 },
-                "axis": {
-                    "label": "기준 축"
-                },
                 "value": {
                     "label": "대표값"
                 },
                 "key": {
                     "label": "기본 키"
+                },
+                "axis": {
+                    "label": "기준 축"
                 }
             },
             "table-name": {
@@ -12824,7 +12824,6 @@
                 "empty": {
                     "label": "비어 있음"
                 },
-                "title": "제외: {{rows}}",
                 "first": {
                     "hint_other": "처음 {{countText}}개만 표시합니다"
                 },
@@ -12833,7 +12832,8 @@
                 },
                 "download": {
                     "label": "CSV로 받기"
-                }
+                },
+                "title": "제외: {{rows}}"
             },
             "checking": {
                 "title": "모든 행을 검사하는 중",
@@ -13492,6 +13492,9 @@
                     "label": "{{table}} 적재 이력 보기. 가장 최근 {{status}}, {{time}}"
                 },
                 "title": "적재 기록"
+            },
+            "no-answer": {
+                "hint": "서버가 응답하지 않습니다. 연결을 확인한 뒤 다시 시도하세요."
             }
         },
         "studio": {

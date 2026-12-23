@@ -43,3 +43,11 @@ it('finds the latest load that saved rows of a file, for SYS', () => {
     expect(lastLoadOf([sNone, JOB], 'SYS.PLC', 'b/a.csv')).toBe(JOB);
     expect(lastLoadOf([JOB], 'SYS.PLC', 'other.csv')).toBeUndefined();
 });
+
+it("tells the server's reason, and none when no answer came", async () => {
+    mockIsAdmin = true;
+    mockRequest.mockResolvedValueOnce({ success: false, reason: 'Session closed' });
+    expect(await listImportJobs()).toEqual({ status: 'error', reason: 'Session closed' });
+    mockRequest.mockResolvedValueOnce(new Error('Network Error'));
+    expect(await listImportJobs()).toEqual({ status: 'error', reason: '' });
+});

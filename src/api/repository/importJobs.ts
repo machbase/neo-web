@@ -2,7 +2,7 @@ import { toEpochMs } from '@/components/newBoard/serverMetrics';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 import { clipBytes } from '@/utils/sqlHistoryText';
-import { hasSysTable, readRows, runStatement, StatementError } from './sysTable';
+import { hasSysTable, readRows, runStatement, NoAnswerError, StatementError } from './sysTable';
 import { setUpSysTable, type SysTableSpec } from './sysTableSetup';
 
 // The files Import data loaded (#1610), a row a load, in the SYS table `_NEO_IMPORT_JOB` (design 2.4). The page that
@@ -187,7 +187,8 @@ export const listImportJobs = async ({ stage, table }: ImportJobFilter = {}): Pr
     } catch (aError) {
         // a request cancelled with its session is the caller's to drop
         if (!(aError instanceof StatementError)) throw aError;
-        return { status: 'error', reason: aError.message };
+        // empty: no answer came, and the screen says so in its own words
+        return { status: 'error', reason: aError instanceof NoAnswerError ? '' : (aError.reason ?? '') };
     }
 };
 

@@ -12098,8 +12098,8 @@
                 "label": "By tag"
             },
             "rows": {
-                "title": "Rows appended",
-                "label": "rows"
+                "label": "rows",
+                "title": "Rows appended"
             },
             "total": {
                 "label": "Total in the period",
@@ -12761,14 +12761,14 @@
                 "distance": {
                     "label": "the distance axis"
                 },
-                "axis": {
-                    "label": "the axis"
-                },
                 "value": {
                     "label": "the summarized value"
                 },
                 "key": {
                     "label": "the primary key"
+                },
+                "axis": {
+                    "label": "the axis"
                 }
             },
             "table-name": {
@@ -12886,7 +12886,6 @@
                 "empty": {
                     "label": "Empty"
                 },
-                "title": "Left out: {{rows}}",
                 "first": {
                     "hint_one": "The first {{countText}} is shown",
                     "hint_other": "The first {{countText}} are shown"
@@ -12896,7 +12895,8 @@
                 },
                 "download": {
                     "label": "Download as CSV"
-                }
+                },
+                "title": "Left out: {{rows}}"
             },
             "checking": {
                 "title": "Checking every row",
@@ -13566,6 +13566,9 @@
                     "label": "Show the load history of {{table}}. Latest: {{status}}, {{time}}"
                 },
                 "title": "Load history"
+            },
+            "no-answer": {
+                "hint": "The server is not answering. Check the connection, then try again."
             }
         },
         "studio": {

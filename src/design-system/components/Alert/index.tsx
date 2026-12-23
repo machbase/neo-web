@@ -8,6 +8,8 @@ export interface AlertProps {
     variant?: AlertVariant;
     title?: string;
     message: string;
+    /** Small under the message: the server's own words. */
+    detail?: string;
     icon?: React.ReactNode;
     onClose?: () => void;
     className?: string;
@@ -20,7 +22,7 @@ const defaultIcons: Record<AlertVariant, string> = {
     success: '✓',
 };
 
-export const Alert = ({ variant = 'error', title, message, icon, onClose, className }: AlertProps) => {
+export const Alert = ({ variant = 'error', title, message, detail, icon, onClose, className }: AlertProps) => {
     const { t } = useTranslation();
     if (!message || message.length === 0) return null;
 
@@ -35,6 +37,7 @@ export const Alert = ({ variant = 'error', title, message, icon, onClose, classN
                 <div className={styles['alert__text']}>
                     {title && <div className={styles['alert__title']}>{title}</div>}
                     <div className={styles['alert__message']}>{message}</div>
+                    {detail ? <small className={styles['alert__detail']}>{detail}</small> : null}
                 </div>
                 {onClose && (
                     <button className={styles['alert__close']} onClick={onClose} aria-label={t('common-controls.close-alert.label')}>

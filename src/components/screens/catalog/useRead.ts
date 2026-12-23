@@ -1,12 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StatementError } from '@/api/repository/sysTable';
+import { NoAnswerError, StatementError } from '@/api/repository/sysTable';
 
 export interface Read<T> {
     /** The last answer: it stays while the next one is read. */
     data?: T;
     loading: boolean;
     error?: string;
+    /** The server's own words for it; none when it did not answer. */
+    reason?: string;
     reload: () => void;
 }
 
@@ -46,6 +48,8 @@ export const useRead = <T>(aKey: string | null, aRead: () => Promise<T>): Read<T
         [],
     );
     // a new key is drawn once before its read begins: that is loading too, not an answer of nothing
-    const error = sState.error && (sState.error.reason || t('workspace.no-response.error'));
-    return { data: sState.data, error, loading: aKey !== null && (sState.loading || sState.key !== aKey), reload };
+    // what the browser says of a request without an answer is in no language of the screen's
+    const reason = sState.error instanceof NoAnswerError ? undefined : sState.error?.reason;
+    const error = sState.error && (reason || t('workspace.no-response.error'));
+    return { data: sState.data, error, reason, loading: aKey !== null && (sState.loading || sState.key !== aKey), reload };
 };

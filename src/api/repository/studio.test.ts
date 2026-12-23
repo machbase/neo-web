@@ -485,3 +485,18 @@ it('reads fine differences and bucket raw rows with exact precision and truncati
     ]);
     expect(nsToMs(`${TEN}000000`, 'floor')).toBe(TEN);
 });
+
+describe('a table that is not listed', () => {
+    const sSource = { database: 'MACHBASEDB', user: 'SYS', table: 'NOT_LISTED', tag: 'm1' };
+    const sByName = "MT.NAME = 'NOT_LISTED'";
+    it.each([
+        [rows([7]), { issue: 'denied', column: 'NOT_LISTED' }],
+        [rows(), { issue: 'table-missing' }],
+        // the account may not ask either
+        [refused('no permission'), { issue: 'table-missing' }],
+    ])('is asked for by name', async (aAnswer, aExpected) => {
+        answers([sByName, aAnswer], [/./, rows()]);
+        await expect(describeSource(sSource, 'UTC')).rejects.toMatchObject(aExpected);
+        await expect(describeSource({ database: sSource.database, user: sSource.user, table: sSource.table }, 'UTC')).rejects.toMatchObject(aExpected);
+    });
+});

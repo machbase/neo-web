@@ -2,7 +2,7 @@ import { toEpochMs } from '@/components/newBoard/serverMetrics';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 import { clipBytes, historyErrorText, sqlHistoryText } from '@/utils/sqlHistoryText';
-import { findSysTable, hasSysTable, readRows, runStatement, StatementError } from './sysTable';
+import { findSysTable, hasSysTable, readRows, runStatement, NoAnswerError, StatementError } from './sysTable';
 import { addOptionalColumns, optionalColumns, SetupError, setUpSysTable, type SetupReport, type SysTableSpec } from './sysTableSetup';
 
 // The account's own SQL runs (#1610), kept with SQL in the SYS table `_NEO_QUERY_HISTORY` (design 2.3).
@@ -102,7 +102,7 @@ const accountId = async (): Promise<number> => {
 
 const reasonOf = (error: unknown): QueryHistoryReason => {
     if (error instanceof MissingAccount) return { code: 'account-missing', account: error.account };
-    if (error instanceof StatementError && !error.reason) return { code: 'no-response' };
+    if (error instanceof NoAnswerError || (error instanceof StatementError && !error.reason)) return { code: 'no-response' };
     return error instanceof Error ? error.message : String(error);
 };
 

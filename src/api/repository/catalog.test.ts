@@ -9,6 +9,8 @@ import {
     readFileBins,
     readFileExtent,
     readFileHead,
+    readFileLastValue,
+    readLastValue,
     readLatestRows,
     readSchema,
     readStorage,
@@ -188,4 +190,25 @@ describe('the times of a text file', () => {
         await readFileHead({ stage: 'SYS.PLC', path: 'a.parquet' }, 200);
         expect(asked()).toHaveLength(1);
     });
+});
+
+describe('the last value of a range', () => {
+    it('is read backwards from its end, past rows without one', async () => {
+        answer([[2.0863]]);
+        expect(await readLastValue({ table: TABLE, schema: SCHEMA as never, tag: 'a', value: 'VALUE', range: [1000, 2000] })).toBe(2.0863);
+        expect(asked()[0]).toMatch(/SCAN_BACKWARD\(VIB\).* VALUE FROM .*NAME = 'a' AND TIME BETWEEN .* AND VALUE IS NOT NULL LIMIT 1$/);
+    });
+
+    it('of a file is the one latest in time, a decimal as a number', async () => {
+        answer([['4.5']], []);
+        const sQuery = { file: { stage: 'SYS.PLC', path: 'a.parquet' }, time: { name: 'AT', type: 'datetime' }, value: 'V', range: [1000, 2000] as const, shift: 0 };
+        expect(await readFileLastValue(sQuery)).toBe(4.5);
+        expect(asked()[0]).toMatch(/V IS NOT NULL ORDER BY AT DESC LIMIT 1$/);
+        expect(await readFileLastValue(sQuery)).toBeUndefined();
+    });
+});
+
+it('leaves the words to the screen when no answer came back', async () => {
+    mockAsk.mockResolvedValueOnce({ svrState: false, svrReason: undefined });
+    await expect(readExtent(TABLE, SCHEMA.axis)).rejects.toMatchObject({ reason: undefined });
 });

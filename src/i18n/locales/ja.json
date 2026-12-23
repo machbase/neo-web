@@ -12041,8 +12041,8 @@
                 "label": "タグ別"
             },
             "rows": {
-                "title": "追加された行",
-                "label": "行"
+                "label": "行",
+                "title": "追加された行"
             },
             "total": {
                 "label": "この期間の合計",
@@ -12699,14 +12699,14 @@
                 "distance": {
                     "label": "距離軸"
                 },
-                "axis": {
-                    "label": "基準軸"
-                },
                 "value": {
                     "label": "集計値"
                 },
                 "key": {
                     "label": "主キー"
+                },
+                "axis": {
+                    "label": "基準軸"
                 }
             },
             "table-name": {
@@ -12822,7 +12822,6 @@
                 "empty": {
                     "label": "空"
                 },
-                "title": "除外：{{rows}}",
                 "first": {
                     "hint_other": "先頭の {{countText}} 件を表示しています"
                 },
@@ -12831,7 +12830,8 @@
                 },
                 "download": {
                     "label": "CSVでダウンロード"
-                }
+                },
+                "title": "除外：{{rows}}"
             },
             "checking": {
                 "title": "すべての行を確認中",
@@ -13490,6 +13490,9 @@
                     "label": "{{table}} の読み込み履歴を表示。最新：{{status}}、{{time}}"
                 },
                 "title": "読み込み履歴"
+            },
+            "no-answer": {
+                "hint": "サーバーから応答がありません。接続を確認してから、もう一度お試しください。"
             }
         },
         "studio": {
