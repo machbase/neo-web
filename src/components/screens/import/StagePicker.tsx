@@ -119,7 +119,7 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
     const { unread, cut } = sStages?.ok ? sStages.data : { unread: [], cut: [] };
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={list.dialog} data-testid="import-stage-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${list.dialog} ${dialog.typeface}`} data-testid="import-stage-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.import.choose-stage.label')}</Modal.Title>
                 <Modal.Close />

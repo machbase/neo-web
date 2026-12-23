@@ -209,7 +209,7 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
                 )}
             </StepFoot>
             {sIsAsking && status === 'running' ? (
-                <Modal.Root isOpen onClose={() => setIsAsking(false)} data-testid="import-stop-dialog">
+                <Modal.Root isOpen onClose={() => setIsAsking(false)} className={dialog.typeface} data-testid="import-stop-dialog">
                     <Modal.Header>
                         <Modal.Title>{t('workspace.import.stop.title')}</Modal.Title>
                         <Modal.Close />
