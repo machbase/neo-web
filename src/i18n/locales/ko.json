@@ -11745,10 +11745,10 @@
                 "label": "최근 {{hours}}시간"
             },
             "recorded": {
-                "hint": "{{time}} 기록 · 1분마다"
+                "hint": "{{time}} 수집 · 1분 간격"
             },
             "recorded-average": {
-                "hint": "{{time}} 기록 · {{minutes}}분 평균, 최저, 최고"
+                "hint": "{{time}} 수집 · {{minutes}}분 평균과 최소·최대"
             },
             "read-at": {
                 "hint": "{{time}}에 읽음"
@@ -11757,10 +11757,10 @@
                 "label": "1분마다 새로고침"
             },
             "auto-off": {
-                "label": "자동 새로고침 안 함"
+                "label": "자동 새로고침 끄기"
             },
             "custom": {
-                "title": "기간 직접 설정",
+                "title": "기간 직접 고르기",
                 "hint": "{{duration}}, 이 컴퓨터의 시간대 기준"
             },
             "dashboard": {
@@ -11770,19 +11770,19 @@
                 "message": "서버 지표를 읽는 중…"
             },
             "load": {
-                "error": "서버 지표를 읽지 못했습니다"
+                "error": "서버 지표를 불러오지 못했습니다"
             },
             "denied": {
-                "title": "이 계정으로는 서버 지표를 볼 수 없습니다",
-                "body": "SYS 계정 관리자에게 {{table}} 읽기 권한을 요청하세요."
+                "title": "서버 지표를 볼 권한이 없습니다",
+                "body": "SYS 계정에 {{table}} 읽기 권한을 요청하세요."
             },
             "missing": {
                 "title": "이 서버는 지표를 기록하지 않습니다",
                 "body": "machbase-neo가 지표를 기록하는 {{table}} 테이블이 없습니다."
             },
             "empty": {
-                "title": "아직 기록된 지표가 없습니다",
-                "body": "서버는 1분마다 지표를 기록합니다. 잠시 후 새로고침하세요."
+                "title": "아직 모인 지표가 없습니다",
+                "body": "서버가 1분마다 지표를 기록합니다. 잠시 뒤 새로고침하세요."
             },
             "refresh": {
                 "error": "지표를 새로고침하지 못했습니다. {{reason}}"
@@ -11804,10 +11804,10 @@
                 "error": "끝 시간은 시작 시간보다 1분 이상 뒤여야 합니다."
             },
             "future": {
-                "error": "시작 시간이 현재보다 뒤입니다."
+                "error": "아직 데이터가 없는 시각입니다."
             },
             "chart": {
-                "aria-label": "{{title}}, {{unit}}. 최신 값: {{values}}"
+                "aria-label": "{{title}}, {{unit}}. 마지막 값 {{values}}"
             },
             "no-value": {
                 "label": "값 없음"
@@ -11819,7 +11819,7 @@
                 "label": "어제 {{time}}"
             },
             "range": {
-                "label": "{{from}} ~ {{to}}"
+                "label": "{{from}}부터 {{to}}까지"
             },
             "days": {
                 "label_other": "{{countText}}일"
@@ -11843,7 +11843,7 @@
                 "label": "{{hours}}시간당"
             },
             "average": {
-                "hint": "평균 {{value}}/분",
+                "hint": "평균 {{value}}",
                 "label": "평균"
             },
             "highest": {
@@ -11899,11 +11899,11 @@
                 "label": "4xx"
             },
             "runs": {
-                "title": "SQL 실행",
+                "title": "SQL 실행 수",
                 "label": "실행"
             },
             "longest": {
-                "title": "가장 오래 걸린 SQL",
+                "title": "가장 긴 SQL",
                 "label": "최장"
             },
             "session-average": {
@@ -11911,7 +11911,7 @@
             },
             "connections": {
                 "title": "DB 연결",
-                "label": "열림"
+                "label": "개"
             },
             "pool": {
                 "label": "연결 풀"
@@ -11920,7 +11920,7 @@
                 "message": "세션을 읽는 중…"
             },
             "sessions-load": {
-                "error": "세션을 읽지 못했습니다"
+                "error": "세션 목록을 불러오지 못했습니다"
             },
             "sessions-refresh": {
                 "error": "세션을 새로고침하지 못했습니다. {{reason}}"
@@ -11932,7 +11932,7 @@
                 "label": "클라이언트"
             },
             "login": {
-                "label": "로그인 시간"
+                "label": "로그인"
             },
             "sessions-count": {
                 "label_other": "열린 세션 {{countText}}개"
@@ -11946,19 +11946,19 @@
                 "label": "전체 흐름"
             },
             "tags": {
-                "label": "태그별"
+                "label": "태그별 상태"
             },
             "rows": {
                 "title": "추가된 행",
                 "label": "행"
             },
             "total": {
-                "label": "이 기간의 합계",
+                "label": "이 기간 합계",
                 "hint": "SQL INSERT는 포함하지 않음"
             },
             "rollup": {
-                "title": "롤업 대기",
-                "label": "대기 중인 행"
+                "title": "롤업이 밀린 행",
+                "label": "밀린 행"
             },
             "errors": {
                 "label": "오류"
@@ -11973,16 +11973,16 @@
                 "label": "닫힘"
             },
             "events": {
-                "title": "이 기간의 이벤트"
+                "title": "이 기간에 있었던 일"
             },
             "events-more": {
-                "message": "이전 이벤트 {{total}}개는 표시하지 않습니다."
+                "message": "이전 {{total}}건은 표시하지 않습니다."
             },
             "events-none": {
-                "message": "추가 오류가 없고 지표도 끊기지 않았습니다."
+                "message": "입력 오류가 없고 지표도 끊기지 않았습니다."
             },
             "event-errors": {
-                "title_other": "추가 오류 {{countText}}건",
+                "title_other": "입력 오류 {{countText}}건",
                 "body": "{{duration}} 동안 발생했습니다. 해당 행은 저장되지 않았습니다."
             },
             "event-pause": {
@@ -11993,10 +11993,10 @@
                 "label": "정상"
             },
             "late": {
-                "label": "지연"
+                "label": "늦음"
             },
             "stopped": {
-                "label": "중단"
+                "label": "멈춤"
             },
             "ahead": {
                 "message": "서버 시계보다 앞섬"
@@ -12008,7 +12008,7 @@
                 "message": "{{duration}} 전"
             },
             "last-reading": {
-                "label": "마지막 측정"
+                "label": "마지막 입력"
             },
             "total-rows": {
                 "label": "전체 행 수"
@@ -12020,14 +12020,14 @@
                 "message": "태그 테이블을 읽는 중…"
             },
             "tables-load": {
-                "error": "태그 테이블을 읽지 못했습니다"
+                "error": "태그 테이블을 불러오지 못했습니다"
             },
             "no-tables": {
-                "title": "태그 테이블이 없습니다",
+                "title": "태그가 있는 테이블이 없습니다",
                 "body": "현재 데이터베이스에 이 계정이 읽을 수 있는 태그 테이블이 없습니다."
             },
             "interval": {
-                "label": "예상 간격",
+                "label": "기대 간격",
                 "error": "0보다 큰 숫자를 입력하세요."
             },
             "seconds": {
@@ -12046,7 +12046,7 @@
                 "message": "태그를 읽는 중…"
             },
             "tags-load": {
-                "error": "태그를 읽지 못했습니다"
+                "error": "태그별 상태를 불러오지 못했습니다"
             },
             "no-tags": {
                 "title": "아직 태그가 없습니다",
@@ -12054,16 +12054,16 @@
             },
             "no-match": {
                 "title": "조건에 맞는 태그가 없습니다",
-                "body": "다른 상태를 선택하거나 검색어를 지우세요."
+                "body": "상태를 바꾸거나 검색어를 지워 보세요."
             },
             "rule": {
-                "hint": "예상 간격의 {{late}}배가 지나면 지연, {{stopped}}배가 지나면 중단입니다."
+                "hint": "기대 간격의 {{late}}배가 지나면 늦음, {{stopped}}배가 지나면 멈춤으로 봅니다."
             },
             "every": {
-                "hint": "30초마다 읽음"
+                "hint": "30초마다 새로 읽음"
             },
             "stopped-at": {
-                "label": "{{time}} 중단"
+                "label": "{{time}} 값이 끊김"
             },
             "hour-loading": {
                 "message": "최근 1시간을 읽는 중…"
@@ -12075,7 +12075,7 @@
                 "message": "최근 1시간 동안 들어온 행이 없습니다."
             },
             "hour-chart": {
-                "label": "{{column}}, {{seconds}}초 평균, 최저, 최고"
+                "label": "{{column}}, {{seconds}}초 평균과 최소·최대"
             },
             "no-numbers": {
                 "message": "이 테이블에는 차트로 그릴 숫자 컬럼이 없습니다."

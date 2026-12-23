@@ -3,10 +3,10 @@ import { RECORDED, type MetricBucket, type MetricsRead, type MetricWindow } from
 // From the rows of `_NEO_STATZ` to what the monitoring screens draw (#1610).
 
 export const PRESETS = [
-    { value: '1h', label: '1h', minutes: 60 },
-    { value: '6h', label: '6h', minutes: 360 },
-    { value: '24h', label: '24h', minutes: 1440 },
-    { value: '7d', label: '7d', minutes: 10080 },
+    { value: '1h', minutes: 60 },
+    { value: '6h', minutes: 360 },
+    { value: '24h', minutes: 1440 },
+    { value: '7d', minutes: 10080 },
 ] as const;
 
 export type Preset = (typeof PRESETS)[number]['value'];

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LuCircleAlert, LuLayoutDashboard, LuRefreshCw, LuTimer } from 'react-icons/lu';
 import { Button, Dropdown, IconButton, Screen } from '@/design-system/components';
 import { STATZ_TABLE } from '@/components/newBoard/serverMetrics';
+import { presetLabel } from '../catalog/catalogModel';
 import { useHomeOpen } from '../home/useHomeOpen';
 import { dayClock, periodText, reasonText } from './monitorFormat';
 import { PRESETS, STALE_MS, type Metrics } from './metricSeries';
@@ -52,7 +53,7 @@ export const MetricsHeader = ({ screen, title, metrics, aside }: { screen: Monit
                         </span>
                     ) : null}
                     <div className={styles.segments} role="group" aria-label={t('tql-options.period.label')}>
-                        {PRESETS.map(({ value, label, minutes }) => (
+                        {PRESETS.map(({ value, minutes }) => (
                             <button
                                 key={value}
                                 type="button"
@@ -62,7 +63,7 @@ export const MetricsHeader = ({ screen, title, metrics, aside }: { screen: Monit
                                 onClick={() => pick(value)}
                                 data-testid={`${screen}-period-${value}`}
                             >
-                                {label}
+                                {presetLabel(value)}
                             </button>
                         ))}
                     </div>
