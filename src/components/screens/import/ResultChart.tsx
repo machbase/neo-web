@@ -8,8 +8,14 @@ import { cellText, isEmptyCell } from '@/components/screens/shared/rowFilter';
 import { Dropdown, Screen } from '@/design-system/components';
 import { isNumericType } from '@/design-system/components/Table/CommonTable';
 import { resolveEchartsColor, useThemeVersion } from '@/design-system/theme';
-import { count, type SqlResultData } from './sqlResult';
-import styles from './Sql.module.scss';
+import { count } from './text';
+import styles from './ResultChart.module.scss';
+
+interface ChartRows {
+    columns: string[];
+    types: string[];
+    rows: unknown[][];
+}
 
 export type ChartKind = 'line' | 'bar' | 'dot';
 /** The user's own choice, by column name: another result with the same columns is drawn the same way. */
@@ -39,7 +45,7 @@ const number = (aCell: unknown) => (isEmptyCell(aCell) || typeof aCell === 'obje
 const shortNumber = (aValue: number) => (Number.isInteger(aValue) ? count(aValue) : aValue.toFixed(2));
 
 /** Rows as lines over time: one for each value of the first text column, in time order. */
-export const timeSeries = (aData: SqlResultData, aX: number, aY: number) => {
+export const timeSeries = (aData: ChartRows, aX: number, aY: number) => {
     const sNameAt = aData.types.findIndex((aType, i) => i !== aX && !isTimeType(aType) && !isNumericType(aType));
     const sSeries = new Map<string, [number, number][]>();
     for (const aRow of aData.rows) {
@@ -53,7 +59,7 @@ export const timeSeries = (aData: SqlResultData, aX: number, aY: number) => {
     return [...sSeries].map(([name, points]) => ({ name, points: points.sort((a, b) => a[0] - b[0]) }));
 };
 
-const Bars = ({ data, x, y }: { data: SqlResultData; x: number; y: number }) => {
+const Bars = ({ data, x, y }: { data: ChartRows; x: number; y: number }) => {
     const { t } = useTranslation();
     const sRows = data.rows.slice(0, MAX_BARS);
     const sMost = Math.max(...sRows.map((aRow) => Math.abs(number(aRow[y])) || 0), 1e-9);
@@ -81,7 +87,7 @@ const Bars = ({ data, x, y }: { data: SqlResultData; x: number; y: number }) => 
     );
 };
 
-const TimeChart = ({ data, x, y, kind }: { data: SqlResultData; x: number; y: number; kind: ChartKind }) => {
+const TimeChart = ({ data, x, y, kind }: { data: ChartRows; x: number; y: number; kind: ChartKind }) => {
     const { t } = useTranslation();
     const themeVersion = useThemeVersion();
     const { option, shown, all } = useMemo(() => {
@@ -148,7 +154,7 @@ const TimeChart = ({ data, x, y, kind }: { data: SqlResultData; x: number; y: nu
 };
 
 export interface ResultChartProps {
-    data: SqlResultData;
+    data: ChartRows;
     choice: ChartChoice;
     onChoose: (aChoice: ChartChoice) => void;
 }

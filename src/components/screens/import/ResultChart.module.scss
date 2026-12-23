@@ -1,0 +1,134 @@
+@use '@/design-system/tokens' as t;
+
+// A file's rows as a chart (#1610)
+
+$edge: 16px;
+
+.chart {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.axes {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px $edge 0;
+
+    label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: t.$text-tertiary;
+        white-space: nowrap;
+
+        button {
+            width: 130px;
+            height: 28px;
+        }
+    }
+}
+
+.segment {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+
+    button {
+        height: 24px;
+        padding: 0 9px;
+        color: t.$text-secondary;
+        font: inherit;
+        font-size: 12.5px;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &[aria-pressed='true'] {
+            color: t.$text-primary;
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+
+        &:disabled {
+            color: t.$text-muted;
+            cursor: default;
+        }
+
+        &[aria-pressed='true']:disabled {
+            color: t.$text-primary;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+}
+
+.timeChart {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 190px;
+    padding: 10px 0 8px;
+
+    h4 {
+        padding: 0 $edge;
+    }
+}
+
+.timeChart h4,
+.bars h4 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 500;
+
+    small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+.bars {
+    padding: 10px $edge 12px;
+
+    > div {
+        display: grid;
+        grid-template-columns: 90px 1fr 72px;
+        gap: 12px;
+        align-items: center;
+        height: 22.5px;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    i {
+        height: 12px;
+    }
+
+    u {
+        display: block;
+        height: 100%;
+        background: t.$accent-main;
+        border-radius: 2px;
+    }
+
+    b {
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+    }
+}

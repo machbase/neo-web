@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { LuCheck, LuCloudUpload, LuFilter } from 'react-icons/lu';
 import { Button, Screen } from '@/design-system/components';
-import { ResultChart, type ChartChoice } from '@/components/sql/ResultChart';
+import { ResultChart, type ChartChoice } from './ResultChart';
 import { isNumericType } from '@/design-system/components/Table/CommonTable';
 import { ColumnStatsTable } from '../shared/ColumnStatsTable';
 import { RowFilterBar } from '../shared/RowFilterBar';
