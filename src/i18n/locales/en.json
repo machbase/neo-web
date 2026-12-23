@@ -10696,11 +10696,11 @@
             },
             "review": {
                 "label": "{{rows}} not confirmed as saved",
-                "message": "The server did not answer during the load, so {{rows}} could not be confirmed as saved. Check the table, then import again."
+                "message": "An error occurred during the load, so {{rows}} could not be confirmed as saved. Importing again loads the file from the beginning, so the rows already saved would be there twice. Delete the saved rows from the table, then import again."
             },
             "closed": {
                 "label": "Its window was closed before the end",
-                "message": "The browser window that was loading was closed before the end. More rows may have been saved after the last record. Check the table, then import again."
+                "message": "The browser window that was loading was closed before the end. Importing again loads the file from the beginning, so the rows already saved would be there twice. Delete the saved rows from the table, then import again."
             },
             "cancelled": {
                 "label": "Stopped part way",

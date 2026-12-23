@@ -46,7 +46,7 @@ const Going = ({ load }: { load: ShownLoad }) => {
                 <i style={{ width: `${sPercent}%` }} />
             </span>
             <b>{sPercent}%</b>
-            <small>
+            <small title={[sSpeed, sNote].filter(Boolean).join(' · ') || undefined}>
                 {sSpeed ? <i>{sSpeed} · </i> : null}
                 {sNote}
             </small>

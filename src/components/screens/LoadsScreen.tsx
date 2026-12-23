@@ -259,6 +259,9 @@ export const LoadsScreen = () => {
                         <div>{t('workspace.import.stop.body', { table: sAsked.table })}</div>
                     </Modal.Body>
                     <Modal.Footer>
+                        <Modal.Cancel className={dialog.plain} autoFocus>
+                            {t('workspace.import.stop.keep.label')}
+                        </Modal.Cancel>
                         <Button
                             variant="danger"
                             onClick={() => {
@@ -269,9 +272,6 @@ export const LoadsScreen = () => {
                         >
                             {t('workspace.import.stop.label')}
                         </Button>
-                        <Modal.Cancel className={dialog.plain} autoFocus>
-                            {t('workspace.import.stop.keep.label')}
-                        </Modal.Cancel>
                     </Modal.Footer>
                 </Modal.Root>
             ) : null}

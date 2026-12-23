@@ -5,7 +5,7 @@ import { useActiveTabKind } from '@/features/tabs/runtime';
 import { useRead } from '../catalog/useRead';
 import i18n from '@/i18n';
 import { DEFAULT_LANGUAGE } from '@/i18n/languages';
-import { isLoading, jobStatus, savedRows, sumOf, useImport, type LoadState } from '../import/importStore';
+import { goalOf, isLoading, jobStatus, savedRows, sumOf, useImport, type LoadState } from '../import/importStore';
 import { say } from '../import/text';
 import { groupOf, lookOf, type ShownLoad } from './loadsModel';
 
@@ -38,7 +38,7 @@ const withLive = (aJob: ImportJob, aLoad: LoadState): ShownLoad => {
         canStop: aLoad.status === 'running',
         speed: sSpeed || undefined,
         msLeft: sSpeed ? ((aLoad.total - sDealt) / sSpeed) * 1000 : undefined,
-        done: sDealt / Math.max(aLoad.total, 1),
+        done: sSaved / Math.max(goalOf(aLoad), 1),
         updatedAt: Math.max(aJob.updatedAt, Date.now()),
     };
 };

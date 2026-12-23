@@ -61,8 +61,8 @@ it('tells tables of one name apart by their owner', () => {
     expect(tableOf(tableKey(sTables[2]))).toEqual({ database: 'MACHBASEDB', user: 'KIM', table: 'VIB' });
 });
 
-it('counts every row that is dealt with as progress', () => {
-    expect(progressOf(load('a', { rows: 100, saved: 40, left: 5, refused: 3, unknown: 2 }) as ImportJob)).toBe(0.5);
+it('counts the saved rows of those that go in as progress', () => {
+    expect(progressOf(load('a', { rows: 100, saved: 40, left: 5, refused: 3, unknown: 2 }) as ImportJob)).toBe(40 / 92);
     expect(progressOf(load('a', { rows: 0, saved: 0 }))).toBe(0);
 });
 

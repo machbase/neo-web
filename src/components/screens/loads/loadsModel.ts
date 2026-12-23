@@ -27,7 +27,7 @@ export interface ShownLoad extends ImportJob {
     /** Rows a second, and how long the rest takes at that; known only of this window's. */
     speed?: number;
     msLeft?: number;
-    /** How much of it is dealt with, 0 to 1, as Import data tells it. */
+    /** How much of what goes in is saved, 0 to 1, as Import data tells it. */
     done?: number;
 }
 
@@ -86,9 +86,9 @@ export const tableOptions = (aTables: readonly Pick<ImportJob, 'database' | 'use
         .sort((a, b) => a.label.localeCompare(b.label));
 };
 
-/** How much of it is dealt with, 0 to 1. */
-export const progressOf = ({ done, rows, saved, left, refused, unknown }: ImportJob & Pick<ShownLoad, 'done'>) =>
-    done ?? (rows ? Math.min(1, (saved + left + refused + unknown) / rows) : 0);
+/** How much of what goes in is saved, 0 to 1: the same in this window (`done`, as Import data tells it) and in any other. */
+export const progressOf = ({ done, rows, saved, left, refused }: ImportJob & Pick<ShownLoad, 'done'>) =>
+    done ?? Math.min(1, saved / Math.max(rows - left - refused, 1));
 
 /** '5 min 55 sec' in the words of the language; under a second is one. */
 export const formatSpan = (aMs: number, aLocale: string) => {
