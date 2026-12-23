@@ -8,12 +8,14 @@ import {
     differencePoints,
     differenceTextAt,
     digitsFor,
+    effectiveDiff,
     emptySetup,
     encodeStudio,
     formatExactValue,
     formatSigned,
     hasConflictingUnits,
     largestOf,
+    normalizeDiff,
     sharedDiffUnit,
     sharedPeriod,
     sourceLabel,
@@ -41,7 +43,7 @@ describe('the document', () => {
             interval: MINUTE,
             missing: 'keep',
             layout: 'split',
-            diff: { left: 2, right: 0, metric: 'max' },
+            diff: { base: 2, metric: 'max' },
         });
         expect(decodeStudio(encodeStudio(sSetup))).toEqual(sSetup);
         const { tag: sTag, ...sRest } = tag('a');
@@ -50,6 +52,33 @@ describe('the document', () => {
         expect(decodeStudio('{"version":1,"sources":[{"database":"MACHBASEDB","user":"SYS","table":"T","tag":"a"}],"period":"1h","interval":0,"missing":"drop"}').missing).toBe(
             'drop',
         );
+        // Baseline diff round-trips cleanly; all 2+ source setups default to base 0 avg, and unknown modes fall back to default
+        const sBase = setup({
+            sources: [tag('a'), tag('b'), tag('c')],
+            diff: { base: 1, metric: 'max' },
+        });
+        expect(decodeStudio(encodeStudio(sBase))).toEqual(sBase);
+        expect(normalizeDiff({ mode: 'off' }, 2)).toBeUndefined();
+        expect(effectiveDiff(undefined, 2)).toEqual({ base: 0, metric: 'avg' });
+        expect(effectiveDiff(undefined, 3)).toEqual({ base: 0, metric: 'avg' });
+        expect(normalizeDiff({ base: 0, metric: 'avg' }, 2)).toBeUndefined();
+        expect(normalizeDiff({ base: 0, metric: 'avg' }, 3)).toBeUndefined();
+        expect(normalizeDiff({ base: 0, metric: 'max' }, 2)).toEqual({ base: 0, metric: 'max' });
+        // Legacy v1 pair diff `{ left, right, metric }` migrates `right` -> `base`
+        expect(normalizeDiff({ left: 2, right: 1, metric: 'max' }, 3)).toEqual({ base: 1, metric: 'max' });
+        expect(normalizeDiff({ left: 1, right: 0, metric: 'avg' }, 2)).toBeUndefined();
+        expect(
+            decodeStudio(
+                JSON.stringify({
+                    version: 1,
+                    sources: [tag('a'), tag('b'), tag('c')],
+                    period: '1h',
+                    interval: 0,
+                    missing: 'all',
+                    diff: { left: 2, right: 1, metric: 'max' },
+                }),
+            ).diff,
+        ).toEqual({ base: 1, metric: 'max' });
     });
 
     it('falls back where a setting cannot be read, and refuses what is not an analysis', () => {

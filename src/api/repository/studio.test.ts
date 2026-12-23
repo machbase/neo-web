@@ -11,7 +11,7 @@ import {
     nsToMs,
     readAligned,
     readBucketRows,
-    readDifference,
+    readDifferences,
     readSourceStats,
     sourceKey,
     type AlignQuery,
@@ -267,34 +267,56 @@ const query = (aOver: Partial<AlignQuery> = {}): AlignQuery => ({
 });
 
 it('names columns apart, whatever the sources are called', () => {
-    expect(columnNames(['a-1', 'a 1', 'time', '온도', '--', 'x', 'x_MIN'])).toEqual(['a_1', 'a_1_2', 'time_2', '온도', 'source', 'x', 'x_MIN_2']);
+    expect(columnNames(['a-1', 'a 1', 'time', '온도', '--', 'x', 'x_MIN', 'x_DIFF'])).toEqual(['a_1', 'a_1_2', 'time_2', '온도', 'source', 'x', 'x_MIN_2', 'x_DIFF_2']);
 });
 
-it('builds JOIN, LEFT OUTER JOIN, UNION ALL (all), and custom diff pair/metric SQL', () => {
+it('builds JOIN, LEFT OUTER JOIN, UNION ALL (all), and baseline diff SQL', () => {
     const sSql = alignedSql(query());
     expect(sSql.match(/DATE_BIN\('second', 60, TIME, 0\) AS T, AVG\(VALUE\) AS V, MIN\(VALUE\) AS LO, MAX\(VALUE\) AS HI, COUNT\(VALUE\) AS C/g)).toHaveLength(2);
     expect(sSql.match(/VALUE IS NOT NULL/g)).toHaveLength(2);
-    expect(sSql).toContain('A.V - B.V AS DIFFERENCE');
+    expect(sSql).toContain('B.V - A.V AS a_1_2_DIFF');
     expect(sSql).toMatch(/\) A\nJOIN \(/);
 
     expect(alignedSql(query({ keepsBase: true }))).toMatch(/\) A\nLEFT OUTER JOIN \(/);
 
-    const sAll = alignedSql(query({ missing: 'all', diff: { left: 1, right: 0, metric: 'max' } }));
+    const sAll = alignedSql(query({ missing: 'all', diff: { base: 0, targets: [1], metric: 'max' } }));
     expect(sAll).toContain('UNION ALL');
     expect(sAll).toContain('GROUP BY T');
-    expect(sAll).toContain('MAX(CASE WHEN SRC = 1 THEN HI END) - MAX(CASE WHEN SRC = 0 THEN HI END) AS DIFFERENCE');
+    expect(sAll).toContain('MAX(CASE WHEN SRC = 1 THEN HI END) - MAX(CASE WHEN SRC = 0 THEN HI END) AS a_1_2_DIFF');
 
-    expect(alignedSql(query({ sources: query().sources.slice(0, 1) }))).not.toMatch(/JOIN|UNION ALL|DIFFERENCE/);
-    expect(alignedSql(query({ diff: null }))).not.toContain('DIFFERENCE');
+    expect(alignedSql(query({ sources: query().sources.slice(0, 1) }))).not.toMatch(/JOIN|UNION ALL|_DIFF/);
+    expect(alignedSql(query({ diff: null }))).not.toContain('_DIFF');
     expect(alignedSql(query({ step: 100, origin: TEN }))).toContain(`DATE_BIN('msec', 100, TIME, ${TEN}000000)`);
 
     const sAvgDiff = differenceSql(query());
     expect(sAvgDiff).toContain('AVG(VALUE) AS V');
+    expect(sAvgDiff).toContain('B.V - A.V AS a_1_2_DIFF');
+    expect(sAvgDiff).not.toContain('LEFT OUTER JOIN');
     expect(sAvgDiff).not.toMatch(/\b(MIN|MAX|COUNT)\(/);
-    const sMaxDiff = differenceSql(query({ diff: { left: 1, right: 0, metric: 'max' } }));
+    const sMaxDiff = differenceSql(query({ diff: { base: 1, targets: [0], metric: 'max' } }));
     expect(sMaxDiff).toContain('MAX(VALUE) AS V');
+    expect(sMaxDiff).toContain('B.V - A.V AS a_1_DIFF');
     expect(sMaxDiff).not.toMatch(/\b(AVG|MIN|COUNT)\(/);
     expect(sMaxDiff).toContain('FROM T2');
+
+    // Multi-source baseline diff emits one _DIFF column per target and LEFT OUTER JOIN fine SQL
+    const sThree = query({
+        sources: [
+            { name: 'm1', sql: source('T1') },
+            { name: 'm2', sql: source('T2') },
+            { name: 'm3', sql: source('T3') },
+        ],
+        missing: 'all',
+        diff: { base: 0, targets: [1, 2], metric: 'max' },
+    });
+    const sBaseAligned = alignedSql(sThree);
+    expect(sBaseAligned).toContain('MAX(CASE WHEN SRC = 1 THEN HI END) - MAX(CASE WHEN SRC = 0 THEN HI END) AS m2_DIFF');
+    expect(sBaseAligned).toContain('MAX(CASE WHEN SRC = 2 THEN HI END) - MAX(CASE WHEN SRC = 0 THEN HI END) AS m3_DIFF');
+    const sBaseFine = differenceSql(sThree);
+    expect(sBaseFine).toContain('B.V - A.V AS m2_DIFF');
+    expect(sBaseFine).toContain('C.V - A.V AS m3_DIFF');
+    expect(sBaseFine).toContain('LEFT OUTER JOIN');
+    expect(sBaseFine).toContain('WHERE B.V IS NOT NULL OR C.V IS NOT NULL');
 
     expect(sSql.match(new RegExp(`TIME >= FROM_TIMESTAMP\\(${TEN}000000\\) AND TIME < FROM_TIMESTAMP\\(${ELEVEN}000000\\)`, 'g'))).toHaveLength(2);
     const [sFirst, ...sRest] = query().sources;
@@ -303,13 +325,13 @@ it('builds JOIN, LEFT OUTER JOIN, UNION ALL (all), and custom diff pair/metric S
 
 it('reads rowsArray=true object rows losslessly in column order, preserving tiny floats, big ints and counts', async () => {
     answers([
-        'DIFFERENCE',
+        'a_1_2_DIFF',
         objRows(
-            ['TIME', 'a_1', 'a_1_MIN', 'a_1_MAX', 'a_1_COUNT', 'a_1_2', 'a_1_2_MIN', 'a_1_2_MAX', 'a_1_2_COUNT', 'DIFFERENCE'],
+            ['TIME', 'a_1', 'a_1_MIN', 'a_1_MAX', 'a_1_COUNT', 'a_1_2', 'a_1_2_MIN', 'a_1_2_MAX', 'a_1_2_COUNT', 'a_1_2_DIFF'],
             ['datetime', 'double', 'double', 'double', 'int64', 'int64', 'int64', 'int64', 'int64', 'double'],
             {
                 // Deliberately scrambled key order — must map by data.columns
-                DIFFERENCE: '-1',
+                a_1_2_DIFF: '-1',
                 a_1_2_COUNT: '2',
                 a_1_2_MAX: '9007199254740993',
                 a_1_2_MIN: '9007199254740992',
@@ -330,7 +352,7 @@ it('reads rowsArray=true object rows losslessly in column order, preserving tiny
                 a_1_2_MIN: null,
                 a_1_2_MAX: null,
                 a_1_2_COUNT: null,
-                DIFFERENCE: null,
+                a_1_2_DIFF: null,
             },
         ),
     ]);
@@ -359,20 +381,20 @@ it('reads rowsArray=true object rows losslessly in column order, preserving tiny
 });
 
 it('rejects duplicate columns, unexpected column counts, mismatched keys, and mixed row formats, and honors AbortSignal', async () => {
-    answers(['DIFFERENCE', { success: true, data: { columns: ['TIME', 'TIME'], rows: [{ TIME: '1' }] } }]);
+    answers(['a_1_2_DIFF', { success: true, data: { columns: ['TIME', 'TIME'], rows: [{ TIME: '1' }] } }]);
     await expect(readAligned(query())).rejects.toThrow('Duplicate column names');
 
     answers([
-        'DIFFERENCE',
+        'a_1_2_DIFF',
         objRows(
-            ['TIME', 'a_1', 'a_1_MIN', 'a_1_MAX', 'a_1_2', 'a_1_2_MIN', 'a_1_2_MAX', 'a_1_2_COUNT', 'DIFFERENCE'],
+            ['TIME', 'a_1', 'a_1_MIN', 'a_1_MAX', 'a_1_2', 'a_1_2_MIN', 'a_1_2_MAX', 'a_1_2_COUNT', 'a_1_2_DIFF'],
             ['datetime', 'double', 'double', 'double', 'double', 'double', 'double', 'int64', 'double'],
-            { TIME: `${TEN}000000`, a_1: '11', a_1_MIN: '10', a_1_MAX: '12', a_1_2: '20', a_1_2_MIN: '19', a_1_2_MAX: '21', a_1_2_COUNT: '6', DIFFERENCE: '-9' },
+            { TIME: `${TEN}000000`, a_1: '11', a_1_MIN: '10', a_1_MAX: '12', a_1_2: '20', a_1_2_MIN: '19', a_1_2_MAX: '21', a_1_2_COUNT: '6', a_1_2_DIFF: '-9' },
         ),
     ]);
     await expect(readAligned(query())).rejects.toThrow('Unexpected column count');
 
-    answers(['DIFFERENCE', { success: true, data: { columns: ['TIME', 'a_1'], rows: [[`${TEN}000000`, '1'], { TIME: '2', a_1: '2' }] } }]);
+    answers(['a_1_2_DIFF', { success: true, data: { columns: ['TIME', 'a_1'], rows: [[`${TEN}000000`, '1'], { TIME: '2', a_1: '2' }] } }]);
     await expect(readAligned(query())).rejects.toThrow('Mixed row formats');
 
     const sController = new AbortController();
@@ -415,8 +437,17 @@ it('reads stats over exact half-open [from, to) bounds without DATE_BIN and pres
 it('reads fine differences and bucket raw rows with exact precision and truncation detection', async () => {
     answers(
         [
-            'DIFFERENCE',
-            objRows(['TIME', 'DIFFERENCE'], ['datetime', 'double'], { TIME: `${TEN}000000`, DIFFERENCE: '-0.0000004' }),
+            'a_1_2_DIFF',
+            objRows(['TIME', 'a_1_2_DIFF'], ['datetime', 'double'], { TIME: `${TEN}000000`, a_1_2_DIFF: '-0.0000004' }),
+        ],
+        [
+            'm2_DIFF',
+            objRows(
+                ['TIME', 'm2_DIFF', 'm3_DIFF'],
+                ['datetime', 'double', 'double'],
+                { TIME: `${TEN}000000`, m2_DIFF: '0.25', m3_DIFF: null },
+                { TIME: `${TEN + 60_000}000000`, m2_DIFF: null, m3_DIFF: '-1.5' },
+            ),
         ],
         [
             'LIMIT 3',
@@ -429,7 +460,19 @@ it('reads fine differences and bucket raw rows with exact precision and truncati
             ),
         ],
     );
-    expect(await readDifference(query())).toEqual([[TEN, -0.0000004, '-0.0000004']]);
+    expect(await readDifferences(query())).toEqual([[[TEN, -0.0000004, '-0.0000004']]]);
+    expect(
+        await readDifferences(
+            query({
+                sources: [
+                    { name: 'm1', sql: source('T1') },
+                    { name: 'm2', sql: source('T2') },
+                    { name: 'm3', sql: source('T3') },
+                ],
+                diff: { base: 0, targets: [1, 2], metric: 'avg' },
+            }),
+        ),
+    ).toEqual([[[TEN, 0.25, '0.25']], [[TEN + 60_000, -1.5, '-1.5']]]);
 
     const sSql = bucketRowsSql(source('T1'), [TEN, TEN + 60_000], 2);
     expect(sSql).toContain(`TIME >= FROM_TIMESTAMP(${TEN}000000) AND TIME < FROM_TIMESTAMP(${TEN + 60_000}000000)`);

@@ -8,8 +8,9 @@ import {
     isFileSource,
     isTagSource,
     readAligned,
-    readDifference,
+    readDifferences,
     readSourceStats,
+    type AlignDiff,
     type AlignedRow,
     type AlignQuery,
     type FineDifference,
@@ -21,7 +22,6 @@ import { StatementError } from '@/api/repository/sysTable';
 import { estimateRows, localZone, READ_FREELY } from '../catalog/catalogModel';
 import { useRead } from '../catalog/useRead';
 import {
-    effectiveDiff,
     filledRange,
     hasConflictingUnits,
     MOST_INTERVALS,
@@ -123,6 +123,14 @@ const useDescribed = (aSources: readonly StudioSource[], aOnResolved?: (aSource:
     return { described: sKeys.map((aKey): RawDescribed => sKnown.current.get(aKey) ?? { loading: true }), read };
 };
 
+export interface StudioDiffSeries {
+    left: number;
+    right: number;
+    fine: readonly FineDifference[];
+}
+
+export type StudioViewDiff = AlignDiff;
+
 /** What is shown, all of one reading. The lists go by the sources that could be read. */
 export interface StudioView {
     sources: readonly { source: StudioSource; info: SourceInfo; at: number }[];
@@ -138,12 +146,14 @@ export interface StudioView {
     choices: readonly number[];
     rows: AlignedRow[];
     ms: number;
-    /** Resolved diff pair indexed into `sources`; undefined when < 2 sources, conflicting explicit units, or explicit pair unavailable. */
-    diff?: StudioDiff;
-    /** True when the chosen diff pair has conflicting explicit units (e.g. °C vs RPM). */
+    /** Resolved active diff config indexed into `sources`; undefined when < 2 sources or explicit source unavailable. */
+    diff?: StudioViewDiff;
+    /** Indices into `sources` excluded from baseline diff due to conflicting explicit units. */
+    diffSkipped?: readonly number[];
+    /** True when all candidate diff comparisons have conflicting explicit units (e.g. °C vs RPM). */
     diffBlocked?: boolean;
-    /** The chosen pair apart; absent when < 2 sources or conflicting explicit units. */
-    difference?: { fine: readonly FineDifference[]; step: number };
+    /** Active diff series (1..3 targets vs. base) with their fine-interval values. */
+    difference?: { fine: readonly FineDifference[]; series?: readonly StudioDiffSeries[]; step: number };
     sql: string;
     fineSql?: string;
 }
@@ -162,24 +172,46 @@ interface StatsEntry {
 const MINUTE = 60_000;
 
 /**
- * Maps the setup's diff pair (indexed into `setup.sources`) to indices into `aSources` (the readable subset).
- * When the user explicitly chose a custom pair and either endpoint is missing, returns undefined instead of
- * silently substituting an unrelated pair.
+ * Maps the setup's baseline diff setting (indexed into `setup.sources`) to indices into `aSources` (the readable subset).
+ * Defaults to `base: 0, metric: 'avg'` when >= 2 sources are readable.
+ * When the user explicitly chose a baseline that failed to load, returns undefined instead of silently substituting.
  */
-const mapViewDiff = (aDiff: StudioDiff | undefined, aSetupCount: number, aSources: StudioView['sources']): StudioDiff | undefined => {
+export const mapViewDiff = (aDiff: StudioDiff | undefined, aSources: StudioView['sources']): StudioViewDiff | undefined => {
     if (aSources.length < 2) return undefined;
     if (aDiff) {
-        const sLeft = aSources.findIndex(({ at }) => at === aDiff.left);
-        const sRight = aSources.findIndex(({ at }) => at === aDiff.right);
-        return sLeft >= 0 && sRight >= 0 && sLeft !== sRight ? { left: sLeft, right: sRight, metric: aDiff.metric } : undefined;
+        const sBase = aSources.findIndex(({ at }) => at === aDiff.base);
+        if (sBase < 0) return undefined;
+        return { base: sBase, targets: aSources.map((_, i) => i).filter((i) => i !== sBase), metric: aDiff.metric };
     }
-    const sWanted = effectiveDiff(aDiff, aSetupCount);
-    if (sWanted) {
-        const sLeft = aSources.findIndex(({ at }) => at === sWanted.left);
-        const sRight = aSources.findIndex(({ at }) => at === sWanted.right);
-        if (sLeft >= 0 && sRight >= 0 && sLeft !== sRight) return { left: sLeft, right: sRight, metric: sWanted.metric };
+    return { base: 0, targets: aSources.map((_, i) => i).filter((i) => i !== 0), metric: 'avg' };
+};
+
+/** Resolves unit compatibility for each target against the baseline source. */
+export const resolveViewDiffUnits = (
+    aDiff: StudioViewDiff | undefined,
+    aSources: StudioView['sources'],
+): { diff?: StudioViewDiff; active?: AlignDiff; diffBlocked: boolean; diffSkipped: number[] } => {
+    if (!aDiff) return { diff: undefined, active: undefined, diffBlocked: false, diffSkipped: [] };
+    const sBaseUnit = aSources[aDiff.base]?.info.unit;
+    const sCompatible: number[] = [];
+    const sSkipped: number[] = [];
+    for (const aTarget of aDiff.targets) {
+        if (hasConflictingUnits(aSources[aTarget]?.info.unit, sBaseUnit)) sSkipped.push(aTarget);
+        else sCompatible.push(aTarget);
     }
-    return { left: 0, right: 1, metric: 'avg' };
+    if (!sCompatible.length) return { diff: undefined, active: undefined, diffBlocked: true, diffSkipped: sSkipped };
+    const sActive: AlignDiff = { ...aDiff, targets: sCompatible };
+    return { diff: sActive, active: sActive, diffBlocked: false, diffSkipped: sSkipped };
+};
+
+const filterFineToRows = (aFine: readonly FineDifference[], aRows: readonly AlignedRow[], aStep: number, aLeft: number, aRight: number): FineDifference[] => {
+    if (!aFine.length) return [];
+    let j = 0;
+    return aFine.filter(([aAt]) => {
+        while (j < aRows.length && aRows[j].at + aStep <= aAt) j++;
+        const sRow = aRows[j];
+        return !!sRow && aAt >= sRow.at && aAt < sRow.at + aStep && !!sRow.values[aLeft] && !!sRow.values[aRight];
+    });
 };
 
 export const useStudioData = (
@@ -291,9 +323,8 @@ export const useStudioData = (
         const step = choices.includes(interval) ? interval : auto;
         const sFills = sPlan!.sources.flatMap(({ info }, i) => (sAll[i].data ? [{ range: info.range!, spacing: spacingOf(sAll[i].data!) }] : []));
 
-        const sViewDiff = mapViewDiff(diff, sources.length, sSources);
-        const sDiffBlocked = !!sViewDiff && hasConflictingUnits(sSources[sViewDiff.left].info.unit, sSources[sViewDiff.right].info.unit);
-        const sActiveDiff = sViewDiff && !sDiffBlocked ? sViewDiff : undefined;
+        const sMappedDiff = mapViewDiff(diff, sSources);
+        const { diff: sViewDiff, active: sActiveDiff, diffBlocked: sDiffBlocked, diffSkipped: sDiffSkipped } = resolveViewDiffUnits(sMappedDiff, sSources);
 
         const queryOf = (aStep: number, aWithin?: CatalogRange): AlignQuery => {
             const origin = stepOrigin(aStep, aRange[0]);
@@ -319,20 +350,19 @@ export const useStudioData = (
         const sQuery = queryOf(step);
         const sFineStep = Math.max(MINUTE, studioStep(aRange, sSpacing, MOST_INTERVALS));
         const sFine = sActiveDiff && sFineStep < step ? queryOf(sFineStep, sQuery.range) : undefined;
-        const [{ rows, ms }, fine] = await Promise.all([readAligned(sQuery, signal), sFine ? readDifference(sFine, signal) : []]);
+        const [{ rows, ms }, sFineLists] = await Promise.all([readAligned(sQuery, signal), sFine ? readDifferences(sFine, signal) : Promise.resolve([])]);
         if (signal.aborted) return undefined;
-        // Restrict fine differences to buckets actually included in `rows` where both diff endpoints have values
-        const sAllowedFine =
-            sActiveDiff && fine.length
-                ? (() => {
-                      let j = 0;
-                      return fine.filter(([aAt]) => {
-                          while (j < rows.length && rows[j].at + step <= aAt) j++;
-                          const sRow = rows[j];
-                          return !!sRow && aAt >= sRow.at && aAt < sRow.at + step && !!sRow.values[sActiveDiff.left] && !!sRow.values[sActiveDiff.right];
-                      });
-                  })()
-                : fine;
+
+        let difference: StudioView['difference'];
+        if (sActiveDiff) {
+            const sDiffStep = sFine ? sFineStep : step;
+            const series: StudioDiffSeries[] = sActiveDiff.targets.map((aTarget, i) => ({
+                left: aTarget,
+                right: sActiveDiff.base,
+                fine: filterFineToRows(sFineLists[i] ?? [], rows, step, aTarget, sActiveDiff.base),
+            }));
+            difference = { fine: series[0]?.fine ?? [], series, step: sDiffStep };
+        }
         const runId = ++sRunId.current;
         return {
             sources: sSources,
@@ -344,9 +374,10 @@ export const useStudioData = (
             choices,
             rows,
             ms,
-            diff: sActiveDiff,
+            diff: sViewDiff,
+            diffSkipped: sDiffSkipped.length ? sDiffSkipped : undefined,
             diffBlocked: sDiffBlocked,
-            difference: sActiveDiff ? { fine: sAllowedFine, step: sFine ? sFineStep : step } : undefined,
+            difference,
             sql: alignedSql(sQuery),
             fineSql: sFine && differenceSql(sFine),
         };

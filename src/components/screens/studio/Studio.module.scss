@@ -364,6 +364,14 @@ $edge: 16px;
     }
 }
 
+.rowsBody {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
 .charts {
     display: flex;
     flex: 1 0 auto;
@@ -407,34 +415,52 @@ $edge: 16px;
 
 .diffControls {
     display: flex;
-    flex: 1 1 350px;
+    flex: 1 1 240px;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 6px 8px;
     align-items: center;
     min-width: 0;
+}
 
-    select {
-        @include t.interactive-field-base;
-        flex: 1 1 88px;
-        min-width: 0;
-        max-width: 230px;
-        height: 26px;
-        padding: 0 6px;
-        color: t.$text-primary;
-        font-size: 12.5px;
-        text-overflow: ellipsis;
-        cursor: pointer;
+.diffBaseLabel {
+    flex: none;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
 
-        &:last-child {
-            flex: 0 1 auto;
-            max-width: 136px;
-            margin-left: 4px;
-        }
+.diffBase,
+.diffMetric {
+    width: auto;
 
-        &:focus-visible {
-            outline: 2px solid t.$border-color-focus;
-        }
+    button {
+        height: 28px;
+        padding: 0 8px 0 10px;
     }
+}
+
+.diffBase {
+    min-width: 112px;
+    max-width: 220px;
+}
+
+.diffMetric {
+    min-width: 80px;
+    max-width: 136px;
+}
+
+.diffBaseMenu {
+    min-width: 160px;
+}
+
+.diffMetricMenu {
+    min-width: 96px;
+}
+
+.diffSkipped {
+    flex: none;
+    margin: 4px $edge 0;
+    color: t.$text-tertiary;
+    font-size: 12px;
 }
 
 .chartHead {
@@ -509,6 +535,59 @@ $edge: 16px;
     flex: 1;
     min-height: 0;
     margin-top: 6px;
+}
+
+.emptyOverlay,
+.tableEmptyOverlay {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    pointer-events: none;
+}
+
+.emptyOverlay {
+    inset: 12px 16px 26px 48px;
+}
+
+.tableEmptyOverlay {
+    inset: 34px 0 0;
+}
+
+.emptyCard {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    max-width: 420px;
+    padding: 12px 18px;
+    text-align: center;
+    background: t.$bg-elevated;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+    pointer-events: auto;
+
+    strong {
+        color: t.$text-primary;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    p {
+        margin: 0;
+        color: t.$text-secondary;
+        font-size: 12.5px;
+        line-height: 1.45;
+    }
+}
+
+.emptyActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 2px;
 }
 
 @container (max-width: 850px) {
@@ -620,6 +699,22 @@ $edge: 16px;
     > p {
         margin: 8px 0 0;
         font-weight: 500;
+    }
+}
+
+.detailDiffs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0;
+    font-weight: 500;
+    list-style: none;
+
+    li {
+        display: flex;
+        gap: 6px;
+        align-items: center;
     }
 }
 

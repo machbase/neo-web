@@ -83,7 +83,7 @@ it('tells apart columns of the same analysis table and keeps its unchanged colum
 it('reports all intervals, chart layout and difference settings separately from analysis sources', () => {
     const sSetup = { ...emptySetup(), sources: [table, { stage: 'SYS.RAW', path: 'm.csv' }] };
     const sBefore = encodeStudio({ ...sSetup, missing: 'drop' });
-    const sAfter = encodeStudio({ ...sSetup, missing: 'all', layout: 'split', diff: { left: 1, right: 0, metric: 'max' } });
+    const sAfter = encodeStudio({ ...sSetup, missing: 'all', layout: 'split', diff: { base: 1, metric: 'max' } });
     const sDiff = compareVersions('analysis', sBefore, sAfter);
     expect(sDiff).toMatchObject({ kept: 2, added: 0, removed: 0, changed: 3 });
     expect(sDiff?.parts?.map(({ part }) => part.nameKey)).toEqual([

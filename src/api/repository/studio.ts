@@ -521,8 +521,8 @@ export const readSourceStats = async (aSql: SourceSql, aRange: CatalogRange, aSi
 export type AlignMissing = 'all' | 'drop' | 'keep';
 export type DiffMetric = 'avg' | 'max';
 export interface AlignDiff {
-    left: number;
-    right: number;
+    base: number;
+    targets: readonly number[];
     metric: DiffMetric;
 }
 
@@ -539,7 +539,7 @@ export interface AlignQuery {
     missing?: AlignMissing;
     /** Legacy flag equivalent to missing: 'keep' vs 'drop' when `missing` is omitted. */
     keepsBase?: boolean;
-    /** Which pair of sources and metric to compute DIFFERENCE for. Defaults to left=0, right=1, metric='avg' when > 1 source. */
+    /** Baseline difference config (`target - base` for each target); null omits difference columns. Defaults to base=0 vs all others. */
     diff?: AlignDiff | null;
 }
 
@@ -548,17 +548,15 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 const modeOf = ({ missing, keepsBase }: Pick<AlignQuery, 'missing' | 'keepsBase'>): AlignMissing => missing ?? (keepsBase ? 'keep' : 'drop');
 
 const resolvedDiff = (aQuery: Pick<AlignQuery, 'sources' | 'diff'>): AlignDiff | undefined => {
-    if (aQuery.sources.length < 2 || aQuery.diff === null) return undefined;
-    const sDiff = aQuery.diff ?? { left: 0, right: 1, metric: 'avg' as const };
-    if (
-        sDiff.left < 0 ||
-        sDiff.right < 0 ||
-        sDiff.left >= aQuery.sources.length ||
-        sDiff.right >= aQuery.sources.length ||
-        sDiff.left === sDiff.right
-    )
-        return undefined;
-    return sDiff;
+    const sCount = aQuery.sources.length;
+    if (sCount < 2 || aQuery.diff === null) return undefined;
+    const sDiff =
+        aQuery.diff ?? { base: 0, targets: aQuery.sources.map((_, i) => i).filter((i) => i !== 0), metric: 'avg' as const };
+    if (!Number.isInteger(sDiff.base) || sDiff.base < 0 || sDiff.base >= sCount) return undefined;
+    const sTargets = sDiff.targets.filter(
+        (aAt, aIdx, aArr) => Number.isInteger(aAt) && aAt >= 0 && aAt < sCount && aAt !== sDiff.base && aArr.indexOf(aAt) === aIdx,
+    );
+    return sTargets.length ? { base: sDiff.base, targets: sTargets, metric: sDiff.metric === 'max' ? 'max' : 'avg' } : undefined;
 };
 
 /** One source in intervals. */
@@ -596,7 +594,7 @@ export const columnNames = (aNames: readonly string[]): string[] => {
                 .slice(0, 32) || 'source';
         for (let i = 1; ; i++) {
             const sName = i > 1 ? `${sPlain}_${i}` : sPlain;
-            const sAll = ['', '_MIN', '_MAX', '_COUNT'].map((aEnd) => `${sName}${aEnd}`.toUpperCase());
+            const sAll = ['', '_MIN', '_MAX', '_COUNT', '_DIFF'].map((aEnd) => `${sName}${aEnd}`.toUpperCase());
             if (sAll.some((aText) => sTaken.has(aText))) continue;
             sAll.forEach((aText) => sTaken.add(aText));
             return sName;
@@ -604,7 +602,7 @@ export const columnNames = (aNames: readonly string[]): string[] => {
     });
 };
 
-/** Every source's average, minimum, maximum, and valid count in the same intervals, plus the chosen pair difference. */
+/** Every source's average, minimum, maximum, and valid count in the same intervals, plus each target's difference against the baseline. */
 export const alignedSql = (aQuery: AlignQuery): string => {
     const sNames = columnNames(aQuery.sources.map(({ name }) => name));
     const sMode = modeOf(aQuery);
@@ -620,10 +618,12 @@ export const alignedSql = (aQuery: AlignQuery): string => {
                 `MAX(CASE WHEN SRC = ${i} THEN C END) AS ${nameSql(`${aName}_COUNT`)}`,
             ].join(', '),
         );
-        if (sDiff)
-            sColumns.push(
-                `MAX(CASE WHEN SRC = ${sDiff.left} THEN ${sMetricCol} END) - MAX(CASE WHEN SRC = ${sDiff.right} THEN ${sMetricCol} END) AS DIFFERENCE`,
-            );
+        if (sDiff) {
+            for (const aTarget of sDiff.targets)
+                sColumns.push(
+                    `MAX(CASE WHEN SRC = ${aTarget} THEN ${sMetricCol} END) - MAX(CASE WHEN SRC = ${sDiff.base} THEN ${sMetricCol} END) AS ${nameSql(`${sNames[aTarget]}_DIFF`)}`,
+                );
+        }
         const sUnion = aQuery.sources.map((aSource, i) => `    ${binsSql(aSource, aQuery, 'full', i).replace(/\n/g, '\n    ')}`).join('\n    UNION ALL\n');
         return `SELECT T AS TIME,\n    ${sColumns.join(',\n    ')}\nFROM (\n${sUnion}\n) U\nGROUP BY T\nORDER BY T`;
     }
@@ -632,7 +632,10 @@ export const alignedSql = (aQuery: AlignQuery): string => {
         const sLetter = LETTERS[i];
         return `${sLetter}.V AS ${nameSql(aName)}, ${sLetter}.LO AS ${nameSql(`${aName}_MIN`)}, ${sLetter}.HI AS ${nameSql(`${aName}_MAX`)}, ${sLetter}.C AS ${nameSql(`${aName}_COUNT`)}`;
     });
-    if (sDiff) sColumns.push(`${LETTERS[sDiff.left]}.${sMetricCol} - ${LETTERS[sDiff.right]}.${sMetricCol} AS DIFFERENCE`);
+    if (sDiff) {
+        for (const aTarget of sDiff.targets)
+            sColumns.push(`${LETTERS[aTarget]}.${sMetricCol} - ${LETTERS[sDiff.base]}.${sMetricCol} AS ${nameSql(`${sNames[aTarget]}_DIFF`)}`);
+    }
     return (
         `SELECT A.T AS TIME,\n    ${sColumns.join(',\n    ')}\n` +
         `${joined(
@@ -666,8 +669,8 @@ export const readAligned = async (aQuery: AlignQuery, aSignal?: AbortSignal): Pr
     const sStart = performance.now();
     const { rows } = await queryStudio(alignedSql(aQuery), aSignal);
     const sCount = aQuery.sources.length;
-    const sHasDiff = resolvedDiff(aQuery) !== undefined;
-    const sFixed = 1 + (sHasDiff ? 1 : 0);
+    const sDiff = resolvedDiff(aQuery);
+    const sFixed = 1 + (sDiff ? sDiff.targets.length : 0);
     const sExpectedFull = sFixed + sCount * 4;
     const sExpectedLegacy = sFixed + sCount * 3;
     let sStride = 4;
@@ -700,21 +703,39 @@ export const readAligned = async (aQuery: AlignQuery, aSignal?: AbortSignal): Pr
     };
 };
 
-/** The chosen two sources' averages or maxima apart, in shorter intervals so peaks are not averaged away. */
+/** Each target source's average or maximum minus the baseline source, in shorter intervals so peaks are not averaged away. */
 export const differenceSql = (aQuery: AlignQuery): string => {
-    const sDiff = resolvedDiff(aQuery) ?? { left: 0, right: 1, metric: 'avg' as const };
+    const sDiff = resolvedDiff(aQuery) ?? { base: 0, targets: [1], metric: 'avg' as const };
     const sSelect = sDiff.metric === 'max' ? 'max' : 'avg';
-    const sPair = [aQuery.sources[sDiff.left], aQuery.sources[sDiff.right]].filter(Boolean);
-    return `SELECT A.T AS TIME, A.V - B.V AS DIFFERENCE\n${joined(
-        sPair.map((aSource) => binsSql(aSource, aQuery, sSelect)),
-        'JOIN',
-    )}\nORDER BY A.T`;
+    const sNames = columnNames(aQuery.sources.map(({ name }) => name));
+    const sOrder = [sDiff.base, ...sDiff.targets].map((aIdx) => aQuery.sources[aIdx]);
+    const sCols = sDiff.targets.map((aTarget, i) => `${LETTERS[i + 1]}.V - A.V AS ${nameSql(`${sNames[aTarget]}_DIFF`)}`);
+    const sJoin = sDiff.targets.length > 1 ? 'LEFT OUTER JOIN' : 'JOIN';
+    const sFilter =
+        sDiff.targets.length > 1 ? `\nWHERE ${sDiff.targets.map((_, i) => `${LETTERS[i + 1]}.V IS NOT NULL`).join(' OR ')}` : '';
+    return `SELECT A.T AS TIME,\n    ${sCols.join(',\n    ')}\n${joined(
+        sOrder.map((aSource) => binsSql(aSource, aQuery, sSelect)),
+        sJoin,
+    )}${sFilter}\nORDER BY A.T`;
 };
 
 export type FineDifference = readonly [number, number, string?];
 
-export const readDifference = async (aQuery: AlignQuery, aSignal?: AbortSignal): Promise<FineDifference[]> =>
-    (await queryStudio(differenceSql(aQuery), aSignal)).rows.map(([aAt, aValue]) => [nsToMs(aAt, 'exact'), Number(aValue), exactNumberText(aValue)]);
+/** Reads per-target fine differences (`target - base`) in one query, omitting intervals where a target has no value. */
+export const readDifferences = async (aQuery: AlignQuery, aSignal?: AbortSignal): Promise<FineDifference[][]> => {
+    const sDiff = resolvedDiff(aQuery);
+    if (!sDiff) return [];
+    const { rows } = await queryStudio(differenceSql(aQuery), aSignal);
+    const sSeries: FineDifference[][] = sDiff.targets.map(() => []);
+    for (const [aAt, ...aCells] of rows) {
+        const sAt = nsToMs(aAt, 'exact');
+        sDiff.targets.forEach((_, i) => {
+            const sVal = aCells[i];
+            if (sVal != null) sSeries[i].push([sAt, Number(sVal), exactNumberText(sVal)]);
+        });
+    }
+    return sSeries;
+};
 
 // ---------- drilldown raw rows for one bucket ----------
 

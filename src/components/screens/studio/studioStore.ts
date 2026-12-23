@@ -85,12 +85,12 @@ registerTabSessionExit(() => {
 
 export const isStudioChanged = ({ setup, doc, saved }: StudioState) => (doc ? encodeStudio(setup) !== saved : setup.sources.length > 0);
 
-/** Remaps `diff` indices after removing a source at `aRemovedAt`, dropping `diff` when either endpoint is removed. */
+/** Remaps `diff` base index after removing a source at `aRemovedAt`, dropping `diff` when the baseline itself is removed. */
 const remapDiffOnRemove = (aDiff: StudioDiff | undefined, aRemovedAt: number, aNextCount: number): StudioDiff | undefined => {
     if (!aDiff || aNextCount < 2) return undefined;
-    if (aDiff.left === aRemovedAt || aDiff.right === aRemovedAt) return undefined;
-    const shift = (aIndex: number) => (aIndex > aRemovedAt ? aIndex - 1 : aIndex);
-    return normalizeDiff({ left: shift(aDiff.left), right: shift(aDiff.right), metric: aDiff.metric }, aNextCount);
+    if (aDiff.base === aRemovedAt) return undefined;
+    const sNextBase = aDiff.base > aRemovedAt ? aDiff.base - 1 : aDiff.base;
+    return normalizeDiff({ base: sNextBase, metric: aDiff.metric }, aNextCount);
 };
 
 /** Another period or other sources are looked at as a whole again. */

@@ -1,11 +1,12 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuArrowLeftRight } from 'react-icons/lu';
 import type { CatalogRange } from '@/api/repository/catalog';
-import type { FineDifference, StudioSource } from '@/api/repository/studio';
-import { IconButton } from '@/design-system/components';
+import type { DiffMetric, FineDifference, StudioSource } from '@/api/repository/studio';
+import { Dropdown } from '@/design-system/components';
 import { formatClock, formatDateTime, formatValue } from '../catalog/catalogModel';
 import { SeriesChart } from '../catalog/SeriesChart';
 import { GRID, type ChartSeries } from '../catalog/seriesOption';
+import { compareDecimalMagnitude } from './decimal';
 import {
     chartGroups,
     differenceAt,
@@ -24,8 +25,14 @@ import {
     type StudioDiff,
     type StudioLayout,
 } from './studioModel';
-import type { StudioView } from './useStudioData';
+import type { StudioDiffSeries, StudioView } from './useStudioData';
 import styles from './Studio.module.scss';
+
+export interface StudioEmptyOverlay {
+    title: string;
+    body?: string;
+    action?: ReactNode;
+}
 
 export interface StudioChartsProps {
     view: StudioView;
@@ -33,12 +40,14 @@ export interface StudioChartsProps {
     layout?: StudioLayout;
     /** Setup indices, for when incompatible units leave view.diff unset. */
     requestedDiff?: StudioDiff;
-    onChangeDiff?: (aDiff: StudioDiff) => void;
+    onChangeDiff?: (aDiff: StudioDiff | undefined) => void;
     onSelectAt?: (aAt: number) => void;
     /** In place of a single chart's own title and words. */
     title?: { name: string; words: string };
     /** The one source there is: another would give a difference. */
     isAlone?: boolean;
+    /** Rendered centered over the empty plot while keeping axes, headers, and controls intact. */
+    empty?: StudioEmptyOverlay;
     /** Absent where there is nothing to look closer at it with. */
     onPick?: (aRange: CatalogRange) => void;
 }
@@ -51,7 +60,7 @@ const momentText = (aAt: number, aStep: number, [aFrom, aTo]: CatalogRange) => {
     return aTo - aFrom > 86_400_000 ? formatDateTime(aAt).slice(5, 16) : formatClock(aAt, aStep % 60_000 !== 0) + sParts;
 };
 
-/** The mark of the place where two sources are furthest apart. The line tracks the exact point while the label stays within the plot width. */
+/** The mark of the place where sources are furthest apart. The line tracks the exact point while the label stays within the plot width. */
 const Largest = ({ at, step, words, range }: { at: number; step: number; words: string; range: CatalogRange }) => {
     const { t } = useTranslation();
     const sShare = Math.max(0, Math.min(1, (at - range[0]) / (range[1] - range[0] || 1)));
@@ -71,85 +80,79 @@ const Largest = ({ at, step, words, range }: { at: number; step: number; words: 
     );
 };
 
-const displayPair = ({ sources, diff }: StudioView, requested?: StudioDiff): StudioDiff => {
-    if (diff) return diff;
-    const left = sources.findIndex(({ at }) => at === requested?.left);
-    const right = sources.findIndex(({ at }) => at === requested?.right);
-    const metric = requested?.metric ?? 'avg';
-    if (requested && (left < 0 || right < 0)) return { left, right, metric };
-    return left >= 0 && right >= 0 && left !== right ? { left, right, metric } : { left: 0, right: 1, metric };
+type DisplayDiff = { base: number; metric: DiffMetric };
+
+const displayDiff = ({ sources, diff }: StudioView, requested?: StudioDiff): DisplayDiff => {
+    if (diff) return { base: diff.base, metric: diff.metric };
+    if (requested) {
+        const base = sources.findIndex(({ at }) => at === requested.base);
+        return { base, metric: requested.metric };
+    }
+    return { base: 0, metric: 'avg' };
 };
 
-const DiffControls = ({ names, diff, change }: { names: string[]; diff: StudioDiff; change: (aDiff: StudioDiff) => void }) => {
+const DiffControls = ({
+    names,
+    base,
+    metric,
+    sources,
+    change,
+}: {
+    names: string[];
+    base: number;
+    metric: DiffMetric;
+    sources: StudioView['sources'];
+    change: (aDiff: StudioDiff) => void;
+}) => {
     const { t } = useTranslation();
-    const { left, right, metric } = diff;
-    const fallbackOther = (aPicked: number) => names.findIndex((_, i) => i !== aPicked);
-    const pick = (aSide: 'left' | 'right') => {
-        const sValue = diff[aSide];
-        const sOther = aSide === 'left' ? right : left;
-        return (
-            <select
-                value={sValue >= 0 ? sValue : ''}
-                title={sValue >= 0 ? names[sValue] : undefined}
-                aria-label={t(aSide === 'left' ? 'workspace.studio.diff-left.aria-label' : 'workspace.studio.diff-right.aria-label')}
-                data-testid={`studio-diff-${aSide}`}
-                onChange={(aEvent) => {
-                    const sNext = Number(aEvent.target.value);
-                    const sResolvedOther = sOther >= 0 && sOther !== sNext ? sOther : fallbackOther(sNext);
-                    if (sResolvedOther < 0) return;
-                    change(aSide === 'left' ? { left: sNext, right: sResolvedOther, metric } : { left: sResolvedOther, right: sNext, metric });
-                }}
-            >
-                {sValue < 0 ? (
-                    <option value="" disabled>
-                        —
-                    </option>
-                ) : null}
-                {names.map((aName, i) => (
-                    <option key={i} value={i} disabled={i === sOther}>
-                        {aName}
-                    </option>
-                ))}
-            </select>
-        );
-    };
-    const sCanSwap = left >= 0 && right >= 0 && left !== right;
+    const toSetup = (aViewIdx: number) => sources[aViewIdx].at;
     return (
         <div className={styles.diffControls}>
-            {pick('left')}
-            <IconButton
-                variant="ghost"
-                size="icon"
-                className={styles.remove}
-                icon={<LuArrowLeftRight size={15} />}
-                aria-label={t('workspace.studio.diff-swap.aria-label')}
-                title={t('workspace.studio.diff-swap.aria-label')}
-                disabled={!sCanSwap}
-                data-testid="studio-diff-swap"
-                onClick={() => sCanSwap && change({ left: right, right: left, metric })}
-            />
-            {pick('right')}
-            <select
+            <span className={styles.diffBaseLabel}>{t('workspace.studio.diff-base.label')}</span>
+            <Dropdown.Root
+                className={styles.diffBase}
+                options={names.map((aName, i) => ({ value: String(i), label: aName }))}
+                value={base >= 0 ? String(base) : ''}
+                placeholder="—"
+                onChange={(aValue) => change({ base: toSetup(Number(aValue)), metric })}
+            >
+                <Dropdown.Trigger
+                    title={base >= 0 ? names[base] : undefined}
+                    aria-label={t('workspace.studio.diff-base.aria-label')}
+                    data-testid="studio-diff-base"
+                />
+                <Dropdown.Menu className={styles.diffBaseMenu}>
+                    <Dropdown.List />
+                </Dropdown.Menu>
+            </Dropdown.Root>
+            <Dropdown.Root
+                className={styles.diffMetric}
+                options={[
+                    { value: 'avg', label: t('workspace.catalog.average.label') },
+                    { value: 'max', label: t('workspace.catalog.maximum.label') },
+                ]}
                 value={metric}
-                aria-label={t('workspace.studio.diff-metric.aria-label')}
-                data-testid="studio-diff-metric"
-                onChange={(aEvent) => {
-                    const sNextMetric = aEvent.target.value === 'max' ? 'max' : 'avg';
-                    if (sCanSwap) change({ left, right, metric: sNextMetric });
+                disabled={base < 0}
+                onChange={(aValue) => {
+                    const sNextMetric: DiffMetric = aValue === 'max' ? 'max' : 'avg';
+                    if (base >= 0) change({ base: toSetup(base), metric: sNextMetric });
                 }}
             >
-                <option value="avg">{t('workspace.catalog.average.label')}</option>
-                <option value="max">{t('workspace.catalog.maximum.label')}</option>
-            </select>
+                <Dropdown.Trigger aria-label={t('workspace.studio.diff-metric.aria-label')} data-testid="studio-diff-metric" />
+                <Dropdown.Menu className={styles.diffMetricMenu}>
+                    <Dropdown.List />
+                </Dropdown.Menu>
+            </Dropdown.Root>
         </div>
     );
 };
 
-/** The values and the chosen pair's difference. Drag over a period or pick one interval. */
+/** The values and each source's difference against the chosen baseline. Drag over a period or pick one interval. */
 export const StudioCharts = ({
     view,
     title,
     isAlone,
+    empty,
     onPick = nothing,
     onSelectAt,
     onChangeDiff,
@@ -171,26 +174,54 @@ export const StudioCharts = ({
         color: SOURCE_COLORS[sources[aAt].at],
         points: sourcePoints(rows, aAt, step, range[0]),
     });
-    const sDiff = displayPair(view, requestedDiff);
-    const { left, right, metric } = sDiff;
+
+    const sDiff = displayDiff(view, requestedDiff);
+    const sMetric = sDiff.metric;
+    const sMetricLabel = t(sMetric === 'max' ? 'workspace.catalog.maximum.label' : 'workspace.catalog.average.label');
     const difference = !view.diffBlocked && !title && sources.length > 1 ? view.difference : undefined;
-    const sShown = difference
-        ? rows.flatMap((aRow): FineDifference[] => {
-              const sValue = differenceAt(aRow, sDiff);
-              return sValue === undefined ? [] : [[aRow.at, sValue, differenceTextAt(aRow, sDiff)]];
-          })
-        : [];
-    const sLatest = sShown[sShown.length - 1];
-    const sHasFine = !!difference?.fine.length;
-    const sLargest = difference && largestOf(sHasFine ? difference.fine : sShown);
-    const sLargestStep = sHasFine ? difference!.step : step;
-    const sDigits = digitsFor([...sShown.map(([, aValue]) => aValue), sLargest?.[1]]);
-    const sUnit = sharedDiffUnit(sources[left]?.info.unit, sources[right]?.info.unit);
-    const sMetric = t(metric === 'max' ? 'workspace.catalog.maximum.label' : 'workspace.catalog.average.label');
+
+    const sDiffSeries: readonly StudioDiffSeries[] = (() => {
+        if (!difference || !view.diff) return [];
+        if (difference.series?.length) return difference.series;
+        const sBase = view.diff.base;
+        return view.diff.targets.map((left, i) => ({ left, right: sBase, fine: i === 0 ? difference.fine : [] }));
+    })();
+
+    const sSeriesData = sDiffSeries.map((aItem) => {
+        const sPair = { left: aItem.left, right: aItem.right, metric: sMetric };
+        const sShown = rows.flatMap((aRow): FineDifference[] => {
+            const sValue = differenceAt(aRow, sPair);
+            return sValue === undefined ? [] : [[aRow.at, sValue, differenceTextAt(aRow, sPair)]];
+        });
+        const sHasFine = aItem.fine.length > 0;
+        const sBest = largestOf(sHasFine ? aItem.fine : sShown);
+        return {
+            ...aItem,
+            pair: sPair,
+            shown: sShown,
+            latest: sShown[sShown.length - 1],
+            hasFine: sHasFine,
+            largest: sBest,
+            unit: sharedDiffUnit(sources[aItem.left]?.info.unit, sources[aItem.right]?.info.unit),
+            color: SOURCE_COLORS[sources[aItem.left].at],
+            label: `${sNames[aItem.left]} − ${sNames[aItem.right]}`,
+        };
+    });
+
+    const sBestEntry = sSeriesData.reduce<(typeof sSeriesData)[number] | undefined>((aBest, aOne) => {
+        if (!aOne.largest) return aBest;
+        if (!aBest?.largest) return aOne;
+        return compareDecimalMagnitude(aOne.largest[2] ?? aOne.largest[1], aBest.largest[2] ?? aBest.largest[1]) > 0 ? aOne : aBest;
+    }, undefined);
+    const sLargest = sBestEntry?.largest;
+    const sLargestStep = sBestEntry?.hasFine && difference ? difference.step : step;
+    const sAllValues = sSeriesData.flatMap(({ shown, largest }) => [...shown.map(([, aValue]) => aValue), largest?.[1]]);
+    const sDigits = digitsFor(sAllValues);
+    const sSkippedNames = (view.diffSkipped ?? []).map((aIdx) => sNames[aIdx]).filter(Boolean);
 
     return (
         <div className={styles.charts} data-testid="studio-charts">
-            {sGroups.map(({ unit, at }) => (
+            {sGroups.map(({ unit, at }, aGroupIndex) => (
                 <section
                     key={at[0]}
                     className={styles.values}
@@ -221,6 +252,15 @@ export const StudioCharts = ({
                     </header>
                     <div className={styles.plot}>
                         <SeriesChart series={at.map(seriesOf)} range={range} axis="time" onPick={onPick} onSelectAt={onSelectAt} />
+                        {empty && aGroupIndex === 0 ? (
+                            <div className={styles.emptyOverlay} data-testid="studio-empty-overlay">
+                                <div className={styles.emptyCard} role="status">
+                                    <strong>{empty.title}</strong>
+                                    {empty.body ? <p>{empty.body}</p> : null}
+                                    {empty.action ? <div className={styles.emptyActions}>{empty.action}</div> : null}
+                                </div>
+                            </div>
+                        ) : null}
                     </div>
                 </section>
             ))}
@@ -229,45 +269,50 @@ export const StudioCharts = ({
                     <header className={styles.chartHead}>
                         <h3>{t('workspace.studio.difference.title')}</h3>
                         {onChangeDiff ? (
-                            <DiffControls
-                                names={sNames}
-                                diff={sDiff}
-                                change={({ left: aLeft, right: aRight, metric: aMetric }) =>
-                                    onChangeDiff({ left: sources[aLeft].at, right: sources[aRight].at, metric: aMetric })
-                                }
-                            />
-                        ) : left >= 0 && right >= 0 ? (
-                            <p>{`${sNames[left]} − ${sNames[right]} (${sMetric})`}</p>
+                            <DiffControls names={sNames} base={sDiff.base} metric={sDiff.metric} sources={sources} change={onChangeDiff} />
+                        ) : sDiff.base >= 0 ? (
+                            <p>{t('workspace.studio.diff-baseline-preview.label', { name: sNames[sDiff.base], metric: sMetricLabel })}</p>
                         ) : null}
-                        {difference ? (
-                            <b>
-                                {sLatest ? formatSigned(sLatest[1], sDigits, sLatest[2]) : '–'}
-                                {sUnit ? ` ${sUnit}` : ''}
-                            </b>
+                        {difference && sSeriesData.length ? (
+                            <ul>
+                                {sSeriesData.map((aEntry) => (
+                                    <li key={aEntry.left}>
+                                        <i style={{ background: aEntry.color }} />
+                                        <span title={aEntry.label}>{sNames[aEntry.left]}</span>
+                                        <b>
+                                            {aEntry.latest ? formatSigned(aEntry.latest[1], sDigits, aEntry.latest[2]) : '–'}
+                                            {aEntry.unit ? ` ${aEntry.unit}` : ''}
+                                        </b>
+                                    </li>
+                                ))}
+                            </ul>
                         ) : null}
                     </header>
-                    {difference ? (
+                    {sSkippedNames.length && difference ? (
+                        <p className={styles.diffSkipped} role="note" data-testid="studio-diff-skipped">
+                            {t('workspace.studio.diff-skipped-units.hint', { names: sSkippedNames.join(', ') })}
+                        </p>
+                    ) : null}
+                    {difference && sSeriesData.length ? (
                         <div className={styles.plot}>
                             <SeriesChart
-                                series={[
-                                    {
-                                        name: t('workspace.studio.difference.title'),
-                                        color: styles.differenceColor,
-                                        points: differencePoints(rows, difference.fine, step, range[0], sDiff),
-                                    },
-                                ]}
+                                series={sSeriesData.map((aEntry) => ({
+                                    name: aEntry.label,
+                                    color: aEntry.color,
+                                    points: differencePoints(rows, aEntry.fine, step, range[0], aEntry.pair),
+                                }))}
                                 range={range}
                                 axis="time"
                                 onPick={onPick}
                                 onSelectAt={onSelectAt}
                                 isLow
                             />
-                            {sLargest ? (
+                            {sLargest && sBestEntry ? (
                                 <Largest
                                     at={sLargest[0]}
                                     step={sLargestStep}
                                     range={range}
-                                    words={`${formatSigned(sLargest[1], sDigits, sLargest[2])}${sLargestStep === step ? '' : ` (${stepName(sLargestStep)})`}`}
+                                    words={`${sSeriesData.length > 1 ? `${sNames[sBestEntry.left]} ` : ''}${formatSigned(sLargest[1], sDigits, sLargest[2])}${sLargestStep === step ? '' : ` (${stepName(sLargestStep)})`}`}
                                 />
                             ) : null}
                         </div>
@@ -275,6 +320,17 @@ export const StudioCharts = ({
                         <p className={styles.noDifference} role="note">
                             {t('workspace.studio.diff-units.hint')}
                         </p>
+                    ) : empty ? (
+                        <div className={styles.plot}>
+                            <SeriesChart
+                                series={[{ name: t('workspace.studio.difference.title'), color: styles.differenceColor, points: [] }]}
+                                range={range}
+                                axis="time"
+                                onPick={onPick}
+                                onSelectAt={onSelectAt}
+                                isLow
+                            />
+                        </div>
                     ) : null}
                 </section>
             ) : isAlone && !title ? (

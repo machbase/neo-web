@@ -22,7 +22,7 @@ jest.mock('@/api/repository/studio', () => ({
     readSourceStats: jest.fn(),
     readAligned: jest.fn(),
     readBucketRows: jest.fn(),
-    readDifference: jest.fn(async () => []),
+    readDifferences: jest.fn(async () => []),
 }));
 jest.mock('@/components/monaco/CodeView', () => ({ CodeView: () => null }));
 jest.mock('./studio/StudioCharts', () => ({ StudioCharts: () => null }));

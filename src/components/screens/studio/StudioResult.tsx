@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuMicroscope, LuPlus } from 'react-icons/lu';
+import { LuPlus } from 'react-icons/lu';
 import type { CatalogRange } from '@/api/repository/catalog';
 import { columnNames, type StudioSource } from '@/api/repository/studio';
 import { CodeView } from '@/components/monaco/CodeView';
@@ -9,7 +9,7 @@ import { DataGrid } from '../catalog/DataGrid';
 import { formatClock, formatCount, formatDate, formatDateTime, formatDuration, formatRange, type Period } from '../catalog/catalogModel';
 import { PeriodBar } from '../catalog/PeriodBar';
 import { ReadFirst } from '../catalog/ReadFirst';
-import { StudioCharts } from './StudioCharts';
+import { StudioCharts, type StudioEmptyOverlay } from './StudioCharts';
 import { StudioDetail } from './StudioDetail';
 import { formatDecimalText } from './decimal';
 import {
@@ -21,11 +21,13 @@ import {
     stepChoices,
     stepName,
     stepWords,
+    studioStep,
     type Missing,
     type StudioDiff,
+    type StudioPairDiff,
     type StudioSetup,
 } from './studioModel';
-import type { StudioData, StudioView } from './useStudioData';
+import { mapViewDiff, resolveViewDiffUnits, type StudioData, type StudioView } from './useStudioData';
 import catalog from '../catalog/Catalog.module.scss';
 import styles from './Studio.module.scss';
 
@@ -49,26 +51,35 @@ interface RowsProps {
     view: StudioView;
     allSources: readonly StudioSource[];
     selectedAt?: number;
+    empty?: StudioEmptyOverlay;
     onSelect: (aAt: number) => void;
 }
-const Rows = memo(({ view, allSources, selectedAt, onSelect }: RowsProps) => {
+const Rows = memo(({ view, allSources, selectedAt, empty, onSelect }: RowsProps) => {
     const { t } = useTranslation();
     const { sources, rows, difference, diff, ms, step } = view;
-    const { columns, types, cells, shown, diffLabel } = useMemo(() => {
+    const { columns, types, cells, shown, diffSummary } = useMemo(() => {
         const sLabels = sources.map(({ source }) => sourceLabel(source, allSources));
-        const sMetric = diff ? t(diff.metric === 'max' ? 'workspace.catalog.maximum.label' : 'workspace.catalog.average.label') : '';
-        const diffLabel = difference && diff ? `${sLabels[diff.left]} (${sMetric}) − ${sLabels[diff.right]} (${sMetric})` : undefined;
-        const sDiffHeader = difference && diff ? `${t('workspace.studio.difference.title')} (${sLabels[diff.left]} − ${sLabels[diff.right]}, ${sMetric})` : 'DIFFERENCE';
-        const sNames = new Set(['TIME', ...sLabels, sDiffHeader]).size === sLabels.length + 2 ? sLabels : columnNames(sLabels);
+        const sActiveDiff = (difference || empty) && !view.diffBlocked && diff ? diff : undefined;
+        const sMetric = sActiveDiff ? t(sActiveDiff.metric === 'max' ? 'workspace.catalog.maximum.label' : 'workspace.catalog.average.label') : '';
+        const sDiffPairs: { header: string; pair: StudioPairDiff }[] = sActiveDiff
+            ? sActiveDiff.targets.map((left) => ({
+                  header: `${sLabels[left]} − ${sLabels[sActiveDiff.base]}`,
+                  pair: { left, right: sActiveDiff.base, metric: sActiveDiff.metric },
+              }))
+            : [];
+        const diffSummary = sActiveDiff
+            ? t('workspace.studio.diff-baseline-preview.label', { name: sLabels[sActiveDiff.base], metric: sMetric })
+            : undefined;
+        const sDiffHeaders = sDiffPairs.map(({ header }) => header);
+        const sNames = new Set(['TIME', ...sLabels, ...sDiffHeaders]).size === 1 + sLabels.length + sDiffHeaders.length ? sLabels : columnNames(sLabels);
         const shown = rows.slice(-LISTED).reverse();
         return {
             shown,
-            diffLabel,
-            columns: ['TIME', ...sNames, ...(difference ? [sDiffHeader] : [])],
-            types: ['datetime', ...sNames.map(() => 'double'), ...(difference ? ['double'] : [])],
+            diffSummary,
+            columns: ['TIME', ...sNames, ...sDiffHeaders],
+            types: ['datetime', ...sNames.map(() => 'double'), ...sDiffHeaders.map(() => 'double')],
             cells: shown.map((aRow) => {
                 const { at, values } = aRow;
-                const sDelta = difference && differenceTextAt(aRow, diff);
                 return [
                     formatDateTime(at) + (step % 1000 ? `.${String(new Date(at).getMilliseconds()).padStart(3, '0')}` : ''),
                     ...values.map((aValue) =>
@@ -76,21 +87,35 @@ const Rows = memo(({ view, allSources, selectedAt, onSelect }: RowsProps) => {
                             ? formatExactValue(aValue.rawAverage, aValue.average, () => formatDecimalText(cleanDecimalText(aValue.rawAverage, aValue.average)))
                             : null,
                     ),
-                    ...(difference ? [sDelta === undefined ? null : formatDecimalText(sDelta)] : []),
+                    ...sDiffPairs.map(({ pair }) => {
+                        const sDelta = differenceTextAt(aRow, pair);
+                        return sDelta === undefined ? null : formatDecimalText(sDelta);
+                    }),
                 ];
             }),
         };
     }, [sources, allSources, rows, difference, diff, step, t]);
     return (
         <div className={`${catalog.gridCard} ${styles.rows}`} data-testid="studio-rows">
-            <DataGrid
-                columns={columns}
-                types={types}
-                rows={cells}
-                schema={columns.map((name, i) => ({ name, type: types[i].toUpperCase() }))}
-                selectedIndex={shown.findIndex(({ at }) => at === selectedAt)}
-                onRowClick={(aIndex) => onSelect(shown[aIndex].at)}
-            />
+            <div className={styles.rowsBody}>
+                <DataGrid
+                    columns={columns}
+                    types={types}
+                    rows={cells}
+                    schema={columns.map((name, i) => ({ name, type: types[i].toUpperCase() }))}
+                    selectedIndex={shown.findIndex(({ at }) => at === selectedAt)}
+                    onRowClick={(aIndex) => onSelect(shown[aIndex].at)}
+                />
+                {empty ? (
+                    <div className={styles.tableEmptyOverlay} data-testid="studio-empty-overlay">
+                        <div className={styles.emptyCard} role="status">
+                            <strong>{empty.title}</strong>
+                            {empty.body ? <p>{empty.body}</p> : null}
+                            {empty.action ? <div className={styles.emptyActions}>{empty.action}</div> : null}
+                        </div>
+                    </div>
+                ) : null}
+            </div>
             <footer className={catalog.foot}>
                 <span>
                     {rows.length > LISTED
@@ -98,9 +123,9 @@ const Rows = memo(({ view, allSources, selectedAt, onSelect }: RowsProps) => {
                         : t('workspace.controls.table-rows.label', { count: rows.length, countText: formatCount(rows.length) })}
                 </span>
                 <span>{stepWords(step)}</span>
-                {diffLabel ? <span data-testid="studio-rows-diff">{`${t('workspace.studio.difference.title')}: ${diffLabel}`}</span> : null}
+                {diffSummary ? <span data-testid="studio-rows-diff">{diffSummary}</span> : null}
                 <span className={catalog.space} />
-                <span>{formatDuration(ms)}</span>
+                <span>{ms ? formatDuration(ms) : ''}</span>
             </footer>
         </div>
     );
@@ -139,7 +164,7 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
         },
         [sView],
     );
-    const changeDiff = useCallback((diff: StudioDiff) => onChange({ diff }), [onChange]);
+    const changeDiff = useCallback((diff: StudioDiff | undefined) => onChange({ diff }), [onChange]);
     const sCancelled = data.cancelled && !view.loading;
     const sMissing =
         setup.sources.length > 1 ? (
@@ -172,64 +197,13 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                 {data.described.some(({ error }) => error !== undefined) ? t('workspace.studio.nothing-read.body') : t('workspace.studio.nothing-in.body')}
             </Screen.State>
         );
-    if (!isReading && !shared.whole && !view.loading && !sCancelled)
-        return (
-            <Screen.State
-                variant="empty"
-                icon={<LuMicroscope size={22} />}
-                title={t('workspace.studio.apart.title')}
-                actions={
-                    <>
-                        {sMissing}
-                        {setup.sources.length < MAX_SOURCES ? (
-                            <Button icon={<LuPlus size={16} />} onClick={onAdd}>
-                                {t('workspace.studio.add-source.label')}
-                            </Button>
-                        ) : null}
-                    </>
-                }
-            >
-                {t(setup.sources.length < MAX_SOURCES ? 'workspace.studio.apart-change.body' : 'workspace.studio.apart-remove.body')}
-            </Screen.State>
-        );
-    if (!isReading && !shared.range && !view.loading && !sCancelled)
-        return (
-            <Screen.State
-                variant="empty"
-                icon={<LuMicroscope size={22} />}
-                title={t(setup.missing !== 'drop' ? 'workspace.studio.no-values-period.title' : 'workspace.studio.apart-period.title')}
-                actions={
-                    <>
-                        {sMissing}
-                        <Button
-                            onClick={() => {
-                                onZoom(undefined);
-                                if (Array.isArray(setup.period)) onChange({ period: '1h' });
-                            }}
-                            data-testid="studio-show-common"
-                        >
-                            {t(setup.missing === 'all' ? 'workspace.studio.show-data.label' : 'workspace.studio.show-common.label')}
-                        </Button>
-                    </>
-                }
-            >
-                {t(
-                    setup.missing === 'keep' || filled.length === 1
-                        ? 'workspace.studio.values-from.body'
-                        : setup.missing === 'all'
-                          ? 'workspace.studio.span.body'
-                          : 'workspace.studio.all-values-from.body',
-                    {
-                        name: sourceLabel(filled[0].source, setup.sources),
-                        from: formatDateTime(shared.whole![0]),
-                        to: formatDateTime(shared.whole![1]),
-                    },
-                )}
-            </Screen.State>
-        );
 
     const { range } = shared;
-    const sPart = zoom ?? (Array.isArray(setup.period) ? setup.period : undefined);
+    const sPart: CatalogRange | undefined = zoom ?? (Array.isArray(setup.period) ? (setup.period as CatalogRange) : undefined);
+    const sUnionSpan: CatalogRange | undefined = filled.length
+        ? [Math.min(...filled.map(({ info }) => info.range![0])), Math.max(...filled.map(({ info }) => info.range![1]))]
+        : undefined;
+    const sAxisRange: CatalogRange | undefined = range ?? sPart ?? shared.whole ?? sUnionSpan;
     const sLast = filled[shared.endsBy];
     const sEnd = range?.[1] ?? 0;
     const sEndText = `${new Date(sEnd).toDateString() === new Date().toDateString() ? '' : `${formatDate(sEnd)} `}${formatClock(sEnd, true).replace(/:00$/, '')}`;
@@ -240,17 +214,122 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
               ? filled.length > 1 && setup.missing !== 'all'
                   ? t('workspace.studio.cut-common.hint', { duration: formatDuration(range[1] - range[0]) })
                   : t('workspace.studio.cut-all.hint', { duration: formatDuration(range[1] - range[0]) })
-              : sEnd < Date.now() - MINUTE
+              : sEnd < Date.now() - MINUTE && sLast
                 ? t('workspace.studio.ends-by.hint', { time: sEndText, name: sourceLabel(sLast.source, setup.sources) })
                 : '';
-    const sChoices = range ? stepChoices(range) : [];
+    const sChoices = sAxisRange ? stepChoices(sAxisRange) : [];
     const sIntervals = [
         { value: '0', label: sView ? t('workspace.studio.interval-auto.label', { average: stepWords(sView.auto) }) : t('tag-range.auto.label') },
         ...sChoices.map((aStep) => ({ value: String(aStep), label: stepWords(aStep) })),
     ];
     const sInterval = sChoices.includes(setup.interval) ? String(setup.interval) : '0';
 
+    const showDataAction = (
+        <Button
+            size="sm"
+            onClick={() => {
+                onZoom(undefined);
+                if (Array.isArray(setup.period)) onChange({ period: '1h' });
+            }}
+            data-testid="studio-show-common"
+        >
+            {t(setup.missing === 'all' ? 'workspace.studio.show-data.label' : 'workspace.studio.show-common.label')}
+        </Button>
+    );
+
+    const makeEmptyView = (aRange: CatalogRange): StudioView => {
+        const sStep = sChoices.includes(setup.interval) ? setup.interval : studioStep(aRange, 0);
+        const sMapped = mapViewDiff(setup.diff, filled);
+        const { diff: sDiff, diffBlocked, diffSkipped } = resolveViewDiffUnits(sMapped, filled);
+        return {
+            sources: filled,
+            range: aRange,
+            auto: sStep,
+            step: sStep,
+            choices: sChoices,
+            rows: [],
+            ms: 0,
+            diff: sDiff,
+            diffBlocked,
+            diffSkipped: diffSkipped.length ? diffSkipped : undefined,
+            sql: '',
+        };
+    };
+
+    const renderFrame = (aView: StudioView, aEmpty?: StudioEmptyOverlay, aIsStale = false) => (
+        <div className={`${styles.result} ${aIsStale ? catalog.stale : ''}`} aria-busy={aIsStale}>
+            {tab === 'chart' ? (
+                <Charts
+                    view={aView}
+                    allSources={setup.sources}
+                    layout={setup.layout}
+                    requestedDiff={setup.diff}
+                    isAlone={setup.sources.length === 1}
+                    empty={aEmpty}
+                    onPick={onZoom}
+                    onChangeDiff={changeDiff}
+                    onSelectAt={selectNearest}
+                />
+            ) : (
+                <Rows view={aView} allSources={setup.sources} selectedAt={sSelectedAt} empty={aEmpty} onSelect={setSelectedAt} />
+            )}
+            {sRow && !aEmpty ? (
+                <StudioDetail row={sRow} view={aView} allSources={setup.sources} onClose={() => setSelectedAt(undefined)} onOpenSql={onOpenSql} />
+            ) : null}
+        </div>
+    );
+
     const body = () => {
+        if (!isReading && !shared.whole && !view.loading && !sCancelled) {
+            const sEmpty: StudioEmptyOverlay = {
+                title: t('workspace.studio.apart.title'),
+                body: t(setup.sources.length < MAX_SOURCES ? 'workspace.studio.apart-change.body' : 'workspace.studio.apart-remove.body'),
+                action: (
+                    <>
+                        <Button size="sm" onClick={() => onChange({ missing: 'all' })} data-testid="studio-switch-all">
+                            {t('workspace.studio.missing-all.label')}
+                        </Button>
+                        {setup.sources.length < MAX_SOURCES ? (
+                            <Button size="sm" variant="secondary" icon={<LuPlus size={15} />} onClick={onAdd}>
+                                {t('workspace.studio.add-source.label')}
+                            </Button>
+                        ) : null}
+                    </>
+                ),
+            };
+            if (tab === 'sql')
+                return (
+                    <Screen.State variant="empty" title={sEmpty.title} actions={sEmpty.action}>
+                        {sEmpty.body}
+                    </Screen.State>
+                );
+            return renderFrame(makeEmptyView(sAxisRange!), sEmpty);
+        }
+        if (!isReading && !shared.range && !view.loading && !sCancelled) {
+            const sEmpty: StudioEmptyOverlay = {
+                title: t(setup.missing !== 'drop' ? 'workspace.studio.no-values-period.title' : 'workspace.studio.apart-period.title'),
+                body: t(
+                    setup.missing === 'keep' || filled.length === 1
+                        ? 'workspace.studio.values-from.body'
+                        : setup.missing === 'all'
+                          ? 'workspace.studio.span.body'
+                          : 'workspace.studio.all-values-from.body',
+                    {
+                        name: sourceLabel(filled[0].source, setup.sources),
+                        from: formatDateTime(shared.whole![0]),
+                        to: formatDateTime(shared.whole![1]),
+                    },
+                ),
+                action: showDataAction,
+            };
+            if (tab === 'sql')
+                return (
+                    <Screen.State variant="empty" title={sEmpty.title} actions={sEmpty.action}>
+                        {sEmpty.body}
+                    </Screen.State>
+                );
+            return renderFrame(makeEmptyView(sAxisRange!), sEmpty);
+        }
         if (!sView && (sCancelled || view.loading)) return null;
         if (cost !== undefined && !isReading) return <ReadFirst rows={cost} label={t('workspace.studio.read-compare.label')} isMiddle onRead={data.allow} />;
         if (view.error && !view.loading && !isReading && !sCancelled)
@@ -270,51 +349,39 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                 </p>
             );
         const sIsStale = isReading || view.loading;
-        if (tab === 'sql')
+        if (tab === 'sql') {
+            const sFineMetric = sView.diff ? sView.diff.metric : 'avg';
             return (
                 <div className={`${styles.sql} ${sIsStale ? catalog.stale : ''}`} data-testid="studio-sql">
                     <CodeView language="sql" text={sView.sql} />
                     {sView.fineSql ? (
                         <>
-                            <h3>{t('workspace.studio.fine-sql.title', { average: stepWords(sView.difference!.step, sView.diff?.metric) })}</h3>
+                            <h3>{t('workspace.studio.fine-sql.title', { average: stepWords(sView.difference!.step, sFineMetric) })}</h3>
                             <CodeView language="sql" text={sView.fineSql} />
                         </>
                     ) : null}
                 </div>
             );
-        if (!sView.rows.length)
-            return (
-                <Screen.State
-                    variant="empty"
-                    title={t(setup.missing === 'all' ? 'workspace.studio.no-values-period.title' : 'workspace.studio.no-shared.title')}
-                    actions={
-                        setup.interval ? <Button onClick={() => onChange({ interval: 0 })}>{t('workspace.studio.auto-interval.label')}</Button> : undefined
-                    }
-                >
-                    {setup.missing !== 'all' ? t('workspace.studio.no-shared.body', { interval: stepName(sView.step).replace(/^1 /, '') }) : null}
-                </Screen.State>
-            );
-        return (
-            <div className={`${styles.result} ${sIsStale ? catalog.stale : ''}`} aria-busy={sIsStale}>
-                {tab === 'chart' ? (
-                    <Charts
-                        view={sView}
-                        allSources={setup.sources}
-                        layout={setup.layout}
-                        requestedDiff={setup.diff}
-                        isAlone={setup.sources.length === 1}
-                        onPick={onZoom}
-                        onChangeDiff={changeDiff}
-                        onSelectAt={selectNearest}
-                    />
-                ) : (
-                    <Rows view={sView} allSources={setup.sources} selectedAt={sSelectedAt} onSelect={setSelectedAt} />
-                )}
-                {sRow ? (
-                    <StudioDetail row={sRow} view={sView} allSources={setup.sources} onClose={() => setSelectedAt(undefined)} onOpenSql={onOpenSql} />
-                ) : null}
-            </div>
-        );
+        }
+        if (!sView.rows.length) {
+            const sEmpty: StudioEmptyOverlay = {
+                title: t(setup.missing === 'all' ? 'workspace.studio.no-values-period.title' : 'workspace.studio.no-shared.title'),
+                body: setup.missing !== 'all' ? t('workspace.studio.no-shared.body', { interval: stepName(sView.step).replace(/^1 /, '') }) : undefined,
+                action:
+                    setup.interval || sPart ? (
+                        <>
+                            {setup.interval ? (
+                                <Button size="sm" onClick={() => onChange({ interval: 0 })}>
+                                    {t('workspace.studio.auto-interval.label')}
+                                </Button>
+                            ) : null}
+                            {sPart ? showDataAction : null}
+                        </>
+                    ) : undefined,
+            };
+            return renderFrame(sView, sEmpty, sIsStale);
+        }
+        return renderFrame(sView, undefined, sIsStale);
     };
 
     return (
@@ -325,7 +392,7 @@ export const StudioResult = ({ setup, zoom, data, tab, tabs, onChange, onZoom, o
                     <PeriodBar
                         axis="time"
                         period={setup.period}
-                        range={range}
+                        range={sAxisRange}
                         zoom={zoom}
                         setPeriod={(aPeriod: Period) => {
                             onChange({ period: aPeriod === 'all' ? '1h' : aPeriod });

@@ -57,7 +57,7 @@ const view: StudioView = {
         { at: START, values: [stat('1', '5'), stat('1.0000004', '2'), undefined] },
         { at: START + 1000, values: [stat('0.0000004'), undefined, stat(BIG)] },
     ],
-    diff: { left: 0, right: 1, metric: 'avg' },
+    diff: { base: 1, targets: [0, 2], metric: 'avg' },
     difference: { fine: [], step: 1000 },
 };
 
@@ -91,7 +91,10 @@ const result = (aProps: StudioResultProps) => (
 );
 const id = (aId: string) => screen.getByTestId('studio-' + aId);
 const click = (aId: string) => fireEvent.click(id(aId));
-const choose = (aId: string, value: string) => fireEvent.change(id(aId), { target: { value } });
+const choose = async (aId: string, value: string) => {
+    click(aId);
+    fireEvent.click(await screen.findByTestId('option-' + value));
+};
 
 beforeEach(() => read.mockReset());
 
@@ -146,46 +149,44 @@ it('chooses each layout, names the columns and labels mixed units only beside th
         expect(screen.getAllByTestId('catalog-chart')).toHaveLength(layout === 'split' ? 4 : 2);
     }
     rerender(result(p));
-    expect(screen.getByText('Meter · A', { selector: 'li span' }).parentElement).toHaveTextContent('0.0000004 V');
-    expect(screen.getByText('Meter · C', { selector: 'li span' }).parentElement).toHaveTextContent(BIG_TEXT);
-    expect(screen.getByText('Meter · C', { selector: 'li span' }).parentElement).not.toHaveTextContent(' V');
+    const values = within(screen.getByRole('region', { name: 'Values' }));
+    expect(values.getByText('Meter · A', { selector: 'li span' }).parentElement).toHaveTextContent('0.0000004 V');
+    expect(values.getByText('Meter · C', { selector: 'li span' }).parentElement).toHaveTextContent(BIG_TEXT);
+    expect(values.getByText('Meter · C', { selector: 'li span' }).parentElement).not.toHaveTextContent(' V');
     expect(id('difference')).toHaveTextContent('−0.0000004');
     expect(id('largest')).toHaveTextContent('−0.0000004');
 });
 
-it('maps the chart pair back to setup positions, skipping a failed source', () => {
+it('maps the baseline diff back to setup positions, skipping a failed source', async () => {
     const p = props();
     render(result(p));
-    choose('diff-left', '2');
-    choose('diff-right', '2');
-    click('diff-swap');
-    choose('diff-metric', 'max');
+    await choose('diff-base', '2');
+    await choose('diff-base', '0');
+    await choose('diff-metric', 'max');
     expect(jest.mocked(p.onChange).mock.calls.map(([part]) => part.diff)).toEqual([
-        { left: 3, right: 2, metric: 'avg' },
-        { left: 0, right: 3, metric: 'avg' },
-        { left: 2, right: 0, metric: 'avg' },
-        { left: 0, right: 2, metric: 'max' },
+        { base: 3, metric: 'avg' },
+        { base: 0, metric: 'avg' },
+        { base: 2, metric: 'max' },
     ]);
 });
 
-it('keeps a conflicting pair visible so either source can be changed', () => {
+it('keeps a conflicting baseline visible so the base source can be changed', async () => {
     const blocked = available.map((s, i) => (i === 2 ? { ...s, info: { ...s.info, unit: 'A' } } : s));
     const p = props('chart', { ...view, sources: blocked, diff: undefined, difference: undefined, diffBlocked: true });
-    p.setup.diff = { left: 3, right: 0, metric: 'max' };
+    p.setup.diff = { base: 3, metric: 'max' };
     render(result(p));
     expect(within(id('difference')).getByRole('note')).toBeVisible();
     expect(within(id('difference')).queryByTestId('catalog-chart')).toBeNull();
-    expect(id('diff-left')).toHaveValue('2');
-    expect(id('diff-right')).toHaveValue('0');
-    expect(id('diff-metric')).toHaveValue('max');
-    choose('diff-left', '1');
-    expect(p.onChange).toHaveBeenCalledWith({ diff: { left: 2, right: 0, metric: 'max' } });
+    expect(id('diff-base')).toHaveTextContent('Meter · C');
+    expect(id('diff-metric')).toHaveTextContent('Maximum');
+    await choose('diff-base', '0');
+    expect(p.onChange).toHaveBeenCalledWith({ diff: { base: 0, metric: 'max' } });
 });
 
 it('keeps the integer difference exact and displays no shared unit for a unitless source', async () => {
     const p = props('table', {
         ...view,
-        diff: { left: 2, right: 0, metric: 'max' },
+        diff: { base: 0, targets: [2], metric: 'max' },
         rows: [{ at: START, values: [stat('0'), undefined, stat(BIG)] }],
     });
     const { rerender } = render(result(p));
@@ -286,7 +287,7 @@ it('aborts stale reads on source and bucket changes, explicit cancellation and c
 });
 
 it('selects the nearest bucket on either plot, preserves drag zoom and clears selection when the view changes', () => {
-    const p = props('chart', { ...view, diff: { left: 1, right: 0, metric: 'max' } });
+    const p = props('chart', { ...view, diff: { base: 0, targets: [1, 2], metric: 'max' } });
     const { rerender } = render(result(p));
     const move = (i: number, from: number, to: number) => {
         const plot = screen.getAllByTestId('catalog-chart')[i];
@@ -347,7 +348,7 @@ it('clamps partial-bucket drilldown to queried range, resets drilldown on runId 
     expect(id('largest')).not.toHaveTextContent('1 minute');
 
     // SQL tab fine-SQL heading uses max wording when metric is max
-    rerender(result(props('sql', { ...view, diff: { left: 0, right: 1, metric: 'max' }, difference: { fine: [], step: 60_000 }, fineSql: 'SELECT 1' })));
+    rerender(result(props('sql', { ...view, diff: { base: 0, targets: [1], metric: 'max' }, difference: { fine: [], step: 60_000 }, fineSql: 'SELECT 1' })));
     expect(id('sql')).toHaveTextContent(/maximum/i);
 });
 
@@ -374,4 +375,70 @@ it('preserves millisecond drag zoom on SeriesChart and shows no-values in Studio
     expect(screen.getByTestId('studio-preview')).toHaveTextContent(/no values/i);
     expect(screen.getByTestId('studio-preview')).not.toHaveTextContent(/reading/i);
     sSpy.mockRestore();
+});
+
+it('renders multi-source baseline differences in chart, table and detail', async () => {
+    const sBaselineView: StudioView = {
+        ...view,
+        rows: [{ at: START, values: [stat('10'), stat('12'), stat('7')] }],
+        diff: { base: 0, targets: [1, 2], metric: 'avg' },
+        difference: {
+            fine: [],
+            series: [
+                { left: 1, right: 0, fine: [] },
+                { left: 2, right: 0, fine: [] },
+            ],
+            step: 1000,
+        },
+    };
+    const p = props('chart', sBaselineView);
+    const { rerender } = render(result(p));
+    expect(id('diff-base')).toHaveTextContent('Meter · A');
+    expect(id('difference')).toHaveTextContent('+2');
+    expect(id('difference')).toHaveTextContent('−3');
+    // Largest marker identifies the further target (Meter · C at −3)
+    expect(id('largest')).toHaveTextContent('Meter · C −3');
+
+    // Change base to index 1 (setup index 2) via Dropdown
+    await choose('diff-base', '1');
+    expect(p.onChange).toHaveBeenLastCalledWith({ diff: { base: 2, metric: 'avg' } });
+
+    // Partial unit conflict note lists skipped sources while keeping compatible targets drawn
+    rerender(result(props('chart', { ...sBaselineView, diff: { base: 0, targets: [1], metric: 'avg' }, diffSkipped: [2] })));
+    expect(id('diff-skipped')).toHaveTextContent('Meter · C');
+
+    // Table tab shows one difference column per baseline target and detail lists both equations
+    rerender(result(props('table', sBaselineView)));
+    const grid = within(id('rows'));
+    expect(grid.getByText('Meter · B − Meter · A')).toBeVisible();
+    expect(grid.getByText('Meter · C − Meter · A')).toBeVisible();
+    fireEvent.click(await grid.findByText('−3'));
+    expect(id('detail')).toHaveTextContent('Meter · B (Average) − Meter · A (Average) = 2 V');
+    expect(id('detail')).toHaveTextContent('Meter · C (Average) − Meter · A (Average) = −3');
+});
+
+it('keeps chart and table frames, tabs, and period bar intact when no data exists in the selected period', () => {
+    // 1) Out-of-range custom period (!shared.range)
+    const sOut = props('chart');
+    sOut.setup.period = [START + 10_000, START + 20_000];
+    sOut.data.shared = { whole: RANGE, range: undefined, endsBy: 0 };
+    sOut.data.view.data = undefined;
+    const { rerender } = render(result(sOut));
+    expect(id('charts')).toBeVisible();
+    expect(id('empty-overlay')).toBeVisible();
+    expect(screen.getByTestId('catalog-period-1h')).toBeVisible();
+    expect(id('show-common')).toBeVisible();
+
+    // 2) Query returned 0 rows in chart tab
+    const sEmptyRows = props('chart', { ...view, rows: [] });
+    rerender(result(sEmptyRows));
+    expect(id('charts')).toBeVisible();
+    expect(id('difference')).toBeVisible();
+    expect(id('empty-overlay')).toBeVisible();
+
+    // 3) Query returned 0 rows in table tab keeps grid headers and footer
+    rerender(result(props('table', { ...view, rows: [] })));
+    expect(id('rows')).toBeVisible();
+    expect(id('empty-overlay')).toBeVisible();
+    expect(id('rows')).toHaveTextContent('0 rows');
 });

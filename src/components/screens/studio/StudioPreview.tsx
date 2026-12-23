@@ -21,6 +21,7 @@ const onlyOf = (aView: StudioView, aSource: StudioSource): StudioView | undefine
               sources: [aView.sources[sAt]],
               rows: aView.rows.map(({ at, values }) => ({ at, values: [values[sAt]] })),
               diff: undefined,
+              diffSkipped: undefined,
               diffBlocked: undefined,
               difference: undefined,
           };

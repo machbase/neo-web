@@ -44,13 +44,13 @@ it('takes four sources, allows distinct value columns of the same source, and de
 
 it('remaps diff indices on source removal and prevents duplicate column collisions', () => {
     addSources([tag('a', 'V1'), tag('b', 'V1'), tag('c', 'V1')]);
-    changeSetup({ diff: { left: 2, right: 1, metric: 'max' } });
-    expect(getStudio().setup.diff).toEqual({ left: 2, right: 1, metric: 'max' });
-    // Removing index 0 shifts left/right down by 1
+    changeSetup({ diff: { base: 2, metric: 'max' } });
+    expect(getStudio().setup.diff).toEqual({ base: 2, metric: 'max' });
+    // Removing index 0 shifts base down by 1
     removeSourceAt(0);
-    expect(getStudio().setup.diff).toEqual({ left: 1, right: 0, metric: 'max' });
-    // Removing one of the diff endpoints clears custom diff back to default
-    removeSourceAt(0);
+    expect(getStudio().setup.diff).toEqual({ base: 1, metric: 'max' });
+    // Removing the baseline source resets diff back to default
+    removeSourceAt(1);
     expect(getStudio().setup.diff).toBeUndefined();
 
     newStudio();
@@ -65,10 +65,10 @@ it('remaps diff indices on source removal and prevents duplicate column collisio
     // Resolving an unresolved duplicate removes the redundant slot and remaps diff cleanly
     newStudio();
     addSources([tag('a'), tag('a', 'V1'), tag('b', 'V1')]);
-    changeSetup({ diff: { left: 2, right: 1, metric: 'max' } });
+    changeSetup({ diff: { base: 2, metric: 'max' } });
     resolveSource(tag('a'), { value: 'V1' });
     expect(getStudio().setup.sources).toEqual([tag('a', 'V1'), tag('b', 'V1')]);
-    expect(getStudio().setup.diff).toEqual({ left: 1, right: 0, metric: 'max' });
+    expect(getStudio().setup.diff).toEqual({ base: 1, metric: 'max' });
 });
 
 it('tracks per-draft uncertain names and ignores stale settleStudio after switching drafts', () => {

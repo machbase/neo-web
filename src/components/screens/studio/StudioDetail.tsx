@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCodeXml, LuX } from 'react-icons/lu';
-import { DRILL_LIMIT, readBucketRows, sourceKey, type AlignedRow, type BucketRowsResult, type SourceSql, type StudioSource } from '@/api/repository/studio';
+import {
+    DRILL_LIMIT,
+    readBucketRows,
+    sourceKey,
+    type AlignedRow,
+    type BucketRowsResult,
+    type SourceSql,
+    type StudioSource,
+} from '@/api/repository/studio';
 import { StatementError } from '@/api/repository/sysTable';
 import { Button, IconButton } from '@/design-system/components';
 import { formatCount, formatDateTime, formatValue, localZone } from '../catalog/catalogModel';
@@ -147,9 +155,23 @@ export const StudioDetail = ({ row, view, allSources, onClose, onOpenSql }: Stud
     const sActiveBound = sActive ? (queryRanges?.[sActive.index] ?? range) : range;
     const sDrillFrom = Math.max(row.at, sActiveBound[0]);
     const sDrillTo = Math.min(row.at + step, sActiveBound[1]);
-    const sDelta = diff && differenceTextAt(row, diff);
-    const sMetric = t(diff?.metric === 'max' ? 'workspace.catalog.maximum.label' : 'workspace.catalog.average.label');
-    const sUnit = diff && sharedDiffUnit(sources[diff.left].info.unit, sources[diff.right].info.unit);
+    const sActiveDiff = diff;
+    const sMetric = t(sActiveDiff?.metric === 'max' ? 'workspace.catalog.maximum.label' : 'workspace.catalog.average.label');
+    const sDiffLines = sActiveDiff
+        ? sActiveDiff.targets.flatMap((left) => {
+              const right = sActiveDiff.base;
+              const sDelta = differenceTextAt(row, { left, right, metric: sActiveDiff.metric });
+              if (sDelta === undefined) return [];
+              const sUnit = sharedDiffUnit(sources[left].info.unit, sources[right].info.unit);
+              return [
+                  {
+                      key: `${left}:${right}`,
+                      color: SOURCE_COLORS[sources[left].at],
+                      text: `${sNames[left]} (${sMetric}) − ${sNames[right]} (${sMetric}) = ${formatDecimalText(sDelta)}${sUnit ? ` ${sUnit}` : ''}`,
+                  },
+              ];
+          })
+        : [];
 
     return (
         <section className={styles.detail} aria-label={t('workspace.studio.detail.title')} data-testid="studio-detail">
@@ -198,8 +220,15 @@ export const StudioDetail = ({ row, view, allSources, onClose, onOpenSql }: Stud
                     );
                 })}
             </div>
-            {diff && sDelta !== undefined ? (
-                <p>{`${sNames[diff.left]} (${sMetric}) − ${sNames[diff.right]} (${sMetric}) = ${formatDecimalText(sDelta)}${sUnit ? ` ${sUnit}` : ''}`}</p>
+            {sDiffLines.length ? (
+                <ul className={styles.detailDiffs}>
+                    {sDiffLines.map(({ key, color, text }) => (
+                        <li key={key}>
+                            <i className={styles.color} style={{ background: color }} />
+                            <span>{text}</span>
+                        </li>
+                    ))}
+                </ul>
             ) : null}
             {sActive ? (
                 <div className={styles.drill}>

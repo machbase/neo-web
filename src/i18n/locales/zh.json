@@ -13523,20 +13523,11 @@
             "layout-split": {
                 "label": "分开显示"
             },
-            "diff-left": {
-                "aria-label": "左侧数据源"
-            },
-            "diff-right": {
-                "aria-label": "右侧数据源"
-            },
-            "diff-swap": {
-                "aria-label": "交换两个数据源"
-            },
             "diff-metric": {
                 "aria-label": "比较值"
             },
             "diff-units": {
-                "hint": "这两个数据源显示的单位不同，因此无法显示差值。请选择单位不冲突的数据源。"
+                "hint": "其他所有数据源的单位均与基准数据源不同，因此无法显示差值。请选择单位不冲突的基准数据源。"
             },
             "detail": {
                 "title": "区间详情"
@@ -13570,6 +13561,16 @@
             },
             "open-partial": {
                 "message": "只能同时打开同一张表且同一数值列的标签。已包含：{{included}}。已跳过：{{skipped}}。"
+            },
+            "diff-base": {
+                "label": "基准",
+                "aria-label": "基准数据源"
+            },
+            "diff-baseline-preview": {
+                "label": "相对基准：{{name}}（{{metric}}）"
+            },
+            "diff-skipped-units": {
+                "hint": "因单位不同已排除：{{names}}"
             }
         }
     }

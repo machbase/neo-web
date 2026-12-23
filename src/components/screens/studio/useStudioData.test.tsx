@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { CatalogRange } from '@/api/repository/catalog';
-import { alignedSql, describeSource, readAligned, readDifference, readSourceStats, type StudioSource } from '@/api/repository/studio';
+import { alignedSql, describeSource, readAligned, readDifferences, readSourceStats, type StudioSource } from '@/api/repository/studio';
 import { StatementError } from '@/api/repository/sysTable';
 import { emptySetup, sourceName, type StudioSetup } from './studioModel';
 import { useStudioData } from './useStudioData';
@@ -10,12 +10,12 @@ jest.mock('@/api/repository/studio', () => ({
     describeSource: jest.fn(),
     readSourceStats: jest.fn(),
     readAligned: jest.fn(),
-    readDifference: jest.fn(async () => []),
+    readDifferences: jest.fn(async () => []),
 }));
 const describe1 = describeSource as jest.Mock;
 const aligned = readAligned as jest.Mock;
 const stats = readSourceStats as jest.Mock;
-const diffRead = readDifference as jest.Mock;
+const diffRead = readDifferences as jest.Mock;
 
 const HOUR = 3_600_000;
 const tag = (aTag: string): StudioSource => ({ database: 'MACHBASEDB', user: 'SYS', table: 'T', tag: aTag, value: 'V' });
@@ -106,21 +106,24 @@ it('does not go on looking when every source is there and they still cannot be r
     expect(sHook.result.current.view.error).toBe('out of memory');
 });
 
-it('allows unitless + unit source difference, blocks conflicting explicit units, and does not substitute when an explicit diff source is gone', async () => {
+it('computes baseline diff against base source, skips conflicting units, blocks when all conflict, and does not substitute a missing explicit base', async () => {
     sUnits = { a: 'mm/s', b: undefined, c: 'bar' };
     const sHook = show(['a', 'b', 'c']);
     await waitFor(() => expect(shown(sHook)).toEqual(['a', 'b', 'c']));
-    expect(sHook.result.current.view.data?.diff).toEqual({ left: 0, right: 1, metric: 'avg' });
+    // Default is baseline against source 0 (a: mm/s); b (unitless) is compatible, c (bar) is skipped
+    expect(sHook.result.current.view.data?.diff).toEqual({ base: 0, targets: [1], metric: 'avg' });
+    expect(sHook.result.current.view.data?.diffSkipped).toEqual([2]);
     expect(sHook.result.current.view.data?.diffBlocked).toBe(false);
 
-    // Switching diff to a (mm/s) vs c (bar) blocks conflicting explicit units
-    sHook.rerender({ tags: ['a', 'b', 'c'], interval: 0, over: { diff: { left: 0, right: 2, metric: 'max' } } });
+    // When all other sources conflict with base (a: mm/s vs c: bar), diff is blocked cleanly
+    sHook.rerender({ tags: ['a', 'c'], interval: 0, over: { diff: { base: 0, metric: 'max' } } });
     await waitFor(() => expect(sHook.result.current.view.data?.diffBlocked).toBe(true));
     expect(sHook.result.current.view.data?.difference).toBeUndefined();
+    expect(sHook.result.current.view.data?.diffSkipped).toEqual([1]);
 
-    // When an explicitly picked diff endpoint fails, do not silently substitute an unrelated pair
+    // When an explicitly picked baseline source fails, do not silently substitute another base
     sGone = ['c'];
-    const sHook2 = show(['a', 'b', 'c'], { diff: { left: 2, right: 1, metric: 'max' } });
+    const sHook2 = show(['a', 'b', 'c'], { diff: { base: 2, metric: 'max' } });
     await waitFor(() => expect(shown(sHook2)).toEqual(['a', 'b']));
     expect(sHook2.result.current.view.data?.diff).toBeUndefined();
     expect(sHook2.result.current.view.data?.difference).toBeUndefined();
@@ -137,9 +140,11 @@ it('filters fine differences to buckets present in aligned rows and ignores stal
     });
     // Fine difference at 6 min (inside excluded 5..10 min bucket) must be filtered out
     diffRead.mockResolvedValue([
-        [60_000, -1, '-1'],
-        [6 * 60_000, 100, '100'],
-        [11 * 60_000, -2, '-2'],
+        [
+            [60_000, -1, '-1'],
+            [6 * 60_000, 100, '100'],
+            [11 * 60_000, -2, '-2'],
+        ],
     ]);
     const sHook = show(['a', 'b'], { interval: FIVE_MIN, missing: 'drop' });
     await waitFor(() => expect(sHook.result.current.view.data?.difference?.fine).toEqual([[60_000, -1, '-1'], [11 * 60_000, -2, '-2']]));

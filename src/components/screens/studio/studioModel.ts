@@ -6,7 +6,6 @@ import {
     isFileSource,
     isTableSource,
     isTagSource,
-    type AlignDiff,
     type AlignedRow,
     type DiffMetric,
     type FineDifference,
@@ -28,7 +27,17 @@ export const SOURCE_COLORS = TAG_COLORS;
 export type Missing = 'all' | 'drop' | 'keep';
 /** `auto` groups matching explicit units and splits conflicting explicit units; `single` overlays all; `split` gives each its own chart. */
 export type StudioLayout = 'auto' | 'single' | 'split';
-export type StudioDiff = AlignDiff;
+export interface StudioPairDiff {
+    left: number;
+    right: number;
+    metric: DiffMetric;
+}
+export interface StudioBaselineDiff {
+    base: number;
+    metric: DiffMetric;
+}
+/** Baseline difference preference (`each - base`). Absent means `base: 0, metric: 'avg'`. */
+export type StudioDiff = StudioBaselineDiff;
 
 export interface StudioSetup {
     sources: readonly StudioSource[];
@@ -38,7 +47,7 @@ export interface StudioSetup {
     missing: Missing;
     /** Chart grouping preference; absent means 'auto'. */
     layout?: StudioLayout;
-    /** Which two sources and metric to compute difference for; absent means left=0, right=1, metric='avg'. */
+    /** Baseline source and metric for difference; absent means base=0, metric='avg'. */
     diff?: StudioDiff;
 }
 
@@ -113,18 +122,26 @@ const normalizeLayout = (aLayout: unknown): StudioLayout | undefined => (aLayout
 
 export const normalizeDiff = (aDiff: unknown, aSourceCount: number): StudioDiff | undefined => {
     if (!aDiff || typeof aDiff !== 'object' || aSourceCount < 2) return undefined;
-    const { left, right, metric } = aDiff as { left?: unknown; right?: unknown; metric?: unknown };
-    if (!Number.isInteger(left) || !Number.isInteger(right)) return undefined;
-    const sLeft = left as number;
-    const sRight = right as number;
-    if (sLeft < 0 || sRight < 0 || sLeft >= aSourceCount || sRight >= aSourceCount || sLeft === sRight) return undefined;
-    const sMetric: DiffMetric = metric === 'max' ? 'max' : 'avg';
-    return sLeft === 0 && sRight === 1 && sMetric === 'avg' ? undefined : { left: sLeft, right: sRight, metric: sMetric };
+    const sRaw = aDiff as { base?: unknown; left?: unknown; right?: unknown; metric?: unknown };
+    const sMetric: DiffMetric = sRaw.metric === 'max' ? 'max' : 'avg';
+    if (Number.isInteger(sRaw.base)) {
+        const sBase = sRaw.base as number;
+        if (sBase < 0 || sBase >= aSourceCount) return undefined;
+        return sBase === 0 && sMetric === 'avg' ? undefined : { base: sBase, metric: sMetric };
+    }
+    // Backward compatibility: older v1 docs stored `{ left, right, metric }` where `right` was the reference source.
+    if (Number.isInteger(sRaw.left) && Number.isInteger(sRaw.right)) {
+        const sLeft = sRaw.left as number;
+        const sRight = sRaw.right as number;
+        if (sLeft < 0 || sRight < 0 || sLeft >= aSourceCount || sRight >= aSourceCount || sLeft === sRight) return undefined;
+        return sRight === 0 && sMetric === 'avg' ? undefined : { base: sRight, metric: sMetric };
+    }
+    return undefined;
 };
 
 export const effectiveDiff = (aDiff: StudioDiff | undefined, aSourceCount: number): StudioDiff | undefined => {
     if (aSourceCount < 2) return undefined;
-    return normalizeDiff(aDiff, aSourceCount) ?? { left: 0, right: 1, metric: 'avg' };
+    return normalizeDiff(aDiff, aSourceCount) ?? { base: 0, metric: 'avg' };
 };
 
 /** The names in one order, so the same analysis is always the same text (v1 backward-compatible). */
@@ -399,7 +416,7 @@ export const cleanDecimalText = (aRaw: string | undefined, aValue: number): stri
 };
 
 /** Exact numeric difference for the selected pair and metric, using BigInt decimal math to avoid IEEE-754 tails. */
-export const differenceTextAt = (aRow: AlignedRow, aDiff: StudioDiff = { left: 0, right: 1, metric: 'avg' }): string | undefined => {
+export const differenceTextAt = (aRow: AlignedRow, aDiff: StudioPairDiff = { left: 0, right: 1, metric: 'avg' }): string | undefined => {
     const sLeft = aRow.values[aDiff.left];
     const sRight = aRow.values[aDiff.right];
     if (!sLeft || !sRight) return undefined;
@@ -408,7 +425,7 @@ export const differenceTextAt = (aRow: AlignedRow, aDiff: StudioDiff = { left: 0
     return exactDifferenceText(sA, sB);
 };
 
-export const differenceAt = (aRow: AlignedRow, aDiff: StudioDiff = { left: 0, right: 1, metric: 'avg' }): number | undefined => {
+export const differenceAt = (aRow: AlignedRow, aDiff: StudioPairDiff = { left: 0, right: 1, metric: 'avg' }): number | undefined => {
     const sText = differenceTextAt(aRow, aDiff);
     if (sText !== undefined) return Number(sText);
     const sLeft = aRow.values[aDiff.left];
@@ -423,7 +440,7 @@ export const differencePoints = (
     aFine: readonly FineDifference[],
     aStep: number,
     aFrom: number,
-    aDiff: StudioDiff = { left: 0, right: 1, metric: 'avg' },
+    aDiff: StudioPairDiff = { left: 0, right: 1, metric: 'avg' },
 ): SeriesPoint[] => {
     let j = 0;
     return line(

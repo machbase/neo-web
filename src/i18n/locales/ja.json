@@ -13514,20 +13514,11 @@
             "layout-split": {
                 "label": "分割して表示"
             },
-            "diff-left": {
-                "aria-label": "左のソース"
-            },
-            "diff-right": {
-                "aria-label": "右のソース"
-            },
-            "diff-swap": {
-                "aria-label": "2つのソースを入れ替え"
-            },
             "diff-metric": {
                 "aria-label": "比較する値"
             },
             "diff-units": {
-                "hint": "選択した 2 つのソースは単位が異なるため、差を表示できません。単位が競合しないソースを選んでください。"
+                "hint": "他のソースの単位が基準ソースとすべて異なるため、差を表示できません。単位が競合しない基準ソースを選んでください。"
             },
             "detail": {
                 "title": "区間の詳細"
@@ -13561,6 +13552,16 @@
             },
             "open-partial": {
                 "message": "同じテーブルと値列のタグのみ同時に開けます。対象: {{included}}。除外: {{skipped}}。"
+            },
+            "diff-base": {
+                "label": "基準",
+                "aria-label": "基準ソース"
+            },
+            "diff-baseline-preview": {
+                "label": "基準比較: {{name}}（{{metric}}）"
+            },
+            "diff-skipped-units": {
+                "hint": "単位が異なるため除外: {{names}}"
             }
         }
     }

@@ -13605,20 +13605,11 @@
             "layout-split": {
                 "label": "Split"
             },
-            "diff-left": {
-                "aria-label": "Left source"
-            },
-            "diff-right": {
-                "aria-label": "Right source"
-            },
-            "diff-swap": {
-                "aria-label": "Swap sources"
-            },
             "diff-metric": {
                 "aria-label": "Value to compare"
             },
             "diff-units": {
-                "hint": "These two sources have different units, so no difference is shown. Choose sources without conflicting units."
+                "hint": "All other sources have different units from the base source, so no difference is shown. Choose a base source without conflicting units."
             },
             "detail": {
                 "title": "Interval details"
@@ -13652,6 +13643,16 @@
             },
             "open-partial": {
                 "message": "Only tags from one table and value column can be opened together. Included {{included}}. Skipped {{skipped}}."
+            },
+            "diff-base": {
+                "label": "Base",
+                "aria-label": "Base source"
+            },
+            "diff-baseline-preview": {
+                "label": "vs. {{name}} ({{metric}})"
+            },
+            "diff-skipped-units": {
+                "hint": "Excluded due to different units: {{names}}"
             }
         }
     }

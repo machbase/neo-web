@@ -79,11 +79,13 @@ const DropdownRoot = ({ children, className, label, labelPosition = 'top', fullW
 interface DropdownTriggerProps {
     className?: string;
     style?: React.CSSProperties;
+    title?: string;
+    'aria-label'?: string;
     'data-testid'?: string;
     children?: (selectedOption: DropdownOption | undefined, isOpen: boolean) => ReactNode;
 }
 
-const DropdownTrigger = ({ className, style, children, 'data-testid': dataTestId }: DropdownTriggerProps) => {
+const DropdownTrigger = ({ className, style, title, 'aria-label': ariaLabel, children, 'data-testid': dataTestId }: DropdownTriggerProps) => {
     const dropdown = useDropdownContext();
 
     const triggerClasses = [
@@ -98,6 +100,8 @@ const DropdownTrigger = ({ className, style, children, 'data-testid': dataTestId
     return (
         <button
             {...dropdown.getTriggerProps()}
+            title={title}
+            aria-label={ariaLabel}
             data-testid={dataTestId}
             className={triggerClasses}
             style={style}

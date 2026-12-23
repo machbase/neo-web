@@ -13515,20 +13515,11 @@
             "layout-split": {
                 "label": "나눠 보기"
             },
-            "diff-left": {
-                "aria-label": "왼쪽 소스"
-            },
-            "diff-right": {
-                "aria-label": "오른쪽 소스"
-            },
-            "diff-swap": {
-                "aria-label": "두 소스 맞바꾸기"
-            },
             "diff-metric": {
                 "aria-label": "비교할 값"
             },
             "diff-units": {
-                "hint": "두 소스에 표시된 단위가 서로 달라 차이를 계산하지 않습니다. 단위가 충돌하지 않는 소스를 선택하세요."
+                "hint": "나머지 소스의 단위가 기준 소스와 모두 달라 차이를 계산하지 않습니다. 단위가 충돌하지 않는 기준 소스를 선택하세요."
             },
             "detail": {
                 "title": "구간 상세 정보"
@@ -13562,6 +13553,16 @@
             },
             "open-partial": {
                 "message": "테이블과 값 열이 같은 태그만 함께 열 수 있습니다. 포함: {{included}}. 제외: {{skipped}}."
+            },
+            "diff-base": {
+                "label": "기준",
+                "aria-label": "기준 소스"
+            },
+            "diff-baseline-preview": {
+                "label": "기준 대비: {{name}} ({{metric}})"
+            },
+            "diff-skipped-units": {
+                "hint": "단위가 달라 제외됨: {{names}}"
             }
         }
     }
