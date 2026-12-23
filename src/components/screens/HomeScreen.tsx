@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
-import { LuArrowRight, LuArrowUpRight, LuCloudUpload, LuLayoutDashboard, LuPlug, LuPlus, LuSlidersHorizontal, LuStar, LuX } from 'react-icons/lu';
+import { LuArrowRight, LuArrowUpRight, LuBraces, LuCloudUpload, LuLayoutDashboard, LuPlug, LuPlus, LuSlidersHorizontal, LuSquareTerminal, LuStar, LuX } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
 import { Button, IconButton, Screen, Toast } from '@/design-system/components';
 import { SCREEN_ICONS } from '@/components/workspaceNav/menu';
@@ -47,7 +47,7 @@ const PLOT_EXAMPLE: StarterTemplate = {
 const EXAMPLES: readonly StarterTemplate[] = [PLOT_EXAMPLE, ...STARTER_TEMPLATES];
 const exampleType = (aTemplate: StarterTemplate) => (aTemplate.build ? String(aTemplate.build().type) : 'dsh');
 
-/** The editors of the tools row, in the mockup's order; JSH and Shell follow. */
+/** The editors of the developer tools' first row, in the mockup's order; JSH and Shell are the second. */
 const EDITORS: readonly HomeTool[] = [
     { type: 'sql', label: 'SQL' },
     { type: 'tql', label: 'TQL' },
@@ -337,38 +337,26 @@ export const HomeScreen = () => {
                                             {t('workspace.home.tools.title')}
                                         </h2>
                                         <div className={styles.tools}>
-                                            {EDITORS.map((aTool) => (
-                                                <Button
-                                                    key={aTool.type}
-                                                    variant="secondary"
-                                                    size="sm"
-                                                    className={`${styles.button} ${styles.buttonQuiet}`}
-                                                    onClick={() => open.tool(aTool)}
-                                                    data-testid={`home-tool-${aTool.type}`}
-                                                >
-                                                    {aTool.type === 'taz' ? t('workspace.nav.taz.label') : t(`new-board.card.${aTool.type}.title`)}
-                                                </Button>
-                                            ))}
-                                            {sJsh ? (
-                                                <Button
-                                                    variant="secondary"
-                                                    size="sm"
-                                                    className={`${styles.button} ${styles.buttonQuiet}`}
-                                                    onClick={() => open.tool(sJsh)}
-                                                    data-testid="home-tool-jsh"
-                                                >
-                                                    {sJsh.id}
-                                                </Button>
-                                            ) : null}
-                                            <Button
-                                                variant="secondary"
-                                                size="sm"
-                                                className={`${styles.button} ${styles.buttonQuiet}`}
-                                                onClick={() => requestSidePanel('SHELL')}
-                                                data-testid="home-tool-shell"
-                                            >
-                                                {t('group-kind.shell.one.label')}
-                                            </Button>
+                                            <div className={styles.toolNew}>
+                                                {EDITORS.map((aTool) => (
+                                                    <button key={aTool.type} type="button" onClick={() => open.tool(aTool)} data-testid={`home-tool-${aTool.type}`}>
+                                                        <TypeIcon type={aTool.type} />
+                                                        {aTool.type === 'taz' ? t('workspace.nav.taz.label') : t(`new-board.card.${aTool.type}.title`)}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className={styles.toolOpen}>
+                                                {sJsh ? (
+                                                    <button type="button" onClick={() => open.tool(sJsh)} data-testid="home-tool-jsh">
+                                                        <LuBraces aria-hidden="true" />
+                                                        {sJsh.id}
+                                                    </button>
+                                                ) : null}
+                                                <button type="button" onClick={() => requestSidePanel('SHELL')} data-testid="home-tool-shell">
+                                                    <LuSquareTerminal aria-hidden="true" />
+                                                    {t('group-kind.shell.one.label')}
+                                                </button>
+                                            </div>
                                         </div>
                                     </section>
                                 ) : null}

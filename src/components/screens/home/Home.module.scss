@@ -855,10 +855,91 @@ $row-line: t.alpha(t.$border-color-default, 0.46);
 
 // ---------- developer tools ----------
 
+// one well, no chips: the five a new file is made with, and under a line the two that are opened
 .tools {
+    overflow: hidden;
+    background: $well;
+    border-radius: t.rounded(10px);
+
+    button {
+        display: flex;
+        flex: 1 1 60px;
+        align-items: center;
+        justify-content: center;
+        min-width: max-content;
+        padding: 0 3px;
+        color: t.$text-soft;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: 0;
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-primary;
+            background: t.$soft-hover-bg;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+}
+
+.toolNew {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+
+    button {
+        flex-direction: column;
+        gap: 8px;
+        height: 76px;
+        font-size: 12px;
+    }
+
+    .typeIcon svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    // the focus ring follows the well's corners
+    > :first-child {
+        border-top-left-radius: t.rounded(10px);
+    }
+
+    > :last-child {
+        border-top-right-radius: t.rounded(10px);
+    }
+}
+
+.toolOpen {
+    display: flex;
+    border-top: 1px solid $row-line;
+
+    button {
+        gap: 10px;
+        height: 44px;
+        font-size: 13px;
+    }
+
+    svg {
+        width: 16px;
+        height: 16px;
+        color: t.$text-tertiary;
+    }
+
+    button + button {
+        border-left: 1px solid $row-line;
+    }
+
+    > :first-child {
+        border-bottom-left-radius: t.rounded(10px);
+    }
+
+    > :last-child {
+        border-bottom-right-radius: t.rounded(10px);
+    }
 }
 
 // ---------- narrower screens ----------
