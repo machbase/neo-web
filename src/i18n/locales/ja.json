@@ -10594,6 +10594,9 @@
             "into-new": {
                 "label": "{{table}} を作成して保存"
             },
+            "into-replace": {
+                "label": "{{table}} の既存行を削除して保存"
+            },
             "files": {
                 "label": "{{file}} 他 {{more}} 件"
             },
@@ -10625,6 +10628,16 @@
             "cancelled": {
                 "label": "途中で停止",
                 "message": "停止しました。それまでに保存した行はテーブルに残っています。"
+            },
+            "not-cleared": {
+                "label": "既存の行の削除が拒否されました"
+            },
+            "cleared-none": {
+                "label": "既存の行を削除済み・新しい行は未保存"
+            },
+            "unknown-clear": {
+                "label": "既存の行が削除されたか確認できませんでした",
+                "message": "サーバーから応答がなく、{{table}} の既存の行がすべて削除されたか確認できませんでした。新しい行は送信されていません。テーブルで確認してから、もう一度インポートしてください。"
             },
             "again": {
                 "label": "もう一度インポート"
@@ -12356,6 +12369,17 @@
                 },
                 "bar": {
                     "label": "縦棒"
+                },
+                "empty": {
+                    "error": "区切り文字を入力してください。"
+                },
+                "custom": {
+                    "label": "カスタム",
+                    "aria-label": "カスタム区切り文字",
+                    "placeholder": "区切り文字を入力"
+                },
+                "unsupported": {
+                    "error": "この区切り文字は使用できません（引用符と改行は使えません）。"
                 }
             },
             "detected": {
@@ -12386,6 +12410,9 @@
                 },
                 "ns": {
                     "label": "Unixナノ秒"
+                },
+                "custom": {
+                    "label": "カスタム形式"
                 }
             },
             "time-zone": {
@@ -12571,6 +12598,9 @@
                 },
                 "into": {
                     "title": "テーブル"
+                },
+                "changed": {
+                    "error": "確認後に {{table}} が変更されました。"
                 }
             },
             "kind": {
@@ -12642,12 +12672,14 @@
                     "aria-label": "{{column}} の小数点以下の桁数"
                 },
                 "fixed-tag": {
-                    "label": "タグ名を入力",
                     "placeholder": "すべての行のタグ名"
                 },
                 "auto-id": {
                     "label": "自動ID",
-                    "hint": "サーバーが採番します"
+                    "hint": "サーバーが採番します",
+                    "saved": {
+                        "label": "自動"
+                    }
                 },
                 "sql": {
                     "title": "作成するテーブル",
@@ -12863,6 +12895,9 @@
                 "table": {
                     "hint": "{{table}} に追加"
                 },
+                "replace-table": {
+                    "hint": "既存の行をすべて削除してから {{table}} に保存"
+                },
                 "left": {
                     "label": "除外する行",
                     "hint": "下の理由を確認してください"
@@ -12872,27 +12907,6 @@
                 },
                 "fill": {
                     "label": "値を入れる列"
-                },
-                "utc-both": {
-                    "body": "UTCで保存された時刻は<zone>{{zone}} の時刻</zone>で表示します。"
-                },
-                "utc": {
-                    "body": "ファイルの時刻はUTCで保存されており、<zone>{{zone}} の時刻</zone>で表示します。"
-                },
-                "local-both": {
-                    "body": "タイムゾーンのない時刻は<zone>{{zone}} の時刻</zone>として読み取ります。"
-                },
-                "local": {
-                    "body": "時刻は<zone>{{zone}} の時刻</zone>として読み取ります。"
-                },
-                "unix-both": {
-                    "body": "タイムゾーンのない時刻は<format>{{format}}</format>として読み取ります。"
-                },
-                "unix": {
-                    "body": "時刻は<format>{{format}}</format>として読み取ります。"
-                },
-                "change": {
-                    "label": "変更"
                 },
                 "volatile": {
                     "message": "{{table}} はVOLATILEテーブルです。サーバーを再起動すると行は消えます。"
@@ -12912,6 +12926,15 @@
                 },
                 "load": {
                     "label": "{{table}} に {{rows}} を読み込む"
+                },
+                "options": {
+                    "title": "読み込み設定"
+                },
+                "abort-blocked": {
+                    "message": "{{rows}} のエラーを修正するか、「行をスキップ」を選んでほかの行を読み込んでください。"
+                },
+                "replace-confirm": {
+                    "message": "{{table}} の既存の行をすべて削除してよいか確認してください。"
                 }
             },
             "load": {
@@ -12995,6 +13018,22 @@
                 },
                 "open-table": {
                     "label": "テーブルを開く"
+                },
+                "clearing": {
+                    "label": "テーブルを空にしています",
+                    "message": "読み込み前に {{table}} の全行を削除しています。"
+                },
+                "not-cleared": {
+                    "message": "戻って設定を変更するか、もう一度テーブルを空にしてください。"
+                },
+                "unknown-clear": {
+                    "message": "先にテーブルを確認してください。続行すると全行の削除を再度要求します。"
+                },
+                "table-changed-back": {
+                    "message": "戻ってテーブルを選び直してください。"
+                },
+                "table-changed": {
+                    "message": "もう一度読み込む前にテーブルの状態を確認してください。"
                 }
             },
             "stop": {
@@ -13032,6 +13071,27 @@
                 },
                 "lines": {
                     "body": "{{file}} の {{from}}～{{to}} 行目が保存されたか不明です。テーブルで確認してください。続行すると、その次の行から再開します。"
+                },
+                "not-cleared": {
+                    "body": "サーバーが {{table}} の全行削除を拒否しました。新しい行は送信していません。"
+                },
+                "unknown-clear": {
+                    "body": "サーバーから応答がなく、{{table}} の全行が削除されたか不明です。新しい行は送信していません。"
+                },
+                "aborted": {
+                    "body": "エラー時に停止する設定のため、読み込みを停止しました。"
+                },
+                "cleared-none": {
+                    "body": "{{table}} の既存の行はすべて削除され、新しい行は保存されていません。"
+                },
+                "cleared-unknown": {
+                    "body": "{{table}} の既存の行はすべて削除されました。"
+                },
+                "table-check": {
+                    "body": "書き込み前に {{table}} の情報を確認できませんでした。"
+                },
+                "lines-check": {
+                    "body": "{{file}} の {{from}}〜{{to}} 行目が保存されたか不明です。テーブルで確認してください。"
                 }
             },
             "picker": {
@@ -13085,6 +13145,74 @@
                 },
                 "confirm": {
                     "label_other": "{{count}} 件のファイルを選択"
+                }
+            },
+            "time-pattern": {
+                "invalid": {
+                    "error": "年・月・日を含む正しい日時パターンを入力してください（例: MM/DD/YYYY HH:mm:ss）。"
+                },
+                "label": "時刻パターン"
+            },
+            "advanced": {
+                "label": "詳細設定"
+            },
+            "skip-rows": {
+                "label": "スキップする行数",
+                "invalid": {
+                    "error": "0 から 99,999 までの整数を入力してください。"
+                }
+            },
+            "flatten-json": {
+                "label": "入れ子の JSON を列に展開"
+            },
+            "null-values": {
+                "label": "NULL とみなす値"
+            },
+            "tag-mode": {
+                "column": {
+                    "label": "ファイルの列"
+                },
+                "fixed": {
+                    "label": "固定値"
+                },
+                "filename": {
+                    "label": "ファイル名"
+                }
+            },
+            "fixed-value": {
+                "aria-label": "{{column}} 列の固定値",
+                "placeholder": "固定値を入力",
+                "remove": {
+                    "aria-label": "{{column}} 列の固定値を削除"
+                },
+                "add": {
+                    "label": "固定値を追加"
+                }
+            },
+            "error-policy": {
+                "label": "エラー時",
+                "skip": {
+                    "label": "行をスキップ"
+                },
+                "abort": {
+                    "label": "読み込みを停止"
+                }
+            },
+            "write-mode": {
+                "label": "書き込み方法",
+                "append": {
+                    "label": "追加"
+                },
+                "replace": {
+                    "label": "置き換え"
+                }
+            },
+            "replace": {
+                "warning": {
+                    "body": "読み込み前に {{table}} の既存の行をすべて削除します。この操作は元に戻せません。"
+                },
+                "confirm": {
+                    "label": "{{table}} の全行を削除する"
                 }
             }
         },

@@ -1,12 +1,18 @@
 import { ReadableStream } from 'stream/web';
 import { TextDecoder, TextEncoder } from 'util';
-import { readStageBytes, readStageRows } from './importData';
+import { readBytes, stageSourceOf } from '@/components/screens/import/source';
+import { listCatalogTables } from './catalog';
+import { insertRows, readStageBytes, readStageRows } from './importData';
 import { NoAnswerError, StatementError } from './sysTable';
 
 Object.assign(globalThis, { TextDecoder, TextEncoder });
 
 const mockRequest = jest.fn();
 jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => mockRequest(aConfig) }));
+const mockTables = jest.fn();
+const mockAdmin = jest.fn();
+jest.mock('./api', () => ({ getTableList: () => mockTables() }));
+jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'me', isCurUserEqualAdmin: () => mockAdmin() }));
 
 const FILE = { stage: 'SYS.PLC', path: "o'k.csv" };
 let sCancelled = false;
@@ -33,6 +39,41 @@ const piece = (aOffset: number, aText: string, aSize: number) =>
 beforeEach(() => {
     sCancelled = false;
     mockRequest.mockReset();
+    mockTables.mockReset();
+    mockAdmin.mockReset();
+});
+
+it('distinguishes INSERT from SELECT for import targets while allowing the owner and admin', async () => {
+    const row = (name: string, priv: number | string, owner = 'OTHER') => ['MACHBASEDB', owner, 1, name, 0, 0, 1, priv];
+    mockTables.mockResolvedValue({
+        success: true,
+        data: { rows: [row('A', 1), row('B', 2), row('C', '3|SELECT, INSERT'), row('D', 0, 'ME'), row('E', '')] },
+    });
+    expect(await listCatalogTables()).toMatchObject([
+        { name: 'A', readable: true, writable: false },
+        { name: 'B', readable: false, writable: true },
+        { name: 'C', readable: true, writable: true },
+        { name: 'D', readable: true, writable: true },
+        { name: 'E', readable: false, writable: false },
+    ]);
+    mockAdmin.mockReturnValue(true);
+    expect((await listCatalogTables()).every(({ writable }) => writable)).toBe(true);
+});
+
+it.each([true, false, undefined])('executes the submitted insert script with stopOnError set to %s', async (stopOnError) => {
+    const exec = jest.fn((_sql: string, aValue: string) => {
+        if (aValue === 'bad') throw new Error('refused');
+    });
+    mockRequest.mockImplementation(({ params, data }) => {
+        const sScript = params.$.slice('SCRIPT({'.length, params.$.lastIndexOf('})'));
+        const sYield = jest.fn();
+        new Function('$', sScript)({ payload: data, db: () => ({ exec }), yield: sYield });
+        return { data: { success: true, data: { rows: sYield.mock.calls } } };
+    });
+    const sTarget = { path: 'T', columns: [{ sql: 'V', isTime: false }], stopOnError };
+    await expect(insertRows(sTarget, [['first'], ['bad'], ['last']])).resolves.toEqual([[1, 'refused']]);
+    expect(exec.mock.calls.map(([, aValue]) => aValue)).toEqual(stopOnError ? ['first', 'bad'] : ['first', 'bad', 'last']);
+    expect(JSON.parse(mockRequest.mock.calls[0][0].data).stopOnError).toBe(Boolean(stopOnError));
 });
 
 it("reads a stage's file as the bytes it is", async () => {
@@ -53,6 +94,20 @@ it('does not take a file that breaks off for a whole one', async () => {
     await expect(all(readStageBytes(FILE, 1024))).rejects.toThrow(NoAnswerError);
     mockRequest.mockResolvedValue(answer(piece(0, 'a,b', 7) + piece(4, 'c,d', 7)));
     await expect(all(readStageBytes(FILE, 1024))).rejects.toThrow(NoAnswerError);
+});
+
+it('rejects a silent empty stream for a nonempty stage file, also through the source reader', async () => {
+    mockRequest.mockImplementation(() => answer(''));
+    await expect(all(readStageBytes(FILE, 1024, undefined, undefined, 7))).rejects.toThrow(NoAnswerError);
+    await expect(all(readBytes(stageSourceOf({ ...FILE, size: 7, modified: 0 }), 1024))).rejects.toThrow(NoAnswerError);
+    await expect(all(readStageBytes(FILE, 1024, undefined, undefined, 0))).resolves.toEqual([]);
+});
+
+it('checks the expected size for full reads while allowing limited reads', async () => {
+    mockRequest.mockImplementation(() => answer(piece(0, 'abc', 3)));
+    await expect(all(readStageBytes(FILE, 1024, undefined, undefined, 7))).rejects.toThrow(NoAnswerError);
+    await expect(all(readStageBytes(FILE, 1024, undefined, undefined, 3))).resolves.toHaveLength(1);
+    await expect(all(readStageBytes(FILE, 1024, 1, undefined, 7))).resolves.toHaveLength(1);
 });
 
 it('ends the request when the reading is given up', async () => {

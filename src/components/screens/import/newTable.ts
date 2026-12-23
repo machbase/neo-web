@@ -1,10 +1,12 @@
 import type { TFunction } from 'i18next';
-import { isNumberType, type Needed, type SourceColumn, type TargetColumn } from './convert';
+import { byteLength, isNumberType, type Needed, type SourceColumn, type TargetColumn } from './convert';
+import { baseName, isParquet, isReadableFile } from './source';
 import type { Words } from './text';
 
 // The table a file is loaded into when there is none yet (#1610). What each kind takes was measured on 8.7.3.
 
 export type NewTableKind = 'TAG' | 'LOG' | 'LOOKUP' | 'VOLATILE' | 'TRANSACTION';
+export type TagNameMode = 'column' | 'fixed' | 'filename';
 export type ColumnRole = 'tag' | 'time' | 'distance' | 'value' | 'key' | 'data' | 'skip';
 
 type Said = Exclude<Words, string>;
@@ -35,7 +37,18 @@ export interface NewTable {
     autoId: boolean;
     /** The tag name of every row, when no column of the file holds it. */
     tagName: string | null;
+    tagMode?: TagNameMode;
 }
+
+export const fileTagStem = (aFileName: string): string => {
+    const sName = baseName(aFileName.replace(/\\/g, '/'));
+    const sData = sName.replace(/\.(gz|gzip|zst|zstd)$/i, '');
+    const sStem = isReadableFile(sData) || isParquet(sData) ? sData.slice(0, sData.lastIndexOf('.')) : sData;
+    return sStem || sName;
+};
+
+export const effectiveTagMode = ({ kind, tagMode, tagName }: Pick<NewTable, 'kind' | 'tagMode' | 'tagName'>): TagNameMode =>
+    kind === 'TAG' ? (tagMode ?? (tagName !== null ? 'fixed' : 'column')) : 'column';
 
 export const hasKey = (aKind: NewTableKind) => aKind === 'LOOKUP' || aKind === 'VOLATILE' || aKind === 'TRANSACTION';
 
@@ -64,9 +77,9 @@ const ROLE_TYPES: Partial<Record<ColumnRole, readonly string[]>> = {
     key: DATA_TYPES.filter((aType) => aType !== 'JSON'),
 };
 
-export const roleOptions = ({ kind, autoId, tagName }: NewTable, t: TFunction) =>
-    ROLES[kind]
-        .filter((aRole) => !(aRole === 'key' && autoId) && !(aRole === 'tag' && tagName !== null))
+export const roleOptions = (aTable: NewTable, t: TFunction) =>
+    ROLES[aTable.kind]
+        .filter((aRole) => !(aRole === 'key' && aTable.autoId) && !(aRole === 'tag' && effectiveTagMode(aTable) !== 'column'))
         .map((value) => ({ value, label: ROLE_NAMES[value](t) }));
 /** A volatile table takes no JSON. */
 export const typeOptions = (aKind: NewTableKind, aRole: ColumnRole) =>
@@ -89,13 +102,17 @@ const columnName = (aName: string) => {
 const TAG_NAME = /^(tag|sensor|name|device|id)|(tag|sensor|name|device|_id)$/i;
 const VALUE_NAME = /^val(ue)?$/i;
 
+const uniqueName = (aName: string, aTaken: ReadonlySet<string>) => {
+    let sUnique = aName;
+    for (let n = 2; aTaken.has(sUnique); n++) sUnique = `${aName}_${n}`;
+    return sUnique;
+};
+
 /** The columns as they are first offered for a kind of table. */
-export const suggestColumns = (aKind: NewTableKind, aSources: readonly SourceColumn[]): NewColumn[] => {
+export const suggestColumns = (aKind: NewTableKind, aSources: readonly SourceColumn[], aOptions?: { autoId?: boolean }): NewColumn[] => {
     const sTaken = new Set<string>();
     const sColumns = aSources.map(({ name, type, bytes }, source): NewColumn => {
-        const sName = columnName(name);
-        let sUnique = sName;
-        for (let n = 2; sTaken.has(sUnique); n++) sUnique = `${sName}_${n}`;
+        const sUnique = uniqueName(columnName(name), sTaken);
         sTaken.add(sUnique);
         return { source, name: sUnique, role: 'data', type: type === 'JSON' && aKind === 'VOLATILE' ? 'VARCHAR' : type, size: sizeFor(bytes), scale: 4 };
     });
@@ -124,7 +141,7 @@ export const suggestColumns = (aKind: NewTableKind, aSources: readonly SourceCol
         if (sValue) sValue.type = 'DOUBLE';
         rename(sValue, 'value', 'VALUE');
     }
-    if (aKind === 'LOOKUP') {
+    if (aKind === 'LOOKUP' && !aOptions?.autoId) {
         const sKey = pick(({ type }) => type !== 'JSON', /^(id|key|code|no)$|(_|^)(id|key|code|no)$/i);
         if (sKey) sKey.role = 'key';
     }
@@ -152,6 +169,7 @@ export interface TableColumn extends TargetColumn {
     /** The file's column; absent for a value of its own. */
     source?: number;
     fixed?: string;
+    fromFileName?: boolean;
     rule: string;
     /** The server fills it. */
     auto?: boolean;
@@ -160,19 +178,30 @@ const ORDER: readonly ColumnRole[] = ['tag', 'key', 'time', 'distance', 'value',
 const RULES: Partial<Record<ColumnRole, string>> = { tag: 'PRIMARY KEY', key: 'PRIMARY KEY', time: 'BASETIME', distance: 'BASEDISTANCE', value: 'SUMMARIZED' };
 const neededOf = (aRole: ColumnRole): Needed | undefined => (aRole === 'data' || aRole === 'skip' ? undefined : aRole);
 
-export const tableColumns = ({ kind, columns, autoId, tagName }: NewTable): TableColumn[] => {
-    const sColumns = columns.filter(({ role }) => role !== 'skip');
+export const tableColumns = (aTable: NewTable, aTagStemBytes = 0): TableColumn[] => {
+    const { kind, columns, autoId, tagName } = aTable;
+    const sMode = effectiveTagMode(aTable);
+    const sAutoId = autoId && hasKey(kind);
+    // A generated tag or ID replaces the role, while the original column keeps its data.
+    const sColumns = columns.filter(({ role }) => role !== 'skip').map((aColumn): NewColumn => {
+        const sReplaced = (sMode !== 'column' && aColumn.role === 'tag') || (sAutoId && aColumn.role === 'key');
+        return sReplaced ? { ...aColumn, role: 'data' } : aColumn;
+    });
     if (kind === 'TAG') sColumns.sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role));
-    const freeName = (...aNames: string[]) => aNames.find((aName) => !sColumns.some(({ name }) => name.trim().toUpperCase() === aName)) ?? aNames[0];
+    const freeName = (...aNames: string[]) => {
+        const sTaken = new Set(sColumns.map(({ name }) => name.trim().toUpperCase()));
+        return aNames.find((aName) => !sTaken.has(aName)) ?? uniqueName(aNames[aNames.length - 1], sTaken);
+    };
     const sFixed: TableColumn[] = [];
-    if (autoId && hasKey(kind)) sFixed.push({ name: freeName('ID', 'ROW_ID', 'AUTO_ID'), type: 'LONG', rule: 'AUTO_INCREMENT PRIMARY KEY', auto: true });
-    if (tagName !== null && kind === 'TAG')
+    if (sAutoId) sFixed.push({ name: freeName('ID', 'ROW_ID', 'AUTO_ID'), type: 'LONG', rule: 'AUTO_INCREMENT PRIMARY KEY', auto: true });
+    if (sMode !== 'column')
         sFixed.push({
             name: freeName('NAME', 'TAG_NAME', 'TAG'),
             type: 'VARCHAR',
-            size: Math.max(80, sizeFor(new TextEncoder().encode(tagName).length)),
+            size: Math.max(80, sizeFor(sMode === 'filename' ? aTagStemBytes : byteLength(tagName ?? ''))),
+            needed: 'tag',
             rule: 'PRIMARY KEY',
-            fixed: tagName.trim(),
+            ...(sMode === 'filename' ? { fromFileName: true } : { fixed: (tagName ?? '').trim() }),
         });
     return [
         ...sFixed,
@@ -205,8 +234,8 @@ export const nameSql = (aName: string) =>
 
 const typeSql = ({ type, size, scale }: TargetColumn) => (type === 'VARCHAR' ? `VARCHAR(${size})` : type === 'DECIMAL' ? `DECIMAL(${size}, ${scale})` : type);
 
-export const createTableSql = (aTable: NewTable, aPath: string) => {
-    const sLines = tableColumns(aTable).map((aColumn) => `    ${nameSql(aColumn.name)} ${typeSql(aColumn)}${aColumn.rule ? ` ${aColumn.rule}` : ''}`);
+export const createTableSql = (aTable: NewTable, aPath: string, aTagStemBytes = 0) => {
+    const sLines = tableColumns(aTable, aTagStemBytes).map((aColumn) => `    ${nameSql(aColumn.name)} ${typeSql(aColumn)}${aColumn.rule ? ` ${aColumn.rule}` : ''}`);
     // a table of no kind is a transaction table
     return `CREATE ${aTable.kind === 'TRANSACTION' ? '' : `${aTable.kind} `}TABLE ${aPath} (\n${sLines.join(',\n')}\n)`;
 };
@@ -246,8 +275,9 @@ export const columnsError = (aTable: NewTable): Words | undefined => {
             return (t) => t('workspace.import.column-size.decimal.error', { name });
     }
     if (aTable.kind === 'TAG') {
-        if (aTable.tagName === null && !has('tag')) return (t) => t('workspace.import.missing.tag.error');
-        if (aTable.tagName !== null && !aTable.tagName.trim()) return (t) => t('workspace.import.missing.tag-name.error');
+        const sMode = effectiveTagMode(aTable);
+        if (sMode === 'column' && !has('tag')) return (t) => t('workspace.import.missing.tag.error');
+        if (sMode === 'fixed' && !aTable.tagName?.trim()) return (t) => t('workspace.import.missing.tag-name.error');
         if (!has('time', 'distance')) return (t) => t('workspace.import.missing.axis.error');
         if (sColumns.length < 3) return (t) => t('workspace.import.missing.tag-column.error');
     }

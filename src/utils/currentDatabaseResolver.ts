@@ -78,12 +78,18 @@ const RESOLVE_SQL = 'select DATABASE_ID, NAME, KIND, ACCESS_MODE, IS_DEFAULT, CA
  */
 export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery) => {
     let sPending: Promise<CurrentDatabase> | null = null;
+    let sProbeTurn = 0;
+    let sAppliedTurn = 0;
 
-    const resolve = async (): Promise<CurrentDatabase> => {
+    const resolve = async (aRequireRows = false): Promise<CurrentDatabase> => {
+        const sTurn = ++sProbeTurn;
         try {
             const sList = await aQuery(RESOLVE_SQL);
             const sRows: any[][] = sList?.svrState ? sList.svrData?.rows ?? [] : [];
-            if (sRows.length) {
+            if (aRequireRows && !sRows.length) throw new Error('missing database rows');
+            // Ignore an older response that resolved after a newer probe already updated the catalogue.
+            if (sRows.length && sTurn >= sAppliedTurn) {
+                sAppliedTurn = sTurn;
                 const sEntries: DatabaseEntry[] = sRows.map((aRow) => ({
                     id: normalizeDatabaseId(aRow[0]),
                     name: String(aRow[1] ?? ''),
@@ -117,6 +123,18 @@ export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery) => {
         return getCurrentDatabase();
     };
 
+    // Only the caller verifying a write needs a rejection. Concurrent explorer reads
+    // share the probe but still receive their usual fallback on failure.
+    const refresh = (aRequireRows: boolean): Promise<CurrentDatabase> => {
+        const sProbe = resolve(aRequireRows);
+        const sNext = sProbe.catch(() => {
+            if (sPending === sNext) sPending = null;
+            return getCurrentDatabase();
+        });
+        sPending = sNext;
+        return aRequireRows ? sProbe : sNext;
+    };
+
     return {
         /**
          * Await this before assembling SQL that mentions a database id or name, and before any
@@ -145,17 +163,13 @@ export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery) => {
          * whole explorer with nothing on screen to explain it. The memo is dropped instead, so the
          * next `ensureCurrentDatabase()` retries.
          */
-        refreshDatabases: (): Promise<CurrentDatabase> => {
-            const sNext = resolve().catch(() => {
-                if (sPending === sNext) sPending = null;
-                return getCurrentDatabase();
-            });
-            sPending = sNext;
-            return sNext;
-        },
+        refreshDatabases: () => refresh(false),
+        /** A cached answer cannot authorize clearing a table. */
+        verifyDatabases: () => refresh(true),
         /** Test seam. Not used by application code. */
         reset: () => {
             sPending = null;
+            sAppliedTurn = 0;
         },
     };
 };

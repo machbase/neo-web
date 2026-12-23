@@ -34,6 +34,53 @@ beforeEach(() => {
     setDatabases([database('FACTORY_B', 'ACTIVE'), database('BACKUP1', 'MOUNTED')]);
 });
 
+describe('schema column sizes', () => {
+    const listed = (...rows: unknown[][]) => {
+        (getTableInfo as jest.Mock).mockResolvedValueOnce({ success: true, data: { rows } });
+        (getColumnIndexInfo as jest.Mock).mockResolvedValueOnce({ success: true, data: { rows: [] } });
+    };
+    const decimals = (rows: unknown[][]) =>
+        mockAsk.mockResolvedValueOnce({ svrState: true, svrData: { columns: ['NAME', 'PRECISION', 'SCALE'], types: ['string', 'int32', 'int32'], rows } });
+
+    it('reads DECIMAL precision and scale by name, keeping the original listed bytes and column order', async () => {
+        const sRows = [
+            ['AMOUNT', 132, 5, 0, 0],
+            ['LABEL', 5, 40, 1, 0],
+            ['TOTAL', 132, 9, 2, 0],
+            ['WHOLE', 132, 5, 3, 0],
+        ];
+        listed(...sRows.map((aRow) => [...aRow]));
+        decimals([
+            ['TOTAL', 20, 4],
+            ['LABEL', 0, 0],
+            ['WHOLE', 10, 0],
+            ['AMOUNT', 10, 2],
+        ]);
+        const sSchema = await readSchema(TABLE);
+        expect(asked()).toEqual(['SELECT NAME, PRECISION, SCALE FROM M$SYS_COLUMNS WHERE TABLE_ID = 7 AND DATABASE_ID = -1']);
+        expect(sSchema.columns.map(({ type }) => type)).toEqual(['DECIMAL(10, 2)', 'VARCHAR(40)', 'DECIMAL(20, 4)', 'DECIMAL(10, 0)']);
+        expect(sSchema.listed).toEqual(sRows);
+    });
+
+    it('does not query precision when no DECIMAL exists', async () => {
+        listed(['LABEL', 5, 80, 0, 0]);
+        expect((await readSchema(TABLE)).columns[0].type).toBe('VARCHAR(80)');
+        expect(asked()).toEqual([]);
+    });
+
+    it('reports a failed DECIMAL metadata query', async () => {
+        listed(['AMOUNT', 132, 5, 0, 0]);
+        mockAsk.mockResolvedValueOnce({ svrState: false, svrReason: 'unknown column PRECISION' });
+        await expect(readSchema(TABLE)).rejects.toThrow('unknown column PRECISION');
+    });
+
+    it.each([{ rows: [] }, { rows: [['AMOUNT', 10, null]] }, { rows: [['AMOUNT', 0, 0]] }])('rejects incomplete DECIMAL metadata (%#)', async ({ rows }) => {
+        listed(['AMOUNT', 132, 5, 0, 0]);
+        decimals(rows);
+        await expect(readSchema(TABLE)).rejects.toThrow(/AMOUNT/);
+    });
+});
+
 it('reads only the picked tags and period, with odd names quoted', () => {
     const sql = rowsSql({
         table: { ...TABLE, name: 'ORDER' },

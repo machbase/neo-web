@@ -60,6 +60,68 @@ describe('ensureCurrentDatabase', () => {
     });
 });
 
+describe('verifyDatabases', () => {
+    test.each([
+        ['unreachable endpoint', async () => Promise.reject(new Error('unreachable'))],
+        ['unsuccessful response', async () => ({ ...ok(WITH_MOUNT), svrState: false })],
+        ['empty result', async () => ok([])],
+    ] as const)('rejects an %s, keeps the explorer catalogue and lets the next reader retry', async (_, aReply) => {
+        const sQuery = scripted([async () => ok(ACTIVE_ONLY), aReply, async () => ok(WITH_MOUNT)]);
+        const sResolver = createCurrentDatabaseResolver(sQuery.query);
+        await sResolver.ensureCurrentDatabase();
+        const sCached = getDatabases().map((aDb) => ({ ...aDb }));
+
+        const sProbe = sResolver.verifyDatabases();
+        const sExplorer = sResolver.ensureCurrentDatabase();
+        await expect(sProbe).rejects.toThrow('current database probe failed');
+        await expect(sExplorer).resolves.toEqual({ id: '1', name: 'MACHBASEDB' });
+        expect(getDatabases()).toEqual(sCached);
+        expect(isDatabaseWritable('2')).toBe(true);
+        await sResolver.ensureCurrentDatabase();
+        expect(sQuery.calls()).toBe(3);
+        expect(getDatabases()).toHaveLength(WITH_MOUNT.length);
+    });
+
+    test('checks fresh access and updates the default database before returning', async () => {
+        const sQuery = scripted([async () => ok(ACTIVE_ONLY), async () => ok([[2, 'FACTORY_A', 'ACTIVE', 'READ_ONLY', 1, 1]])]);
+        const sResolver = createCurrentDatabaseResolver(sQuery.query);
+        await sResolver.ensureCurrentDatabase();
+        expect(isDatabaseWritable('2')).toBe(true);
+
+        await expect(sResolver.verifyDatabases()).resolves.toEqual({ id: '2', name: 'FACTORY_A' });
+        expect(getCurrentDatabaseName()).toBe('FACTORY_A');
+        expect(isDatabaseWritable('2')).toBe(false);
+        await sResolver.ensureCurrentDatabase();
+        expect(sQuery.calls()).toBe(2);
+    });
+
+    test('does not let an older slow refresh overwrite a newer verifyDatabases READ_ONLY answer', async () => {
+        const sReadOnly: any[][] = [
+            [1, 'MACHBASEDB', 'ACTIVE', 'READ_ONLY', 1, 1],
+            [2, 'FACTORY_A', 'ACTIVE', 'READ_ONLY', 0, 1],
+        ];
+        let resolveSlow!: (aValue: any) => void;
+        let sCalls = 0;
+        const sResolver = createCurrentDatabaseResolver(async () => {
+            sCalls++;
+            if (sCalls === 1) return ok(ACTIVE_ONLY);
+            if (sCalls === 2) return new Promise((aResolve) => (resolveSlow = aResolve));
+            return ok(sReadOnly);
+        });
+
+        await sResolver.ensureCurrentDatabase();
+        expect(isDatabaseWritable('1')).toBe(true);
+
+        const sSlowRefresh = sResolver.refreshDatabases();
+        await sResolver.verifyDatabases();
+        expect(isDatabaseWritable('1')).toBe(false);
+
+        resolveSlow(ok(ACTIVE_ONLY));
+        await sSlowRefresh;
+        expect(isDatabaseWritable('1')).toBe(false);
+    });
+});
+
 describe('refreshDatabases', () => {
     test('re-reads the catalogue, which is what the explorer refresh is for', async () => {
         const sQuery = scripted([async () => ok(ACTIVE_ONLY), async () => ok(WITH_MOUNT)]);

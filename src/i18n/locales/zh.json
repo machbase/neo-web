@@ -10603,6 +10603,9 @@
             "into-new": {
                 "label": "新建 {{table}} 并保存"
             },
+            "into-replace": {
+                "label": "删除 {{table}} 现有行后保存"
+            },
             "files": {
                 "label": "{{file}} 等另外 {{more}} 个"
             },
@@ -10634,6 +10637,16 @@
             "cancelled": {
                 "label": "中途停止",
                 "message": "已停止。在此之前保存的行仍保留在表中。"
+            },
+            "not-cleared": {
+                "label": "删除现有行被拒绝"
+            },
+            "cleared-none": {
+                "label": "现有行已删除，未保存新行"
+            },
+            "unknown-clear": {
+                "label": "无法确认是否已删除现有行",
+                "message": "服务器没有响应，无法确认 {{table}} 中的所有现有行是否已删除。未发送任何新行。请在表中确认后重新导入。"
             },
             "again": {
                 "label": "重新导入"
@@ -12365,6 +12378,17 @@
                 },
                 "bar": {
                     "label": "竖线"
+                },
+                "empty": {
+                    "error": "请输入分隔符。"
+                },
+                "custom": {
+                    "label": "自定义",
+                    "aria-label": "自定义分隔符",
+                    "placeholder": "输入分隔符"
+                },
+                "unsupported": {
+                    "error": "不支持此分隔符（不能包含引号或换行符）。"
                 }
             },
             "detected": {
@@ -12395,6 +12419,9 @@
                 },
                 "ns": {
                     "label": "Unix 纳秒"
+                },
+                "custom": {
+                    "label": "自定义格式"
                 }
             },
             "time-zone": {
@@ -12580,6 +12607,9 @@
                 },
                 "into": {
                     "title": "表"
+                },
+                "changed": {
+                    "error": "检查后 {{table}} 发生了变更。"
                 }
             },
             "kind": {
@@ -12651,12 +12681,14 @@
                     "aria-label": "{{column}} 的小数位数"
                 },
                 "fixed-tag": {
-                    "label": "输入标签名",
                     "placeholder": "所有行的标签名"
                 },
                 "auto-id": {
                     "label": "自动 ID",
-                    "hint": "由服务器编号"
+                    "hint": "由服务器编号",
+                    "saved": {
+                        "label": "自动"
+                    }
                 },
                 "sql": {
                     "title": "要创建的表",
@@ -12872,6 +12904,9 @@
                 "table": {
                     "hint": "添加到 {{table}}"
                 },
+                "replace-table": {
+                    "hint": "删除所有现有行后保存到 {{table}}"
+                },
                 "left": {
                     "label": "排除的行",
                     "hint": "请查看下方原因"
@@ -12881,27 +12916,6 @@
                 },
                 "fill": {
                     "label": "要填充的列"
-                },
-                "utc-both": {
-                    "body": "以 UTC 存储的时间按<zone>{{zone}} 时间</zone>显示。"
-                },
-                "utc": {
-                    "body": "文件中的时间以 UTC 存储，按<zone>{{zone}} 时间</zone>显示。"
-                },
-                "local-both": {
-                    "body": "不含时区的时间按<zone>{{zone}} 时间</zone>读取。"
-                },
-                "local": {
-                    "body": "时间按<zone>{{zone}} 时间</zone>读取。"
-                },
-                "unix-both": {
-                    "body": "不含时区的时间按<format>{{format}}</format>读取。"
-                },
-                "unix": {
-                    "body": "时间按<format>{{format}}</format>读取。"
-                },
-                "change": {
-                    "label": "更改"
                 },
                 "volatile": {
                     "message": "{{table}} 是 VOLATILE 表。服务器重启后行会消失。"
@@ -12921,6 +12935,15 @@
                 },
                 "load": {
                     "label": "将 {{rows}} 加载到 {{table}}"
+                },
+                "options": {
+                    "title": "加载选项"
+                },
+                "abort-blocked": {
+                    "message": "请修正 {{rows}} 中的错误，或选择“跳过该行”以加载其余行。"
+                },
+                "replace-confirm": {
+                    "message": "请确认是否可以删除 {{table}} 中的所有现有行。"
                 }
             },
             "load": {
@@ -13004,6 +13027,22 @@
                 },
                 "open-table": {
                     "label": "打开表"
+                },
+                "clearing": {
+                    "label": "正在清空表",
+                    "message": "正在删除 {{table}} 中的所有行，完成后开始加载。"
+                },
+                "not-cleared": {
+                    "message": "请返回修改设置，或重试清空表。"
+                },
+                "unknown-clear": {
+                    "message": "请先检查表。继续时会再次发送删除所有行的请求。"
+                },
+                "table-changed-back": {
+                    "message": "请返回重新选择表。"
+                },
+                "table-changed": {
+                    "message": "再次导入前请先检查表状态。"
                 }
             },
             "stop": {
@@ -13041,6 +13080,27 @@
                 },
                 "lines": {
                     "body": "不确定 {{file}} 的第 {{from}} 到 {{to}} 行是否已保存。请在表中查找。继续时将从其后开始。"
+                },
+                "not-cleared": {
+                    "body": "服务器拒绝清空 {{table}}。未发送新行。"
+                },
+                "unknown-clear": {
+                    "body": "服务器没有响应，无法确定 {{table}} 中的所有行是否已删除。未发送新行。"
+                },
+                "aborted": {
+                    "body": "由于已选择遇到错误时停止，加载已停止。"
+                },
+                "cleared-none": {
+                    "body": "{{table}} 中的现有行已全部删除，且未保存任何新行。"
+                },
+                "cleared-unknown": {
+                    "body": "{{table}} 中的现有行已全部删除。"
+                },
+                "table-check": {
+                    "body": "写入前无法检查 {{table}} 的表信息。"
+                },
+                "lines-check": {
+                    "body": "无法确定 {{file}} 的第 {{from}} 至 {{to}} 行是否已保存。请在表中确认。"
                 }
             },
             "picker": {
@@ -13094,6 +13154,74 @@
                 },
                 "confirm": {
                     "label_other": "选择 {{count}} 个文件"
+                }
+            },
+            "time-pattern": {
+                "invalid": {
+                    "error": "请输入包含年、月、日的有效时间格式（例如 MM/DD/YYYY HH:mm:ss）。"
+                },
+                "label": "时间模式"
+            },
+            "advanced": {
+                "label": "高级选项"
+            },
+            "skip-rows": {
+                "label": "跳过行数",
+                "invalid": {
+                    "error": "请输入 0 到 99,999 之间的整数。"
+                }
+            },
+            "flatten-json": {
+                "label": "将嵌套 JSON 展开为列"
+            },
+            "null-values": {
+                "label": "视为 NULL 的值"
+            },
+            "tag-mode": {
+                "column": {
+                    "label": "文件列"
+                },
+                "fixed": {
+                    "label": "固定值"
+                },
+                "filename": {
+                    "label": "文件名"
+                }
+            },
+            "fixed-value": {
+                "aria-label": "{{column}} 列的固定值",
+                "placeholder": "输入固定值",
+                "remove": {
+                    "aria-label": "移除 {{column}} 列的固定值"
+                },
+                "add": {
+                    "label": "添加固定值"
+                }
+            },
+            "error-policy": {
+                "label": "出错时",
+                "skip": {
+                    "label": "跳过该行"
+                },
+                "abort": {
+                    "label": "停止加载"
+                }
+            },
+            "write-mode": {
+                "label": "写入方式",
+                "append": {
+                    "label": "追加"
+                },
+                "replace": {
+                    "label": "替换"
+                }
+            },
+            "replace": {
+                "warning": {
+                    "body": "加载前将删除 {{table}} 中的所有现有行。此操作无法撤销。"
+                },
+                "confirm": {
+                    "label": "确认删除 {{table}} 中的所有行"
                 }
             }
         },

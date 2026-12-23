@@ -1,5 +1,5 @@
 import { isInstant, isLocalTime, type StageColumn } from '@/api/repository/stages';
-import { detectTimeFormat, mostly, parseTime, type TimeFormat } from './importTime';
+import { detectTimeFormat, mostly, parseTime, validateTimePattern, type TimeFormat } from './importTime';
 import { count, type Words } from './text';
 
 // A file's text as the values of a table's columns (#1610). The engine cuts a long text at its size, in the middle of a
@@ -27,6 +27,7 @@ export const NEEDED: Readonly<Record<Needed, Exclude<Words, string>>> = {
 export interface TimeReading {
     format: TimeFormat;
     zone: string;
+    customPattern?: string;
 }
 
 export type Converted = { value: string | null } | { reason: Words };
@@ -63,11 +64,52 @@ export const isNumberType = (aType: string) => isWholeType(aType) || ['FLOAT', '
 /** Types a file's text can be written to. */
 export const isLoadable = (aType: string) => isNumberType(aType) || ['VARCHAR', 'TEXT', 'DATETIME', 'JSON', 'IPV4', 'IPV6'].includes(aType);
 
-export const convert = (aText: string, { type, size, scale = 0, needed }: TargetColumn, aTime: TimeReading): Converted => {
+export const parseNullValues = (aText: string): string[] => [...new Set(aText.split(',').map((aToken) => aToken.trim()).filter(Boolean))];
+
+/** A typed text field may deliberately contain only spaces. */
+export const isConfiguredNull = (aText: string, aNullValues?: readonly string[]): boolean => !!aNullValues?.length && aNullValues.includes(aText.trim());
+
+export const isNullText = (aText: string, aNullValues?: readonly string[]): boolean => {
     const sText = aText.trim();
-    if (!sText) return needed ? { reason: (t) => t('workspace.import.problem.empty.error', { role: NEEDED[needed](t) }) } : { value: null };
+    return !sText || !!aNullValues?.includes(sText);
+};
+
+/** Machbase rounds at the scale (ties away from zero) but its DECIMAL bind only accepts plain notation. */
+const decimal = (aText: string, aSize: number | undefined, aScale: number): Converted => {
+    if (aSize !== undefined && (aSize < 1 || aScale < 0 || aScale > aSize)) return outOfRange('DECIMAL');
+    const [sMantissa, sExponent] = aText.replace(/^[+-]/, '').split(/[eE]/);
+    const [sWhole, sFraction = ''] = sMantissa.split('.');
+    const sDigits = (sWhole + sFraction).replace(/^0+/, '');
+    if (!sDigits) return { value: sExponent === undefined ? aText : '0' };
+    // Point position relative to the first nonzero digit. Only the exponent is converted to a number.
+    const sPos = sDigits.length - sFraction.length + Number(sExponent ?? 0);
+    if (aSize !== undefined) {
+        const sLimit = aSize - aScale;
+        const sCarry = sPos === sLimit && sDigits.length > aSize && sDigits[aSize] >= '5' && /^9+$/.test(sDigits.slice(0, aSize));
+        if (sPos > sLimit || sCarry) return outOfRange('DECIMAL');
+    }
+    if (sExponent === undefined) return { value: aText };
+    // Without metadata, bound expansion by the largest supported precision and scale.
+    if (aSize === undefined && sPos > 65) return outOfRange('DECIMAL');
+    if (sPos < -((aSize === undefined ? 30 : aScale) + 2)) return { value: '0' };
+    const sSign = aText.startsWith('-') ? '-' : '';
+    if (sPos <= 0) return { value: sSign + '0.' + '0'.repeat(-sPos) + sDigits };
+    if (sPos >= sDigits.length) return { value: sSign + sDigits.padEnd(sPos, '0') };
+    return { value: sSign + sDigits.slice(0, sPos) + '.' + sDigits.slice(sPos) };
+};
+
+export const convert = (
+    aText: string,
+    { type, size, scale = 0, needed }: TargetColumn,
+    aTime: TimeReading,
+    aNullValues?: readonly string[],
+    aKeepBlank = false,
+): Converted => {
+    if (aKeepBlank) return !size || byteLength(aText) <= size ? { value: aText } : tooLong(size);
+    if (isNullText(aText, aNullValues)) return needed ? { reason: (t) => t('workspace.import.problem.empty.error', { role: NEEDED[needed](t) }) } : { value: null };
+    const sText = aText.trim();
     if (type === 'DATETIME') {
-        const value = parseTime(sText, aTime.format, aTime.zone);
+        const value = parseTime(sText, aTime.format, aTime.zone, aTime.customPattern);
         return value === undefined ? { reason: (t) => t('workspace.import.problem.time.error') } : { value };
     }
     if (isWholeType(type)) {
@@ -80,8 +122,8 @@ export const convert = (aText: string, { type, size, scale = 0, needed }: Target
     }
     if (isNumberType(type)) {
         if (!NUMBER.test(sText)) return { reason: (t) => t('workspace.import.problem.number.error') };
-        const sSize = Math.abs(Number(sText));
-        if (sSize > (type === 'FLOAT' ? FLOAT_MAX : Number.MAX_VALUE) || (type === 'DECIMAL' && size && sSize >= 10 ** (size - scale))) return outOfRange(type);
+        if (type === 'DECIMAL') return decimal(sText, size, scale);
+        if (Math.abs(Number(sText)) > (type === 'FLOAT' ? FLOAT_MAX : Number.MAX_VALUE)) return outOfRange(type);
         return { value: sText };
     }
     if (type === 'JSON') {
@@ -120,10 +162,26 @@ const isJson = (aText: string) => {
     }
 };
 
-export const describeColumns = (aNames: readonly string[], aRows: readonly (readonly string[])[], aBytes: readonly number[] = []): SourceColumn[] =>
+export interface DescribeOptions {
+    nullValues?: readonly string[];
+    timeFormat?: TimeFormat;
+    customTimePattern?: string;
+    timeZone?: string;
+}
+
+export const describeColumns = (
+    aNames: readonly string[],
+    aRows: readonly (readonly string[])[],
+    aBytes: readonly number[] = [],
+    aOptions?: DescribeOptions,
+): SourceColumn[] =>
     aNames.map((name, i) => {
-        const sValues = aRows.map((aRow) => aRow[i] ?? '').filter((aCell) => aCell.trim());
-        const timeFormat = detectTimeFormat(name, sValues);
+        const sValues = aRows.map((aRow) => aRow[i] ?? '').filter((aCell) => !isNullText(aCell, aOptions?.nullValues));
+        const sPattern = aOptions?.timeFormat === 'custom' && aOptions.customTimePattern;
+        const timeFormat =
+            sPattern && validateTimePattern(sPattern) && mostly(sValues, (aCell) => parseTime(aCell, 'custom', aOptions.timeZone ?? 'UTC', sPattern) !== undefined)
+                ? 'custom'
+                : detectTimeFormat(name, sValues, aOptions?.nullValues);
         const isNumber = (aCell: string) => NUMBER.test(aCell.trim());
         // 007 is a code: as a number it would lose its zeros
         const sNumbers = mostly(sValues, isNumber) && !sValues.some((aCell) => /^\s*[+-]?0\d/.test(aCell));
@@ -143,11 +201,17 @@ export const describeColumns = (aNames: readonly string[], aRows: readonly (read
 const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 /** The columns of a file with types of its own (Parquet), by what it says they are. No zone or format is asked for what it knows. */
-export const describeFields = (aFields: readonly StageColumn[], aRows: readonly (readonly string[])[], aBytes?: readonly number[]): SourceColumn[] =>
+export const describeFields = (
+    aFields: readonly StageColumn[],
+    aRows: readonly (readonly string[])[],
+    aBytes?: readonly number[],
+    aOptions?: DescribeOptions,
+): SourceColumn[] =>
     describeColumns(
         aFields.map(({ name }) => name),
         aRows,
         aBytes,
+        aOptions,
     ).map((aGuess, i) => {
         const sField = aFields[i];
         if (isInstant(sField)) return { ...aGuess, type: 'DATETIME', timeFormat: 'iso', clock: 'utc' };
@@ -156,13 +220,14 @@ export const describeFields = (aFields: readonly StageColumn[], aRows: readonly 
         if (aGuess.type === 'DATETIME')
             return {
                 ...aGuess,
-                clock: aGuess.timeFormat === 'iso' || aGuess.timeFormat === 'compact' ? (HAS_OFFSET.test(aGuess.sample.trim()) ? 'utc' : 'local') : undefined,
+                clock: aGuess.timeFormat === 'iso' || aGuess.timeFormat === 'compact' || aGuess.timeFormat === 'custom' ? (HAS_OFFSET.test(aGuess.sample.trim()) ? 'utc' : 'local') : undefined,
             };
         if (/int/i.test(sField.type)) {
             const sValues = aRows.map((aRow) => aRow[i] ?? '');
-            return { ...aGuess, type: 'LONG', timeFormat: detectTimeFormat('time', sValues) };
+            return { ...aGuess, type: 'LONG', timeFormat: detectTimeFormat('time', sValues, aOptions?.nullValues) };
         }
         if (/^(double|float|decimal)/i.test(sField.type)) return { ...aGuess, type: 'DOUBLE' };
         // 1 and 007 are text here: the file says so
-        return { ...aGuess, type: aGuess.type === 'JSON' ? 'JSON' : 'VARCHAR' };
+        const sample = aGuess.sample || aRows.find((aRow) => aRow[i] && !aRow[i].trim())?.[i] || '';
+        return { ...aGuess, sample, type: aGuess.type === 'JSON' ? 'JSON' : 'VARCHAR' };
     });

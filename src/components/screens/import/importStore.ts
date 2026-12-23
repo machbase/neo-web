@@ -1,20 +1,47 @@
 import { useSyncExternalStore } from 'react';
-import { ensureCurrentDatabase, getCurrentDatabaseName, isDatabaseWritable } from '@/api/repository/currentDatabase';
+import { ensureCurrentDatabase, getCurrentDatabaseName, isDatabaseWritable, refreshDatabases, verifyDatabases } from '@/api/repository/currentDatabase';
 import { insertRows, type InsertRow } from '@/api/repository/importData';
 import { listCatalogTables, readSchema, type CatalogSchema, type CatalogTable } from '@/api/repository/catalog';
 import { listImportJobs, newJobId, type ImportJob, type ImportJobStatus } from '@/api/repository/importJobs';
-import { listStageEntries, type StageColumn } from '@/api/repository/stages';
+import { listStageEntries, readStageEntry, type StageColumn, type StageEntry } from '@/api/repository/stages';
 import { NoAnswerError, runStatement, StatementError } from '@/api/repository/sysTable';
 import { E_COLUMN_FLAG } from '@/components/side/DBExplorer/utils';
 import { registerTabSessionExit } from '@/features/tabs/runtime/sessionExit';
 import { getUserName } from '@/utils';
 import i18n from '@/i18n';
 import { DEFAULT_LANGUAGE } from '@/i18n/languages';
-import { byteLength, convert, describeColumns, describeFields, isLoadable, NEEDED, type Needed, type SourceColumn, type TargetColumn } from './convert';
-import { detectTimeFormat, formatTime, type TimeFormat } from './importTime';
-import { columnsError, createTableSql, nameSql, suggestColumns, tableColumns, tableNameError, type NewTable, type NewTableKind } from './newTable';
+import {
+    byteLength,
+    convert,
+    describeColumns,
+    describeFields,
+    isConfiguredNull,
+    isLoadable,
+    NEEDED,
+    parseNullValues,
+    type Needed,
+    type SourceColumn,
+    type TargetColumn,
+    type TimeReading,
+} from './convert';
+import { detectTimeFormat, formatTime, normalizeTimeZone, validateTimePattern, type TimeFormat } from './importTime';
+import {
+    columnsError,
+    createTableSql,
+    effectiveTagMode,
+    fileTagStem,
+    nameSql,
+    suggestColumns,
+    tableColumns,
+    tableNameError,
+    typeOptions,
+    withRole,
+    type NewTable,
+    type NewTableKind,
+    type TagNameMode,
+} from './newTable';
 import { createRecorder } from './loadRecord';
-import { detectOptions, readRows, type ReadOptions, type Separator } from './readRows';
+import { detectFileOptions, InvalidUtf8Error, isSupportedSeparator, readRows, type Encoding, type ReadOptions, type Separator } from './readRows';
 import { FileFormatError, isJsonFile, isParquet, isSameFile, isStageSource, stageSourceOf, type ImportSource, type StageSource } from './source';
 import { count, say, type Words } from './text';
 
@@ -33,12 +60,21 @@ export interface ImportFile {
     bytes: readonly number[];
     /** What the file says its columns are, when it has types of its own. */
     fields?: readonly StageColumn[];
+    /** Per-file auto-detected encoding when files in one batch use different definite encodings. */
+    encoding?: Encoding;
     reason?: Words;
 }
 export interface ImportOptions extends ReadOptions {
     timeFormat: TimeFormat;
+    customTimePattern: string;
     timeZone: string;
+    nullValuesText: string;
+    skipRows: number;
+    flattenJson: boolean;
 }
+
+export type ErrorPolicy = 'skip' | 'abort';
+export type WriteMode = 'append' | 'replace';
 
 /** A row that is not saved. */
 export interface Problem {
@@ -55,8 +91,6 @@ export interface CheckState {
     left: number;
     /** The first ones; `left` counts them all. */
     problems: readonly Problem[];
-    /** The first time in the file, as it is written and as it is read; one of each kind when the file has moments and clock times. */
-    times: readonly { column: string; clock?: SourceColumn['clock']; text: string; ns: string }[];
     reason?: Words;
 }
 
@@ -80,7 +114,7 @@ export interface LoadState {
     job: string;
     /** Why the last write of the record did not go through. */
     unrecorded?: string;
-    status: 'creating' | 'running' | 'stopping' | 'stopped' | 'failed' | 'done';
+    status: 'creating' | 'clearing' | 'running' | 'stopping' | 'stopped' | 'failed' | 'done';
     path: string;
     table: string;
     /** Rows that passed the check. */
@@ -88,10 +122,14 @@ export interface LoadState {
     files: readonly LoadedFile[];
     /** Whether this import made the table; absent when it was there before. */
     created?: 'no' | 'yes' | 'unknown';
+    /** Whether existing rows were cleared before loading; present only in replace mode. */
+    cleared?: 'no' | 'yes' | 'unknown';
+    errorPolicy: ErrorPolicy;
+    writeMode: WriteMode;
     /** Time spent loading, without the pauses. */
     ms: number;
-    /** Why it stopped before the end: the server refused a whole batch, answered none of it, or the file cannot be read. */
-    cause?: 'create' | 'refused' | 'unasked' | 'unanswered' | 'file';
+    /** Why it stopped before the end: create/clear failed, table check/change failed, server refused rows, answered none of it, or the file cannot be read. */
+    cause?: 'create' | 'clear' | 'table-check' | 'table-changed' | 'refused' | 'unasked' | 'unanswered' | 'file';
     reason?: Words;
     problems: readonly Problem[];
     unknownRows: readonly UnknownRows[];
@@ -107,21 +145,39 @@ export interface ImportAgain extends Pick<ImportJob, 'database' | 'user' | 'tabl
 export interface ImportSpec {
     version: 1;
     options: ImportOptions;
+    /** True when encoding was auto-detected per file rather than chosen manually. */
+    autoEncoding?: boolean;
+    /** Preserves raw invalid skip-rows input text across view switches until corrected or cleared. */
+    skipRowsDraft?: string;
     columns: readonly string[];
     /** The file's column → the table's. */
     mapping: Readonly<Record<string, string>>;
+    /** Table column → fixed constant value (existing table). */
+    fixedValues?: Readonly<Record<string, string>>;
+    /** How an existing TAG table fills its tag name column. */
+    existingTagMode?: TagNameMode;
+    errorPolicy?: ErrorPolicy;
+    writeMode?: WriteMode;
+    /** Latest replace clear outcome recorded during the load. */
+    cleared?: LoadState['cleared'];
+    /** Why the load stopped before the end, when it failed. */
+    cause?: LoadState['cause'];
     /** The table this load made. */
     newTable?: NewTable;
 }
 
 export interface ImportState {
     step: 0 | 1 | 2 | 3;
+    /** Increments whenever the file batch is completely replaced, so local reading inputs reset cleanly. */
+    batchId: number;
     /** Set until the files are read, and what was used last is put in. */
     again?: ImportAgain;
     /** Looking at the file without a table. */
     viewing: boolean;
     files: readonly ImportFile[];
     options: ImportOptions;
+    /** Preserves raw invalid skip-rows input text across view switches until corrected or cleared. */
+    skipRowsDraft?: string;
     /** What was told from the file, to be named in the lists. */
     detected: { separator?: Separator; timeFormat?: TimeFormat };
     columns: readonly SourceColumn[];
@@ -133,7 +189,13 @@ export interface ImportState {
     schemaError?: Words;
     /** For each column of the file, the table's column it goes to; empty when it is not saved. */
     mapping: readonly string[];
+    /** For an existing table: table column name → fixed constant string value. */
+    fixedValues: Readonly<Record<string, string>>;
+    /** For an existing TAG table: how its tag name column is filled. */
+    existingTagMode: TagNameMode;
     newTable: NewTable;
+    errorPolicy: ErrorPolicy;
+    writeMode: WriteMode;
     check?: CheckState;
     /** The recorded loads into the table that is chosen, read with the check. */
     earlier: readonly ImportJob[];
@@ -149,19 +211,36 @@ const MAX_BATCH_CHARS = 1 << 21;
 /** What a batch should take: often enough to show how it goes and to stop. */
 const BATCH_MS = 800;
 
+let sBatchId = 1;
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const emptyState = (): ImportState => ({
     step: 0,
+    batchId: sBatchId,
     viewing: false,
     files: [],
-    options: { separator: ',', header: true, encoding: 'utf-8', timeFormat: 'iso', timeZone: browserZone() },
+    skipRowsDraft: undefined,
+    options: {
+        separator: ',',
+        header: true,
+        encoding: 'utf-8',
+        skipRows: 0,
+        flattenJson: false,
+        timeFormat: 'iso',
+        customTimePattern: '',
+        timeZone: browserZone(),
+        nullValuesText: '',
+    },
     detected: {},
     columns: [],
     sample: [],
     tables: { status: 'none', list: [] },
     isNew: false,
     mapping: [],
-    newTable: { name: '', kind: 'TAG', columns: [], autoId: false, tagName: null },
+    fixedValues: {},
+    existingTagMode: 'column',
+    newTable: { name: '', kind: 'TAG', columns: [], autoId: false, tagName: null, tagMode: 'column' },
+    errorPolicy: 'skip',
+    writeMode: 'append',
     earlier: [],
 });
 
@@ -191,11 +270,45 @@ const turns = () => {
         end: () => sControl.abort(),
     };
 };
+interface RefreshChoice {
+    table: CatalogTable;
+    mapping: readonly string[];
+    fixedValues: Readonly<Record<string, string>>;
+    existingTagMode: TagNameMode;
+    manual: boolean;
+    sourceNames: readonly string[];
+    flattened: boolean;
+    isJson: boolean;
+}
+
 const sScans = turns();
 const sChecks = turns();
 const sLoads = turns();
-let sTableTurn = 0;
+let sListTurn = 0;
+let sSchemaTurn = 0;
+let sRestoreTurn = 0;
+let sRefreshChoice: RefreshChoice | undefined;
 let sNextId = 1;
+let sUserSeparator = false;
+let sUserEncoding = false;
+let sNeedDetect = false;
+let sNeedSeparatorDetect = false;
+let sDetectedSeparatorFromId: number | undefined;
+let sDetectedEncodingFromId: number | undefined;
+const sDetectedFiles = new Map<number, { encoding: Encoding; definite: boolean }>();
+let sUserTimeFormat = false;
+// showSample and late schema responses can arrive between scans. Each set of choices owns its source order.
+let sPreviewJsonSource = false;
+let sPreviewFlattened = false;
+let sExistingMappedNames: readonly string[] = [];
+let sExistingFlattened = false;
+let sExistingJsonSource = false;
+let sManualMapping = false;
+let sNewMappedNames: readonly string[] = [];
+let sNewFlattened = false;
+let sNewJsonSource = false;
+let sInferredTypes: readonly string[] = [];
+let sEditedNewCols = new Set<string>();
 
 /** Where the load goes on from: a file, and how many of its rows are dealt with. */
 let sPlace = { file: 0, rows: 0 };
@@ -204,17 +317,42 @@ let sBatchSize = 1000;
 let sRefused: { file: number; line: number; reason: string; row: readonly string[] }[] = [];
 /** What this login has loaded, so the same file is not loaded twice unnoticed. */
 let sLoaded: { file: ImportSource; path: string; saved: number; at: number }[] = [];
-let sRecord: { createdAt: number; put: (aJob: ImportJob) => void; isDue: () => boolean } | undefined;
+let sRecord: { createdAt: number; autoEncoding: boolean; snapshot?: ImportState; put: (aJob: ImportJob) => void; isDue: () => boolean } | undefined;
 /** Rows are on their way: how they went has to be waited for. */
 let sIsSending = false;
 
-export const isLoading = (aLoad = sState.load) => !!aLoad && ['creating', 'running', 'stopping'].includes(aLoad.status);
+export const isLoading = (aLoad = sState.load) => !!aLoad && ['creating', 'clearing', 'running', 'stopping'].includes(aLoad.status);
 const askBeforeLeaving = (aEvent: BeforeUnloadEvent) => aEvent.preventDefault();
+
+export const hasManualEncoding = () => sUserEncoding;
 
 /** Lets go of the files and starts over. */
 export const resetImport = () => {
     for (const sTurns of [sScans, sChecks, sLoads]) sTurns.end();
-    sTableTurn++;
+    sListTurn++;
+    sSchemaTurn++;
+    sRestoreTurn++;
+    sRefreshChoice = undefined;
+    sBatchId++;
+    sPreviewJsonSource = false;
+    sPreviewFlattened = false;
+    sExistingMappedNames = [];
+    sExistingFlattened = false;
+    sExistingJsonSource = false;
+    sManualMapping = false;
+    sNewMappedNames = [];
+    sNewFlattened = false;
+    sNewJsonSource = false;
+    sInferredTypes = [];
+    sEditedNewCols.clear();
+    sNeedDetect = false;
+    sNeedSeparatorDetect = false;
+    sDetectedSeparatorFromId = undefined;
+    sDetectedEncodingFromId = undefined;
+    sDetectedFiles.clear();
+    sUserSeparator = false;
+    sUserEncoding = false;
+    sUserTimeFormat = false;
     sRecord = undefined;
     sPlace = { file: 0, rows: 0 };
     sRefused = [];
@@ -243,11 +381,17 @@ const pathOf = ({ database, user, name }: Pick<CatalogTable, 'database' | 'user'
 
 /** The file says itself what its columns are. */
 export const isTyped = ({ files }: Pick<ImportState, 'files'>) => !!files[0]?.fields;
+const isDelimited = ({ file }: ImportFile) => !isParquet(file.name) && !isJsonFile(file.name);
+const firstIsJson = () => !!sState.files[0] && isJsonFile(sState.files[0].file.name);
 
 const columnsDiffer = (aFile: ImportFile, aFirst: ImportFile) =>
     isParquet(aFile.file.name) !== isParquet(aFirst.file.name) ||
     !aFile.columns.every((aName) => aFirst.columns.includes(aName)) ||
     (!isJsonFile(aFile.file.name) && aFile.columns.length !== aFirst.columns.length);
+
+/** Effective reading options for a specific file, honoring per-file auto-detected encoding when active. */
+export const fileOptions = (aOptions: ImportOptions, aFile: Pick<ImportFile, 'encoding'>): ImportOptions =>
+    aFile.encoding ? { ...aOptions, encoding: aFile.encoding } : aOptions;
 
 /** Reads the files that are not read yet, to the end: their columns, how many rows, how long the values are. */
 const scan = async () => {
@@ -255,22 +399,28 @@ const scan = async () => {
     const isStale = () => sSignal.aborted;
     const put = (aId: number, aChange: Partial<ImportFile>) =>
         update({ files: sState.files.map((aFile) => (aFile.id === aId ? { ...aFile, ...aChange } : aFile)) });
-    for (const { id, file, status } of sState.files) {
-        if (status !== 'reading') continue;
+    for (let sIndex = 0; sIndex < sState.files.length; sIndex++) {
+        const sEntry = sState.files[sIndex];
+        if (!sEntry || sEntry.status !== 'reading') continue;
+        const { id, file } = sEntry;
         const isFirst = () => sState.files[0]?.id === id;
-        let rows = 0;
-        const bytes: number[] = [];
-        let columns: readonly string[] = [];
-        let fields: ImportFile['fields'];
-        let sSample: string[][] = [];
-        try {
-            for await (const sBatch of readRows(file, sState.options, undefined, sSignal)) {
+        const sReadOnce = async (aEntry: ImportFile, aStrictUtf8: boolean) => {
+            let rows = 0;
+            const bytes: number[] = [];
+            let columns: readonly string[] = [];
+            let fields: ImportFile['fields'];
+            let sSample: string[][] = [];
+            let sHasNonAscii = false;
+            for await (const sBatch of readRows(file, { ...fileOptions(sState.options, aEntry), strictUtf8: aStrictUtf8 }, undefined, sSignal)) {
                 if (isStale()) return;
                 [columns, fields] = [sBatch.columns, sBatch.fields];
+                if (aStrictUtf8 && !sHasNonAscii && columns.some((aName) => byteLength(aName) > aName.length)) sHasNonAscii = true;
                 rows += sBatch.rows.length;
                 for (const sRow of sBatch.rows)
                     for (let i = 0; i < columns.length; i++) {
-                        const sBytes = byteLength(sRow[i] ?? '');
+                        const sCell = sRow[i] ?? '';
+                        const sBytes = byteLength(sCell);
+                        if (aStrictUtf8 && !sHasNonAscii && sBytes > sCell.length) sHasNonAscii = true;
                         if (!(sBytes <= bytes[i])) bytes[i] = sBytes;
                     }
                 put(id, { rows, columns, bytes, fields, read: sBatch.bytes });
@@ -280,6 +430,7 @@ const scan = async () => {
                 }
             }
             if (isStale()) return;
+            if (aStrictUtf8 && sHasNonAscii) sDetectedFiles.set(id, { encoding: 'utf-8', definite: true });
             if (!rows) put(id, { status: 'failed', reason: (t) => t('workspace.import.file.empty.error') });
             else if (!isFirst() && columnsDiffer(sState.files.find((aFile) => aFile.id === id)!, sState.files[0])) {
                 const { name } = sState.files[0].file;
@@ -289,9 +440,47 @@ const scan = async () => {
                 if (isFirst()) showSample(columns, sSample);
                 put(id, { status: 'ready', read: file.size });
             }
+        };
+        const sEffective = fileOptions(sState.options, sEntry).encoding;
+        const sStrictUtf8 = !sUserEncoding && !isParquet(file.name) && sEffective === 'utf-8';
+        try {
+            await sReadOnce(sEntry, sStrictUtf8);
         } catch (aError) {
             if (isStale()) return;
-            put(id, { status: 'failed', reason: readFailure(aError) });
+            if (aError instanceof InvalidUtf8Error && sStrictUtf8 && !sUserEncoding) {
+                const sResolved = aError.encoding;
+                sDetectedFiles.set(id, { encoding: sResolved, definite: true });
+                const sUpdateBatch =
+                    sDetectedEncodingFromId === id || !sState.files.some((aFile) => aFile.id !== id && sDetectedFiles.get(aFile.id)?.definite);
+                const sBatchEncoding = sUpdateBatch ? sResolved : sState.options.encoding;
+                if (sUpdateBatch) sDetectedEncodingFromId = id;
+                const sUpdatedFiles = sState.files.map((aFile) => {
+                    if (aFile.id === id) {
+                        const sOwn = sResolved !== sBatchEncoding ? sResolved : undefined;
+                        return { ...unread(aFile), encoding: sOwn };
+                    }
+                    if (sUpdateBatch && !isParquet(aFile.file.name)) {
+                        const sOwnEncoding = sDetectedFiles.get(aFile.id)?.encoding ?? aFile.encoding ?? sState.options.encoding;
+                        const sOwn = sOwnEncoding !== sBatchEncoding ? sOwnEncoding : undefined;
+                        return aFile.encoding === sOwn ? aFile : { ...aFile, encoding: sOwn };
+                    }
+                    return aFile;
+                });
+                update({
+                    options: sBatchEncoding !== sState.options.encoding ? { ...sState.options, encoding: sBatchEncoding } : sState.options,
+                    files: sUpdatedFiles,
+                });
+                const sRetryEntry = sState.files.find((aFile) => aFile.id === id);
+                if (!sRetryEntry) return;
+                try {
+                    await sReadOnce(sRetryEntry, false);
+                } catch (aRetryError) {
+                    if (isStale()) return;
+                    put(id, { status: 'failed', reason: readFailure(aRetryError) });
+                }
+            } else {
+                put(id, { status: 'failed', reason: readFailure(aError) });
+            }
         }
     }
     if (!sState.files.every(({ status }) => status === 'ready')) return;
@@ -299,70 +488,294 @@ const scan = async () => {
     if (sState.again && sState.step === 0) await repeatChoices(sState.again);
 };
 
-const describe = (aNames: readonly string[], aRows: readonly (readonly string[])[], aBytes?: readonly number[]) => {
-    const sFields = sState.files[0]?.fields;
-    return sFields ? describeFields(sFields, aRows, aBytes) : describeColumns(aNames, aRows, aBytes);
+/** Configured user-entered NULL tokens parsed from `nullValuesText`. */
+export const nullValuesOf = ({ nullValuesText }: Pick<ImportOptions, 'nullValuesText'>): string[] => parseNullValues(nullValuesText);
+
+/** Longest UTF-8 byte length among chosen files' tag stems (for TAG filename mode). */
+export const tagStemBytes = ({ files }: Pick<ImportState, 'files'>): number =>
+    Math.max(0, ...files.map(({ file }) => byteLength(fileTagStem(file.name))));
+
+/** What keeps step 1 (file reading options) from proceeding, or nothing. */
+export const readingError = (aState: ImportState): Words | undefined => {
+    const { files, options } = aState;
+    if (!files.length) return undefined;
+    if (files.some(isDelimited)) {
+        if (!options.separator) return (t) => t('workspace.import.separator.empty.error');
+        if (!isSupportedSeparator(options.separator)) return (t) => t('workspace.import.separator.unsupported.error');
+        if (!Number.isSafeInteger(options.skipRows) || options.skipRows < 0 || options.skipRows > 99_999)
+            return (t) => t('workspace.import.skip-rows.invalid.error');
+    }
+    if (!isTyped(aState) && options.timeFormat === 'custom' && !validateTimePattern(options.customTimePattern))
+        return (t) => t('workspace.import.time-pattern.invalid.error');
+    return undefined;
 };
 
-const showSample = (aColumns: readonly string[], aRows: readonly (readonly string[])[]) => {
-    const columns = describe(aColumns, aRows);
-    if (isTyped(sState)) return update({ columns, sample: aRows });
-    // no column has a time's name: a number that could be one is read so if it is sent to a time column
-    const timeFormat =
-        columns.find((aColumn) => aColumn.timeFormat)?.timeFormat ??
-        aColumns
+const describe = (aNames: readonly string[], aRows: readonly (readonly string[])[], aBytes?: readonly number[]) => {
+    const sFields = sState.files[0]?.fields;
+    const sOptions = {
+        nullValues: nullValuesOf(sState.options),
+        timeFormat: sState.options.timeFormat,
+        customTimePattern: sState.options.customTimePattern,
+        timeZone: normalizeTimeZone(sState.options.timeZone),
+    };
+    return sFields ? describeFields(sFields, aRows, aBytes, sOptions) : describeColumns(aNames, aRows, aBytes, sOptions);
+};
+
+const inferTimeFormat = (aColumns: readonly SourceColumn[], aNames: readonly string[], aRows: readonly (readonly string[])[]) => {
+    const sNulls = nullValuesOf(sState.options);
+    return (
+        aColumns.find((aColumn) => aColumn.timeFormat)?.timeFormat ??
+        aNames
             .map((_, i) =>
                 detectTimeFormat(
                     'time',
                     aRows.map((aRow) => aRow[i] ?? ''),
+                    sNulls,
                 ),
             )
-            .find(Boolean);
-    // the user's own choice stays
-    const sKept = sState.detected.timeFormat !== undefined && sState.options.timeFormat !== sState.detected.timeFormat;
+            .find(Boolean)
+    );
+};
+
+const showSample = (aColumns: readonly string[], aRows: readonly (readonly string[])[]) => {
+    // While the new read is pending, the visible columns still use the previous file's settings.
+    sPreviewJsonSource = firstIsJson();
+    sPreviewFlattened = sState.options.flattenJson;
+    const columns = describe(aColumns, aRows);
+    if (isTyped(sState)) return update({ columns, sample: aRows });
+    const timeFormat = inferTimeFormat(columns, aColumns, aRows);
+    // the user's own choice (including custom format and restored Load history options) stays
+    const sKept =
+        sUserTimeFormat ||
+        sState.options.timeFormat === 'custom' ||
+        (sState.detected.timeFormat !== undefined && sState.options.timeFormat !== sState.detected.timeFormat);
     update({
         columns,
         sample: aRows,
-        detected: { ...sState.detected, timeFormat },
-        options: timeFormat && !sKept ? { ...sState.options, timeFormat } : sState.options,
+        detected: { ...sState.detected, timeFormat: timeFormat === 'custom' ? sState.detected.timeFormat : timeFormat },
+        options: timeFormat && timeFormat !== 'custom' && !sKept ? { ...sState.options, timeFormat } : sState.options,
     });
 };
 
-let sOffered = '';
+/** Reserved target columns currently owned by fixed constants or a non-column TAG mode. */
+const reservedTargets = ({ table, schema, fixedValues, existingTagMode }: Pick<ImportState, 'table' | 'schema' | 'fixedValues' | 'existingTagMode'>) => {
+    const sReserved = new Set<string>(Object.keys(fixedValues));
+    if (table?.kind === 'TAG' && existingTagMode !== 'column') {
+        const sTag = tagColumnOf(schema);
+        if (sTag) sReserved.add(sTag.name);
+    }
+    return sReserved;
+};
+
+// Same escaping as readRows.jsonCells. Only a top-level key survives a round trip through escaping.
+const escapeSourceName = (aName: string) => aName.replace(/[.\\]/g, '\\$&');
+const translateSourceName = (aOldName: string, aWasFlattened: boolean, aNowFlattened: boolean): string | undefined => {
+    if (aWasFlattened === aNowFlattened) return aOldName;
+    if (aNowFlattened) return escapeSourceName(aOldName);
+    const sKey = aOldName.replace(/\\([.\\])/g, '$1');
+    return escapeSourceName(sKey) === aOldName ? sKey : undefined;
+};
+
+/** Only the first file supplies the names. A later JSON file does not turn a CSV header into a path. */
+const currentSourceNames = (aNames: readonly string[], aWasJson: boolean, aWasFlattened: boolean) => {
+    const sWasEscaped = aWasJson && aWasFlattened;
+    const sNowEscaped = sPreviewJsonSource && sPreviewFlattened;
+    const changedPaths = sWasEscaped !== sNowEscaped;
+    const names = changedPaths ? aNames.map((aName) => translateSourceName(aName, sWasEscaped, sNowEscaped)) : aNames;
+    return { names, changedPaths };
+};
+
+/** Keep explicit skips and leave ambiguous names unassigned. */
+const targetsBySource = (aNames: readonly (string | undefined)[], aMapping: readonly string[]) => {
+    const sTargets = new Map<string, string>();
+    aNames.forEach((aName, i) => {
+        if (aName !== undefined) sTargets.set(aName, sTargets.has(aName) ? '' : aMapping[i] ?? '');
+    });
+    return sTargets;
+};
+
+/** A new first file can put the same sources in a different order. Never guess by position. */
+const remapColumns = (aColumns: readonly SourceColumn[], aSchema: CatalogSchema) => {
+    const { names: sOldNames, changedPaths } = currentSourceNames(sExistingMappedNames, sExistingJsonSource, sExistingFlattened);
+    if (aColumns.length === sOldNames.length && aColumns.every(({ name }, i) => name === sOldNames[i])) return sState.mapping;
+    const sReserved = reservedTargets(sState);
+    const sTargets = targetsBySource(sOldNames, sState.mapping);
+    // A missing nested path must stay unmapped even if a literal key happens to match its target.
+    const sKeepPaths = changedPaths && (sManualMapping || sState.mapping.some(Boolean));
+    const sKept = aColumns.some(({ name }) => (sManualMapping ? sTargets.has(name) : !!sTargets.get(name)));
+    if (!sKeepPaths && !sKept) return matchColumns(aColumns, aSchema, sReserved);
+    return aColumns.map(({ name }) => {
+        const sTarget = sTargets.get(name);
+        if (!sTarget || sReserved.has(sTarget)) return '';
+        sReserved.add(sTarget);
+        return sTarget;
+    });
+};
+
+const offerNewColumns = (newTable: NewTable, columns: readonly SourceColumn[], sNames: readonly string[]): NewTable => {
+    const { names: sOldNames } = currentSourceNames(sNewMappedNames, sNewJsonSource, sNewFlattened);
+    const sSameNames = sNames.length === sOldNames.length && sNames.every((aName, i) => aName === sOldNames[i]);
+    const sAvailable = new Set(sNames);
+    const sEdited = new Set<string>();
+    sOldNames.forEach((aName, i) => {
+        if (aName !== undefined && sAvailable.has(aName) && sEditedNewCols.has(sNewMappedNames[i])) sEdited.add(aName);
+    });
+    sEditedNewCols = sEdited;
+    sNewMappedNames = sNames;
+    sNewFlattened = sPreviewFlattened;
+    sNewJsonSource = sPreviewJsonSource;
+    if (newTable.columns.length && sSameNames && columns.every(({ type }, i) => type === sInferredTypes[i])) return newTable;
+    const sTagMode = effectiveTagMode(newTable);
+    const sSuggested = suggestColumns(newTable.kind, columns, { autoId: newTable.autoId });
+    // Before any edits, a custom date pattern can turn the suggested TAG name into a time axis.
+    const sKeep = (sEditedNewCols.size > 0 || !sSameNames) && sOldNames.length === newTable.columns.length;
+    const sPrevious = new Map(sKeep ? newTable.columns.map((aColumn) => [sOldNames[aColumn.source], aColumn] as const) : []);
+    const sNextColumns = sSuggested.map((aColumn, i) => {
+        const sPrev = sPrevious.get(sNames[i]);
+        const sNext = sPrev ? { ...sPrev, source: i } : { ...aColumn };
+        if ((newTable.autoId && sNext.role === 'key') || (sTagMode !== 'column' && sNext.role === 'tag')) sNext.role = 'data';
+        // Follow a changed inference only for a column whose type was still automatic.
+        const sType = columns[i].type;
+        if (
+            sPrev &&
+            !sEditedNewCols.has(sNames[i]) &&
+            sPrev.role !== 'skip' &&
+            sPrev.type === sInferredTypes[sPrev.source] &&
+            sPrev.type !== sType &&
+            typeOptions(newTable.kind, sPrev.role).some(({ value }) => value === sType)
+        ) {
+            sNext.type = sType;
+            sNext.size = aColumn.size;
+        }
+        return sNext;
+    });
+    sInferredTypes = columns.map(({ type }) => type);
+    // Retained roles take precedence over suggestions, including the shared time/distance axis.
+    let sNextTable = { ...newTable, columns: sNextColumns };
+    for (const { source, role } of sNextColumns) {
+        if (role !== 'data' && role !== 'skip' && sPrevious.has(sNames[source])) sNextTable = withRole(sNextTable, source, role);
+    }
+    // A displaced suggestion can still be named NAME, TIME or VALUE. Reserve retained names first,
+    // then use the ordinary data-column naming rules (no TAG role aliases) for the displaced source.
+    for (const sColumn of sNextTable.columns) {
+        const { source, name, role } = sColumn;
+        if (role !== 'data' || sSuggested[source].role === 'data' || sEditedNewCols.has(sNames[source])) continue;
+        const sOthers = sNextTable.columns.filter((c) => c !== sColumn && c.role !== 'skip');
+        if (!sOthers.some((c) => c.name.trim().toUpperCase() === name.trim().toUpperCase())) continue;
+        const sReserved = sOthers.map((c) => ({ ...columns[c.source], name: c.name }));
+        sColumn.name = suggestColumns('LOG', [...sReserved, columns[source]])[sReserved.length].name;
+    }
+    return sNextTable;
+};
+
 /** With every file read: the columns' longest values are known, and what each could be saved as. */
 const offerColumns = () => {
     const sNames = sState.columns.map(({ name }) => name);
     const sBytes = sNames.map((aName) => Math.max(0, ...sState.files.map((aFile) => aFile.bytes[aFile.columns.indexOf(aName)] ?? 0)));
     const columns = describe(sNames, sState.sample, sBytes);
-    // one more file with the same columns leaves the choices already made
-    const sOffer = JSON.stringify(columns.map(({ name, type }) => [name, type]));
-    if (sOffer === sOffered && sState.newTable.columns.length) return update({ columns });
-    sOffered = sOffer;
+    // Sync newly inferred Unix time format when NULL settings reveal a Unix time column and user has not locked timeFormat
+    const sTimeUpdate: Partial<ImportState> = {};
+    if (!isTyped(sState) && !sUserTimeFormat && sState.options.timeFormat !== 'custom') {
+        const sInferred = inferTimeFormat(columns, sNames, sState.sample);
+        if (sInferred && sInferred !== 'custom') {
+            sTimeUpdate.detected = { ...sState.detected, timeFormat: sInferred };
+            sTimeUpdate.options = { ...sState.options, timeFormat: sInferred };
+        }
+    }
+    const mapping = sState.schema ? remapColumns(columns, sState.schema) : [];
+    if (sState.schema) rememberSources(sNames);
+    update({ columns, ...sTimeUpdate, newTable: offerNewColumns(sState.newTable, columns, sNames), mapping });
+};
+
+/** Only the latest detection may finish. Keep each setting the user chose while reading. */
+const detectAndScan = async () => {
+    const sSignal = sScans.next();
+    const { files, options } = sState;
+    // The full scan reports unreadable files. Only delimited files have a preamble to skip.
+    const detect = (aFile: ImportFile) => detectFileOptions(aFile.file, sSignal, isDelimited(aFile) ? options.skipRows : 0).catch(() => undefined);
+    const sFirstDelimited = !sUserSeparator ? files.find(isDelimited) : undefined;
+    const sProbeSeparator = !!sFirstDelimited && (sNeedSeparatorDetect || sDetectedSeparatorFromId !== sFirstDelimited.id);
+    const sDetected = sProbeSeparator ? await detect(sFirstDelimited) : undefined;
+    if (sSignal.aborted) return;
+    if (sFirstDelimited && sDetected) sDetectedFiles.set(sFirstDelimited.id, { encoding: sDetected.encoding, definite: sDetected.definiteEncoding });
+    // Keep each file on its own detected encoding so adding another file never re-decodes an existing file under the wrong charset.
+    let encoding = options.encoding;
+    let sNextFiles = files;
+    if (!sUserEncoding) {
+        encoding = 'utf-8';
+        let sFromId = files[0]?.id;
+        let sCertain = false;
+        for (const sFile of files) {
+            if (isParquet(sFile.file.name)) continue;
+            if (!sDetectedFiles.has(sFile.id)) {
+                const sResult = await detect(sFile);
+                if (sSignal.aborted) return;
+                if (sResult) sDetectedFiles.set(sFile.id, { encoding: sResult.encoding, definite: sResult.definiteEncoding });
+            }
+            const sOwn = sDetectedFiles.get(sFile.id);
+            if (sOwn?.definite && !sCertain) {
+                encoding = sOwn.encoding;
+                sFromId = sFile.id;
+                sCertain = true;
+            }
+        }
+        sDetectedEncodingFromId = sFromId;
+        sNextFiles = files.map((aFile) => {
+            if (isParquet(aFile.file.name)) return aFile;
+            const sOwnEncoding = sDetectedFiles.get(aFile.id)?.encoding ?? aFile.encoding ?? 'utf-8';
+            const sAssigned = sOwnEncoding !== encoding ? sOwnEncoding : undefined;
+            const sPrevEffective = aFile.encoding ?? options.encoding;
+            const sNextEffective = sAssigned ?? encoding;
+            const sUpdated = aFile.encoding === sAssigned ? aFile : { ...aFile, encoding: sAssigned };
+            return sPrevEffective !== sNextEffective ? unread(sUpdated) : sUpdated;
+        });
+    }
+    sNeedDetect = false;
+    sNeedSeparatorDetect = false;
+    sDetectedSeparatorFromId = sFirstDelimited?.id;
     update({
-        columns,
-        newTable: { ...sState.newTable, columns: suggestColumns(sState.newTable.kind, columns) },
-        mapping: sState.schema ? matchColumns(columns, sState.schema) : [],
+        options: { ...sState.options, separator: sDetected?.separator ?? options.separator, encoding },
+        detected: { ...sState.detected, separator: sDetected?.separator ?? sState.detected.separator },
+        ...(sNextFiles !== files ? { files: sNextFiles } : {}),
     });
+    await scan();
+};
+
+const scanFiles = () => {
+    const sFirst = sState.files.find(isDelimited);
+    const { separator, skipRows } = sState.options;
+    // Adding or removing a file must also respect an invalid CSV setting. JSON alone can proceed.
+    if (sFirst && (!isSupportedSeparator(separator) || skipRows < 0)) {
+        sScans.next();
+        return;
+    }
+    if (sNeedDetect && (!sUserSeparator || !sUserEncoding)) return detectAndScan();
+    return scan();
 };
 
 export const addFiles = async (aFiles: readonly ImportSource[]) => {
     if (isLoading()) return;
     if (sState.load) resetImport();
     const isFirst = !sState.files.length;
+    const sHadDelimited = sState.files.some(isDelimited);
     const sNew = aFiles
         // the same file chosen again
         .filter((aFile) => !sState.files.some(({ file }) => isSameFile(file, aFile)))
         .map((file): ImportFile => ({ id: sNextId++, file, status: 'reading', read: 0, rows: 0, columns: [], bytes: [] }));
     if (!sNew.length) return;
     update({ files: [...sState.files, ...sNew], step: 0, viewing: false, check: undefined });
-    if (isFirst && !isParquet(sNew[0].file.name) && !sState.again?.spec.options) {
-        const sSignal = sScans.next();
-        const sDetected = await detectOptions(sNew[0].file, sSignal).catch(() => undefined);
-        // when it cannot be read, the scan says so
-        if (sSignal.aborted) return;
-        if (sDetected) update({ options: { ...sState.options, ...sDetected }, detected: { separator: sDetected.separator } });
+    const sHasText = sNew.some(({ file }) => !isParquet(file.name));
+    if (isFirst) {
+        sNeedDetect = sHasText && (!sState.again?.spec.options || !sUserEncoding);
+        sNeedSeparatorDetect = sHasText && !sUserSeparator && !sState.again?.spec.options && sNew.some(isDelimited);
+    } else {
+        if (!sUserSeparator && !sHadDelimited && sNew.some(isDelimited)) {
+            sNeedDetect = true;
+            sNeedSeparatorDetect = true;
+        }
+        if (!sUserEncoding && sHasText) sNeedDetect = true;
     }
-    await scan();
+    await scanFiles();
 };
 
 const unread = (aFile: ImportFile): ImportFile => ({ ...aFile, status: 'reading', read: 0, rows: 0, reason: undefined });
@@ -371,13 +784,23 @@ const unread = (aFile: ImportFile): ImportFile => ({ ...aFile, status: 'reading'
 const keepFiles = (aFiles: readonly ImportFile[]) => {
     // the first one's columns are what the others are held to
     const sFirstGone = sState.files[0].id !== aFiles[0].id;
-    update({ files: sFirstGone ? aFiles.map(unread) : aFiles, step: 0, check: undefined });
+    const sKeptIds = new Set(aFiles.map(({ id }) => id));
+    for (const sId of [...sDetectedFiles.keys()]) if (!sKeptIds.has(sId)) sDetectedFiles.delete(sId);
+    const gone = (aId?: number) => aId !== undefined && !sKeptIds.has(aId);
+    const sSepGone = !sUserSeparator && gone(sDetectedSeparatorFromId);
+    const sEncGone = !sUserEncoding && gone(sDetectedEncodingFromId);
+    const sReread = sFirstGone || sSepGone || sEncGone;
+    if (sReread) {
+        sNeedDetect = aFiles.some(({ file }) => !isParquet(file.name));
+        if (sFirstGone || sSepGone) sNeedSeparatorDetect = true;
+    }
+    update({ files: sReread ? aFiles.map(unread) : aFiles, step: 0, check: undefined, ...(sFirstGone ? { columns: [], sample: [] } : {}) });
 };
 export const removeFile = (aId: number) => {
     const files = sState.files.filter(({ id }) => id !== aId);
     if (!files.length) return resetImport();
     keepFiles(files);
-    void scan();
+    void scanFiles();
 };
 /** The files of a stage that are picked, in place of what is there. A file that stays is not read again. */
 export const chooseStageFiles = async (aFiles: readonly StageSource[]) => {
@@ -385,20 +808,71 @@ export const chooseStageFiles = async (aFiles: readonly StageSource[]) => {
     const sKept = sState.load ? [] : sState.files.filter(({ file, status }) => status !== 'failed' && aFiles.some((aFile) => isSameFile(aFile, file)));
     if (sKept.length) {
         keepFiles(sKept);
-        if (aFiles.length === sKept.length) return scan();
+        if (aFiles.length === sKept.length) return scanFiles();
     } else resetImport();
     await addFiles(aFiles);
 };
 
 export const setReading = (aChange: Partial<ImportOptions>) => {
-    update({ options: { ...sState.options, ...aChange }, check: undefined });
-    if (!('separator' in aChange || 'header' in aChange || 'encoding' in aChange)) return;
-    update({ files: sState.files.map(unread) });
-    void scan();
+    const sNext: ImportOptions = { ...sState.options, ...aChange };
+    const sHasText = sState.files.some(isDelimited);
+    if ('timeZone' in aChange) sNext.timeZone = normalizeTimeZone(aChange.timeZone ?? '');
+    if ('separator' in aChange) sUserSeparator = true;
+    if ('encoding' in aChange) sUserEncoding = true;
+    if ('timeFormat' in aChange) sUserTimeFormat = true;
+    if ('skipRows' in aChange) {
+        const sRaw = aChange.skipRows;
+        sNext.skipRows = typeof sRaw === 'number' && Number.isSafeInteger(sRaw) && sRaw >= 0 && sRaw <= 99_999 ? sRaw : -1;
+        if (!sUserSeparator && sHasText && sNext.skipRows >= 0) {
+            sNeedDetect = true;
+            sNeedSeparatorDetect = true;
+        }
+    }
+    const sOtherReread = 'separator' in aChange || 'header' in aChange || 'skipRows' in aChange || 'flattenJson' in aChange;
+    const sEncodingChange = 'encoding' in aChange;
+    const sNextFiles =
+        sOtherReread || sEncodingChange
+            ? sState.files.map((aFile) => {
+                  const sCleared = sEncodingChange ? { ...aFile, encoding: undefined } : aFile;
+                  if (sOtherReread || aFile.status === 'reading') return unread(sCleared);
+                  const sPrevEffective = aFile.encoding ?? sState.options.encoding;
+                  return sPrevEffective !== sNext.encoding ? unread(sCleared) : sCleared;
+              })
+            : sState.files;
+    const sReread = sOtherReread || (sEncodingChange && sNextFiles.some(({ status }) => status === 'reading'));
+    update({
+        options: sNext,
+        check: undefined,
+        ...('skipRows' in aChange && sNext.skipRows >= 0 ? { skipRowsDraft: undefined } : {}),
+        ...(sOtherReread || sEncodingChange ? { files: sNextFiles } : {}),
+    });
+    if (sReread) {
+        void scanFiles();
+        return;
+    }
+    // Re-evaluate 200-row sample type inference when NULL tokens, custom time pattern, or time format change
+    if (sState.columns.length && sState.files.every(({ status }) => status === 'ready')) offerColumns();
+};
+
+/** Parses raw skip-rows text input, preserving invalid text in state until fixed. */
+export const setSkipRowsInput = (aRaw: string) => {
+    const sTrim = aRaw.trim();
+    if (!sTrim) return setReading({ skipRows: 0 });
+    if (/^\d+$/.test(sTrim)) {
+        const sNum = Number(sTrim);
+        if (Number.isSafeInteger(sNum) && sNum <= 99_999) return setReading({ skipRows: sNum });
+    }
+    // The viewer reads a negative draft as zero skipped lines. A completed CSV read from line one
+    // is still accurate and can stay open. Any change to the actual read goes through setReading.
+    const { options, files } = sState;
+    if (options.skipRows <= 0 && files.length && files.every((aFile) => isDelimited(aFile) && aFile.status === 'ready'))
+        return update({ skipRowsDraft: aRaw, options: { ...options, skipRows: -1 }, check: undefined });
+    update({ skipRowsDraft: aRaw });
+    setReading({ skipRows: -1 });
 };
 
 export const goToStep = (step: 0 | 1 | 2) => {
-    if (sState.load) return;
+    if (sState.load || (step === 2 && !sState.isNew && !sState.schema)) return;
     // the check that is left is not read to its end
     if (step !== 2 && sState.check?.status === 'running') {
         sChecks.end();
@@ -406,6 +880,12 @@ export const goToStep = (step: 0 | 1 | 2) => {
     }
     update({ step, viewing: false, again: undefined });
     if (step === 1 && sState.tables.status !== 'loading') void readTables();
+    if (step !== 1) {
+        // A refresh from the table step cannot follow the user back to files or into a check.
+        sListTurn++;
+        if (step === 2) sRestoreTurn++;
+        if (sState.tables.status === 'loading') update({ tables: { status: 'none', list: [] } });
+    }
     if (step === 2) void runCheck();
 };
 export const setViewing = (viewing: boolean) => update({ viewing });
@@ -425,19 +905,45 @@ const neededFor = (aFlag: number): Needed | undefined => {
     return aFlag & E_COLUMN_FLAG.PK && !(aFlag & AUTO_INCREMENT) ? 'key' : undefined;
 };
 
-const readTables = async () => {
-    const sTurn = sTableTurn;
+const findTable = (aList: readonly CatalogTable[], { database, user, name }: Pick<CatalogTable, 'database' | 'user' | 'name'>) =>
+    aList.find((aTable) => aTable.database === database && aTable.user === user && aTable.name === name);
+const sameTableVersion = (a: CatalogTable, b: CatalogTable) => a.id === b.id && a.databaseId === b.databaseId && a.kind === b.kind;
+
+const emptySchema = () => ({ schema: undefined, schemaError: undefined, mapping: [], fixedValues: {}, existingTagMode: 'column' as const });
+
+const readTables = async (): Promise<boolean> => {
+    const sTurn = ++sListTurn;
     update({ tables: { ...sState.tables, status: sState.tables.list.length ? 'ok' : 'loading' } });
     try {
         const [sList] = await Promise.all([listCatalogTables(), ensureCurrentDatabase()]);
-        if (sTurn !== sTableTurn) return;
-        const list = sList.filter(({ kind, databaseId }) => LOADABLE_KINDS.includes(kind) && isDatabaseWritable(databaseId));
-        update({ tables: { status: 'ok', list } });
-        // nothing to load into yet
-        if (!list.length) update({ isNew: true });
+        if (sTurn !== sListTurn) return false;
+        const list = sList.filter(({ kind, databaseId, writable }) => LOADABLE_KINDS.includes(kind) && isDatabaseWritable(databaseId) && writable !== false);
+        const tables = { status: 'ok' as const, list };
+        const { table, step } = sState;
+        const sTarget = table ?? sRefreshChoice?.table;
+        const sSame = sTarget && findTable(list, sTarget);
+        if (!list.length || (sTarget && !sSame)) {
+            sRefreshChoice = undefined;
+            if (table) sSchemaTurn++;
+            sChecks.end();
+            update({
+                tables,
+                step: step === 2 ? 1 : step,
+                isNew: !list.length || sState.isNew,
+                table: undefined,
+                ...emptySchema(),
+                check: undefined,
+            });
+        } else {
+            update({ tables });
+            if (sSame && !sState.isNew && (!table || !sameTableVersion(sSame, table) || !sState.schema)) {
+                if (!(await pickTableInternal(sSame))) return false;
+            }
+        }
+        return sTurn === sListTurn;
     } catch (aError) {
-        if (sTurn !== sTableTurn) return;
-        update({ tables: { status: 'error', list: [], reason: failureOf(aError) } });
+        if (sTurn === sListTurn) update({ tables: { status: 'error', list: [], reason: failureOf(aError) } });
+        return false;
     }
 };
 export const retryTables = () => void readTables();
@@ -450,8 +956,8 @@ const ALIKE: readonly RegExp[] = [
 ];
 
 /** Which column each of the file's goes to: the one of the same name, or of a name that says the same. */
-const matchColumns = (aSources: readonly SourceColumn[], aSchema: CatalogSchema): string[] => {
-    const sFree = targetColumns(aSchema);
+const matchColumns = (aSources: readonly SourceColumn[], aSchema: CatalogSchema, aReserved?: ReadonlySet<string>): string[] => {
+    const sFree = targetColumns(aSchema).filter(({ name }) => !aReserved?.has(name));
     const sMapping = aSources.map(() => '');
     const take = (aTest: (aSource: string, aTarget: string) => boolean) =>
         aSources.forEach(({ name }, i) => {
@@ -463,38 +969,203 @@ const matchColumns = (aSources: readonly SourceColumn[], aSchema: CatalogSchema)
     return sMapping;
 };
 
-export const pickTable = async (aTable: CatalogTable) => {
-    const sTurn = ++sTableTurn;
-    update({ table: aTable, schema: undefined, schemaError: undefined, mapping: [] });
+export const tagColumnOf = (aSchema?: CatalogSchema) => aSchema?.columns.find(({ flag }) => !!(flag & E_COLUMN_FLAG.TAGNAME));
+
+/** Whether a table belongs to the active database and logged-in user. */
+export const isOwnTable = ({ database, user }: Pick<CatalogTable, 'database' | 'user'>) =>
+    database === getCurrentDatabaseName() && user === String(getUserName()).toUpperCase();
+
+/** Qualified table path for SQL statements (short when own, full 3-part path when another owner or DB). */
+export const tableSqlPath = (aTable: Pick<CatalogTable, 'database' | 'user' | 'name'>) =>
+    isOwnTable(aTable) ? nameSql(aTable.name) : pathOf(aTable);
+
+/** Human-readable table label that distinguishes non-own tables by owner/database. */
+export const tableDisplayPath = ({ isNew, newTable, table }: Pick<ImportState, 'isNew' | 'newTable' | 'table'>): string => {
+    if (isNew) return newTable.name.trim().toUpperCase();
+    if (!table) return '';
+    if (isOwnTable(table)) return table.name;
+    return table.database === getCurrentDatabaseName() ? `${table.user}.${table.name}` : `${table.database}.${table.user}.${table.name}`;
+};
+
+/** Verified on Machbase Neo 8.7.5: LOG & TRANSACTION support TRUNCATE TABLE; TAG, LOOKUP & VOLATILE require DELETE FROM. */
+export const clearTableSql = (aKind: string, aPath: string): string =>
+    aKind === 'LOG' || aKind === 'TRANSACTION' ? `TRUNCATE TABLE ${aPath}` : `DELETE FROM ${aPath}`;
+
+const parseTargetSpec = (aColumn: CatalogSchema['columns'][number]): TargetColumn => {
+    const [, type, sSize, sScale] = /^([A-Z0-9]+)(?:\((\d+)(?:\s*,\s*(\d+))?\))?/.exec(aColumn.type)!;
+    return {
+        name: aColumn.name,
+        type,
+        size: sSize ? Number(sSize) : undefined,
+        scale: sScale ? Number(sScale) : undefined,
+        needed: neededFor(aColumn.flag),
+    };
+};
+
+const rememberSources = (aNames: readonly string[]) => {
+    sExistingMappedNames = aNames;
+    sExistingFlattened = sPreviewFlattened;
+    sExistingJsonSource = sPreviewJsonSource;
+};
+
+const pickTableInternal = async (aTable: CatalogTable): Promise<boolean> => {
+    const sTurn = ++sSchemaTurn;
+    if (sRefreshChoice && !sameTableVersion(aTable, sRefreshChoice.table)) sRefreshChoice = undefined;
+    sManualMapping = false;
+    sChecks.end();
+    update({
+        step: sState.step === 2 ? 1 : sState.step,
+        table: aTable,
+        ...emptySchema(),
+        writeMode: 'append',
+        check: undefined,
+    });
     try {
         const schema = await readSchema(aTable);
-        if (sTurn === sTableTurn) update({ schema, mapping: matchColumns(sState.columns, schema) });
+        if (sTurn !== sSchemaTurn) return false;
+        const sRefresh = sRefreshChoice && sameTableVersion(aTable, sRefreshChoice.table) ? sRefreshChoice : undefined;
+        sRefreshChoice = undefined;
+        if (sRefresh?.manual) {
+            const sTargets = new Set(targetColumns(schema).map(({ name }) => name));
+            const { names } = currentSourceNames(sRefresh.sourceNames, sRefresh.isJson, sRefresh.flattened);
+            const sBySource = targetsBySource(names, sRefresh.mapping);
+            const sCurrentNames = sState.columns.length ? sState.columns.map(({ name }) => name) : sRefresh.sourceNames;
+            const sNextMappingRaw = sCurrentNames.map((aName) => {
+                const sTargetName = sBySource.get(aName);
+                return sTargetName && sTargets.has(sTargetName) ? sTargetName : '';
+            });
+            const sTagCol = aTable.kind === 'TAG' ? tagColumnOf(schema) : undefined;
+            const sNextTagMode: TagNameMode = sTagCol ? sRefresh.existingTagMode : 'column';
+            const sNextMapping =
+                sTagCol && sNextTagMode !== 'column' ? sNextMappingRaw.map((aName) => (aName === sTagCol.name ? '' : aName)) : sNextMappingRaw;
+            const sNextFixed = Object.fromEntries(
+                Object.entries(sRefresh.fixedValues).filter(([aName]) => sTargets.has(aName) && !sNextMapping.includes(aName)),
+            );
+            sManualMapping = true;
+            rememberSources(sCurrentNames);
+            update({ schema, mapping: sNextMapping, fixedValues: sNextFixed, existingTagMode: sNextTagMode });
+        } else {
+            rememberSources(sState.columns.map(({ name }) => name));
+            update({ schema, mapping: matchColumns(sState.columns, schema), fixedValues: {}, existingTagMode: 'column' });
+        }
+        return sTurn === sSchemaTurn;
     } catch (aError) {
-        if (sTurn === sTableTurn) update({ schemaError: failureOf(aError) });
+        if (sTurn === sSchemaTurn) update({ schemaError: failureOf(aError) });
+        return false;
     }
+};
+export const pickTable = async (aTable: CatalogTable) => {
+    sRestoreTurn++;
+    await pickTableInternal(aTable);
+};
+
+/** A check belongs to the exact columns and table it read, including when it is still running. */
+const updateColumns = (aChange: Partial<ImportState>) => {
+    sChecks.end();
+    update({ ...aChange, check: undefined });
 };
 
 /** Sends a column of the file to a column of the table. Answers the file's column that had it. */
 export const mapColumn = (aSource: number, aTarget: string): string | undefined => {
+    sManualMapping = true;
     const sHad = aTarget ? sState.mapping.findIndex((aName, i) => aName === aTarget && i !== aSource) : -1;
-    update({ mapping: sState.mapping.map((aName, i) => (i === aSource ? aTarget : i === sHad ? '' : aName)) });
+    const sNextFixed = { ...sState.fixedValues };
+    let sNextTagMode = sState.existingTagMode;
+    if (aTarget) {
+        delete sNextFixed[aTarget];
+        if (tagColumnOf(sState.schema)?.name === aTarget) sNextTagMode = 'column';
+    }
+    updateColumns({
+        mapping: sState.mapping.map((aName, i) => (i === aSource ? aTarget : i === sHad ? '' : aName)),
+        fixedValues: sNextFixed,
+        existingTagMode: sNextTagMode,
+    });
     return sState.columns[sHad]?.name;
 };
 
-export const setIsNew = (isNew: boolean) => update({ isNew });
-export const setNewTable = (aChange: Partial<NewTable>) => update({ newTable: { ...sState.newTable, ...aChange } });
-export const setKind = (kind: NewTableKind) => setNewTable({ kind, columns: suggestColumns(kind, sState.columns), autoId: false, tagName: null });
-export const resetColumns = () =>
-    sState.isNew ? setKind(sState.newTable.kind) : sState.schema && update({ mapping: matchColumns(sState.columns, sState.schema) });
+/** Sets a fixed constant value for an unmapped existing-table column, clearing any file column mapped to it. */
+export const setFixedValue = (aColumnName: string, aValue: string) => {
+    sManualMapping = true;
+    const sNextMapping = sState.mapping.map((aName) => (aName === aColumnName ? '' : aName));
+    const sIsTag = tagColumnOf(sState.schema)?.name === aColumnName;
+    updateColumns({
+        mapping: sNextMapping,
+        fixedValues: { ...sState.fixedValues, [aColumnName]: aValue },
+        ...(sIsTag ? { existingTagMode: 'fixed' as const } : {}),
+    });
+};
+
+/** Removes a fixed constant value from an existing-table column. */
+export const removeFixedValue = (aColumnName: string) => {
+    sManualMapping = true;
+    const sNextFixed = { ...sState.fixedValues };
+    delete sNextFixed[aColumnName];
+    const sIsTag = tagColumnOf(sState.schema)?.name === aColumnName;
+    updateColumns({
+        fixedValues: sNextFixed,
+        ...(sIsTag && sState.existingTagMode === 'fixed' ? { existingTagMode: 'column' as const } : {}),
+    });
+};
+
+/** Chooses how an existing TAG table fills its tag name column (`column`, `fixed`, or `filename`). */
+export const setExistingTagMode = (aMode: TagNameMode) => {
+    const sTag = tagColumnOf(sState.schema);
+    if (!sTag) return;
+    sManualMapping = true;
+    const sNextFixed = { ...sState.fixedValues };
+    const sNextMapping = aMode === 'column' ? sState.mapping : sState.mapping.map((aName) => (aName === sTag.name ? '' : aName));
+    if (aMode === 'fixed') sNextFixed[sTag.name] = sNextFixed[sTag.name] ?? '';
+    else delete sNextFixed[sTag.name];
+    updateColumns({ existingTagMode: aMode, mapping: sNextMapping, fixedValues: sNextFixed });
+};
+
+export const setIsNew = (isNew: boolean) => {
+    if (isNew) sRestoreTurn++;
+    updateColumns({ isNew, ...(isNew ? { writeMode: 'append' as const } : {}) });
+    if (isNew) return;
+    // After a failed refresh, switching back can retry the list but cannot reuse the old selection.
+    if (sRefreshChoice && sState.tables.status === 'error') void readTables();
+    else if (sState.tables.status === 'ok' && sState.table && !sState.schema && !sState.schemaError) void pickTable(sState.table);
+};
+export const setNewTable = (aChange: Partial<NewTable>) => {
+    if (aChange.columns) {
+        const sOld = new Map(sState.newTable.columns.map((aColumn) => [aColumn.source, aColumn]));
+        for (const { source, name, role, type, size, scale } of aChange.columns) {
+            const sPrev = sOld.get(source);
+            if (!sPrev || sPrev.name !== name || sPrev.role !== role || sPrev.type !== type || sPrev.size !== size || sPrev.scale !== scale)
+                sEditedNewCols.add(sNewMappedNames[source]);
+        }
+    }
+    updateColumns({ newTable: { ...sState.newTable, ...aChange } });
+};
+export const setNewTagMode = (aMode: TagNameMode) => {
+    const { newTable } = sState;
+    const sColumns = aMode === 'column' ? newTable.columns : newTable.columns.map((aColumn) => (aColumn.role === 'tag' ? { ...aColumn, role: 'data' as const } : aColumn));
+    setNewTable({ tagMode: aMode, tagName: aMode === 'fixed' ? (newTable.tagName ?? '') : null, columns: sColumns });
+};
+export const setKind = (kind: NewTableKind) => {
+    sEditedNewCols.clear();
+    sNewMappedNames = [];
+    const { newTable, columns } = sState;
+    const sNext: NewTable = { ...newTable, kind, columns: [], autoId: false, tagName: null, tagMode: 'column' };
+    updateColumns({ newTable: offerNewColumns(sNext, columns, columns.map(({ name }) => name)) });
+};
+export const setErrorPolicy = (errorPolicy: ErrorPolicy) => update({ errorPolicy });
+export const setWriteMode = (writeMode: WriteMode) => update({ writeMode: sState.isNew ? 'append' : writeMode });
+export const resetColumns = () => {
+    if (sState.isNew) return setKind(sState.newTable.kind);
+    sManualMapping = false;
+    if (sState.schema) updateColumns({ mapping: matchColumns(sState.columns, sState.schema), fixedValues: {}, existingTagMode: 'column' });
+};
 
 /** A table made here goes to the account's own, in the current database. */
 const newTablePath = (aName: string) => {
     const sName = aName.trim().toUpperCase();
     return { name: sName, path: pathOf({ database: getCurrentDatabaseName(), user: String(getUserName()).toUpperCase(), name: sName }) };
 };
-export const newTableSql = (aTable: NewTable) => {
+export const newTableSql = (aTable: NewTable, aTagStemBytes = tagStemBytes(sState)) => {
     const sName = aTable.name.trim().toUpperCase() || 'NEW_TABLE';
-    return createTableSql(aTable, getCurrentDatabaseName() === 'MACHBASEDB' ? nameSql(sName) : newTablePath(sName).path);
+    return createTableSql(aTable, getCurrentDatabaseName() === 'MACHBASEDB' ? nameSql(sName) : newTablePath(sName).path, aTagStemBytes);
 };
 export const newTableNameError = ({ newTable, tables }: ImportState) => {
     const sUser = String(getUserName()).toUpperCase();
@@ -503,20 +1174,36 @@ export const newTableNameError = ({ newTable, tables }: ImportState) => {
     );
 };
 
-interface LoadColumn extends TargetColumn {
+export interface LoadColumn extends TargetColumn {
     source?: number;
     fixed?: string;
+    fromFileName?: boolean;
 }
 /** The table's columns that are written, and where each value comes from. */
-export const loadColumns = ({ isNew, newTable, schema, mapping }: ImportState): LoadColumn[] => {
-    if (isNew) return tableColumns(newTable).filter(({ auto }) => !auto);
+export const loadColumns = (aState: ImportState): LoadColumn[] => {
+    const { isNew, newTable, schema, mapping, fixedValues, existingTagMode, table } = aState;
+    if (isNew) return tableColumns(newTable, tagStemBytes(aState)).filter(({ auto }) => !auto);
     if (!schema) return [];
-    return mapping.flatMap((aName, source): LoadColumn[] => {
+    const sMapped: LoadColumn[] = mapping.flatMap((aName, source): LoadColumn[] => {
         const sColumn = schema.columns.find(({ name }) => name === aName);
         if (!sColumn) return [];
-        const [, type, sSize] = /^([A-Z0-9]+)(?:\((\d+)\))?/.exec(sColumn.type)!;
-        return [{ name: aName, type, size: sSize ? Number(sSize) : undefined, needed: neededFor(sColumn.flag), source }];
+        return [{ ...parseTargetSpec(sColumn), source }];
     });
+    const sUsed = new Set(sMapped.map(({ name }) => name));
+    const sTag = table?.kind === 'TAG' ? tagColumnOf(schema) : undefined;
+    if (sTag && existingTagMode === 'filename' && !sUsed.has(sTag.name)) {
+        sUsed.add(sTag.name);
+        sMapped.unshift({ ...parseTargetSpec(sTag), fromFileName: true });
+    }
+    const sTargets = targetColumns(schema);
+    for (const [aName, aValue] of Object.entries(fixedValues)) {
+        if (sUsed.has(aName)) continue;
+        const sColumn = sTargets.find(({ name }) => name === aName);
+        if (!sColumn) continue;
+        sUsed.add(aName);
+        sMapped.push({ ...parseTargetSpec(sColumn), fixed: aValue });
+    }
+    return sMapped;
 };
 export const tableLabel = ({ isNew, newTable, table }: ImportState) => (isNew ? newTable.name.trim().toUpperCase() : (table?.name ?? ''));
 
@@ -528,24 +1215,52 @@ export const loadTarget = ({ isNew, table, load }: ImportState) => {
 
 /** What keeps the step from being finished, or nothing. */
 export const mappingError = (aState: ImportState): Words | undefined => {
-    const { isNew, newTable, schema, mapping } = aState;
-    if (isNew) return columnsError(newTable);
+    const { isNew, newTable, schema, mapping, fixedValues, existingTagMode, options, files } = aState;
+    const sTime: TimeReading = { format: options.timeFormat, zone: options.timeZone, customPattern: options.customTimePattern };
+    const sNulls = nullValuesOf(options);
+    // Validate every fixed constant column and filename tag stem up front
+    const validateGenerated = (aColumns: readonly LoadColumn[]): Words | undefined => {
+        for (const sColumn of aColumns) {
+            if (sColumn.fromFileName) {
+                for (const { file } of files) {
+                    const sCheck = convert(fileTagStem(file.name), sColumn, sTime, sNulls);
+                    if ('reason' in sCheck) return (t) => `${sColumn.name}: ${say(sCheck.reason, t)}`;
+                }
+            } else if (sColumn.fixed !== undefined) {
+                const sCheck = convert(sColumn.fixed, sColumn, sTime, sNulls);
+                if ('reason' in sCheck) return (t) => `${sColumn.name}: ${say(sCheck.reason, t)}`;
+            }
+        }
+        return undefined;
+    };
+    if (isNew) return columnsError(newTable) ?? validateGenerated(loadColumns(aState));
     if (!schema) return undefined;
+    // Reject duplicate assignments (e.g. a column mapped both from the file and as a fixed/filename target)
+    const sReserved = reservedTargets(aState);
+    const sConflict = mapping.find((aName) => aName && sReserved.has(aName));
+    if (sConflict) return (t) => t('workspace.import.column-name.twice.error', { name: sConflict });
+    const sLoad = loadColumns(aState);
+    const sCovered = new Set(sLoad.map(({ name }) => name));
     const sMissing = schema.columns.flatMap(({ name, flag }) => {
         const sNeeded = neededFor(flag);
-        return sNeeded && !mapping.includes(name) ? [{ name, what: NEEDED[sNeeded] }] : [];
+        return sNeeded && !sCovered.has(name) ? [{ name, what: NEEDED[sNeeded] }] : [];
     });
     if (sMissing.length)
         return (t) => t('workspace.import.missing.mapping.error', { columns: sMissing.map(({ name, what }) => `${name} (${what(t)})`).join(', ') });
+    const sGeneratedError = validateGenerated(sLoad);
+    if (sGeneratedError) return sGeneratedError;
+    if (existingTagMode === 'fixed' && tagColumnOf(schema) && !(tagColumnOf(schema)!.name in fixedValues))
+        return (t) => t('workspace.import.missing.tag-name.error');
     return mapping.some(Boolean) ? undefined : (t) => t('workspace.import.missing.any.error');
 };
 
 // ---------- the check ----------
 
 /** How a column's times are read: a file with types of its own knows, and only its clock times take the zone. */
-export const timeOf = ({ options, columns, files }: ImportState, aSource: number) => ({
+export const timeOf = ({ options, columns, files }: ImportState, aSource: number): TimeReading => ({
     format: isTyped({ files }) ? (columns[aSource].timeFormat ?? 'iso') : options.timeFormat,
     zone: options.timeZone,
+    customPattern: isTyped({ files }) ? undefined : options.customTimePattern,
 });
 
 type Row = { values: InsertRow } | Omit<Problem, 'file' | 'line'>;
@@ -553,22 +1268,36 @@ const wrongWidth =
     (aCount: number, aWidth: number): Words =>
     (t) =>
         t('workspace.import.problem.width.error', { count: aCount, countText: count(aCount), width: count(aWidth) });
-const rowReader = (aState: ImportState) => {
+const rowReader = (aState: ImportState, aFileName = '') => {
     const sColumns = loadColumns(aState);
     const sWidth = aState.columns.length;
     const sTimes = aState.columns.map((_, i) => timeOf(aState, i));
+    const sDefaultTime: TimeReading = {
+        format: aState.options.timeFormat,
+        zone: aState.options.timeZone,
+        customPattern: aState.options.customTimePattern,
+    };
+    const sNulls = nullValuesOf(aState.options);
+    const sTagStem = fileTagStem(aFileName);
     // blanks are a value where the file has types: only a CSV writes nothing so
     const sIsTyped = isTyped(aState);
     const isBlank = (aText: string, { type, needed }: LoadColumn) =>
-        sIsTyped && !needed && aText !== '' && !aText.trim() && (type === 'VARCHAR' || type === 'TEXT');
+        sIsTyped && !needed && aText !== '' && !aText.trim() && (type === 'VARCHAR' || type === 'TEXT') && !isConfiguredNull(aText, sNulls);
     return (aRow: readonly string[]): Row => {
         if (aRow.length !== sWidth) return { column: '', value: '', reason: wrongWidth(aRow.length, sWidth) };
         const values: (string | null)[] = [];
         for (const sColumn of sColumns) {
-            const { source, fixed } = sColumn;
-            if (source === undefined) values.push(fixed!);
-            else {
-                const sConverted = isBlank(aRow[source], sColumn) ? { value: aRow[source] } : convert(aRow[source], sColumn, sTimes[source]);
+            const { source, fixed, fromFileName } = sColumn;
+            if (fromFileName) {
+                const sConverted = convert(sTagStem, sColumn, sDefaultTime, sNulls);
+                if ('reason' in sConverted) return { column: sColumn.name, value: sTagStem, reason: sConverted.reason };
+                values.push(sConverted.value);
+            } else if (source === undefined) {
+                const sConverted = convert(fixed ?? '', sColumn, sDefaultTime, sNulls);
+                if ('reason' in sConverted) return { column: sColumn.name, value: fixed ?? '', reason: sConverted.reason };
+                values.push(sConverted.value);
+            } else {
+                const sConverted = convert(aRow[source], sColumn, sTimes[source], sNulls, isBlank(aRow[source], sColumn));
                 if ('reason' in sConverted) return { column: aState.columns[source].name, value: aRow[source], reason: sConverted.reason };
                 values.push(sConverted.value);
             }
@@ -577,16 +1306,28 @@ const rowReader = (aState: ImportState) => {
     };
 };
 
+const listedEntry = async (aStage: string, aPath: string, aList: { files: readonly StageEntry[]; isCut: boolean }) => {
+    const sFound = aList.files.find(({ path }) => path === aPath);
+    if (sFound || !aList.isCut) return sFound;
+    const sOne = await readStageEntry(aStage, aPath);
+    if (!sOne.ok) throw new StatementError(sOne.reason);
+    return sOne.data;
+};
+
 /** Rows are told by their number: a stage's file that has changed since would give others under the same ones. */
 const assertUnchanged = async (aFiles: readonly ImportFile[]) => {
+    const sLocalFiles = aFiles.map(({ file }) => file).filter((aFile): aFile is File => !isStageSource(aFile));
+    for (const sFile of sLocalFiles) {
+        if (sFile.size > 0) await sFile.slice(0, 1).arrayBuffer();
+    }
     const sFiles = aFiles.map(({ file }) => file).filter(isStageSource);
     if (!sFiles.length) return;
     const sListed = await listStageEntries(sFiles[0].stage);
     if (!sListed.ok) throw new StatementError(sListed.reason);
     for (const sFile of sFiles) {
-        const sNow = sListed.data.files.find(({ path }) => path === sFile.path);
-        if (!sNow && !sListed.data.isCut) throw new FileFormatError((t) => t('workspace.import.file.stage-gone.error', { file: sFile.name }));
-        if (sNow && !isSameFile(stageSourceOf(sNow), sFile))
+        const sNow = await listedEntry(sFile.stage, sFile.path, sListed.data);
+        if (!sNow) throw new FileFormatError((t) => t('workspace.import.file.stage-gone.error', { file: sFile.name }));
+        if (!isSameFile(stageSourceOf(sNow), sFile))
             throw new FileFormatError((t) => t('workspace.import.file.stage-changed.error', { file: sFile.name }));
     }
 };
@@ -600,13 +1341,7 @@ const runCheck = async () => {
     const isStale = () => sSignal.aborted;
     const { isNew, table, files, options, columns } = sState;
     const sNames = columns.map(({ name }) => name);
-    const read = rowReader(sState);
-    // one of each kind of time the file has
-    const sTimes = loadColumns(sState)
-        .filter(({ type, source }) => type === 'DATETIME' && source !== undefined)
-        .filter(({ source }, i, aAll) => aAll.findIndex((aOther) => columns[aOther.source!].clock === columns[source!].clock) === i);
-    const sFound = new Map<number, CheckState['times'][number]>();
-    const sCheck: CheckState = { status: 'running', read: 0, ok: 0, left: 0, problems: [], times: [] };
+    const sCheck: CheckState = { status: 'running', read: 0, ok: 0, left: 0, problems: [] };
     const sProblems: Problem[] = [];
     let sDone = 0;
     update({ check: sCheck, earlier: [] });
@@ -618,8 +1353,10 @@ const runCheck = async () => {
                   .catch(() => undefined);
     try {
         await assertUnchanged(files);
-        for (const { file } of files) {
-            for await (const { rows, lines, bytes } of readRows(file, options, sNames, sSignal)) {
+        for (const sEntry of files) {
+            const { file } = sEntry;
+            const read = rowReader(sState, file.name);
+            for await (const { rows, lines, bytes } of readRows(file, fileOptions(options, sEntry), sNames, sSignal)) {
                 if (isStale()) return;
                 rows.forEach((aRow, i) => {
                     const sRow = read(aRow);
@@ -629,13 +1366,6 @@ const runCheck = async () => {
                         return;
                     }
                     sCheck.ok += 1;
-                    for (const sTime of sTimes) {
-                        const sSource = sTime.source!;
-                        if (sFound.has(sSource) || !aRow[sSource].trim()) continue;
-                        const sNs = convert(aRow[sSource], sTime, timeOf(sState, sSource));
-                        if ('value' in sNs && sNs.value)
-                            sFound.set(sSource, { column: columns[sSource].name, clock: columns[sSource].clock, text: aRow[sSource].trim(), ns: sNs.value });
-                    }
                 });
                 update({ check: { ...sCheck, read: sDone + bytes, problems: [...sProblems] } });
             }
@@ -643,7 +1373,7 @@ const runCheck = async () => {
         }
         // the same file may have been loaded before: said before the button is there, unless the server takes long
         await Promise.race([sEarlier, new Promise((aDone) => setTimeout(aDone, EARLIER_MS))]);
-        if (!isStale()) update({ check: { ...sCheck, status: 'done', read: sDone, problems: sProblems, times: [...sFound.values()] } });
+        if (!isStale()) update({ check: { ...sCheck, status: 'done', read: sDone, problems: sProblems } });
     } catch (aError) {
         if (!isStale()) update({ check: { ...sCheck, status: 'failed', problems: sProblems, reason: readFailure(aError) } });
     }
@@ -681,6 +1411,7 @@ export const sumOf = ({ files }: LoadState, aField: 'left' | 'refused' | 'unknow
 const RECORD_MS = 10_000;
 const JOB_STATUS: Readonly<Record<LoadState['status'], ImportJobStatus>> = {
     creating: 'running',
+    clearing: 'running',
     running: 'running',
     stopping: 'stopping',
     stopped: 'cancelled',
@@ -689,28 +1420,37 @@ const JOB_STATUS: Readonly<Record<LoadState['status'], ImportJobStatus>> = {
 };
 export const jobStatus = (aLoad: LoadState): ImportJobStatus => {
     if (isLoading(aLoad)) return JOB_STATUS[aLoad.status];
-    if (sumOf(aLoad, 'unknown')) return 'review';
+    if (sumOf(aLoad, 'unknown') || aLoad.cleared === 'unknown') return 'review';
     return aLoad.status === 'done' && sumOf(aLoad, 'left') + sumOf(aLoad, 'refused') ? 'partial' : JOB_STATUS[aLoad.status];
 };
-const specOf = (aState: ImportState): ImportSpec => ({
+const specOf = (aState: ImportState, aAutoEncoding = false, aLoad?: Pick<LoadState, 'cleared' | 'cause'>): ImportSpec => ({
     version: 1,
     options: aState.options,
+    ...(aAutoEncoding ? { autoEncoding: true } : {}),
     columns: aState.columns.map(({ name }) => name),
     mapping: Object.fromEntries(loadColumns(aState).flatMap(({ source, name }) => (source === undefined ? [] : [[aState.columns[source].name, name]]))),
+    ...(!aState.isNew && Object.keys(aState.fixedValues).length ? { fixedValues: aState.fixedValues } : {}),
+    ...(!aState.isNew && aState.existingTagMode !== 'column' ? { existingTagMode: aState.existingTagMode } : {}),
+    ...(aState.errorPolicy !== 'skip' ? { errorPolicy: aState.errorPolicy } : {}),
+    ...(!aState.isNew && aState.writeMode !== 'append' ? { writeMode: aState.writeMode } : {}),
+    ...(aLoad?.cleared ? { cleared: aLoad.cleared } : {}),
+    ...(aLoad?.cause ? { cause: aLoad.cause } : {}),
     newTable: aState.isNew ? aState.newTable : undefined,
 });
 
 /** Writes how the load is now into Load history. Nothing waits for it. */
 const record = () => {
-    if (!sRecord || !sState.load) return;
-    const { files, load } = sState;
+    if (!sRecord?.snapshot || !sState.load) return;
+    const { snapshot: sSnapshot } = sRecord;
+    const { files } = sSnapshot;
+    const { load } = sState;
     const sNow = Date.now();
     const sFirst = files[0].file;
     sRecord.put({
         id: load.job,
         status: jobStatus(load),
         stage: isStageSource(sFirst) ? sFirst.stage : undefined,
-        ...loadTarget(sState),
+        ...loadTarget({ ...sSnapshot, load }),
         files: load.files.map(({ name, rows, saved, left, refused, unknown }, i) => {
             const { file } = files[i];
             return {
@@ -725,7 +1465,7 @@ const record = () => {
                 unknown,
             };
         }),
-        spec: specOf(sState),
+        spec: specOf(sSnapshot, sRecord.autoEncoding, load),
         bytes: files.reduce((aSum, { file }) => aSum + file.size, 0),
         rows: files.reduce((aSum, { rows }) => aSum + rows, 0),
         left: sumOf(load, 'left'),
@@ -740,15 +1480,37 @@ const record = () => {
     });
 };
 
+/** A replace may resume long after clearing. Check the identity and every column we will write on each run. */
+const verifyLiveTable = async (aState: ImportState) => {
+    const { table } = aState;
+    const changed = () => new FileFormatError((t) => t('workspace.import.table.changed.error', { table: tableDisplayPath(aState) }));
+    const sProbe = typeof verifyDatabases === 'function' ? verifyDatabases : typeof refreshDatabases === 'function' ? refreshDatabases : ensureCurrentDatabase;
+    const [, sList] = await Promise.all([sProbe(), listCatalogTables()]);
+    const sLive = table && findTable(sList, table);
+    if (!table || !sLive || !sameTableVersion(sLive, table) || sLive.writable === false || !isDatabaseWritable(sLive.databaseId)) throw changed();
+    const sLiveSchema = await readSchema(sLive);
+    if (!isDatabaseWritable(sLive.databaseId)) throw changed();
+    const sLiveColumns = targetColumns(sLiveSchema).map(parseTargetSpec);
+    const sColumns = loadColumns(aState);
+    if (!sColumns.length) throw changed();
+    for (const { name, type, size, scale, needed } of sColumns) {
+        const sLiveCol = sLiveColumns.find((aColumn) => aColumn.name === name);
+        if (!sLiveCol || sLiveCol.type !== type || sLiveCol.size !== size || sLiveCol.scale !== scale || sLiveCol.needed !== needed) throw changed();
+        if (type === 'DECIMAL' && (sLiveCol.size === undefined || sLiveCol.scale === undefined)) throw changed();
+    }
+};
+
 const run = async () => {
+    // Keep the checked inputs together for every file. Only progress and stop requests change during a run.
+    const sSnapshot = sState;
+    if (sRecord) sRecord.snapshot = sSnapshot;
     const sSignal = sLoads.next();
     const isStale = () => sSignal.aborted;
-    const { isNew, newTable, columns, files, options } = sState;
-    const sJob = sState.load!.job;
+    const { isNew, newTable, table, columns, files, options, writeMode, errorPolicy } = sSnapshot;
+    const sJob = sSnapshot.load!.job;
     const isStopping = () => sState.load?.job === sJob && sState.load.status === 'stopping';
     const sNames = columns.map(({ name }) => name);
-    const read = rowReader(sState);
-    const sColumns = loadColumns(sState).map(({ name, type }) => ({ sql: nameSql(name), isTime: type === 'DATETIME' }));
+    const sColumns = loadColumns(sSnapshot).map(({ name, type }) => ({ sql: nameSql(name), isTime: type === 'DATETIME' }));
     const patch = (aChange: Partial<LoadState>) => update({ load: { ...sState.load!, ...aChange } });
     const patchFile = (aAt: number, aChange: (aFile: LoadedFile) => Partial<LoadedFile>) =>
         patch({ files: sState.load!.files.map((aFile, i) => (i === aAt ? { ...aFile, ...aChange(aFile) } : aFile)) });
@@ -768,12 +1530,21 @@ const run = async () => {
         sLoaded = [...sLoaded.filter((aLoaded) => aLoaded.path !== path || !sNow.some(({ file }) => file === aLoaded.file)), ...sNow];
     };
 
+    try {
+        await assertUnchanged(files);
+    } catch (aError) {
+        if (isStopping()) return end({ status: 'stopped' });
+        if (isStale()) return;
+        return end({ status: 'failed', cause: 'file', reason: readFailure(aError) });
+    }
+    if (isStale()) return isStopping() ? end({ status: 'stopped' }) : undefined;
+
     if (isNew && sState.load!.created !== 'yes') {
         let created = sState.load!.created;
         try {
             // it may have been made by the request that was not answered
             if (created === 'unknown' && !(await listCatalogTables()).some((aTable) => pathOf(aTable) === sState.load!.path)) created = 'no';
-            if (created === 'no') await runStatement(newTableSql(newTable));
+            if (created === 'no') await runStatement(newTableSql(newTable, tagStemBytes(sSnapshot)));
             if (isStale()) return;
             patch({ created: 'yes', status: 'running' });
         } catch (aError) {
@@ -782,13 +1553,38 @@ const run = async () => {
         }
     }
 
+    if (!isNew && table && writeMode === 'replace') {
+        const cleared = sState.load!.cleared;
+        try {
+            await verifyLiveTable(sSnapshot);
+        } catch (aError) {
+            if (isStopping()) return end({ status: 'stopped' });
+            if (isStale()) return;
+            if (aError instanceof FileFormatError) return end({ status: 'failed', cause: 'table-changed', reason: aError.words });
+            return end({ status: 'failed', cause: 'table-check', cleared, reason: failureOf(aError) });
+        }
+        if (isStale()) return isStopping() ? end({ status: 'stopped' }) : undefined;
+        if (cleared !== 'yes') {
+            try {
+                await runStatement(clearTableSql(table.kind, sState.load!.path));
+            } catch (aError) {
+                if (isStale()) return;
+                return end({ status: 'failed', cause: 'clear', cleared: aError instanceof NoAnswerError ? 'unknown' : cleared, reason: failureOf(aError) });
+            }
+            if (isStale()) return;
+            patch({ cleared: 'yes', status: 'running' });
+            record();
+        }
+    }
+
     /** Sends a batch and counts it. Answers false when the load ends here. */
     const send = async (
         aFile: number,
-        aBatch: { rows: InsertRow[]; source: (readonly string[])[]; lines: number[]; left: Problem[]; read: number },
+        aBatch: { rows: InsertRow[]; source: (readonly string[])[]; lines: number[]; readAt: number[]; left: Problem[]; read: number },
     ): Promise<boolean> => {
-        const { rows, source, lines, left, read: sRead } = aBatch;
+        const { rows, source, lines, readAt, left, read: sRead } = aBatch;
         const name = files[aFile].file.name;
+        const sAbort = errorPolicy === 'abort';
         const sStart = performance.now();
         let sFailed: Partial<LoadState> | undefined;
         let sRefusedRows: Awaited<ReturnType<typeof insertRows>> = [];
@@ -796,7 +1592,10 @@ const run = async () => {
         if (rows.length) {
             try {
                 sIsSending = true;
-                sRefusedRows = await insertRows({ path: sState.load!.path, columns: sColumns }, rows).finally(() => (sIsSending = false));
+                sRefusedRows = await insertRows(
+                    { path: sState.load!.path, columns: sColumns, ...(sAbort ? { stopOnError: true } : {}) },
+                    rows,
+                ).finally(() => (sIsSending = false));
             } catch (aError) {
                 if (isStale()) return false;
                 // none was tried: the next go begins with this batch
@@ -812,10 +1611,16 @@ const run = async () => {
         const sMs = performance.now() - sStart;
         if (rows.length && !sUnknown)
             sBatchSize = Math.round(Math.min(MAX_BATCH, Math.max(MIN_BATCH, Math.min(sBatchSize * 4, (rows.length * BATCH_MS) / Math.max(sMs, 1)))));
-        const sSaved = sUnknown ? 0 : rows.length - sRefusedRows.length;
-        const sProblems = [...left, ...sRefusedRows.map(([aAt, reason]): Problem => ({ file: name, line: lines[aAt], column: '', value: '', reason }))];
-        for (const [aAt, reason] of sRefusedRows) if (sRefused.length < MAX_REFUSED) sRefused.push({ file: aFile, line: lines[aAt], reason, row: source[aAt] });
-        sPlace = { file: aFile, rows: sPlace.rows + sRead };
+        // Under abort mode, the server stops immediately at the first refused row; rows after it were never tried.
+        const sAbortRefused = sAbort && !sUnknown && sRefusedRows.length > 0 ? sRefusedRows[0] : undefined;
+        const sEffectiveRefused = sAbortRefused ? [sAbortRefused] : sRefusedRows;
+        // An invalid row that triggered the flush is still ahead of the stop point.
+        const sEffectiveLeft = sAbortRefused ? [] : left;
+        const sSaved = sUnknown ? 0 : sAbortRefused ? sAbortRefused[0] : rows.length - sEffectiveRefused.length;
+        const sAdvance = sAbortRefused ? readAt[sAbortRefused[0]] : sRead;
+        const sProblems = [...sEffectiveLeft, ...sEffectiveRefused.map(([aAt, reason]): Problem => ({ file: name, line: lines[aAt], column: '', value: '', reason }))];
+        for (const [aAt, reason] of sEffectiveRefused) if (sRefused.length < MAX_REFUSED) sRefused.push({ file: aFile, line: lines[aAt], reason, row: source[aAt] });
+        sPlace = { file: aFile, rows: sPlace.rows + sAdvance };
         patch({
             ms: sState.load!.ms + sMs,
             problems: [...sState.load!.problems, ...sProblems].slice(0, MAX_PROBLEMS),
@@ -823,13 +1628,16 @@ const run = async () => {
         });
         patchFile(aFile, (aNow) => ({
             saved: aNow.saved + sSaved,
-            refused: aNow.refused + sRefusedRows.length,
-            left: aNow.left + left.length,
+            refused: aNow.refused + sEffectiveRefused.length,
+            left: aNow.left + sEffectiveLeft.length,
             unknown: aNow.unknown + sUnknown,
         }));
+        // In abort mode, any single rejected or invalid row halts the load immediately.
+        if (!sFailed && sAbort && (sEffectiveRefused.length > 0 || sEffectiveLeft.length > 0))
+            sFailed = { status: 'failed', cause: 'refused', reason: sEffectiveRefused[0]?.[1] ?? sEffectiveLeft[0]?.reason };
         // the same reason would come back for every row to the end of the file
         if (!sFailed && rows.length && !sSaved && (rows.length >= MIN_BATCH || !savedRows(sState.load!)))
-            sFailed = { status: 'failed', cause: 'refused', reason: sRefusedRows[0][1] };
+            sFailed = { status: 'failed', cause: 'refused', reason: sEffectiveRefused[0][1] };
         if (sFailed) {
             end(sFailed);
             return false;
@@ -838,22 +1646,25 @@ const run = async () => {
         return true;
     };
 
-    try {
-        await assertUnchanged(files);
-    } catch (aError) {
-        if (isStale()) return;
-        return end({ status: 'failed', cause: 'file', reason: readFailure(aError) });
-    }
-
     for (let sAt = sPlace.file; sAt < files.length; sAt++) {
         if (sAt !== sPlace.file) sPlace = { file: sAt, rows: 0 };
         patchFile(sAt, () => ({ status: 'run' }));
-        const newBatch = () => ({ rows: [] as InsertRow[], source: [] as (readonly string[])[], lines: [] as number[], left: [] as Problem[], read: 0 });
+        const read = rowReader(sSnapshot, files[sAt].file.name);
+        const newBatch = () => ({
+            rows: [] as InsertRow[],
+            source: [] as (readonly string[])[],
+            lines: [] as number[],
+            readAt: [] as number[],
+            left: [] as Problem[],
+            read: 0,
+        });
         let sBatch = newBatch();
         let sChars = 0;
         let sSkip = sPlace.rows;
+        const sStartRows = sPlace.rows;
+        let sReadFromFile = 0;
         try {
-            for await (const { rows, lines } of readRows(files[sAt].file, options, sNames, sSignal)) {
+            for await (const { rows, lines } of readRows(files[sAt].file, fileOptions(options, files[sAt]), sNames, sSignal)) {
                 if (isStale()) return isStopping() ? end({ status: 'stopped' }) : undefined;
                 for (let i = 0; i < rows.length; i++) {
                     if (sSkip) {
@@ -862,12 +1673,21 @@ const run = async () => {
                     }
                     const sRow = read(rows[i]);
                     sBatch.read += 1;
+                    sReadFromFile += 1;
                     if ('values' in sRow) {
                         sBatch.rows.push(sRow.values);
                         sBatch.source.push(rows[i]);
                         sBatch.lines.push(lines[i]);
+                        sBatch.readAt.push(sBatch.read);
                         for (const sValue of sRow.values) sChars += sValue?.length ?? 4;
-                    } else sBatch.left.push({ file: files[sAt].file.name, line: lines[i], ...sRow });
+                    } else {
+                        sBatch.left.push({ file: files[sAt].file.name, line: lines[i], ...sRow });
+                        if (errorPolicy === 'abort') {
+                            if (!(await send(sAt, sBatch))) return;
+                            sBatch = newBatch();
+                            sChars = 0;
+                        }
+                    }
                     if (sBatch.rows.length < sBatchSize && sChars < MAX_BATCH_CHARS && sBatch.left.length < MAX_BATCH) continue;
                     if (!(await send(sAt, sBatch))) return;
                     sBatch = newBatch();
@@ -875,6 +1695,8 @@ const run = async () => {
                     if (sState.load!.status === 'stopping') return end({ status: 'stopped' });
                 }
             }
+            if (sStartRows === 0 && files[sAt].rows > 0 && sReadFromFile === 0)
+                throw new FileFormatError((t) => t('workspace.import.file.cut-short.error'));
             if (!(await send(sAt, sBatch))) return;
         } catch (aError) {
             // stopped while it waited for the file
@@ -893,15 +1715,20 @@ const run = async () => {
 };
 
 export const startLoad = () => {
-    if (sState.load || sState.check?.status !== 'done') return;
-    const { isNew, newTable, table, check, files } = sState;
+    if (sState.load || sState.check?.status !== 'done' || mappingError(sState) || !loadColumns(sState).length) return;
+    const { isNew, newTable, table, check, files, errorPolicy, writeMode } = sState;
+    if (check.ok <= 0 || (errorPolicy === 'abort' && check.left > 0)) return;
     const { name, path } = isNew ? newTablePath(newTable.name) : { name: table!.name, path: pathOf(table!) };
+    const sWriteMode: WriteMode = isNew ? 'append' : writeMode;
+    sListTurn++;
+    sSchemaTurn++;
     sPlace = { file: 0, rows: 0 };
     sBatchSize = 1000;
     sRefused = [];
     const job = newJobId();
     sRecord = {
         createdAt: Date.now(),
+        autoEncoding: !sUserEncoding,
         ...createRecorder(
             RECORD_MS,
             (unrecorded) => sState.load?.job === job && sState.load.unrecorded !== unrecorded && update({ load: { ...sState.load, unrecorded } }),
@@ -911,12 +1738,15 @@ export const startLoad = () => {
         step: 3,
         load: {
             job,
-            status: isNew ? 'creating' : 'running',
+            status: isNew ? 'creating' : sWriteMode === 'replace' ? 'clearing' : 'running',
             path,
             table: name,
             total: check.ok,
             files: files.map(({ file, rows }) => ({ name: file.name, rows, saved: 0, left: 0, refused: 0, unknown: 0, status: 'wait' })),
             created: isNew ? 'no' : undefined,
+            cleared: !isNew && sWriteMode === 'replace' ? 'no' : undefined,
+            errorPolicy,
+            writeMode: sWriteMode,
             ms: 0,
             problems: [],
             unknownRows: [],
@@ -927,8 +1757,9 @@ export const startLoad = () => {
 /** Goes on after the last batch that was answered for: nothing that is saved goes in again. */
 export const continueLoad = () => {
     if (!sState.load || isLoading()) return;
-    const { created } = sState.load;
-    update({ load: { ...sState.load, status: created && created !== 'yes' ? 'creating' : 'running', cause: undefined, reason: undefined } });
+    const { created, cleared } = sState.load;
+    const sNextStatus = created && created !== 'yes' ? 'creating' : cleared && cleared !== 'yes' ? 'clearing' : 'running';
+    update({ load: { ...sState.load, status: sNextStatus, cause: undefined, reason: undefined } });
     void run();
 };
 export const stopLoad = () => {
@@ -938,40 +1769,144 @@ export const stopLoad = () => {
     // waiting for the file, not for rows that are sent: nothing more is read
     if (!sIsSending) sLoads.end();
 };
-/** No row is saved and none may be: the choices can still be changed. */
-export const canGoBack = (aLoad: LoadState) => aLoad.status === 'failed' && aLoad.created !== 'unknown' && !aLoad.unknownRows.length && !savedRows(aLoad);
+/** No row is saved and none may be (and no existing data was cleared): the choices can still be changed. */
+export const canGoBack = (aLoad: LoadState) =>
+    aLoad.status === 'failed' &&
+    aLoad.created !== 'unknown' &&
+    aLoad.cleared !== 'yes' &&
+    aLoad.cleared !== 'unknown' &&
+    !aLoad.unknownRows.length &&
+    !savedRows(aLoad);
 /** Back to the columns. A table made for this load is there now, and is the one chosen. */
 export const backFromLoad = async () => {
-    const { created, path } = sState.load!;
-    update({ load: undefined, check: undefined, step: 1 });
-    await readTables();
+    const { created, path, cause } = sState.load!;
+    const sPrevNew = sState.isNew ? sState.newTable : undefined;
+    const sPrevSourceNames = sState.columns.map(({ name }) => name);
+    const sPrevFlattened = sState.options.flattenJson;
+    const sPrevIsJson = firstIsJson();
+    const sRefresh = created !== 'yes' && !sState.isNew && (cause === 'table-changed' || cause === 'table-check');
+    const sMyRestoreTurn = ++sRestoreTurn;
+    sRefused = [];
+    sRecord = undefined;
+    if (sRefresh && sState.table) {
+        // Keep the identity and manual choices for retry, but offer no table or schema until the server confirms write access.
+        sRefreshChoice = {
+            table: sState.table,
+            mapping: sState.mapping,
+            fixedValues: sState.fixedValues,
+            existingTagMode: sState.existingTagMode,
+            manual: sManualMapping,
+            sourceNames: sPrevSourceNames,
+            flattened: sPreviewFlattened,
+            isJson: sPreviewJsonSource,
+        };
+        sSchemaTurn++;
+        update({ load: undefined, check: undefined, step: 1, tables: { status: 'loading', list: [] }, table: undefined, ...emptySchema() });
+    } else update({ load: undefined, check: undefined, step: 1 });
+    const sBatch = sState.batchId;
+    const sStartSchemaTurn = sSchemaTurn;
+    const sListOk = await readTables();
+    if (!sListOk || sRestoreTurn !== sMyRestoreTurn || sState.batchId !== sBatch || sState.load || sSchemaTurn !== sStartSchemaTurn) return;
     const sMade = created === 'yes' && sState.tables.list.find((aTable) => pathOf(aTable) === path);
     if (!sMade) return;
     update({ isNew: false });
-    await pickTable(sMade);
+    const sPickOk = await pickTableInternal(sMade);
+    if (!sPickOk || sRestoreTurn !== sMyRestoreTurn || sState.batchId !== sBatch || sState.load || sState.isNew || sState.step === 2) return;
+    if (!sPrevNew || sState.table !== sMade || !sState.schema) return;
+    const sTargets = new Set(targetColumns(sState.schema).map(({ name }) => name));
+    const { names } = currentSourceNames(sPrevSourceNames, sPrevIsJson, sPrevFlattened);
+    const sBySource = targetsBySource(
+        sPrevNew.columns.map(({ source }) => names[source]),
+        sPrevNew.columns.map(({ role, name }) => (role === 'skip' ? '' : name.trim().toUpperCase())),
+    );
+    // While the next first file has no preview, keep the old source order for offerColumns to remap.
+    const sCurrentNames = sState.columns.length ? sState.columns.map(({ name }) => name) : sPrevSourceNames;
+    const sNextMapping = sCurrentNames.map((name) => {
+        const sTarget = sBySource.get(name);
+        return sTarget && sTargets.has(sTarget) ? sTarget : '';
+    });
+    const sTagCol = sMade.kind === 'TAG' ? tagColumnOf(sState.schema) : undefined;
+    const sPrevTagMode = sTagCol ? effectiveTagMode(sPrevNew) : 'column';
+    const sNextFixed: Record<string, string> = {};
+    if (sTagCol && sPrevTagMode === 'fixed') sNextFixed[sTagCol.name] = (sPrevNew.tagName ?? '').trim();
+    sManualMapping = true;
+    rememberSources(sCurrentNames);
+    updateColumns({
+        mapping: sPrevTagMode === 'column' || !sTagCol ? sNextMapping : sNextMapping.map((aName) => (aName === sTagCol.name ? '' : aName)),
+        existingTagMode: sPrevTagMode,
+        fixedValues: sNextFixed,
+    });
 };
 
 // ---------- a load done again ----------
 
 /** Puts in the table and the columns used last time, now that the files are read. */
-const repeatChoices = async ({ database, user, table, spec }: ImportAgain) => {
-    update({ step: 1, viewing: false, again: undefined });
-    await readTables();
-    if (sState.tables.status !== 'ok') return;
-    const sNames = sState.columns.map(({ name }) => name);
-    const sTable = sState.tables.list.find((aTable) => aTable.database === database && aTable.user === user && aTable.name === table);
+const repeatChoices = async ({ database, user, table, files: sSpecFiles, spec }: ImportAgain) => {
+    const sErrorPolicy = spec.errorPolicy ?? 'skip';
+    const sInitialColumns = sState.columns;
+    const sSpecFlattened = !!spec.options?.flattenJson;
+    const sSpecIsJson = sSpecFiles.length ? isJsonFile(sSpecFiles[0]) : firstIsJson();
+    const sMyRestoreTurn = ++sRestoreTurn;
+    update({ step: 1, viewing: false, again: undefined, errorPolicy: sErrorPolicy });
+    const sBatch = sState.batchId;
+    const sStartSchemaTurn = sSchemaTurn;
+    const sListOk = await readTables();
+    if (!sListOk || sRestoreTurn !== sMyRestoreTurn || sState.batchId !== sBatch || sState.load || sSchemaTurn !== sStartSchemaTurn) return;
+    const sTable = findTable(sState.tables.list, { database, user, name: table });
     if (!sTable) {
         // it was never made, or is gone: made again as it was
         const { newTable, columns } = spec;
-        if (newTable && columns?.join('\n') === sNames.join('\n')) update({ isNew: true, newTable });
+        if (sState.columns !== sInitialColumns) return;
+        if (newTable && columns?.length === sInitialColumns.length && columns.every((aName, i) => aName === sInitialColumns[i].name)) {
+            sEditedNewCols = new Set(columns);
+            updateColumns({ isNew: true, newTable, errorPolicy: sErrorPolicy });
+        }
         return;
     }
     update({ isNew: false });
-    await pickTable(sTable);
-    const { mapping = {} } = spec;
-    if (sState.table !== sTable || !sState.schema || !sNames.some((aName) => mapping[aName])) return;
+    const sPickOk = await pickTableInternal(sTable);
+    if (!sPickOk || sRestoreTurn !== sMyRestoreTurn || sState.batchId !== sBatch || sState.load || sState.isNew || sState.step === 2) return;
+    const { mapping = {}, fixedValues = {}, existingTagMode, errorPolicy = 'skip', writeMode = 'append', newTable: sSpecNew } = spec;
+    if (sState.table !== sTable || !sState.schema) return;
     const sTargets = targetColumns(sState.schema).map(({ name }) => name);
-    update({ mapping: sNames.map((aName) => (sTargets.includes(mapping[aName]) ? mapping[aName] : '')) });
+    const sTagCol = sTable.kind === 'TAG' ? tagColumnOf(sState.schema) : undefined;
+    const sDerivedTagMode: TagNameMode =
+        sTagCol && existingTagMode
+            ? existingTagMode
+            : sTagCol && sSpecNew
+              ? effectiveTagMode(sSpecNew)
+              : 'column';
+    const sReserved = reservedTargets({ table: sTable, schema: sState.schema, fixedValues, existingTagMode: sDerivedTagMode });
+    const sCurrentColumns = sState.columns.length ? sState.columns : sInitialColumns;
+    const sCurrentNames = sCurrentColumns.map(({ name }) => name);
+    // The record lists all source columns, but stores targets only for the ones that were loaded.
+    const sSaved = { ...Object.fromEntries((spec.columns ?? []).map((aName) => [aName, ''])), ...mapping };
+    const { names, changedPaths } = currentSourceNames(Object.keys(sSaved), sSpecIsJson, sSpecFlattened);
+    const sBySource = targetsBySource(names, Object.values(sSaved));
+    const sUseSaved = (changedPaths && names.length > 0) || sCurrentNames.some((aName) => sBySource.has(aName));
+    const sNextMappingRaw = sUseSaved
+        ? sCurrentNames.map((aName) => {
+              const sTarget = sBySource.get(aName);
+              return sTarget && sTargets.includes(sTarget) ? sTarget : '';
+          })
+        : matchColumns(sCurrentColumns, sState.schema, sReserved);
+    const sNextMapping =
+        sTagCol && sDerivedTagMode !== 'column' ? sNextMappingRaw.map((aName) => (aName === sTagCol.name ? '' : aName)) : sNextMappingRaw;
+    const sMergedFixed: Record<string, string> = { ...fixedValues };
+    if (sTagCol && sDerivedTagMode === 'fixed' && !(sTagCol.name in sMergedFixed) && sSpecNew?.tagName !== null && sSpecNew?.tagName !== undefined)
+        sMergedFixed[sTagCol.name] = sSpecNew.tagName.trim();
+    const sNextFixed = Object.fromEntries(
+        Object.entries(sMergedFixed).filter(([aName]) => sTargets.includes(aName) && !sNextMapping.includes(aName)),
+    );
+    sManualMapping = sUseSaved;
+    rememberSources(sCurrentNames);
+    updateColumns({
+        mapping: sNextMapping,
+        fixedValues: sNextFixed,
+        existingTagMode: sDerivedTagMode,
+        errorPolicy,
+        writeMode,
+    });
 };
 
 /**
@@ -983,6 +1918,9 @@ export const importAgain = (aJob: ImportJob): boolean => {
     const { stage, files, database, user, table } = aJob;
     const spec = (aJob.spec ?? {}) as Partial<ImportSpec>;
     resetImport();
+    if (spec.options?.separator) sUserSeparator = true;
+    if (spec.options?.encoding && !spec.autoEncoding) sUserEncoding = true;
+    if (spec.options?.timeFormat) sUserTimeFormat = true;
     update({
         again: { database, user, table, files: files.map(({ name }) => name), fromStage: !!stage, spec },
         options: { ...sState.options, ...spec.options },
@@ -994,13 +1932,14 @@ const readAgain = async (aStage: string, aFiles: ImportJob['files']) => {
     const sAgain = sState.again;
     const sListed = await listStageEntries(aStage).catch(() => undefined);
     if (sState.again !== sAgain) return;
-    const sNow = sListed?.ok ? sListed.data.files : [];
-    await addFiles(
-        aFiles.map(({ path = '', size, modified = 0 }) =>
-            // one that is gone says so when it is read
-            stageSourceOf(sNow.find((aFile) => aFile.path === path) ?? { stage: aStage, path, size, modified }),
-        ),
-    );
+    const sFiles: StageSource[] = [];
+    for (const { path = '', size, modified = 0 } of aFiles) {
+        const sNow = sListed?.ok ? await listedEntry(aStage, path, sListed.data).catch(() => undefined) : undefined;
+        if (sState.again !== sAgain) return;
+        // A missing file reports its read error during the scan.
+        sFiles.push(stageSourceOf(sNow ?? { stage: aStage, path, size, modified }));
+    }
+    await addFiles(sFiles);
 };
 
 // ---------- the rows that are not saved ----------
@@ -1011,16 +1950,17 @@ const csvLine = (aCells: readonly (string | number)[]) =>
 /** The rows that are left out, whole, with why: as a CSV file to mend and load again. */
 export const leftOutCsv = async (): Promise<Blob> => {
     const { files, options, columns, load } = sState;
-    const read = rowReader(sState);
     const sNames = columns.map(({ name }) => name);
     const sRefusedAt = new Map(sRefused.map((aRow) => [`${aRow.file}:${aRow.line}`, aRow.reason]));
     const t = i18n.t.bind(i18n);
     const sHeads = [t('workspace.import.problems.file.label'), t('workspace.import.problems.line.label'), t('workspace.import.problems.reason.label')];
     const sParts = ['\uFEFF', csvLine([...sHeads, ...sNames])];
     const sUnsaid = t('workspace.import.problem.unknown.error');
-    for (const [sAt, { file }] of files.entries()) {
+    for (const [sAt, sEntry] of files.entries()) {
+        const { file } = sEntry;
+        const read = rowReader(sState, file.name);
         const sUnknown = load?.unknownRows.filter((aRows) => aRows.file === sAt) ?? [];
-        for await (const { rows, lines } of readRows(file, options, sNames)) {
+        for await (const { rows, lines } of readRows(file, fileOptions(options, sEntry), sNames)) {
             let sText = '';
             rows.forEach((aRow, i) => {
                 const sRow = read(aRow);

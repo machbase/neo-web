@@ -43,3 +43,16 @@ it('finds the latest load that saved rows of a file, for SYS', () => {
     expect(lastLoadOf([sNone, JOB], 'SYS.PLC', 'b/a.csv')).toBe(JOB);
     expect(lastLoadOf([JOB], 'SYS.PLC', 'other.csv')).toBeUndefined();
 });
+
+it('persists updated SPEC fields when updateImportJob records runtime outcome changes', async () => {
+    mockIsAdmin = true;
+    mockRequest.mockResolvedValueOnce({ success: true });
+    await expect(
+        updateImportJob({ ...JOB, status: 'review', spec: { writeMode: 'replace', cleared: 'unknown', cause: 'clear' } }),
+    ).resolves.toBeUndefined();
+    const sSql = String(mockRequest.mock.calls[0]?.[0]?.data?.q ?? '');
+    expect(sSql).toContain('UPDATE MACHBASEDB.SYS._NEO_IMPORT_JOB SET');
+    expect(sSql).toContain('SPEC =');
+    expect(sSql).toContain('"cleared":"unknown"');
+    expect(sSql).toContain('"cause":"clear"');
+});

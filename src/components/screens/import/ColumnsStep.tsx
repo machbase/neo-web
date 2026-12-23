@@ -1,42 +1,63 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { LuArrowRight, LuChevronDown } from 'react-icons/lu';
+import { LuArrowRight, LuX } from 'react-icons/lu';
 import { CodeView } from '@/components/monaco/CodeView';
-import type { CatalogTable } from '@/api/repository/catalog';
-import { getCurrentDatabaseName } from '@/api/repository/currentDatabase';
-import { Button, Checkbox, Combobox, Input, Screen, Toast } from '@/design-system/components';
+import type { CatalogColumn, CatalogTable } from '@/api/repository/catalog';
+import { Button, Checkbox, Input, Screen, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
-import { getUserName } from '@/utils';
-import { convert, type SourceColumn, type TargetColumn } from './convert';
+import { byteLength, convert, isConfiguredNull, type TargetColumn } from './convert';
 import {
     goToStep,
+    isOwnTable,
+    isTyped,
     loadColumns,
     mapColumn,
     mappingError,
     newTableNameError,
     newTableSql,
+    nullValuesOf,
     pickTable,
+    removeFixedValue,
     resetColumns,
     retryTables,
+    setExistingTagMode,
+    setFixedValue,
     setIsNew,
     setKind,
     setNewTable,
+    setNewTagMode,
     shownTime,
+    tableDisplayPath,
+    tagColumnOf,
+    tagStemBytes,
     targetColumns,
     timeOf,
     type ImportState,
 } from './importStore';
-import { hasKey, NEW_TABLE_KINDS, roleOptions, tableColumns, typeOptions, withRole, type ColumnRole, type NewColumn, type NewTableKind } from './newTable';
+import {
+    effectiveTagMode,
+    fileTagStem,
+    hasKey,
+    NEW_TABLE_KINDS,
+    roleOptions,
+    tableColumns,
+    typeOptions,
+    withRole,
+    type ColumnRole,
+    type NewColumn,
+    type NewTableKind,
+    type TagNameMode,
+} from './newTable';
 import { Action, CardTitle, Pick, Segments, StepFoot } from './parts';
-import { rowsText, say } from './text';
+import { SearchPick } from './SearchPick';
+import { count, rowsText, say } from './text';
 import styles from './Import.module.scss';
 
-const keyOf = ({ database, user, name }: CatalogTable) => JSON.stringify([database, user, name]);
+const keyOf = ({ database, user, name, id }: CatalogTable) => JSON.stringify([database, user, name, id]);
 
 const TargetCard = ({ state }: { state: ImportState }) => {
     const { t } = useTranslation();
-    const { isNew, tables, table, newTable } = state;
-    const sIsOwn = ({ database, user }: CatalogTable) => database === getCurrentDatabaseName() && user === String(getUserName()).toUpperCase();
+    const { isNew, tables, table, schema, newTable } = state;
     const sNameError = newTable.name ? newTableNameError(state) : undefined;
     const sHasTables = tables.list.length > 0;
     return (
@@ -90,13 +111,20 @@ const TargetCard = ({ state }: { state: ImportState }) => {
                     </span>
                 ) : (
                     <>
-                        <Combobox.Root
+                        <SearchPick
                             className={styles.table}
-                            options={tables.list.map((aTable) => ({
-                                value: keyOf(aTable),
-                                label: `${aTable.name} (${aTable.kind})`,
-                                description: sIsOwn(aTable) ? undefined : `${aTable.database}.${aTable.user}`,
-                            }))}
+                            menuWidth="auto"
+                            data-testid="import-table-pick"
+                            aria-label={t('workspace.import.table.pick.placeholder')}
+                            options={tables.list.map((aTable) => {
+                                const sIsOwn = isOwnTable(aTable);
+                                return {
+                                    value: keyOf(aTable),
+                                    label: `${aTable.name} (${aTable.kind})`,
+                                    selectedLabel: sIsOwn ? undefined : `${tableDisplayPath({ isNew: false, newTable, table: aTable })} (${aTable.kind})`,
+                                    description: sIsOwn ? undefined : `${aTable.database}.${aTable.user}`,
+                                };
+                            })}
                             value={table ? keyOf(table) : ''}
                             placeholder={
                                 tables.status === 'ok' ? t('workspace.import.table.pick.placeholder') : t('workspace.import.table.reading.placeholder')
@@ -104,15 +132,9 @@ const TargetCard = ({ state }: { state: ImportState }) => {
                             disabled={!sHasTables}
                             onChange={(aValue) => {
                                 const sTable = tables.list.find((aTable) => keyOf(aTable) === aValue);
-                                if (sTable && aValue !== (table && keyOf(table))) void pickTable(sTable);
+                                if (sTable && (aValue !== (table && keyOf(table)) || !schema)) void pickTable(sTable);
                             }}
-                        >
-                            <Combobox.Input data-testid="import-table-pick" />
-                            <Combobox.Trigger icon={<LuChevronDown size={14} />} />
-                            <Combobox.Dropdown width="auto">
-                                <Combobox.List />
-                            </Combobox.Dropdown>
-                        </Combobox.Root>
+                        />
                         {tables.status === 'ok' && !sHasTables ? <span className={styles.quiet}>{t('workspace.import.table.empty.message')}</span> : null}
                     </>
                 )}
@@ -131,14 +153,127 @@ const Reset = () => {
 };
 
 /** The value as the table will hold it, its time in this browser's zone. */
-const SavedValue = ({ source, target, state }: { source: SourceColumn; target?: TargetColumn; state: ImportState }) => {
+const SavedValue = ({ raw, sourceIndex, target, state }: { raw?: string; sourceIndex?: number; target?: TargetColumn; state: ImportState }) => {
     const { t } = useTranslation();
     if (!target) return <span className={styles.quiet}>–</span>;
-    if (!source.sample) return <span className={styles.quiet}>NULL</span>;
-    const sSaved = convert(source.sample, target, timeOf(state, state.columns.indexOf(source)));
+    const { options, columns } = state;
+    const sNulls = nullValuesOf(options);
+    let sText = raw ?? (sourceIndex === undefined ? '' : columns[sourceIndex].sample);
+    if (sourceIndex !== undefined && isTyped(state)) {
+        if (sText === '') sText = state.sample.map((aRow) => aRow[sourceIndex] ?? '').find((aValue) => aValue !== '') ?? '';
+        // A Parquet text field can contain only spaces. The generic converter treats them as NULL.
+        if (!target.needed && sText !== '' && !sText.trim() && (target.type === 'VARCHAR' || target.type === 'TEXT') && !isConfiguredNull(sText, sNulls)) {
+            if (target.size && byteLength(sText) > target.size)
+                return <span className={styles.failed}>{t('workspace.import.problem.long.error', { count: target.size, countText: count(target.size) })}</span>;
+            return <span title={sText}>{sText}</span>;
+        }
+    }
+    const sTime =
+        sourceIndex === undefined
+            ? { format: options.timeFormat, zone: options.timeZone, customPattern: options.customTimePattern }
+            : timeOf(state, sourceIndex);
+    const sSaved = convert(sText, target, sTime, sNulls);
     if ('reason' in sSaved) return <span className={styles.failed}>{say(sSaved.reason, t)}</span>;
-    const sText = target.type === 'DATETIME' ? shownTime(sSaved.value!).text : sSaved.value;
-    return <span title={sText ?? undefined}>{sText}</span>;
+    if (sSaved.value === null) return <span className={styles.quiet}>NULL</span>;
+    const sShown = target.type === 'DATETIME' ? shownTime(sSaved.value).text : sSaved.value;
+    return <span title={sShown}>{sShown}</span>;
+};
+
+const TagMode = ({ state }: { state: ImportState }) => {
+    const { t } = useTranslation();
+    const { isNew, newTable, existingTagMode } = state;
+    const sLabel = t('workspace.import.role.tag.label');
+    return (
+        <div className={styles.tagMode}>
+            <span>{sLabel}</span>
+            <Segments<TagNameMode>
+                label={sLabel}
+                testId={isNew ? 'import-new-tag-mode' : 'import-existing-tag-mode'}
+                options={[
+                    { value: 'column', label: t('workspace.import.tag-mode.column.label') },
+                    { value: 'fixed', label: t('workspace.import.tag-mode.fixed.label') },
+                    { value: 'filename', label: t('workspace.import.tag-mode.filename.label') },
+                ]}
+                value={isNew ? effectiveTagMode(newTable) : existingTagMode}
+                onChange={isNew ? setNewTagMode : setExistingTagMode}
+            />
+        </div>
+    );
+};
+
+const TagSource = ({ state, value, column }: { state: ImportState; value: string; column: string }) => {
+    const { t } = useTranslation();
+    const { files, isNew, existingTagMode, newTable } = state;
+    if ((isNew ? effectiveTagMode(newTable) : existingTagMode) === 'filename')
+        return (
+            <div className={styles.stem}>
+                <span className={styles.mono} title={value}>
+                    {value}
+                </span>
+                {files.length > 1 ? <small>+{files.length - 1}</small> : null}
+            </div>
+        );
+    return (
+        <Input
+            fullWidth
+            autoFocus
+            aria-label={t('workspace.import.columns.fixed-tag.placeholder')}
+            placeholder={t('workspace.import.columns.fixed-tag.placeholder')}
+            value={value}
+            onChange={(aEvent) => (isNew ? setNewTable({ tagName: aEvent.target.value }) : setFixedValue(column, aEvent.target.value))}
+            data-testid={isNew ? 'import-tag-name' : 'import-existing-tag-name'}
+        />
+    );
+};
+
+const FixedRow = ({ state, column, target, tag }: { state: ImportState; column: CatalogColumn; target?: TargetColumn; tag?: boolean }) => {
+    const { t } = useTranslation();
+    const { name, type } = column;
+    const sRaw = tag && state.existingTagMode === 'filename' ? fileTagStem(state.files[0].file.name) : (state.fixedValues[name] ?? '');
+    return (
+        <tr>
+            <td colSpan={2}>
+                <div className={styles.fixed}>
+                    {tag ? (
+                        <TagSource state={state} value={sRaw} column={name} />
+                    ) : (
+                        <Input
+                            fullWidth
+                            data-testid={`import-fixed-value-${name}`}
+                            aria-label={t('workspace.import.fixed-value.aria-label', { column: name })}
+                            placeholder={t('workspace.import.fixed-value.placeholder')}
+                            value={sRaw}
+                            onChange={(aEvent) => setFixedValue(name, aEvent.target.value)}
+                        />
+                    )}
+                </div>
+            </td>
+            <td className={styles.arrow}>
+                <LuArrowRight size={15} aria-hidden />
+            </td>
+            <td>
+                <div className={styles.pair}>
+                    <span className={styles.mono} title={name}>
+                        {name}
+                    </span>
+                    <small>{type}</small>
+                    {!tag ? (
+                        <Button
+                            size="icon"
+                            variant="ghost"
+                            icon={<LuX size={14} />}
+                            aria-label={t('workspace.import.fixed-value.remove.aria-label', { column: name })}
+                            data-testid={`import-fixed-remove-${name}`}
+                            onClick={() => removeFixedValue(name)}
+                        />
+                    ) : null}
+                </div>
+            </td>
+            <td className={styles.mono}>
+                <SavedValue raw={sRaw} target={target} state={state} />
+            </td>
+        </tr>
+    );
 };
 
 /** What the table uses a column for, by the name the catalog gives it: in the words of a new table's roles. */
@@ -153,9 +288,19 @@ const roleText = (aRole: string, t: TFunction) => {
 /** An existing table: which of its columns each column of the file goes to. */
 const MappingCard = ({ state }: { state: ImportState }) => {
     const { t } = useTranslation();
-    const { columns, mapping, schema } = state;
+    const { columns, mapping, schema, table, existingTagMode, fixedValues } = state;
     const sTargets = targetColumns(schema!);
     const sLoad = loadColumns(state);
+    const sTagCol = table?.kind === 'TAG' ? tagColumnOf(schema) : undefined;
+    const sTagRow = existingTagMode !== 'column' ? sTagCol : undefined;
+    const sUsed = new Set([...mapping, ...Object.keys(fixedValues)]);
+    if (sTagRow) sUsed.add(sTagRow.name);
+    const sAddFixed = {
+        placeholder: t('workspace.import.fixed-value.add.label'),
+        options: sTargets.filter(({ name }) => !sUsed.has(name)).map(({ name }) => ({ value: name, label: name })),
+        value: '',
+        onChange: (aName: string) => setFixedValue(aName, ''),
+    };
     const sOptions = [
         { value: '', label: t('workspace.import.columns.skip.label') },
         ...sTargets.map(({ name, role }) => ({ value: name, label: role ? `${name} (${roleText(role, t)})` : name })),
@@ -166,6 +311,7 @@ const MappingCard = ({ state }: { state: ImportState }) => {
             title={<CardTitle note={t('workspace.import.columns.mapping.hint')}>{t('workspace.import.columns.title')}</CardTitle>}
             actions={<Reset />}
         >
+            {sTagCol ? <TagMode state={state} /> : null}
             <div className={styles.wide}>
                 <table className={styles.mapping} data-testid="import-mapping">
                     <thead>
@@ -178,6 +324,7 @@ const MappingCard = ({ state }: { state: ImportState }) => {
                         </tr>
                     </thead>
                     <tbody>
+                        {sTagRow ? <FixedRow tag state={state} column={sTagRow} target={sLoad.find(({ name }) => name === sTagRow.name)} /> : null}
                         {columns.map((aSource, i) => (
                             <tr key={aSource.name} className={mapping[i] ? undefined : styles.off}>
                                 <td className={styles.mono}>{aSource.name}</td>
@@ -208,18 +355,30 @@ const MappingCard = ({ state }: { state: ImportState }) => {
                                     </div>
                                 </td>
                                 <td className={styles.mono}>
-                                    <SavedValue source={aSource} target={sLoad.find(({ source }) => source === i)} state={state} />
+                                    <SavedValue sourceIndex={i} target={sLoad.find(({ source }) => source === i)} state={state} />
                                 </td>
                             </tr>
                         ))}
+                        {Object.keys(fixedValues).map((aName) => {
+                            const sColumn = sTargets.find(({ name }) => name === aName);
+                            return sColumn && aName !== sTagRow?.name ? (
+                                <FixedRow key={aName} state={state} column={sColumn} target={sLoad.find(({ name }) => name === aName)} />
+                            ) : null;
+                        })}
                     </tbody>
                 </table>
             </div>
+            {sAddFixed.options.length ? (
+                <div className={styles.addFixed}>
+                    {/* Reset the dropdown's selection so removing a constant never selects it again. */}
+                    <Pick key={sAddFixed.options.length} {...sAddFixed} className={styles.column} data-testid="import-add-fixed" />
+                </div>
+            ) : null}
         </Screen.Card>
     );
 };
 
-const NewColumnRow = ({ state, column, order }: { state: ImportState; column: NewColumn; order: number }) => {
+const NewColumnRow = ({ state, column, order, target }: { state: ImportState; column: NewColumn; order: number; target?: TargetColumn }) => {
     const { t } = useTranslation();
     const { newTable, columns } = state;
     const { name: sSource, sample } = columns[column.source];
@@ -242,7 +401,7 @@ const NewColumnRow = ({ state, column, order }: { state: ImportState; column: Ne
         <tr className={sIsSaved ? undefined : styles.off}>
             <td className={styles.number}>{sIsSaved ? order : '–'}</td>
             <td className={styles.mono}>{sSource}</td>
-            <td className={styles.mono} title={sample}>
+            <td className={`${styles.mono} ${styles.fileValue}`} title={sample}>
                 {sample || '–'}
             </td>
             <td className={styles.arrow}>
@@ -294,6 +453,9 @@ const NewColumnRow = ({ state, column, order }: { state: ImportState; column: Ne
                     '–'
                 )}
             </td>
+            <td className={styles.mono}>
+                <SavedValue sourceIndex={column.source} target={target} state={state} />
+            </td>
         </tr>
     );
 };
@@ -301,13 +463,15 @@ const NewColumnRow = ({ state, column, order }: { state: ImportState; column: Ne
 /** A new table: what each column of the file is saved as, and the statement that makes it. */
 const NewTableCards = ({ state }: { state: ImportState }) => {
     const { t } = useTranslation();
-    const { newTable } = state;
-    const sOrder = tableColumns(newTable);
-    const orderOf = (aSource: number) => sOrder.findIndex(({ source }) => source === aSource) + 1;
-    const setFixed = (aIsOn: boolean, aRole: ColumnRole, aChange: Parameters<typeof setNewTable>[0]) =>
+    const { newTable, files } = state;
+    const sStemBytes = tagStemBytes(state);
+    const sOrder = tableColumns(newTable, sStemBytes);
+    const sTagMode = effectiveTagMode(newTable);
+    const sTagValue = sTagMode === 'filename' ? fileTagStem(files[0].file.name) : (newTable.tagName ?? '');
+    const setAutoId = (autoId: boolean) =>
         setNewTable({
-            ...aChange,
-            columns: aIsOn ? newTable.columns.map((aColumn) => (aColumn.role === aRole ? { ...aColumn, role: 'data' } : aColumn)) : newTable.columns,
+            autoId,
+            columns: autoId ? newTable.columns.map((aColumn) => (aColumn.role === 'key' ? { ...aColumn, role: 'data' } : aColumn)) : newTable.columns,
         });
     return (
         <>
@@ -316,19 +480,11 @@ const NewTableCards = ({ state }: { state: ImportState }) => {
                 title={<CardTitle note={t('workspace.import.columns.new.hint')}>{t('workspace.import.columns.title')}</CardTitle>}
                 actions={
                     <div className={styles.choices}>
-                        {newTable.kind === 'TAG' ? (
-                            <Checkbox
-                                label={t('workspace.import.columns.fixed-tag.label')}
-                                checked={newTable.tagName !== null}
-                                onChange={(aEvent) => setFixed(aEvent.target.checked, 'tag', { tagName: aEvent.target.checked ? '' : null })}
-                                data-testid="import-tag-fixed"
-                            />
-                        ) : null}
                         {hasKey(newTable.kind) ? (
                             <Checkbox
                                 label={t('workspace.import.columns.auto-id.label')}
                                 checked={newTable.autoId}
-                                onChange={(aEvent) => setFixed(aEvent.target.checked, 'key', { autoId: aEvent.target.checked })}
+                                onChange={(aEvent) => setAutoId(aEvent.target.checked)}
                                 data-testid="import-auto-id"
                             />
                         ) : null}
@@ -336,62 +492,63 @@ const NewTableCards = ({ state }: { state: ImportState }) => {
                     </div>
                 }
             >
+                {newTable.kind === 'TAG' ? <TagMode state={state} /> : null}
                 <div className={styles.wide}>
                     <table className={`${styles.mapping} ${styles.newColumns}`} data-testid="import-new-columns">
                         <thead>
                             <tr>
                                 <th className={styles.number}>{t('workspace.import.columns.order.label')}</th>
                                 <th>{t('workspace.import.columns.file-column.label')}</th>
-                                <th>{t('workspace.import.columns.file-value.label')}</th>
+                                <th className={styles.fileValue}>{t('workspace.import.columns.file-value.label')}</th>
                                 <th aria-hidden />
                                 <th>{t('workspace.import.columns.name.label')}</th>
                                 <th>{t('workspace.import.columns.role.label')}</th>
                                 <th>{t('workspace.import.columns.type.label')}</th>
+                                <th>{t('workspace.import.columns.saved-value.label', { zone: shownTime('0').zone })}</th>
                             </tr>
                         </thead>
                         <tbody>
                             {newTable.autoId ? (
                                 <tr>
                                     <td className={styles.number}>1</td>
-                                    <td colSpan={3} className={styles.quiet}>
+                                    <td colSpan={2} className={styles.quiet}>
                                         {t('workspace.import.columns.auto-id.hint')}
                                     </td>
+                                    <td className={styles.fileValue} aria-hidden />
                                     <td className={styles.mono}>{sOrder[0].name}</td>
                                     <td>{t('workspace.import.role.key.label')}</td>
                                     <td>{'LONG'}</td>
+                                    <td className={styles.quiet}>{t('workspace.import.columns.auto-id.saved.label')}</td>
                                 </tr>
                             ) : null}
-                            {newTable.tagName !== null ? (
+                            {sTagMode !== 'column' ? (
                                 <tr>
                                     <td className={styles.number}>1</td>
-                                    <td colSpan={3}>
+                                    <td colSpan={2}>
                                         <div className={styles.fixed}>
-                                            <Input
-                                                fullWidth
-                                                autoFocus
-                                                aria-label={t('workspace.import.columns.fixed-tag.placeholder')}
-                                                placeholder={t('workspace.import.columns.fixed-tag.placeholder')}
-                                                value={newTable.tagName}
-                                                onChange={(aEvent) => setNewTable({ tagName: aEvent.target.value })}
-                                                data-testid="import-tag-name"
-                                            />
+                                            <TagSource state={state} value={sTagValue} column={sOrder[0].name} />
                                         </div>
                                     </td>
+                                    <td className={styles.fileValue} aria-hidden />
                                     <td className={styles.mono}>{sOrder[0].name}</td>
                                     <td>{t('workspace.import.role.tag.label')}</td>
                                     <td>{`VARCHAR(${sOrder[0].size})`}</td>
+                                    <td className={styles.mono}>
+                                        <SavedValue raw={sOrder[0].fixed ?? sTagValue} target={sOrder[0]} state={state} />
+                                    </td>
                                 </tr>
                             ) : null}
-                            {newTable.columns.map((aColumn) => (
-                                <NewColumnRow key={aColumn.source} state={state} column={aColumn} order={orderOf(aColumn.source)} />
-                            ))}
+                            {newTable.columns.map((aColumn) => {
+                                const sIndex = sOrder.findIndex(({ source }) => source === aColumn.source);
+                                return <NewColumnRow key={aColumn.source} state={state} column={aColumn} order={sIndex + 1} target={sOrder[sIndex]} />;
+                            })}
                         </tbody>
                     </table>
                 </div>
             </Screen.Card>
             <Screen.Card title={<CardTitle note={t('workspace.import.columns.sql.hint')}>{t('workspace.import.columns.sql.title')}</CardTitle>}>
                 <div className={styles.code}>
-                    <CodeView language="sql" text={newTableSql(newTable)} data-testid="import-sql" />
+                    <CodeView language="sql" text={newTableSql(newTable, sStemBytes)} data-testid="import-sql" />
                 </div>
             </Screen.Card>
         </>

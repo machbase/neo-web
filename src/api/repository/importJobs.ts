@@ -199,6 +199,7 @@ const timeSql = (aMs: number) => `FROM_TIMESTAMP(${Math.round(aMs)}000000)`;
 const changing = (aJob: ImportJob): [string, string][] => [
     ['STATUS', sqlString(aJob.status)],
     ['FILES', sqlString(JSON.stringify(aJob.files))],
+    ['SPEC', sqlString(JSON.stringify(aJob.spec ?? {}))],
     ['TOTAL_ROWS', String(aJob.rows)],
     ['EXCLUDED_ROWS', String(aJob.left)],
     ['WRITTEN_ROWS', String(aJob.saved)],
@@ -226,7 +227,6 @@ export const addImportJob = async (aJob: ImportJob): Promise<string | undefined>
                 ['TARGET_OWNER', sqlString(aJob.user)],
                 ['TARGET_TABLE', sqlString(aJob.table)],
                 ['FILE_NAMES', sqlString(clipBytes(aJob.files.map(({ name }) => name).join(', '), 4093))],
-                ['SPEC', sqlString(JSON.stringify(aJob.spec ?? {}))],
                 ['INPUT_BYTES', String(aJob.bytes)],
                 ['CREATED_AT', timeSql(aJob.createdAt)],
                 ...changing(aJob),

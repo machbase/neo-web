@@ -1,23 +1,32 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { LuCheck, LuCloudUpload, LuFilter } from 'react-icons/lu';
-import { Button, Screen } from '@/design-system/components';
+import { Button, Input, Screen } from '@/design-system/components';
 import { ResultChart, type ChartChoice } from './ResultChart';
 import { isNumericType } from '@/design-system/components/Table/CommonTable';
 import { ColumnStatsTable } from '../shared/ColumnStatsTable';
 import { RowFilterBar } from '../shared/RowFilterBar';
+import { filterRows, type RowCondition } from '../shared/rowFilter';
 import { useRowFilter } from '../shared/useRowFilter';
-import { formatTime, parseTime, timeFormats, type TimeFormat } from './importTime';
-import { goToStep, isTyped, setReading, setViewing, shownTime, timeOf, type ImportState } from './importStore';
+import { isNullText } from './convert';
+import { formatTime, parseTime, timeFormats, validateTimePattern, type TimeFormat } from './importTime';
+import { goToStep, hasManualEncoding, isTyped, nullValuesOf, readingError, setReading, setViewing, shownTime, timeOf, type ImportState } from './importStore';
 import { Action, Pick, Segments } from './parts';
-import { count, rowsText } from './text';
-import { readRows } from './readRows';
+import { count, rowsText, say } from './text';
+import { detectFileOptions, InvalidUtf8Error, readRows, type Encoding } from './readRows';
 import { RowsGrid } from './RowsGrid';
+import { isJsonFile, isParquet } from './source';
 import styles from './Import.module.scss';
 
 /** Enough to look at; the rest of a large file is not kept in memory. */
 const MAX_ROWS = 10_000;
 type View = 'table' | 'chart' | 'statistics';
+
+const filterSource = ({ op }: RowCondition) => {
+    if (op === 'has') return 'asIs';
+    if (op === 'is' || op === 'range') return 'stats';
+    return 'filterable';
+};
 
 /** A file's rows without a table (#1610): read in the browser, nothing is written to the server. */
 export const FileView = ({ state }: { state: ImportState }) => {
@@ -28,69 +37,127 @@ export const FileView = ({ state }: { state: ImportState }) => {
     const [sHidden, setHidden] = useState<readonly number[]>([]);
     const [sTimeColumn, setTimeColumn] = useState(() => columns.findIndex(({ type }) => type === 'DATETIME'));
     const [sChoice, setChoice] = useState<ChartChoice>({});
-    const [sRead, setRead] = useState<{ rows: string[][]; failed?: boolean }>();
+    const [sRead, setRead] = useState<{ rows: string[][]; more?: boolean; failed?: boolean }>();
     const filter = useRowFilter();
-    const { file, rows: sTotal } = files.find(({ id }) => id === sFileId) ?? files[0];
-    const { separator, header, encoding, timeFormat, timeZone } = options;
+    const { file, rows: sTotal, encoding: sFileEncoding, status: sFileStatus } = files.find(({ id }) => id === sFileId) ?? files[0];
+    const { separator, header, encoding, skipRows, flattenJson, timeFormat, timeZone, customTimePattern, nullValuesText } = options;
+    const sReadEncoding = sFileEncoding ?? encoding;
     const sIsTyped = isTyped(state);
+    const sReadError = readingError(state);
+    const sProbePausedEncoding = !!sReadError && !sIsTyped && sFileStatus === 'reading' && !sFileEncoding && !hasManualEncoding() && !isParquet(file.name);
+    // Re-read only when names or their order change. JSON keys can themselves contain a null character.
+    const sNamesKey = useMemo(() => JSON.stringify(columns.map(({ name }) => name)), [columns]);
+    const sNames = useMemo<string[]>(() => JSON.parse(sNamesKey), [sNamesKey]);
 
     useEffect(() => {
         let sIsCurrent = true;
         const sControl = new AbortController();
         setRead(undefined);
         void (async () => {
-            const sRows: string[][] = [];
-            try {
-                const sNames = columns.map(({ name }) => name);
-                for await (const { rows } of readRows(file, { separator, header, encoding }, sNames, sControl.signal)) {
-                    if (!sIsCurrent) return;
-                    sRows.push(...rows.slice(0, MAX_ROWS - sRows.length));
-                    if (sRows.length >= MAX_ROWS) break;
+            const sReadAttempt = async (aEncoding: Encoding, aStrictUtf8: boolean) => {
+                const sRows: string[][] = [];
+                let sMore = false;
+                for await (const { rows } of readRows(
+                    file,
+                    { separator, header, encoding: aEncoding, skipRows, flattenJson, strictUtf8: aStrictUtf8 },
+                    sNames,
+                    sControl.signal,
+                )) {
+                    if (!sIsCurrent) return undefined;
+                    const sRoom = MAX_ROWS - sRows.length;
+                    if (rows.length > sRoom) {
+                        sRows.push(...rows.slice(0, sRoom));
+                        sMore = true;
+                        break;
+                    }
+                    sRows.push(...rows);
                 }
-                if (sIsCurrent) setRead({ rows: sRows });
+                return { rows: sRows, more: sMore };
+            };
+            try {
+                let sEffectiveEncoding = sReadEncoding;
+                let sStrictUtf8 = false;
+                if (sProbePausedEncoding) {
+                    const sDetected = await detectFileOptions(file, sControl.signal, isJsonFile(file.name) ? 0 : skipRows).catch(() => undefined);
+                    if (!sIsCurrent) return;
+                    if (sDetected) sEffectiveEncoding = sDetected.encoding;
+                    sStrictUtf8 = sEffectiveEncoding === 'utf-8';
+                }
+                let sResult: { rows: string[][]; more: boolean } | undefined;
+                try {
+                    sResult = await sReadAttempt(sEffectiveEncoding, sStrictUtf8);
+                } catch (aError) {
+                    if (sStrictUtf8 && aError instanceof InvalidUtf8Error) sResult = await sReadAttempt(aError.encoding, false);
+                    else throw aError;
+                }
+                if (sIsCurrent && sResult) setRead(sResult);
             } catch {
-                if (sIsCurrent) setRead({ rows: sRows, failed: true });
+                if (sIsCurrent) setRead({ rows: [], failed: true });
             }
         })();
         return () => {
             sIsCurrent = false;
             sControl.abort();
         };
-    }, [file, columns, separator, header, encoding]);
+    }, [file, sNames, separator, header, sReadEncoding, sProbePausedEncoding, skipRows, flattenJson]);
 
-    const sNames = useMemo(() => columns.map(({ name }) => name), [columns]);
     const sTypes = useMemo(() => columns.map(({ type }, i) => (i === sTimeColumn ? 'DATETIME' : type)), [columns, sTimeColumn]);
     // a Unix time, or one stored in UTC, is the same moment everywhere: it is shown as this computer's clock had it
-    const sZone = !sIsTyped && (timeFormat === 'iso' || timeFormat === 'compact') ? timeZone : shownTime('0').zone;
-    const sReading = sTimeColumn >= 0 && sIsTyped ? timeOf(state, sTimeColumn) : undefined;
-    const sFormat = sReading?.format ?? timeFormat;
-    const [sRows, sReadable] = useMemo(() => {
-        // a time or a number that cannot be read is shown as it is, and has no place in a chart
-        const sMap = new Map<string[], string[]>();
-        for (const aRow of sRead?.rows ?? []) {
-            const sClean: string[] = [];
+    const sZone = !sIsTyped && (timeFormat === 'iso' || timeFormat === 'compact' || timeFormat === 'custom') ? timeZone : shownTime('0').zone;
+    const sRows = useMemo(() => {
+        const sNulls = nullValuesOf({ nullValuesText });
+        const sTimes = sTypes.map((aType, i) => (aType === 'DATETIME' ? timeOf(state, i) : undefined));
+        return (sRead?.rows ?? []).map((aRow) => {
+            const sFilterable: string[] = [];
+            const sStats: string[] = [];
             const sAsIs = sTypes.map((aType, i) => {
                 const sText = aRow[i] ?? '';
-                const sNs = aType === 'DATETIME' ? parseTime(sText.trim(), sFormat, timeZone) : undefined;
+                const sIsNull = sIsTyped && sText !== '' && !sText.trim() ? false : isNullText(sText, sNulls);
+                if (sIsNull) {
+                    sFilterable.push('');
+                    sStats.push('');
+                    return sText;
+                }
+                const sTime = sTimes[i];
+                const sNs = sTime ? parseTime(sText.trim(), sTime.format, sTime.zone, sTime.customPattern) : undefined;
                 const sShownText = sNs === undefined ? sText : formatTime(sNs, sZone);
                 const sIsBad = aType === 'DATETIME' ? sNs === undefined : isNumericType(aType) && !Number.isFinite(Number(sText));
-                sClean.push(sIsBad ? '' : sShownText);
+                // Unreadable numbers and times remain searchable text, but cannot contribute to statistics.
+                sFilterable.push(sShownText);
+                sStats.push(sIsBad ? '' : sShownText);
                 return sShownText;
             });
-            sMap.set(sAsIs, sClean);
+            return { asIs: sAsIs, filterable: sFilterable, stats: sStats };
+        });
+    }, [sRead, sTypes, state, sIsTyped, sZone, nullValuesText]);
+    const sHasMore = sTotal > MAX_ROWS || !!sRead?.more;
+    const sMetaRows =
+        sTotal > 0
+            ? rowsText(sTotal, t)
+            : sHasMore
+              ? t('workspace.import.viewer.first-rows.label', { count: MAX_ROWS, countText: count(MAX_ROWS) })
+              : rowsText(sRows.length, t);
+    const { conditions } = filter;
+    const sShown = useMemo(() => {
+        let sMatches = sRows;
+        for (const sSource of ['asIs', 'filterable', 'stats'] as const) {
+            const sConditions = conditions.filter((aCondition) => filterSource(aCondition) === sSource);
+            if (!sConditions.length) continue;
+            const sValues = sMatches.map((aRow) => aRow[sSource]);
+            const sFiltered = new Set(filterRows(sValues, sConditions));
+            sMatches = sMatches.filter((aRow) => sFiltered.has(aRow[sSource]));
         }
-        return [[...sMap.keys()], sMap] as const;
-    }, [sRead, sTypes, sFormat, timeZone, sZone]);
-    const { apply } = filter;
-    const sShown = useMemo(() => apply(sRows), [apply, sRows]);
+        return sMatches;
+    }, [conditions, sRows]);
+    const sGridRows = useMemo(() => sShown.map(({ asIs }) => asIs), [sShown]);
     const sVisible = useMemo(() => sNames.map((_, i) => i).filter((i) => !sHidden.includes(i)), [sNames, sHidden]);
     const sPart = useMemo(
         () => ({
             columns: sVisible.map((i) => sNames[i]),
             types: sVisible.map((i) => sTypes[i]),
-            rows: sShown.map((aRow) => sVisible.map((i) => sReadable.get(aRow)![i])),
+            rows: sShown.map(({ stats }) => sVisible.map((i) => stats[i])),
         }),
-        [sVisible, sNames, sTypes, sShown, sReadable],
+        [sVisible, sNames, sTypes, sShown],
     );
 
     const toggle = (aColumn: number) => {
@@ -110,13 +177,13 @@ export const FileView = ({ state }: { state: ImportState }) => {
             <ColumnStatsTable {...sPart} onPick={(aCondition) => filter.only({ ...aCondition, column: sVisible[aCondition.column] })} />
         </div>
     ) : (
-        <RowsGrid columns={sNames} types={sTypes} rows={sShown} shown={sVisible} data-testid="import-view-grid" />
+        <RowsGrid columns={sNames} types={sTypes} rows={sGridRows} shown={sVisible} data-testid="import-view-grid" />
     );
     return (
         <>
             <Screen.Header
                 title={file.name}
-                meta={t('workspace.import.viewer.meta.label', { rows: rowsText(sTotal, t) })}
+                meta={t('workspace.import.viewer.meta.label', { rows: sMetaRows })}
                 actions={
                     <>
                         <Action onClick={() => setViewing(false)} data-testid="import-view-back">
@@ -125,7 +192,7 @@ export const FileView = ({ state }: { state: ImportState }) => {
                         <Action
                             primary
                             icon={<LuCloudUpload size={15} />}
-                            disabled={files.some(({ status }) => status !== 'ready')}
+                            disabled={!!sReadError || files.some(({ status }) => status !== 'ready')}
                             onClick={() => goToStep(1)}
                             data-testid="import-view-load"
                         >
@@ -164,13 +231,26 @@ export const FileView = ({ state }: { state: ImportState }) => {
                     data-testid="import-view-time"
                 />
                 {sTimeColumn >= 0 && !sIsTyped ? (
-                    <Pick
-                        className={styles.format}
-                        options={timeFormats(t)}
-                        value={timeFormat}
-                        onChange={(aValue) => setReading({ timeFormat: aValue as TimeFormat })}
-                        data-testid="import-view-time-format"
-                    />
+                    <>
+                        <Pick
+                            className={styles.format}
+                            options={timeFormats(t)}
+                            value={timeFormat}
+                            onChange={(aValue) => setReading({ timeFormat: aValue as TimeFormat })}
+                            data-testid="import-view-time-format"
+                        />
+                        {timeFormat === 'custom' ? (
+                            <Input
+                                className={styles.format}
+                                data-testid="import-view-time-pattern"
+                                aria-label={t('workspace.import.time-pattern.label')}
+                                placeholder="MM/DD/YYYY HH:mm:ss"
+                                aria-invalid={!!customTimePattern && !validateTimePattern(customTimePattern)}
+                                value={customTimePattern}
+                                onChange={(aEvent) => setReading({ customTimePattern: aEvent.target.value })}
+                            />
+                        ) : null}
+                    </>
                 ) : null}
                 <Button
                     size="icon"
@@ -203,8 +283,9 @@ export const FileView = ({ state }: { state: ImportState }) => {
                 <RowFilterBar filter={filter} columns={sNames} total={sRows.length} found={sShown.length} />
                 <div className={styles.viewBody}>{body}</div>
                 <footer>
+                    {sReadError ? <span className={styles.failed}>{say(sReadError, t)} · </span> : null}
                     {[
-                        sTotal > MAX_ROWS
+                        sHasMore
                             ? t('workspace.import.viewer.first-rows.label', { count: MAX_ROWS, countText: count(MAX_ROWS) })
                             : rowsText(sRows.length, t),
                         sTypes.includes('DATETIME') && t('workspace.import.viewer.zone.label', { zone: sZone }),

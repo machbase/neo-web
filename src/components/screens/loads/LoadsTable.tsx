@@ -33,13 +33,15 @@ const Going = ({ load }: { load: ShownLoad }) => {
     const sSpeed = speed ? t('workspace.import.load.speed.message', { rows: count(Math.round(speed)) }) : '';
     const sNote = !load.isMine
         ? t('workspace.loads.elsewhere.label')
-        : look === 'stopping'
-          ? t('workspace.stages.last-load.stopping.label')
-          : msLeft !== undefined
-            ? t('workspace.loads.time-left.label', {
-                  time: formatSpan(msLeft, getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US'),
-              })
-            : '';
+        : load.isClearing
+          ? t('workspace.import.load.clearing.label')
+          : look === 'stopping'
+            ? t('workspace.stages.last-load.stopping.label')
+            : msLeft !== undefined
+              ? t('workspace.loads.time-left.label', {
+                    time: formatSpan(msLeft, getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US'),
+                })
+              : '';
     return (
         <span className={styles.going}>
             <span role="progressbar" aria-label={t('workspace.import.load.aria-label')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={sPercent}>

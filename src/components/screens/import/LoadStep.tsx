@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LuCircleAlert, LuCircleCheck, LuCircleStop, LuDatabase, LuLoaderCircle, LuTriangleAlert } from 'react-icons/lu';
 import { Button, Modal, Screen } from '@/design-system/components';
 import { formatDuration } from '../history/historyModel';
@@ -8,10 +8,12 @@ import {
     backFromLoad,
     canGoBack,
     continueLoad,
+    isLoading,
     resetImport,
     savedRows,
     stopLoad,
     sumOf,
+    tableDisplayPath,
     type ImportState,
     type LoadedFile,
     type LoadState,
@@ -24,6 +26,7 @@ import styles from './Import.module.scss';
 
 const STATUS = {
     creating: { Icon: LuLoaderCircle, text: (t: TFunction) => t('workspace.import.load.creating.label'), look: styles.run },
+    clearing: { Icon: LuLoaderCircle, text: (t: TFunction) => t('workspace.import.load.clearing.label'), look: styles.run },
     running: { Icon: LuLoaderCircle, text: (t: TFunction) => t('workspace.import.load.running.label'), look: styles.run },
     stopping: { Icon: LuLoaderCircle, text: (t: TFunction) => t('workspace.import.load.stopping.label'), look: styles.run },
     stopped: { Icon: LuCircleStop, text: (t: TFunction) => t('workspace.import.load.stopped.label'), look: styles.quiet },
@@ -49,24 +52,40 @@ const FileState = ({ file: { status }, load }: { file: LoadedFile; load: LoadSta
 };
 
 /** What stands in the database after a load that did not reach its end. */
-const Outcome = ({ load, files }: { load: LoadState; files: ImportState['files'] }) => {
+const Outcome = ({ load, files, table }: { load: LoadState; files: ImportState['files']; table: string }) => {
     const { t } = useTranslation();
-    const { cause, reason, created, table, unknownRows } = load;
+    const { cause, reason, created, cleared, unknownRows } = load;
     const sSaved = savedRows(load);
+    const sUnknown = sumOf(load, 'unknown');
     const sHolds = sSaved
         ? t('workspace.import.outcome.saved.body', { count: sSaved, rows: rowsText(sSaved, t), table })
-        : t('workspace.import.outcome.none.body', { table });
+        : cleared === 'yes'
+          ? sUnknown
+              ? t('workspace.import.outcome.cleared-unknown.body', { table })
+              : t('workspace.import.outcome.cleared-none.body', { table })
+          : t('workspace.import.outcome.none.body', { table });
     return (
         <div className={styles.outcome} role="alert" data-testid="import-outcome">
-            {cause === 'create' ? (
+            {cleared === 'unknown' ? (
+                <p>{t('workspace.import.outcome.unknown-clear.body', { table })}</p>
+            ) : cause === 'table-check' || cause === 'table-changed' ? (
+                <>
+                    {cause === 'table-check' ? <p>{t('workspace.import.outcome.table-check.body', { table })}</p> : null}
+                    <p>{cleared === 'yes' ? sHolds : t('workspace.import.outcome.none.body', { table })}</p>
+                </>
+            ) : cause === 'create' ? (
                 <p>
                     {created === 'unknown'
                         ? t('workspace.import.outcome.unknown-table.body', { table })
                         : t('workspace.import.outcome.not-created.body', { table })}
                 </p>
+            ) : cause === 'clear' ? (
+                <p>{t('workspace.import.outcome.not-cleared.body', { table })}</p>
             ) : (
                 <>
-                    {cause === 'refused' ? <p>{t('workspace.import.outcome.refused.body')}</p> : null}
+                    {cause === 'refused' ? (
+                        <p>{load.errorPolicy === 'abort' ? t('workspace.import.outcome.aborted.body') : t('workspace.import.outcome.refused.body')}</p>
+                    ) : null}
                     {cause === 'unasked' ? <p>{t('workspace.import.outcome.unasked.body')}</p> : null}
                     {cause === 'unanswered' ? <p>{t('workspace.import.outcome.unanswered.body')}</p> : null}
                     <p>
@@ -75,12 +94,34 @@ const Outcome = ({ load, files }: { load: LoadState; files: ImportState['files']
                     </p>
                 </>
             )}
-            {unknownRows.map(({ file, from, to }) => (
-                <p key={`${file}:${from}`}>{t('workspace.import.outcome.lines.body', { from: count(from), to: count(to), file: files[file].file.name })}</p>
-            ))}
+            {unknownRows.map(({ file, from, to }) => {
+                const sRange = { from: count(from), to: count(to), file: files[file].file.name };
+                return (
+                    <p key={`${file}:${from}`}>
+                        {cause === 'table-changed' ? t('workspace.import.outcome.lines-check.body', sRange) : t('workspace.import.outcome.lines.body', sRange)}
+                    </p>
+                );
+            })}
             {reason ? <p className={styles.mono}>{say(reason, t)}</p> : null}
         </div>
     );
+};
+
+const loadMessage = (load: LoadState, table: string, aSaved: number, t: TFunction) => {
+    const { status, cause, created, cleared } = load;
+    if (status === 'clearing') return t('workspace.import.load.clearing.message', { table });
+    if (status === 'creating' || status === 'running') return t('workspace.import.load.running.message');
+    if (status === 'stopping') return t('workspace.import.load.stopping.message');
+    if (status === 'done') return t('workspace.import.load.done.message', { rows: rowsText(aSaved, t), table });
+    if (status === 'failed') {
+        if (cause === 'table-changed')
+            return canGoBack(load) ? t('workspace.import.load.table-changed-back.message') : t('workspace.import.load.table-changed.message');
+        if (cleared === 'unknown') return t('workspace.import.load.unknown-clear.message');
+        if (cleared === 'no') return t('workspace.import.load.not-cleared.message');
+    }
+    if (created === 'no') return t('workspace.import.load.not-created.message');
+    if (created === 'unknown') return t('workspace.import.load.unknown-table.message');
+    return t('workspace.import.load.continue.message');
 };
 
 export interface LoadStepProps {
@@ -95,12 +136,16 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
     const { t } = useTranslation();
     const load = state.load!;
     const [sIsAsking, setIsAsking] = useState(false);
-    const { status, total, table, ms, created } = load;
+    const { status, total, table, ms, created, cleared } = load;
+    useEffect(() => {
+        if (status !== 'running') setIsAsking(false);
+    }, [status]);
+    const sDisplayTable = tableDisplayPath(state) || table;
     const sSaved = savedRows(load);
     const sRefused = sumOf(load, 'refused');
     const sLeft = sumOf(load, 'left') + sRefused;
     const sDealt = sSaved + sRefused + sumOf(load, 'unknown');
-    const sIsGoing = status === 'creating' || status === 'running' || status === 'stopping';
+    const sIsGoing = isLoading(load);
     const { Icon, text, look } = STATUS[status === 'done' && (sLeft || load.unknownRows.length) ? 'partly' : status];
     const sSpeed = ms ? (sDealt / ms) * 1000 : 0;
     const sFacts: [string, string][] = [
@@ -109,7 +154,7 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
             ? [t('workspace.import.load.time-left.label'), sSpeed ? formatLeft((total - sDealt) / sSpeed, t) : '–']
             : [t('workspace.import.load.time-taken.label'), ms ? formatDuration(ms) : '–'],
         [t('workspace.import.load.left.label'), rowsText(sLeft, t)],
-        [t('workspace.import.table.title'), table],
+        [t('workspace.import.table.title'), sDisplayTable],
     ];
     const sColumns = [
         { key: 'name', label: t('workspace.import.file.name.label') },
@@ -128,18 +173,6 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
         },
         { key: 'status', label: t('workspace.import.file.status.label'), render: (aFile: LoadedFile) => <FileState file={aFile} load={load} /> },
     ];
-    const message =
-        status === 'creating' || status === 'running'
-            ? t('workspace.import.load.running.message')
-            : status === 'stopping'
-              ? t('workspace.import.load.stopping.message')
-              : status === 'done'
-                ? t('workspace.import.load.done.message', { rows: rowsText(sSaved, t), table })
-                : created === 'no'
-                  ? t('workspace.import.load.not-created.message')
-                  : created === 'unknown'
-                    ? t('workspace.import.load.unknown-table.message')
-                    : t('workspace.import.load.continue.message');
     return (
         <>
             <Screen.Body>
@@ -168,14 +201,14 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
                             {t('workspace.import.load.unrecorded.message')} <span>{load.unrecorded}</span>
                         </p>
                     ) : null}
-                    {status === 'failed' || load.unknownRows.length ? <Outcome load={load} files={state.files} /> : null}
+                    {status === 'failed' || load.unknownRows.length ? <Outcome load={load} files={state.files} table={sDisplayTable} /> : null}
                     <Screen.Card flush title={<CardTitle>{t('workspace.import.load.files.title')}</CardTitle>}>
                         <Screen.Table columns={sColumns} rows={load.files} rowKey={(aFile) => String(load.files.indexOf(aFile))} />
                     </Screen.Card>
                     {!sIsGoing && sLeft ? <ProblemsCard problems={load.problems} total={sLeft} /> : null}
                 </div>
             </Screen.Body>
-            <StepFoot message={message}>
+            <StepFoot message={loadMessage(load, sDisplayTable, sSaved, t)}>
                 {sIsGoing ? (
                     <Action disabled={status !== 'running'} onClick={() => setIsAsking(true)} data-testid="import-stop">
                         {t('workspace.import.stop.label')}
@@ -200,9 +233,9 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
                                 {t('workspace.import.load.open-table.label')}
                             </Action>
                         )}
-                        {status === 'done' ? null : (
+                        {status === 'done' || load.cause === 'table-changed' ? null : (
                             <Action primary onClick={continueLoad} data-testid="import-continue">
-                                {created === 'no' ? t('new-board.try-again.label') : t('workspace.import.load.continue.label')}
+                                {created === 'no' || cleared === 'no' ? t('new-board.try-again.label') : t('workspace.import.load.continue.label')}
                             </Action>
                         )}
                     </>
@@ -215,7 +248,7 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
                         <Modal.Close />
                     </Modal.Header>
                     <Modal.Body>
-                        <div>{t('workspace.import.stop.body', { table })}</div>
+                        <div>{t('workspace.import.stop.body', { table: sDisplayTable })}</div>
                     </Modal.Body>
                     <Modal.Footer>
                         <Button

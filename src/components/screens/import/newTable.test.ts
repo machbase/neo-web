@@ -30,6 +30,32 @@ it('writes the statement of each kind, in the order the engine wants', () => {
     expect(sql(withRole(table('LOOKUP'), 2, 'key'))).toContain('SENSOR VARCHAR(20) PRIMARY KEY');
 });
 
+it('suggests a source key only when a lookup table has no generated key', () => {
+    expect(suggestColumns('LOOKUP', SOURCES, { autoId: false }).some(({ role }) => role === 'key')).toBe(true);
+    expect(suggestColumns('LOOKUP', SOURCES, { autoId: true }).some(({ role }) => role === 'key')).toBe(false);
+});
+
+it.each(['LOOKUP', 'VOLATILE', 'TRANSACTION'] as const)('keeps a prior source key as data when adding a generated key to %s', (kind) => {
+    const sTable = withRole(table(kind, { autoId: true }), 2, 'key');
+    expect(sql(sTable).match(/PRIMARY KEY/g)).toHaveLength(1);
+    expect(model.tableColumns(sTable)[0]).toMatchObject({ auto: true, rule: 'AUTO_INCREMENT PRIMARY KEY' });
+    expect(model.tableColumns(sTable).find(({ source }) => source === 2)).toMatchObject({ name: 'SENSOR', rule: '', needed: undefined });
+    expect(sTable.columns[2].role).toBe('key');
+});
+
+it('finds a free generated name after all the usual names are taken, including gaps and mixed case', () => {
+    const sLookup = table('LOOKUP', { autoId: true });
+    const sNames = ['id', ' Row_Id ', 'AUTO_ID', 'auto_id_2', 'AUTO_ID_4'];
+    const columns = sLookup.columns.map((aColumn, i) => ({ ...aColumn, name: sNames[i] }));
+    expect(model.tableColumns({ ...sLookup, columns })[0].name).toBe('AUTO_ID_3');
+    expect(columnsError({ ...sLookup, columns })).toBe('');
+    const sTag = table('TAG', { tagMode: 'filename' });
+    const sTagNames = ['name', 'TIME', ' Tag_Name ', 'VALUE', 'tag'];
+    const sTags = sTag.columns.map((aColumn, i) => ({ ...aColumn, name: sTagNames[i] }));
+    expect(model.tableColumns({ ...sTag, columns: sTags })[0].name).toBe('TAG_2');
+    expect(columnsError({ ...sTag, columns: sTags })).toBe('');
+});
+
 it('says what a table lacks', () => {
     expect(columnsError(table('TAG'))).toBe('');
     expect(columnsError(withRole(table('TAG'), 1, 'data'))).toContain('time axis');
@@ -44,6 +70,40 @@ it('says what a table lacks', () => {
 it('gives a role to one column at a time', () => {
     const { columns } = withRole(table('TAG'), 4, 'value');
     expect(columns.map(({ role }) => role)).toEqual(['data', 'time', 'tag', 'data', 'value']);
+});
+
+it('uses the basename without its data and compression extensions for a file tag', () => {
+    for (const [sFile, sStem] of [
+        ['motor_01.csv', 'motor_01'],
+        ['sensor.01.csv.gz', 'sensor.01'],
+        ['dir/pump_2.jsonl.gzip', 'pump_2'],
+        ['log.parquet', 'log'],
+        ['dir.csv\\meter.03.NDJSON.GZ', 'meter.03'],
+        ['pump.TSV', 'pump'],
+        ['pump.txt', 'pump'],
+        ['pump.unknown', 'pump.unknown'],
+        ['.csv', '.csv'],
+        ['.csv.gz', '.csv.gz'],
+    ]) expect(model.fileTagStem(sFile)).toBe(sStem);
+});
+
+it('allows a generated file tag alongside an axis and data, with room for a long stem', () => {
+    const columns = suggestColumns('TAG', [SOURCES[1], SOURCES[3]]);
+    const sTable = table('TAG', { tagMode: 'filename', columns });
+    expect(columnsError(sTable)).toBe('');
+    expect(model.tableColumns(sTable, 70)[0]).toEqual({ name: 'NAME', type: 'VARCHAR', size: 200, needed: 'tag', rule: 'PRIMARY KEY', fromFileName: true });
+    expect(createTableSql(sTable, 'LINE', 70)).toContain('NAME VARCHAR(200) PRIMARY KEY');
+    expect(model.roleOptions(sTable, i18n.t).map(({ value }) => value)).not.toContain('tag');
+    expect(columnsError({ ...sTable, columns: columns.slice(0, 1) })).toBeTruthy();
+    expect(columnsError(withRole(sTable, 0, 'data'))).toContain('time axis');
+    expect(columnsError({ ...sTable, tagName: 'stale', tagMode: 'column' })).toBeTruthy();
+    expect(columnsError({ ...sTable, tagMode: 'fixed' })).toContain('Enter the tag name');
+    expect(model.tableColumns({ ...sTable, tagMode: undefined, tagName: ' one ' })[0]).toEqual({
+        name: 'NAME', type: 'VARCHAR', size: 80, needed: 'tag', rule: 'PRIMARY KEY', fixed: 'one',
+    });
+    expect(model.effectiveTagMode(table('TAG'))).toBe('column');
+    expect(model.effectiveTagMode(table('TAG', { tagName: 'x' }))).toBe('fixed');
+    expect(model.effectiveTagMode(table('LOG', { tagMode: 'filename' }))).toBe('column');
 });
 
 it('checks the name of the table', () => {

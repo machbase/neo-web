@@ -10596,6 +10596,9 @@
             "into-new": {
                 "label": "{{table}} 테이블을 만들어 저장"
             },
+            "into-replace": {
+                "label": "기존 행을 지우고 {{table}}에 저장"
+            },
             "files": {
                 "label": "{{file}} 외 {{more}}개"
             },
@@ -10627,6 +10630,16 @@
             "cancelled": {
                 "label": "도중에 중지함",
                 "message": "중지했습니다. 그때까지 저장한 행은 테이블에 남아 있습니다."
+            },
+            "not-cleared": {
+                "label": "기존 행 삭제 거부됨"
+            },
+            "cleared-none": {
+                "label": "기존 행 삭제됨 · 저장된 새 행 없음"
+            },
+            "unknown-clear": {
+                "label": "기존 행이 삭제됐는지 확인하지 못함",
+                "message": "서버가 응답하지 않아 {{table}} 테이블의 모든 행이 삭제됐는지 알 수 없습니다. 새 행은 보내지 않았습니다. 테이블에서 확인한 뒤 다시 가져오세요."
             },
             "again": {
                 "label": "다시 가져오기"
@@ -12358,6 +12371,17 @@
                 },
                 "bar": {
                     "label": "세로줄"
+                },
+                "empty": {
+                    "error": "구분자를 입력하세요."
+                },
+                "custom": {
+                    "label": "직접 입력",
+                    "aria-label": "사용자 지정 구분자",
+                    "placeholder": "구분자 입력"
+                },
+                "unsupported": {
+                    "error": "지원하지 않는 구분자입니다(따옴표와 줄바꿈은 사용할 수 없습니다)."
                 }
             },
             "detected": {
@@ -12388,6 +12412,9 @@
                 },
                 "ns": {
                     "label": "Unix 나노초"
+                },
+                "custom": {
+                    "label": "사용자 지정 형식"
                 }
             },
             "time-zone": {
@@ -12573,6 +12600,9 @@
                 },
                 "into": {
                     "title": "넣을 테이블"
+                },
+                "changed": {
+                    "error": "확인한 뒤 {{table}} 테이블이 바뀌었습니다."
                 }
             },
             "kind": {
@@ -12644,12 +12674,14 @@
                     "aria-label": "{{column}} 소수 자릿수"
                 },
                 "fixed-tag": {
-                    "label": "태그 이름 직접 입력",
                     "placeholder": "모든 행에 넣을 태그 이름"
                 },
                 "auto-id": {
                     "label": "ID 자동 생성",
-                    "hint": "서버가 만드는 값"
+                    "hint": "서버가 만드는 값",
+                    "saved": {
+                        "label": "자동"
+                    }
                 },
                 "sql": {
                     "title": "만들 테이블",
@@ -12865,6 +12897,9 @@
                 "table": {
                     "hint": "{{table}} 테이블에 추가"
                 },
+                "replace-table": {
+                    "hint": "기존 행을 모두 지운 뒤 {{table}} 테이블에 저장"
+                },
                 "left": {
                     "label": "제외할 행",
                     "hint": "아래에서 이유를 확인하세요"
@@ -12874,27 +12909,6 @@
                 },
                 "fill": {
                     "label": "채울 컬럼"
-                },
-                "utc-both": {
-                    "body": "UTC로 저장된 시각은 <zone>{{zone}} 시간</zone>으로 바꿔 보여 줍니다."
-                },
-                "utc": {
-                    "body": "파일의 시각이 UTC로 저장돼 있어 <zone>{{zone}} 시간</zone>으로 바꿔 보여 줍니다."
-                },
-                "local-both": {
-                    "body": "시간대가 없는 시각은 <zone>{{zone}}</zone> 시간대로 읽습니다."
-                },
-                "local": {
-                    "body": "파일의 시각을 <zone>{{zone}}</zone> 시간대로 읽습니다."
-                },
-                "unix-both": {
-                    "body": "시간대가 없는 시각의 형식: <format>{{format}}</format>"
-                },
-                "unix": {
-                    "body": "시각을 읽는 형식: <format>{{format}}</format>"
-                },
-                "change": {
-                    "label": "바꾸기"
                 },
                 "volatile": {
                     "message": "{{table}} 테이블은 VOLATILE 테이블입니다. 서버를 다시 시작하면 행이 사라집니다."
@@ -12914,6 +12928,15 @@
                 },
                 "load": {
                     "label": "{{table}}에 {{rows}} 적재"
+                },
+                "options": {
+                    "title": "적재 옵션"
+                },
+                "abort-blocked": {
+                    "message": "오류가 있는 {{rows}}을 고치거나 ‘해당 행 건너뛰기’를 선택해 나머지 행을 적재하세요."
+                },
+                "replace-confirm": {
+                    "message": "{{table}} 테이블의 기존 행을 모두 삭제해도 되는지 확인하세요."
                 }
             },
             "load": {
@@ -12997,6 +13020,22 @@
                 },
                 "open-table": {
                     "label": "테이블 열기"
+                },
+                "clearing": {
+                    "label": "테이블을 비우는 중",
+                    "message": "적재하기 전에 {{table}} 테이블의 모든 행을 삭제하고 있습니다."
+                },
+                "not-cleared": {
+                    "message": "뒤로 가서 설정을 바꾸거나 테이블 비우기를 다시 시도하세요."
+                },
+                "unknown-clear": {
+                    "message": "먼저 테이블을 확인하세요. 계속하면 모든 행을 삭제하는 요청을 다시 보냅니다."
+                },
+                "table-changed-back": {
+                    "message": "뒤로 가서 테이블을 다시 선택하세요."
+                },
+                "table-changed": {
+                    "message": "다시 가져오기 전에 테이블 상태를 확인하세요."
                 }
             },
             "stop": {
@@ -13034,6 +13073,27 @@
                 },
                 "lines": {
                     "body": "{{file}} 파일의 {{from}}~{{to}}번째 줄이 저장되었는지 알 수 없습니다. 테이블에서 확인하세요. 계속하면 그다음 줄부터 적재합니다."
+                },
+                "not-cleared": {
+                    "body": "서버가 {{table}} 테이블의 행 삭제를 거부했습니다. 새 행은 보내지 않았습니다."
+                },
+                "unknown-clear": {
+                    "body": "서버가 응답하지 않아 {{table}} 테이블의 모든 행이 삭제됐는지 알 수 없습니다. 새 행은 보내지 않았습니다."
+                },
+                "aborted": {
+                    "body": "오류가 발생하면 중단하도록 설정해 적재를 멈췄습니다."
+                },
+                "cleared-none": {
+                    "body": "{{table}} 테이블의 기존 행은 모두 삭제되었으며 새 행은 저장되지 않았습니다."
+                },
+                "cleared-unknown": {
+                    "body": "{{table}} 테이블의 기존 행은 모두 삭제되었습니다."
+                },
+                "table-check": {
+                    "body": "쓰기 전에 {{table}} 테이블 정보를 확인하지 못했습니다."
+                },
+                "lines-check": {
+                    "body": "{{file}} 파일의 {{from}}~{{to}}번째 줄이 저장되었는지 알 수 없습니다. 테이블에서 확인하세요."
                 }
             },
             "picker": {
@@ -13087,6 +13147,74 @@
                 },
                 "confirm": {
                     "label_other": "{{count}}개 고르기"
+                }
+            },
+            "time-pattern": {
+                "invalid": {
+                    "error": "연·월·일 토큰이 포함된 올바른 시각 형식을 입력하세요(예: MM/DD/YYYY HH:mm:ss)."
+                },
+                "label": "시각 패턴"
+            },
+            "advanced": {
+                "label": "고급 옵션"
+            },
+            "skip-rows": {
+                "label": "건너뛸 줄 수",
+                "invalid": {
+                    "error": "0부터 99,999 사이의 정수를 입력하세요."
+                }
+            },
+            "flatten-json": {
+                "label": "중첩 JSON을 컬럼으로 펼치기"
+            },
+            "null-values": {
+                "label": "NULL로 볼 값"
+            },
+            "tag-mode": {
+                "column": {
+                    "label": "파일 컬럼"
+                },
+                "fixed": {
+                    "label": "고정값"
+                },
+                "filename": {
+                    "label": "파일 이름"
+                }
+            },
+            "fixed-value": {
+                "aria-label": "{{column}} 컬럼의 고정값",
+                "placeholder": "고정값 입력",
+                "remove": {
+                    "aria-label": "{{column}} 컬럼의 고정값 삭제"
+                },
+                "add": {
+                    "label": "고정값 추가"
+                }
+            },
+            "error-policy": {
+                "label": "오류 발생 시",
+                "skip": {
+                    "label": "해당 행 건너뛰기"
+                },
+                "abort": {
+                    "label": "적재 중단"
+                }
+            },
+            "write-mode": {
+                "label": "저장 방식",
+                "append": {
+                    "label": "추가"
+                },
+                "replace": {
+                    "label": "교체"
+                }
+            },
+            "replace": {
+                "warning": {
+                    "body": "적재하기 전에 {{table}} 테이블의 기존 행을 모두 삭제합니다. 삭제한 행은 되돌릴 수 없습니다."
+                },
+                "confirm": {
+                    "label": "{{table}}의 모든 행 삭제에 동의합니다"
                 }
             }
         },

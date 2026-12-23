@@ -79,20 +79,27 @@ export const listStages = () => answer(readStages);
 /** A file of a stage, readable or not. */
 export type StageEntry = Omit<StageFile, 'format'> & { format?: string };
 
+const entriesSql = (aStage: string) =>
+    `SELECT RELATIVE_PATH, SIZE_BYTES, LAST_MODIFIED FROM READ(${sqlString(`@${aStage}/`)}, 'stage.recursive=true') WHERE ENTRY_TYPE = 'FILE'`;
+const entryOf = (stage: string, [path, aSize, aModified]: any[]): StageEntry => ({
+    stage,
+    path,
+    size: Number(aSize),
+    modified: Math.floor(Number(aModified) / 1e6),
+    format: formatOfFile(path),
+});
+
+/** Check the selected file even when it falls outside the first page of the listing. */
+export const readStageEntry = (aStage: string, aPath: string): Promise<StageResult<StageEntry | undefined>> =>
+    answer(async () => {
+        const [sRow] = await readRows(`${entriesSql(aStage)} AND RELATIVE_PATH = ${sqlString(aPath)} LIMIT 1`);
+        return sRow?.[0] === aPath ? entryOf(aStage, sRow) : undefined;
+    });
+
 const readEntries = async (aStage: string) => {
-    const sRows = await readRows(
-        `SELECT RELATIVE_PATH, SIZE_BYTES, LAST_MODIFIED FROM READ(${sqlString(`@${aStage}/`)}, 'stage.recursive=true') WHERE ENTRY_TYPE = 'FILE' ORDER BY RELATIVE_PATH LIMIT ${LISTED_FILES + 1}`,
-    );
+    const sRows = await readRows(`${entriesSql(aStage)} ORDER BY RELATIVE_PATH LIMIT ${LISTED_FILES + 1}`);
     const isCut = sRows.length > LISTED_FILES;
-    const files = sRows.slice(0, LISTED_FILES).map(
-        ([path, aSize, aModified]): StageEntry => ({
-            stage: aStage,
-            path,
-            size: Number(aSize),
-            modified: Math.floor(Number(aModified) / 1e6),
-            format: formatOfFile(path),
-        }),
-    );
+    const files = sRows.slice(0, LISTED_FILES).map((aRow) => entryOf(aStage, aRow));
     return { files, isCut };
 };
 /** Every file of a stage, those READ cannot read too; `isCut` when there are more than are listed. */

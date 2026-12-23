@@ -18,7 +18,7 @@ import { CheckStep } from './import/CheckStep';
 import { ColumnsStep } from './import/ColumnsStep';
 import { DropZone, FilesStep, ParquetNotice } from './import/FilesStep';
 import { FileView } from './import/FileView';
-import { addFiles, chooseStageFiles, getImport, goToStep, isLoading, loadTarget, tableLabel, useImport, type ImportState } from './import/importStore';
+import { addFiles, chooseStageFiles, getImport, goToStep, isLoading, loadTarget, tableDisplayPath, useImport, type ImportState } from './import/importStore';
 import { LoadStep } from './import/LoadStep';
 import { rowsText } from './import/text';
 import { baseName, FILE_TYPES, isParquet, isReadableFile, isStageSource, isZstd, stageSourceOf } from './import/source';
@@ -74,7 +74,7 @@ const take = (aFiles: readonly File[]) => {
             (t) => t('workspace.import.unreadable.error', { files: sRefused.map(({ name }) => name).join(', '), types: FILE_TYPES.join(' ') }),
             { id: 'import-files' },
         );
-    void addFiles(sReadable);
+    if (sReadable.length) void addFiles(sReadable);
 };
 /** Takes a stage's files another screen names: how large they are and when they changed is asked of the stage. */
 const takeStage = async (aFiles: readonly StageFileRef[]) => {
@@ -139,7 +139,7 @@ export const ImportScreen = () => {
         management.open('catalog', { name: SCREEN_TITLES.catalog, code: undefined, savedCode: false });
     };
     const sTotal = files.reduce((aSum, { rows }) => aSum + rows, 0);
-    const sTable = step > 0 ? tableLabel(state) : '';
+    const sTable = step > 0 ? tableDisplayPath(state) : '';
 
     return (
         <div className={styles.dropArea} {...drop.handlers}>

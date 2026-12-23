@@ -290,3 +290,122 @@ it('keeps the rows down to one opened from further down', async () => {
     expect(rows()).toHaveLength(121);
     expect(screen.queryByTestId('loads-detail')).toBeNull();
 });
+
+it('distinguishes replace mode and the three replace failure outcomes in persisted and live load history', async () => {
+    const sReplaced = job('rep-done', {
+        user: 'OPS',
+        table: 'METER',
+        status: 'completed',
+        spec: { writeMode: 'replace', cleared: 'yes' },
+    });
+    const sRefusedClear = job('rep-no', {
+        user: 'OPS',
+        table: 'METER',
+        status: 'failed',
+        saved: 0,
+        message: 'Access denied',
+        spec: { writeMode: 'replace', cleared: 'no', cause: 'clear' },
+    });
+    const sUnknownClear = job('rep-unk', {
+        user: 'OPS',
+        table: 'METER',
+        status: 'review',
+        saved: 0,
+        unknown: 0,
+        message: 'Network timeout',
+        spec: { writeMode: 'replace', cleared: 'unknown', cause: 'clear' },
+    });
+    const sClearedFail = job('rep-yes', {
+        user: 'OPS',
+        table: 'METER',
+        status: 'failed',
+        saved: 0,
+        message: 'Insert failed',
+        spec: { writeMode: 'replace', cleared: 'yes', cause: 'refused' },
+    });
+    const sLiveClear = job('rep-live', {
+        user: 'OPS',
+        table: 'METER',
+        status: 'running',
+        saved: 0,
+        finishedAt: undefined,
+        spec: { writeMode: 'replace', cleared: 'no' },
+    });
+    mock(useImport).mockReturnValue({
+        load: {
+            job: 'rep-live',
+            status: 'clearing',
+            cleared: 'no',
+            writeMode: 'replace',
+            ms: 0,
+            total: 100,
+            files: [{ saved: 0, left: 0, refused: 0, unknown: 0 }],
+            unknownRows: [],
+            problems: [],
+        },
+    });
+    answer([sLiveClear, sReplaced, sRefusedClear, sUnknownClear, sClearedFail]);
+    const { rerender } = await draw();
+
+    // Live clearing state: Stop disabled, clearing label, replace wording (not Added to)
+    expect(row('rep-live')).toHaveTextContent('Clearing the table');
+    expect(screen.getByTestId('loads-stop')).toBeDisabled();
+    await click(row('rep-live'));
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('Replaces rows in OPS.METER');
+    expect(screen.getByTestId('loads-detail')).not.toHaveTextContent('Added to OPS.METER');
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('Deleting all rows in OPS.METER before loading.');
+
+    // Completed replace: replace wording, never Added to
+    await click(row('rep-done'));
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('Replaces rows in OPS.METER');
+    expect(screen.getByTestId('loads-detail')).not.toHaveTextContent('Added to OPS.METER');
+
+    // 1) Clear refused: no table link, distinct clear-refused message
+    expect(row('rep-no')).toHaveTextContent('Existing rows were not deleted');
+    await click(row('rep-no'));
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('The server refused to clear OPS.METER. No new rows were sent.');
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('Not confirmed0');
+    expect(screen.queryByTestId('loads-open-table')).toBeNull();
+    expect(screen.getByTestId('loads-again')).toBeInTheDocument();
+
+    // 2) Clear unanswered: review status, no "0 rows", dash for Not confirmed, Open table shown
+    expect(row('rep-unk')).toHaveAttribute('data-status', 'review');
+    expect(row('rep-unk')).toHaveTextContent('Could not confirm whether existing rows were deleted');
+    expect(row('rep-unk')).not.toHaveTextContent('0 rows');
+    await click(row('rep-unk'));
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent(
+        'The server did not answer, so it is not known whether all existing rows in OPS.METER were deleted. No new rows were sent. Check the table, then import again.',
+    );
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('Not confirmed–');
+    expect(screen.getByTestId('loads-open-table')).toBeInTheDocument();
+    expect(screen.getByTestId('loads-again')).toBeInTheDocument();
+
+    // 3) Cleared then first insert refused: distinct cleared-none message + Open table shown
+    expect(row('rep-yes')).toHaveTextContent('Existing rows deleted; no new rows saved');
+    await click(row('rep-yes'));
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('All existing rows in OPS.METER were deleted, and no new rows were saved.');
+    expect(screen.getByTestId('loads-open-table')).toBeInTheDocument();
+    expect(screen.getByTestId('loads-again')).toBeInTheDocument();
+
+    // Live transition from clearing -> unknown clear before DB refresh
+    mock(useImport).mockReturnValue({
+        load: {
+            job: 'rep-live',
+            status: 'failed',
+            cleared: 'unknown',
+            cause: 'clear',
+            writeMode: 'replace',
+            ms: 500,
+            total: 100,
+            files: [{ saved: 0, left: 0, refused: 0, unknown: 0 }],
+            unknownRows: [],
+            problems: [],
+        },
+    });
+    drawAgain(rerender);
+    expect(row('rep-live')).toHaveAttribute('data-status', 'review');
+    expect(row('rep-live')).toHaveTextContent('Could not confirm whether existing rows were deleted');
+    await click(row('rep-live'));
+    expect(screen.getByTestId('loads-detail')).toHaveTextContent('Not confirmed–');
+    expect(screen.getByTestId('loads-open-table')).toBeInTheDocument();
+});

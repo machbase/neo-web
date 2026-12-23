@@ -2,12 +2,16 @@ import Papa from 'papaparse';
 import { readStageRows } from '@/api/repository/importData';
 import { countStageRows, readStageHead, type StageColumn } from '@/api/repository/stages';
 import { StatementError } from '@/api/repository/sysTable';
+import { parseArrayJsonLosslessly } from '@/utils/arrayValue';
 import { FileFormatError, isJsonFile, isParquet, isStageSource, readBytes, readHead, type ImportSource, type StageSource } from './source';
 import { count } from './text';
 
 // Reading a data file a piece at a time (#1610): a file of any size is never in memory whole.
 
-export type Separator = ',' | '\t' | ';' | '|';
+export const PRESET_SEPARATORS = [',', '\t', ';', '|'] as const;
+export type PresetSeparator = (typeof PRESET_SEPARATORS)[number];
+export type Separator = string;
+export const isSupportedSeparator = (aSeparator: string): boolean => !!aSeparator && !Papa.BAD_DELIMITERS.some((aChar) => aSeparator.includes(aChar));
 export type Encoding = 'utf-8' | 'euc-kr' | 'utf-16le' | 'utf-16be';
 
 export interface ReadOptions {
@@ -15,6 +19,18 @@ export interface ReadOptions {
     /** The first row holds the column names. */
     header: boolean;
     encoding: Encoding;
+    /** Physical lines before CSV parsing starts, including blanks and unmatched quotes. */
+    skipRows?: number;
+    /** Expand nested JSON objects into columns, leaving arrays in a single cell. */
+    flattenJson?: boolean;
+    /** Fail on invalid UTF-8 bytes so auto-detection can recover encodings discovered past the initial sample. */
+    strictUtf8?: boolean;
+}
+
+export class InvalidUtf8Error extends Error {
+    constructor(readonly encoding: Encoding) {
+        super('Invalid UTF-8 byte sequence.');
+    }
 }
 
 /** Rows as text, in the file's order, with the line each begins at. */
@@ -26,34 +42,128 @@ export interface RowBatch {
 }
 type TextPiece = { text: string; bytes: number; last: boolean };
 
-const SEPARATORS: readonly Separator[] = [',', '\t', ';', '|'];
 const PIECE = 1 << 20;
 const SAMPLE = 1 << 18;
 /** A record this long is a quote that is never closed, not a record. */
 const MAX_RECORD = 1 << 25;
 
 /** Text of the file, a piece at a time. The decoder keeps a character cut by the end of a piece. */
-async function* readText(aFile: ImportSource, aEncoding: Encoding, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<TextPiece> {
-    const sDecoder = new TextDecoder(aEncoding);
-    for await (const { data, bytes, last } of readBytes(aFile, aPiece, aSignal)) yield { text: sDecoder.decode(data, { stream: !last }), bytes, last };
+async function* readText(aFile: ImportSource, aEncoding: Encoding, aPiece: number, aSignal?: AbortSignal, aStrictUtf8 = false): AsyncGenerator<TextPiece> {
+    const sStrict = aStrictUtf8 && aEncoding === 'utf-8';
+    const sDecoder = new TextDecoder(aEncoding, sStrict ? { fatal: true } : undefined);
+    let sHeadBytes = 0;
+    let sFirstByte = -1;
+    let sBomEncoding: Encoding = 'euc-kr';
+    for await (const { data, bytes, last } of readBytes(aFile, aPiece, aSignal)) {
+        if (sStrict && sHeadBytes < 2 && data.length) {
+            if (sHeadBytes === 0) {
+                sFirstByte = data[0];
+                sHeadBytes = 1;
+                if (data.length > 1) {
+                    if (sFirstByte === 0xff && data[1] === 0xfe) sBomEncoding = 'utf-16le';
+                    else if (sFirstByte === 0xfe && data[1] === 0xff) sBomEncoding = 'utf-16be';
+                    sHeadBytes = 2;
+                }
+            } else {
+                if (sFirstByte === 0xff && data[0] === 0xfe) sBomEncoding = 'utf-16le';
+                else if (sFirstByte === 0xfe && data[0] === 0xff) sBomEncoding = 'utf-16be';
+                sHeadBytes = 2;
+            }
+        }
+        let text: string;
+        try {
+            text = sDecoder.decode(data, { stream: !last });
+        } catch (aError) {
+            if (sStrict) throw new InvalidUtf8Error(sBomEncoding);
+            throw aError;
+        }
+        yield { text, bytes, last };
+    }
 }
 
-const newlineOf = (aText: string) => {
-    const sUnquoted = aText.replace(/"(?:[^"]|"")*"/g, '');
-    return sUnquoted.includes('\r\n') ? '\r\n' : sUnquoted.includes('\n') || !sUnquoted.includes('\r') ? '\n' : '\r';
+const skipCount = (aRows = 0) => Number.isSafeInteger(aRows) && aRows > 0 ? aRows : 0;
+
+/** Discard preamble text as it arrives, even if the last skipped CR and its LF arrive separately. */
+const skipPreamble = (aRows: number) => {
+    let sLeft = aRows;
+    let sAfterCR = false;
+    return (aText: string) => {
+        if (!aText) return '';
+        const sText = sAfterCR && aText.startsWith('\n') ? aText.slice(1) : aText;
+        sAfterCR = false;
+        if (!sLeft) return sText;
+        const sBreak = /\r\n?|\n/g;
+        while (sLeft && sBreak.exec(sText)) sLeft--;
+        sAfterCR = sText.endsWith('\r') && (sLeft > 0 || sBreak.lastIndex === sText.length);
+        return sLeft ? '' : sText.slice(sBreak.lastIndex);
+    };
+};
+
+/** Papa takes one record separator. Normalize only record breaks, keeping quoted text byte-for-byte. */
+const normalizeBreaks = (aDelimiter: string) => {
+    let sQuoted = false;
+    let sFieldStart = true;
+    let sPending = '';
+    return (aText: string, aLast: boolean) => {
+        const sText = sPending + aText;
+        let sResult = '';
+        let sFrom = 0;
+        let i = 0;
+        for (; i < sText.length; i++) {
+            const c = sText[i];
+            if (sQuoted) {
+                if (c !== '"') continue;
+                if (!aLast && i + 1 === sText.length) break;
+                if (sText[i + 1] === '"') i++;
+                else sQuoted = false;
+            } else if (c === '\r') {
+                if (!aLast && i + 1 === sText.length) break;
+                sResult += sText.slice(sFrom, i) + '\n';
+                if (sText[i + 1] === '\n') i++;
+                sFrom = i + 1;
+                sFieldStart = true;
+            } else if (c === '\n') {
+                sFieldStart = true;
+            } else if (sText.startsWith(aDelimiter, i)) {
+                i += aDelimiter.length - 1;
+                sFieldStart = true;
+            } else {
+                if (!aLast && i + aDelimiter.length > sText.length && aDelimiter.startsWith(sText.slice(i))) break;
+                sQuoted = sFieldStart && c === '"';
+                sFieldStart = false;
+            }
+        }
+        // Only an ambiguous CR, quote or delimiter prefix waits for the next piece.
+        sPending = sText.slice(i);
+        return sResult + sText.slice(sFrom, i);
+    };
 };
 const countBreaks = (aRow: readonly string[]) => aRow.reduce((aSum, aCell) => aSum + (aCell.match(/\r\n|\r|\n/g)?.length ?? 0), 0);
 
 /** The file's records, the header's included. An empty line is not a record. */
-async function* readCsv(aFile: ImportSource, { separator, encoding }: ReadOptions, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<RowBatch> {
+async function* readCsv(
+    aFile: ImportSource,
+    { separator, encoding, skipRows, strictUtf8 }: ReadOptions,
+    aPiece: number,
+    aSignal?: AbortSignal,
+): AsyncGenerator<RowBatch> {
+    const sSkip = skipCount(skipRows);
+    const afterPreamble = skipPreamble(sSkip);
+    const delimiter = separator || ',';
+    const normalize = normalizeBreaks(delimiter);
     let sRest = '';
-    let sLine = 1;
+    let sLine = sSkip + 1;
     let sParser: Papa.Parser | undefined;
-    for await (const { text, bytes, last: sLast } of readText(aFile, encoding, aPiece, aSignal)) {
-        sRest += text;
-        // the line break is told from the first piece, which a short one may cut before its end
-        if (!sParser && !sLast && !/[\r\n]./.test(sRest)) continue;
-        sParser ??= new Papa.Parser({ delimiter: separator, newline: newlineOf(sRest) } as Papa.ParseConfig);
+    for await (const { text, bytes, last: sLast } of readText(aFile, encoding, aPiece, aSignal, strictUtf8)) {
+        sRest += normalize(afterPreamble(text), sLast);
+        if (!sParser) {
+            while (sRest.startsWith('\n')) {
+                sRest = sRest.slice(1);
+                sLine++;
+            }
+            if (!sRest) continue;
+            sParser = new Papa.Parser({ delimiter, newline: '\n' } as Papa.ParseConfig);
+        }
         const { data, meta } = sParser.parse(sRest, 0, !sLast) as Papa.ParseResult<string[]>;
         const sQuoted = sRest.includes('"');
         const sBatch: RowBatch = { rows: [], lines: [], bytes };
@@ -76,6 +186,7 @@ async function* readJsonTexts(
     aEncoding: Encoding,
     aPiece: number,
     aSignal?: AbortSignal,
+    aStrictUtf8 = false,
 ): AsyncGenerator<{ texts: string[]; lines: number[]; bytes: number }> {
     let sText = '';
     let sDepth = 0;
@@ -83,7 +194,7 @@ async function* readJsonTexts(
     let sEscaped = false;
     let sLine = 1;
     let sStartLine = 1;
-    for await (const { text, bytes, last } of readText(aFile, aEncoding, aPiece, aSignal)) {
+    for await (const { text, bytes, last } of readText(aFile, aEncoding, aPiece, aSignal, aStrictUtf8)) {
         const sBatch = { texts: [] as string[], lines: [] as number[], bytes };
         let sFrom = 0;
         for (let i = 0; i < text.length; i++) {
@@ -116,25 +227,43 @@ async function* readJsonTexts(
     }
 }
 
-/** A number is kept as it is written: JSON.parse rounds a time in nanoseconds. */
-const NUMBER_FIELD = /"((?:[^"\\]|\\.)*)"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?=\s*[,}])/g;
-const jsonCells = (aText: string, aLine: number): Map<string, string> => {
-    let sRecord: Record<string, unknown>;
+type JsonObject = Record<string, unknown>;
+
+/** In an unexpanded cell, keep numbers as numbers and strings as strings, even in the same array. */
+const jsonText = (aValue: unknown, aWritten: unknown): string => {
+    if (typeof aValue === 'number') return String(aWritten);
+    if (aValue === null || typeof aValue !== 'object') return JSON.stringify(aValue);
+    const sWritten = aWritten as JsonObject;
+    if (Array.isArray(aValue)) return '[' + aValue.map((aItem, i) => jsonText(aItem, sWritten[i])).join(',') + ']';
+    const sFields = Object.entries(aValue).map(([aKey, aItem]) => JSON.stringify(aKey) + ':' + jsonText(aItem, sWritten[aKey]));
+    return '{' + sFields.join(',') + '}';
+};
+
+const jsonCells = (aText: string, aLine: number, aFlatten = false): Map<string, string> => {
+    let sRecord: JsonObject;
+    let sWritten: JsonObject;
     try {
+        // JSON.parse checks the original grammar and tells strings from numbers. The second tree has
+        // every number's exact text under the same path, including repeated leaf names.
         sRecord = JSON.parse(aText);
+        sWritten = parseArrayJsonLosslessly(aText) as JsonObject;
     } catch {
         throw new FileFormatError((t) => t('workspace.import.file.bad-json.error', { line: count(aLine) }));
     }
-    const sWritten = new Map([...aText.matchAll(NUMBER_FIELD)].map(([, aName, aNumber]) => [JSON.parse(`"${aName}"`) as string, aNumber]));
-    return new Map(
-        Object.entries(sRecord).map(([aName, aValue]) => {
-            if (aValue === null) return [aName, ''];
-            if (typeof aValue === 'object') return [aName, JSON.stringify(aValue)];
-            const sNumber = typeof aValue === 'number' ? sWritten.get(aName) : undefined;
-            // a field of an inner object may have the same name
-            return [aName, sNumber !== undefined && Number(sNumber) === aValue ? sNumber : String(aValue)];
-        }),
-    );
+    const sCells = new Map<string, string>();
+    const visit = (aObject: JsonObject, aWritten: JsonObject, aPrefix: string) => {
+        for (const [sKey, sValue] of Object.entries(aObject)) {
+            // A literal dot or backslash must not alias a path, even across records in different orders.
+            const sPath = aFlatten ? aPrefix + sKey.replace(/[.\\]/g, '\\$&') : sKey;
+            if (sValue === null) sCells.set(sPath, '');
+            else if (typeof sValue !== 'object') sCells.set(sPath, String(aWritten[sKey]));
+            else if (aFlatten && !Array.isArray(sValue) && Object.keys(sValue).length)
+                visit(sValue as JsonObject, aWritten[sKey] as JsonObject, sPath + '.');
+            else sCells.set(sPath, jsonText(sValue, aWritten[sKey]));
+        }
+    };
+    visit(sRecord, sWritten, '');
+    return sCells;
 };
 
 const uniqueNames = (aNames: readonly string[]) => {
@@ -198,8 +327,8 @@ export async function* readRows(
     if (isStageSource(aFile) && isParquet(aFile.name)) return yield* readTyped(aFile, aColumns, aSignal);
     if (isJsonFile(aFile.name)) {
         let columns = aColumns ?? [];
-        for await (const { texts, lines, bytes } of readJsonTexts(aFile, aOptions.encoding, aPiece, aSignal)) {
-            const sRecords = texts.map((aText, i) => jsonCells(aText, lines[i]));
+        for await (const { texts, lines, bytes } of readJsonTexts(aFile, aOptions.encoding, aPiece, aSignal, aOptions.strictUtf8)) {
+            const sRecords = texts.map((aText, i) => jsonCells(aText, lines[i], aOptions.flattenJson));
             if (!aColumns) columns = [...new Set([...columns, ...sRecords.flatMap((aRecord) => [...aRecord.keys()])])];
             yield { rows: sRecords.map((aRecord) => columns.map((aName) => aRecord.get(aName) ?? '')), lines, bytes, columns };
         }
@@ -228,26 +357,53 @@ export async function* readRows(
     }
 }
 
-/** The encoding and the separator, told from the file's first bytes. */
-export const detectOptions = async (aFile: ImportSource, aSignal?: AbortSignal): Promise<{ separator: Separator; encoding: Encoding }> => {
+/** The encoding and the separator, told from the file's first bytes, plus whether bytes settled the encoding beyond ASCII. */
+export const detectFileOptions = async (
+    aFile: ImportSource,
+    aSignal?: AbortSignal,
+    aSkipRows = 0,
+): Promise<{ separator: Separator; encoding: Encoding; definiteEncoding: boolean }> => {
     const sBytes = await readHead(aFile, SAMPLE, aSignal);
     let encoding: Encoding = 'utf-8';
-    if (sBytes[0] === 0xff && sBytes[1] === 0xfe) encoding = 'utf-16le';
-    else if (sBytes[0] === 0xfe && sBytes[1] === 0xff) encoding = 'utf-16be';
-    else {
+    let definiteEncoding = false;
+    if (sBytes[0] === 0xff && sBytes[1] === 0xfe) {
+        encoding = 'utf-16le';
+        definiteEncoding = true;
+    } else if (sBytes[0] === 0xfe && sBytes[1] === 0xff) {
+        encoding = 'utf-16be';
+        definiteEncoding = true;
+    } else {
         try {
             new TextDecoder('utf-8', { fatal: true }).decode(sBytes, { stream: true });
+            definiteEncoding = sBytes.some((aByte) => aByte >= 0x80);
         } catch {
             encoding = 'euc-kr';
+            definiteEncoding = true;
         }
     }
-    const sText = new TextDecoder(encoding).decode(sBytes, { stream: true });
+    const sSkip = skipCount(aSkipRows);
+    let sText = skipPreamble(sSkip)(new TextDecoder(encoding).decode(sBytes, { stream: true }));
+    // The metadata alone can fill the initial sample. Keep only the first sample of actual CSV.
+    if (sSkip && sBytes.length >= SAMPLE && !/[\r\n]/.test(sText)) {
+        const afterPreamble = skipPreamble(sSkip);
+        sText = '';
+        for await (const { text } of readText(aFile, encoding, SAMPLE, aSignal)) {
+            sText += afterPreamble(text);
+            if (sText.length >= SAMPLE) break;
+        }
+    }
     // the one every row has as many of; Papa's own guess takes the comma of 1,5;2
-    const sWidths = SEPARATORS.map((separator) => {
+    const sWidths = PRESET_SEPARATORS.map((separator) => {
         const sRows = Papa.parse<string[]>(sText, { preview: 50, delimiter: separator, skipEmptyLines: true }).data;
         return { separator, width: sRows.every((aRow) => aRow.length === sRows[0].length) ? (sRows[0]?.length ?? 0) : 0 };
     }).sort((a, b) => b.width - a.width);
-    if (sWidths[0].width > 1) return { encoding, separator: sWidths[0].separator };
-    const sFound = Papa.parse(sText, { preview: 50, delimitersToGuess: [...SEPARATORS] }).meta.delimiter as Separator;
-    return { encoding, separator: SEPARATORS.includes(sFound) ? sFound : ',' };
+    if (sWidths[0].width > 1) return { encoding, separator: sWidths[0].separator, definiteEncoding };
+    const sFound = Papa.parse(sText, { preview: 50, delimitersToGuess: [...PRESET_SEPARATORS] }).meta.delimiter;
+    return { encoding, separator: PRESET_SEPARATORS.find((aSeparator) => aSeparator === sFound) ?? ',', definiteEncoding };
+};
+
+/** The encoding and the separator, told from the file's first bytes. */
+export const detectOptions = async (aFile: ImportSource, aSignal?: AbortSignal, aSkipRows = 0): Promise<{ separator: Separator; encoding: Encoding }> => {
+    const { separator, encoding } = await detectFileOptions(aFile, aSignal, aSkipRows);
+    return { separator, encoding };
 };
