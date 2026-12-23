@@ -38,8 +38,8 @@ export const MetricsHeader = ({ screen, title, metrics, aside }: { screen: Monit
     return (
         <>
             <Screen.Header title={title}>
-                <p className={styles.meta}>
-                    {meta(metrics, t)}
+                <p className={aside ? `${styles.meta} ${styles.metaShared}` : styles.meta}>
+                    {aside ? <span>{meta(metrics, t)}</span> : meta(metrics, t)}
                     {aside}
                 </p>
                 <div className={styles.controls}>

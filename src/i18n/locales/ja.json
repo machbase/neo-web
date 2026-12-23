@@ -11811,11 +11811,11 @@
                 "label": "セッション"
             },
             "storage": {
-                "hint": "{{total}} 中 {{free}} の空き",
+                "hint": "{{total}} 中 {{used}} を使用",
                 "error": "読み取り不可"
             },
-            "storage-free": {
-                "label": "空き {{free}}"
+            "storage-used": {
+                "label": "{{used}}% 使用 · 空き {{free}}"
             },
             "http-requests": {
                 "label": "HTTP リクエスト"

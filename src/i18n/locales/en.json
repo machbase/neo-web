@@ -11866,11 +11866,11 @@
                 "label": "Sessions"
             },
             "storage": {
-                "hint": "{{free}} free of {{total}}",
+                "hint": "{{used}} used of {{total}}",
                 "error": "Could not be read"
             },
-            "storage-free": {
-                "label": "{{free}} free"
+            "storage-used": {
+                "label": "{{used}}% used · {{free}} free"
             },
             "http-requests": {
                 "label": "HTTP requests"

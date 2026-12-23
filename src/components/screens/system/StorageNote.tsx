@@ -9,18 +9,16 @@ export const StorageNote = ({ storage }: Pick<Metrics, 'storage'>) => {
     return (
         <span
             className={styles.storage}
-            title={storage ? t('workspace.system.storage.hint', { free: gibibytes(storage.free), total: gibibytes(storage.total) }) : t('workspace.system.storage.error')}
+            title={storage ? t('workspace.system.storage.hint', { used: gibibytes(storage.total - storage.free), total: gibibytes(storage.total) }) : t('workspace.system.storage.error')}
             data-testid="system-storage"
         >
-            {t('workspace.activity.storage.label')} <b>{storage ? `${storage.used.toFixed(0)}%` : '–'}</b>
+            {t('workspace.activity.storage.label')}
             {storage ? (
-                <>
-                    <i aria-hidden="true">
-                        <i style={{ width: `${Math.min(100, storage.used)}%` }} />
-                    </i>
-                    {t('workspace.system.storage-free.label', { free: gibibytes(storage.free) })}
-                </>
+                <i aria-hidden="true">
+                    <i style={{ width: `${Math.min(100, storage.used)}%` }} />
+                </i>
             ) : null}
+            <b>{storage ? t('workspace.system.storage-used.label', { used: Math.round(storage.used), free: gibibytes(storage.free) }) : '–'}</b>
         </span>
     );
 };

@@ -11820,11 +11820,11 @@
                 "label": "会话"
             },
             "storage": {
-                "hint": "共 {{total}}，剩余 {{free}}",
+                "hint": "共 {{total}}，已用 {{used}}",
                 "error": "无法读取"
             },
-            "storage-free": {
-                "label": "剩余 {{free}}"
+            "storage-used": {
+                "label": "已用 {{used}}% · 剩余 {{free}}"
             },
             "http-requests": {
                 "label": "HTTP 请求"

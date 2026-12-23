@@ -39,8 +39,8 @@ describe('SystemScreen', () => {
     it('shows the metrics the server recorded', async () => {
         await show();
         expect(screen.getByTestId('system-chart-cpu')).toHaveTextContent('CPUHighest 12.5%12.5%');
-        expect(screen.getByTestId('system-storage')).toHaveTextContent('Storage 75%512 GiB free');
-        expect(screen.getByTestId('system-storage')).toHaveAttribute('title', '512 GiB free of 2 TiB');
+        expect(screen.getByTestId('system-storage')).toHaveTextContent('Storage75% used · 512 GiB free');
+        expect(screen.getByTestId('system-storage')).toHaveAttribute('title', '1.5 TiB used of 2 TiB');
         expect(screen.getByTestId('system-chart-errors')).toHaveTextContent(/^Server error responsesTotal in the period · Last at .+35xx04xx$/);
         expect(screen.getByTestId('system-chart-longest')).toHaveTextContent('Longest SQL');
     });
@@ -48,7 +48,7 @@ describe('SystemScreen', () => {
     it('says the storage could not be read, without a bar', async () => {
         mockMetrics.mockResolvedValue({ ...OK, storage: undefined });
         await show();
-        expect(screen.getByTestId('system-storage').textContent).toBe('Storage –');
+        expect(screen.getByTestId('system-storage').textContent).toBe('Storage–');
         expect(screen.getByTestId('system-storage')).toHaveAttribute('title', 'Could not be read');
     });
 
