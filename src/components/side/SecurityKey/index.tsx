@@ -9,7 +9,7 @@ import { useRecoilState } from 'recoil';
 import { useSideRead } from '@/hooks/useSideRead';
 import { LuPlus } from 'react-icons/lu';
 import moment from 'moment';
-import { Button, Menu, Side } from '@/design-system/components';
+import { Button, Side } from '@/design-system/components';
 import { TokenIcon } from '@/components/securityKey/icons';
 import { PiCertificateLight } from 'react-icons/pi';
 import styles from './index.module.scss';
@@ -28,6 +28,11 @@ const expiryState = (aNotAfter: number): 'expired' | 'soon' | 'ok' => {
     return 'ok';
 };
 const asDate = (aUnixSec: number): string => (aUnixSec ? moment.unix(aUnixSec).format('YYYY-MM-DD') : '—');
+
+/** A list's own New, on the row with its name. */
+const newButton = (aLabel: string, aOnClick: () => void, aTestId: string) => (
+    <Button size="side" variant="ghost" icon={<LuPlus size={16} />} isToolTip toolTipContent={aLabel} aria-label={aLabel} onClick={aOnClick} data-testid={aTestId} />
+);
 
 export const SecurityKeySide = () => {
     const { t } = useTranslation();
@@ -62,35 +67,13 @@ export const SecurityKeySide = () => {
             {/* TOKENS — listed first: bearer tokens are the credential most clients actually need */}
             <Side.Section folded={!sCollapseToken}>
                 <Side.HeaderActions>
-                    <Button.Group>
-                        <Menu.Root>
-                            <Menu.Trigger>
-                                {(isOpen) => (
-                                    <Button
-                                        size="side"
-                                        variant="ghost"
-                                        icon={<LuPlus size={16} />}
-                                        isToolTip
-                                        toolTipContent={t('workspace.controls.new.label')}
-                                        aria-haspopup="true"
-                                        aria-expanded={isOpen}
-                                        data-testid="security-new"
-                                    />
-                                )}
-                            </Menu.Trigger>
-                            <Menu.Content align="right" keyboard>
-                                <Menu.Item icon={<TokenIcon size={16} />} onClick={createToken} data-testid="security-new-token">
-                                    {t('security-side.new-token.label')}
-                                </Menu.Item>
-                                <Menu.Item icon={<PiCertificateLight size={16} />} onClick={createCert} data-testid="security-new-certificate">
-                                    {t('security-side.new-certificate.label')}
-                                </Menu.Item>
-                            </Menu.Content>
-                        </Menu.Root>
-                        <Side.Refresh aria-label={t('security-side.refresh.label')} data-testid="security-token-refresh" pLoading={sTokens.loading || sCerts.loading} onClick={reload} />
-                    </Button.Group>
+                    <Side.Refresh aria-label={t('security-side.refresh.label')} data-testid="security-token-refresh" pLoading={sTokens.loading || sCerts.loading} onClick={reload} />
                 </Side.HeaderActions>
-                <Side.Collapse pCallback={() => setCollapseToken(!sCollapseToken)} pCollapseState={sCollapseToken}>
+                <Side.Collapse
+                    pCallback={() => setCollapseToken(!sCollapseToken)}
+                    pCollapseState={sCollapseToken}
+                    pActions={newButton(t('security-side.new-token.label'), createToken, 'security-new-token')}
+                >
                     <span>
                         {t('security-side.tokens.label')}
                         {(sTokens.loadedAt !== undefined || !!sTokenList?.length) && <span className={styles.count}>{sTokenList?.length ?? 0}</span>}
@@ -134,7 +117,11 @@ export const SecurityKeySide = () => {
 
             {/* CERTIFICATES */}
             <Side.Section folded={!sCollapseCert}>
-                <Side.Collapse pCallback={() => setCollapseCert(!sCollapseCert)} pCollapseState={sCollapseCert}>
+                <Side.Collapse
+                    pCallback={() => setCollapseCert(!sCollapseCert)}
+                    pCollapseState={sCollapseCert}
+                    pActions={newButton(t('security-side.new-certificate.label'), createCert, 'security-new-certificate')}
+                >
                     <span>
                         {t('security-side.certificates.label')}
                         {(sCerts.loadedAt !== undefined || !!sCertList?.length) && <span className={styles.count}>{sCertList?.length ?? 0}</span>}

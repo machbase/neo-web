@@ -1,5 +1,5 @@
-// issue #1610 — one refresh for both lists, one New with both kinds, and each list's own state
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+// issue #1610 — one refresh for both lists, a New for each, and each list's own state
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useTabBoards } from '@/features/tabs/runtime';
 import { getKeyList } from '@/api/repository/key';
@@ -42,13 +42,26 @@ test('one refresh reads both; a failure stays with its own list', async () => {
 });
 
 test.each([
-    ['security-new-token', 'token'],
-    ['security-new-certificate', 'key'],
-])('New holds %s', async (aTestId, aKind) => {
+    ['security-new-token', 'TOKENS', 'token'],
+    ['security-new-certificate', 'CERTIFICATES', 'key'],
+])('%s, beside its list\'s name, opens a new one without folding the list', async (aTestId, aName, aKind) => {
     await mount();
-    expect(screen.queryByTestId(aTestId)).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByTestId('security-side')).getByTestId('security-new'));
-    await act(async () => void fireEvent.click(screen.getByTestId(aTestId)));
+    const sNew = screen.getByTestId(aTestId);
+    const sName = screen.getByRole('button', { name: new RegExp(`^${aName}`) });
+    expect(sName).not.toContainElement(sNew);
+    expect(sName.compareDocumentPosition(sNew) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Tab: the name, then +
+    await act(async () => void fireEvent.click(sNew));
     expect(screen.getByTestId('kinds').textContent?.split(',')).toContain(aKind);
-    expect(screen.queryByTestId(aTestId)).not.toBeInTheDocument();
+    expect(sName).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(sName);
+    expect(sName).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId(aTestId)).toBeInTheDocument();
+});
+
+test('both News stay while the lists are read and when they fail', async () => {
+    (getApiTokens as jest.Mock).mockReturnValue(new Promise(() => undefined));
+    (getKeyList as jest.Mock).mockResolvedValue({ success: false, reason: 'boom', data: [] });
+    await mount();
+    expect(screen.getByRole('button', { name: 'New token' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New certificate' })).toBeInTheDocument();
 });

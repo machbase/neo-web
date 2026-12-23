@@ -55,6 +55,8 @@ export interface SideCollapseProps {
     children: React.ReactNode;
     pCollapseState: boolean;
     pCallback: (e: React.MouseEvent) => void;
+    /** The group's own buttons, before the chevron: beside the name's button, not in it, so they never fold the group. */
+    pActions?: React.ReactNode;
 }
 
 export interface SideBoxProps {
@@ -285,11 +287,18 @@ const SideTitle = ({ children, style, onClick }: SideTitleProps) => {
     );
 };
 
-const SideCollapse = ({ children, pCollapseState, pCallback }: SideCollapseProps) => {
-    return (
+const SideCollapse = ({ children, pCollapseState, pCallback, pActions }: SideCollapseProps) => {
+    const sName = (
         <div className={styles.sideGroup} onClick={pCallback} role="button" tabIndex={0} aria-expanded={pCollapseState} {...ROW_ATTRIBUTE}>
             <div className={styles.sideGroupBody}>{children}</div>
             <SideItemArrow isOpen={pCollapseState} />
+        </div>
+    );
+    if (!pActions) return sName;
+    return (
+        <div className={styles.sideGroupRow}>
+            {sName}
+            <div className={styles.sideGroupActions}>{pActions}</div>
         </div>
     );
 };

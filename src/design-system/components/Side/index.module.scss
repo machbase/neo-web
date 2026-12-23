@@ -287,6 +287,32 @@ $version-accent: var(--neo-accent-text, #4199ff);
     }
 }
 
+// A group with buttons of its own (Side.Collapse pActions): over the name's row, left of its chevron
+.sideGroupRow {
+    position: relative;
+    flex: none;
+    margin: 7px 8px 0;
+
+    > .sideGroup {
+        margin: 0;
+    }
+
+    .sideGroupBody {
+        padding-right: 28px;
+    }
+}
+
+.sideGroupActions {
+    position: absolute;
+    top: 0;
+    right: 27px;
+    display: flex;
+
+    button {
+        @include icon-button(24px);
+    }
+}
+
 // A fold's chevron, at the right end of a group's name and of a row
 .sideChevron {
     display: flex;
