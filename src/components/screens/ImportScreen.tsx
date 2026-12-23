@@ -18,7 +18,7 @@ import { CheckStep } from './import/CheckStep';
 import { ColumnsStep } from './import/ColumnsStep';
 import { DropZone, FilesStep, ParquetNotice } from './import/FilesStep';
 import { FileView } from './import/FileView';
-import { addFiles, chooseStageFiles, getImport, goToStep, isLoading, loadTarget, tableLabel, useImport, type ImportState } from './import/importStore';
+import { addFiles, chooseStageFiles, getImport, goToStep, isLoading, loadTarget, tableDisplayPath, useImport, type ImportState } from './import/importStore';
 import { LoadStep } from './import/LoadStep';
 import { rowsText } from './import/text';
 import { baseName, FILE_TYPES, isParquet, isReadableFile, isStageSource, isZstd, stageSourceOf } from './import/source';
@@ -141,7 +141,7 @@ export const ImportScreen = () => {
         management.open('catalog', { name: SCREEN_TITLES.catalog, code: undefined, savedCode: false });
     };
     const sTotal = files.reduce((aSum, { rows }) => aSum + rows, 0);
-    const sTable = step > 0 ? tableLabel(state) : '';
+    const sTable = step > 0 ? tableDisplayPath(state) : '';
 
     return (
         <div className={styles.dropArea} {...drop.handlers}>

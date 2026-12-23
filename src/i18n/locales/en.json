@@ -10674,6 +10674,9 @@
             "into-new": {
                 "label": "Saved in {{table}}, made for it"
             },
+            "into-replace": {
+                "label": "Replaces rows in {{table}}"
+            },
             "files": {
                 "label": "{{file}} and {{more}} more"
             },
@@ -10705,6 +10708,16 @@
             "cancelled": {
                 "label": "Stopped part way",
                 "message": "Stopped. The rows saved until then stay in the table."
+            },
+            "not-cleared": {
+                "label": "Existing rows were not deleted"
+            },
+            "cleared-none": {
+                "label": "Existing rows deleted; no new rows saved"
+            },
+            "unknown-clear": {
+                "label": "Could not confirm whether existing rows were deleted",
+                "message": "The server did not answer, so it is not known whether all existing rows in {{table}} were deleted. No new rows were sent. Check the table, then import again."
             },
             "again": {
                 "label": "Import again"
@@ -12479,6 +12492,17 @@
                     "needed": {
                         "error": "This separator leaves one column. Change it to a vertical bar."
                     }
+                },
+                "empty": {
+                    "error": "Enter a column separator."
+                },
+                "custom": {
+                    "label": "Custom",
+                    "aria-label": "Custom separator",
+                    "placeholder": "Enter a separator"
+                },
+                "unsupported": {
+                    "error": "This separator is not supported (quotes and line breaks cannot be used)."
                 }
             },
             "detected": {
@@ -12509,6 +12533,9 @@
                 },
                 "ns": {
                     "label": "Unix nanoseconds"
+                },
+                "custom": {
+                    "label": "Custom format"
                 }
             },
             "time-zone": {
@@ -12701,6 +12728,9 @@
                 },
                 "into": {
                     "title": "Table"
+                },
+                "changed": {
+                    "error": "{{table}} changed after it was checked."
                 }
             },
             "kind": {
@@ -12772,12 +12802,14 @@
                     "aria-label": "Digits after the point of {{column}}"
                 },
                 "fixed-tag": {
-                    "label": "Enter the tag name",
                     "placeholder": "Tag name for every row"
                 },
                 "auto-id": {
                     "label": "Automatic ID",
-                    "hint": "Numbered by the server"
+                    "hint": "Numbered by the server",
+                    "saved": {
+                        "label": "Auto"
+                    }
                 },
                 "sql": {
                     "title": "Table to create",
@@ -13000,6 +13032,9 @@
                 "table": {
                     "hint": "Added to {{table}}"
                 },
+                "replace-table": {
+                    "hint": "Replaces all existing rows in {{table}}"
+                },
                 "left": {
                     "label": "Rows left out",
                     "hint": "See the reasons below"
@@ -13052,6 +13087,15 @@
                 },
                 "load": {
                     "label": "Load {{rows}} into {{table}}"
+                },
+                "options": {
+                    "title": "Load options"
+                },
+                "abort-blocked": {
+                    "message": "Fix the errors in {{rows}} or choose Skip row to load the other rows."
+                },
+                "replace-confirm": {
+                    "message": "Confirm that all existing rows in {{table}} can be deleted."
                 }
             },
             "load": {
@@ -13138,6 +13182,22 @@
                 },
                 "open-table": {
                     "label": "Open the table"
+                },
+                "clearing": {
+                    "label": "Clearing the table",
+                    "message": "Deleting all rows in {{table}} before loading."
+                },
+                "not-cleared": {
+                    "message": "Go back to change the settings or try clearing the table again."
+                },
+                "unknown-clear": {
+                    "message": "Check the table first. Continue sends the request to delete all rows again."
+                },
+                "table-changed-back": {
+                    "message": "Go back and choose the table again."
+                },
+                "table-changed": {
+                    "message": "Check the table before starting another import."
                 }
             },
             "stop": {
@@ -13178,6 +13238,27 @@
                     "body": "No row is saved in {{table}}."
                 },
                 "lines": {
+                    "body": "It is not known whether lines {{from}} to {{to}} of {{file}} are saved. Look for them in the table."
+                },
+                "not-cleared": {
+                    "body": "The server refused to clear {{table}}. No new rows were sent."
+                },
+                "unknown-clear": {
+                    "body": "The server did not answer. It is unclear whether all rows in {{table}} were deleted. No new rows were sent."
+                },
+                "aborted": {
+                    "body": "Loading stopped because you chose to stop on errors."
+                },
+                "cleared-none": {
+                    "body": "All existing rows in {{table}} were deleted, and no new rows were saved."
+                },
+                "cleared-unknown": {
+                    "body": "All existing rows in {{table}} were deleted."
+                },
+                "table-check": {
+                    "body": "Could not check {{table}} before writing."
+                },
+                "lines-check": {
                     "body": "It is not known whether lines {{from}} to {{to}} of {{file}} are saved. Look for them in the table."
                 }
             },
@@ -13234,6 +13315,74 @@
                 "confirm": {
                     "label_one": "Choose {{count}} file",
                     "label_other": "Choose {{count}} files"
+                }
+            },
+            "time-pattern": {
+                "invalid": {
+                    "error": "Enter a valid date pattern including year, month, and day (e.g. MM/DD/YYYY HH:mm:ss)."
+                },
+                "label": "Time pattern"
+            },
+            "advanced": {
+                "label": "Advanced options"
+            },
+            "skip-rows": {
+                "label": "Skip rows",
+                "invalid": {
+                    "error": "Enter a whole number from 0 to 99,999."
+                }
+            },
+            "flatten-json": {
+                "label": "Expand nested JSON into columns"
+            },
+            "null-values": {
+                "label": "NULL values"
+            },
+            "tag-mode": {
+                "column": {
+                    "label": "File column"
+                },
+                "fixed": {
+                    "label": "Fixed value"
+                },
+                "filename": {
+                    "label": "File name"
+                }
+            },
+            "fixed-value": {
+                "aria-label": "Fixed value for {{column}}",
+                "placeholder": "Enter a fixed value",
+                "remove": {
+                    "aria-label": "Remove fixed value for {{column}}"
+                },
+                "add": {
+                    "label": "Add fixed value"
+                }
+            },
+            "error-policy": {
+                "label": "On error",
+                "skip": {
+                    "label": "Skip row"
+                },
+                "abort": {
+                    "label": "Stop loading"
+                }
+            },
+            "write-mode": {
+                "label": "Write mode",
+                "append": {
+                    "label": "Append"
+                },
+                "replace": {
+                    "label": "Replace"
+                }
+            },
+            "replace": {
+                "warning": {
+                    "body": "All existing rows in {{table}} will be deleted before loading. This cannot be undone."
+                },
+                "confirm": {
+                    "label": "Delete all rows in {{table}}"
                 }
             }
         },

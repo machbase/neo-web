@@ -15,16 +15,27 @@ const REREAD_DUE_MS = 1000;
 
 const isGoing = ({ status }: Pick<ImportJob, 'status'>) => status === 'running' || status === 'stopping';
 
+const liveSpec = (aSpec: unknown, aLoad: LoadState) => {
+    const sBase = aSpec && typeof aSpec === 'object' ? { ...(aSpec as Record<string, unknown>) } : {};
+    if (aLoad.cleared) sBase.cleared = aLoad.cleared;
+    else delete sBase.cleared;
+    if (aLoad.cause) sBase.cause = aLoad.cause;
+    else delete sBase.cause;
+    return sBase;
+};
+
 /** A load of this window as it is now, or how it ended: its row is written only every few seconds, and may miss its end. */
 const withLive = (aJob: ImportJob, aLoad: LoadState): ShownLoad => {
     const sSaved = savedRows(aLoad);
     const sRefused = sumOf(aLoad, 'refused');
     const sUnknown = sumOf(aLoad, 'unknown');
     const sRows = { isMine: true, saved: sSaved, left: sumOf(aLoad, 'left'), refused: sRefused, unknown: sUnknown };
+    const sSpec = liveSpec(aJob.spec, aLoad);
     if (!isLoading(aLoad))
         return {
             ...aJob,
             ...sRows,
+            spec: sSpec,
             look: jobStatus(aLoad),
             message: aLoad.reason && say(aLoad.reason, i18n.getFixedT(DEFAULT_LANGUAGE)),
             finishedAt: aJob.createdAt + aLoad.ms,
@@ -34,7 +45,9 @@ const withLive = (aJob: ImportJob, aLoad: LoadState): ShownLoad => {
     return {
         ...aJob,
         ...sRows,
+        spec: sSpec,
         look: aLoad.status === 'stopping' ? 'stopping' : 'running',
+        isClearing: aLoad.status === 'clearing',
         canStop: aLoad.status === 'running',
         speed: sSpeed || undefined,
         msLeft: sSpeed ? ((aLoad.total - sDealt) / sSpeed) * 1000 : undefined,

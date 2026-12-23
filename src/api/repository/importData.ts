@@ -8,17 +8,19 @@ import { NoAnswerError, StatementError } from './sysTable';
 // `$.db().exec` gives its connection back by itself: measured on 8.7.3, a connection held over the loop is never
 // returned when the page goes away half way, and with BEGIN the server's catalog stayed locked.
 const INSERT_SCRIPT = `SCRIPT({
-    const { insert, marks, rows } = JSON.parse($.payload);
+    const { insert, marks, rows, stopOnError } = JSON.parse($.payload);
     const db = $.db();
     const refused = [];
-    rows.forEach((row, i) => {
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
         try {
             const values = row.map((value, j) => (value === null ? 'NULL' : marks[j]));
             db.exec(insert + values.join(', ') + ')', ...row.filter((value) => value !== null));
         } catch (e) {
             refused.push([i, String(e.message || e)]);
+            if (stopOnError) break;
         }
-    });
+    }
     $.yield(JSON.stringify(refused));
 })
 JSON()`;
@@ -32,6 +34,8 @@ export interface InsertTarget {
     /** The table, as it is written in SQL. */
     path: string;
     columns: readonly { sql: string; isTime: boolean }[];
+    /** Leave every row after the first refusal untried. */
+    stopOnError?: boolean;
 }
 
 /** An answer that is an error comes as text, which may be a page put up by something in front of the server. */
@@ -48,7 +52,7 @@ const answerOf = (aData: any) => {
  * Inserts the rows and answers the ones the server refused. A StatementError means none was tried; a NoAnswerError,
  * that it is not known which were saved.
  */
-export const insertRows = async ({ path, columns }: InsertTarget, aRows: readonly InsertRow[]): Promise<RefusedRow[]> => {
+export const insertRows = async ({ path, columns, stopOnError }: InsertTarget, aRows: readonly InsertRow[]): Promise<RefusedRow[]> => {
     const sResponse: any = await request({
         method: 'POST',
         url: '/api/tql',
@@ -58,6 +62,7 @@ export const insertRows = async ({ path, columns }: InsertTarget, aRows: readonl
             // FROM_TIMESTAMP(?) alone is described as a time and refuses the number
             marks: columns.map(({ isTime }) => (isTime ? 'FROM_TIMESTAMP(CAST(? AS LONG))' : '?')),
             rows: aRows,
+            stopOnError: Boolean(stopOnError),
         }),
         // a line in the console for every batch would push out what the user wrote there
         headers: { 'X-Console-Log-Level': 'NONE' },
@@ -140,10 +145,17 @@ export interface StagePiece {
  * The file's bytes as they are on the server, `aLimit` pieces of them or all. A read that breaks off half way ends as an
  * answer that is complete (the server does not tell), so the bytes are counted against the file's size.
  */
-export async function* readStageBytes(aFile: StageFileRef, aPiece: number, aLimit?: number, aSignal?: AbortSignal): AsyncGenerator<StagePiece> {
+export async function* readStageBytes(
+    aFile: StageFileRef,
+    aPiece: number,
+    aLimit?: number,
+    aSignal?: AbortSignal,
+    aExpectedSize?: number,
+): AsyncGenerator<StagePiece> {
     const sSource = stageSource(aFile, 'mode=raw', `raw.chunk_bytes=${aPiece}`);
     let end = 0;
     let size = 0;
+    let sReadAny = false;
     for await (const sLines of queryLines(
         `SELECT _OFFSET, _TOTAL_SIZE, _CONTENT FROM ${sSource}${aLimit ? ` LIMIT ${aLimit}` : ''}`,
         { binaryformat: 'base64' },
@@ -157,9 +169,10 @@ export async function* readStageBytes(aFile: StageFileRef, aPiece: number, aLimi
             for (let i = 0; i < sText.length; i++) data[i] = sText.charCodeAt(i);
             end += data.length;
             size = _TOTAL_SIZE;
+            sReadAny = true;
             yield { data, end, size };
         }
-    if (!aLimit && end !== size) throw new CutShortError();
+    if (!aLimit && (end !== size || (!!aExpectedSize && (!sReadAny || end !== aExpectedSize)))) throw new CutShortError();
 }
 
 /** NDJSON is written with Go's own escapes, some of which JSON does not have: `\a`, `\x1b`. */

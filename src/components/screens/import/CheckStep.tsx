@@ -1,12 +1,28 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { Checkbox, Screen } from '@/design-system/components';
 import { TaggedText } from '@/i18n/TaggedText';
 import { useShortTime } from '@/utils/shortTime';
 import { timeFormats } from './importTime';
-import { goToStep, isTyped, loadColumns, loadedBefore, retryCheck, shownTime, startLoad, tableLabel, type ImportState } from './importStore';
-import { Action, Progress, StepFoot } from './parts';
+import {
+    clearTableSql,
+    goToStep,
+    isTyped,
+    loadColumns,
+    loadedBefore,
+    retryCheck,
+    setErrorPolicy,
+    setWriteMode,
+    shownTime,
+    startLoad,
+    tableDisplayPath,
+    tableSqlPath,
+    type ErrorPolicy,
+    type ImportState,
+    type WriteMode,
+} from './importStore';
+import { Action, CardTitle, Progress, Segments, StepFoot } from './parts';
 import { count, rowsText, say } from './text';
 import { ProblemsCard } from './ProblemsCard';
 import styles from './Import.module.scss';
@@ -31,7 +47,9 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
     const shortTime = useShortTime();
     const { check, files, options, isNew, newTable, table } = state;
     const [sAgain, setAgain] = useState(false);
-    const sName = tableLabel(state);
+    const [sConfirmReplace, setConfirmReplace] = useState(false);
+    useEffect(() => setConfirmReplace(false), [state.writeMode, table?.database, table?.user, table?.name, table?.id]);
+    const sName = tableDisplayPath(state);
     const back = (
         <Action onClick={() => goToStep(1)} data-testid="import-back">
             {t('workspace.import.back.label')}
@@ -75,13 +93,29 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
         );
     }
     const sColumns = loadColumns(state);
-    const sBefore = loadedBefore(state);
+    const sIsReplace = !isNew && state.writeMode === 'replace';
+    // what is in the table is gone before these rows are saved
+    const sBefore = sIsReplace ? [] : loadedBefore(state);
     const sHasBoth = check.times.length > 1;
     // beside the times in UTC it is the others' format
     const sIsBesideUtc = check.times.length === 2 && check.times.some(({ as }) => as === 'utc');
     // it says itself what its times are: only the zone of those without one is asked for
     const sIsTyped = isTyped(state);
     const sIsVolatile = (isNew ? newTable.kind : table!.kind) === 'VOLATILE';
+    const sErrorLabel = t('workspace.import.error-policy.label');
+    const sWriteLabel = t('workspace.import.write-mode.label');
+    const sAbortBlocked = state.errorPolicy === 'abort' && check.left > 0;
+    const sReplaceUnconfirmed = sIsReplace && !sConfirmReplace;
+    const sBlocked = !check.ok || sAbortBlocked || sReplaceUnconfirmed || (sBefore.length > 0 && !sAgain);
+    const sMessage = !check.ok ? (
+        <span className={styles.failed}>{t('workspace.import.result.none.message')}</span>
+    ) : sAbortBlocked ? (
+        <span className={styles.failed}>{t('workspace.import.result.abort-blocked.message', { rows: rowsText(check.left, t) })}</span>
+    ) : sReplaceUnconfirmed ? (
+        t('workspace.import.result.replace-confirm.message', { table: sName })
+    ) : (
+        t('workspace.import.result.undo.message')
+    );
     return (
         <>
             <Screen.Body>
@@ -119,7 +153,9 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                             note={
                                 isNew
                                     ? t('workspace.import.result.new-table.hint', { table: sName })
-                                    : t('workspace.import.result.table.hint', { table: sName })
+                                    : sIsReplace
+                                      ? t('workspace.import.result.replace-table.hint', { table: sName })
+                                      : t('workspace.import.result.table.hint', { table: sName })
                             }
                         />
                         <Figure
@@ -158,7 +194,9 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                                             i18nKey={
                                                 sIsBesideUtc && as !== 'iso' ? 'workspace.import.result.unix-both.body' : 'workspace.import.result.unix.body'
                                             }
-                                            values={{ format: timeFormats(t).find(({ value }) => value === as)!.label }}
+                                            values={{
+                                                format: as === 'custom' ? options.customTimePattern : timeFormats(t).find(({ value }) => value === as)!.label,
+                                            }}
                                             components={{ format: <b /> }}
                                         />
                                     )}
@@ -190,16 +228,65 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                             <span>{t('workspace.import.result.volatile.message', { table: sName })}</span>
                         </div>
                     ) : null}
+                    <div className={`${styles.part} ${styles.natural}`}>
+                        <Screen.Card flush title={<CardTitle>{t('workspace.import.result.options.title')}</CardTitle>}>
+                            <div className={styles.options}>
+                                <div className={styles.fields}>
+                                    <div>
+                                        <span>{sErrorLabel}</span>
+                                        <Segments<ErrorPolicy>
+                                            label={sErrorLabel}
+                                            options={[
+                                                { value: 'skip', label: t('workspace.import.error-policy.skip.label') },
+                                                { value: 'abort', label: t('workspace.import.error-policy.abort.label') },
+                                            ]}
+                                            value={state.errorPolicy}
+                                            onChange={setErrorPolicy}
+                                            testId="import-error-policy"
+                                        />
+                                    </div>
+                                    {!isNew ? (
+                                        <div>
+                                            <span>{sWriteLabel}</span>
+                                            <Segments<WriteMode>
+                                                label={sWriteLabel}
+                                                options={[
+                                                    { value: 'append', label: t('workspace.import.write-mode.append.label') },
+                                                    { value: 'replace', label: t('workspace.import.write-mode.replace.label') },
+                                                ]}
+                                                value={state.writeMode}
+                                                onChange={setWriteMode}
+                                                testId="import-write-mode"
+                                            />
+                                        </div>
+                                    ) : null}
+                                </div>
+                                {sIsReplace ? (
+                                    <div className={styles.before} role="alert" data-testid="import-replace-warning">
+                                        <LuTriangleAlert size={16} className={styles.warnIcon} aria-hidden />
+                                        <div>
+                                            <p>
+                                                {t('workspace.import.replace.warning.body', { table: sName })}{' '}
+                                                <code className={styles.mono}>{clearTableSql(table!.kind, tableSqlPath(table!))}</code>
+                                            </p>
+                                            <Checkbox
+                                                label={t('workspace.import.replace.confirm.label', { table: sName })}
+                                                checked={sConfirmReplace}
+                                                onChange={(aEvent) => setConfirmReplace(aEvent.target.checked)}
+                                                data-testid="import-replace-confirm"
+                                            />
+                                        </div>
+                                    </div>
+                                ) : null}
+                            </div>
+                        </Screen.Card>
+                    </div>
                     {check.left ? <ProblemsCard problems={check.problems} total={check.left} /> : null}
                 </div>
             </Screen.Body>
-            <StepFoot
-                message={
-                    check.ok ? t('workspace.import.result.undo.message') : <span className={styles.failed}>{t('workspace.import.result.none.message')}</span>
-                }
-            >
+            <StepFoot message={sMessage}>
                 {back}
-                <Action primary disabled={!check.ok || (sBefore.length > 0 && !sAgain)} onClick={startLoad} data-testid="import-load">
+                <Action primary disabled={sBlocked} onClick={startLoad} data-testid="import-load">
                     {t('workspace.import.result.load.label', { rows: rowsText(check.ok, t), table: sName })}
                 </Action>
             </StepFoot>

@@ -9,6 +9,7 @@ import {
     listStageEntries,
     listStageFiles,
     listStages,
+    readStageEntry,
     readStageHead,
     stageFileQuery,
     stageSource,
@@ -82,6 +83,23 @@ it('lists the stages and files that cannot be read too, for the screen that show
         ok: true,
         data: { files: [{ stage: 'SYS.PLC', path: 'notes.txt', size: 5, modified: 0, format: undefined }], isCut: false },
     });
+});
+
+it('checks one exact file path independently of the listing limit and distinguishes a missing file from a refusal', async () => {
+    const sSql =
+        "SELECT RELATIVE_PATH, SIZE_BYTES, LAST_MODIFIED FROM READ('@SYS.PLC/', 'stage.recursive=true') " +
+        "WHERE ENTRY_TYPE = 'FILE' AND RELATIVE_PATH = 'sub/o''k_501.CSV' LIMIT 1";
+    const read = () => readStageEntry('SYS.PLC', "sub/o'k_501.CSV");
+    answers({ [sSql]: rows(["sub/o'k_501.CSV", '12', '1700000000000123456']) });
+    await expect(read()).resolves.toEqual({
+        ok: true,
+        data: { stage: 'SYS.PLC', path: "sub/o'k_501.CSV", size: 12, modified: 1_700_000_000_000, format: 'CSV' },
+    });
+    expect(sqlOf(mockRequest.mock.calls[0][0])).toBe(sSql);
+    answers({ [sSql]: rows() });
+    await expect(read()).resolves.toEqual({ ok: true, data: undefined });
+    answers({ [sSql]: refused('cannot access stage') });
+    await expect(read()).resolves.toEqual({ ok: false, reason: 'cannot access stage' });
 });
 
 it('sets isCut only when more than 500 files exist', async () => {

@@ -19,10 +19,21 @@ const GROUPS: Readonly<Record<LoadLook, LoadGroup>> = {
     cancelled: 'cancelled',
 };
 
+export interface LoadSpecInfo {
+    newTable?: unknown;
+    writeMode?: 'append' | 'replace';
+    cleared?: 'no' | 'yes' | 'unknown';
+    cause?: 'create' | 'clear' | 'table-check' | 'table-changed' | 'refused' | 'unasked' | 'unanswered' | 'file';
+}
+
+export const loadSpecOf = ({ spec }: Pick<ImportJob, 'spec'>): LoadSpecInfo =>
+    spec && typeof spec === 'object' ? (spec as LoadSpecInfo) : {};
+
 /** A recorded load as it is shown. `isMine`: this window loads it, which alone can stop it. */
 export interface ShownLoad extends ImportJob {
     look: LoadLook;
     isMine: boolean;
+    isClearing?: boolean;
     canStop?: boolean;
     /** Rows a second, and how long the rest takes at that; known only of this window's. */
     speed?: number;

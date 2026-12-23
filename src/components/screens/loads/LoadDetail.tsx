@@ -7,7 +7,7 @@ import catalog from '../catalog/Catalog.module.scss';
 import { count, rowsText } from '../import/text';
 import { useFileActions } from '../stages/useFileActions';
 import { fullNote, leftOut, sourceText } from './loadLook';
-import { formatSpan, groupOf, tableText, type ShownLoad } from './loadsModel';
+import { formatSpan, groupOf, loadSpecOf, tableText, type ShownLoad } from './loadsModel';
 import styles from './Loads.module.scss';
 
 export interface LoadDetailProps {
@@ -23,17 +23,24 @@ export const LoadDetail = ({ load, onOpenTable, onAgain }: LoadDetailProps) => {
     const { showInStages } = useFileActions();
     const { look, stage, files, saved, unknown, message, createdAt, updatedAt, finishedAt } = load;
     const sGroup = groupOf(load);
+    const sSpec = loadSpecOf(load);
     const sIsClosed = look === 'closed';
-    const sMustLook = look === 'review' || sIsClosed;
+    const sUnknownClear = sSpec.cleared === 'unknown';
+    const sMustLook = look === 'review' || sIsClosed || sUnknownClear;
     const sPath = files.length === 1 ? files[0].path : undefined;
     const sFrom = sourceText(stage, t);
     const sCanRepeat = look === 'failed' || sMustLook;
-    // with no row in it there is nothing to see there
-    const sShowsTable = look !== 'failed' || saved > 0;
+    // with no row in it there is nothing to see there, unless replace cleared or may have cleared existing rows
+    const sShowsTable = look !== 'failed' || saved > 0 || sSpec.cleared === 'yes' || sUnknownClear;
     const sTable = tableText(load);
     const sNote = fullNote(load, t);
+    const sTableFact = sSpec.newTable
+        ? t('workspace.loads.into-new.label', { table: sTable })
+        : sSpec.writeMode === 'replace'
+          ? t('workspace.loads.into-replace.label', { table: sTable })
+          : t('workspace.loads.into.label', { table: sTable });
     const facts: [string, React.ReactNode][] = [
-        [t('workspace.loads.table.label'), (load.spec as { newTable?: unknown } | null)?.newTable ? t('workspace.loads.into-new.label', { table: sTable }) : t('workspace.loads.into.label', { table: sTable })],
+        [t('workspace.loads.table.label'), sTableFact],
         [
             t('workspace.loads.source.label'),
             stage && sPath ? (
@@ -56,7 +63,7 @@ export const LoadDetail = ({ load, onOpenTable, onAgain }: LoadDetailProps) => {
         <div className={styles.detail} data-testid="loads-detail">
             <div>
                 {sGroup === 'check' || sGroup === 'cancelled' ? (
-                    <div className={`${styles.note} ${look === 'failed' ? styles.noteFailed : sGroup === 'cancelled' ? styles.noteQuiet : ''}`}>
+                    <div className={`${styles.note} ${look === 'failed' && !sUnknownClear ? styles.noteFailed : sGroup === 'cancelled' ? styles.noteQuiet : ''}`}>
                         {sGroup === 'cancelled' ? <LuCircleMinus aria-hidden /> : <LuTriangleAlert aria-hidden />}
                         <div>
                             <p>{sNote}</p>
@@ -71,7 +78,7 @@ export const LoadDetail = ({ load, onOpenTable, onAgain }: LoadDetailProps) => {
                         [
                             [t('workspace.loads.saved-rows.label'), count(saved)],
                             [t('workspace.loads.left-rows.label'), count(leftOut(load))],
-                            [t('workspace.loads.unknown.label'), sIsClosed ? '–' : count(unknown)],
+                            [t('workspace.loads.unknown.label'), sIsClosed || sUnknownClear ? '–' : count(unknown)],
                         ] as const
                     ).map(([aName, aValue]) => (
                         <div key={aName}>

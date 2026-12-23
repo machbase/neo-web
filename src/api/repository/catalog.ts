@@ -39,6 +39,8 @@ export interface CatalogTable {
     kind: CatalogTableKind;
     /** This account may read its rows. */
     readable: boolean;
+    /** This account may insert rows. */
+    writable?: boolean;
 }
 
 export interface CatalogColumn {
@@ -134,26 +136,33 @@ export const isSameCatalogTable = (a: Pick<CatalogTable, 'database' | 'user' | '
 export const listCatalogTables = async (): Promise<CatalogTable[]> => {
     const sResponse: any = await getTableList();
     const sMe = String(getUserName() ?? '').toUpperCase();
+    const sAdmin = isCurUserEqualAdmin();
     return filterVisibleTableRows(answered(sResponse))
         .filter((aRow) => Number(aRow[E_TABLE_INFO.TB_FLAG]) === 0)
-        .map((aRow) => ({
-            database: String(aRow[E_TABLE_INFO.DB_NM]),
-            databaseId: String(aRow[E_TABLE_INFO.DB_ID]),
-            user: String(aRow[E_TABLE_INFO.USER_NM]),
-            name: String(aRow[E_TABLE_INFO.TB_NM]),
-            id: String(aRow[E_TABLE_INFO.TB_ID]),
-            kind: CheckTableFlag(Number(aRow[E_TABLE_INFO.TB_TYPE])) as CatalogTableKind,
-            readable:
-                isCurUserEqualAdmin() ||
-                String(aRow[E_TABLE_INFO.USER_NM]).toUpperCase() === sMe ||
-                hasTablePermission(parseTablePrivilege(aRow[E_TABLE_INFO.PRIV]), TABLE_PERMISSION.SELECT),
-        }))
+        .map((aRow) => {
+            const user = String(aRow[E_TABLE_INFO.USER_NM]);
+            const sOwnerOrAdmin = sAdmin || user.toUpperCase() === sMe;
+            const sPrivilege = parseTablePrivilege(aRow[E_TABLE_INFO.PRIV]);
+            return {
+                database: String(aRow[E_TABLE_INFO.DB_NM]),
+                databaseId: String(aRow[E_TABLE_INFO.DB_ID]),
+                user,
+                name: String(aRow[E_TABLE_INFO.TB_NM]),
+                id: String(aRow[E_TABLE_INFO.TB_ID]),
+                kind: CheckTableFlag(Number(aRow[E_TABLE_INFO.TB_TYPE])) as CatalogTableKind,
+                readable: sOwnerOrAdmin || hasTablePermission(sPrivilege, TABLE_PERMISSION.SELECT),
+                writable: sOwnerOrAdmin || hasTablePermission(sPrivilege, TABLE_PERMISSION.INSERT),
+            };
+        })
         .sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/** VARCHAR(80), VECTOR(8), DOUBLE[8]; the other types' length is their own size in bytes. */
-const typeText = (aType: string, aLength: number) =>
-    aType.endsWith('[]') ? `${aType.slice(0, -1)}${aLength}]` : /^(VARCHAR|BINARY|VECTOR)$/.test(aType) && aLength > 0 ? `${aType}(${aLength})` : aType;
+/** VARCHAR(80), VECTOR(8), DOUBLE[8], DECIMAL(10, 2); the other types' length is their own size in bytes. */
+const typeText = (aType: string, aLength: number, aDecimal?: { precision: number; scale: number }) => {
+    if (aType === 'DECIMAL' && aDecimal) return `DECIMAL(${aDecimal.precision}, ${aDecimal.scale})`;
+    if (aType.endsWith('[]')) return `${aType.slice(0, -1)}${aLength}]`;
+    return /^(VARCHAR|BINARY|VECTOR)$/.test(aType) && aLength > 0 ? `${aType}(${aLength})` : aType;
+};
 
 /** Columns whose name has the text in it, as `table id` → names: the side panel's search. */
 export const findCatalogColumns = async (aText: string): Promise<Set<string>> => {
@@ -177,13 +186,24 @@ export const readSchema = async (aTable: CatalogTable): Promise<CatalogSchema> =
         getTableInfo(aTable.databaseId, aTable.id).then(answered),
         getColumnIndexInfo(aTable.databaseId, aTable.id).then(answered),
     ]);
+    const sDecimals = new Map<string, { precision: number; scale: number }>();
+    if (sColumnRows.some(([, aType]) => getColumnType(Number(aType)) === 'decimal')) {
+        const { rows } = await ask(`SELECT NAME, PRECISION, SCALE FROM M$SYS_COLUMNS WHERE TABLE_ID = ${aTable.id} AND DATABASE_ID = ${aTable.databaseId}`);
+        for (const [sName, sPrecision, sScale] of rows) {
+            const precision = Number(sPrecision);
+            const scale = Number(sScale);
+            if (Number.isInteger(precision) && precision > 0 && sScale != null && sScale !== '' && Number.isInteger(scale) && scale >= 0 && scale <= precision)
+                sDecimals.set(sName, { precision, scale });
+        }
+    }
     const columns = sColumnRows
         .filter(([aName]) => aName !== '_RID')
         .map(([aName, aType, aLength, , aFlag]): CatalogColumn => {
             const sType = getColumnType(Number(aType));
+            if (sType === 'decimal' && !sDecimals.has(aName)) throw new StatementError(`Missing DECIMAL precision or scale for ${aName}.`);
             return {
                 name: aName,
-                type: typeText(sType.toUpperCase(), Number(aLength)),
+                type: typeText(sType.toUpperCase(), Number(aLength), sDecimals.get(aName)),
                 flag: Number(aFlag),
                 role: GettColumnFlag(Number(aFlag), Number(aType)),
                 numeric: DATA_NUMBER_TYPE.includes(sType),

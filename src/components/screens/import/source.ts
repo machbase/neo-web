@@ -107,7 +107,7 @@ export async function* readBytes(aFile: ImportSource, aPiece: number, aSignal?: 
         return;
     }
     const sPieces = (async function* () {
-        for await (const sPiece of readStageBytes(aFile, aPiece, undefined, aSignal)) {
+        for await (const sPiece of readStageBytes(aFile, aPiece, undefined, aSignal, aFile.size)) {
             if (sPiece.size !== aFile.size) throw new FileFormatError((t) => t('workspace.import.file.changed.error'));
             yield sPiece;
         }

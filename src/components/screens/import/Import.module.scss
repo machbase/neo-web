@@ -228,32 +228,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 }
 
-.combo.combo {
-    div:has(> input) {
-        height: 30px;
-    }
-
-    input {
-        height: 30px;
-        padding: 0 33px 0 10px;
-        font-size: 13px;
-        border-radius: t.rounded(6px);
-
-        &:hover:not(:disabled, :focus) {
-            border-color: $field-hover-line;
-        }
-    }
-
-    // as the lists beside it have it
-    [aria-haspopup] {
-        right: 9px;
-
-        svg {
-            color: t.$text-tertiary;
-        }
-    }
-}
-
 .input {
     div:has(> input) {
         height: 30px;
@@ -642,12 +616,17 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         }
     }
 
-    .pick,
-    .combo {
+    .pick {
         min-width: 104px;
     }
 
     .separator {
+        display: flex;
+        gap: 6px;
+        min-width: 117px;
+    }
+
+    .pickSeparator {
         min-width: 117px;
     }
 
@@ -655,11 +634,49 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         min-width: 160px;
     }
 
+    .nulls {
+        width: 180px;
+    }
+
+    .short {
+        width: 118px;
+    }
+
     // as wide as the zone's name
-    .combo input {
-        field-sizing: content;
+    .zonePick {
         min-width: 104px;
         max-width: 240px;
+    }
+
+    // a link among the fields, whose arrow points the way it goes
+    .advanced {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        height: 30px;
+
+        &[aria-expanded='true'] svg {
+            transform: rotate(180deg);
+        }
+    }
+
+    // what is seldom asked for: on a line of its own
+    .more {
+        flex: 1 0 100%;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+
+        > div {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            min-width: 0;
+
+            > span {
+                flex: none;
+                color: t.$text-secondary;
+            }
+        }
     }
 
     > p {
@@ -966,6 +983,31 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 }
 
+// where the tag name comes from: a line over the columns
+.tagMode {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 12px $edge 8px;
+    color: t.$text-secondary;
+}
+
+.addFixed {
+    padding: 8px $edge;
+}
+
+.stem {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+
+    > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
 // each column of the file against one of the table
 .matched {
     // as wide as its share, whatever it holds
@@ -1063,6 +1105,17 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 }
 
 // ---------- the check ----------
+
+// how the rows go in, and what replacing takes away
+.options {
+    display: grid;
+    gap: 12px;
+    padding: 12px $edge 14px;
+
+    .before {
+        background: t.alpha(t.$warning-main, 0.12);
+    }
+}
 
 .figures {
     display: grid;
@@ -1444,7 +1497,12 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 // the file's name and value give way first: the size of a column's type is not to be scrolled to
 @container (max-width: 1150px) {
+    // what is written is shown beside it: the name and the type go first
     .newColumns {
+        .saved {
+            display: none;
+        }
+
         td:is(.source, .sample, [colspan]) {
             max-width: 0;
         }
