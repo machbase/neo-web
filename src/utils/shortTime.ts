@@ -8,10 +8,18 @@ export const formatClock = (time: number) => new Date(time).toLocaleTimeString('
 export const useShortTime = () => {
     const { t, i18n } = useTranslation();
     const locale = getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US';
-    const today = new Date().toDateString();
+    const now = new Date();
+    const today = now.toDateString();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
     return (time: number | string) => {
         const date = new Date(time);
-        const day = date.toDateString() === today ? t('workspace.history.today.label') : formatMonthDay(date.getTime(), locale);
+        const on = date.toDateString();
+        const day =
+            on === today
+                ? t('workspace.history.today.label')
+                : on === yesterday
+                  ? t('workspace.history.yesterday.label')
+                  : formatMonthDay(date.getTime(), locale);
         return `${day} ${formatClock(date.getTime())}`;
     };
 };

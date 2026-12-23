@@ -10581,17 +10581,111 @@
                 "label": "Started"
             },
             "search": {
-                "placeholder": "Search jobs"
-            },
-            "jobs": {
-                "title": "JOBS"
+                "placeholder": "Search files, tables"
             },
             "detail": {
-                "title": "Job detail"
+                "title": "Job info"
             },
             "empty": {
-                "title": "No load jobs yet",
-                "body": "Jobs started from Import data are listed here with their rows and status."
+                "title": "No files loaded yet",
+                "body": "The results of imported files are kept here for {{days}} days."
+            },
+            "source": {
+                "label": "Source"
+            },
+            "saved": {
+                "label": "Rows saved"
+            },
+            "total": {
+                "label": "Total"
+            },
+            "saved-rows": {
+                "label": "Saved"
+            },
+            "left-rows": {
+                "label": "Left out"
+            },
+            "unknown": {
+                "label": "Not confirmed"
+            },
+            "meta": {
+                "label": "Files you imported in the last {{days}} days"
+            },
+            "all-tables": {
+                "label": "All tables"
+            },
+            "all-sources": {
+                "label": "All sources"
+            },
+            "to-check": {
+                "label": "To check"
+            },
+            "from-stage": {
+                "label": "{{stage}} stage"
+            },
+            "from-computer": {
+                "label": "This computer"
+            },
+            "into": {
+                "label": "Added to {{table}}"
+            },
+            "into-new": {
+                "label": "Saved in {{table}}, made for it"
+            },
+            "files": {
+                "label": "{{file}} and {{more}} more"
+            },
+            "so-far": {
+                "label": "Time so far"
+            },
+            "time-left": {
+                "label": "about {{time}} left"
+            },
+            "elsewhere": {
+                "label": "Loading in another window",
+                "message": "Another browser window is loading it. To stop it, use that window."
+            },
+            "completed": {
+                "message": "Every row was saved."
+            },
+            "partial": {
+                "label": "{{rows}} left out",
+                "message": "{{rows}} left out: the format did not match, or the server refused them."
+            },
+            "review": {
+                "label": "{{rows}} not confirmed as saved",
+                "message": "The server did not answer during the load, so {{rows}} could not be confirmed as saved. Check the table, then import again."
+            },
+            "closed": {
+                "label": "Its window was closed before the end",
+                "message": "The browser window that was loading was closed before the end. More rows may have been saved after the last record. Check the table, then import again."
+            },
+            "cancelled": {
+                "label": "Stopped part way",
+                "message": "Stopped. The rows saved until then stay in the table."
+            },
+            "again": {
+                "label": "Import again"
+            },
+            "loading": {
+                "message": "Reading the load history"
+            },
+            "load": {
+                "error": "Could not read the load history"
+            },
+            "refresh": {
+                "error": "Could not refresh the load history. {{reason}}"
+            },
+            "busy": {
+                "error": "A load is running. Import again after it ends."
+            },
+            "denied": {
+                "title": "For now only the SYS account can see the load history",
+                "body": "Files imported by other accounts are not recorded."
+            },
+            "no-match": {
+                "title": "No jobs match",
+                "body": "Change the table or status, or clear the search."
             }
         },
         "history": {

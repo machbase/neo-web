@@ -86,7 +86,7 @@ beforeEach(async () => {
     (stages.listStages as jest.Mock).mockResolvedValue({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: true }] });
     (stages.listStageEntries as jest.Mock).mockResolvedValue({
         ok: true,
-        data: { files: [{ stage: 'SYS.PLC', path: '2026/motor.csv', size: 2048, modified: Date.UTC(2026, 11, 22), format: 'CSV' }], isCut: false },
+        data: { files: [{ stage: 'SYS.PLC', path: '2026/motor.csv', size: 2048, modified: Date.UTC(2026, 10, 3), format: 'CSV' }], isCut: false },
     });
 });
 
@@ -170,7 +170,7 @@ it('marks a name apart from what shares its line, and tells the whole of what is
     expect(screen.getByTestId('catalog-item-VIB').querySelector('[data-side-label]')).toHaveTextContent(/^VIB$/);
     const sFile = screen.getByTestId('catalog-file-SYS.PLC/2026/motor.csv');
     expect(sFile.querySelector('[data-side-label]')).toHaveTextContent(/^2026\/motor\.csv$/);
-    expect(within(sFile).getByText(/^PLC · 2\.0 KB · /)).toHaveAttribute('title', expect.stringMatching(/^PLC · 2\.0 KB · Dec 22/));
+    expect(within(sFile).getByText(/^PLC · 2\.0 KB · /)).toHaveAttribute('title', expect.stringMatching(/^PLC · 2\.0 KB · Nov 3/));
 });
 
 it('clears the search by its button, the focus staying in the field', async () => {

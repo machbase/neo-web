@@ -687,7 +687,7 @@ const JOB_STATUS: Readonly<Record<LoadState['status'], ImportJobStatus>> = {
     failed: 'failed',
     done: 'completed',
 };
-const jobStatus = (aLoad: LoadState): ImportJobStatus => {
+export const jobStatus = (aLoad: LoadState): ImportJobStatus => {
     if (isLoading(aLoad)) return JOB_STATUS[aLoad.status];
     if (sumOf(aLoad, 'unknown')) return 'review';
     return aLoad.status === 'done' && sumOf(aLoad, 'left') + sumOf(aLoad, 'refused') ? 'partial' : JOB_STATUS[aLoad.status];

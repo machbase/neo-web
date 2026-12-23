@@ -10552,17 +10552,111 @@
                 "label": "开始时间"
             },
             "search": {
-                "placeholder": "搜索任务"
-            },
-            "jobs": {
-                "title": "任务"
+                "placeholder": "搜索文件、表"
             },
             "detail": {
-                "title": "任务详情"
+                "title": "任务信息"
             },
             "empty": {
-                "title": "暂无加载任务",
-                "body": "此处显示从“导入数据”启动的任务及其行数和状态。"
+                "title": "暂无已加载的文件",
+                "body": "导入文件的结果会在此保留 {{days}} 天。"
+            },
+            "source": {
+                "label": "来源"
+            },
+            "saved": {
+                "label": "已保存行数"
+            },
+            "total": {
+                "label": "总计"
+            },
+            "saved-rows": {
+                "label": "已保存"
+            },
+            "left-rows": {
+                "label": "已排除"
+            },
+            "unknown": {
+                "label": "未确认"
+            },
+            "meta": {
+                "label": "最近 {{days}} 天内我导入的文件"
+            },
+            "all-tables": {
+                "label": "所有表"
+            },
+            "all-sources": {
+                "label": "所有来源"
+            },
+            "to-check": {
+                "label": "待检查"
+            },
+            "from-stage": {
+                "label": "{{stage}} 暂存区"
+            },
+            "from-computer": {
+                "label": "从本机上传"
+            },
+            "into": {
+                "label": "追加到 {{table}}"
+            },
+            "into-new": {
+                "label": "新建 {{table}} 并保存"
+            },
+            "files": {
+                "label": "{{file}} 等另外 {{more}} 个"
+            },
+            "so-far": {
+                "label": "已用时间"
+            },
+            "time-left": {
+                "label": "约剩 {{time}}"
+            },
+            "elsewhere": {
+                "label": "正在其他窗口中加载",
+                "message": "正在另一个浏览器窗口中加载。如需停止，请在该窗口中操作。"
+            },
+            "completed": {
+                "message": "已保存所有行。"
+            },
+            "partial": {
+                "label": "已排除 {{rows}}",
+                "message": "已排除格式不匹配或被服务器拒绝的 {{rows}}。"
+            },
+            "review": {
+                "label": "无法确认 {{rows}}是否已保存",
+                "message": "加载过程中服务器没有响应，无法确认 {{rows}}是否已保存。请在表中确认后重新导入。"
+            },
+            "closed": {
+                "label": "窗口已关闭，未完成",
+                "message": "执行加载的浏览器窗口已关闭，加载未完成。最后一次记录之后可能还有已保存的行。请在表中确认后重新导入。"
+            },
+            "cancelled": {
+                "label": "中途停止",
+                "message": "已停止。在此之前保存的行仍保留在表中。"
+            },
+            "again": {
+                "label": "重新导入"
+            },
+            "loading": {
+                "message": "正在读取加载历史"
+            },
+            "load": {
+                "error": "无法读取加载历史"
+            },
+            "refresh": {
+                "error": "无法刷新加载历史。{{reason}}"
+            },
+            "busy": {
+                "error": "正在加载。请在加载结束后重新导入。"
+            },
+            "denied": {
+                "title": "目前只有 SYS 账户可以查看加载历史",
+                "body": "不会记录其他账户导入的文件。"
+            },
+            "no-match": {
+                "title": "没有匹配的任务",
+                "body": "请更改表或状态，或清除搜索条件。"
             }
         },
         "history": {

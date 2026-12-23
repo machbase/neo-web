@@ -46,6 +46,10 @@ beforeEach(() => {
     mockIsAdmin.mockReturnValue(true);
     mockStages.mockResolvedValue({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: false }] });
     mockEntries.mockResolvedValue({ ok: true, data: { files: FILES, isCut: false } });
+    (listImportJobs as jest.Mock).mockResolvedValue({
+        status: 'ok',
+        jobs: [{ id: '1', status: 'completed', stage: 'SYS.PLC', table: 'VIB', files: [{ name: 'motor.csv', path: 'motor.csv' }], createdAt: Date.now(), updatedAt: Date.now() }],
+    });
     mockRows.mockResolvedValue({ columns: ['time', 'v'], types: ['string', 'double'], rows: [['a', 1]], ms: 2 });
 });
 
@@ -53,9 +57,7 @@ it('shows the first file that can be read, and leaves word for the tools', async
     show();
     expect((await screen.findByTestId('grid')).textContent).toBe('[["a",1]]');
     expect(screen.getByRole('heading', { name: 'motor.csv' })).toBeTruthy();
-    // loads are not recorded: nothing is asked, and nothing is said of them
-    expect(listImportJobs).not.toHaveBeenCalled();
-    expect(screen.queryByText('Latest load')).toBeNull();
+    expect((await screen.findByTestId('stage-file-load')).textContent).toMatch(/^VIB, /);
 
     fireEvent.click(screen.getByTestId('stage-file-import'));
     expect(mockOpen).toHaveBeenLastCalledWith('import', expect.anything());
@@ -65,6 +67,14 @@ it('shows the first file that can be read, and leaves word for the tools', async
     expect(asked()).toEqual([[sFile], [sFile]]);
     fireEvent.click(screen.getByTestId('stage-file-sql'));
     expect(mockOpenEditor).toHaveBeenCalledWith('sql', { code: stages.stageFileQuery(sFile) });
+});
+
+it('neither asks for nor tells of loads for an account whose loads are not recorded', async () => {
+    mockIsAdmin.mockReturnValue(false);
+    show();
+    await screen.findByTestId('grid');
+    expect(listImportJobs).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('stage-file-load')).toBeNull();
 });
 
 it('does not read a file of another format, and says why one could not be read', async () => {

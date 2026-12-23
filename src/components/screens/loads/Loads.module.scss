@@ -1,0 +1,531 @@
+@use '@/design-system/tokens' as t;
+
+// Load history (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages2.js M.loads; whole.css .p-loads). The frame,
+// buttons and segments are the Data explorer's (catalog/Catalog.module.scss).
+
+// The cell stays, with no width: the opened row spans every column, and would add those that were gone.
+@mixin folded {
+    width: 0;
+    padding: 0;
+    font-size: 0;
+}
+
+$edge: 16px;
+$well: t.$bg-well;
+$row-line: t.alpha(t.$border-color-default, 0.46);
+$head-line: t.alpha(t.$border-color-default, 0.62);
+$field-line: t.alpha(t.$border-color-default, 0.77);
+
+// close under the title
+.bar.bar {
+    padding-top: 0;
+}
+
+.pick {
+    width: auto;
+    max-width: 240px;
+
+    [aria-haspopup] {
+        height: 30px;
+        font-size: 13px;
+        font-weight: 400;
+        background: $well;
+        border-color: $field-line;
+        border-radius: t.rounded(6px);
+    }
+}
+
+// as wide as its longest name, not as the field
+.pickMenu {
+    min-width: max-content;
+    max-width: 420px;
+}
+
+.segments small {
+    margin-left: 5px;
+    color: t.$text-secondary;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.search.search {
+    flex: 99 1 150px;
+    width: auto;
+    max-width: 230px;
+    margin-left: auto;
+}
+
+
+.quiet {
+    color: t.$text-tertiary;
+}
+
+// ---------- the loads ----------
+
+.list {
+    flex: 1;
+    min-height: 0;
+    margin: 0 $edge $edge;
+    overflow: auto;
+    background: $well;
+    border-radius: t.rounded(10px);
+    // LoadsTable keeps the pressed row in its place itself
+    overflow-anchor: none;
+    // a row reached with Tab stops under the head
+    scroll-padding-top: 34px;
+    scrollbar-width: thin;
+
+    table {
+        width: 100%;
+        border-spacing: 0;
+        table-layout: fixed;
+    }
+
+    th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        height: 32px;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
+        text-align: left;
+        white-space: nowrap;
+        background: $well;
+        box-shadow: inset 0 -1px $head-line;
+    }
+
+    th,
+    td {
+        box-sizing: border-box;
+        padding: 0 12px;
+
+        &:first-child {
+            padding-left: $edge;
+        }
+
+        &:last-child {
+            padding-right: $edge;
+        }
+    }
+
+    td {
+        height: 44px;
+        overflow: hidden;
+        color: t.$text-soft;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        box-shadow: inset 0 -1px $row-line;
+    }
+
+    .number {
+        width: 104px;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+    }
+
+    // the longest word for a status
+    .status {
+        width: 112px;
+
+        &:lang(en) {
+            width: 128px;
+        }
+
+        &:lang(ja) {
+            width: 150px;
+        }
+    }
+
+    .source {
+        width: 160px;
+    }
+
+    .table {
+        width: 18%;
+    }
+
+    .started {
+        width: 124px;
+    }
+
+    .end {
+        width: 88px;
+        text-align: right;
+
+        > svg {
+            color: t.$text-tertiary;
+            vertical-align: middle;
+        }
+    }
+
+    td.total,
+    td.started {
+        color: t.$text-tertiary;
+    }
+
+    tbody tr:not(.opened) {
+        position: relative;
+        cursor: pointer;
+
+        &:not(.open):hover > td {
+            background: t.$soft-hover-bg;
+        }
+
+        // the focus ring goes round the whole row
+        &:has(button[aria-expanded]:focus-visible)::after {
+            position: absolute;
+            inset: 1px 2px;
+            border-radius: t.rounded(6px);
+            box-shadow: inset 0 0 0 2px t.$border-color-focus;
+            content: '';
+            pointer-events: none;
+        }
+    }
+
+    // the opened row and what is under it are one piece, on the page's own color
+    .open > td {
+        background: t.$bg-primary;
+        box-shadow: none;
+    }
+
+    .opened > td {
+        height: auto;
+        padding: 4px $edge 18px 24px;
+        white-space: normal;
+        background: t.$bg-primary;
+    }
+}
+
+.look {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    vertical-align: middle;
+}
+
+.running > svg {
+    color: t.$accent-text;
+    animation: turn 1.2s linear infinite;
+}
+
+.completed {
+    color: t.$text-tertiary;
+
+    > svg {
+        color: t.alpha(t.$success-text, 0.68);
+    }
+}
+
+.warning {
+    color: t.$warning-text;
+}
+
+.failed {
+    color: t.$error-text;
+}
+
+.stopped {
+    color: t.$text-tertiary;
+
+    > svg {
+        color: t.$text-muted;
+    }
+}
+
+@keyframes turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .running > svg {
+        animation: none;
+    }
+}
+
+.file {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+
+    button {
+        flex: 0 1 auto;
+        min-width: 0;
+        padding: 0;
+        overflow: hidden;
+        color: t.$text-primary;
+        font: inherit;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: none;
+        }
+    }
+
+    small {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+    }
+}
+
+.list tr:has(.going) > td {
+    height: 64px;
+}
+
+.going {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 2px;
+
+    > span {
+        flex: 1 1 48px;
+        max-width: 200px;
+        height: 5px;
+        overflow: hidden;
+        background: t.$border-color-default;
+        border-radius: t.rounded(3px);
+
+        i {
+            display: block;
+            height: 100%;
+            background: t.$accent-main;
+            transition: width 0.2s linear;
+        }
+    }
+
+    b {
+        flex: none;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+    }
+
+    small {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+
+        i {
+            font-style: normal;
+        }
+    }
+}
+
+.more {
+    display: block;
+    width: 100%;
+    height: 40px;
+    color: t.$text-tertiary;
+    font: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        color: t.$text-soft;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -4px;
+    }
+}
+
+// ---------- an opened load ----------
+
+.detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px 32px;
+    align-items: start;
+
+    p,
+    dl,
+    dd,
+    ul,
+    h4 {
+        margin: 0;
+        padding: 0;
+    }
+
+    h4 {
+        margin-bottom: 8px;
+        color: t.$text-secondary;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    dt {
+        color: t.$text-tertiary;
+    }
+}
+
+.note {
+    display: flex;
+    gap: 9px;
+    padding: 9px 12px;
+    overflow-wrap: anywhere;
+    background: t.alpha(t.$warning-main, 0.16);
+    border-radius: t.rounded(6px);
+
+    > svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+        color: t.$warning-text;
+    }
+}
+
+.noteFailed {
+    background: t.alpha(t.$error-main, 0.14);
+
+    > svg {
+        color: t.$error-text;
+    }
+}
+
+.figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 32px;
+    margin-top: 14px !important;
+
+    dd {
+        font-size: 18px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        line-height: 27px;
+    }
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.files {
+    max-height: 156px;
+    overflow: auto;
+    list-style: none;
+    scrollbar-width: thin;
+
+    li {
+        display: flex;
+        gap: 12px;
+        justify-content: space-between;
+        padding: 3px 0;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    b {
+        flex: none;
+        color: t.$text-primary;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.facts > div {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 8px;
+    margin-bottom: 5px;
+
+    dd {
+        overflow-wrap: anywhere;
+    }
+
+    dd button {
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+
+.noteQuiet {
+    background: t.alpha(t.$border-color-default, 0.38);
+
+    > svg {
+        color: t.$text-tertiary;
+    }
+}
+
+.note .reason {
+    margin-top: 4px;
+    font-family: 'D2Coding', monospace;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+// the dialog that asks before a load is stopped, as wide as Import data's
+.asking {
+    width: 460px;
+    word-break: keep-all;
+}
+
+// ---------- while it is read ----------
+
+.waiting {
+    padding: $edge;
+
+    i {
+        display: block;
+        height: 9px;
+        margin: 14px 0;
+        background: t.$border-color-default;
+        border-radius: t.rounded(4px);
+    }
+}
+
+// the screen root is the size container (Screen.Root)
+@container (max-width: 1240px) {
+    .going small i {
+        display: none;
+    }
+}
+
+@container (max-width: 1080px) {
+    .list .source.source {
+        @include folded;
+    }
+}
+
+@container (max-width: 900px) {
+    .list .total.total {
+        @include folded;
+    }
+
+    .detail {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+        > div:first-child {
+            grid-column: 1 / -1;
+        }
+    }
+}
+
+@container (max-width: 760px) {
+    .list .started.started {
+        @include folded;
+    }
+}

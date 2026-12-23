@@ -159,10 +159,8 @@ const toJob = (aRow: readonly any[]): ImportJob => {
     };
 };
 
-/** Load history is left out for now: while this is off the table is not made, written or read, whoever asks. */
-const LOAD_HISTORY = false;
 /** Whether this login's loads are recorded at all. Everything here follows it: a caller needs no condition of its own. */
-export const recordsImportJobs = () => LOAD_HISTORY && isCurUserEqualAdmin();
+export const recordsImportJobs = () => isCurUserEqualAdmin();
 
 export interface ImportJobFilter {
     /** OWNER.NAME */
