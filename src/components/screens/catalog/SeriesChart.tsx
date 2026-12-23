@@ -24,16 +24,16 @@ export interface SeriesChartProps {
 
 /** The picked tags over the range. Dragging across it picks a part. */
 export const SeriesChart = ({ series, range, axis, onPick, onSelectAt, isLow = false, adjustOption }: SeriesChartProps) => {
-    useTranslation();
+    const { i18n } = useTranslation();
     const sTheme = useThemeVersion();
     const sOption = useMemo(
         () => {
             const sDrawn = seriesChartOption(series, range, axis, isLow);
             return adjustOption ? adjustOption(sDrawn, isLow) : sDrawn;
         },
-        // the option holds the theme's colors as they are now
+        // the option holds the theme's colors and the axis's words as they are now
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [series, range, axis, isLow, adjustOption, sTheme],
+        [series, range, axis, isLow, adjustOption, sTheme, i18n.resolvedLanguage],
     );
     const sBox = useRef<HTMLDivElement>(null);
     const [sDrag, setDrag] = useState<{ from: number; to: number } | null>(null);

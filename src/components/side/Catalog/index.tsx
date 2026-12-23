@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LuFilter, LuSearch } from 'react-icons/lu';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { LuFileText, LuFilter } from 'react-icons/lu';
 import {
     findCatalogColumns,
     isSameCatalogTable,
@@ -27,6 +27,8 @@ import { useActiveTabKind, useManagementTabs } from '@/features/tabs/runtime';
 import useDebounce from '@/hooks/useDebounce';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
+import { ListSearch } from './ListSearch';
+import { useFolds } from './useFolds';
 import styles from './index.module.scss';
 
 const ICONS: Partial<Record<CatalogTable['kind'], string>> = { KV: 'keyValue' };
@@ -34,12 +36,17 @@ const iconOf = (aKind: CatalogTable['kind']) => ICONS[aKind] ?? aKind.toLowerCas
 /** Stage files among the table types to filter by. */
 const FILES = 'stage file';
 const keyOf = ({ databaseId, id }: CatalogTable) => `${databaseId}:${id}`;
+const groupOf = ({ database, user }: CatalogTable) => `${database}.${user}`;
+
+const FOLDED_KEY = 'neo.catalog.foldedGroups';
+/** The pick whose group was opened last: folded over it afterwards, the group stays so. */
+let sLastPick: object | undefined;
 
 /** The tables this account sees, and the files of its stages that can be read (#1610). The picked one opens in the screen. */
 export const CatalogSide = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const { tables, loading, loadedAt, error, current, file, pick, pickFile, reload } = useCatalogTables();
+    const { tables, loading, loadedAt, error, target, current, file, pick, pickFile, reload } = useCatalogTables();
     // a server without stages, or one that could not list them, only has no group of them here: Stages says why
     const { folders, reading, reload: reloadStages } = useStages();
     const { open } = useManagementTabs();
@@ -61,11 +68,9 @@ export const CatalogSide = () => {
     const sColumns = useRead(sAsked ? sAsked : null, () => findCatalogColumns(sAsked));
     const sMatched = tables.filter((aTable) => !sText || aTable.name.toLowerCase().includes(sText.toLowerCase()) || !!sColumns.data?.has(keyOf(aTable)));
     const sFound = sMatched.filter(({ kind }) => !sHidden.has(kind));
-    const sGroups = new Map<string, CatalogTable[]>();
-    for (const aTable of sFound) {
-        const sGroup = `${aTable.database}.${aTable.user}`;
-        sGroups.set(sGroup, [...(sGroups.get(sGroup) ?? []), aTable]);
-    }
+    // in the order they have with nothing left out
+    const sGroups = new Map<string, CatalogTable[]>(tables.map((aTable) => [groupOf(aTable), []]));
+    for (const aTable of sFound) sGroups.get(groupOf(aTable))!.push(aTable);
     const sKinds = [...new Set(tables.map(({ kind }) => kind))].sort();
     const sFolders = folders.filter(({ canRead }) => canRead);
     const sAllFiles = sFolders.flatMap(({ files = [] }) => files.filter(({ format }) => format));
@@ -82,32 +87,61 @@ export const CatalogSide = () => {
           );
     const sPlaceholder = sAllFiles.length ? t('workspace.catalog.list-search-files.placeholder') : t('workspace.catalog.list-search.placeholder');
 
+    const sOptions = [
+        ...sKinds.map((aKind) => ({
+            type: iconOf(aKind),
+            count: sMatched.filter(({ kind }) => kind === aKind).length,
+            checked: !sHidden.has(aKind),
+            disabled: false,
+        })),
+        ...(sAllFiles.length
+            ? [
+                  {
+                      type: FILES,
+                      label: t('workspace.catalog.stage-files.label'),
+                      icon: <LuFileText size={16} className={styles.file} />,
+                      count: sMatchedFiles.length,
+                      checked: !sHidden.has(FILES),
+                      disabled: false,
+                  },
+              ]
+            : []),
+    ];
+    const sLeftOut = sOptions.filter(({ checked }) => !checked).map(({ type }) => type);
+    const { isFolded, toggle: toggleGroup, unfold } = useFolds(sText || sLeftOut.length ? JSON.stringify([sText, sLeftOut]) : '', FOLDED_KEY);
+    // one asked for by another screen may be in a folded group
+    const sPick = file ?? target ?? undefined;
+    const sPickGroup = file ? FILES : target && current ? groupOf(current) : undefined;
+    useEffect(() => {
+        if (!sPick || !sPickGroup || sPick === sLastPick) return;
+        sLastPick = sPick;
+        unfold(sPickGroup);
+    }, [sPick, sPickGroup, unfold]);
+
     const toggle = (aKind: string) => {
         const sNext = new Set(sHidden);
         if (!sNext.delete(aKind)) sNext.add(aKind);
         setHidden(sNext);
     };
-    const handlePick = (aPick: () => void) => {
+    const handlePick = (aPick: () => void, aGroup: string) => {
         aPick();
+        // the one that is open already is no other target: its group opens here
+        unfold(aGroup);
         open('catalog', { name: SCREEN_TITLES.catalog, code: undefined, savedCode: false });
     };
 
     return (
         <>
-            <div className={styles.search}>
-                <LuSearch size={16} aria-hidden />
-                <input
-                    type="text"
-                    value={sQuery}
-                    placeholder={sPlaceholder}
-                    aria-label={sAllFiles.length ? t('workspace.catalog.list-search-files.aria-label') : sPlaceholder}
-                    data-testid="catalog-search"
-                    onChange={(aEvent) => setQuery(aEvent.target.value)}
-                    onKeyDown={(aEvent) => aEvent.key === 'Escape' && setQuery('')}
-                />
+            <ListSearch
+                value={sQuery}
+                onChange={setQuery}
+                placeholder={sPlaceholder}
+                label={sAllFiles.length ? t('workspace.catalog.list-search-files.aria-label') : sPlaceholder}
+                data-testid="catalog-search"
+            >
                 <button
                     type="button"
-                    className={sHidden.size ? styles.on : undefined}
+                    className={sLeftOut.length ? styles.on : undefined}
                     aria-label={t('workspace.catalog.type-filter.label')}
                     title={t('workspace.catalog.type-filter.label')}
                     aria-haspopup="menu"
@@ -120,23 +154,16 @@ export const CatalogSide = () => {
                 >
                     <LuFilter size={16} />
                 </button>
-            </div>
+            </ListSearch>
             <TableTypeFilterMenu
                 pIsOpen={!!sMenu}
                 pPosition={sMenu ?? { x: 0, y: 0 }}
                 pDbName={t('workspace.catalog.tables.label')}
-                pOptions={[
-                    ...sKinds.map((aKind) => ({
-                        type: iconOf(aKind),
-                        count: sMatched.filter(({ kind }) => kind === aKind).length,
-                        checked: !sHidden.has(aKind),
-                        disabled: false,
-                    })),
-                    ...(sAllFiles.length ? [{ type: FILES, count: sMatchedFiles.length, checked: !sHidden.has(FILES), disabled: false }] : []),
-                ]}
+                pOptions={sOptions}
                 pOnToggle={(aType) => toggle(sKinds.find((aKind) => iconOf(aKind) === aType) ?? aType)}
                 pOnSelectAll={() => setHidden(new Set())}
                 pOnClear={() => setHidden(new Set([...sKinds, ...(sAllFiles.length ? [FILES] : [])]))}
+                pOnReset={() => setHidden(new Set())}
                 pOnClose={() => setMenu(undefined)}
             />
             <Side.Container data-testid="catalog-side">
@@ -154,51 +181,64 @@ export const CatalogSide = () => {
                         pOnRetry={() => void reload()}
                     />
                     <Side.List>
-                        {[...sGroups].map(([aGroup, aTables]) => (
-                            <div key={aGroup} role="group" aria-label={t('workspace.catalog.group.aria-label', { group: aGroup })}>
-                                <h3 className={styles.group}>{t('workspace.catalog.group.label', { group: aGroup })}</h3>
-                                {aTables.map((aTable) => (
-                                    <TableRow
-                                        key={keyOf(aTable)}
-                                        table={aTable}
-                                        axis={aTable.kind === 'LOG' ? LOG_AXIS : sAxes.data?.get(keyOf(aTable))}
-                                        // a tag table's last value needs its base column's name
-                                        version={aTable.kind === 'TAG' && !sAxes.data ? undefined : loadedAt}
-                                        active={sIsScreenOpen && !file && !!current && isSameCatalogTable(aTable, current)}
-                                        onPick={(aPicked) => handlePick(() => pick(aPicked))}
-                                    />
-                                ))}
-                            </div>
-                        ))}
+                        {[...sGroups].map(([aGroup, aTables]) =>
+                            aTables.length ? (
+                                <Group
+                                    key={aGroup}
+                                    label={t('workspace.catalog.group.aria-label', { group: aGroup })}
+                                    name={t('workspace.catalog.group.label', { group: aGroup })}
+                                    isFolded={isFolded(aGroup)}
+                                    onToggle={() => toggleGroup(aGroup)}
+                                >
+                                    {aTables.map((aTable) => (
+                                        <TableRow
+                                            key={keyOf(aTable)}
+                                            table={aTable}
+                                            axis={aTable.kind === 'LOG' ? LOG_AXIS : sAxes.data?.get(keyOf(aTable))}
+                                            // a tag table's last value needs its base column's name
+                                            version={aTable.kind === 'TAG' && !sAxes.data ? undefined : loadedAt}
+                                            active={sIsScreenOpen && !file && !!current && isSameCatalogTable(aTable, current)}
+                                            onPick={(aPicked) => handlePick(() => pick(aPicked), aGroup)}
+                                        />
+                                    ))}
+                                </Group>
+                            ) : null,
+                        )}
                         {sFiles.length || sFileNotes.length ? (
-                            <div role="group" aria-label={t('workspace.catalog.stage-files.label')} data-testid="catalog-stage-files">
-                                <h3 className={styles.group}>{t('workspace.catalog.stage-files.label')}</h3>
-                                {sFiles.map((aFile) => (
-                                    <Side.Item
-                                        key={`${aFile.stage}/${aFile.path}`}
-                                        data-testid={`catalog-file-${aFile.stage}/${aFile.path}`}
-                                        active={sIsScreenOpen && isSameFile(aFile, file)}
-                                        onClick={() => handlePick(() => pickFile(aFile))}
-                                    >
-                                        <Side.ItemContent>
-                                            <Side.ItemIcon>{icons(extensionOf(aFile.path))}</Side.ItemIcon>
-                                            <Side.ItemText
-                                                description={`${stageLabel(aFile.stage)} · ${formatSize(aFile.size)} · ${shortTime(aFile.modified)}`}
-                                            >
-                                                <span className={styles.line}>
-                                                    <span>{aFile.path}</span>
-                                                    <small>{aFile.format}</small>
-                                                </span>
-                                            </Side.ItemText>
-                                        </Side.ItemContent>
-                                    </Side.Item>
-                                ))}
+                            <Group
+                                label={t('workspace.catalog.stage-files.label')}
+                                name={t('workspace.catalog.stage-files.label')}
+                                isFolded={isFolded(FILES)}
+                                onToggle={() => toggleGroup(FILES)}
+                                data-testid="catalog-stage-files"
+                            >
+                                {sFiles.map((aFile) => {
+                                    const sFacts = `${stageLabel(aFile.stage)} · ${formatSize(aFile.size)} · ${shortTime(aFile.modified)}`;
+                                    return (
+                                        <Side.Item
+                                            key={`${aFile.stage}/${aFile.path}`}
+                                            data-testid={`catalog-file-${aFile.stage}/${aFile.path}`}
+                                            active={sIsScreenOpen && isSameFile(aFile, file)}
+                                            onClick={() => handlePick(() => pickFile(aFile), FILES)}
+                                        >
+                                            <Side.ItemContent>
+                                                <Side.ItemIcon>{icons(extensionOf(aFile.path))}</Side.ItemIcon>
+                                                <Side.ItemText description={<span title={sFacts}>{sFacts}</span>}>
+                                                    <span className={styles.line}>
+                                                        <span data-side-label>{aFile.path}</span>
+                                                        <small>{aFile.format}</small>
+                                                    </span>
+                                                </Side.ItemText>
+                                            </Side.ItemContent>
+                                        </Side.Item>
+                                    );
+                                })}
                                 {sFileNotes.map(({ stage, text, reason }) => (
                                     <p key={stage} className={styles.note} title={reason}>
                                         {text}
                                     </p>
                                 ))}
-                            </div>
+                            </Group>
                         ) : null}
                         {tables.length + sAllFiles.length > 0 && sFound.length + sFiles.length === 0 ? (
                             <p className={styles.none}>
@@ -215,6 +255,26 @@ export const CatalogSide = () => {
         </>
     );
 };
+
+interface GroupProps {
+    label: string;
+    name: string;
+    isFolded: boolean;
+    onToggle: () => void;
+    children: ReactNode;
+    'data-testid'?: string;
+}
+
+const Group = ({ label, name, isFolded, onToggle, children, 'data-testid': testId }: GroupProps) => (
+    <div role="group" aria-label={label} data-testid={testId}>
+        <div className={styles.group}>
+            <Side.Collapse pCollapseState={!isFolded} pCallback={onToggle}>
+                <span>{name}</span>
+            </Side.Collapse>
+        </div>
+        {isFolded ? null : children}
+    </div>
+);
 
 interface TableRowProps {
     table: CatalogTable;
@@ -261,7 +321,7 @@ const TableRow = ({ table, axis, version, active, onPick }: TableRowProps) => {
                         }
                     >
                         <span className={styles.line}>
-                            <span>{table.name}</span>
+                            <span data-side-label>{table.name}</span>
                             <small>{table.kind}</small>
                         </span>
                     </Side.ItemText>

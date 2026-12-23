@@ -1,5 +1,5 @@
 import i18n from '@/i18n';
-import { axisValue, pathOf, rowsSql, type CatalogRange, type CatalogSchema, type CatalogTable, type CatalogTag } from '@/api/repository/catalog';
+import { axisValue, newestRowsSql, pathOf, type CatalogRange, type CatalogSchema, type CatalogTable, type CatalogTag } from '@/api/repository/catalog';
 import { sqlString } from '@/utils/queryText';
 import { nameSql } from '../import/newTable';
 import { tqlSqlLiteral } from '@/utils/sqlFormatter';
@@ -66,7 +66,7 @@ export const chartTql = ({ table, schema, tags, value, range, known }: Worksheet
 };
 
 export const rowsStatement = ({ table, schema, tags, range }: WorksheetSource): string =>
-    `${rowsSql({ table, schema, columns: schema.columns.filter(({ name }) => !name.startsWith('_')).map(({ name }) => name), tags, range })}\nLIMIT ${ROW_LIMIT};`;
+    newestRowsSql({ table, schema, columns: schema.columns.filter(({ name }) => !name.startsWith('_')).map(({ name }) => name), tags, range }, ROW_LIMIT);
 
 const cell = (type: 'mrk' | 'tql' | 'sql', contents: string) => ({ type, contents, minimal: type !== 'sql' });
 

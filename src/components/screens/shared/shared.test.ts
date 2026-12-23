@@ -21,6 +21,25 @@ test('conditions compare numbers as numbers and leave out empty cells', () => {
     expect(conditionLabel(['NAME', 'VALUE'], { column: 1, op: 'ge', value: '7' }, i18n.t.bind(i18n))).toBe('VALUE at least 7');
 });
 
+test('an address is compared part by part, and only with an address', () => {
+    const sRows = [['10.0.3.9'], ['10.0.3.10'], ['10.0.3.100'], ['9.255.255.255'], ['10.0.3'], [null]];
+    const left = (op: 'ge' | 'le' | 'eq' | 'ne', value: string) => filterRows(sRows, [{ column: 0, op, value }]).map(([aCell]) => aCell);
+    expect(left('ge', '10.0.3.9')).toEqual(['10.0.3.9', '10.0.3.10', '10.0.3.100']);
+    expect(left('le', '10.0.3.10')).toEqual(['10.0.3.9', '10.0.3.10', '9.255.255.255', '10.0.3']);
+    expect(left('eq', '10.0.3.10')).toEqual(['10.0.3.10']);
+    expect(left('ne', '10.0.3.10')).toEqual(['10.0.3.9', '10.0.3.100', '9.255.255.255', '10.0.3', null]);
+    // a number is no address
+    expect(filterRows([['10.0.3.9'], [12]], [{ column: 0, op: 'ge', value: '11' }])).toEqual([[12]]);
+});
+
+test('an empty cell does not equal 0', () => {
+    const sRows = [[0], ['0'], [null], [''], [' '], [5]];
+    const left = (op: 'eq' | 'ne', value: string) => filterRows(sRows, [{ column: 0, op, value }]).map(([aCell]) => aCell);
+    expect(left('ne', '0')).toEqual([null, '', ' ', 5]);
+    expect(left('eq', '0')).toEqual([0, '0']);
+    expect(left('ne', 'x')).toHaveLength(6);
+});
+
 test('a DATETIME cell is read in whichever form the server wrote it', () => {
     const sAt = Date.UTC(2026, 11, 21, 14, 20, 0, 500);
     expect(cellTime('2026-12-21 14:20:00.500')).toBe(sAt);
@@ -65,4 +84,12 @@ test('only text whose values never repeat is said to differ', () => {
     expect(differ('string', ['a', 'b', 'a'])).toBe(false);
     expect(differ('string', ['a'])).toBe(false);
     expect(differ('double', [1, 2])).toBe(false);
+});
+
+test('both ends of a bar are written alike', () => {
+    const [sBytes] = columnStats(['int64'], [[19695], [8962357]]);
+    expect(sBytes.bars[0].range).toEqual(['19,695', '764,917']);
+    expect(sBytes.bars[11].range).toEqual(['8,217,135', '8,962,357']);
+    const [sSmall] = columnStats(['double'], [[1000], [1006]]);
+    expect(sSmall.bars[1].range).toEqual(['1,000.5', '1,001']);
 });

@@ -1,18 +1,24 @@
+import { setDatabases, type DatabaseEntry } from '@/utils/currentDatabaseState';
+import { getColumnIndexInfo, getTableInfo } from './api';
 import { fetchQuery } from './database';
 import {
     fileRowsSql,
     listTags,
+    newestRowsSql,
     readExtent,
     readFileBins,
     readFileExtent,
     readFileHead,
     readLatestRows,
+    readSchema,
+    readStorage,
     rowsSql,
     type CatalogSchema,
     type CatalogTable,
 } from './catalog';
 
 jest.mock('./database', () => ({ fetchQuery: jest.fn(), fetchTqlWithoutConsole: jest.fn() }));
+jest.mock('./api', () => ({ ...jest.requireActual('./api'), getTableInfo: jest.fn(), getColumnIndexInfo: jest.fn() }));
 const mockAsk = fetchQuery as jest.Mock;
 const asked = () => mockAsk.mock.calls.map(([aSql]) => aSql as string);
 const answer = (...aAnswers: unknown[][][]) =>
@@ -21,7 +27,12 @@ const answer = (...aAnswers: unknown[][][]) =>
 const TABLE: CatalogTable = { database: 'MACHBASEDB', databaseId: '-1', user: 'SYS', name: 'VIB', id: '7', kind: 'TAG', readable: true };
 const SCHEMA: CatalogSchema = { columns: [], indexes: [], listed: [], tag: 'NAME', axis: { column: 'TIME', kind: 'time' } };
 
-beforeEach(() => mockAsk.mockReset());
+const database = (name: string, kind: string): DatabaseEntry => ({ id: name, name, kind, accessMode: 'READ_WRITE', isDefault: false });
+
+beforeEach(() => {
+    mockAsk.mockReset();
+    setDatabases([database('FACTORY_B', 'ACTIVE'), database('BACKUP1', 'MOUNTED')]);
+});
 
 it('reads only the picked tags and period, with odd names quoted', () => {
     const sql = rowsSql({
@@ -34,6 +45,13 @@ it('reads only the picked tags and period, with odd names quoted', () => {
     expect(sql).toBe(
         `SELECT NAME, "my value"\nFROM MACHBASEDB.SYS."ORDER"\nWHERE NAME = 'it''s'\n  AND "INTERVAL" BETWEEN FROM_TIMESTAMP(1000000) AND FROM_TIMESTAMP(2000000)`,
     );
+});
+
+it('gives the rows of a tagged table as the grid shows them, and any other in the order of the table', () => {
+    const end = (aSchema: CatalogSchema, tags: string[]) => newestRowsSql({ table: TABLE, schema: aSchema, columns: ['NAME'], tags }, 200).split('\n').slice(2).join(' ');
+    expect(end(SCHEMA, ['a', 'b'])).toBe("WHERE NAME IN ('a', 'b') ORDER BY TIME DESC, NAME LIMIT 200;");
+    expect(end(SCHEMA, ['a'])).toBe("WHERE NAME = 'a' ORDER BY TIME DESC LIMIT 200;");
+    expect(end({ ...SCHEMA, tag: undefined }, [])).toBe('LIMIT 200;');
 });
 
 it('puts tags and their statistics together, and keeps a tag the statistics leave out', async () => {
@@ -51,6 +69,48 @@ it('does not ask a mounted database for statistics it does not have', async () =
     answer([['a']]);
     await listTags({ ...TABLE, database: 'BACKUP1' }, SCHEMA);
     expect(asked()).toHaveLength(1);
+});
+
+it("asks another database for its own statistics, and lists its tags without them when it can't", async () => {
+    const sTable = { ...TABLE, database: 'FACTORY_B' };
+    answer([['a']], [['a', 10, 1_500_000, 2_500_000]]);
+    expect(await listTags(sTable, SCHEMA)).toEqual([{ name: 'a', unit: undefined, rows: 10, range: [1, 3] }]);
+    expect(asked()[1]).toContain('FROM FACTORY_B.SYS."V$VIB_STAT"');
+
+    answer([['a']]);
+    mockAsk.mockResolvedValueOnce({ svrState: false, svrReason: 'no such table' });
+    expect(await listTags(sTable, SCHEMA)).toEqual([{ name: 'a', unit: undefined }]);
+});
+
+describe('what a table takes on disk', () => {
+    it('is its own files, in another database too', async () => {
+        answer([[240, '_VIB_DATA_0'], [241, '_VIB_META'], [165, '_VIB_ROLLUP_SEC']], [[3_162_112]]);
+        expect(await readStorage({ ...TABLE, database: 'FACTORY_B' })).toBe(3_162_112);
+        expect(asked()[1]).toContain('ID IN (7, 240, 241)');
+    });
+
+    it('is not told where the server measures none, or its ids are not of this one', async () => {
+        answer([[0]]);
+        expect(await readStorage({ ...TABLE, kind: 'LOG' })).toBeUndefined();
+        answer([[null]]);
+        expect(await readStorage({ ...TABLE, kind: 'TRANSACTION' })).toBeUndefined();
+        mockAsk.mockClear();
+        expect(await readStorage({ ...TABLE, database: 'BACKUP1' })).toBeUndefined();
+        expect(asked()).toHaveLength(0);
+    });
+});
+
+it('writes a type with the length it was made with', async () => {
+    const types = [
+        ['NAME', 5, 80],
+        ['EMBEDDING', 173, 8],
+        ['BANDS', 165, 8],
+        ['VALUE', 20, 8],
+    ].map(([aName, aType, aLength], i) => [aName, aType, aLength, i, 0]);
+    (getTableInfo as jest.Mock).mockResolvedValue({ success: true, data: { rows: types } });
+    (getColumnIndexInfo as jest.Mock).mockResolvedValue({ success: true, data: { rows: [] } });
+    const { columns } = await readSchema({ ...TABLE, kind: 'TRANSACTION' });
+    expect(columns.map(({ type }) => type)).toEqual(['VARCHAR(80)', 'VECTOR(8)', 'DOUBLE[8]', 'DOUBLE']);
 });
 
 it('mixes the newest rows of each tag in time order', async () => {

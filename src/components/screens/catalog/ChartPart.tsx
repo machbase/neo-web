@@ -66,7 +66,11 @@ export const ChartPart = ({ title, words, axis, series, waiting, cover, isPart, 
                     <SeriesChart series={sAnswer.series} range={sAnswer.range} axis={axis} onPick={onPick} />
                 ) : (
                     <p className={styles.none} role="status">
-                        {loading || waiting ? t('workspace.catalog.values-loading.message') : t('workspace.catalog.no-values.message')}
+                        {loading || waiting
+                            ? t('workspace.catalog.values-loading.message')
+                            : axis === 'time'
+                              ? t('workspace.catalog.no-values.message')
+                              : t('workspace.catalog.no-values-range.message')}
                     </p>
                 )}
             </div>

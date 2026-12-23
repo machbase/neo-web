@@ -82,6 +82,8 @@ export const seriesChartOption = (aSeries: readonly ChartSeries[], aRange: Catal
         }
     const sAxisText = { color: sText, fontSize: 11, hideOverlap: true };
     const sLine = { lineStyle: { color: sGrid } };
+    // the message holds the date letters bare (`MMM d`), since braces in a message are read as its variables
+    const sDay = i18n.t('workspace.monitor.axis-day.label').replace(/M+|d/g, '{$&}');
     return {
         animation: false,
         grid: GRID,
@@ -98,8 +100,8 @@ export const seriesChartOption = (aSeries: readonly ChartSeries[], aRange: Catal
                           ...sAxisText,
                           formatter: {
                               year: '{yyyy}',
-                              month: '{MMM} {d}',
-                              day: '{MMM} {d}',
+                              month: sDay,
+                              day: sDay,
                               hour: '{HH}:{mm}',
                               minute: '{HH}:{mm}',
                               second: '{HH}:{mm}:{ss}',

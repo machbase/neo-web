@@ -1,4 +1,4 @@
-import type { CatalogBin, CatalogColumn } from '@/api/repository/catalog';
+import type { CatalogBin, CatalogColumn, CatalogTable } from '@/api/repository/catalog';
 import {
     autoStep,
     binSeries,
@@ -6,11 +6,13 @@ import {
     formatDuration,
     formatNanos,
     formatPlace,
+    formatRangeLength,
     formatStep,
     formatValue,
     periodRange,
     pointSeries,
     sharedStep,
+    spacingOfBins,
     spacingOfPlaces,
     tableDdl,
 } from './catalogModel';
@@ -62,6 +64,36 @@ describe('where values are missing', () => {
         expect(spacingOfPlaces([0, 1, 2, 3, 20])).toEqual({ typical: 1, longest: 17, gaps: [{ from: 3, to: 20 }], coarse: undefined });
         expect(spacingOfPlaces([4])).toEqual({ typical: undefined, longest: undefined, gaps: [], coarse: undefined });
     });
+
+    it('counts the silence up to an end of the period the tag goes on past', () => {
+        expect(spacingOfPlaces([20, 21, 22], { from: 0, to: 60 })).toMatchObject({
+            typical: 1,
+            longest: 38,
+            gaps: [
+                { from: 0, to: 20 },
+                { from: 22, to: 60 },
+            ],
+        });
+        // it began in the period, and ended with it
+        expect(spacingOfPlaces([20, 21, 22]).gaps).toEqual([]);
+        // no longer than it may be anyway
+        expect(spacingOfPlaces([20, 21, 22], { from: 16, to: 27 })).toMatchObject({ longest: 1, gaps: [] });
+        const bins = [bin(20_000), bin(30_000)];
+        expect(spacingOfBins(bins, 10_000, { from: 0, to: 90_000 }).gaps).toEqual([
+            { from: 0, to: 20_000 },
+            { from: 39_000, to: 90_000 },
+        ]);
+        expect(spacingOfBins([bin(20_000)], 10_000, { to: 90_000 })).toMatchObject({ longest: 61_000, gaps: [{ from: 29_000, to: 90_000 }] });
+    });
+
+    it('waits for rows that may still be on their way', () => {
+        expect(spacingOfPlaces([1, 2, 3], { to: 40, late: 60 }).gaps).toEqual([]);
+        expect(spacingOfPlaces([1, 2, 3], { to: 80, late: 60 }).gaps).toEqual([{ from: 3, to: 80 }]);
+    });
+
+    it('tells no gap of a tag with one value or none', () => {
+        for (const places of [[], [4]]) expect(spacingOfPlaces(places, { from: 0, to: 900 })).toMatchObject({ typical: undefined, longest: undefined, gaps: [] });
+    });
 });
 
 it("estimates a read from the tag's own numbers, or else the whole table's", () => {
@@ -86,27 +118,68 @@ describe('words', () => {
         expect(formatNanos(time * 1e6)).toBe('2026-12-22 19:00:51.000');
         expect(formatNanos((time + 0.25) * 1e6)).toBe('2026-12-22 19:00:51.000250');
     });
+
+    it('tells the length of a range by the two times it is told with', () => {
+        const at = (aClock: string) => new Date(`2026-12-22T${aClock}`).getTime();
+        const length = (aFrom: string, aTo: string) => formatRangeLength([at(aFrom), at(aTo)]);
+        // 13:36 to 15:36
+        expect(length('13:36:42.900', '15:36:10.100')).toBe('2 h');
+        // 13:36:42 to 13:45:54
+        expect(length('13:36:42.900', '13:45:54.100')).toBe('9 min 12 s');
+        expect(length('13:36:42.900', '13:36:44.400')).toBe('1.5 s');
+    });
 });
 
-it('writes the DDL with metadata, quoted reserved names and its own indexes only', () => {
+describe('the DDL', () => {
     const column = (name: string, type: string, role = '', meta = false): CatalogColumn => ({ name, type, role, meta, flag: 0, numeric: false });
-    expect(
-        tableDdl(
-            { kind: 'TAG', name: 'T1' },
-            {
+    const index = (name: string, kind: string, ...columns: string[]) => ({ name, kind, columns });
+    const table = (kind: CatalogTable['kind'], name: string, database = 'MACHBASEDB', user = 'SYS'): CatalogTable => ({
+        database,
+        user,
+        name,
+        kind,
+        databaseId: '1',
+        id: '1',
+        readable: true,
+    });
+
+    it('has metadata, quoted reserved names and its own indexes only', () => {
+        expect(
+            tableDdl(table('TAG', 'T1'), {
                 columns: [
                     column('ORDER', 'VARCHAR(80)', 'tag name'),
                     column('TIME', 'DATETIME', 'base time'),
                     column('_RID', 'LONG'),
-                    column('UNIT', 'VARCHAR(8)', '', true),
+                    column('UNIT', 'VARCHAR(8)', 'meta', true),
                 ],
-                indexes: [
-                    { name: '_AUTO', kind: '', columns: ['TIME'] },
-                    { name: 'IX', kind: '', columns: ['ORDER'] },
-                ],
-            },
-        ),
-    ).toBe(
-        'CREATE TAG TABLE T1 (\n    "ORDER" VARCHAR(80) PRIMARY KEY,\n    TIME DATETIME BASETIME\n)\nMETADATA (\n    UNIT VARCHAR(8)\n);\n\nCREATE INDEX IX ON T1 ("ORDER");',
-    );
+                indexes: [index('_AUTO', '', 'TIME'), index('IX', '', 'ORDER')],
+            }),
+        ).toBe(
+            'CREATE TAG TABLE MACHBASEDB.SYS.T1 (\n    "ORDER" VARCHAR(80) PRIMARY KEY,\n    TIME DATETIME BASETIME\n)\nMETADATA (\n    UNIT VARCHAR(8)\n);\n\nCREATE INDEX IX ON MACHBASEDB.SYS.T1 ("ORDER");',
+        );
+    });
+
+    it('keeps the limits in the metadata', () => {
+        const columns = [column('LSL', 'DOUBLE', 'meta (lsl)', true), column('USL', 'DOUBLE', 'meta (usl)', true)];
+        expect(tableDdl(table('TAG', 'T1'), { columns, indexes: [] })).toContain('METADATA (\n    LSL DOUBLE LOWER LIMIT,\n    USL DOUBLE UPPER LIMIT\n);');
+    });
+
+    it("names each index's kind as CREATE INDEX takes it, and leaves the primary key to its column", () => {
+        const ddl = tableDdl(table('TRANSACTION', 'T1'), {
+            columns: [column('ID', 'INTEGER', 'PK'), column('V', 'VECTOR(8)')],
+            indexes: [index('__PK_IDX_T1_1', 'BTREE', 'ID'), index('IV', 'HNSW', 'V'), index('IM', 'KEYWORD_LSM', 'MSG'), index('IL', 'LSM', 'LINE')],
+        });
+        expect(ddl.split('\n\n')).toEqual([
+            'CREATE TRANSACTION TABLE MACHBASEDB.SYS.T1 (\n    ID INTEGER PRIMARY KEY,\n    V VECTOR(8)\n);',
+            'CREATE INDEX IV ON MACHBASEDB.SYS.T1 (V) INDEX_TYPE HNSW;',
+            'CREATE INDEX IM ON MACHBASEDB.SYS.T1 (MSG) INDEX_TYPE KEYWORD;',
+            'CREATE INDEX IL ON MACHBASEDB.SYS.T1 (LINE) INDEX_TYPE LSM;',
+        ]);
+    });
+
+    it('says whose table it is, and in which database', () => {
+        const ddl = tableDdl(table('LOG', 'PUMP_LOG', 'FACTORY_B', 'my user'), { columns: [column('PUMP', 'VARCHAR(20)')], indexes: [index('IP', 'LSM', 'PUMP')] });
+        expect(ddl).toMatch(/^CREATE LOG TABLE FACTORY_B\."my user"\.PUMP_LOG \(/);
+        expect(ddl).toContain('CREATE INDEX IP ON FACTORY_B."my user".PUMP_LOG (PUMP)');
+    });
 });

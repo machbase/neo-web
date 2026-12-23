@@ -26,6 +26,10 @@ export const TagPicker = ({ data, value, onChange }: TagPickerProps) => {
     const sButton = useRef<HTMLButtonElement>(null);
     const { tags, tagCount } = data;
     const close = useCallback(() => setIsOpen(false), []);
+    const closeToButton = () => {
+        close();
+        sButton.current?.focus();
+    };
     useOutsideClick(sBox, close);
 
     const sNames = tags.length ? tags.join(', ') : t('workspace.catalog.pick-tags.label');
@@ -36,8 +40,7 @@ export const TagPicker = ({ data, value, onChange }: TagPickerProps) => {
             onKeyDown={(aEvent) => {
                 if (aEvent.key !== 'Escape' || !sIsOpen) return;
                 aEvent.stopPropagation();
-                close();
-                sButton.current?.focus();
+                closeToButton();
             }}
         >
             <button
@@ -54,7 +57,7 @@ export const TagPicker = ({ data, value, onChange }: TagPickerProps) => {
                 <span>{sNames}</span>
                 <small>{t('workspace.catalog.picked-tags.label', { picked: tags.length, total: formatCount(tagCount) })}</small>
             </button>
-            {sIsOpen ? <TagList data={data} value={value} onChange={onChange} onClose={close} /> : null}
+            {sIsOpen ? <TagList data={data} value={value} onChange={onChange} onClose={closeToButton} /> : null}
         </div>
     );
 };

@@ -13,7 +13,7 @@ import styles from './Catalog.module.scss';
 const Metric = ({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: string }) => (
     <div className={styles.metric}>
         <span>{label}</span>
-        <strong>
+        <strong title={unit ? `${value} ${unit}` : value}>
             {value}
             {unit ? <small>{unit}</small> : null}
         </strong>
@@ -175,7 +175,12 @@ export const OverviewTab = ({ data: { table, schema, extent, tagCount, version }
                                                 values={{ policy, keeps: formatDuration(keeps * 1000), checks: formatDuration(checks * 1000) }}
                                                 components={{ policy: <b /> }}
                                             />
-                                            {state ? ` ${state}.` : ''}
+                                            {/* waiting and running take turns while it works: only a stop is worth telling */}
+                                            {state === 'STOPPED' ? (
+                                                <span className={styles.warning}> {t('workspace.catalog.stopped.label')}</span>
+                                            ) : state === 'FAILED' ? (
+                                                <span className={styles.warning}> {t('workspace.history.failed.label')}</span>
+                                            ) : null}
                                             {deletedAt ? ` ${t('workspace.catalog.retention-deleted.hint', { time: formatDateTime(deletedAt) })}` : ''}
                                         </p>
                                     ))}

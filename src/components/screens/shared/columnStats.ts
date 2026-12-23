@@ -27,7 +27,10 @@ export interface ColumnStats {
 const BARS = 12;
 
 const digits = (aSpan: number) => (aSpan >= 100 ? 0 : aSpan >= 5 ? 1 : aSpan >= 0.5 ? 2 : aSpan >= 0.05 ? 3 : 6);
-const numberText = (aSpan: number) => (aValue: number) => (Number.isInteger(aValue) ? aValue.toLocaleString('en-US') : aValue.toFixed(digits(aSpan)));
+const numberText = (aSpan: number) => (aValue: number) => {
+    const sDigits = Number.isInteger(aValue) ? 0 : digits(aSpan);
+    return aValue.toLocaleString('en-US', { minimumFractionDigits: sDigits, maximumFractionDigits: sDigits });
+};
 const timeText = (aSpan: number) => (aValue: number) => {
     const sText = new Date(aValue).toISOString();
     return aSpan < 60_000 ? sText.slice(11, 23) : aSpan < 86_400_000 ? sText.slice(11, 19) : sText.slice(0, 16).replace('T', ' ');

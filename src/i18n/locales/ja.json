@@ -11082,6 +11082,9 @@
             "no-values": {
                 "message": "この期間に値はありません。"
             },
+            "no-values-range": {
+                "message": "この範囲に値はありません。"
+            },
             "no-value": {
                 "label": "値なし"
             },
@@ -11104,6 +11107,9 @@
             "no-rows-period": {
                 "message": "この期間に行はありません。"
             },
+            "no-rows-range": {
+                "message": "この範囲に行はありません。"
+            },
             "no-rows-table": {
                 "message": "このテーブルに行はありません。"
             },
@@ -11112,6 +11118,9 @@
             },
             "latest-rows": {
                 "label_other": "最新の{{countText}}行"
+            },
+            "last-rows": {
+                "label_other": "末尾の{{countText}}行"
             },
             "first-rows": {
                 "label_other": "先頭の{{countText}}行"
@@ -11127,6 +11136,9 @@
             },
             "read-first": {
                 "hint": "約{{rows}}行を読み取るため、時間がかかることがあります。期間を短くすると読み取る行が減ります。"
+            },
+            "read-first-range": {
+                "hint": "約{{rows}}行を読み取るため、時間がかかることがあります。範囲を狭くすると読み取る行が減ります。"
             },
             "calculate": {
                 "label": "計算"
@@ -11164,6 +11176,12 @@
             "role-metadata": {
                 "label": "メタデータ"
             },
+            "role-lower-limit": {
+                "label": "メタデータ下限"
+            },
+            "role-upper-limit": {
+                "label": "メタデータ上限"
+            },
             "role-primary-key": {
                 "label": "主キー"
             },
@@ -11171,7 +11189,7 @@
                 "message": "このテーブルにインデックスはありません。"
             },
             "ddl": {
-                "hint": "列とインデックスから作成しています。パーティション数などのテーブルプロパティは含まれません。"
+                "hint": "列とインデックスから作成した文で、ロールアップ、保持ポリシー、距離関数、アナライザー、パーティション数は含まれません。"
             },
             "ddl-copy": {
                 "label": "DDLをコピー",
@@ -11373,7 +11391,7 @@
                 "hint": "欠落{{total}}件のうち最新の{{shown}}件です。"
             },
             "no-gaps": {
-                "message": "この期間に欠落はありません。"
+                "message": "欠落はありません。"
             },
             "coarse": {
                 "hint": "{{step}}で読み取りました。それより短い欠落は表示されないことがあります。"

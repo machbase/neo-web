@@ -18,7 +18,7 @@ import {
 } from '@/components/side/DBExplorer/utils';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { getColumnType } from '@/utils/dashboardUtil';
-import { isStatViewReadable, qualifyThreePart } from '@/utils/qualifiedTableName';
+import { isMountedTableName, isStatViewReadable, qualifyThreePart } from '@/utils/qualifiedTableName';
 import { sqlContains, sqlString } from '@/utils/queryText';
 import { nameSql } from '@/components/screens/import/newTable';
 import { buildDateBinTimeExpression, buildRollupAwareAggregationSql, createRollupAggregationMetric } from '@/utils/rollupQueryBuilder';
@@ -124,7 +124,7 @@ const pathSql = (...aNames: string[]) => aNames.map(nameSql).join('.');
 export const pathOf = (aTable: CatalogTable) => pathSql(aTable.database, aTable.user, aTable.name);
 /** The table's own `_X_META`, `V$X_STAT`: beside it, under a name made from its name. */
 const beside = (aTable: CatalogTable, aName: string) => pathSql(aTable.database, aTable.user, aName);
-const hasStatView = (aTable: CatalogTable) => aTable.kind === 'TAG' && isStatViewReadable(qualifyThreePart(aTable.database, aTable.user, aTable.name));
+const fullName = (aTable: CatalogTable) => qualifyThreePart(aTable.database, aTable.user, aTable.name);
 
 export const isSameCatalogTable = (a: Pick<CatalogTable, 'database' | 'user' | 'name'>, b: Pick<CatalogTable, 'database' | 'user' | 'name'>) =>
     a.database === b.database && a.user === b.user && a.name === b.name;
@@ -151,9 +151,9 @@ export const listCatalogTables = async (): Promise<CatalogTable[]> => {
         .sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/** VARCHAR(80), DOUBLE[8]; the other types' length is their own size in bytes. */
+/** VARCHAR(80), VECTOR(8), DOUBLE[8]; the other types' length is their own size in bytes. */
 const typeText = (aType: string, aLength: number) =>
-    aType.endsWith('[]') ? `${aType.slice(0, -1)}${aLength}]` : /^(VARCHAR|BINARY)$/.test(aType) && aLength > 0 ? `${aType}(${aLength})` : aType;
+    aType.endsWith('[]') ? `${aType.slice(0, -1)}${aLength}]` : /^(VARCHAR|BINARY|VECTOR)$/.test(aType) && aLength > 0 ? `${aType}(${aLength})` : aType;
 
 /** Columns whose name has the text in it, as `table id` → names: the side panel's search. */
 export const findCatalogColumns = async (aText: string): Promise<Set<string>> => {
@@ -235,6 +235,14 @@ export const readExtent = async (aTable: CatalogTable, aAxis?: CatalogAxis): Pro
 
 export const TAG_LIST_LIMIT = 10_000;
 
+/** What the server keeps about each tag. A mounted database has nothing kept; another one's tags are listed without it when it cannot be read. */
+const readTagStats = async (aTable: CatalogTable, aColumns: string, aRest: string) => {
+    const sView = `V$${aTable.name}_STAT`;
+    if (isStatViewReadable(fullName(aTable))) return ask(`SELECT ${aColumns} FROM ${pathSql(aTable.user, sView)}${aRest}`);
+    if (isMountedTableName(fullName(aTable))) return undefined;
+    return ask(`SELECT ${aColumns} FROM ${beside(aTable, sView)}${aRest}`).catch(() => undefined);
+};
+
 /** The tags whose name has the text in it, in name order, up to TAG_LIST_LIMIT, with what the server keeps about each. */
 export const listTags = async (aTable: CatalogTable, aSchema: CatalogSchema, aText = '', aNames?: readonly string[]): Promise<CatalogTag[]> => {
     if (!aSchema.tag || !aSchema.axis) return [];
@@ -249,11 +257,7 @@ export const listTags = async (aTable: CatalogTable, aSchema: CatalogSchema, aTe
         ask(
             `SELECT ${sTag}${aSchema.unit ? `, ${nameSql(aSchema.unit)}` : ''} FROM ${beside(aTable, `_${aTable.name}_META`)}${where(sTag)} ORDER BY ${sTag} LIMIT ${TAG_LIST_LIMIT}`,
         ),
-        hasStatView(aTable)
-            ? ask(
-                  `SELECT NAME, ROW_COUNT, ${sStat.min}, ${sStat.max} FROM ${pathSql(aTable.user, `V$${aTable.name}_STAT`)}${where('NAME')} LIMIT ${TAG_LIST_LIMIT}`,
-              )
-            : undefined,
+        readTagStats(aTable, `NAME, ROW_COUNT, ${sStat.min}, ${sStat.max}`, `${where('NAME')} LIMIT ${TAG_LIST_LIMIT}`),
     ]);
     const sKnown = new Map((sStats?.rows ?? []).map((aRow) => [aRow[0], aRow]));
     return sNames.rows.map(([name, unit]) => {
@@ -288,6 +292,13 @@ const conditions = ({ schema, tags, range }: Pick<RowsQuery, 'schema' | 'tags' |
 export const rowsSql = (aQuery: RowsQuery): string => {
     const sWhere = conditions(aQuery);
     return `SELECT ${aQuery.columns.map(nameSql).join(', ')}\nFROM ${pathOf(aQuery.table)}${sWhere.length ? `\nWHERE ${sWhere.join('\n  AND ')}` : ''}`;
+};
+
+/** The rows the grid shows as one statement: of a tagged table the newest of all the tags, one tag after another at the same time; of any other table in the order the statement gives them. */
+export const newestRowsSql = (aQuery: RowsQuery, aLimit: number): string => {
+    const { tag, axis } = aQuery.schema;
+    const sOrder = tag && axis ? `\nORDER BY ${nameSql(axis.column)} DESC${aQuery.tags?.length === 1 ? '' : `, ${nameSql(tag)}`}` : '';
+    return `${rowsSql(aQuery)}${sOrder}\nLIMIT ${aLimit};`;
 };
 
 /** The newest rows (the first ones, for a table with no order). Each tag is read backwards from its end, and stops at the limit. */
@@ -570,9 +581,9 @@ export const readRetention = async ({ name, user, databaseId }: CatalogTable): P
     }));
 };
 
-/** Bytes its own files take on disk, rollups left out; undefined for a table of another database, whose ids mean something else here. */
+/** Bytes its own files take on disk, rollups left out; undefined where the server measures none, and for a mounted database, whose ids are not of this one. */
 export const readStorage = async (aTable: CatalogTable): Promise<number | undefined> => {
-    if (aTable.kind === 'VIEW' || !isStatViewReadable(qualifyThreePart(aTable.database, aTable.user, aTable.name))) return undefined;
+    if (aTable.kind === 'VIEW' || isMountedTableName(fullName(aTable))) return undefined;
     const sIds = [aTable.id];
     if (aTable.kind === 'TAG') {
         const sPrefix = `_${aTable.name}_`;
@@ -582,7 +593,8 @@ export const readStorage = async (aTable: CatalogTable): Promise<number | undefi
         for (const [aId, aName] of rows) if (aName.startsWith(sPrefix) && /^(DATA_\d+|META)$/.test(aName.slice(sPrefix.length))) sIds.push(String(aId));
     }
     const sSize = (await ask(`SELECT SUM(STORAGE_USAGE) FROM V$STORAGE_TABLES WHERE ID IN (${sIds.join(', ')})`)).rows[0]?.[0];
-    return sSize == null ? undefined : Number(sSize);
+    // it answers 0 for a table that has rows: LOG, LOOKUP, VOLATILE
+    return Number(sSize) || undefined;
 };
 
 /** Accounts given something on this table itself. What an account may do in the whole database is not told apart here. */

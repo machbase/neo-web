@@ -30,6 +30,8 @@ export const useRowFilter = () => {
         open: sDraft !== null || sKept.length > 0,
         apply,
         clear,
+        /** The one being written is ready to be kept. */
+        canKeep: !!sDraft && isReady(sDraft),
         toggle: () => (sDraft !== null || sKept.length > 0 ? clear() : setDraft(EMPTY_DRAFT)),
         write: (aChange: Partial<FilterDraft>) => setDraft((aDraft) => ({ ...(aDraft ?? EMPTY_DRAFT), ...aChange })),
         keep: () => {

@@ -26,10 +26,10 @@ const axisType = ({ schema }: WorksheetSource) => Number(schema.listed.find(([aN
 const tagAnalyzer = (aSource: WorksheetSource) => {
     const { table, schema, tags, value, range } = aSource;
     const { column, kind } = schema.axis!;
-    const [start, end] = range;
+    const [start, end] = kind === 'time' ? [Math.floor(range[0]), Math.ceil(range[1])] : range;
     const sResult = createTagAnalyzerBoardFromPayload({
         title: table.name,
-        range: kind === 'time' ? { startEpochMs: Math.floor(start), endEpochMs: Math.ceil(end) } : { startValue: start, endValue: end },
+        range: kind === 'time' ? { startEpochMs: start, endEpochMs: end } : { startValue: start, endValue: end },
         tags: tags.map((tagName) => ({
             tagName,
             table: qualified(aSource),
@@ -39,7 +39,12 @@ const tagAnalyzer = (aSource: WorksheetSource) => {
             colName: { name: schema.tag, time: column, value, timeType: axisType(aSource), timeBaseTime: true, jsonKey: '' },
         })),
     });
-    return sResult.status === 'ok' ? sResult.board : undefined;
+    if (sResult.status !== 'ok') return undefined;
+    const { board } = sResult;
+    // Left to itself the chart opens on the middle of the range. As the range last seen it opens on all of it, and still
+    // follows the board's range: a range of its own would not.
+    const lastViewedRange = { mainRange: { start, end }, navigatorRange: { start, end } };
+    return { ...board, panels: board.panels.map((aPanel) => ({ ...aPanel, time: { ...aPanel.time, useLastViewedRange: true, lastViewedRange } })) };
 };
 
 const dashboard = (aSource: WorksheetSource) => {

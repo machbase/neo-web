@@ -41,6 +41,15 @@ $reach: 12px;
     flex: 1;
 }
 
+// what the bar ends with: on a line of its own too it stays together, at the end
+.tools {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    margin-left: auto;
+}
+
 .search {
     width: 230px;
 }
@@ -711,6 +720,11 @@ $reach: 12px;
     font-size: 12px;
     white-space: nowrap;
     border-top: 1px solid t.$border-color-default;
+
+    > span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 }
 
 .loadRecord {
@@ -786,7 +800,8 @@ $reach: 12px;
 }
 
 .flatTable {
-    padding-top: 8px;
+    // not padding: the head sticks under it, and rows would show above the head
+    margin-top: 8px;
     overflow: auto;
 }
 
@@ -986,6 +1001,11 @@ $reach: 12px;
         margin: 12px 0 0;
         padding: 0;
     }
+
+    // the browser draws a field's calendar in the system's scheme, whatever the field's own ground (index.css)
+    :global(:root:not([data-neo-scheme])) & input {
+        color-scheme: dark;
+    }
 }
 
 .columns {
@@ -1033,6 +1053,52 @@ $reach: 12px;
 @container pane (max-width: 900px) {
     .shrinks.shrinks {
         @include icon-only;
+    }
+}
+
+// the tags' names would have no room beside the chart's: they go on a line of their own, taken from the plot
+@container pane (max-width: 792px) {
+    .chartCard:has(.chartHead li > span) {
+        --plot-height: clamp(168px, calc(50cqh - 135px), 340px);
+
+        &.withStats {
+            --plot-height: clamp(168px, calc(50cqh - 209px), 340px);
+        }
+    }
+
+    .chartHead:has(li > span) {
+        flex-wrap: wrap;
+        row-gap: 3px;
+
+        p {
+            flex-basis: 0;
+        }
+
+        ul {
+            flex: 1 0 100%;
+            flex-wrap: wrap;
+            gap: 3px 14px;
+        }
+    }
+}
+
+// four numbers side by side would cut their dates and units
+@container pane (max-width: 792px) {
+    .metrics:has(> :nth-child(4)) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+// a table's tabs in English would go past the edge
+@container pane (max-width: 660px) {
+    .pane > [role='tablist'] {
+        gap: 16px;
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        button {
+            flex: none;
+        }
     }
 }
 

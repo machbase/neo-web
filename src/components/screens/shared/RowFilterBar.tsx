@@ -66,6 +66,7 @@ export const RowFilterBar = ({ filter, columns, total, found }: RowFilterBarProp
                         isToolTip
                         toolTipContent={t('workspace.shared.filter.add.tooltip')}
                         aria-label={t('workspace.shared.filter.add.tooltip')}
+                        disabled={!filter.canKeep}
                         onClick={filter.keep}
                         data-testid="row-filter-add"
                     />

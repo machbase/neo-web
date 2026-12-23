@@ -1,7 +1,7 @@
 import i18n from '@/i18n';
 import { getLanguage } from '@/i18n/languages';
 import { nameSql } from '../import/newTable';
-import type { CatalogAxis, CatalogBin, CatalogRange, CatalogSchema, CatalogTable, CatalogTag } from '@/api/repository/catalog';
+import { pathOf, type CatalogAxis, type CatalogBin, type CatalogRange, type CatalogSchema, type CatalogTable, type CatalogTag } from '@/api/repository/catalog';
 
 // The data explorer's arithmetic (#1610): periods, intervals, breaks in a series, and the words for them
 // in the language shown now: what draws them uses `useTranslation`, so that they change with it.
@@ -162,28 +162,47 @@ export interface Spacing {
     coarse?: number;
 }
 
-const spacing = (aPairs: readonly { from: number; to: number }[], typical: number | undefined, coarse?: number): Spacing => {
-    const sLongest = aPairs.reduce((aMost, { from, to }) => Math.max(aMost, to - from), 0);
+/** The period's ends, each only where the tag is known to go on past it: no row up to there is a gap as well. */
+export interface PeriodEnds {
+    from?: number;
+    to?: number;
+    /** Rows this near `to` may still be on their way. */
+    late?: number;
+}
+
+const spacing = (
+    aRuns: readonly Pick<CatalogBin, 'first' | 'last'>[],
+    typical: number | undefined,
+    { from, to, late = 0 }: PeriodEnds,
+    coarse?: number,
+): Spacing => {
+    const isGap = (aPair: { from: number; to: number }) => !!typical && aPair.to - aPair.from > GAP_FACTOR * typical;
+    const sPairs = aRuns.slice(1).map(({ first }, i) => ({ from: aRuns[i].last, to: first }));
+    const sFirst = aRuns[0]?.first;
+    const sLast = aRuns[aRuns.length - 1]?.last;
+    // one too short for a gap says nothing of the time between two rows
+    const sEnds = [
+        ...(from === undefined ? [] : [{ from, to: sFirst }]),
+        ...(to === undefined || to - sLast <= late ? [] : [{ from: sLast, to }]),
+    ].filter(isGap);
+    const sAll = [...sPairs, ...sEnds];
     return {
         typical,
-        longest: aPairs.length ? Math.max(sLongest, typical ?? 0) : undefined,
-        gaps: typical ? aPairs.filter(({ from, to }) => to - from > GAP_FACTOR * typical) : [],
+        longest: sAll.length ? sAll.reduce((aMost, aPair) => Math.max(aMost, aPair.to - aPair.from), typical ?? 0) : undefined,
+        gaps: sAll.filter(isGap),
         coarse,
     };
 };
 
-export const spacingOfPlaces = (aPlaces: readonly number[]): Spacing => {
-    const sPairs = aPlaces.slice(1).map((to, i) => ({ from: aPlaces[i], to }));
-    return spacing(sPairs, median(sPairs.map(({ from, to }) => to - from)));
-};
+export const spacingOfPlaces = (aPlaces: readonly number[], aEnds: PeriodEnds = {}): Spacing =>
+    spacing(
+        aPlaces.map((aAt) => ({ first: aAt, last: aAt })),
+        median(steps(aPlaces)),
+        aEnds,
+    );
 
 /** For too many rows to receive one by one: between intervals it is exact, since each knows its first and last row. */
-export const spacingOfBins = (aBins: readonly CatalogBin[], aStep: number): Spacing =>
-    spacing(
-        aBins.slice(1).map(({ first }, i) => ({ from: aBins[i].last, to: first })),
-        typicalOf(aBins),
-        aStep,
-    );
+export const spacingOfBins = (aBins: readonly CatalogBin[], aStep: number, aEnds: PeriodEnds = {}): Spacing => spacing(aBins, typicalOf(aBins), aEnds, aStep);
 
 // ---------- what a read costs ----------
 
@@ -289,12 +308,20 @@ const fromTo = (from: string, to: string) => i18n.t('workspace.format.range.labe
 export const spokenRange = (aAxis: CatalogAxis['kind'], [aFrom, aTo]: CatalogRange) => fromTo(formatPlace(aAxis, aFrom), formatPlace(aAxis, aTo));
 export const valueRange = (aFrom: unknown, aTo: unknown) => fromTo(formatValue(aFrom), formatValue(aTo));
 
+/** Below this a range is told to the second, and to the minute from here on. */
+const TOLD_IN_SECONDS = 10 * MINUTE;
 export const formatRange = (aAxis: CatalogAxis['kind'], [aFrom, aTo]: CatalogRange): string => {
     if (aAxis === 'distance') return spokenRange(aAxis, [aFrom, aTo]);
-    const sSeconds = aTo - aFrom < 10 * MINUTE;
+    const sSeconds = aTo - aFrom < TOLD_IN_SECONDS;
     const sSame = dayOf(aFrom) === dayOf(aTo);
     const sDay = sSame && dayOf(aFrom) === dayOf(Date.now()) ? '' : `${formatDate(aFrom)} `;
     return fromTo(`${sDay}${formatClock(aFrom, sSeconds)}`, `${sSame ? '' : `${formatDate(aTo)} `}${formatClock(aTo, sSeconds)}`);
+};
+/** How long a range is, beside `formatRange`: from the one time to the other as they are told there. */
+export const formatRangeLength = ([aFrom, aTo]: CatalogRange): string => {
+    if (aTo - aFrom < MINUTE) return formatDuration(aTo - aFrom);
+    const sTold = aTo - aFrom < TOLD_IN_SECONDS ? SECOND : MINUTE;
+    return formatDuration((Math.floor(aTo / sTold) - Math.floor(aFrom / sTold)) * sTold);
 };
 
 const BYTES = ['', 'KB', 'MB', 'GB', 'TB'];
@@ -326,18 +353,26 @@ const DDL_ROLES: Readonly<Record<string, string>> = {
     'base time': ' BASETIME',
     'base distance': ' BASEDISTANCE',
     summarized: ' SUMMARIZED',
+    'meta (lsl)': ' LOWER LIMIT',
+    'meta (usl)': ' UPPER LIMIT',
 };
+/** What CREATE INDEX calls a kind, where the server names it otherwise: a word it does not know makes an ordinary index, without an error. */
+const DDL_INDEX_TYPES: Readonly<Record<string, string>> = { KEYWORD_LSM: 'KEYWORD' };
 
 /** The statements that make a table with these columns and indexes: the server has none to give. */
-export const tableDdl = ({ kind, name }: Pick<CatalogTable, 'kind' | 'name'>, { columns, indexes }: Pick<CatalogSchema, 'columns' | 'indexes'>): string => {
+export const tableDdl = (aTable: CatalogTable, { columns, indexes }: Pick<CatalogSchema, 'columns' | 'indexes'>): string => {
     const list = (aColumns: CatalogSchema['columns']) =>
         aColumns.map((aColumn) => `    ${nameSql(aColumn.name)} ${aColumn.type}${DDL_ROLES[aColumn.role] ?? ''}`).join(',\n');
     const sOwn = columns.filter((aColumn) => !aColumn.name.startsWith('_'));
     const sMeta = sOwn.filter(({ meta }) => meta);
+    const sPath = pathOf(aTable);
     return [
-        `CREATE ${kind} TABLE ${nameSql(name)} (\n${list(sOwn.filter(({ meta }) => !meta))}\n)${sMeta.length ? `\nMETADATA (\n${list(sMeta)}\n)` : ''};`,
+        `CREATE ${aTable.kind} TABLE ${sPath} (\n${list(sOwn.filter(({ meta }) => !meta))}\n)${sMeta.length ? `\nMETADATA (\n${list(sMeta)}\n)` : ''};`,
         ...indexes
             .filter((aIndex) => !aIndex.name.startsWith('_') && !aIndex.name.startsWith('$'))
-            .map((aIndex) => `CREATE INDEX ${nameSql(aIndex.name)} ON ${nameSql(name)} (${aIndex.columns.map(nameSql).join(', ')});`),
+            .map(({ name, kind, columns: aColumns }) => {
+                const sType = DDL_INDEX_TYPES[kind] ?? kind;
+                return `CREATE INDEX ${nameSql(name)} ON ${sPath} (${aColumns.map(nameSql).join(', ')})${sType ? ` INDEX_TYPE ${sType}` : ''};`;
+            }),
     ].join('\n\n');
 };

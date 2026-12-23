@@ -43,6 +43,8 @@ const SCHEMA: catalog.CatalogSchema = {
     tag: 'NAME',
     axis: { column: 'TIME', kind: 'time' },
 };
+const DISTANCE: catalog.CatalogSchema = { ...SCHEMA, axis: { column: 'TIME', kind: 'distance' } };
+const bin = (count: number): catalog.CatalogBin => ({ at: NOW - HOUR, count, average: 1, min: 0, max: 2, first: NOW - HOUR, last: NOW });
 
 const StudioRequest = () => <output data-testid="studio-request">{JSON.stringify(useRecoilValue(gStudioSources))}</output>;
 const show = (aTarget?: (aSnapshot: MutableSnapshot) => void) =>
@@ -80,7 +82,127 @@ it('draws the first three tags over the last hour of the data, and lists their r
     expect(mocked.readLatestRows).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['a', 'b', 'c'], range: [NOW - HOUR, NOW] }), 200);
 
     fireEvent.click(screen.getByTestId('catalog-open-sql'));
-    expect(mockOpenEditor).toHaveBeenCalledWith('sql', { code: expect.stringMatching(/WHERE NAME IN \('a', 'b', 'c'\)[\s\S]*LIMIT 200;$/) });
+    expect(mockOpenEditor).toHaveBeenCalledWith('sql', { code: expect.stringMatching(/WHERE NAME IN \('a', 'b', 'c'\)[\s\S]*\nORDER BY TIME DESC, NAME\nLIMIT 200;$/) });
+});
+
+it.each([
+    ['LOG', { column: '_ARRIVAL_TIME', kind: 'time' } as const],
+    ['LOOKUP', undefined],
+    ['VIEW', undefined],
+] as const)('leaves the rows of a %s table in the order both statements give them', async (kind, axis) => {
+    mocked.listCatalogTables.mockResolvedValue([{ ...TABLE, kind }]);
+    mocked.readSchema.mockResolvedValue({ ...SCHEMA, tag: undefined, axis });
+    show();
+    await screen.findByTestId('grid');
+    fireEvent.click(screen.getByTestId('catalog-open-sql'));
+    expect(mockOpenEditor.mock.calls[0][1].code).toMatch(/LIMIT 200;$/);
+    expect(mockOpenEditor.mock.calls[0][1].code).not.toContain('ORDER BY');
+});
+
+it('draws every tag as values, or every tag in intervals', async () => {
+    mocked.readBins.mockImplementation(async ({ tag }) => [bin(tag === 'b' ? 1001 : 10)]);
+    const { unmount } = show();
+    expect(await screen.findByText(/15-second average/)).toBeTruthy();
+    expect(mocked.readPoints).not.toHaveBeenCalled();
+    unmount();
+
+    mocked.readBins.mockResolvedValue([bin(1000)]);
+    show();
+    expect(await screen.findByText(/raw values/i)).toBeTruthy();
+    expect(mocked.readPoints).toHaveBeenCalledTimes(3);
+});
+
+it('draws in intervals too when only the day before has too many values', async () => {
+    mocked.readBins.mockImplementation(async ({ range }) => [bin(range[1] < NOW ? 1001 : 10)]);
+    show();
+    expect(await screen.findByText(/raw values/i)).toBeTruthy();
+    mocked.readPoints.mockClear();
+    fireEvent.click(screen.getByTestId('catalog-aggregate'));
+    fireEvent.click(screen.getByTestId(`catalog-compare-${24 * HOUR}`));
+    expect(await screen.findByText(/15-second average/)).toBeTruthy();
+    expect(mocked.readPoints).not.toHaveBeenCalled();
+});
+
+it('sets an interval the period has no use for aside until it fits again', async () => {
+    mocked.readBins.mockResolvedValue([bin(10)]);
+    show(({ set }) => set(gCatalogTarget, { database: 'MACHBASEDB', user: 'SYS', table: 'VIB', tags: ['a'], from: NOW - 24 * HOUR, to: NOW }));
+    const pressed = (aInterval: number) => {
+        fireEvent.click(screen.getByTestId('catalog-aggregate'));
+        const sIsPressed = screen.getByTestId(`catalog-interval-${aInterval}`).getAttribute('aria-pressed');
+        fireEvent.click(screen.getByTestId('catalog-aggregate'));
+        return sIsPressed;
+    };
+    await screen.findByText('chart of a');
+    fireEvent.click(screen.getByTestId('catalog-aggregate'));
+    fireEvent.click(screen.getByTestId(`catalog-interval-${HOUR}`));
+    expect(await screen.findByText(/1-hour average/)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('catalog-period-1h'));
+    expect(await screen.findByText(/raw values/i)).toBeTruthy();
+    expect([pressed(0), pressed(HOUR)]).toEqual(['true', 'false']);
+    // another setting changed meanwhile does not take it away
+    fireEvent.click(screen.getByTestId('catalog-aggregate'));
+    fireEvent.click(screen.getByTestId('catalog-aggregate-max'));
+
+    fireEvent.click(screen.getByTestId('catalog-period-24h'));
+    fireEvent.click(screen.getByTestId('catalog-period-7d'));
+    await waitFor(() => expect([pressed(0), pressed(HOUR)]).toEqual(['false', 'true']));
+});
+
+it('offers Analysis studio after the Tag Analyzer', async () => {
+    show();
+    await screen.findByText('chart of a, b, c');
+    fireEvent.click(screen.getByTestId('catalog-open-in'));
+    const sItems = within(screen.getByTestId('catalog-open-in-menu')).getAllByTestId(/^catalog-open-/);
+    expect(sItems.map(({ dataset }) => dataset.testid)).toEqual([
+        'catalog-open-taz',
+        'catalog-open-studio',
+        'catalog-open-wrk',
+        'catalog-open-dsh',
+        'catalog-open-edit',
+    ]);
+});
+
+it('speaks of a range, not of a period, over a distance', async () => {
+    mocked.readSchema.mockResolvedValue(DISTANCE);
+    mocked.readExtent.mockResolvedValue({ rows: 120, range: [0, 500] });
+    mocked.listTags.mockResolvedValue([{ name: 'a', rows: 30, range: [0, 500] }]);
+    const { unmount } = show();
+    expect(await screen.findByText('Last 1 row')).toBeTruthy();
+    expect(screen.getByTestId('catalog-period-set').title).toBe('Set the range');
+    expect(screen.getByRole('group', { name: 'Range' })).toBeTruthy();
+    unmount();
+
+    mocked.readLatestRows.mockResolvedValue({ columns: [], types: [], rows: [], ms: 1 });
+    mocked.readPoints.mockResolvedValue([]);
+    show();
+    expect(await screen.findByText('No rows in this range.')).toBeTruthy();
+    expect(screen.getByText('No values in this range.')).toBeTruthy();
+});
+
+it('names the buttons a narrow pane leaves only the icons of', async () => {
+    show();
+    await screen.findByText('chart of a, b, c');
+    for (const aId of ['catalog-open-sql', 'catalog-open-in', 'catalog-aggregate', 'catalog-chart-toggle']) {
+        const sButton = screen.getByTestId(aId);
+        expect(sButton.title).toBe(sButton.textContent);
+        expect(sButton.title).toBeTruthy();
+    }
+});
+
+it('adds a condition only once it has a value', async () => {
+    show();
+    await screen.findByTestId('grid');
+    fireEvent.click(screen.getByTestId('catalog-filter'));
+    const sAdd = screen.getByTestId('row-filter-add') as HTMLButtonElement;
+    expect(sAdd.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('row-filter-value'), { target: { value: ' ' } });
+    expect(sAdd.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('row-filter-value'), { target: { value: 'a' } });
+    expect(sAdd.disabled).toBe(false);
+    fireEvent.click(sAdd);
+    expect(screen.getByText('NAME contains a')).toBeTruthy();
+    expect(sAdd.disabled).toBe(true);
 });
 
 it('shows the tags and period another screen asked for', async () => {
@@ -229,4 +351,13 @@ it('changes its words with the language, without reading the table again', async
     } finally {
         await act(async () => void (await i18n.changeLanguage('en')));
     }
+});
+
+it('draws lines while the tables are first listed', async () => {
+    let answer: (aTables: catalog.CatalogTable[]) => void = () => {};
+    mocked.listCatalogTables.mockReturnValue(new Promise((aDone) => (answer = aDone)));
+    show();
+    expect(within(screen.getByTestId('screen-catalog')).getByRole('status')).toHaveAccessibleName('Loading');
+    await act(async () => answer([]));
+    expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
 });

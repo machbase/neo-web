@@ -44,18 +44,27 @@
         &:focus-visible {
             outline: 2px solid t.$border-color-focus;
         }
+
+        // the mockup's 2px between two of them
+        + button {
+            margin-left: -3px;
+        }
     }
 }
 
+// among the table types of the filter's menu, whose icons have a color each
+.file {
+    color: t.$side-icon;
+}
+
+// a group's name in the list, whose own space at the sides is there already
 .group {
-    margin: 0;
-    padding: 8px 9px 5px;
-    overflow: hidden;
-    color: t.$side-text-muted;
-    font-size: 12px;
-    font-weight: 400;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    margin: 0 -8px;
+
+    // the first in a list with nothing over it, which has space of its own there
+    :first-child > [role='group']:first-child > & {
+        margin-top: -7px;
+    }
 }
 
 .line {

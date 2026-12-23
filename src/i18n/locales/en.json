@@ -11128,6 +11128,9 @@
             "no-values": {
                 "message": "No values in this period."
             },
+            "no-values-range": {
+                "message": "No values in this range."
+            },
             "no-value": {
                 "label": "no value"
             },
@@ -11151,6 +11154,9 @@
             "no-rows-period": {
                 "message": "No rows in this period."
             },
+            "no-rows-range": {
+                "message": "No rows in this range."
+            },
             "no-rows-table": {
                 "message": "This table has no rows."
             },
@@ -11160,6 +11166,10 @@
             "latest-rows": {
                 "label_one": "Latest {{countText}} row",
                 "label_other": "Latest {{countText}} rows"
+            },
+            "last-rows": {
+                "label_one": "Last {{countText}} row",
+                "label_other": "Last {{countText}} rows"
             },
             "first-rows": {
                 "label_one": "First {{countText}} row",
@@ -11176,6 +11186,9 @@
             },
             "read-first": {
                 "hint": "This reads about {{rows}} rows and can take a while. A shorter period reads fewer."
+            },
+            "read-first-range": {
+                "hint": "This reads about {{rows}} rows and can take a while. A narrower range reads fewer."
             },
             "calculate": {
                 "label": "Calculate"
@@ -11213,6 +11226,12 @@
             "role-metadata": {
                 "label": "Metadata"
             },
+            "role-lower-limit": {
+                "label": "Metadata lower limit"
+            },
+            "role-upper-limit": {
+                "label": "Metadata upper limit"
+            },
             "role-primary-key": {
                 "label": "Primary key"
             },
@@ -11220,7 +11239,7 @@
                 "message": "This table has no indexes."
             },
             "ddl": {
-                "hint": "Built from the columns and indexes. Table properties such as partition counts are not in it."
+                "hint": "Built from the columns and indexes, without rollups, retention policies, distance functions, analyzers, or partition counts."
             },
             "ddl-copy": {
                 "label": "Copy DDL",
@@ -11423,7 +11442,7 @@
                 "hint": "The latest {{shown}} of {{total}} gaps."
             },
             "no-gaps": {
-                "message": "No gaps in this period."
+                "message": "No gaps."
             },
             "coarse": {
                 "hint": "Read in {{step}} intervals: a shorter gap inside one is not listed."

@@ -11091,6 +11091,9 @@
             "no-values": {
                 "message": "此时段内没有数值。"
             },
+            "no-values-range": {
+                "message": "此范围内没有数值。"
+            },
             "no-value": {
                 "label": "无数值"
             },
@@ -11113,6 +11116,9 @@
             "no-rows-period": {
                 "message": "此时段内没有行。"
             },
+            "no-rows-range": {
+                "message": "此范围内没有行。"
+            },
             "no-rows-table": {
                 "message": "此表没有行。"
             },
@@ -11121,6 +11127,9 @@
             },
             "latest-rows": {
                 "label_other": "最新 {{countText}} 行"
+            },
+            "last-rows": {
+                "label_other": "末尾 {{countText}} 行"
             },
             "first-rows": {
                 "label_other": "前 {{countText}} 行"
@@ -11136,6 +11145,9 @@
             },
             "read-first": {
                 "hint": "将读取约 {{rows}} 行，可能需要一些时间。缩短时段可减少读取的行数。"
+            },
+            "read-first-range": {
+                "hint": "将读取约 {{rows}} 行，可能需要一些时间。缩小范围可减少读取的行数。"
             },
             "calculate": {
                 "label": "计算"
@@ -11173,6 +11185,12 @@
             "role-metadata": {
                 "label": "元数据"
             },
+            "role-lower-limit": {
+                "label": "元数据下限"
+            },
+            "role-upper-limit": {
+                "label": "元数据上限"
+            },
             "role-primary-key": {
                 "label": "主键"
             },
@@ -11180,7 +11198,7 @@
                 "message": "此表没有索引。"
             },
             "ddl": {
-                "hint": "根据列和索引生成，不包含分区数等表属性。"
+                "hint": "根据列和索引生成，不包含汇总、保留策略、距离函数、分析器和分区数。"
             },
             "ddl-copy": {
                 "label": "复制 DDL",
@@ -11382,7 +11400,7 @@
                 "hint": "共 {{total}} 个缺口，显示最近 {{shown}} 个。"
             },
             "no-gaps": {
-                "message": "此时段内没有缺口。"
+                "message": "没有缺口。"
             },
             "coarse": {
                 "hint": "按{{step}}读取，更短的缺口可能不会列出。"

@@ -27,6 +27,8 @@ const DISTANCE = source({ schema: { ...source().schema, listed: [['KM', 20, 8, 1
 
 it('opens the rows in the SQL editor', () => {
     expect(toolFields('sql', source())!.code).toMatch(/^SELECT NAME, VALUE\nFROM MACHBASEDB\.SYS\.VIB\nWHERE NAME IN \('it''s `a`', 'b'\)/);
+    // cut off at the limit, it is the oldest rows of all the tags that go, not the last tag
+    expect(toolFields('sql', source())!.code).toMatch(/\nORDER BY \w+ DESC, NAME\nLIMIT 1000;$/);
 });
 
 it('opens a worksheet with text, a chart and the rows', () => {
@@ -50,8 +52,18 @@ it('opens a dashboard over the same tags and range', () => {
     expect((toolFields('dsh', DISTANCE) as any).dashboard.distanceRange).toEqual({ start: 0.5, end: 100.5 });
 });
 
-it('opens the Tag Analyzer', () => {
-    expect(toolFields('taz', source())).toBeDefined();
+it.each([
+    ['time', source(), { start: 0, end: 3_600_000 }],
+    ['distance', DISTANCE, { start: 0.5, end: 100.5 }],
+])('opens the Tag Analyzer on the whole range of a %s, and lets it follow the board', (_kind, aSource, aRange) => {
+    const { time } = (toolFields('taz', aSource) as any).panels[0];
+    expect(time).toMatchObject({ useLastViewedRange: true, lastViewedRange: { mainRange: aRange, navigatorRange: aRange } });
+    // a range of the panel's own would hold it still when the board's range changes
+    expect(time.rangeInput).toEqual({ start: '', end: '' });
+});
+
+it('hands the Tag Analyzer the range as the board range', () => {
+    expect((toolFields('taz', DISTANCE) as any).boardNumericRange).toEqual({ start: '0.5', end: '100.5' });
 });
 
 it('saves the numbers and the note, with names that would break the table escaped', () => {

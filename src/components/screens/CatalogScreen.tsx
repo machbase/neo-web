@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { LuArrowUpRight, LuCodeXml, LuDownload, LuMicroscope, LuSlidersHorizontal, LuCloudUpload } from 'react-icons/lu';
 import { useSetRecoilState } from 'recoil';
-import { rowsSql, type CatalogTable } from '@/api/repository/catalog';
+import { newestRowsSql, type CatalogTable } from '@/api/repository/catalog';
 import { STUDIO_TABLE_KINDS, studioNumericColumns } from '@/api/repository/studio';
 import { formatRowCount } from '@/components/side/DBExplorer/utils';
-import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
+import { chooseFromList } from '@/components/workspaceNav/useNavActions';
 import { Button, IconButton, Menu, Screen } from '@/design-system/components';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
@@ -29,6 +29,7 @@ import { TOOL_LABELS } from './shared/openInTool';
 import { OpenInToolModal } from './shared/OpenInToolModal';
 import { useOpenEditor, useOpenInTool } from './shared/useOpenInTool';
 import { useRowFilter } from './shared/useRowFilter';
+import { Waiting } from './shared/Waiting';
 import { FileGate } from './stages/FileGate';
 import { TableLoad } from './stages/LoadRecord';
 import { versionOf } from './stages/useFileRows';
@@ -58,7 +59,7 @@ export const CatalogScreen = () => {
 
     if (file)
         return (
-            <FileGate file={file} stages={stages} onChoose={() => requestSidePanel('CATALOG')} data-testid="screen-catalog">
+            <FileGate file={file} stages={stages} onChoose={() => chooseFromList('CATALOG')} data-testid="screen-catalog">
                 {(aFile) => <FileScreen key={versionOf(aFile)} file={aFile} />}
             </FileGate>
         );
@@ -78,11 +79,15 @@ export const CatalogScreen = () => {
                 >
                     {error}
                 </Screen.State>
-            ) : loadedAt === undefined ? null : target && tables.length ? (
+            ) : loadedAt === undefined ? (
+                <Screen.Body>
+                    <Waiting label={t('workspace.controls.loading.label')} />
+                </Screen.Body>
+            ) : target && tables.length ? (
                 <Screen.State
                     variant="empty"
                     title={t('workspace.catalog.missing.title')}
-                    actions={<Button onClick={() => requestSidePanel('CATALOG')}>{t('workspace.catalog.choose.label')}</Button>}
+                    actions={<Button onClick={() => chooseFromList('CATALOG')}>{t('workspace.catalog.choose.label')}</Button>}
                 >
                     {t('workspace.catalog.missing.body')}
                 </Screen.State>
@@ -129,6 +134,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
     const sCanAddTags = sIsTag && table.readable && sAxis === 'time' && !!schema?.tag && tags.length > 0 && sStudioValues.length > 0;
     const sCanAddTable = STUDIO_TABLE_KINDS.has(table.kind) && table.readable && !!sTime && sStudioValues.length > 0;
 
+    const handleSql = () => openEditor('sql', { code: newestRowsSql({ table, schema: schema!, columns: shownColumns(state), tags, range: shown }, sLimit) });
     const handleStudio = () => {
         const sTable = { database: table.database, user: table.user, table: table.name };
         setStudioSources(
@@ -138,9 +144,6 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
         );
         open('studio', { name: SCREEN_TITLES.studio, code: undefined, savedCode: false });
     };
-
-    const handleSql = () =>
-        openEditor('sql', { code: `${rowsSql({ table, schema: schema!, columns: shownColumns(state), tags, range: shown })}\nLIMIT ${sLimit};` });
 
     const sTabs = (
         [
@@ -188,6 +191,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                                 className={`${styles.button} ${styles.shrinks}`}
                                 icon={<LuCodeXml size={15} />}
                                 aria-label={t('workspace.catalog.open-sql.label')}
+                                title={t('workspace.catalog.open-sql.label')}
                                 disabled={!sIsReady}
                                 onClick={handleSql}
                                 data-testid="catalog-open-sql"
@@ -204,6 +208,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                                                 className={`${styles.button} ${styles.shrinks}`}
                                                 icon={<LuArrowUpRight size={15} />}
                                                 aria-label={t('workspace.catalog.open-in.label')}
+                                                title={t('workspace.catalog.open-in.label')}
                                                 aria-haspopup="menu"
                                                 aria-expanded={aIsOpen}
                                                 disabled={!sIsReady || (!sSource && !sCanAddTags)}
@@ -214,21 +219,22 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                                         )}
                                     </Menu.Trigger>
                                     <Menu.Content align="right" keyboard data-testid="catalog-open-in-menu">
-                                        {sCanAddTags ? (
-                                            <Menu.Item icon={<LuMicroscope size={16} />} onClick={handleStudio} data-testid="catalog-open-studio">
-                                                {t('workspace.stages.add-studio.label')}
-                                            </Menu.Item>
-                                        ) : null}
                                         {(['taz', 'wrk', 'dsh'] as const).map((aTool) => (
-                                            <Menu.Item
-                                                key={aTool}
-                                                icon={icons(aTool)}
-                                                disabled={!sSource}
-                                                onClick={() => sSource && openInTool(aTool, sSource)}
-                                                data-testid={`catalog-open-${aTool}`}
-                                            >
-                                                {t(TOOL_LABELS[aTool])}
-                                            </Menu.Item>
+                                            <Fragment key={aTool}>
+                                                <Menu.Item
+                                                    icon={icons(aTool)}
+                                                    disabled={!sSource}
+                                                    onClick={() => sSource && openInTool(aTool, sSource)}
+                                                    data-testid={`catalog-open-${aTool}`}
+                                                >
+                                                    {t(TOOL_LABELS[aTool])}
+                                                </Menu.Item>
+                                                {aTool === 'taz' && sCanAddTags ? (
+                                                    <Menu.Item icon={<LuMicroscope size={16} />} onClick={handleStudio} data-testid="catalog-open-studio">
+                                                        {t('workspace.stages.add-studio.label')}
+                                                    </Menu.Item>
+                                                ) : null}
+                                            </Fragment>
                                         ))}
                                         <Menu.Divider />
                                         <Menu.Item icon={<LuSlidersHorizontal size={16} />} onClick={() => setDialog('open')} data-testid="catalog-open-edit">
@@ -243,6 +249,7 @@ const TableScreen = ({ table, target, version }: { table: CatalogTable; target: 
                                     className={`${styles.button} ${styles.shrinks}`}
                                     icon={<LuMicroscope size={15} />}
                                     aria-label={t('workspace.stages.add-studio.label')}
+                                    title={t('workspace.stages.add-studio.label')}
                                     disabled={!sIsReady}
                                     onClick={handleStudio}
                                     data-testid="catalog-open-studio"

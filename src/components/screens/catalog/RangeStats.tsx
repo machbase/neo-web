@@ -5,7 +5,7 @@ import { Button, Screen } from '@/design-system/components';
 import { readStats, type CatalogRange, type CatalogStats } from '@/api/repository/catalog';
 import { isCurUserEqualAdmin } from '@/utils';
 import { formatChange } from './analysisWorksheet';
-import { formatCount, formatDuration, formatRange, formatValue } from './catalogModel';
+import { formatCount, formatRange, formatRangeLength, formatValue } from './catalogModel';
 import { SaveAnalysisModal } from './SaveAnalysisModal';
 import { TAG_COLORS } from './seriesOption';
 import { TagName } from './TagName';
@@ -51,7 +51,7 @@ export const RangeStats = ({ data, value, range }: { data: TableData; value: str
             <header>
                 <h3>{t('workspace.catalog.selected-range.title')}</h3>
                 <span className={styles.quiet}>
-                    {formatRange(sAxis, range)}, {sAxis === 'time' ? formatDuration(sWidth) : t('workspace.format.wide.label', { value: formatValue(sWidth) })}
+                    {formatRange(sAxis, range)}, {sAxis === 'time' ? formatRangeLength(range) : t('workspace.format.wide.label', { value: formatValue(sWidth) })}
                     {unit ? ` · ${unit}` : ''}
                 </span>
                 {isCurUserEqualAdmin() ? (
@@ -69,7 +69,7 @@ export const RangeStats = ({ data, value, range }: { data: TableData; value: str
                 ) : null}
             </header>
             {!cost.free ? (
-                <ReadFirst rows={cost.rows} label={t('workspace.catalog.calculate.label')} onRead={cost.allow} />
+                <ReadFirst rows={cost.rows} axis={sAxis} label={t('workspace.catalog.calculate.label')} onRead={cost.allow} />
             ) : error ? (
                 <p className={styles.problem} role="alert">
                     {error}{' '}

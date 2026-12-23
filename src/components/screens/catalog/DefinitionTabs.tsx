@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { readViewSql } from '@/api/repository/catalog';
+import { pathOf, readViewSql } from '@/api/repository/catalog';
 import { CodeView } from '@/components/monaco/CodeView';
 import { Button, Screen, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
@@ -18,6 +18,8 @@ const roleText = (aRole: string, t: TFunction) => {
     if (aRole === 'summarized') return t('workspace.catalog.role-summarized.label');
     if (aRole === 'PK') return t('workspace.catalog.role-primary-key.label');
     if (aRole === 'meta') return t('workspace.catalog.role-metadata.label');
+    if (aRole === 'meta (lsl)') return t('workspace.catalog.role-lower-limit.label');
+    if (aRole === 'meta (usl)') return t('workspace.catalog.role-upper-limit.label');
     return aRole.charAt(0).toUpperCase() + aRole.slice(1);
 };
 const quiet = (aText: string) => aText || <span className={styles.quiet}>–</span>;
@@ -61,7 +63,7 @@ export const DdlTab = ({ data: { table, schema, version } }: { data: TableData }
     const { t } = useTranslation();
     const sIsView = table.kind === 'VIEW';
     const { data: sViewSql, error, reload } = useRead(sIsView ? String(version) : null, () => readViewSql(table));
-    const sText = sIsView ? sViewSql && `CREATE VIEW ${table.name} AS\n${sViewSql}` : schema && tableDdl(table, schema);
+    const sText = sIsView ? sViewSql && `CREATE VIEW ${pathOf(table)} AS\n${sViewSql}` : schema && tableDdl(table, schema);
     if (error)
         return (
             <div className={`${styles.scroll} ${styles.first}`}>

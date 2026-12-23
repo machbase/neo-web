@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Screen } from '@/design-system/components';
-import type { CatalogRange } from '@/api/repository/catalog';
+import type { CatalogAxis, CatalogRange } from '@/api/repository/catalog';
 import { ColumnStatsTable } from '../shared/ColumnStatsTable';
 import type { RowCondition } from '../shared/rowFilter';
-import { formatCount, formatDuration, formatPlace, formatStep, formatValue, GAP_FACTOR, valueRange } from './catalogModel';
+import { formatCount, formatDuration, formatPlace, formatStep, formatValue, GAP_FACTOR, joinRanges, valueRange } from './catalogModel';
 import type { useRows } from './useRows';
 import { PeriodBar } from './PeriodBar';
 import { ReadFirst } from './ReadFirst';
@@ -26,6 +26,19 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
     const length = (aLength: number | undefined) => (aLength === undefined ? '–' : sAxis === 'time' ? formatDuration(aLength) : formatValue(aLength));
     const sGaps = (sSummaries ?? []).flatMap(({ tag, spacing: { gaps } }) => gaps.map((aGap) => ({ tag, ...aGap }))).sort((a, b) => b.from - a.from);
     const sCoarse = sSummaries?.find(({ spacing: { coarse } }) => coarse)?.spacing.coarse;
+    // a tag with less than two values has no usual interval, and nothing is told of its gaps
+    const sHasNone = !sGaps.length && !!sSummaries?.every(({ spacing: { typical } }) => typical !== undefined);
+    const sNote = [
+        sHasNone ? t('workspace.catalog.no-gaps.message') : '',
+        sCoarse ? t('workspace.catalog.coarse.hint', { step: formatStep(sAxis, sCoarse) }) : '',
+    ]
+        .filter(Boolean)
+        .join(' ');
+    /** The gap and as much on each side of it, as far as the table has rows. */
+    const around = (aFrom: number, aTo: number): CatalogRange => {
+        const [sOldest, sNewest] = joinRanges([data.extent?.range, [aFrom, aTo]])!;
+        return [Math.max(aFrom - (aTo - aFrom), sOldest), Math.min(aTo + (aTo - aFrom), sNewest)];
+    };
     const colorOf = (aTag: string) => TAG_COLORS[tags.indexOf(aTag)];
 
     return (
@@ -36,7 +49,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
             </div>
             <div className={loading && sSummaries ? `${styles.scroll} ${styles.stale}` : styles.scroll}>
                 {!cost.free ? (
-                    <ReadFirst rows={cost.rows} label={t('workspace.catalog.calculate.label')} onRead={cost.allow} />
+                    <ReadFirst rows={cost.rows} axis={sAxis} label={t('workspace.catalog.calculate.label')} onRead={cost.allow} />
                 ) : error ? (
                     <p className={styles.problem} role="alert">
                         {t('workspace.catalog.statistics.error', { reason: error })}{' '}
@@ -115,8 +128,14 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
                                             key: 'gaps',
                                             label: t('workspace.catalog.gaps.label'),
                                             align: 'right',
-                                            render: ({ spacing: { gaps } }) =>
-                                                gaps.length ? <span className={styles.warning}>{formatCount(gaps.length)}</span> : '0',
+                                            render: ({ spacing: { gaps, typical } }) =>
+                                                gaps.length ? (
+                                                    <span className={styles.warning}>{formatCount(gaps.length)}</span>
+                                                ) : typical === undefined ? (
+                                                    '–'
+                                                ) : (
+                                                    '0'
+                                                ),
                                         },
                                     ]}
                                     rows={sSummaries}
@@ -129,7 +148,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
                                 <h3 className={styles.heading}>{t('workspace.catalog.distribution.title')}</h3>
                                 <div className={styles.histograms} style={{ '--n': sSummaries.length } as React.CSSProperties}>
                                     {sSummaries.map((aSummary) => (
-                                        <Histogram key={aSummary.tag} summary={aSummary} color={colorOf(aSummary.tag)} />
+                                        <Histogram key={aSummary.tag} summary={aSummary} axis={sAxis} color={colorOf(aSummary.tag)} />
                                     ))}
                                 </div>
                             </>
@@ -169,7 +188,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
                                                     <button
                                                         type="button"
                                                         className={styles.link}
-                                                        onClick={() => onShow([from - (to - from), to + (to - from)])}
+                                                        onClick={() => onShow(around(from, to))}
                                                     >
                                                         {t('workspace.catalog.show-on-chart.label')}
                                                     </button>
@@ -187,10 +206,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
                                 ) : null}
                             </section>
                         ) : null}
-                        <p className={styles.under}>
-                            {sGaps.length ? '' : `${t('workspace.catalog.no-gaps.message')} `}
-                            {sCoarse ? t('workspace.catalog.coarse.hint', { step: formatStep(sAxis, sCoarse) }) : ''}
-                        </p>
+                        {sNote ? <p className={styles.under}>{sNote}</p> : null}
                     </>
                 )}
             </div>
@@ -198,7 +214,7 @@ export const TagStatsTab = ({ state, onShow }: { state: TableState; onShow: (aRa
     );
 };
 
-const Histogram = ({ summary: { tag, stats, bars }, color }: { summary: TagSummary; color: string }) => {
+const Histogram = ({ summary: { tag, stats, bars }, axis, color }: { summary: TagSummary; axis: CatalogAxis['kind']; color: string }) => {
     const { t } = useTranslation();
     const sMost = Math.max(...bars, 1);
     const { min = 0, max = 0, count } = stats;
@@ -227,7 +243,11 @@ const Histogram = ({ summary: { tag, stats, bars }, color }: { summary: TagSumma
                 </>
             ) : (
                 <p className={styles.none}>
-                    {count ? t('workspace.catalog.one-value.message', { value: formatValue(min) }) : t('workspace.catalog.no-values.message')}
+                    {count
+                        ? t('workspace.catalog.one-value.message', { value: formatValue(min) })
+                        : axis === 'time'
+                          ? t('workspace.catalog.no-values.message')
+                          : t('workspace.catalog.no-values-range.message')}
                 </p>
             )}
         </section>
@@ -243,6 +263,7 @@ export interface ColumnStatsTabProps {
 /** For a table without tags: what each column of the received rows holds. */
 export const ColumnStatsTab = ({ state, rows: { data, loading, error, reload }, onPick }: ColumnStatsTabProps) => {
     const { t } = useTranslation();
+    const sTypeNames = data?.columns.map((aName) => state.data.schema?.columns.find(({ name }) => name === aName)?.type);
     return (
         <div className={`${styles.scroll} ${styles.first}`}>
             {error ? (
@@ -254,7 +275,14 @@ export const ColumnStatsTab = ({ state, rows: { data, loading, error, reload }, 
                 </p>
             ) : data?.rows.length ? (
                 <section className={styles.panel}>
-                    <ColumnStatsTable columns={data.columns} types={data.types} rows={data.rows} onPick={onPick} stickyHead={false} />
+                    <ColumnStatsTable
+                        columns={data.columns}
+                        types={data.types}
+                        typeNames={sTypeNames}
+                        rows={data.rows}
+                        onPick={onPick}
+                        stickyHead={false}
+                    />
                 </section>
             ) : (
                 <p className={styles.none} role="status">

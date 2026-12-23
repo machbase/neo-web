@@ -9,7 +9,7 @@ import {
     type CatalogTable,
     type SeriesQuery,
 } from '@/api/repository/catalog';
-import { autoStep, binSeries, estimateRows, isIntervalUsable, pointSeries, READ_FREELY, type ChartSettings } from './catalogModel';
+import { autoStep, binSeries, estimateRows, pointSeries, READ_FREELY, type ChartSettings } from './catalogModel';
 import type { TableData } from './useTableData';
 import { TAG_COLORS, type ChartSeries } from './seriesOption';
 import { useRead } from './useRead';
@@ -50,7 +50,7 @@ export const useSeries = (aData: TableData, aRange: CatalogRange | undefined, aS
     const read = useRead<SeriesAnswer>(aIsShown && aRange && schema?.axis && value && tags.length ? `${sKey}${cost.free}` : null, async () => {
         const sAxis = schema!.axis!.kind;
         const sRange = aRange!;
-        const step = interval && isIntervalUsable(interval, sRange) ? interval : autoStep(sAxis, sRange);
+        const step = interval || autoStep(sAxis, sRange);
         // too many rows to read through by itself: only from a rollup that has these intervals
         const fromRollup =
             cost.rows > READ_FREELY &&
@@ -58,30 +58,30 @@ export const useSeries = (aData: TableData, aRange: CatalogRange | undefined, aS
             step % 1000 === 0 &&
             (await readRollups(table)).some((aRollup) => aRollup.enabled && aRollup.column === value && step % aRollup.interval === 0);
         if (!cost.free && !fromRollup) return { series: [], step: -1, fromRollup, range: sRange };
-        const isPlain = !interval && aggregate === 'band';
-        const one = async (aTag: string, aShift: number) => {
-            const sQuery = seriesQuery(table, schema!, aTag, value, [sRange[0] - aShift, sRange[1] - aShift]);
-            const sBins = await (fromRollup ? readRollupBins : readBins)(sQuery, step);
-            const sCount = sBins.reduce((aSum, { count }) => aSum + count, 0);
-            const isRaw = isPlain && sCount <= RAW_POINTS;
-            const sPoints = isRaw
-                ? pointSeries((await readPoints(sQuery, RAW_POINTS)).filter(([, aValue]) => aValue !== null))
-                : binSeries(sBins, step, aggregate, sQuery.range[0]);
-            return { isRaw, points: aShift ? sPoints.map((aPoint) => ({ ...aPoint, at: aPoint.at + aShift })) : sPoints };
-        };
-        const sNow = await Promise.all(tags.map((aTag) => one(aTag, 0)));
-        const sBefore = compare && sAxis === 'time' ? await Promise.all(tags.map((aTag) => one(aTag, compare))) : [];
-        const series = [sNow, sBefore].flatMap((aList, j) =>
-            aList.map(
-                ({ points }, i): ChartSeries => ({
-                    name: tags[i],
-                    color: TAG_COLORS[i],
-                    points: j ? points.map(({ at, value }) => ({ at, value })) : points,
-                    dashed: j === 1,
+        const sLines = await Promise.all(
+            (compare && sAxis === 'time' ? [0, compare] : [0]).flatMap((aShift) =>
+                tags.map(async (aTag, i) => {
+                    const sQuery = seriesQuery(table, schema!, aTag, value, [sRange[0] - aShift, sRange[1] - aShift]);
+                    return { i, aShift, sQuery, sBins: await (fromRollup ? readRollupBins : readBins)(sQuery, step) };
                 }),
             ),
         );
-        return { series, step: sNow.every(({ isRaw }) => isRaw) ? 0 : step, fromRollup, range: sRange };
+        // one way for every line: values beside averages would not compare
+        const isRaw = !interval && aggregate === 'band' && sLines.every(({ sBins }) => sBins.reduce((aSum, { count }) => aSum + count, 0) <= RAW_POINTS);
+        const series = await Promise.all(
+            sLines.map(async ({ i, aShift, sQuery, sBins }): Promise<ChartSeries> => {
+                const sPoints = isRaw
+                    ? pointSeries((await readPoints(sQuery, RAW_POINTS)).filter(([, aValue]) => aValue !== null))
+                    : binSeries(sBins, step, aggregate, sQuery.range[0]);
+                return {
+                    name: tags[i],
+                    color: TAG_COLORS[i],
+                    points: aShift ? sPoints.map(({ at, value }) => ({ at: at + aShift, value })) : sPoints,
+                    dashed: aShift > 0,
+                };
+            }),
+        );
+        return { series, step: isRaw ? 0 : step, fromRollup, range: sRange };
     });
     return { ...read, cost };
 };

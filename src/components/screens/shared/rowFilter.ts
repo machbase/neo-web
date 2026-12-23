@@ -33,10 +33,17 @@ export const FILTER_OPS: readonly { value: FilterOp; label: string }[] = [
 export const isEmptyCell = (aCell: unknown) => aCell === null || aCell === undefined || aCell === '';
 export const cellText = (aCell: unknown): string => (isEmptyCell(aCell) ? '' : typeof aCell === 'object' ? JSON.stringify(aCell) : String(aCell));
 
+/** An empty text is no number, though Number('') is 0. */
+const numberOf = (aText: string) => (aText.trim() ? Number(aText) : NaN);
+/** An IPv4 address as one number: as text, 10.0.3.10 comes before 10.0.3.9. */
+const addressOf = (aText: string) =>
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(aText) ? aText.split('.').reduce((aSum, aPart) => aSum * 256 + Number(aPart), 0) : NaN;
+
 const compare = (aCell: string, aValue: string): number => {
-    const sLeft = Number(aCell);
-    const sRight = Number(aValue);
-    if (aValue !== '' && Number.isFinite(sLeft) && Number.isFinite(sRight)) return sLeft - sRight;
+    for (const read of [numberOf, addressOf]) {
+        const sOrder = read(aCell) - read(aValue);
+        if (!Number.isNaN(sOrder)) return sOrder;
+    }
     return aCell === aValue ? 0 : aCell < aValue ? -1 : 1;
 };
 

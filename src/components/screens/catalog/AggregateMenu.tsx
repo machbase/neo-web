@@ -12,7 +12,7 @@ export interface AggregateMenuProps {
     range?: CatalogRange;
     /** A distance axis has neither these intervals nor a day before. */
     isTime: boolean;
-    onChange: (aSettings: ChartSettings) => void;
+    onChange: (aChange: Partial<ChartSettings>) => void;
 }
 
 export const AggregateMenu = ({ settings, values, range, isTime, onChange }: AggregateMenuProps) => {
@@ -49,7 +49,7 @@ export const AggregateMenu = ({ settings, values, range, isTime, onChange }: Agg
                     aria-pressed={settings[aKey] === value}
                     disabled={aIsOff?.(value)}
                     rightIcon={settings[aKey] === value ? <LuCheck size={14} /> : undefined}
-                    onClick={() => onChange({ ...settings, [aKey]: value })}
+                    onClick={() => onChange({ [aKey]: value })}
                     data-testid={`catalog-${aKey}-${value}`}
                 >
                     {label}
@@ -67,6 +67,7 @@ export const AggregateMenu = ({ settings, values, range, isTime, onChange }: Agg
                         className={`${styles.button} ${styles.collapses}`}
                         icon={<LuSlidersHorizontal size={15} />}
                         aria-label={t('workspace.catalog.aggregate-compare.label')}
+                        title={t('workspace.catalog.aggregate-compare.label')}
                         aria-haspopup="menu"
                         aria-expanded={aIsOpen}
                         data-testid="catalog-aggregate"

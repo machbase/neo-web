@@ -11084,6 +11084,9 @@
             "no-values": {
                 "message": "이 기간에는 값이 없습니다."
             },
+            "no-values-range": {
+                "message": "이 범위에는 값이 없습니다."
+            },
             "no-value": {
                 "label": "값 없음"
             },
@@ -11106,6 +11109,9 @@
             "no-rows-period": {
                 "message": "이 기간에는 행이 없습니다."
             },
+            "no-rows-range": {
+                "message": "이 범위에는 행이 없습니다."
+            },
             "no-rows-table": {
                 "message": "이 테이블에는 행이 없습니다."
             },
@@ -11114,6 +11120,9 @@
             },
             "latest-rows": {
                 "label_other": "최신 {{countText}}행"
+            },
+            "last-rows": {
+                "label_other": "끝에서 {{countText}}행"
             },
             "first-rows": {
                 "label_other": "처음 {{countText}}행"
@@ -11129,6 +11138,9 @@
             },
             "read-first": {
                 "hint": "약 {{rows}}행을 읽으므로 시간이 걸릴 수 있습니다. 기간을 줄이면 읽는 행이 줄어듭니다."
+            },
+            "read-first-range": {
+                "hint": "약 {{rows}}행을 읽으므로 시간이 걸릴 수 있습니다. 범위를 줄이면 읽는 행이 줄어듭니다."
             },
             "calculate": {
                 "label": "계산"
@@ -11166,6 +11178,12 @@
             "role-metadata": {
                 "label": "메타데이터"
             },
+            "role-lower-limit": {
+                "label": "메타데이터 하한"
+            },
+            "role-upper-limit": {
+                "label": "메타데이터 상한"
+            },
             "role-primary-key": {
                 "label": "기본 키"
             },
@@ -11173,7 +11191,7 @@
                 "message": "이 테이블에는 인덱스가 없습니다."
             },
             "ddl": {
-                "hint": "열과 인덱스로 만든 구문입니다. 파티션 수 같은 테이블 속성은 들어 있지 않습니다."
+                "hint": "열과 인덱스로 만든 구문이라 롤업, 보존 정책, 거리 함수, 분석기, 파티션 수는 들어 있지 않습니다."
             },
             "ddl-copy": {
                 "label": "DDL 복사",
@@ -11375,7 +11393,7 @@
                 "hint": "공백 {{total}}개 중 최근 {{shown}}개입니다."
             },
             "no-gaps": {
-                "message": "이 기간에는 공백이 없습니다."
+                "message": "공백이 없습니다."
             },
             "coarse": {
                 "hint": "{{step}}으로 읽었습니다. 이보다 짧은 공백은 나오지 않을 수 있습니다."
@@ -11456,7 +11474,7 @@
                 "label": "테이블"
             },
             "type-filter": {
-                "label": "테이블 유형으로 필터"
+                "label": "테이블 종류로 필터"
             },
             "no-tables": {
                 "message": "테이블이 없습니다"

@@ -8,6 +8,8 @@ import styles from './Shared.module.scss';
 export interface ColumnStatsTableProps {
     columns: readonly string[];
     types: readonly unknown[];
+    /** The types as the table was made with, where they are known: VARCHAR(20) for the answer's string. */
+    typeNames?: readonly (string | undefined)[];
     rows: readonly (readonly unknown[])[];
     /** Leaves only a bar's rows in the grid. Without it the bars only show. */
     onPick?: (aCondition: RowCondition) => void;
@@ -22,7 +24,7 @@ const value = (aValue: string | number | undefined) => {
 };
 
 /** What each column of the received rows holds (#1610). */
-export const ColumnStatsTable = ({ columns, types, rows, onPick, stickyHead = true }: ColumnStatsTableProps) => {
+export const ColumnStatsTable = ({ columns, types, typeNames, rows, onPick, stickyHead = true }: ColumnStatsTableProps) => {
     const { t } = useTranslation();
     const labelOf = ({ label, range }: StatsBar) => (range ? t('workspace.shared.stats.range.label', { from: range[0], to: range[1] }) : label);
     const sStats = useMemo(
@@ -54,7 +56,7 @@ export const ColumnStatsTable = ({ columns, types, rows, onPick, stickyHead = tr
                             <tr key={`${columns[i]}-${i}`}>
                                 <td>
                                     <span className={styles.mono}>{columns[i]}</span>
-                                    <small>{String(types[i] ?? '')}</small>
+                                    <small>{typeNames?.[i] ?? String(types[i] ?? '')}</small>
                                 </td>
                                 <td className={styles.number}>
                                     {aStats.empty && onPick ? (

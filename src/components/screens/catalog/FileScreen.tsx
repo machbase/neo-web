@@ -140,6 +140,7 @@ const FileDataTab = ({ file, state, filter, chart, onChart }: FileDataTabProps) 
     const sShown = { count: sTotal, countText: formatCount(sTotal) };
     const sRows = sTotal ? t('workspace.catalog.first-rows.label', sShown) : t('workspace.controls.table-rows.label', sShown);
     const sNames = (rows.data?.columns ?? state.columns).map(({ name }) => name);
+    const sChartLabel = chart ? t('workspace.catalog.hide-chart.label') : t('workspace.catalog.show-chart.label');
     return (
         <>
             <div className={styles.bar}>
@@ -173,31 +174,33 @@ const FileDataTab = ({ file, state, filter, chart, onChart }: FileDataTabProps) 
                         {t('workspace.catalog.whole-file.label')} · {formatRange('time', range)}
                     </span>
                 ) : null}
-                <span className={styles.space} />
-                <IconButton
-                    variant="ghost"
-                    size="icon"
-                    className={filter.open ? `${styles.iconButton} ${styles.on}` : styles.iconButton}
-                    icon={<LuFilter size={16} />}
-                    aria-label={t('workspace.catalog.filter.label')}
-                    title={t('workspace.catalog.filter.label')}
-                    aria-pressed={filter.open}
-                    onClick={filter.toggle}
-                    data-testid="catalog-filter"
-                />
-                {sHasChart ? (
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        className={`${styles.button} ${styles.collapses}`}
-                        icon={<LuChartLine size={15} />}
-                        aria-label={chart ? t('workspace.catalog.hide-chart.label') : t('workspace.catalog.show-chart.label')}
-                        onClick={() => onChart(!chart)}
-                        data-testid="catalog-chart-toggle"
-                    >
-                        <span>{chart ? t('workspace.catalog.hide-chart.label') : t('workspace.catalog.show-chart.label')}</span>
-                    </Button>
-                ) : null}
+                <div className={styles.tools}>
+                    <IconButton
+                        variant="ghost"
+                        size="icon"
+                        className={filter.open ? `${styles.iconButton} ${styles.on}` : styles.iconButton}
+                        icon={<LuFilter size={16} />}
+                        aria-label={t('workspace.catalog.filter.label')}
+                        title={t('workspace.catalog.filter.label')}
+                        aria-pressed={filter.open}
+                        onClick={filter.toggle}
+                        data-testid="catalog-filter"
+                    />
+                    {sHasChart ? (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            className={`${styles.button} ${styles.collapses}`}
+                            icon={<LuChartLine size={15} />}
+                            aria-label={sChartLabel}
+                            title={sChartLabel}
+                            onClick={() => onChart(!chart)}
+                            data-testid="catalog-chart-toggle"
+                        >
+                            <span>{sChartLabel}</span>
+                        </Button>
+                    ) : null}
+                </div>
             </div>
             <div className={styles.scroll}>
                 {sHasChart && chart ? (
@@ -278,7 +281,7 @@ const FileDataTab = ({ file, state, filter, chart, onChart }: FileDataTabProps) 
                                 </span>
                             )}
                         />
-                        <span>{t('workspace.catalog.file-unchanged.hint')}</span>
+                        <span title={t('workspace.catalog.file-unchanged.hint')}>{t('workspace.catalog.file-unchanged.hint')}</span>
                     </footer>
                 </section>
             </div>

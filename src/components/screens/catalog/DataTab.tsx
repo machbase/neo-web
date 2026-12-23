@@ -41,9 +41,12 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
     const sShown = { count: sTotal, countText: formatCount(sTotal) };
     const sRows = !sTotal
         ? t('workspace.controls.table-rows.label', sShown)
-        : sAxis
-          ? t('workspace.catalog.latest-rows.label', sShown)
-          : t('workspace.catalog.first-rows.label', sShown);
+        : !sAxis
+          ? t('workspace.catalog.first-rows.label', sShown)
+          : sAxis.kind === 'time'
+            ? t('workspace.catalog.latest-rows.label', sShown)
+            : t('workspace.catalog.last-rows.label', sShown);
+    const sChartLabel = chart ? t('workspace.catalog.hide-chart.label') : t('workspace.catalog.show-chart.label');
 
     const aggregateWords = () => {
         if (!sAnswer || sAnswer.step < 0) return undefined;
@@ -70,34 +73,36 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
             <div className={styles.bar}>
                 {schema?.tag ? <TagPicker data={data} value={settings.value} onChange={setTags} /> : null}
                 {sAxis ? <PeriodBar axis={sAxis.kind} {...state} /> : null}
-                <span className={styles.space} />
-                {sHasChart && chart ? (
-                    <AggregateMenu settings={settings} values={values} range={shown} isTime={sAxis?.kind === 'time'} onChange={setSettings} />
-                ) : null}
-                <IconButton
-                    variant="ghost"
-                    size="icon"
-                    className={filter.open ? `${styles.iconButton} ${styles.on}` : styles.iconButton}
-                    icon={<LuFilter size={16} />}
-                    aria-label={t('workspace.catalog.filter.label')}
-                    title={t('workspace.catalog.filter.label')}
-                    aria-pressed={filter.open}
-                    onClick={filter.toggle}
-                    data-testid="catalog-filter"
-                />
-                {sHasChart ? (
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        className={`${styles.button} ${styles.collapses}`}
-                        icon={<LuChartLine size={15} />}
-                        aria-label={chart ? t('workspace.catalog.hide-chart.label') : t('workspace.catalog.show-chart.label')}
-                        onClick={() => onChart(!chart)}
-                        data-testid="catalog-chart-toggle"
-                    >
-                        <span>{chart ? t('workspace.catalog.hide-chart.label') : t('workspace.catalog.show-chart.label')}</span>
-                    </Button>
-                ) : null}
+                <div className={styles.tools}>
+                    {sHasChart && chart ? (
+                        <AggregateMenu settings={settings} values={values} range={shown} isTime={sAxis?.kind === 'time'} onChange={setSettings} />
+                    ) : null}
+                    <IconButton
+                        variant="ghost"
+                        size="icon"
+                        className={filter.open ? `${styles.iconButton} ${styles.on}` : styles.iconButton}
+                        icon={<LuFilter size={16} />}
+                        aria-label={t('workspace.catalog.filter.label')}
+                        title={t('workspace.catalog.filter.label')}
+                        aria-pressed={filter.open}
+                        onClick={filter.toggle}
+                        data-testid="catalog-filter"
+                    />
+                    {sHasChart ? (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            className={`${styles.button} ${styles.collapses}`}
+                            icon={<LuChartLine size={15} />}
+                            aria-label={sChartLabel}
+                            title={sChartLabel}
+                            onClick={() => onChart(!chart)}
+                            data-testid="catalog-chart-toggle"
+                        >
+                            <span>{sChartLabel}</span>
+                        </Button>
+                    ) : null}
+                </div>
             </div>
             <div className={styles.scroll}>
                 {sHasChart && chart ? (
@@ -113,7 +118,7 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
                             waiting={state.loading}
                             cover={
                                 sAnswer?.step === -1 ? (
-                                    <ReadFirst rows={sSeries.cost.rows} label={t('workspace.catalog.draw-chart.label')} isMiddle onRead={sSeries.cost.allow} />
+                                    <ReadFirst rows={sSeries.cost.rows} axis={sAxis?.kind} label={t('workspace.catalog.draw-chart.label')} isMiddle onRead={sSeries.cost.allow} />
                                 ) : undefined
                             }
                             isPart={!!zoom}
@@ -140,7 +145,9 @@ export const DataTab = ({ state, filter, rows, limit, onLimit, chart, onChart }:
                                 : sTotal
                                   ? t('workspace.catalog.no-match.message')
                                   : range && data.extent?.rows
-                                    ? t('workspace.catalog.no-rows-period.message')
+                                    ? sAxis?.kind === 'distance'
+                                        ? t('workspace.catalog.no-rows-range.message')
+                                        : t('workspace.catalog.no-rows-period.message')
                                     : t('workspace.catalog.no-rows-table.message')}
                         </p>
                     )}

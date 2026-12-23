@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { LuTimer } from 'react-icons/lu';
@@ -10,10 +11,14 @@ import styles from './Catalog.module.scss';
 
 type PeriodBarProps = Pick<TableState, 'period' | 'range' | 'zoom' | 'setPeriod' | 'setZoom'> & { axis: CatalogAxis['kind'] };
 
+/** The button's name, and the title of what it opens. */
+const setLabel = (aAxis: CatalogAxis['kind'], t: TFunction) => (aAxis === 'time' ? t('workspace.catalog.set-period.label') : t('workspace.catalog.set-range.label'));
+
 /** The period: one that counts back from the newest row, one typed in, or the part dragged over on the chart. */
 export const PeriodBar = ({ axis, period, range, zoom, setPeriod, setZoom }: PeriodBarProps) => {
     const { t } = useTranslation();
     const [sIsTyping, setIsTyping] = useState(false);
+    const sSetLabel = setLabel(axis, t);
     const sTyped = Array.isArray(period) ? (period as CatalogRange) : undefined;
     const sPart = zoom ?? sTyped;
     const sPresets: readonly { value: Period; label: string }[] =
@@ -22,7 +27,7 @@ export const PeriodBar = ({ axis, period, range, zoom, setPeriod, setZoom }: Per
             : [{ value: 'all', label: t('workspace.catalog.whole-range.label') }];
     return (
         <>
-            <div className={styles.segments} role="group" aria-label={t('workspace.catalog.period.aria-label')}>
+            <div className={styles.segments} role="group" aria-label={axis === 'time' ? t('workspace.catalog.period.aria-label') : t('workspace.catalog.range.label')}>
                 {sPresets.map(({ value, label }) => (
                     <button
                         key={String(value)}
@@ -40,8 +45,8 @@ export const PeriodBar = ({ axis, period, range, zoom, setPeriod, setZoom }: Per
                 size="icon"
                 className={styles.iconButton}
                 icon={<LuTimer size={16} />}
-                aria-label={t('workspace.catalog.set-period.label')}
-                title={t('workspace.catalog.set-period.label')}
+                aria-label={sSetLabel}
+                title={sSetLabel}
                 onClick={() => setIsTyping(true)}
                 data-testid="catalog-period-set"
             />
@@ -119,7 +124,7 @@ const PeriodModal = ({
             onKeyDown={(aEvent) => aEvent.key === 'Enter' && (aEvent.target as HTMLElement).tagName === 'INPUT' && !sProblem && onApply(sRange)}
         >
             <Modal.Header>
-                <Modal.Title>{sIsTime ? t('workspace.catalog.set-period.label') : t('workspace.catalog.set-range.label')}</Modal.Title>
+                <Modal.Title>{setLabel(axis, t)}</Modal.Title>
                 <Modal.Close />
             </Modal.Header>
             <Modal.Body>

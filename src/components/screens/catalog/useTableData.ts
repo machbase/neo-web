@@ -13,7 +13,7 @@ import {
     type CatalogTag,
 } from '@/api/repository/catalog';
 import type { CatalogTarget } from '@/recoil/catalog';
-import { joinRanges, MAX_TAGS, periodRange, type ChartSettings, type Period } from './catalogModel';
+import { isIntervalUsable, joinRanges, MAX_TAGS, periodRange, type ChartSettings, type Period } from './catalogModel';
 import { useRead } from './useRead';
 
 /** Tags shown before any is picked. */
@@ -76,15 +76,21 @@ export const useTableData = (table: CatalogTable, aTarget: CatalogTarget | null,
         version,
     };
     const range = schema?.axis && sExtent.data ? periodRange(period, sKnown ?? sExtent.data.range) : undefined;
+    const shown = zoom ?? range;
     return {
         data,
         values,
-        settings: { ...sSettings, value: values.some(({ name }) => name === sSettings.value) ? sSettings.value : (values[0]?.name ?? '') },
+        settings: {
+            ...sSettings,
+            value: values.some(({ name }) => name === sSettings.value) ? sSettings.value : (values[0]?.name ?? ''),
+            // one picked for a longer or a shorter range waits until it fits again
+            interval: shown && !isIntervalUsable(sSettings.interval, shown) ? 0 : sSettings.interval,
+        },
         period,
         range,
         zoom,
         /** What the chart and the grid show: the part picked on the chart, or the whole period. */
-        shown: zoom ?? range,
+        shown,
         loading: sSchema.loading || sExtent.loading || sTags.loading,
         error: sSchema.error ?? sExtent.error ?? sTags.error,
         reload: () => [sSchema, sExtent, sTags].forEach((aRead) => aRead.reload()),
@@ -94,7 +100,7 @@ export const useTableData = (table: CatalogTable, aTarget: CatalogTarget | null,
             setZoom(undefined);
         },
         setZoom,
-        setSettings,
+        setSettings: (aChange: Partial<ChartSettings>) => setSettings((aSettings) => ({ ...aSettings, ...aChange })),
     };
 };
 
