@@ -2,6 +2,7 @@
 
 // The SQL editor's CHART tab (#1610): one line of choices, the legend, and the plot in the height that is left.
 .chart {
+    @include t.ui-font;
     display: flex;
     flex-direction: column;
     height: 100%;
