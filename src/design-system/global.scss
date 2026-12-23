@@ -81,6 +81,9 @@ body .react-tooltip {
     // the colours those parts had.
     --neo-bg-frame: var(--neo-bg-primary);
     --neo-bg-dock: var(--neo-bg-panel);
+    --neo-bg-well: var(--neo-bg-elevated);
+    --neo-text-soft: var(--neo-text-secondary);
+    --neo-soft-hover-bg: var(--neo-hover-bg);
     --neo-icon-folder: #915800;
     --neo-icon-folder-git: #c42400;
     --neo-icon-folder-git-mark: #ffccbc;

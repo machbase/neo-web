@@ -24,18 +24,18 @@ export type TokenKind =
 
 export const TOKEN_KINDS: Record<TokenKind, readonly string[]> = {
     surface: [
-        'bg-primary', 'bg-secondary', 'bg-header', 'bg-elevated', 'bg-panel', 'bg-frame', 'bg-dock', 'sub-tab-active-bg', 'bg-canvas',
+        'bg-primary', 'bg-secondary', 'bg-header', 'bg-elevated', 'bg-panel', 'bg-frame', 'bg-dock', 'bg-well', 'sub-tab-active-bg', 'bg-canvas',
         'gnb-bg', 'tabbar-bg', 'tabbar-active-bg', 'tabbar-tab-bg', 'side-bg', 'side-header-bg', 'console-bg', 'console-body-bg', 'table-header-bg',
         'table-stripe-bg', 'dialog-bg', 'menu-bg', 'tooltip-bg', 'scrollbar-track-bg',
     ],
     field: ['field-bg', 'field-disabled-bg'],
     hover: [
-        'hover-bg', 'list-hover-bg', 'toolbar-hover-bg', 'gnb-hover-bg', 'tabbar-hover-bg', 'side-hover-bg',
+        'hover-bg', 'soft-hover-bg', 'list-hover-bg', 'toolbar-hover-bg', 'gnb-hover-bg', 'tabbar-hover-bg', 'side-hover-bg',
         'console-hover-bg', 'table-row-hover-bg', 'menu-item-hover-bg', 'switch-hover-bg', 'scrollbar-hover-thumb',
     ],
     selection: ['selected-bg', 'selected-hover-bg', 'active-bg', 'gnb-active-bg', 'side-selected-bg', 'console-selected-bg', 'table-row-selected-bg'],
     glyph: [
-        'text-primary', 'text-secondary', 'text-tertiary', 'text-disabled', 'text-muted', 'text-icon', 'selected-text', 'active-text',
+        'text-primary', 'text-secondary', 'text-soft', 'text-tertiary', 'text-disabled', 'text-muted', 'text-icon', 'selected-text', 'active-text',
         'text-on-accent', 'side-text', 'side-text-muted', 'side-icon', 'console-text', 'console-text-muted', 'console-tab-text', 'console-icon', 'tabbar-active-text',
         'tabbar-inactive-text', 'table-header-text', 'table-row-number-text', 'field-icon', 'dialog-title-text',
         'menu-item-icon', 'tooltip-text', 'gnb-text', 'gnb-icon', 'gnb-active-icon', 'gnb-active-text', ],

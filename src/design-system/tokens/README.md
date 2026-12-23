@@ -583,9 +583,9 @@ Every colour in the app's styles follows one set of rules, and `styleRules.test.
 
 | kind | what it paints | tokens (examples) |
 |---|---|---|
-| surface | a background area | `bg-frame` (the floor: the menu, the tab bar, the gaps between sheets), `bg-dock` (the side panel's and the console's sheets), `bg-primary`, `bg-secondary` (content: the page's sheet, where the dark screen shows `bg-dock` — `Home.scss`), `bg-panel`, `bg-elevated` (raised: cards, chips, neutral buttons), `bg-canvas`, a part's `*-bg`, `dialog-bg`, `menu-bg` |
+| surface | a background area | `bg-frame` (the floor: the menu, the tab bar, the gaps between sheets), `bg-dock` (the side panel's and the console's sheets), `bg-primary`, `bg-secondary` (content: the page's sheet, where the dark screen shows `bg-dock` — `Home.scss`), `bg-well` (what a workspace page shows stands in it: a chart, a text), `bg-panel`, `bg-elevated` (raised: cards, chips, neutral buttons), `bg-canvas`, a part's `*-bg`, `dialog-bg`, `menu-bg` |
 | field | a field's fill | `field-bg`, `field-disabled-bg` |
-| hover | what the pointer is over | `hover-bg`, `list-hover-bg`, `toolbar-hover-bg`, a part's `*-hover-bg`, `menu-item-hover-bg` |
+| hover | what the pointer is over | `hover-bg`, `soft-hover-bg` (a row or a small icon button of a workspace screen), `list-hover-bg`, `toolbar-hover-bg`, a part's `*-hover-bg`, `menu-item-hover-bg` |
 | selection | a selected item | `selected-bg`, `selected-hover-bg` (selected, under the pointer), `side-selected-bg`, `console-selected-bg` |
 | glyph | text and icons | `text-*`, a part's `*-text`, `*-icon` |
 | line | borders, dividers, tracks | `border-color-default`/`-strong`, `field-border`, `dialog-border`, `menu-border` |
@@ -740,8 +740,10 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-bg-panel` | `#252525` |  |
 | `--neo-bg-frame` | `#141414` |  |
 | `--neo-bg-dock` | `#1c1c1c` |  |
+| `--neo-bg-well` | `#141414` |  |
 | `--neo-sub-tab-active-bg` | `#2e2e2e` |  |
 | `--neo-hover-bg` | `rgba(255, 255, 255, 0.08)` |  |
+| `--neo-soft-hover-bg` | `rgba(255, 255, 255, 0.05)` |  |
 | `--neo-list-hover-bg` | `rgba(255, 255, 255, 0.13)` |  |
 | `--neo-toolbar-hover-bg` | `rgba(255, 255, 255, 0.13)` |  |
 | `--neo-selected-bg` | `rgb(0, 83, 160)` |  |
@@ -749,6 +751,7 @@ Every theme variable (theme-tokens.json lists the same, with each one's kind and
 | `--neo-active-bg` | `rgb(0, 83, 160)` | `--neo-selected-bg` |
 | `--neo-text-primary` | `#f1f1f1` |  |
 | `--neo-text-secondary` | `#c4c4c4` |  |
+| `--neo-text-soft` | `#d0d0d0` |  |
 | `--neo-text-tertiary` | `#a3a3a3` |  |
 | `--neo-text-disabled` | `#818181` |  |
 | `--neo-text-muted` | `#818181` |  |
