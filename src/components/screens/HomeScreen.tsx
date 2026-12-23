@@ -7,7 +7,6 @@ import { currentScheme, useThemeVersion } from '@/design-system/theme';
 import { SCREEN_ICONS } from '@/components/workspaceNav/menu';
 import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
 import { STARTER_TEMPLATES, type StarterTemplate } from '@/components/newBoard/starterTemplates';
-import { useStatzAccess } from '@/components/newBoard/widgetAccess';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import { gServerVersion } from '@/recoil/appStore';
 import { gShellList } from '@/recoil/recoil';
@@ -24,6 +23,7 @@ import { Relief } from './home/Relief';
 import { ServerActivity } from './home/ServerActivity';
 import { useFileDrop } from './home/useFileDrop';
 import { useHomeOpen, type HomeTool } from './home/useHomeOpen';
+import { useMetricsAccess } from './home/useMetricsAccess';
 import styles from './home/Home.module.scss';
 
 // Home (#1610) — the 148 build's home, drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.home and
@@ -69,9 +69,9 @@ const Row = ({ type, title, detail, time, onClick, testId }: { type: string; tit
     <button type="button" className={styles.row} onClick={onClick} data-testid={testId}>
         <TypeIcon type={type} />
         <span className={styles.rowText}>
-            <b>{title}</b>
+            <b title={title}>{title}</b>
             <em>
-                <span>{detail}</span>
+                <span title={detail}>{detail}</span>
                 {time ? <time>{` · ${time}`}</time> : null}
             </em>
         </span>
@@ -142,7 +142,7 @@ export const HomeScreen = () => {
     const sVersion = useRecoilValue(gServerVersion);
     const sShells: HomeTool[] = useRecoilValue<any>(gShellList) ?? [];
     const sRecents = useRecentFilesAndDocuments();
-    const sStatz = useStatzAccess();
+    const metrics = useMetricsAccess();
     const sFavorites = useFavoriteFiles();
     const [sSettings, saveSettings] = useHomeSettings();
     const [sList, setList] = useState<HomeList>(sSettings.list);
@@ -164,7 +164,7 @@ export const HomeScreen = () => {
         { key: 'bridge', icon: LuPlug, title: t('workspace.home.bridge.label'), detail: t('workspace.home.bridge.description'), onClick: () => requestSidePanel('BRIDGE') },
         { key: 'collect', icon: SCREEN_ICONS.collect, title: t('workspace.home.collect.label'), detail: t('workspace.home.collect.description'), onClick: () => open.screen('collect') },
     ];
-    const sExamples = EXAMPLES.filter((aTemplate) => !aTemplate.needsStatz || sStatz === 'yes');
+    const sExamples = EXAMPLES.filter((aTemplate) => !aTemplate.needsStatz || metrics.access === 'yes');
     const sHasAside = sSettings.activity || sSettings.tools;
     const sJsh = (Array.isArray(sShells) ? sShells : []).find((aShell) => aShell.id === 'JSH');
 
@@ -301,8 +301,8 @@ export const HomeScreen = () => {
                                         <button key={key} type="button" className={styles.task} onClick={onClick} data-testid={`home-task-${key}`}>
                                             <Icon className={styles.taskIcon} aria-hidden="true" />
                                             <span className={styles.taskText}>
-                                                <b>{title}</b>
-                                                <em>{detail}</em>
+                                                <b title={title}>{title}</b>
+                                                <em title={detail}>{detail}</em>
                                             </span>
                                             <LuArrowUpRight className={styles.taskArrow} aria-hidden="true" />
                                         </button>
@@ -339,7 +339,7 @@ export const HomeScreen = () => {
 
                         {sHasAside ? (
                             <div className={styles.aside}>
-                                {sSettings.activity ? <ServerActivity active={sActive} onDetails={() => open.screen('system')} /> : null}
+                                {sSettings.activity ? <ServerActivity active={sActive} access={metrics.access} onAskAccess={metrics.askAgain} onDetails={() => open.screen('system')} /> : null}
                                 {sSettings.tools ? (
                                     <section aria-labelledby="home-tools-title">
                                         <h2 id="home-tools-title" className={styles.heading}>

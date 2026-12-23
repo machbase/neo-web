@@ -24,7 +24,7 @@ import { useOpenDocument } from '../library/useOpenDocument';
 import { workspaceFailureText } from '../library/workspaceFailure';
 
 /** What Import data reads; the other files an editor can hold open in a new tab. */
-const DATA_EXTENSIONS = ['csv', 'tsv', 'json', 'jsonl'];
+const DATA_EXTENSIONS = ['csv', 'tsv', 'json', 'jsonl', 'ndjson'];
 const EDITOR_EXTENSIONS = OPENABLE_EXTENSIONS.filter((aExtension) => !DATA_EXTENSIONS.includes(aExtension));
 const extensionOf = (aFile: File) => extractionExtension(aFile.name).toLowerCase();
 

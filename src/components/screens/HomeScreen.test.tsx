@@ -10,7 +10,7 @@ import { gLibrary, type LibraryState } from '@/recoil/library';
 import { HomeScreen } from './HomeScreen';
 
 jest.mock('./home/ServerActivity', () => ({ ServerActivity: () => <div data-testid="home-activity" /> }));
-jest.mock('@/components/newBoard/widgetAccess', () => ({ useStatzAccess: () => 'no' }));
+jest.mock('./home/useMetricsAccess', () => ({ useMetricsAccess: () => ({ access: 'no', askAgain: jest.fn() }) }));
 const mockIsAdmin = jest.fn(() => true);
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys', isCurUserEqualAdmin: () => mockIsAdmin() }));
 jest.mock('@/api/repository/workspaceDocs', () => ({ ...jest.requireActual('@/api/repository/workspaceDocs'), getWorkspaceDoc: jest.fn() }));

@@ -60,7 +60,7 @@ export const HomeSettingsModal = ({
                 <p className={styles.settingNote}>{t('workspace.home.settings.hint')}</p>
             </Modal.Body>
             <Modal.Footer>
-                <Modal.Cancel className={styles.plain}>{t('common.cancel.label')}</Modal.Cancel>
+                <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>
                 <Modal.Confirm onClick={() => onSave(sDraft)} data-testid="home-settings-save">
                     {t('save-dialog.save.label')}
                 </Modal.Confirm>

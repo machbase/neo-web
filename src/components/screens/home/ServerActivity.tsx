@@ -1,15 +1,15 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { LuCircleAlert, LuLock, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
+import { LuLock, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { formatClock } from '@/utils/shortTime';
-import { queryFailureMessage } from '@/utils/resMessage';
-import { fetchQuery, fetchQueryRows } from '@/api/repository/database';
+import { fetchQuery } from '@/api/repository/database';
+import { NoAnswerError, readRows, StatementError } from '@/api/repository/sysTable';
 import { buildPulseSeriesQuery, parsePulseRows, PULSE_METRICS, STATZ_TABLE, type MetricPoint, type ServerMetric } from '@/components/newBoard/serverMetrics';
-import { useStatzAccess } from '@/components/newBoard/widgetAccess';
 import { Button, IconButton } from '@/design-system/components';
 import { LINE_COLORS } from '../monitor/chartOption';
 import { compact, gibibytes } from '../monitor/monitorFormat';
+import type { MetricsAccess } from './useMetricsAccess';
 import styles from './Home.module.scss';
 
 // The home screen's server activity (#1610; the 148 build's, drawn as the mockup's .hsv): rows
@@ -27,7 +27,7 @@ const ACTIVITY_METRICS: ServerMetric[] = [...PULSE_METRICS, { name: ERRORS, labe
 
 const metricLabel = (metric: ServerMetric, t: TFunction) => {
     if (metric.name === ERRORS) return t('workspace.activity.append-errors.label');
-    if (metric.name === ROWS) return t('server-pulse.rows-appended.label');
+    if (metric.name === ROWS) return t('workspace.activity.append-rows.label');
     if (metric.name === 'ps:cpu_percent') return t('server-pulse.cpu.label');
     if (metric.name === 'ps:mem_percent') return t('server-pulse.memory.label');
     return metric.label;
@@ -42,13 +42,14 @@ interface Activity {
     readAt: number;
 }
 
-type Reading = { status: 'loading' } | { status: 'error'; reason: string } | { status: 'ok'; activity: Activity };
+/** `reason` is the server's; none when it did not answer. */
+type Reading = { status: 'loading' } | { status: 'error'; reason?: string } | { status: 'ok'; activity: Activity };
 
 const STORAGE_QUERY = 'SELECT TOTAL_SPACE, USED_SPACE, USED_RATIO FROM V$STORAGE_USAGE LIMIT 1';
 
 const readActivity = async (): Promise<Activity> => {
     // Keep the refresh guard up until both requests finish, even if one fails first.
-    const [sStats, sStorage] = await Promise.allSettled([fetchQueryRows(buildPulseSeriesQuery(ACTIVITY_METRICS)), fetchQuery(STORAGE_QUERY)]);
+    const [sStats, sStorage] = await Promise.allSettled([readRows(buildPulseSeriesQuery(ACTIVITY_METRICS)), fetchQuery(STORAGE_QUERY)]);
     if (sStats.status === 'rejected') throw sStats.reason;
     if (sStorage.status === 'rejected') throw sStorage.reason;
     const sDisk = sStorage.value;
@@ -79,7 +80,8 @@ function useActivity(aActive: boolean, aAllowed: boolean) {
                 const sActivity = await readActivity();
                 if (!sDisposed) setReading({ status: 'ok', activity: sActivity });
             } catch (aError) {
-                if (!sDisposed) setReading({ status: 'error', reason: queryFailureMessage(aError) });
+                const sIsRefused = aError instanceof StatementError && !(aError instanceof NoAnswerError);
+                if (!sDisposed) setReading({ status: 'error', reason: sIsRefused ? (aError.reason?.trim() ?? '') : undefined });
             } finally {
                 sPending = false;
             }
@@ -144,16 +146,18 @@ const Note = ({ variant, icon, title, children }: { variant: 'error' | 'denied';
 export interface ServerActivityProps {
     /** Whether the home tab is the one shown: the card reads only then. */
     active: boolean;
+    access: MetricsAccess;
+    /** Asks again whether the account can read them. */
+    onAskAccess: () => void;
     /** Opens the system status screen. */
     onDetails: () => void;
 }
 
-export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
+export const ServerActivity = ({ active, access, onAskAccess, onDetails }: ServerActivityProps) => {
     const { t } = useTranslation();
-    const sAccess = useStatzAccess();
-    const { reading, refresh } = useActivity(active, sAccess === 'yes');
-    const sDenied = sAccess === 'no';
-    const sFailed = !sDenied && reading.status === 'error';
+    const { reading, refresh } = useActivity(active, access === 'yes');
+    const sDenied = access === 'no';
+    const sFailure = access === 'unanswered' ? { reason: undefined } : !sDenied && reading.status === 'error' ? reading : undefined;
 
     let sBody: ReactNode;
     if (sDenied) {
@@ -162,25 +166,25 @@ export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
                 {t('workspace.activity.denied.body')}
             </Note>
         );
-    } else if (reading.status === 'error') {
+    } else if (sFailure) {
         sBody = (
             <>
-                <Note variant="error" icon={<LuCircleAlert size={15} />} title={t('workspace.activity.load.error')}>
-                    {reading.reason || t('workspace.activity.no-data.error')}
+                <Note variant="error" icon={<LuTriangleAlert size={15} />} title={t('workspace.activity.load.error')}>
+                    {sFailure.reason === undefined ? t('workspace.no-response.error') : sFailure.reason || t('workspace.activity.no-data.error')}
                 </Note>
                 <Button
                     variant="secondary"
                     size="sm"
                     className={`${styles.button} ${styles.buttonQuiet}`}
                     icon={<LuRefreshCw size={14} />}
-                    onClick={refresh}
+                    onClick={access === 'yes' ? refresh : onAskAccess}
                     data-testid="home-activity-retry"
                 >
                     {t('error-card.retry.label')}
                 </Button>
             </>
         );
-    } else if (sAccess === 'checking' || reading.status === 'loading') {
+    } else if (access === 'checking' || reading.status !== 'ok') {
         sBody = <p className={styles.reading}>{t('workspace.activity.reading.message')}</p>;
     } else {
         const { activity } = reading;
@@ -195,7 +199,7 @@ export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
                             const sLast = sPoints.at(-1);
                             const sErrors = aMetric.name === ERRORS;
                             return (
-                                <li key={aMetric.name} className={styles.metric} data-testid={`home-activity-${encodeURIComponent(aMetric.name)}`}>
+                                <li key={aMetric.name} className={styles.metric} title={aMetric.name === ROWS ? t('workspace.collect.total.hint') : undefined} data-testid={`home-activity-${encodeURIComponent(aMetric.name)}`}>
                                     <span className={styles.metricText}>
                                         <small>{metricLabel(aMetric, t)}</small>
                                         <b className={sErrors && sLast && sLast.value > 0 ? styles.metricAlert : undefined}>
@@ -250,7 +254,7 @@ export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
                 <h2 id="home-activity-title" className={styles.heading}>
                     {t('workspace.activity.title')}
                 </h2>
-                {sDenied || sFailed ? null : (
+                {sDenied || sFailure ? null : (
                     <IconButton
                         variant="ghost"
                         size="icon"
@@ -258,7 +262,7 @@ export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
                         icon={<LuRefreshCw size={16} />}
                         aria-label={t('workspace.activity.refresh.label')}
                         title={t('workspace.activity.refresh.label')}
-                        disabled={sAccess !== 'yes'}
+                        disabled={access !== 'yes'}
                         onClick={refresh}
                         data-testid="home-activity-refresh"
                     />

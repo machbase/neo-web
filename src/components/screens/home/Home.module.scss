@@ -157,11 +157,6 @@ $row-line: t.alpha(t.$border-color-default, 0.46);
     width: 460px;
 }
 
-// a shared secondary button keeps its label quiet, which reads as switched off next to the main one
-.plain.plain {
-    color: t.$text-primary;
-}
-
 .setting {
     display: flex;
     align-items: center;
