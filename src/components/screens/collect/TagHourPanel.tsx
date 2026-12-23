@@ -63,10 +63,12 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
         );
 
     const sRows = data.buckets.reduce((aSum, { rows }) => aSum + rows, 0);
+    // the last value itself, in the big number and under the chart: the line ends in the average of its last seconds
+    const sLatest = typeof data.latest === 'number' ? { name: t('workspace.collect.latest.label'), color: LINE_COLORS.first, text: compact(data.latest) } : undefined;
     const sIntervals = hourIntervals(data, tag.first);
     const sFacts: { label: string; value: string }[] = [
         { label: t('workspace.collect.hour-rows.label'), value: whole(sRows) },
-        ...(typeof data.latest === 'number' ? [{ label: t('workspace.collect.latest.label'), value: compact(data.latest) }] : []),
+        ...(sLatest ? [{ label: sLatest.name, value: sLatest.text }] : []),
         ...(sIntervals
             ? [
                   { label: t('workspace.collect.usual.label'), value: span(sIntervals.usual) },
@@ -107,6 +109,7 @@ export const TagHourPanel = ({ table, tag, now, revision }: TagHourPanelProps) =
                     title={t('workspace.monitor.last-hour.label')}
                     unit={t('workspace.collect.hour-chart.label', { column: data.column, seconds: HOUR_STEP_SECONDS })}
                     series={sSeries}
+                    values={sLatest && [sLatest]}
                     from={data.from}
                     to={data.to}
                     format={compact}

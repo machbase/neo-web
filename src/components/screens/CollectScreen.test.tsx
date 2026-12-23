@@ -151,6 +151,24 @@ describe('CollectScreen', () => {
         expect(mockOpen.screen).toHaveBeenCalledWith('catalog');
     });
 
+    it.each([
+        ['the latest value itself', 2.5, '2.5'],
+        ['where the line ends, when the latest is not a number', undefined, '2'],
+    ])('tells over the chart of a tag %s', async (_, latest, aText) => {
+        await showTags();
+        mockHour.mockResolvedValue({
+            from: NOW - 3_600_000,
+            to: NOW,
+            column: 'VALUE',
+            latest,
+            buckets: [{ first: NOW - 70_000, last: NOW - 60_000, rows: 11, average: 2, min: 1, max: 3 }],
+        });
+        await act(async () => void fireEvent.click(screen.getAllByTestId('collect-tag-toggle')[0]));
+        const sHour = screen.getByTestId('collect-tag-hour');
+        expect(sHour.querySelector('header b')).toHaveTextContent(new RegExp(`^${aText}$`));
+        expect(sHour.querySelector('dl')?.textContent?.includes('Latest value')).toBe(latest !== undefined);
+    });
+
     it('hands an opened tag to the analysis studio, with nothing in its last hour too', async () => {
         await showTags();
         mockHour.mockResolvedValue({ from: NOW - 3_600_000, to: NOW, column: 'VALUE', buckets: [] });
