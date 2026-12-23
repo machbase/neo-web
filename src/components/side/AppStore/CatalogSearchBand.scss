@@ -11,8 +11,15 @@
     @include t.search-box(t.$field-icon);
     // the menu's Quick find, and the DB explorer's search
     @include t.nav-search;
+    // a well sunk into the panel, lit by the rows' own hover
+    border-color: t.alpha(t.$border-color-default, 0.77);
+    background: t.$bg-well;
     flex-shrink: 0;
     margin: 8px 17px 2px;
+
+    &:hover {
+        background: linear-gradient(t.$side-hover-bg, t.$side-hover-bg), t.$bg-well;
+    }
 }
 
 // issue #1587 — with a control at the right end (the type filter) the band leaves it a

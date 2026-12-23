@@ -117,7 +117,7 @@
         display: flex;
         flex: 1 1 0;
         align-items: center;
-        gap: 5px;
+        gap: 8px;
         // the version stays whole at ordinary lengths; a long tag scrolls sideways (issue #1587)
         min-width: 84px;
         overflow-x: auto;
@@ -135,6 +135,7 @@
         // both versions in full: the buttons take a line of their own when they do not fit beside them
         &--update {
             flex: 1 0 auto;
+            gap: 4px;
             max-width: 100%;
             min-width: 0;
 
@@ -165,7 +166,7 @@
             display: inline-flex;
             flex: 0 1 auto;
             align-items: center;
-            gap: 4px;
+            gap: 3px;
             min-width: 0;
 
             > span {
@@ -177,6 +178,7 @@
 
         .app-store-item-verified {
             flex-shrink: 0;
+            color: t.$side-icon;
         }
     }
 
@@ -199,12 +201,12 @@
         position: relative;
         display: inline-flex;
         align-items: center;
-        width: 22px;
-        height: 12px;
+        width: 28px;
+        height: 16px;
         padding: 0;
         border: none;
         background-color: var(--neo-switch-bg, rgba(255, 255, 255, 0.13));
-        border-radius: 6px;
+        border-radius: 8px;
         cursor: pointer;
         transition: background-color 0.15s ease;
         flex-shrink: 0;
@@ -213,7 +215,7 @@
             background-color: var(--neo-neutral-main, #6f7173);
         }
         &:disabled {
-            opacity: 0.55;
+            opacity: 0.5;
             cursor: not-allowed;
         }
 
@@ -221,17 +223,14 @@
             position: absolute;
             top: 2px;
             left: 2px;
-            width: 8px;
-            height: 8px;
-            background-color: var(--neo-switch-active-thumb, #f1f1f1);
-            // a ring so the knob reads on a light track
-            box-shadow: 0 0 0 1px var(--neo-border-color-strong, #767676);
+            width: 12px;
+            height: 12px;
+            background-color: t.alpha(t.$switch-active-thumb, 0.6);
             border-radius: 50%;
-            transition: left 0.15s ease;
+            transition: left 0.15s ease, background-color 0.15s ease;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: var(--neo-text-icon, #818181);
         }
 
         &--on {
@@ -241,9 +240,15 @@
                 background-color: var(--neo-accent-hover, #0075e2);
             }
             .app-store-item-switch-thumb {
-                left: 12px;
-                color: var(--neo-accent-text, #4199ff);
+                left: 14px;
+                background-color: t.$switch-active-thumb;
             }
+        }
+
+        // the spinner takes the knob's place
+        &--loading .app-store-item-switch-thumb.app-store-item-switch-thumb {
+            background-color: transparent;
+            color: t.$text-primary;
         }
     }
 
@@ -261,6 +266,7 @@
         background: transparent;
         color: t.$side-text;
         font-size: 11px;
+        font-weight: 400;
     }
 
     .app-store-item-text-action,
@@ -313,6 +319,7 @@
             background: transparent;
             color: inherit;
             font-size: 11px;
+            font-weight: 400;
         }
 
         .app-store-item-split-main {
@@ -333,10 +340,16 @@
 .app-store-service-chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     font-size: 11px;
-    color: var(--neo-text-tertiary, #a3a3a3);
+    font-variant-numeric: tabular-nums;
+    color: t.$side-text;
     white-space: nowrap;
+
+    // the glyph's circle is half its box: 7px drawn, its empty sides pulled in
+    > svg:first-child {
+        margin: 0 -3px;
+    }
 }
 
 // issue #1587 — the package's status against the server range and the packages it needs: a dot on the icon for the
@@ -349,17 +362,19 @@
 
 .app-store-item-status-dot {
     position: absolute;
-    top: -2px;
+    top: -1px;
     right: -3px;
     width: 7px;
     height: 7px;
     border-radius: 50%;
+    // cut out of the icon it sits on
+    box-shadow: 0 0 0 2px t.$side-bg;
 
     &--warn {
-        background-color: var(--neo-warning-main, #d67f00);
+        background-color: t.$warning-text;
     }
     &--err {
-        background-color: var(--neo-error-main, rgb(255, 83, 83));
+        background-color: t.$error-text;
     }
 }
 

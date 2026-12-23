@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import './PkgVersionMenu.scss';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LuArrowUp, LuCheck, LuMinus, LuPlus, LuX } from 'react-icons/lu';
 import { VscEdit, VscDebugDisconnect } from 'react-icons/vsc';
 import { Button, ContextMenu, Input } from '@/design-system/components';
 import { useExperiment } from '@/hooks/useExperiment';
@@ -43,16 +44,19 @@ const fitOfPlan = (plan: Plan): Fit => {
     return code === 'conflict' || code === 'breaks' || code === 'unknown' ? 'bad' : 'warn';
 };
 
-const MARK = { ok: '✓', bad: '✕', add: '+', up: '↑', off: '·' } as const;
+const MARK = { ok: LuCheck, bad: LuX, add: LuPlus, up: LuArrowUp, off: LuMinus } as const;
 
 const Checks = ({ lines }: { lines: CheckLine[] }) => (
     <div className="pkg-version-menu-checks">
-        {lines.map((c, i) => (
-            <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
-                <span className="pkg-version-menu-check-mark">{MARK[c.mark]}</span>
-                <span>{c.text}</span>
-            </div>
-        ))}
+        {lines.map((c, i) => {
+            const Mark = MARK[c.mark];
+            return (
+                <div key={i} className={`pkg-version-menu-check pkg-version-menu-check--${c.mark}`}>
+                    <Mark size={14} className="pkg-version-menu-check-mark" aria-hidden />
+                    <span>{c.text}</span>
+                </div>
+            );
+        })}
     </div>
 );
 
@@ -67,7 +71,7 @@ const OTHER = '__other__';
  * button that does it. A version whose plan changes no other package runs at once;
  * one that does opens the window that lists them.
  *
- * The button sits in the menu's last row, at the right, with its one-line hint; Uninstall
+ * The button sits in the menu's last row, at the right, what it will do is said under the checks; Uninstall
  * is at the left of it, whatever versions there are — also when there is none (#1610).
  *
  * In experiment mode the list ends with "Other version…": picking it turns the right
@@ -193,7 +197,7 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                     className={`pkg-version-menu-row${r.version === picked ? ' pkg-version-menu-row--selected' : ''}${dim ? ' pkg-version-menu-row--dim' : ''}`}
                                     onClick={() => setPicked(r.version)}
                                 >
-                                    <span className="pkg-version-menu-ver" title={`v${stripVPrefix(r.version)}`}>v{stripVPrefix(r.version)}</span>
+                                    <span className="pkg-version-menu-ver" title={stripVPrefix(r.version)}>{stripVPrefix(r.version)}</span>
                                     <span className="pkg-version-menu-tags">
                                         {r.version === planDefault && <span className="pkg-version-menu-badge pkg-version-menu-badge--default">{t('pkg-version.default.label')}</span>}
                                         {r.state === 'current' && <span className="pkg-version-menu-badge pkg-version-menu-badge--current">{t('pkg-version.current.label')}</span>}
@@ -201,12 +205,13 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                             mixes "local 1.2.0" and "hub 1.3.0" in one list, and the
                                             user should see which one is on this machine. */}
                                         {r.origin.from === 'local' && <span className="pkg-version-menu-badge pkg-version-menu-badge--local">{t('pkg-version.local.label')}</span>}
-                                        <span
-                                            className={`pkg-version-menu-dot pkg-version-menu-dot--${r.state === 'current' ? 'ok' : fit}`}
-                                            role="img"
-                                            aria-label={t(`pkg-version.fit.${fit}.aria-label`)}
-                                        />
                                     </span>
+                                    {/* drawn before the version (its order), read after it */}
+                                    <span
+                                        className={`pkg-version-menu-dot pkg-version-menu-dot--${r.state === 'current' ? 'ok' : fit}`}
+                                        role="img"
+                                        aria-label={t(`pkg-version.fit.${fit}.aria-label`)}
+                                    />
                                 </button>
                             );
                         })}
@@ -254,7 +259,6 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                             </>
                         ) : row && plan ? (
                             <>
-                                <div className="pkg-version-menu-side-title">v{stripVPrefix(row.version)}</div>
                                 <div className="pkg-version-menu-side-sect">{t('pkg-version.checks.title')}</div>
                                 <Checks lines={planChecks(plan, state, t)} />
                             </>
@@ -267,9 +271,10 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                         ) : (
                             <div className="pkg-version-menu-empty">{t('pkg-version.pick.hint')}</div>
                         )}
+                        {hint && <div className="pkg-version-menu-hint">{hint}</div>}
                     </div>
                 </div>
-                {/* The last row: Uninstall, then what the button will do, and the button. */}
+                {/* The last row: Uninstall at the left, the picked version's button at the right. */}
                 {(row || other || canUninstall) && (
                     <div className="pkg-version-menu-foot" onClick={(e) => e.stopPropagation()}>
                         {canUninstall && (
@@ -277,11 +282,8 @@ export const PkgVersionMenu = ({ isOpen, position, mode, serverVersion, online =
                                 {t('app-card.uninstall.label')}
                             </Button>
                         )}
-                        <span className="pkg-version-menu-hint" title={hint}>
-                            {hint}
-                        </span>
                         {(row || other) && (
-                            <Button variant="primary" size="sm" disabled={!canRun} onClick={run}>
+                            <Button variant={row?.state === 'current' ? 'secondary' : 'primary'} size="sm" className="pkg-version-menu-run" disabled={!canRun} onClick={run}>
                                 {label}
                             </Button>
                         )}

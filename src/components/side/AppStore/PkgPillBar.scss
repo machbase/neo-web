@@ -22,7 +22,7 @@
     flex-shrink: 0;
     align-items: center;
     gap: 4px;
-    padding: 2px 17px 0;
+    padding: 8px 17px 0;
     overflow: hidden;
 
     // THE ONLY SIGN THAT THIS BAR SCROLLS.
@@ -40,7 +40,7 @@
     &::after {
         content: '';
         position: absolute;
-        top: 0;
+        top: 8px;
         bottom: 0;
         width: 20px;
         opacity: 0;
@@ -50,15 +50,20 @@
 
     &::before {
         // Starts where the SCROLLER does, so the left fade marks its edge and not
-        // the bar's — otherwise it would wash out the pinned chip and the divider.
-        // 17 padding + 26 chip + 4 gap + 2 margin + 1 divider + 2 margin + 4 gap.
-        left: 56px;
+        // the bar's — otherwise it would wash out the pinned chip.
+        // 17 padding + 28 chip + 4 gap.
+        left: 49px;
         background: linear-gradient(to right, t.$side-bg, transparent);
     }
 
     &::after {
         right: 0;
         background: linear-gradient(to left, t.$side-bg, transparent);
+    }
+
+    // the package's own page starts right under it; the catalog's search field brings its own gap
+    &--package {
+        padding-bottom: 8px;
     }
 
     &--fade-left::before {
@@ -68,16 +73,6 @@
     &--fade-right::after {
         opacity: 1;
     }
-}
-
-// The seam between the pinned catalog chip and the pills that scroll past it.
-.pkg-pill-bar-divider {
-    flex-shrink: 0;
-    width: 1px;
-    height: 16px;
-    // Sits in the middle of the bar's 4px gap rather than adding width of its own.
-    margin: 0 2px;
-    background-color: t.$border-color-default;
 }
 
 .pkg-pill-bar-scroll {
@@ -105,8 +100,8 @@
     align-items: center;
     box-sizing: border-box;
     height: 24px;
-    border-radius: t.rounded(5px);
-    color: t.$side-text-muted;
+    border-radius: t.rounded(6px);
+    color: t.$side-text;
 
     &:hover {
         background-color: t.$side-hover-bg;
@@ -114,16 +109,17 @@
 
     &--active {
         background-color: t.$side-selected-bg;
-        color: t.$side-text;
+        color: t.$text-primary;
     }
 }
 
 .pkg-pill-bar-catalog {
     justify-content: center;
-    width: 26px;
+    width: 28px;
     padding: 0;
     border: none;
     background-color: transparent;
+    color: t.$side-icon;
     cursor: pointer;
 
     // the class is spelled out: the shared rule above is the `.pkg-pill`'s name for it too
@@ -141,18 +137,23 @@
     // Radius on the LEFT corners only: this button is the left half of the pill,
     // and the close button is the right half. Rounding all four (which the global
     // rule does) draws a seam down the middle of what must read as one control.
-    border-radius: calc(3px * var(--neo-radius-scale, 1)) 0 0 calc(3px * var(--neo-radius-scale, 1));
+    border-radius: t.rounded(6px) 0 0 t.rounded(6px);
     display: inline-flex;
     align-items: center;
     gap: 5px;
     min-width: 0;
     height: 100%;
-    padding: 0 2px 0 7px;
+    padding: 0 0 0 8px;
     border: none;
     background: transparent;
     color: inherit;
     font-size: 11px;
+    font-weight: 400;
     cursor: pointer;
+
+    .pkg-pill--active & {
+        font-weight: 500;
+    }
 }
 
 .pkg-pill-label {
@@ -162,17 +163,17 @@
 }
 
 .pkg-pill-close {
-    border-radius: 0 calc(3px * var(--neo-radius-scale, 1)) calc(3px * var(--neo-radius-scale, 1)) 0;
+    border-radius: 0 t.rounded(6px) t.rounded(6px) 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 18px;
+    width: 22px;
     height: 100%;
     padding: 0;
     border: none;
     background: transparent;
-    color: inherit;
+    color: t.$side-icon;
     cursor: pointer;
 
     &:hover {

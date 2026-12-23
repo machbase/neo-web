@@ -271,7 +271,7 @@ describe('one version, one row, one place it comes from', () => {
         await press(card('neo-pkg-a').getByRole('button', { name: 'Select version' }));
         const menu = screen.getByTestId('pkg-version-menu');
         const shown = [...menu.querySelectorAll('.pkg-version-menu-row')].map((r) => (r.textContent ?? '').replace('default', '').trim());
-        expect(shown).toEqual([`v${own.replace(/^v/i, '')}local`, 'v0.9.0']);
+        expect(shown).toEqual([`${own.replace(/^v/i, '')}local`, '0.9.0']);
 
         await press(within(menu).getByRole('button', { name: `Install ${own.replace(/^v/i, '')}` }));
         await confirm('Install');
@@ -785,7 +785,7 @@ test('the card names the version its button installs, and where that one comes f
     mockServer.archives = [{ name: 'neo-pkg-a', version: '1.0.0' }];
     await openPanel('neo-pkg-a');
     // v2.0.0 is newer and runs on this server, but cannot be had
-    expect(card('neo-pkg-a').getByText('v1.0.0')).toBeInTheDocument();
+    expect(card('neo-pkg-a').getByText('1.0.0')).toBeInTheDocument();
     expect(card('neo-pkg-a').getByText('local')).toBeInTheDocument();
     await press(card('neo-pkg-a').getByRole('button', { name: 'Install' }));
     expect(screen.getByText('Install neo-pkg-a v1.0.0')).toBeInTheDocument();

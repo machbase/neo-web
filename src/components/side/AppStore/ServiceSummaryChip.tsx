@@ -32,13 +32,13 @@ export const ServiceSummaryChip = ({ summary, pkgName }: Props) => {
     const hasErrors = errors.length > 0;
     return (
         <span className="app-store-service-chip">
-            <VscCircleFilled size={10} style={{ color: dotColor, flexShrink: 0 }} />
+            <VscCircleFilled size={14} style={{ color: dotColor, flexShrink: 0 }} />
             <span>
                 {running}/{total}
             </span>
             {hasErrors && (
                 <>
-                    <VscWarning data-tooltip-id={tooltipId} style={{ color: 'var(--neo-warning-text, #ff9800)', flexShrink: 0, cursor: 'help' }} />
+                    <VscWarning size={12} data-tooltip-id={tooltipId} style={{ color: 'var(--neo-warning-text, #ff9800)', flexShrink: 0, cursor: 'help' }} />
                     <Tooltip id={tooltipId} content={errors.join('\n')} style={{ whiteSpace: 'pre-line' }} />
                 </>
             )}

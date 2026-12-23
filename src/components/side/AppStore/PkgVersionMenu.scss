@@ -15,10 +15,10 @@
     max-height: calc(40vh - 2 * #{t.$spacing-4} - 2px);
     // ONE WIDTH for every part. The card sizes itself to its content, so a long hint
     // or a long typed tag used to widen the header and the button row past the panes
-    // (541px over 440px) and the right edges no longer lined up. Fixed here — 440px
+    // (541px over the panes' 440px) and the right edges no longer lined up. Fixed here — 400px
     // less the card's 4px padding each side, which the parts bleed back into — and
     // whatever is long wraps or ends in an ellipsis instead.
-    width: calc(440px - 2 * #{t.$spacing-4});
+    width: calc(400px - 2 * #{t.$spacing-4});
     max-width: calc(100vw - 40px);
 }
 
@@ -27,10 +27,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    margin: 0 -#{t.$spacing-4};
-    padding: 6px 10px;
-    background-color: t.$menu-bg;
+    gap: 10px;
+    height: 36px;
+    margin: -#{t.$spacing-4} -#{t.$spacing-4} 0;
+    padding: 0 12px;
 
     // the package name gives way first; the server version stays whole
     span:first-child {
@@ -38,6 +38,9 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--neo-text-primary, #f1f1f1);
     }
     span:last-child {
         flex: none;
@@ -47,8 +50,7 @@
     color: var(--neo-text-tertiary, #a3a3a3);
 
     strong {
-        color: var(--neo-accent-text, #4199ff); // current server version → blue
-        font-weight: 600;
+        font-weight: 400;
     }
 }
 
@@ -71,13 +73,15 @@
     // A floor, so a package with one or two versions still gets a menu of some
     // presence — but never more than the 40vh column leaves after the header and
     // the button row (~90px), or the card would scroll again on a short window.
-    min-height: min(180px, calc(40vh - 90px));
+    min-height: min(120px, calc(40vh - 90px));
     max-height: 320px;
     margin: 0 -#{t.$spacing-4};
 }
 
 .pkg-version-menu-list {
-    flex: 0 0 156px;
+    flex: 0 0 150px;
+    box-sizing: border-box;
+    padding: 6px;
     overflow-y: auto;
     border-right: 1px solid var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
 }
@@ -87,14 +91,16 @@
 .pkg-version-menu-row {
     display: flex;
     align-items: center;
-    gap: 6px;
     width: 100%;
-    padding: 5px 10px;
+    gap: 9px;
+    height: 28px;
+    padding: 0 8px;
     border: 0;
-    border-radius: 0; // the global button radius (src/index.css) must not round a list row
+    border-radius: t.rounded(6px);
     background: transparent;
-    color: var(--neo-text-primary, #f1f1f1);
-    font-size: 12px;
+    color: t.$text-secondary;
+    font-size: 13px;
+    font-weight: 400;
     text-align: left;
     cursor: pointer;
 
@@ -105,14 +111,14 @@
     &--selected {
         background-color: t.$side-selected-bg;
         color: t.$selected-text;
+        font-weight: 500;
     }
-    &--dim {
+    &--dim:not(.pkg-version-menu-row--selected) {
         color: var(--neo-text-tertiary, #a3a3a3);
     }
 }
 
 .pkg-version-menu-ver {
-    font-family: 'D2Coding', monospace;
     font-variant-numeric: tabular-nums;
     // a long tag (10.20.30-rc.20261130) gives way and SCROLLS sideways to show the rest;
     // the badges and the dot stay whole
@@ -125,7 +131,7 @@
     }
 }
 
-// the badges and the fit dot, together at the right end of the row
+// the badges, together at the right end of the row
 .pkg-version-menu-tags {
     display: flex;
     align-items: center;
@@ -135,19 +141,20 @@
 }
 
 .pkg-version-menu-dot {
-    width: 8px;
-    height: 8px;
+    order: -1;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     flex-shrink: 0;
 
     &--ok {
-        background-color: var(--neo-success-main, #37aa3b);
+        background-color: t.$success-text;
     }
     &--warn {
-        background-color: var(--neo-warning-main, #d67f00);
+        background-color: t.$warning-text;
     }
     &--bad {
-        background-color: var(--neo-error-main, rgb(255, 83, 83));
+        background-color: t.$error-text;
     }
     // the hub has not answered: neither yes nor no (issue #1587)
     &--waiting {
@@ -160,19 +167,17 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 12px;
+    gap: 4px;
+    padding: 9px 12px 10px;
     overflow-y: auto;
-    font-size: 12px;
+    font-size: 13px;
 
     &-title {
-        font-weight: 600;
+        font-weight: 500;
         color: var(--neo-text-primary, #f1f1f1);
     }
     &-sect {
-        font-size: 10.5px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        font-size: 11px;
         color: var(--neo-text-tertiary, #a3a3a3);
     }
 }
@@ -180,20 +185,18 @@
 .pkg-version-menu-checks {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
 }
 
 .pkg-version-menu-check {
     display: flex;
-    gap: 6px;
-    line-height: 1.4;
+    gap: 7px;
+    line-height: 20px;
     color: var(--neo-text-secondary, #c4c4c4);
 
     &-mark {
-        width: 12px;
         flex-shrink: 0;
-        text-align: center;
-        font-weight: 700;
+        margin-top: 3px;
     }
     &--ok &-mark {
         color: var(--neo-success-text, #9df486);
@@ -213,26 +216,37 @@
     }
 }
 
-// The menu's last row: the button at the right, what it will do on its left.
+// The menu's last row: Uninstall at the left, the picked version's button at the right.
 .pkg-version-menu-foot {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 0 -#{t.$spacing-4};
-    padding: 6px 10px;
+    gap: 8px;
+    margin: 0 -#{t.$spacing-4} -#{t.$spacing-4};
+    padding: 8px 10px;
     border-top: 1px solid var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
+
+    button {
+        height: 28px;
+        min-height: 28px;
+        padding: 0 12px;
+        font-size: 13px;
+    }
 
     // Uninstall keeps its whole name beside it
     .pkg-version-menu-uninstall {
         flex: none;
+
+        &:not(:disabled, :hover) {
+            color: t.$text-secondary;
+        }
     }
 
     // a long typed tag ends in an ellipsis rather than widening the row
-    button:not(.pkg-version-menu-uninstall) {
+    .pkg-version-menu-run {
         flex: 0 1 auto;
         min-width: 0;
-        max-width: 60%;
+        margin-left: auto;
 
         * {
             overflow: hidden;
@@ -242,23 +256,29 @@
     }
 }
 
-// up to two lines (a refusal can be long — the whole sentence is its tooltip)
+// what the button will do, or why it will not: under the checks it follows from
 .pkg-version-menu-hint {
-    flex: 1;
-    min-width: 0;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    padding-top: 6px;
+    overflow-wrap: anywhere;
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.5;
     color: var(--neo-text-tertiary, #a3a3a3);
 }
 
 // experiment mode: the list's last row, "Other version…" — a tag typed in the right pane
 .pkg-version-menu-row--other {
-    border-top: 1px dashed var(--neo-border-color-default, rgba(255, 255, 255, 0.13));
+    position: relative;
+    margin-top: 9px;
     color: var(--neo-text-tertiary, #a3a3a3);
+
+    &::before {
+        content: '';
+        position: absolute;
+        top: -5px;
+        right: 0;
+        left: 0;
+        border-top: 1px dashed t.$border-color-default;
+    }
 
     svg {
         flex-shrink: 0;
@@ -279,7 +299,8 @@
 // the final design: plain text, the dot is what carries the colour. On the picked
 // row it takes the row's selected text colour.
 .pkg-version-menu-badge {
-    font-size: 10.5px;
+    font-size: 11px;
+    font-weight: 400;
     white-space: nowrap;
     color: var(--neo-text-tertiary, #a3a3a3);
 

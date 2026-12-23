@@ -4,8 +4,8 @@ import './item.scss';
 import { APP_INFO, PKG_STATUS } from '@/api/repository/appStore';
 import { useMemo, useState } from 'react';
 import { LuEllipsis } from 'react-icons/lu';
-import { MdVerified } from 'react-icons/md';
-import { VscArchive, VscChevronDown } from 'react-icons/vsc';
+import { LuArchive, LuBadgeCheck } from 'react-icons/lu';
+import { VscChevronDown } from 'react-icons/vsc';
 import { useRecoilValue } from 'recoil';
 import { isCurUserEqualAdmin } from '@/utils';
 import { gActivePkgView, gCatalogStatus, gOpenPkgViews, gPkgBusy, gPkgHealth, gServerVersion } from '@/recoil/appStore';
@@ -46,7 +46,7 @@ const RunSwitch = ({ on, onClick, loading, disabled }: RunSwitchProps) => {
             disabled={disabled || loading}
             aria-pressed={on}
         >
-            <span className="app-store-item-switch-thumb">{loading ? <Loader width="6px" height="6px" /> : null}</span>
+            <span className="app-store-item-switch-thumb">{loading ? <Loader width="8px" height="8px" /> : null}</span>
         </button>
     );
 };
@@ -449,14 +449,14 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                 <div className="app-store-item-foot">
                     <div className={`app-store-item-meta${hasUpdate ? ' app-store-item-meta--update' : ''}`}>
                         {isInstalled ? (
-                            <span>{pItem?.installed_version ? `v${stripVPrefix(pItem.installed_version)}` : t('pkg-version.unknown-version.label')}</span>
+                            <span>{pItem?.installed_version ? stripVPrefix(pItem.installed_version) : t('pkg-version.unknown-version.label')}</span>
                         ) : (
-                            <span>{shownVersion ? `v${stripVPrefix(shownVersion)}` : t('common.unavailable.label')}</span>
+                            <span>{shownVersion ? stripVPrefix(shownVersion) : t('common.unavailable.label')}</span>
                         )}
-                        {hasUpdate && shownVersion && <span>→ {`v${stripVPrefix(shownVersion)}`}</span>}
+                        {hasUpdate && shownVersion && <span>→ {stripVPrefix(shownVersion)}</span>}
                         {isLocalSource && (
                             <span className="local" title={t('app-card.local.title')}>
-                                <VscArchive size={11} />
+                                <LuArchive size={12} />
                                 <span>{t('app-card.local.label')}</span>
                             </span>
                         )}
@@ -464,7 +464,7 @@ export const AppItem = ({ pItem, onPlan }: { pItem: APP_INFO; onPlan: (request: 
                             <span className="publisher" title={pItem.github.organization}>
                                 <span>{pItem.github.organization}</span>
                                 {pItem.github.organization === 'machbase' && (
-                                    <MdVerified size={12} className="app-store-item-verified" title={t('app-card.verified.label')} />
+                                    <LuBadgeCheck size={12} className="app-store-item-verified" title={t('app-card.verified.label')} />
                                 )}
                             </span>
                         )}

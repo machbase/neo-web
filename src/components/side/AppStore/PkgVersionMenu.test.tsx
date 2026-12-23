@@ -45,6 +45,7 @@ const renderMenu = (card = LEGACY, mode: CatalogMode = 'online') => {
 };
 
 const foot = () => document.querySelector('.pkg-version-menu-foot') as HTMLElement;
+const hintText = () => document.querySelector('.pkg-version-menu-hint')?.textContent;
 
 beforeEach(() => {
     mockExperiment = true;
@@ -52,7 +53,8 @@ beforeEach(() => {
 
 test('the button is in the last row, with what it will do beside it', () => {
     const { onPick } = renderMenu();
-    expect(foot().textContent).toBe('Only this package changes.Update to 1.0.0');
+    expect(hintText()).toBe('Only this package changes.');
+    expect(foot().textContent).toBe('Update to 1.0.0');
     fireEvent.click(screen.getByRole('button', { name: 'Update to 1.0.0' }));
     expect(onPick).toHaveBeenCalledWith({ kind: 'update', name: 'neo-pkg-legacy', version: '1.0.0' });
 });
@@ -65,7 +67,8 @@ test('"Other version…" turns the right pane into a field; Enter acts like the 
 
     const field = screen.getByPlaceholderText('e.g. 1.0.6-dev');
     fireEvent.change(field, { target: { value: ' 1.0.6-dev ' } });
-    expect(foot().textContent).toBe('Downloads this tag from GitHub after you confirm in the next step.Update to 1.0.6-dev');
+    expect(hintText()).toBe('Downloads this tag from GitHub after you confirm in the next step.');
+    expect(foot().textContent).toBe('Update to 1.0.6-dev');
 
     // The Enter is consumed here: left alone, it would also press the confirm button
     // the next window focuses as it opens.
@@ -84,7 +87,8 @@ test.each([
     renderMenu();
     fireEvent.click(screen.getByRole('button', { name: /Other version/ }));
     fireEvent.change(screen.getByPlaceholderText('e.g. 1.0.6-dev'), { target: { value: tag } });
-    expect(foot().textContent).toBe(`${hint}Update to ${tag}`);
+    expect(hintText()).toBe(hint);
+    expect(foot().textContent).toBe(`Update to ${tag}`);
     expect((screen.getByRole('button', { name: `Update to ${tag}` }) as HTMLButtonElement).disabled).toBe(!canRun);
     expect(screen.queryByText(/Not in the catalog/)).not.toBeInTheDocument();
 });
@@ -99,9 +103,10 @@ test('a version that needs something only the hub could have is neither fit nor 
     const needs = { ...LEGACY, versions: [{ ...hub('1.0.0', { neoDependencies: { 'neo-pkg-core': '^1.0.0' } }), origin: { from: 'local' as const, ref: '1.0.0' } }, hub('0.9.0')] };
     renderMenu(needs, 'waiting');
     const row = document.querySelector('.pkg-version-menu-row') as HTMLElement;
-    expect(row).toHaveTextContent('v1.0.0defaultlocal');
+    expect(row).toHaveTextContent('1.0.0defaultlocal');
     expect(row.querySelector('.pkg-version-menu-dot')).toHaveClass('pkg-version-menu-dot--waiting');
     expect(screen.getByText('neo-pkg-core ^1.0.0 — looking on the hub…')).toBeInTheDocument();
-    expect(foot().textContent).toBe('Looking for neo-pkg-core on the hub… neo-pkg-legacy needs ^1.0.0.Update to 1.0.0');
+    expect(hintText()).toBe('Looking for neo-pkg-core on the hub… neo-pkg-legacy needs ^1.0.0.');
+    expect(foot().textContent).toBe('Update to 1.0.0');
     expect(screen.getByRole('button', { name: 'Update to 1.0.0' })).toBeDisabled();
 });

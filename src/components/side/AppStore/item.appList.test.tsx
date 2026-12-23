@@ -391,7 +391,7 @@ describe('Remove directory does not select the card', () => {
 // ---------------------------------------------------------------------------
 // The version menu and the plan window are PORTALS (rendered into document.body),
 // yet React bubbles their click events up the COMPONENT tree - through AppItem to
-// the row's open handler. Picking "v1.1.0 update ->" therefore raised the update
+// the row's open handler. Picking 1.1.0 and its button therefore raised the update
 // prompt AND opened the package behind it.
 describe("clicks inside the card's portals do not open the package", () => {
     const updatableCard = () => ({
@@ -411,7 +411,7 @@ describe("clicks inside the card's portals do not open the package", () => {
     // the plan window, which asks first like every path (nothing else changes here).
     const pickVersion = async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Select version' }));
-        fireEvent.click(screen.getByRole('button', { name: /v1\.1\.0/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^1\.1\.0/ }));
         await settle();
         fireEvent.click(screen.getByRole('button', { name: 'Update to 1.1.0' }));
         await settle();
