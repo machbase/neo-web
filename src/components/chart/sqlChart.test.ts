@@ -1,5 +1,7 @@
 import { chartColumns, chartData, firstSettings, numberText, pickSplit, pickX, toggleY, wallTime, zoneName } from './sqlChart';
-import { barLayout, timeText, valueNear } from './sqlChartOption';
+import { init } from 'echarts';
+import { roundTicks } from '@/components/screens/catalog/valueTicks';
+import { barLayout, sqlChartOption, timeText, valueNear } from './sqlChartOption';
 
 const at = (aMinute: number) => `2026-12-23 10:${String(aMinute).padStart(2, '0')}:00 +09:00`;
 const TAGS = chartColumns({ columns: ['NAME', 'TIME', 'VALUE', 'N'], types: ['string', 'datetime', 'double', 'int32'] });
@@ -102,4 +104,31 @@ test('bars stand side by side until one would be under 2px', () => {
 
 test('a number keeps the figures that tell it', () => {
     expect([3, 2.123456, 0.0001234, -0.5].map(numberText)).toEqual(['3', '2.1235', '0.0001234', '-0.5']);
+});
+
+test('a value axis is in full until the billions, and from 0 to 1 with nothing but zeros', () => {
+    expect([0, 0.3, 0.6].map(roundTicks(0, 0, 4))).toEqual(['0', '0.3', '0.6']);
+    expect([300_000, 1_200_000].map(roundTicks(0, 1_100_000, 4))).toEqual(['300,000', '1,200,000']);
+    expect([1e9, 5e9].map(roundTicks(1e9, 5e9, 4))).toEqual(['1e9', '5e9']);
+});
+
+test.each<['line' | 'bar' | 'dot', number[]]>([
+    ['line', [1012.052, 1012.063]],
+    ['dot', [1012.052, 1012.063]],
+    ['line', [1_766_500_100, 1_766_501_800]],
+    ['line', [500_000_001, 500_000_009]],
+    ['line', [7.125]],
+    ['line', [0]],
+    ['line', [0, 1_200_000]],
+    ['bar', [1012.052, 1012.063]],
+    ['bar', [-0.00002, 0.00003]],
+    ['bar', [2e12, 5e12]],
+])('a %s of %j has a different number at every place of its axis', (aShape, aValues) => {
+    const sChart = init(null as any, undefined, { renderer: 'svg', ssr: true, width: 600, height: 300 });
+    const points = aValues.map((aValue, i): [number, number] => [i * 60_000, aValue]);
+    sChart.setOption(sqlChartOption({ series: [{ key: 'a', name: 'a', color: '#6f93ff', points }] as any, categories: undefined }, aShape, 600) as any);
+    const sLabels = ((sChart as any).getModel().getComponent('yAxis').axis.getViewLabels() as { formattedLabel: string }[]).map(({ formattedLabel }) => formattedLabel);
+    sChart.dispose();
+    expect(sLabels.length).toBeGreaterThan(1);
+    expect(new Set(sLabels).size).toBe(sLabels.length);
 });

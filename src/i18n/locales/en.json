@@ -13431,6 +13431,9 @@
             "chart-first-names": {
                 "label": "first {{shown}} of {{all}} names"
             },
+            "chart-last-bars": {
+                "label": "last {{shown}} bars"
+            },
             "chart-no-number": {
                 "title": "No number column to draw",
                 "body": "Select a number column as well to see a chart."

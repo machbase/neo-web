@@ -235,7 +235,7 @@ const Drawing = ({ run, columns, settings, onChange, answer, onRetry }: Omit<Con
                         </Button>
                     }
                 >
-                    {answer.reason}
+                    {answer.reason ?? t('workspace.no-response.error')}
                 </Screen.State>
             ) : answer.rows.length ? (
                 <Plot rows={answer.rows} columns={columns} settings={settings} note={note(styles.noteLow)} />

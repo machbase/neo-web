@@ -13353,6 +13353,9 @@
             "chart-first-names": {
                 "label": "{{all}}개 중 {{shown}}개"
             },
+            "chart-last-bars": {
+                "label": "마지막 {{shown}}개"
+            },
             "chart-no-number": {
                 "title": "차트로 그릴 숫자 컬럼이 없습니다",
                 "body": "숫자 컬럼을 함께 조회하면 차트로 볼 수 있습니다."

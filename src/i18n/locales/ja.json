@@ -13351,6 +13351,9 @@
             "chart-first-names": {
                 "label": "{{all}} 件の名前のうち最初の {{shown}} 件"
             },
+            "chart-last-bars": {
+                "label": "最後の {{shown}} 件"
+            },
             "chart-no-number": {
                 "title": "グラフにできる数値列がありません",
                 "body": "グラフを表示するには、数値列も SELECT に含めてください。"

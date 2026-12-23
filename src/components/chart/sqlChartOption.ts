@@ -1,9 +1,13 @@
 import i18n from '@/i18n';
 import { APP_CHART_LINE, resolveEchartsColor } from '@/design-system/theme';
+import { roundTicks } from '@/components/screens/catalog/valueTicks';
 import { numberText, type ChartData, type ChartSeries, type ChartShape } from './sqlChart';
 
 /** The plot's place in the chart's box. */
 export const GRID = { left: 48, right: 16, top: 12, bottom: 26 };
+
+/** About how many steps the vertical axis is cut in. */
+const VALUE_STEPS = 4;
 
 const faint = (aColor: string, aAlpha: number) =>
     `rgba(${[1, 3, 5].map((i) => parseInt(aColor.slice(i, i + 2), 16)).join(', ')}, ${aAlpha})`;
@@ -45,9 +49,6 @@ const tooltip = (aSeries: readonly ChartSeries[], aCategories: readonly string[]
     }
     return sBox;
 };
-
-/** A round value on an axis: 2.5, not 2.50. */
-const tickText = (aValue: number) => (Math.abs(aValue) >= 1e9 ? aValue.toExponential(2) : aValue.toLocaleString('en-US', { maximumSignificantDigits: 6 }));
 
 /** Bars stand side by side while each can be 2px wide; past that they share one place. */
 export const barLayout = (aSeries: readonly ChartSeries[], aPlaces: number | undefined, aWidth: number) => {
@@ -109,6 +110,8 @@ export const sqlChartOption = ({ series, categories }: Pick<ChartData, 'series' 
             { ...sLineOf, step: 'middle', symbol: 'none' },
         ];
     };
+    const sValues = series.flatMap(({ points }) => points.flatMap(([, aValue]) => (aValue === null ? [] : [aValue]))).concat(aShape === 'bar' ? 0 : []);
+    const [sLow, sHigh] = sValues.reduce(([aLow, aHigh], aValue) => [Math.min(aLow, aValue), Math.max(aHigh, aValue)], [Infinity, -Infinity]);
     return {
         animation: false,
         // the times are the zone's clock held as UTC (`wallTime`)
@@ -138,8 +141,8 @@ export const sqlChartOption = ({ series, categories }: Pick<ChartData, 'series' 
             type: 'value',
             // a bar is measured from zero
             scale: aShape !== 'bar',
-            splitNumber: 4,
-            axisLabel: { ...sAxisText, formatter: tickText },
+            splitNumber: VALUE_STEPS,
+            axisLabel: { ...sAxisText, formatter: sLow <= sHigh ? roundTicks(sLow, sHigh, VALUE_STEPS) : roundTicks(0, 1, VALUE_STEPS) },
             splitLine: sLine,
         },
         tooltip: {

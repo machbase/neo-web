@@ -103,6 +103,14 @@ test('a failed read tells why and is asked again by the button, with the choices
     expect(ask).toHaveBeenCalledTimes(2);
 });
 
+test("a cut connection is told in the screen's words, not the browser's", async () => {
+    ask.mockResolvedValueOnce(Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' }));
+    render(draw(run()));
+    expect(await screen.findByTestId('sql-chart-retry')).toBeInTheDocument();
+    expect(screen.queryByText('Network Error')).toBeNull();
+    expect(screen.getByText(/server did not respond|not respond|did not answer/i)).toBeInTheDocument();
+});
+
 test('with nothing to draw it asks for nothing: an INSERT is not run again', () => {
     const { rerender } = render(draw(run({ columns: ['MESSAGE'], types: ['string'], rows: [['a row inserted.']] })));
     expect(screen.getByText('There is no number column to draw')).toBeInTheDocument();

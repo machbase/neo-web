@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getTqlChart } from '@/api/repository/machiot';
-import { getChartRequestFailureDetails } from '@/utils/fileRequestResult';
+import { getChartRequestFailureDetails, getFileRequestFailure } from '@/utils/fileRequestResult';
 import { sqlChartRowsFormatter } from '@/utils/sqlFormatter';
 import { CHART_ROWS, type ChartRun } from './sqlChart';
 
-export type ChartRows = { status: 'loading' } | { status: 'failed'; reason?: string } | { status: 'ready'; rows: ChartRun['rows'] };
+/** The request did not get to the server, or its answer did not come back: what the browser calls that is not a reason. */
+const isUnanswered = (aAnswer: unknown) => !!getFileRequestFailure(aAnswer)?.transport;
+
+export type ChartRows = { status: 'loading' } | { status: 'failed'; /** The server's own words; none when it did not answer. */ reason?: string } | { status: 'ready'; rows: ChartRun['rows'] };
 
 /** The run's rows, asked for once: when the chart is first looked at, and again by `retry`. */
 export const useChartRows = (aRun: ChartRun | undefined, aIsShown: boolean) => {
@@ -24,9 +27,9 @@ export const useChartRows = (aRun: ChartRun | undefined, aIsShown: boolean) => {
             rows =
                 sFailure === undefined
                     ? { status: 'ready', rows: sAnswer.data.data.rows }
-                    : { status: 'failed', reason: sFailure && !sFailure.fallbackUsed ? sFailure.reason : undefined };
-        } catch (e) {
-            rows = { status: 'failed', reason: e instanceof Error ? e.message : undefined };
+                    : { status: 'failed', reason: sFailure && !sFailure.fallbackUsed && !isUnanswered(sAnswer) ? sFailure.reason : undefined };
+        } catch {
+            rows = { status: 'failed' };
         }
         if (!abort.signal.aborted) setState({ run, rows });
     }, []);
