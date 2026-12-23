@@ -9742,6 +9742,9 @@
             "brand": {
                 "label": "MACHBASE NEO"
             },
+            "banner-recent": {
+                "label": "最近的值"
+            },
             "title": "工作区",
             "new-sql": {
                 "label": "新建 SQL"

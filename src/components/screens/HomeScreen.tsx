@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { LuArrowRight, LuArrowUpRight, LuBraces, LuCloudUpload, LuLayoutDashboard, LuPlug, LuPlus, LuSlidersHorizontal, LuSquareTerminal, LuStar, LuX } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
 import { Button, IconButton, Screen, Toast } from '@/design-system/components';
+import { currentScheme, useThemeVersion } from '@/design-system/theme';
 import { SCREEN_ICONS } from '@/components/workspaceNav/menu';
 import { requestSidePanel } from '@/components/workspaceNav/useNavActions';
 import { STARTER_TEMPLATES, type StarterTemplate } from '@/components/newBoard/starterTemplates';
@@ -18,6 +19,7 @@ import { removeRecentFile, restoreRecentFile, sameFile, useRecentFiles, type Rec
 import { useShortTime } from '@/utils/shortTime';
 import { HOME_LISTS, homeListLabel, useHomeSettings, type HomeList, type HomeSettings } from './home/homeSettings';
 import { HomeSettingsModal } from './home/HomeSettingsModal';
+import { IntakeArt } from './home/IntakeArt';
 import { Relief } from './home/Relief';
 import { ServerActivity } from './home/ServerActivity';
 import { useFileDrop } from './home/useFileDrop';
@@ -136,6 +138,7 @@ export const HomeScreen = () => {
     const { t } = useTranslation();
     const open = useHomeOpen();
     const sActive = useActiveTabKind() === 'home';
+    useThemeVersion(); // the banner's drawing is the scheme's own
     const sVersion = useRecoilValue(gServerVersion);
     const sShells: HomeTool[] = useRecoilValue<any>(gShellList) ?? [];
     const sRecents = useRecentFiles();
@@ -235,7 +238,7 @@ export const HomeScreen = () => {
             <Screen.Body>
                 <div className={styles.home}>
                     <section className={styles.hero}>
-                        <Relief />
+                        {currentScheme() === 'light' ? <Relief /> : <IntakeArt />}
                         <div className={styles.heroText}>
                             <small className={styles.overline}>
                                 <i aria-hidden="true" />
@@ -243,7 +246,7 @@ export const HomeScreen = () => {
                             </small>
                             {/* the screen's focus target, as Screen.Header's title is on the other screens */}
                             <h1 tabIndex={-1} data-screen-title>
-                                {t('workspace.home.title')}
+                                {t('workspace.nav.home.label')}
                             </h1>
                             <div className={styles.heroActions}>
                                 <Button

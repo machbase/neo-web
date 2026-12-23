@@ -9735,6 +9735,9 @@
             "brand": {
                 "label": "MACHBASE NEO"
             },
+            "banner-recent": {
+                "label": "최근 값"
+            },
             "title": "작업 공간",
             "new-sql": {
                 "label": "새 SQL"

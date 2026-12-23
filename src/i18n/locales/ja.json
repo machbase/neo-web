@@ -9733,6 +9733,9 @@
             "brand": {
                 "label": "MACHBASE NEO"
             },
+            "banner-recent": {
+                "label": "最近の値"
+            },
             "title": "ワークスペース",
             "new-sql": {
                 "label": "新規SQL"
