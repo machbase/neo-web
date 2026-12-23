@@ -13,11 +13,11 @@ jest.mock('@/api/repository/api', () => ({
 jest.mock('@/utils/currentDatabaseState', () => ({ isMountedDatabaseName: () => false, normalizeDatabaseId: (a: any) => a }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys', isCurUserEqualAdmin: () => true }));
 
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import { RecoilRoot } from 'recoil';
 import { TableInfo } from './TableInfo';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
-import { getRecordCount } from '@/api/repository/api';
+import { getColumnIndexInfo, getRecordCount, getTableInfo } from '@/api/repository/api';
 import { formatRowCount } from './utils';
 
 // row: DB_NM, USER_NM, TB_NM, TB_ID, TB_TYPE, …
@@ -50,6 +50,20 @@ test.each([
     });
     expect(getRecordCount).toHaveBeenCalledTimes(2);
     expect(screen.getByText('1.2K')).toBeInTheDocument();
+});
+
+// issue #1610 — a count that was never read is not 0
+test.each([
+    ['still being read', () => new Promise(() => {})],
+    ['failed', async () => ({ success: false, data: { reason: 'server busy' } })],
+])('a first count read that is %s leaves the row and its tooltip without a count', async (_label, aAnswer) => {
+    (getRecordCount as jest.Mock).mockImplementation(aAnswer);
+    await act(async () => {
+        render(<RecoilRoot><TableInfo pShowHiddenObj pValue={TREE('MACHBASEDB', { DEMO: [TABLE('MACHBASEDB', 'DEMO', 'T1', 3)] })} pRefresh={0} /></RecoilRoot>);
+    });
+    const row = screen.getByTestId('db-table-MACHBASEDB.DEMO.T1');
+    expect(row).toHaveTextContent(/^T1$/);
+    expect(row).toHaveAttribute('data-tooltip-content', 'MACHBASEDB.DEMO.T1\ntag table\nPrivileges: SELECT, INSERT');
 });
 
 test('a table that really is empty still reads 0', async () => {
@@ -158,4 +172,70 @@ test('a translated tooltip keeps every digit of a large row count and the SQL pr
         expect(screen.getByTestId('db-table-MACHBASEDB.DEMO.T1')).toHaveAttribute('data-tooltip-content', 'MACHBASEDB.DEMO.T1\ntag 테이블 · 9,007,199,254,740,993행\n권한: SELECT, INSERT');
         expect(getRecordCount).toHaveBeenCalledTimes(1);
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+// issue #1610 — columns and indexes that could not be read looked like a table that has none
+describe('a table whose columns and indexes cannot be read', () => {
+    const FAIL = { status: 500, statusText: 'Internal Server Error', headers: {}, data: { success: false, reason: 'server busy' } };
+    const NETWORK = Object.assign(new Error('Network Error'), { isAxiosError: true });
+    const ROWS = (rows: any[]) => ({ success: true, data: { rows } });
+    const COLUMNS = ROWS([['LEVEL', 5, 8, 1, 0]]);
+    const INDEXES = ROWS([['LEVEL', 'LEVEL_IDX', 6]]);
+    const settle = () => act(async () => { jest.advanceTimersByTime(400); });
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        (getRecordCount as jest.Mock).mockResolvedValue(COUNT(1));
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const unfold = async () => {
+        await act(async () => {
+            render(<RecoilRoot><TableInfo pShowHiddenObj pValue={TREE('MACHBASEDB', { SYS: [TABLE('MACHBASEDB', 'SYS', 'T1')] })} pRefresh={0} /></RecoilRoot>);
+        });
+        await act(async () => { fireEvent.click(screen.getByTestId('db-table-MACHBASEDB.SYS.T1')); });
+        await settle();
+        return within(screen.getByTestId('db-table-tree-MACHBASEDB.SYS.T1'));
+    };
+    const press = async (aNode: HTMLElement) => {
+        await act(async () => { fireEvent.click(aNode); });
+        await settle();
+    };
+
+    test.each([[FAIL, 'server busy'], [NETWORK, 'Network Error']])('says why in each place, and Retry reads it again', async (aFailure, aReason) => {
+        (getTableInfo as jest.Mock).mockResolvedValueOnce(aFailure).mockResolvedValue(COLUMNS);
+        (getColumnIndexInfo as jest.Mock).mockResolvedValueOnce(aFailure).mockResolvedValue(INDEXES);
+        const tree = await unfold();
+        expect(tree.getByTestId('indexes-toggle')).toHaveTextContent(/^index$/);
+        expect(tree.getByTestId('indexes-toggle')).not.toHaveAttribute('aria-expanded');
+        expect(tree.getByTestId('indexes-load-error')).toHaveTextContent("Couldn't load · " + aReason);
+        await press(tree.getByTestId('columns-toggle'));
+        expect(tree.getByTestId('columns-load-error')).toHaveTextContent("Couldn't load · " + aReason);
+
+        await press(tree.getByTestId('columns-load-error-retry'));
+        await press(tree.getByTestId('indexes-load-error-retry'));
+        expect(tree.queryByRole('alert')).not.toBeInTheDocument();
+        expect(tree.getByTestId('column-LEVEL')).toBeInTheDocument();
+        await press(tree.getByTestId('indexes-toggle'));
+        expect(tree.getByTestId('index-LEVEL_IDX:LEVEL')).toBeInTheDocument();
+    });
+
+    test('columns read before stay under the reason', async () => {
+        (getTableInfo as jest.Mock).mockResolvedValueOnce(COLUMNS).mockResolvedValue(FAIL);
+        (getColumnIndexInfo as jest.Mock).mockResolvedValue(INDEXES);
+        const tree = await unfold();
+        await press(tree.getByTestId('columns-toggle'));
+        await press(tree.getByTestId('columns-toggle'));
+        await press(tree.getByTestId('columns-toggle'));
+        expect(tree.getByTestId('columns-load-error')).toHaveTextContent('Not refreshed · server busy');
+        expect(tree.getByTestId('column-LEVEL')).toBeInTheDocument();
+    });
+
+    test('a table without indexes says nothing about them', async () => {
+        (getColumnIndexInfo as jest.Mock).mockResolvedValue(ROWS([]));
+        const tree = await unfold();
+        expect(tree.getByTestId('columns-toggle')).toBeInTheDocument();
+        expect(tree.queryByTestId('indexes-toggle')).not.toBeInTheDocument();
+        expect(tree.queryByRole('alert')).not.toBeInTheDocument();
+    });
 });

@@ -21,6 +21,8 @@ import { Alert, Button, Input, Page, Side } from '@/design-system/components';
 import { useTabSelector } from '@/features/tabs/runtime';
 import { DbFilterStat, formatCount, normalizeQuery } from './explorerFilter';
 import { HighlightedName } from './HighlightedName';
+import { useSideRead } from '@/hooks/useSideRead';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
 import { TableTypeFilterMenu } from './TableTypeFilterMenu';
 import { TableTypeIcon } from './TableTypeIcon';
 
@@ -434,7 +436,8 @@ const DISABLED_TABLE_TYPES = ['exception'];
 const TableDiv = (props: TableDivPropsType): JSX.Element => {
     const { t } = useTranslation();
     const [sIsOpen, setIsOpen] = useState<boolean>(false);
-    const [sRecordCount, setRecordCount] = useState<number | string>(0);
+    // undefined until it has been read
+    const [sRecordCount, setRecordCount] = useState<number | string>();
     // v8.7 sends PRIV as an int64 bitmask, so the old `split('|')[1]` threw here and took the
     // whole explorer down with it. The label is derived from the mask instead.
     const sPriv = describeTablePrivilege(props?.pPriv);
@@ -448,10 +451,12 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
         return sOpen?.kind === 'DBTable' && isSameTable(sOpen.page.tableInfo, props.pTable);
     });
 
+    // a press shows the table and unfolds it, or folds it when it is already the one on screen (#1610);
+    // the arrow and the ← → keys only fold and unfold
     const handleTableDetail = () => {
         if (sIsDisabled) return;
         props.pHandleDBTablePage(props.pUserName, props.pTable);
-        setIsOpen(!sIsOpen);
+        setIsOpen(!(sIsActive && sIsOpen));
     };
 
     const fetchRecordCount = async () => {
@@ -494,8 +499,10 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
             : [
                   t('db-tree.table-info.label', { type: props.pTableType, privilege: '' }).trim(),
                   // Only the plural rule uses Number. The displayed count can be a 64-bit integer string.
-                  t('workspace.controls.table-rows.label', { count: Number(sRecordCount), countText: formatCount(sRecordCount) }),
-              ].join(' · '),
+                  sRecordCount !== undefined && t('workspace.controls.table-rows.label', { count: Number(sRecordCount), countText: formatCount(sRecordCount) }),
+              ]
+                  .filter(Boolean)
+                  .join(' · '),
         sPriv && t('workspace.controls.privileges.label', { privileges: sPriv }),
     ]
         .filter(Boolean)
@@ -526,7 +533,7 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
                     </Side.ItemText>
                 </Side.ItemContent>
                 <div className="db-explorer-row-tail is-count">
-                    {!sIsDisabled && <span className="r-txt">{formatRowCount(sRecordCount)}</span>}
+                    {!sIsDisabled && sRecordCount !== undefined && <span className="r-txt">{formatRowCount(sRecordCount)}</span>}
                     <div className="db-explorer-row-actions">
                         <Button.Copy size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.copy-table.label')} aria-label={t('db-tree.copy-table.label')} onClick={handleCopyTableName} />
                         {sIsTagTable && !sIsDisabled && (
@@ -541,7 +548,7 @@ const TableDiv = (props: TableDivPropsType): JSX.Element => {
                         )}
                     </div>
                 </div>
-                {!sIsDisabled && <Side.ItemArrow isOpen={sIsOpen} />}
+                {!sIsDisabled && <Side.ItemArrow isOpen={sIsOpen} onToggle={() => setIsOpen(!sIsOpen)} />}
             </Side.Item>
             {!sIsDisabled && sIsOpen && (
                 <ColumnDiv
@@ -592,15 +599,16 @@ const ColumnRow = ({ pColumn, pDepth }: { pColumn: (string | number)[]; pDepth: 
 const IndexRow = ({ pIndex, pTableType, pDepth }: { pIndex: (string | number)[]; pTableType: number; pDepth: number }): JSX.Element => {
     const { t } = useTranslation();
     const sIndexName = pIndex[1].toString();
+    const sIndexType = `${CheckIndexFlag(Number(pIndex[2]), pTableType)} (${pIndex[0]})`.trim();
 
     return (
-        <Side.Item data-testid={`index-${getIndexRowKey(sIndexName, pIndex[0])}`} className="db-explorer-row" depth={pDepth}>
+        <Side.Item data-testid={`index-${getIndexRowKey(sIndexName, pIndex[0])}`} className="db-explorer-row" depth={pDepth} tooltip={`${sIndexName}\n${sIndexType}`}>
             <Side.ItemContent>
                 <Side.ItemText>{sIndexName}</Side.ItemText>
             </Side.ItemContent>
             <div className="db-explorer-row-tail">
                 <span className="r-txt" data-testid="index-type">
-                    {CheckIndexFlag(Number(pIndex[2]), pTableType)} ({pIndex[0]})
+                    {sIndexType}
                 </span>
                 <div className="db-explorer-row-actions">
                     <Button.Copy size="side" variant="ghost" isToolTip toolTipContent={t('db-tree.copy-index.label')} aria-label={t('db-tree.copy-index.label')} onClick={() => ClipboardCopy(sIndexName)} />
@@ -638,6 +646,13 @@ const LabelSkeleton = ({ depth }: { depth: number }) => {
     );
 };
 
+/** A catalog read's rows, as useSideRead takes them. */
+const readRows = async (aRead: Promise<any>) => {
+    const sRes = await aRead;
+    const sFailure = getFileRequestFailureDetails(sRes);
+    return sFailure ? { success: false, ...sFailure } : { success: true, data: (sRes.data?.rows ?? []) as (string | number)[][] };
+};
+
 const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
     const { t } = useTranslation();
     const [sColOpen, setColOpen] = useState<boolean>(false);
@@ -646,7 +661,8 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
     const [sIndexList, setIndexList] = useState<(string | number)[][]>([]);
     const [sColumnsLoading, setColumnsLoading] = useState<boolean>(false);
     const [sIndexLoading, setIndexLoading] = useState<boolean>(true);
-    const [sIndexFetched, setIndexFetched] = useState<boolean>(false);
+    const sColumnRead = useSideRead(`columns:${props.pTableKey}`, () => readRows(getTableInfo(props.pDatabaseId, props.pTableId)), setColumnList, t('db-tree.load-columns-error.error'));
+    const sIndexRead = useSideRead(`indexes:${props.pTableKey}`, () => readRows(getColumnIndexInfo(props.pDatabaseId, props.pTableId)), setIndexList, t('file-save.request-failed.error'));
 
     const checkDisplay = (aColumn: string, aData?: (string | number)[]): boolean => {
         // if (!props.pShowHiddenObj) return true;
@@ -669,16 +685,10 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
 
         if (newColOpen) {
             setColumnsLoading(true);
-            try {
-                const res = await getTableInfo(props.pDatabaseId, props.pTableId);
-                if (res.data && res.data.rows) {
-                    setColumnList(res.data.rows);
-                }
-            } finally {
-                setTimeout(() => {
-                    setColumnsLoading(false);
-                }, 350);
-            }
+            await sColumnRead.reload();
+            setTimeout(() => {
+                setColumnsLoading(false);
+            }, 350);
         }
     };
 
@@ -689,19 +699,10 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
     useEffect(() => {
         const fetchIndexCheck = async () => {
             setIndexLoading(true);
-            try {
-                const res = await getColumnIndexInfo(props.pDatabaseId, props.pTableId);
-                if (res.data && res.data.rows && res.data.rows.length > 0) {
-                    setIndexList(res.data.rows);
-                }
-                setIndexFetched(true);
-            } catch {
-                setIndexFetched(true);
-            } finally {
-                setTimeout(() => {
-                    setIndexLoading(false);
-                }, 350);
-            }
+            await sIndexRead.reload();
+            setTimeout(() => {
+                setIndexLoading(false);
+            }, 350);
         };
 
         fetchIndexCheck();
@@ -730,7 +731,16 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                     </Side.Item>
                     {sColOpen && (
                         <>
-                            {sColumnsLoading ? (
+                            {sColumnRead.error && (
+                                <Side.LoadError
+                                    data-testid="columns-load-error"
+                                    pReason={sColumnRead.error}
+                                    pLastLoadedAt={sColumnList.length > 0 ? sColumnRead.loadedAt : undefined}
+                                    pRetrying={sColumnRead.loading}
+                                    pOnRetry={sColumnRead.reload}
+                                />
+                            )}
+                            {sColumnsLoading && !sColumnRead.error ? (
                                 <ColumnSkeleton count={3} depth={props.pDepth + 1} />
                             ) : visibleColumns.length > 50 ? (
                                 <Virtuoso
@@ -750,18 +760,27 @@ const ColumnDiv = (props: ColumnDivPropsType): JSX.Element => {
                     )}
 
                     {/* Index Section */}
-                    {sIndexFetched && visibleIndexes.length > 0 && (
+                    {(visibleIndexes.length > 0 || sIndexRead.error) && (
                         <>
-                            <Side.Item data-testid="indexes-toggle" depth={props.pDepth} onClick={handleIndexToggle}>
+                            <Side.Item data-testid="indexes-toggle" depth={props.pDepth} onClick={visibleIndexes.length > 0 ? handleIndexToggle : undefined}>
                                 <Side.ItemContent>
                                     <Side.ItemIcon>
                                         <LuListOrdered size={16} />
                                     </Side.ItemIcon>
                                     <Side.ItemText>{t('db-tree.index.label')}</Side.ItemText>
                                 </Side.ItemContent>
-                                <div className="r-txt">{visibleIndexes.length}</div>
-                                <Side.ItemArrow isOpen={sIndexOpen} />
+                                {visibleIndexes.length > 0 && <div className="r-txt">{visibleIndexes.length}</div>}
+                                {visibleIndexes.length > 0 && <Side.ItemArrow isOpen={sIndexOpen} />}
                             </Side.Item>
+                            {sIndexRead.error && (
+                                <Side.LoadError
+                                    data-testid="indexes-load-error"
+                                    pReason={sIndexRead.error}
+                                    pLastLoadedAt={sIndexList.length > 0 ? sIndexRead.loadedAt : undefined}
+                                    pRetrying={sIndexRead.loading}
+                                    pOnRetry={sIndexRead.reload}
+                                />
+                            )}
                             {sIndexOpen && (
                                 <>
                                     {visibleIndexes.length > 50 ? (

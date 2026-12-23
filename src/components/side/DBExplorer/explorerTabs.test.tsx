@@ -14,6 +14,7 @@ import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { backupStatus, getTableInfo } from '@/api/repository/api';
 import { fetchQuery } from '@/api/repository/database';
 import { createTagAnalyzerBoardFromDatabaseSeries } from '@/components/tagAnalyzer/application/adapters';
+import { Side } from '@/design-system/components';
 import { BackupTableInfo, TableInfo } from './TableInfo';
 import { DBTablePage } from './tablePage';
 import { TableTypeOrderList } from './utils';
@@ -62,8 +63,10 @@ function Explorer() {
     const panels = useTabPanels(useTabBoards());
     const selected = useSelectedTabId();
     return <>
-        <BackupTableInfo pValue={[]} pBackupRefresh={jest.fn()} />
-        <TableInfo pValue={database} />
+        <Side.Root>
+            <BackupTableInfo pValue={[]} pBackupRefresh={jest.fn()} />
+            <TableInfo pValue={database} />
+        </Side.Root>
         {panels.map(({ board }) => board.type === 'DBTable'
             ? <DBTablePage key={board.id} pCode={board} pIsActiveTab={board.id === selected} />
             : null)}
@@ -210,6 +213,31 @@ test('DBTable 상세는 같은 탭에서 A → B → A 교체를 구분한다', 
     await act(async () => { fireEvent.click(row('A')); });
     expect(read.getBoards()).toMatchObject([draft, { id: 'table', code: { tableInfo: a } }]);
     expect(read.getTabMeta('table')?.remountRevision).toBe(2);
+});
+
+// issue #1610 — folding a table changed the page to it
+test('꺾쇠와 ← → 는 접고 펴기만 하고 보고 있는 표를 바꾸지 않는다', async () => {
+    await setup(a);
+    const opened = () => (read.getBoards()[1].code as any).tableInfo[3];
+    const isOpen = (name: string) => row(name).getAttribute('aria-expanded');
+    const arrow = (name: string) => row(name).querySelector('[data-side-fold]')!;
+    const press = (name: string, key: string) => act(async () => { fireEvent.keyDown(row(name), { key }); });
+
+    await act(async () => { fireEvent.click(arrow('B')); });
+    expect([isOpen('B'), opened()]).toEqual(['true', 'A']);
+    await press('B', 'ArrowLeft');
+    expect([isOpen('B'), opened()]).toEqual(['false', 'A']);
+    await press('B', 'ArrowRight');
+    expect([isOpen('B'), opened()]).toEqual(['true', 'A']);
+
+    // unfolded already, and another table is on screen: a press shows it and leaves it unfolded
+    await act(async () => { fireEvent.click(row('B')); });
+    expect([isOpen('B'), opened()]).toEqual(['true', 'B']);
+    // the one on screen: a press folds it, another unfolds it
+    await act(async () => { fireEvent.click(row('B')); });
+    expect([isOpen('B'), opened()]).toEqual(['false', 'B']);
+    await press('B', 'Enter');
+    expect([isOpen('B'), opened()]).toEqual(['true', 'B']);
 });
 
 function provideDetailColumns() {

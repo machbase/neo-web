@@ -1029,7 +1029,7 @@
 
 .neo-data-viewer .data-viewer-title-row {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     min-width: 0;
     gap: var(--spacing-8);
 }
@@ -1040,12 +1040,17 @@
     margin-bottom: 0;
 }
 
+/* In a narrow panel these go on to another line instead of out of it. The gap between the lines
+   leaves room for the range text under the refresh button. */
 .neo-data-viewer .data-viewer-title-actions,
 .neo-data-viewer .data-viewer-query-controls {
     display: flex;
     align-items: center;
-    gap: var(--spacing-8);
-    flex-wrap: nowrap;
+    /* safe: one that is wider than the panel runs out to the right, not over the refresh button */
+    justify-content: safe flex-end;
+    gap: var(--spacing-16) var(--spacing-8);
+    min-width: 0;
+    flex-wrap: wrap;
 }
 
 /* Head of the toolbar. Only the button participates in layout, so it centres against the other
@@ -1057,14 +1062,8 @@
     flex-shrink: 0;
 }
 
-.neo-data-viewer .data-viewer-query-controls {
-    min-width: 0;
-}
-
 .neo-data-viewer .data-viewer-title-actions {
     margin-left: auto;
-    flex-shrink: 0;
-    flex-wrap: nowrap;
 }
 
 .neo-data-viewer .data-viewer-scan-control {
@@ -2664,15 +2663,6 @@
 @media (max-width: 960px) {
     .neo-data-viewer .data-viewer-layout {
         grid-template-columns: 1fr;
-    }
-
-    .neo-data-viewer .data-viewer-title-row {
-        align-items: flex-start;
-    }
-
-    .neo-data-viewer .data-viewer-title-actions {
-        flex-wrap: wrap;
-        justify-content: flex-end;
     }
 }
 

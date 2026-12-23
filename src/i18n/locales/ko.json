@@ -1,11 +1,5 @@
 {
     "table-duration": {
-        "year": {
-            "label": "{{value}}년"
-        },
-        "month": {
-            "label": "{{value}}개월"
-        },
         "day": {
             "label": "{{value}}일"
         },
@@ -312,10 +306,10 @@
             "label": "검색 지우기"
         },
         "filters": {
-            "label_other": "필터 {{count}}개 · {{shown}}/{{total}} 표시"
+            "label_other": "종류 필터 · {{shown}}/{{total}} 표시"
         },
         "clear-filters": {
-            "label": "모두 지우기"
+            "label": "해제"
         }
     },
     "password": {
@@ -808,7 +802,7 @@
             "label": "파일 탐색기"
         },
         "dbexplorer": {
-            "label": "DB 탐색기"
+            "label": "데이터베이스 트리"
         },
         "shell": {
             "label": "셸"
@@ -1498,7 +1492,7 @@
             "label": "테이블 삭제"
         },
         "table-types": {
-            "label": "테이블 유형"
+            "label": "테이블 종류"
         },
         "all": {
             "label": "모두"

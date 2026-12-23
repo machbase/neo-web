@@ -1,11 +1,5 @@
 {
     "table-duration": {
-        "year": {
-            "label": "{{value}}年"
-        },
-        "month": {
-            "label": "{{value}}个月"
-        },
         "day": {
             "label": "{{value}}天"
         },
@@ -312,7 +306,7 @@
             "label": "清空搜索"
         },
         "filters": {
-            "label_other": "{{count}} 个筛选条件 · 已显示 {{shown}}/{{total}}"
+            "label_other": "类型筛选 · 已显示 {{shown}}/{{total}}"
         },
         "clear-filters": {
             "label": "全部清除"
@@ -808,7 +802,7 @@
             "label": "文件资源管理器"
         },
         "dbexplorer": {
-            "label": "数据库资源管理器"
+            "label": "数据库树"
         },
         "shell": {
             "label": "终端"

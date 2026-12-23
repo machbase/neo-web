@@ -1,11 +1,5 @@
 {
     "table-duration": {
-        "year": {
-            "label": "{{value}}y"
-        },
-        "month": {
-            "label": "{{value}}M"
-        },
         "day": {
             "label": "{{value}}d"
         },
@@ -312,8 +306,8 @@
             "label": "Clear search"
         },
         "filters": {
-            "label_one": "{{count}} filter · {{shown}}/{{total}} shown",
-            "label_other": "{{count}} filters · {{shown}}/{{total}} shown"
+            "label_one": "Type filter · {{shown}}/{{total}} shown",
+            "label_other": "Type filter · {{shown}}/{{total}} shown"
         },
         "clear-filters": {
             "label": "Clear all"

@@ -424,6 +424,8 @@ $explorer-narrow-bp: 220px;
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    // room for the tail of a g, which overflow cuts at 13px
+    line-height: 1.5;
     white-space: nowrap;
     text-overflow: ellipsis;
 }

@@ -1,11 +1,5 @@
 {
     "table-duration": {
-        "year": {
-            "label": "{{value}}年"
-        },
-        "month": {
-            "label": "{{value}}か月"
-        },
         "day": {
             "label": "{{value}}日"
         },
@@ -312,7 +306,7 @@
             "label": "検索をクリア"
         },
         "filters": {
-            "label_other": "フィルター{{count}}件 · {{shown}}/{{total}}件表示"
+            "label_other": "種別フィルター · {{shown}}/{{total}}件"
         },
         "clear-filters": {
             "label": "すべてクリア"
@@ -808,7 +802,7 @@
             "label": "ファイルエクスプローラー"
         },
         "dbexplorer": {
-            "label": "データベースエクスプローラー"
+            "label": "データベースツリー"
         },
         "shell": {
             "label": "シェル"

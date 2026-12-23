@@ -3,6 +3,7 @@ import { VECTOR_COLUMN_TYPE, VECTOR_ELEMENT_BYTES } from '@/utils/constants';
 import { getColumnType } from '@/utils/dashboardUtil';
 import { formatDistanceReadout } from '@/utils/distanceRange';
 import { DATETIME_COLUMN_TYPE } from '@/utils/timeFieldColumns';
+import { isArrayTypeColumn } from '@/utils/arrayValue';
 import moment from 'moment';
 import { sqlIdentifierPath, sqlString } from '@/utils/queryText';
 
@@ -413,8 +414,22 @@ const toNumber = (value: CatalogCell) => {
     return typeof numeric === 'number' && !Number.isNaN(numeric) ? numeric : undefined;
 };
 
-const isVectorDimension = (length: unknown): length is number =>
+/** A VECTOR's dimension or an ARRAY's element count: the LENGTH of such a column. */
+const isElementCount = (length: unknown): length is number =>
     typeof length === 'number' && Number.isInteger(length) && length > 0;
+
+// Bytes in one element. A DECIMAL's depends on its precision, which the catalog query does not read.
+const ELEMENT_BYTES: Record<number, number> = {
+    [VECTOR_COLUMN_TYPE]: VECTOR_ELEMENT_BYTES,
+    137: 2, // SHORT[]
+    141: 2, // USHORT[]
+    145: 4, // INTEGER[]
+    149: 4, // UINTEGER[]
+    153: 8, // LONG[]
+    157: 8, // ULONG[]
+    161: 4, // FLOAT[]
+    165: 8, // DOUBLE[]
+};
 
 export const formatDisplayColumnType = (typeValue: string | number, lengthValue: string | number) => {
     const code = toNumber(typeValue);
@@ -422,7 +437,9 @@ export const formatDisplayColumnType = (typeValue: string | number, lengthValue:
 
     const type = getColumnType(code);
     const length = Number(lengthValue);
-    return code === VECTOR_COLUMN_TYPE && isVectorDimension(length) ? `${type}[${length}]` : type;
+    if (!isElementCount(length)) return type;
+    if (code === VECTOR_COLUMN_TYPE) return `${type}[${length}]`;
+    return isArrayTypeColumn(code) ? type.replace('[]', `[${length}]`) : type;
 };
 
 export type ColumnDescription = { kind: 'flag'; code: keyof typeof flagValues } | { kind: 'server'; text: string };
@@ -568,21 +585,20 @@ export const buildDisplayColumnInfo = (columns: DecodedColumn[], descColumnInfo?
     return {
         columns: ['NAME', 'TYPE', 'LENGTH', 'BYTE', 'DESC'],
         rows: columns.map(({ name: columnName, type: typeValue, length, description }) => {
-            const isVector = Number(typeValue) === VECTOR_COLUMN_TYPE;
+            const type = Number(typeValue);
             let rawLength = length;
             const descLength = descLengthMap.get(String(columnName));
-            let vectorDim: number | undefined;
+            let elementCount: number | undefined;
             let byteLength = rawLength;
-            if (isVector) {
+            if (type === VECTOR_COLUMN_TYPE || isArrayTypeColumn(type)) {
                 if (typeof rawLength === 'number' && !Number.isFinite(rawLength)) rawLength = '';
-                // Each dimension contributes one FLOAT32 to the payload.
-                vectorDim = [rawLength, descLength].find(isVectorDimension);
-                byteLength = vectorDim === undefined ? '' : vectorDim * VECTOR_ELEMENT_BYTES;
+                elementCount = [rawLength, descLength].find(isElementCount);
+                byteLength = elementCount !== undefined && type in ELEMENT_BYTES ? elementCount * ELEMENT_BYTES[type] : '';
             }
 
             return [
                 columnName,
-                formatDisplayColumnType(typeValue, vectorDim ?? rawLength),
+                formatDisplayColumnType(typeValue, elementCount ?? rawLength),
                 descLength ?? rawLength,
                 byteLength,
                 descriptionValue(description),
