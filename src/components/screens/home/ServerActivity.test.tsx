@@ -2,7 +2,7 @@ import i18n from '@/i18n';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import request from '@/api/core';
 import { useStatzAccess } from '@/components/newBoard/widgetAccess';
-import { ServerActivity } from './ServerActivity';
+import { ServerActivity, sparkRange } from './ServerActivity';
 
 jest.mock('@/api/core', () => jest.fn());
 jest.mock('@/components/newBoard/widgetAccess', () => ({ useStatzAccess: jest.fn() }));
@@ -12,6 +12,7 @@ const mockAccess = useStatzAccess as jest.Mock;
 
 const NOW = Date.now();
 const statzRows = [
+    ['sys:append:data:success', NOW * 1e6, 3_548_120],
     ['ps:cpu_percent', (NOW - 60_000) * 1e6, 0.4],
     ['ps:cpu_percent', NOW * 1e6, 0.5],
     ['sys:append:data:failure', NOW * 1e6, 3],
@@ -125,10 +126,18 @@ describe('home server activity', () => {
         render(<ServerActivity active onDetails={jest.fn()} />);
         await waitFor(() => expect(screen.getByTestId(`home-activity-${encodeURIComponent('ps:cpu_percent')}`)).toHaveTextContent('0.5'));
         expect(screen.getByTestId(`home-activity-${encodeURIComponent('sys:append:data:failure')}`)).toHaveTextContent('3');
+        expect(screen.getByTestId(`home-activity-${encodeURIComponent('sys:append:data:success')}`)).toHaveTextContent('3.55M');
         expect(screen.getByText('1.0 GiB free')).toBeInTheDocument();
         expect(screen.getByRole('meter', { name: 'Storage used' })).toHaveAttribute('aria-valuenow', '50');
         expect(screen.getByTestId('home-activity-refresh')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('draws a percentage against all of it, and a small change of another reading as a small one', () => {
+        expect(sparkRange([40, 45], true)).toEqual([0, 100]);
+        expect(sparkRange([99, 101], false)).toEqual([80, 120]);
+        expect(sparkRange([0, 0, 300], false)).toEqual([0, 300]);
+        expect(sparkRange([0, 0], false)).toEqual([0, 0]);
     });
 
     it('reads nothing while the home tab is not shown', () => {

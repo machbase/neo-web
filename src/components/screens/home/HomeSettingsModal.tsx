@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { Checkbox, Modal } from '@/design-system/components';
 import { HOME_LISTS, homeListLabel, type HomeSettings } from './homeSettings';
+import dialog from '../shared/Dialog.module.scss';
 import styles from './Home.module.scss';
 
 const PARTS = [
@@ -23,7 +24,7 @@ export const HomeSettingsModal = ({
     const [sDraft, setDraft] = useState(settings);
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={styles.dialog} data-testid="home-settings-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${styles.dialog} ${dialog.ground}`} data-testid="home-settings-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.home.settings.title')}</Modal.Title>
                 <Modal.Close />

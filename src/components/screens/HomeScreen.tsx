@@ -63,12 +63,15 @@ const TypeIcon = ({ type }: { type: string }) => (
     </i>
 );
 
-const Row = ({ type, title, detail, onClick, testId }: { type: string; title: string; detail: string; onClick: () => void; testId: string }) => (
+const Row = ({ type, title, detail, time, onClick, testId }: { type: string; title: string; detail: string; time?: string; onClick: () => void; testId: string }) => (
     <button type="button" className={styles.row} onClick={onClick} data-testid={testId}>
         <TypeIcon type={type} />
         <span className={styles.rowText}>
             <b>{title}</b>
-            <em>{detail}</em>
+            <em>
+                <span>{detail}</span>
+                {time ? <time>{` · ${time}`}</time> : null}
+            </em>
         </span>
         <LuArrowUpRight className={styles.rowArrow} aria-hidden="true" />
     </button>
@@ -95,7 +98,8 @@ const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove }: FileRowP
             <Row
                 type={extractionExtension(file.name).toLowerCase()}
                 title={file.name}
-                detail={openedAt ? `${file.path} · ${shortTime(openedAt)}` : file.path}
+                detail={file.path}
+                time={openedAt ? shortTime(openedAt) : undefined}
                 onClick={onOpen}
                 testId={`home-${onRemove ? 'recent' : 'favorite'}-${sKey}`}
             />
@@ -104,7 +108,8 @@ const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove }: FileRowP
                     <IconButton
                         variant="ghost"
                         size="icon"
-                        icon={<LuX size={15} />}
+                        className={styles.buttonSmall}
+                        icon={<LuX size={16} />}
                         aria-label={t('workspace.home.recent-remove.aria-label', { name: file.name })}
                         title={t('workspace.home.recent-remove.tooltip')}
                         onClick={onRemove}
@@ -114,8 +119,8 @@ const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove }: FileRowP
                 <IconButton
                     variant="ghost"
                     size="icon"
-                    className={starred ? styles.starred : undefined}
-                    icon={<LuStar size={15} />}
+                    className={`${styles.buttonSmall} ${starred ? styles.starred : ''}`}
+                    icon={<LuStar size={16} />}
                     aria-label={t('workspace.home.favorite.aria-label', { name: file.name })}
                     aria-pressed={starred}
                     title={sStarTip}
@@ -262,10 +267,10 @@ export const HomeScreen = () => {
                                     {t('workspace.home.import.label')}
                                 </Button>
                                 <IconButton
-                                    variant="secondary"
-                                    size="sm"
-                                    className={`${styles.button} ${styles.buttonQuiet} ${styles.buttonIcon}`}
-                                    icon={<LuSlidersHorizontal size={15} />}
+                                    variant="ghost"
+                                    size="icon"
+                                    className={styles.buttonIcon}
+                                    icon={<LuSlidersHorizontal size={16} />}
                                     aria-label={t('workspace.home.settings.title')}
                                     title={t('workspace.home.settings.title')}
                                     aria-haspopup="dialog"
@@ -286,9 +291,11 @@ export const HomeScreen = () => {
                                     {sTasks.map(({ key, icon: Icon, title, detail, onClick }) => (
                                         <button key={key} type="button" className={styles.task} onClick={onClick} data-testid={`home-task-${key}`}>
                                             <Icon className={styles.taskIcon} aria-hidden="true" />
+                                            <span className={styles.taskText}>
+                                                <b>{title}</b>
+                                                <em>{detail}</em>
+                                            </span>
                                             <LuArrowUpRight className={styles.taskArrow} aria-hidden="true" />
-                                            <b>{title}</b>
-                                            <em>{detail}</em>
                                         </button>
                                     ))}
                                 </div>

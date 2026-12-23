@@ -2,8 +2,14 @@
 
 // The home screen (#1610): the 148 build's home drawn as the mockup (neo-web-1610-시안소스/v3, pages.css
 // 「홈 148 짜임」 and 「UI 점검」). Colours are the shared tokens, so light and dark both come from the theme;
-// weights stay at 500 or less. The screen root is the size container (Screen.Root): at 1000px or less
+// weights stay at 500 or less. Since 12/23 큰숫자-구현/B-홈과상태.md: no cards, a darker well for what is shown. The screen root is the size container (Screen.Root): at 1000px or less
 // (the mockup's 1180px window) the right column goes under the left one and the task cards take two columns.
+
+// what is shown stands in a well of the page, as on the monitoring screens
+$well: t.$bg-well;
+$button-line: t.alpha(t.$border-color-strong, 0.36);
+$button-hover: t.alpha(t.$list-hover-bg, 0.77);
+$row-line: t.alpha(t.$border-color-default, 0.46);
 
 // sizes are the mockup's, which counts padding and border in (the app's reset leaves content-box)
 .home,
@@ -15,7 +21,17 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
-    padding-top: 22px;
+    padding-top: 16px;
+
+    // its icon buttons (the design system's ghost button)
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    // a file's own icon keeps its line
+    :not(.typeIcon) > svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
 }
 
 .columns {
@@ -39,21 +55,25 @@
 }
 
 .heading {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     color: t.$text-primary;
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 500;
-    line-height: 1.5;
+    line-height: 24px;
 }
 
-.empty {
-    margin: 6px 0 8px;
-    padding: 0 4px;
+.empty,
+.reading {
+    margin: 0;
     color: t.$text-tertiary;
     font-size: 12.5px;
 }
 
-// the mockup's buttons (.b): 30px, 13px; a plain one on the raised surface with the page's text (the primary keeps its fill)
+.empty {
+    padding: 16px;
+}
+
+// the mockup's buttons (.b): 30px, 13px; a plain one is a line around its label (the primary keeps its fill)
 .home .button {
     min-height: 30px;
     height: 30px;
@@ -61,17 +81,43 @@
     gap: 7px;
     font-size: 13px;
     font-weight: 500;
+    border-radius: t.rounded(6px);
 }
 
 .home .buttonQuiet {
-    color: t.$text-primary;
-    background-color: t.$bg-elevated;
+    color: t.$text-soft;
+    font-weight: 400;
+    background: none;
+    border-color: $button-line;
+
+    svg {
+        color: t.$text-tertiary;
+    }
+
+    &:hover:not(:disabled) {
+        background: $button-hover;
+    }
 }
 
 .home .buttonIcon {
+    --ghost-hover-bg: #{$button-hover};
+
     width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
     margin-left: 4px;
     padding: 0;
+    border-radius: t.rounded(6px);
+}
+
+.home .buttonSmall {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+    border-radius: t.rounded(6px);
 }
 
 // ---------- files dragged in ----------
@@ -95,7 +141,7 @@
     text-align: center;
     background: color-mix(in srgb, t.$bg-primary 88%, transparent);
     border: 1.5px dashed t.$accent-main;
-    border-radius: 8px;
+    border-radius: 10px;
     pointer-events: none;
 
     b {
@@ -181,19 +227,25 @@
     position: relative;
     display: flex;
     align-items: center;
-    min-height: 168px;
-    padding: 28px 32px;
+    min-height: 164px;
+    padding: 24px 32px;
     overflow: hidden;
-    background: linear-gradient(100deg, t.$bg-elevated 30%, color-mix(in srgb, t.$accent-main 14%, t.$bg-elevated));
-    border: 1px solid t.$border-color-default;
+    background: linear-gradient(100deg, $well 30%, color-mix(in srgb, t.$accent-main 23%, $well));
     border-radius: 12px;
 
+    // a low window: the recent files stay in sight
+    @media (max-height: 896px) {
+        min-height: 138px;
+        padding-block: 14px;
+    }
+
     h1 {
-        margin: 0 0 12px;
+        margin: 2px 0 14px;
         color: t.$text-primary;
-        font-size: 30px;
+        font-size: 32px;
         font-weight: 500;
-        line-height: 1.25;
+        line-height: 40px;
+        letter-spacing: -0.4px;
 
         &:focus {
             outline: none;
@@ -206,7 +258,7 @@
     z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
     min-width: 0;
 }
 
@@ -215,9 +267,10 @@
     align-items: center;
     gap: 8px;
     color: t.$accent-text;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 500;
-    letter-spacing: 0.08em;
+    line-height: 18px;
+    letter-spacing: 0.04em;
 
     i {
         flex: none;
@@ -243,11 +296,12 @@
 
 .relief {
     position: absolute;
-    top: 0;
+    top: -26px;
     right: 0;
-    width: 66%;
-    height: 100%;
-    opacity: 0.35;
+    // clear of the buttons on a narrow sheet
+    width: min(66%, 100% - 340px);
+    height: 236px;
+    opacity: 0.62;
     pointer-events: none;
     mask-image: linear-gradient(90deg, transparent, black 22%);
 
@@ -269,28 +323,27 @@
 .task {
     position: relative;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
+    align-items: center;
+    gap: 12px;
     min-width: 0;
-    padding: 16px;
+    height: 72px;
+    padding: 0 16px;
     color: t.$text-primary;
     font: inherit;
     text-align: left;
-    background: t.$bg-elevated;
-    border: 1px solid t.$border-color-default;
-    border-radius: 8px;
+    background: $well;
+    border: 0;
+    border-radius: 10px;
     cursor: pointer;
-    transition:
-        border-color 0.15s,
-        background-color 0.15s;
+    transition: background-color 0.15s;
 
     &:hover {
-        background: t.$hover-bg;
+        background: color-mix(in srgb, t.$neutral-main 20%, $well);
     }
 
-    &:hover .taskArrow {
-        color: t.$accent-text;
+    &:hover .taskArrow,
+    &:focus-visible .taskArrow {
+        opacity: 1;
     }
 
     &:focus-visible {
@@ -300,7 +353,6 @@
 
     b,
     em {
-        max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -314,14 +366,26 @@
         color: t.$text-tertiary;
         font-size: 12px;
         font-style: normal;
+        line-height: 18px;
     }
 }
 
+.taskText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
 .taskIcon {
-    width: 22px;
-    height: 22px;
-    margin-bottom: 10px;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 7px;
     color: t.$accent-text;
+    background: t.alpha(t.$accent-text, 0.13);
+    border-radius: 8px;
 }
 
 .taskArrow {
@@ -330,7 +394,8 @@
     right: 14px;
     width: 14px;
     height: 14px;
-    color: t.$text-tertiary;
+    color: t.$accent-text;
+    opacity: 0;
 }
 
 // ---------- recent files and examples ----------
@@ -340,8 +405,8 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid t.$border-color-default;
+    margin-bottom: 12px;
+    border-bottom: 1px solid t.alpha(t.$border-color-default, 0.77);
 }
 
 .listTabs {
@@ -416,29 +481,42 @@
 .list {
     display: flex;
     flex-direction: column;
+    padding: 4px 0;
+    background: $well;
+    border-radius: 10px;
 }
 
 .row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
     min-width: 0;
-    padding: 10px 12px;
+    height: 44px;
+    padding: 0 16px;
     color: t.$text-primary;
     font: inherit;
     text-align: left;
     background: none;
     border: 0;
-    border-radius: 6px;
+    border-radius: 0;
     cursor: pointer;
 
     &:hover {
-        background: t.$hover-bg;
+        background: t.alpha(t.$hover-bg, 0.5);
     }
 
-    &:hover .rowArrow {
-        color: t.$accent-text;
+    // the arrow takes the place of what is said about it
+    &:hover,
+    &:focus-visible {
+        em {
+            opacity: 0;
+        }
+
+        .rowArrow {
+            opacity: 1;
+        }
     }
 
     &:focus-visible {
@@ -451,11 +529,9 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: 20px;
+    height: 20px;
     color: t.$text-secondary;
-    background: t.$bg-elevated;
-    border-radius: 6px;
 
     svg {
         width: 16px;
@@ -464,53 +540,88 @@
 }
 
 .rowText {
-    display: flex;
+    display: grid;
     flex: 1;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
     min-width: 0;
 
     b,
-    em {
+    em > span {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
 
     b {
-        font-weight: 500;
+        font-weight: 400;
     }
 
     em {
+        display: flex;
+        justify-content: flex-end;
+        min-width: 0;
         color: t.$text-tertiary;
         font-size: 12px;
         font-style: normal;
     }
+
+    // when it was opened is always told in full: a long path gives way
+    time {
+        flex: none;
+        white-space: pre;
+    }
 }
 
 .rowArrow {
-    flex: none;
+    position: absolute;
+    right: 16px;
     width: 14px;
     height: 14px;
-    color: t.$text-tertiary;
+    color: t.$accent-text;
+    opacity: 0;
 }
 
-// a file's row, its star and cross over its right end: shown under the pointer, or once the focus is in the row
+// a file's row, its star and cross at its right end: shown under the pointer, or once the focus is in the row
 .fileRow {
     position: relative;
 
     &:hover .row {
-        background: t.$hover-bg;
+        background: t.alpha(t.$hover-bg, 0.5);
     }
 
-    .rowText {
-        margin-right: 64px;
+    &:hover,
+    &:focus-within {
+        em {
+            opacity: 0;
+        }
+
+        .rowArrow {
+            opacity: 1;
+        }
+    }
+}
+
+// no pointer to show them under: both buttons stay, beside what is said
+@media (hover: none) {
+    .list .rowText em {
+        opacity: 1;
+    }
+
+    .list .rowArrow {
+        opacity: 0;
+    }
+
+    .fileRow .rowText {
+        margin-right: 56px;
     }
 }
 
 .rowActions {
     position: absolute;
     top: 50%;
-    right: 34px;
+    right: 36px;
     display: flex;
     opacity: 0;
     transform: translateY(-50%);
@@ -522,10 +633,7 @@
 
     @media (hover: none) {
         opacity: 1;
-    }
-
-    button {
-        color: t.$text-tertiary;
+        right: 12px;
     }
 
     .starred {
@@ -541,34 +649,23 @@
 
 .activity {
     min-width: 0;
-    padding: 16px 18px 14px;
-    background: t.$bg-elevated;
-    border: 1px solid t.$border-color-default;
-    border-radius: 8px;
 }
 
 .activityHead {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 28px;
-    margin: -4px -6px 6px 0;
+    height: 24px;
+    margin: 0 -6px 12px 0;
 
     h2 {
-        display: flex;
-        align-items: center;
-        gap: 8px;
         margin: 0;
-        color: t.$text-primary;
-        font-size: 14px;
-        font-weight: 500;
     }
+}
 
-    h2 svg {
-        width: 16px;
-        height: 16px;
-        color: t.$accent-text;
-    }
+.readings {
+    background: $well;
+    border-radius: 10px;
 }
 
 .metrics {
@@ -582,8 +679,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 10px 0;
-    border-bottom: 1px solid t.$border-color-default;
+    min-height: 85px;
+    padding: 12px 16px;
+    border-bottom: 1px solid $row-line;
+
+    // no storage under it
+    .metrics:last-child > &:last-child {
+        border-bottom: 0;
+    }
 }
 
 .metricText {
@@ -595,12 +698,15 @@
     > small {
         color: t.$text-tertiary;
         font-size: 12px;
+        line-height: 18px;
     }
 
     b {
         color: t.$text-primary;
-        font-size: 20px;
+        font-size: 28px;
         font-weight: 500;
+        line-height: 34px;
+        letter-spacing: -0.3px;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
@@ -608,8 +714,8 @@
     b small {
         margin-left: 4px;
         color: t.$text-tertiary;
-        font-size: 12px;
-        font-weight: 400;
+        font-size: 13px;
+        letter-spacing: 0;
     }
 }
 
@@ -620,24 +726,19 @@
 .spark {
     display: block;
     flex: none;
-    width: 120px;
-    height: 32px;
+    width: 132px;
+    height: 40px;
     overflow: visible;
 
     path {
         fill: none;
-        stroke: t.$accent-text;
         stroke-width: 1.5;
         stroke-linejoin: round;
     }
 }
 
-.sparkQuiet path {
-    stroke: t.$text-tertiary;
-}
-
 .storage {
-    padding: 12px 0 2px;
+    padding: 14px 16px 16px;
 
     > span {
         display: flex;
@@ -660,7 +761,7 @@
 // a progress bar: the track a line colour, the fill the accent
 .track {
     height: 6px;
-    margin: 8px 0 6px;
+    margin: 10px 0 0;
     overflow: hidden;
     background: t.$border-color-default;
     border-radius: 3px;
@@ -677,7 +778,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding-top: 6px;
+    padding-top: 8px;
 
     small {
         display: inline-flex;
@@ -685,7 +786,8 @@
         gap: 5px;
         min-width: 0;
         color: t.$text-tertiary;
-        font-size: 11.5px;
+        font-size: 12px;
+        line-height: 18px;
     }
 
     small svg {
@@ -700,6 +802,7 @@
     color: t.$accent-text;
     font: inherit;
     font-weight: 500;
+    line-height: 24px;
     background: none;
     border: 0;
     cursor: pointer;
@@ -715,7 +818,7 @@
     }
 }
 
-// a note in the card (the mockup's .nt): an error, or no access
+// a note under the title (the mockup's .nt): an error, or no access
 .noteError,
 .noteInfo {
     display: flex;
@@ -732,11 +835,11 @@
 }
 
 .noteError {
-    background: t.alpha(t.$error-main, 0.14);
+    background: t.alpha(t.$error-main, 0.12);
 }
 
 .noteInfo {
-    background: t.$bg-secondary;
+    background: t.alpha(t.$neutral-main, 0.2);
 }
 
 .noteIcon {
@@ -780,7 +883,7 @@
     }
 
     .relief {
-        width: 55%;
+        width: min(55%, 100% - 340px);
     }
 }
 
@@ -791,6 +894,6 @@
     }
 
     .hero {
-        padding: 24px 20px;
+        padding-inline: 20px;
     }
 }

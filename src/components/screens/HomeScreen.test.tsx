@@ -47,6 +47,15 @@ it('stars a recent file, and takes the star away from Favorites', () => {
     expect(screen.getByRole('tab', { name: 'Favorites' })).toHaveFocus();
 });
 
+it('says where a file is and when it was opened, and only where once it is not a recent one', () => {
+    setup();
+    expect(screen.getByTestId(/^home-recent-.*f2/).querySelector('em')?.textContent).toMatch(/^\/ · \S/);
+    fireEvent.click(screen.getByRole('button', { name: 'Favorite: f1.sql' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove f1.sql from recent files' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Favorites' }));
+    expect(screen.getByTestId(/^home-favorite-.*f1/).querySelector('em')?.textContent).toBe('/');
+});
+
 it('takes a file off the recent files, and puts it back', () => {
     setup();
     fireEvent.click(screen.getByRole('button', { name: 'Remove f2.sql from recent files' }));

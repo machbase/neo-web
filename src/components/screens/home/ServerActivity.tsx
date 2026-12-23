@@ -1,16 +1,18 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { LuActivity, LuCircleAlert, LuLock, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
+import { LuCircleAlert, LuLock, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { formatClock } from '@/utils/shortTime';
 import { queryFailureMessage } from '@/utils/resMessage';
 import { fetchQuery, fetchQueryRows } from '@/api/repository/database';
 import { buildPulseSeriesQuery, parsePulseRows, PULSE_METRICS, STATZ_TABLE, type MetricPoint, type ServerMetric } from '@/components/newBoard/serverMetrics';
 import { useStatzAccess } from '@/components/newBoard/widgetAccess';
 import { Button, IconButton } from '@/design-system/components';
+import { LINE_COLORS } from '../monitor/chartOption';
+import { compact } from '../monitor/monitorFormat';
 import styles from './Home.module.scss';
 
-// The home screen's server activity card (#1610; the 148 build's, drawn as the mockup's .hsv): rows
+// The home screen's server activity (#1610; the 148 build's, drawn as the mockup's .hsv): rows
 // appended, CPU and memory (the New tab's server pulse, PULSE_METRICS) and append errors, each its latest
 // value and the last hour as a small line; the storage left (V$STORAGE_USAGE); when it was read. Reads
 // once a minute while the home tab is the one shown and the browser tab is visible.
@@ -19,12 +21,13 @@ const REFRESH_MS = 60_000;
 /** A reading older than this is said to be old. */
 const STALE_MS = 180_000;
 const ERRORS = 'sys:append:data:failure';
+const ROWS = 'sys:append:data:success';
 
 const ACTIVITY_METRICS: ServerMetric[] = [...PULSE_METRICS, { name: ERRORS, label: 'Append errors', unit: '/ min', decimals: 0, color: '' }];
 
 const metricLabel = (metric: ServerMetric, t: TFunction) => {
     if (metric.name === ERRORS) return t('workspace.activity.append-errors.label');
-    if (metric.name === 'sys:append:data:success') return t('server-pulse.rows-appended.label');
+    if (metric.name === ROWS) return t('server-pulse.rows-appended.label');
     if (metric.name === 'ps:cpu_percent') return t('server-pulse.cpu.label');
     if (metric.name === 'ps:mem_percent') return t('server-pulse.memory.label');
     return metric.label;
@@ -98,28 +101,35 @@ function useActivity(aActive: boolean, aAllowed: boolean) {
     return { reading: sReading, refresh };
 }
 
+/** What a small line's height stands for: all of a percentage, else its values and at least 20% to each side of their average, so that a small change looks small. */
+export const sparkRange = (aValues: readonly number[], aIsPercent: boolean): [low: number, high: number] => {
+    if (aIsPercent) return [0, 100];
+    const sAverage = aValues.reduce((aSum, aValue) => aSum + aValue, 0) / aValues.length;
+    return [Math.min(...aValues, sAverage * 0.8), Math.max(...aValues, sAverage * 1.2)];
+};
+
 /** The last hour as a line: no axis, no labels — the value beside it says the number. */
-const Spark = ({ points, quiet }: { points: MetricPoint[]; quiet?: boolean }) => {
-    const sClass = `${styles.spark} ${quiet ? styles.sparkQuiet : ''}`;
-    if (points.length < 2) return <svg className={sClass} viewBox="0 0 120 32" aria-hidden="true" />;
-    const sValues = points.map((aPoint) => aPoint.value);
-    const sLow = Math.min(...sValues);
-    const sHigh = Math.max(...sValues);
+const Spark = ({ points, percent, color }: { points: MetricPoint[]; percent: boolean; color: string }) => {
+    if (points.length < 2) return <svg className={styles.spark} viewBox="0 0 132 40" aria-hidden="true" />;
+    const [sLow, sHigh] = sparkRange(
+        points.map((aPoint) => aPoint.value),
+        percent,
+    );
     const sFirst = points[0].time;
     const sLast = points[points.length - 1].time;
-    const x = (aTime: number) => (sLast === sFirst ? 118 : 2 + ((aTime - sFirst) * 116) / (sLast - sFirst));
-    const y = (aValue: number) => (sHigh === sLow ? 16 : 29 - (26 * (aValue - sLow)) / (sHigh - sLow));
+    const x = (aTime: number) => (sLast === sFirst ? 130 : 2 + ((aTime - sFirst) * 128) / (sLast - sFirst));
+    const y = (aValue: number) => (sHigh === sLow ? 37 : 37 - (34 * (aValue - sLow)) / (sHigh - sLow));
     const sLine = points.map((aPoint, i) => `${i ? 'L' : 'M'}${x(aPoint.time).toFixed(1)} ${y(aPoint.value).toFixed(1)}`).join(' ');
     return (
-        <svg className={sClass} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-            <path d={sLine} vectorEffect="non-scaling-stroke" />
+        <svg className={styles.spark} viewBox="0 0 132 40" preserveAspectRatio="none" aria-hidden="true">
+            <path d={sLine} style={{ stroke: color }} vectorEffect="non-scaling-stroke" />
         </svg>
     );
 };
 
 const formatValue = (aValue: number, aDecimals: number) =>
     aValue.toLocaleString('en-US', { minimumFractionDigits: aDecimals, maximumFractionDigits: aDecimals });
-/** A note in the card: an error or no access (the mockup's .nt). */
+/** A note under the title: an error or no access (the mockup's .nt). */
 const Note = ({ variant, icon, title, children }: { variant: 'error' | 'denied'; icon: ReactNode; title: string; children: ReactNode }) => (
     <div className={variant === 'error' ? styles.noteError : styles.noteInfo} role={variant === 'error' ? 'alert' : 'status'} data-state={variant}>
         <span className={styles.noteIcon} aria-hidden="true">
@@ -171,50 +181,52 @@ export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
             </>
         );
     } else if (sAccess === 'checking' || reading.status === 'loading') {
-        sBody = <p className={styles.empty}>{t('workspace.activity.reading.message')}</p>;
+        sBody = <p className={styles.reading}>{t('workspace.activity.reading.message')}</p>;
     } else {
         const { activity } = reading;
         const sLatest = Math.max(0, ...ACTIVITY_METRICS.map((aMetric) => activity.series[aMetric.name]?.at(-1)?.time ?? 0));
         const sStale = sLatest > 0 && activity.readAt - sLatest > STALE_MS;
         sBody = (
             <>
-                <ul className={styles.metrics}>
-                    {ACTIVITY_METRICS.map((aMetric) => {
-                        const sPoints = activity.series[aMetric.name] ?? [];
-                        const sLast = sPoints.at(-1);
-                        const sErrors = aMetric.name === ERRORS;
-                        return (
-                            <li key={aMetric.name} className={styles.metric} data-testid={`home-activity-${encodeURIComponent(aMetric.name)}`}>
-                                <span className={styles.metricText}>
-                                    <small>{metricLabel(aMetric, t)}</small>
-                                    <b className={sErrors && sLast && sLast.value > 0 ? styles.metricAlert : undefined}>
-                                        {sLast ? formatValue(sLast.value, aMetric.decimals) : '–'}
-                                        {aMetric.unit ? <small>{aMetric.unit === '/ min' ? t('server-pulse.per-minute.label') : aMetric.unit}</small> : null}
-                                    </b>
-                                </span>
-                                <Spark points={sPoints} quiet={sErrors} />
-                            </li>
-                        );
-                    })}
-                </ul>
-                {activity.free !== undefined ? (
-                    <div className={styles.storage}>
-                        <span>
-                            <small>{t('workspace.activity.storage.label')}</small>
-                            <em>{t('workspace.activity.free.label', { size: formatValue(activity.free, 1) })}</em>
-                        </span>
-                        <div
-                            className={styles.track}
-                            role="meter"
-                            aria-label={t('workspace.activity.storage.aria-label')}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={activity.used ?? 0}
-                        >
-                            <i style={{ width: `${Math.min(100, Math.max(0, activity.used ?? 0))}%` }} />
+                <div className={styles.readings}>
+                    <ul className={styles.metrics}>
+                        {ACTIVITY_METRICS.map((aMetric) => {
+                            const sPoints = activity.series[aMetric.name] ?? [];
+                            const sLast = sPoints.at(-1);
+                            const sErrors = aMetric.name === ERRORS;
+                            return (
+                                <li key={aMetric.name} className={styles.metric} data-testid={`home-activity-${encodeURIComponent(aMetric.name)}`}>
+                                    <span className={styles.metricText}>
+                                        <small>{metricLabel(aMetric, t)}</small>
+                                        <b className={sErrors && sLast && sLast.value > 0 ? styles.metricAlert : undefined}>
+                                            {sLast ? (aMetric.name === ROWS ? compact(sLast.value) : formatValue(sLast.value, aMetric.decimals)) : '–'}
+                                            {aMetric.unit ? <small>{aMetric.unit === '/ min' ? t('server-pulse.per-minute.label') : aMetric.unit}</small> : null}
+                                        </b>
+                                    </span>
+                                    <Spark points={sPoints} percent={aMetric.unit === '%'} color={sErrors ? 'var(--neo-error-main, rgb(255, 83, 83))' : LINE_COLORS.first} />
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    {activity.free !== undefined ? (
+                        <div className={styles.storage}>
+                            <span>
+                                <small>{t('workspace.activity.storage.label')}</small>
+                                <em>{t('workspace.activity.free.label', { size: formatValue(activity.free, 1) })}</em>
+                            </span>
+                            <div
+                                className={styles.track}
+                                role="meter"
+                                aria-label={t('workspace.activity.storage.aria-label')}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={activity.used ?? 0}
+                            >
+                                <i style={{ width: `${Math.min(100, Math.max(0, activity.used ?? 0))}%` }} />
+                            </div>
                         </div>
-                    </div>
-                ) : null}
+                    ) : null}
+                </div>
                 <div className={styles.activityFoot}>
                     <small title={t('workspace.activity.recorded.tooltip')}>
                         {sStale ? <LuTriangleAlert aria-hidden="true" /> : null}
@@ -231,15 +243,15 @@ export const ServerActivity = ({ active, onDetails }: ServerActivityProps) => {
     return (
         <section className={styles.activity} aria-labelledby="home-activity-title" data-testid="home-activity">
             <div className={styles.activityHead}>
-                <h2 id="home-activity-title">
-                    <LuActivity aria-hidden="true" />
+                <h2 id="home-activity-title" className={styles.heading}>
                     {t('workspace.activity.title')}
                 </h2>
                 {sDenied || sFailed ? null : (
                     <IconButton
                         variant="ghost"
                         size="icon"
-                        icon={<LuRefreshCw size={15} />}
+                        className={styles.buttonSmall}
+                        icon={<LuRefreshCw size={16} />}
                         aria-label={t('workspace.activity.refresh.label')}
                         title={t('workspace.activity.refresh.label')}
                         disabled={sAccess !== 'yes'}
