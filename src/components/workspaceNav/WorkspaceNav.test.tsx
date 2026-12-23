@@ -274,3 +274,47 @@ describe('localized workspace navigation', () => {
         ]);
     });
 });
+
+it('brings the item of another screen into the list, and leaves the list where the user scrolls it', async () => {
+    setup();
+    const sList = item('Home').parentElement!;
+    const box = (aTop: number, aBottom: number) => () => ({ top: aTop, bottom: aBottom }) as DOMRect;
+    sList.getBoundingClientRect = box(100, 500);
+    sList.scrollTop = 0;
+
+    // under the list's end: up to 48px over it
+    const sSystem = screen.getByTestId('nav-item-system');
+    sSystem.getBoundingClientRect = box(490, 522);
+    await act(async () => void fireEvent.click(sSystem));
+    expect(sList.scrollTop).toBe(70);
+
+    // the same screen again: the user's own scrolling stays
+    sList.scrollTop = 10;
+    await act(async () => void fireEvent.click(sSystem));
+    expect(sList.scrollTop).toBe(10);
+
+    // over its top: down to the top. In sight: not at all
+    const sHome = item('Home');
+    sHome.getBoundingClientRect = box(92, 124);
+    await act(async () => void fireEvent.click(sHome));
+    expect(sList.scrollTop).toBe(2);
+    sSystem.getBoundingClientRect = box(300, 332);
+    await act(async () => void fireEvent.click(sSystem));
+    expect(sList.scrollTop).toBe(2);
+});
+
+it('keeps the second click of a double click from the item the list scrolled under it', async () => {
+    setup();
+    await act(async () => void fireEvent.click(screen.getByTestId('nav-item-system'), { detail: 1 }));
+    await act(async () => void fireEvent.click(screen.getByTestId('nav-item-collect'), { detail: 2 }));
+    expect(screen.getByTestId('nav-item-system')).toHaveAttribute('aria-current', 'page');
+
+    // on the same button it is a click like any other, and so is a click of its own on another
+    const sFiles = screen.getByTestId('gnb-item-EXPLORER');
+    fireEvent.click(sFiles, { detail: 1 });
+    expect(panel()).toBe('EXPLORER');
+    fireEvent.click(sFiles, { detail: 2 });
+    expect(panel()).toBe('');
+    await act(async () => void fireEvent.click(screen.getByTestId('nav-item-collect'), { detail: 1 }));
+    expect(screen.getByTestId('nav-item-collect')).toHaveAttribute('aria-current', 'page');
+});

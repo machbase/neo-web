@@ -34,6 +34,8 @@ import styles from './WorkspaceNav.module.scss';
 // side panel has a small chevron at its right end (names only), in the accent while its panel is open.
 
 const TOOLTIP_ID = 'workspace-nav-tooltip';
+/** How far over the list's bottom end the current item comes, in pixels. */
+const CURRENT_CLEAR = 48;
 
 interface WorkspaceNavProps extends NavActionsProps {
     pLoginChecked: boolean;
@@ -58,6 +60,7 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
     const [sFind, setFind] = useState(false);
     const [sMore, setMore] = useState(false);
     const sListRef = useRef<HTMLDivElement>(null);
+    const sClickedRef = useRef<Element | null>(null);
     const sFindRef = useRef<HTMLButtonElement>(null);
 
     // Quick find from anywhere: the window sees the key last (bubbling), after an editor had its chance.
@@ -85,6 +88,27 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
             sList.removeEventListener('scroll', update);
         };
     }, [pMini, sFolded]);
+
+    // Another screen: its item comes into the list, clear of the fade under it. Only then, so the list stays where the
+    // user scrolls it; and by scrollTop, as scrollIntoView would move where the next Tab starts too.
+    const sCurrentKey = NAV_ITEMS.find(isCurrent)?.key;
+    useEffect(() => {
+        const sList = sListRef.current;
+        const sItem = sList?.querySelector('[aria-current="page"]');
+        if (!sList || !sItem) return;
+        const sListBox = sList.getBoundingClientRect();
+        const sItemBox = sItem.getBoundingClientRect();
+        const sUnder = sItemBox.bottom + CURRENT_CLEAR - sListBox.bottom;
+        if (sUnder > 0) sList.scrollTop += sUnder;
+        else if (sItemBox.top < sListBox.top) sList.scrollTop -= sListBox.top - sItemBox.top;
+    }, [sCurrentKey]);
+
+    // The first click of a double click can scroll the list (above): the second is not for the button that comes under it.
+    const handleListClick = (aEvent: React.MouseEvent<HTMLDivElement>) => {
+        const sButton = (aEvent.target as Element).closest('button');
+        if (aEvent.detail > 1 && sButton !== sClickedRef.current) aEvent.stopPropagation();
+        else sClickedRef.current = sButton;
+    };
 
     // Up, down, Home and End move between the list's buttons; Enter is the button's own.
     const handleListKeyDown = (aEvent: React.KeyboardEvent<HTMLDivElement>) => {
@@ -167,7 +191,7 @@ const WorkspaceNav = ({ pMini, pSetMini, pServerVersion, pNeoUpdateStatus, pLogi
                 )}
             </button>
             <div className={sMore ? `${styles.listWrap} ${styles.more}` : styles.listWrap}>
-                <div ref={sListRef} className={styles.list} onKeyDown={handleListKeyDown}>
+                <div ref={sListRef} className={styles.list} onClickCapture={handleListClick} onKeyDown={handleListKeyDown}>
                     {NAV_GROUPS.map((aGroup, aIdx) => {
                         const sItems = aGroup.items.filter(isVisible);
                         if (!sItems.length) return null;
