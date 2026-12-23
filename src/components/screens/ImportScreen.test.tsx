@@ -138,6 +138,42 @@ it('checks a file against a table, loads the good rows, and says which are left 
     expect(screen.getByTestId('import-result')).toHaveTextContent('2/ 2 rows100%');
 });
 
+it.each([
+    ['of another kind', ['photo.png', 'notes.md'], 'photo.png, notes.md'],
+    ['in Parquet', ['a.parquet'], undefined],
+    ['in Parquet and of another kind', ['a.parquet', 'photo.png'], 'photo.png'],
+] as const)('keeps what came of a load when only files it cannot take are dropped: %s', async (_, aNames, aTold) => {
+    const sToast = jest.spyOn(Toast, 'error').mockImplementation(() => '');
+    const drop = (...aFiles: File[]) => fireEvent.drop(screen.getByTestId('screen-import'), { dataTransfer: { types: ['Files'], files: aFiles } });
+    // a name of its own: a file loaded before is asked about
+    await choose(testFile(`${aNames.join()}.csv`, CODES));
+    await pickTable();
+    await click('import-next');
+    await enabled('import-load');
+    mock(insertRows).mockResolvedValue([]);
+    await click('import-load');
+    await enabled('import-open-table');
+    const sResult = screen.getByTestId('import-result').textContent;
+    await act(async () => void drop(...aNames.map((aName) => testFile(aName, 'x'))));
+    expect(message()).toBe('Saved 3 rows to CODES.');
+    expect(screen.getByTestId('import-result').textContent).toBe(sResult);
+    // it is told of all the same: a file in Parquet over the result, any other in a toast
+    expect(sToast).toHaveBeenCalledTimes(aTold ? 1 : 0);
+    if (aTold) {
+        const { container } = render(<>{sToast.mock.calls[0][0]}</>);
+        expect(container).toHaveTextContent(aTold);
+        expect(container).not.toHaveTextContent('a.parquet');
+    }
+    expect(screen.queryAllByTestId('import-parquet-notice')).toHaveLength(aNames.some((aName) => aName.endsWith('.parquet')) ? 1 : 0);
+    // one it can take starts over, as before
+    await act(async () => void drop(testFile('more.csv', CODES)));
+    await enabled('import-next');
+    expect(screen.queryByTestId('import-result')).toBeNull();
+    expect(screen.getByTestId('import-files')).toHaveTextContent('more.csv');
+    expect(screen.getByTestId('import-files')).not.toHaveTextContent(aNames[0]);
+    sToast.mockRestore();
+});
+
 it('follows the language with what is already found, and leaves the words of the server alone', async () => {
     await choose(testFile('language.csv', CODES));
     await pickTable();

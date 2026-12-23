@@ -74,7 +74,8 @@ const take = (aFiles: readonly File[]) => {
             (t) => t('workspace.import.unreadable.error', { files: sRefused.map(({ name }) => name).join(', '), types: FILE_TYPES.join(' ') }),
             { id: 'import-files' },
         );
-    void addFiles(sReadable);
+    // with nothing to add, what is here stays: the result of a load too
+    if (sReadable.length) void addFiles(sReadable);
 };
 /** Takes a stage's files another screen names: how large they are and when they changed is asked of the stage. */
 const takeStage = async (aFiles: readonly StageFileRef[]) => {
