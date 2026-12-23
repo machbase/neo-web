@@ -13299,7 +13299,7 @@
                 }
             },
             "files": {
-                "error": "Could not list the files of {{stage}}"
+                "error": "Could not read {{stage}}"
             },
             "denied": {
                 "title": "You do not have permission to read {{stage}}",
@@ -13319,6 +13319,9 @@
             "stage": {
                 "name": {
                     "label": "{{stage}} stage"
+                },
+                "folder": {
+                    "label": "Stage · {{folder}}"
                 }
             },
             "empty": {
@@ -13328,6 +13331,31 @@
             "no-files": {
                 "title": "No files in the stages",
                 "body": "Put CSV, JSON or Parquet files in a stage's folder, then refresh."
+            },
+            "folder-empty": {
+                "title": "The folder has no files",
+                "body": "Put CSV, JSON or Parquet files in the server's {{folder}} folder, then refresh."
+            },
+            "drop": {
+                "label": "Remove stage",
+                "confirm": {
+                    "label": "Remove"
+                },
+                "body": "This removes the <name>{{stage}}</name> stage. The server's <path>{{folder}}</path> folder and its files stay as they are.",
+                "effect": {
+                    "body": "SQL and analyses that read files of this stage will no longer run. The permissions given to other accounts go too: after registering it again, they have to be given again."
+                },
+                "moved": {
+                    "hint": "If the folder has been moved or deleted, remove this stage and register the new location."
+                },
+                "in-use": {
+                    "message": "Something is reading this stage, or a view is made of it. Try again when that is done, or drop the view first."
+                },
+                "error": "The stage was not removed.",
+                "success": "Removed {{name}}.",
+                "unsure": {
+                    "error": "Could not tell whether the stage was removed."
+                }
             },
             "open-sql": {
                 "label": "Open in SQL"

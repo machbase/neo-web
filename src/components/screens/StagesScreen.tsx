@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
-import { LuFileText, LuPlus } from 'react-icons/lu';
+import { LuBoxes, LuFileText, LuFolder, LuPlus, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
 import { stageFileQuery } from '@/api/repository/stages';
 import { chooseFromList } from '@/components/workspaceNav/useNavActions';
@@ -15,9 +15,11 @@ import { formatSize } from './history/historyModel';
 import { MonitorTabs } from './monitor/MonitorTabs';
 import { StageModal } from './shared/StageModal';
 import { Waiting } from './shared/Waiting';
+import { DropStageButton, DropStageModal, useTitleFocusAfterDrop, type DroppedStage } from './stages/DropStageModal';
 import { FileGate, type KnownFile } from './stages/FileGate';
 import { FileButtons, FileColumns, FileUnread } from './stages/FileParts';
 import { FileLoad } from './stages/LoadRecord';
+import { StageUnreadText } from './stages/StageUnreadText';
 import { extensionOf, stageLabel, typeText } from './stages/stageModel';
 import { useFileHead, versionOf } from './stages/useFileRows';
 import { firstFile, useStages, useStagesOnce } from './stages/useStages';
@@ -34,8 +36,10 @@ export const StagesScreen = () => {
     const stages = useStagesOnce();
     const sTarget = useRecoilValue(gStageTarget);
     const [sIsRegistering, setIsRegistering] = useState(false);
+    const [sDropping, setDropping] = useState<DroppedStage>();
     const { folders, error, loading, reading, loadedAt, reload } = stages;
     const sFile = sTarget ?? firstFile(folders);
+    useTitleFocusAfterDrop('screen-stages');
 
     if (sFile)
         return (
@@ -48,14 +52,21 @@ export const StagesScreen = () => {
             <Waiting label={t('workspace.controls.loading.label')} />
         </Screen.Body>
     );
+    const sUnread = folders.find(({ reason }) => reason);
+    const [sFirst] = folders;
+    // the one stage there is, with nothing in it
+    const sEmpty = folders.length === 1 && sFirst.files?.length === 0 ? sFirst : undefined;
+    // the stage the state below is about
+    const sNamed = reading ? undefined : (sUnread ?? sEmpty);
     const state = () => {
         if (loadedAt === undefined)
             return error ? (
                 <Screen.State
                     variant="error"
+                    icon={<LuTriangleAlert size={22} />}
                     title={t('workspace.stages.list.error')}
                     actions={
-                        <Button loading={loading} onClick={() => void reload()}>
+                        <Button loading={loading} icon={<LuRefreshCw size={15} />} onClick={() => void reload()}>
                             {t('new-board.try-again.label')}
                         </Button>
                     }
@@ -69,6 +80,7 @@ export const StagesScreen = () => {
             return (
                 <Screen.State
                     variant="empty"
+                    icon={<LuBoxes size={22} />}
                     title={t('workspace.stages.empty.title')}
                     actions={
                         <Button icon={<LuPlus size={15} />} onClick={() => setIsRegistering(true)} data-testid="stages-empty-register">
@@ -80,15 +92,22 @@ export const StagesScreen = () => {
                 </Screen.State>
             );
         if (reading) return sWaiting;
-        const sUnread = folders.find(({ reason }) => reason);
         if (sUnread)
             return (
                 <Screen.State
                     variant="error"
+                    icon={<LuTriangleAlert size={22} />}
                     title={t('workspace.stages.files.error', { stage: stageLabel(sUnread.stage) })}
-                    actions={<Button onClick={() => void reload()}>{t('new-board.try-again.label')}</Button>}
+                    actions={
+                        <>
+                            <Button icon={<LuRefreshCw size={15} />} onClick={() => void reload()}>
+                                {t('new-board.try-again.label')}
+                            </Button>
+                            <DropStageButton onClick={() => setDropping(sUnread)} />
+                        </>
+                    }
                 >
-                    {sUnread.reason}
+                    <StageUnreadText reason={sUnread.reason!} />
                 </Screen.State>
             );
         if (folders.every(({ canRead }) => !canRead))
@@ -100,17 +119,29 @@ export const StagesScreen = () => {
         return (
             <Screen.State
                 variant="empty"
-                title={t('workspace.stages.no-files.title')}
-                actions={<Button onClick={() => void reload()}>{t('dashboard-controls.refresh.label')}</Button>}
+                icon={sEmpty ? <LuFolder size={22} /> : <LuBoxes size={22} />}
+                title={t(sEmpty ? 'workspace.stages.folder-empty.title' : 'workspace.stages.no-files.title')}
+                actions={
+                    <>
+                        <Button icon={<LuRefreshCw size={15} />} onClick={() => void reload()}>
+                            {t('dashboard-controls.refresh.label')}
+                        </Button>
+                        {sEmpty ? <DropStageButton onClick={() => setDropping(sEmpty)} /> : null}
+                    </>
+                }
             >
-                {t('workspace.stages.no-files.body')}
+                {sEmpty?.folder ? t('workspace.stages.folder-empty.body', { folder: sEmpty.folder }) : t('workspace.stages.no-files.body')}
             </Screen.State>
         );
     };
     return (
         <Screen.Root data-testid="screen-stages">
-            <Screen.Header title={localizeScreenTitle('stages', t)} />
+            <Screen.Header
+                title={sNamed ? stageLabel(sNamed.stage) : localizeScreenTitle('stages', t)}
+                meta={sNamed?.folder ? t('workspace.stages.stage.folder.label', { folder: sNamed.folder }) : undefined}
+            />
             {state()}
+            {sDropping ? <DropStageModal pStage={sDropping} pOnClose={() => setDropping(undefined)} /> : null}
             {sIsRegistering ? (
                 <StageModal
                     pOnClose={() => setIsRegistering(false)}

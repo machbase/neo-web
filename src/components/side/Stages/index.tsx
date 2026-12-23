@@ -1,13 +1,14 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
-import { LuPlus } from 'react-icons/lu';
+import { LuPlus, LuTrash2 } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { formatSize } from '@/components/screens/history/historyModel';
 import { StageModal } from '@/components/screens/shared/StageModal';
+import { canDropStages, DropStageModal, type DroppedStage } from '@/components/screens/stages/DropStageModal';
 import { extensionOf, isSameFile, stageLabel } from '@/components/screens/stages/stageModel';
 import { firstFile, useStages, type StageFolder } from '@/components/screens/stages/useStages';
-import { Button, Side } from '@/design-system/components';
+import { Button, ContextMenu, Side } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useActiveTabKind, useManagementTabs } from '@/features/tabs/runtime';
 import { gStageTarget, type StageFileRef } from '@/recoil/stages';
@@ -21,12 +22,15 @@ import styles from '../Catalog/index.module.scss';
 export const StagesSide = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const { folders, loading, loadedAt, error, reading, reload, reloadFolder } = useStages();
+    const { folders, loading, loadedAt, error, reading, dropped, reload, reloadFolder } = useStages();
     const [sTarget, setTarget] = useRecoilState(gStageTarget);
     const { open } = useManagementTabs();
     const sIsScreenOpen = useActiveTabKind() === 'stages';
     const [sQuery, setQuery] = useState('');
     const [sIsRegistering, setIsRegistering] = useState(false);
+    const [sMenu, setMenu] = useState<{ stage: DroppedStage; row: HTMLElement; x: number; y: number }>();
+    const [sDropping, setDropping] = useState<DroppedStage>();
+    const sCanDrop = canDropStages();
 
     useEffect(() => {
         void reload();
@@ -49,6 +53,17 @@ export const StagesSide = () => {
     const sFound = sText
         ? sShown.filter(({ folder, files }) => files.length || folder.reason || folder.isCut || (folder.loading && !folder.files))
         : sShown;
+    // the row of a dropped stage had the focus, or gave it to the dialog: it goes to the one that took its place among those found
+    const sSeen = useRef(dropped);
+    const sNames = useRef<string[]>([]);
+    useEffect(() => {
+        if (dropped && dropped !== sSeen.current) {
+            sSeen.current = dropped;
+            const sRows = sList.current?.querySelectorAll<HTMLElement>('[role="group"] > :first-child') ?? [];
+            sRows[Math.min(sNames.current.indexOf(dropped.stage), sRows.length - 1)]?.focus();
+        }
+        sNames.current = sFound.map(({ folder }) => folder.stage);
+    });
 
     const handlePick = ({ stage, path }: StageFileRef) => {
         setTarget({ stage, path });
@@ -102,21 +117,46 @@ export const StagesSide = () => {
                                 const sIsOpen = !isFolded(stage);
                                 return (
                                     <div key={stage} role="group" aria-label={t('workspace.stages.folder.aria-label', { stage })}>
-                                        <Side.Item data-testid={`stages-folder-${stage}`} onClick={() => toggle(stage)}>
+                                        <Side.Item
+                                            data-testid={`stages-folder-${stage}`}
+                                            className={sCanDrop ? styles.droppable : undefined}
+                                            onClick={() => toggle(stage)}
+                                            onContextMenu={(aEvent) => {
+                                                if (!sCanDrop) return;
+                                                aEvent.preventDefault();
+                                                setMenu({ stage: folder, row: aEvent.currentTarget, x: aEvent.clientX, y: aEvent.clientY });
+                                            }}
+                                        >
                                             <Side.ItemContent>
                                                 <Side.ItemIcon>{icons(sIsOpen ? 'openDirectory' : 'closedDirectory')}</Side.ItemIcon>
                                                 <Side.ItemText description={canRead && !canWrite ? t('workspace.shared.stage.read.label') : undefined}>
                                                     {stageLabel(stage)}
                                                 </Side.ItemText>
                                             </Side.ItemContent>
-                                            <Side.ItemMeta>{canRead && folder.files ? countOf(folder, t) : ''}</Side.ItemMeta>
+                                            <Side.ItemMeta className={styles.count}>{canRead && folder.files ? countOf(folder, t) : ''}</Side.ItemMeta>
+                                            {sCanDrop ? (
+                                                <Side.ItemAction tooltip={t('workspace.stages.drop.label')}>
+                                                    <Button
+                                                        size="side"
+                                                        variant="ghost"
+                                                        className={styles.drop}
+                                                        icon={<LuTrash2 size={16} />}
+                                                        aria-label={t('workspace.stages.drop.label')}
+                                                        data-testid={`stages-drop-${stage}`}
+                                                        onClick={(aEvent) => {
+                                                            aEvent.stopPropagation();
+                                                            setDropping(folder);
+                                                        }}
+                                                    />
+                                                </Side.ItemAction>
+                                            ) : null}
                                             <Side.ItemArrow isOpen={sIsOpen} />
                                         </Side.Item>
                                         {!sIsOpen ? null : !canRead ? (
                                             <p className={`${styles.note} ${styles.inside}`}>{t('workspace.stages.folder.denied.message')}</p>
                                         ) : (
                                             <>
-                                                <FolderNote folder={folder} onRetry={() => reloadFolder(stage)} />
+                                                <FolderNote folder={folder} onRetry={() => reloadFolder(stage)} onDrop={sCanDrop ? () => setDropping(folder) : undefined} />
                                                 {files.map((aFile) => (
                                                     <Side.Item
                                                         key={aFile.path}
@@ -146,6 +186,23 @@ export const StagesSide = () => {
                     </Side.List>
                 </Side.Section>
             </Side.Container>
+            {sMenu ? (
+                <ContextMenu isOpen position={{ x: sMenu.x, y: sMenu.y }} onClose={() => setMenu(undefined)} data-testid="stages-menu">
+                    <ContextMenu.Item
+                        onClick={() => {
+                            // the item goes with its menu: the dialog gives the focus back to the row
+                            sMenu.row.focus();
+                            setMenu(undefined);
+                            setDropping(sMenu.stage);
+                        }}
+                        data-testid="stages-menu-drop"
+                    >
+                        <LuTrash2 size={14} />
+                        <span>{t('workspace.stages.drop.label')}</span>
+                    </ContextMenu.Item>
+                </ContextMenu>
+            ) : null}
+            {sDropping ? <DropStageModal pStage={sDropping} pOnClose={() => setDropping(undefined)} /> : null}
             {sIsRegistering ? (
                 <StageModal
                     pOnClose={() => setIsRegistering(false)}
@@ -163,11 +220,17 @@ const countOf = ({ files = [], isCut }: StageFolder, t: TFunction) =>
     t('workspace.stages.folder.count.label', { count: files.length, countText: `${files.length}${isCut ? '+' : ''}` });
 
 /** Why a stage has no files under it: being read, not readable, or empty. */
-const FolderNote = ({ folder: { stage, files, reason, loading }, onRetry }: { folder: StageFolder; onRetry: () => void }) => {
+const FolderNote = ({ folder: { stage, folder, files, reason, loading }, onRetry, onDrop }: { folder: StageFolder; onRetry: () => void; onDrop?: () => void }) => {
     const { t } = useTranslation();
     return reason ? (
         <div className={styles.unread}>
-            <Side.LoadError data-testid={`stages-error-${stage}`} pReason={reason} pRetrying={loading} pOnRetry={onRetry} />
+            <Side.LoadError
+                data-testid={`stages-error-${stage}`}
+                pReason={folder ? `${folder} · ${reason}` : reason}
+                pRetrying={loading}
+                pOnRetry={onRetry}
+                pAction={onDrop && { label: t('workspace.stages.drop.label'), onClick: onDrop, 'data-testid': `stages-error-${stage}-drop` }}
+            />
         </div>
     ) : !files ? (
         <p className={`${styles.note} ${styles.inside}`} role="status">

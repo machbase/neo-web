@@ -1,6 +1,7 @@
 import {
     countStageRows,
     createStage,
+    dropStage,
     formatOfFile,
     hasStage,
     isInstant,
@@ -21,10 +22,10 @@ const rows = (...aRows: unknown[][]) => ({ success: true, data: { rows: aRows } 
 const refused = (reason: string) => ({ status: 500, data: { success: false, reason } });
 const answers = (aAnswers: Record<string, unknown>) =>
     mockRequest.mockImplementation(async (aConfig) => aAnswers[Object.keys(aAnswers).find((aStart) => sqlOf(aConfig).startsWith(aStart))!]);
-const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
+const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT, LOCATION FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
 const entriesSql = (aStage: string) =>
     `SELECT RELATIVE_PATH, SIZE_BYTES, LAST_MODIFIED FROM READ('@${aStage}/', 'stage.recursive=true') WHERE ENTRY_TYPE = 'FILE' ORDER BY RELATIVE_PATH LIMIT 501`;
-const stage = (aName: string, aCanRead = 1) => ['SYS', aName, 'LOCAL', 'READ ONLY', aCanRead, 0, null];
+const stage = (aName: string, aCanRead = 1) => ['SYS', aName, 'LOCAL', 'READ ONLY', aCanRead, 0, null, `/data/${aName}`];
 
 beforeEach(() => mockRequest.mockReset());
 
@@ -120,4 +121,36 @@ it('tells the columns of a file, its first rows and how many there are', async (
             [false, true],
         ]);
     await expect(countStageRows(FILE)).resolves.toEqual({ ok: true, data: 5000 });
+});
+
+describe('dropping a stage', () => {
+    const DROP = 'DROP STAGE SYS.PLC';
+
+    it('names its owner, and asks nothing more once it is dropped', async () => {
+        answers({ [DROP]: { success: true } });
+        await expect(dropStage('SYS.PLC')).resolves.toEqual({ ok: true });
+        expect(mockRequest.mock.calls.map(([aConfig]) => sqlOf(aConfig))).toEqual([DROP]);
+    });
+
+    it('tells one in use by the code of the refusal', async () => {
+        answers({ [DROP]: refused('MACHCLI-ERR-2031, Resource busy (PLC).'), [STAGES_SQL]: rows(stage('PLC')) });
+        await expect(dropStage('SYS.PLC')).resolves.toMatchObject({ ok: false, cause: 'in-use' });
+        answers({ [DROP]: refused('MACHCLI-ERR-20310, Something else.'), [STAGES_SQL]: rows(stage('PLC')) });
+        await expect(dropStage('SYS.PLC')).resolves.toMatchObject({ ok: false, cause: 'refused', reason: 'MACHCLI-ERR-20310, Something else.' });
+    });
+
+    it.each([
+        ['it had been dropped elsewhere', refused('MACHCLI-ERR-2848, STAGE does not exist')],
+        ['no answer came back', undefined],
+    ])('takes it as dropped when it is not in the list, though %s', async (_, aAnswer) => {
+        answers({ [DROP]: aAnswer, [STAGES_SQL]: rows(stage('LAB')) });
+        await expect(dropStage('SYS.PLC')).resolves.toEqual({ ok: true });
+    });
+
+    it('does not know when neither the drop nor the list is answered, and does when the list still has it', async () => {
+        answers({});
+        await expect(dropStage('SYS.PLC')).resolves.toMatchObject({ ok: false, cause: 'unsure' });
+        answers({ [STAGES_SQL]: rows(stage('PLC')) });
+        await expect(dropStage('SYS.PLC')).resolves.toMatchObject({ ok: false, cause: 'no-response' });
+    });
 });

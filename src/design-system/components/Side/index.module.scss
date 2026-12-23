@@ -590,3 +590,11 @@ $version-accent: var(--neo-accent-text, #4199ff);
         cursor: default;
     }
 }
+
+// under the reason, from where it starts
+.sideLoadErrorAction {
+    grid-row: 3;
+    grid-column: 2 / -1;
+    justify-self: start;
+    margin-top: 4px;
+}

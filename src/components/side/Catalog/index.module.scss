@@ -112,3 +112,25 @@
         padding-left: 9px;
     }
 }
+
+// a stage's row, whose count makes way for the button that drops it. Twice: over Side.ItemAction's own layout
+.droppable.droppable {
+    // out of sight, but still the row's next Tab and what a closed dialog gives the focus back to
+    > :has(> .drop) {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    &:is(:hover, :focus-visible, :has(:focus-visible)) {
+        > .count {
+            display: none;
+        }
+
+        > :has(> .drop) {
+            position: static;
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
+}

@@ -13233,7 +13233,7 @@
                 }
             },
             "files": {
-                "error": "无法列出 {{stage}} 的文件"
+                "error": "无法读取 {{stage}} 暂存区"
             },
             "denied": {
                 "title": "您没有读取 {{stage}} 的权限",
@@ -13253,6 +13253,9 @@
             "stage": {
                 "name": {
                     "label": "{{stage}} 暂存区"
+                },
+                "folder": {
+                    "label": "暂存区 · {{folder}}"
                 }
             },
             "empty": {
@@ -13262,6 +13265,31 @@
             "no-files": {
                 "title": "暂存区中没有文件",
                 "body": "请将 CSV、JSON 或 Parquet 文件放入暂存区的文件夹，然后刷新。"
+            },
+            "folder-empty": {
+                "title": "文件夹中没有文件",
+                "body": "请将 CSV、JSON 或 Parquet 文件放入服务器上的 {{folder}} 文件夹，然后刷新。"
+            },
+            "drop": {
+                "label": "移除暂存区",
+                "confirm": {
+                    "label": "移除"
+                },
+                "body": "将移除 <name>{{stage}}</name> 暂存区。服务器上的 <path>{{folder}}</path> 文件夹及其中的文件会保留。",
+                "effect": {
+                    "body": "读取此暂存区文件的 SQL 和分析将无法运行。授予其他账户的权限也会一并取消，重新注册后需要重新授权。"
+                },
+                "moved": {
+                    "hint": "如果文件夹已被移动或删除，请移除此暂存区，然后以新位置重新注册。"
+                },
+                "in-use": {
+                    "message": "有任务正在读取此暂存区，或有视图基于此暂存区创建。请在任务结束后重试，或先删除视图。"
+                },
+                "error": "暂存区未移除。",
+                "success": "已移除 {{name}} 暂存区。",
+                "unsure": {
+                    "error": "无法确认暂存区是否已移除。"
+                }
             },
             "open-sql": {
                 "label": "在 SQL 中打开"

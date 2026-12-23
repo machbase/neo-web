@@ -1,9 +1,9 @@
 import { useCallback, useEffect } from 'react';
-import { atom, useRecoilState } from 'recoil';
+import { atom, useRecoilState, useSetRecoilState } from 'recoil';
 import { getRequestSession } from '@/api/core/requestSession';
 import { listStageEntries, listStages, type Stage, type StageEntry } from '@/api/repository/stages';
 import { registerTabSessionExit } from '@/features/tabs/runtime/sessionExit';
-import type { StageFileRef } from '@/recoil/stages';
+import { gStageTarget, type StageFileRef } from '@/recoil/stages';
 
 export interface StageFolder extends Stage {
     /** Undefined until they are read. */
@@ -20,6 +20,8 @@ interface StagesState {
     loading: boolean;
     error?: string;
     loadedAt?: number;
+    /** The stage dropped last; a new one for each. */
+    dropped?: { stage: string };
 }
 
 /** The stages this account sees and their files: the side panels' lists (Stages, Data explorer) and the screens'. */
@@ -40,6 +42,7 @@ let sLatest = 0;
 
 export const useStages = () => {
     const [sState, setState] = useRecoilState(gStages);
+    const setTarget = useSetRecoilState(gStageTarget);
 
     const readFiles = useCallback(
         async (aStage: string, aRequest: number) => {
@@ -64,13 +67,29 @@ export const useStages = () => {
         if (sRequest !== sLatest || sSession !== getRequestSession()) return;
         if (!sResult?.ok) return setState((aState) => ({ ...aState, loading: false, error: sResult?.reason }));
         // the files on screen stay until the new list of them comes
-        setState(({ folders }) => ({
+        setState(({ folders, dropped }) => ({
             loading: false,
+            dropped,
             loadedAt: Date.now(),
             folders: sResult.data.map((aStage) => ({ ...folders.find(({ stage }) => stage === aStage.stage), ...aStage, loading: aStage.canRead })),
         }));
         for (const { stage, canRead } of sResult.data) if (canRead) void readFiles(stage, sRequest);
     }, [setState, readFiles]);
+
+    /** A stage that has been dropped (api/repository/stages dropStage) goes from the list, and with it the file that was shown of it. */
+    const forget = useCallback(
+        (aStage: string) => {
+            setState((aState) => ({
+                ...aState,
+                folders: aState.folders.filter(({ stage }) => stage !== aStage),
+                dropped: { stage: aStage },
+            }));
+            setTarget((aTarget) => (aTarget?.stage === aStage ? null : aTarget));
+            // a list asked for before it went would bring it back
+            void reload();
+        },
+        [setState, setTarget, reload],
+    );
 
     const reloadFolder = useCallback((aStage: string) => void readFiles(aStage, sLatest), [readFiles]);
 
@@ -83,6 +102,7 @@ export const useStages = () => {
         entryOf: (aFile: StageFileRef) => folders.find(({ stage }) => stage === aFile.stage)?.files?.find(({ path }) => path === aFile.path),
         reload,
         reloadFolder,
+        forget,
     };
 };
 

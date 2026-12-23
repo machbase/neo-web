@@ -60,6 +60,10 @@ $side: 20px;
             color: t.$text-primary;
         }
 
+        code {
+            font-family: 'D2Coding', monospace;
+        }
+
         // text needs more room over the buttons than a list or a field, which end in a line
         &:last-child {
             margin-bottom: 12px;

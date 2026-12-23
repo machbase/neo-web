@@ -1,5 +1,5 @@
 import { sqlString } from '@/utils/queryText';
-import { readData, readRows, runStatement, StatementError } from './sysTable';
+import { NoAnswerError, readData, readRows, runStatement, StatementError } from './sysTable';
 
 // Stages (#1610): folders of the server registered with a name, whose files a SELECT reads in place with
 // READ('@OWNER.STAGE/path'). A server without them refuses M$SYS_STAGES as a table it does not know.
@@ -8,7 +8,7 @@ import { readData, readRows, runStatement, StatementError } from './sysTable';
 const LISTED_FILES = 500;
 
 /** Every stage visible to this account, ordered consistently. */
-const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
+const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT, LOCATION FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
 
 /** What READ tells apart by the file's name. A compressed text is read as it is. */
 const FORMATS: readonly (readonly [RegExp, string])[] = [
@@ -60,16 +60,19 @@ export interface Stage {
     canRead: boolean;
     canWrite: boolean;
     comment: string;
+    /** The server's folder. Empty for an account it is not told to: neither SYS nor the stage's owner. */
+    folder: string;
 }
 
 /** Every stage this account sees, with the ones it may not read. */
 const readStages = async (): Promise<Stage[]> =>
-    (await readRows(STAGES_SQL)).map(([aOwner, name, , , aCanRead, aCanWrite, aComment]) => ({
+    (await readRows(STAGES_SQL)).map(([aOwner, name, , , aCanRead, aCanWrite, aComment, aFolder]) => ({
         stage: `${aOwner}.${name}`,
         name,
         canRead: Number(aCanRead) === 1,
         canWrite: Number(aCanWrite) === 1,
         comment: aComment ?? '',
+        folder: aFolder ?? '',
     }));
 export const listStages = () => answer(readStages);
 
@@ -156,3 +159,31 @@ export const hasStage = (aName: string, aOwner: string) =>
 /** Registers a folder of the server. `aName` is a plain identifier; the folder and its files stay as they are. */
 export const createStage = (aName: string, aFolder: string, aCanWrite: boolean) =>
     answer(() => runStatement(`CREATE STAGE ${aName} LOCATION ${sqlString(aFolder)} ${aCanWrite ? 'READ WRITE' : 'READ ONLY'}`));
+
+/** The server's code for a stage a query is reading, or a view is made of. It does not tell the two apart. */
+const IN_USE = /\bERR-2031\b/;
+
+/** `unsure`: neither the statement nor the list after it was answered. */
+export interface DropFailure {
+    ok: false;
+    cause: 'in-use' | 'refused' | 'no-response' | 'unsure';
+    reason: string;
+}
+
+/** Takes a stage (OWNER.NAME) off the server; its folder and the files in it stay. */
+export const dropStage = async (aStage: string): Promise<{ ok: true } | DropFailure> => {
+    let sError: StatementError;
+    try {
+        await runStatement(`DROP STAGE ${aStage}`);
+        return { ok: true };
+    } catch (aError) {
+        // a request cancelled with its session is the caller's to drop
+        if (!(aError instanceof StatementError)) throw aError;
+        sError = aError;
+    }
+    // dropped elsewhere, or no answer came back: whether it is still there is asked of the list, not read from the error's words
+    const sLeft = await listStages();
+    if (sLeft.ok && !sLeft.data.some(({ stage }) => stage === aStage)) return { ok: true };
+    const sUnanswered = sLeft.ok ? 'no-response' : 'unsure';
+    return { ok: false, cause: sError instanceof NoAnswerError ? sUnanswered : IN_USE.test(sError.message) ? 'in-use' : 'refused', reason: sError.message };
+};

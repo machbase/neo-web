@@ -497,6 +497,8 @@ export interface SideLoadErrorProps {
     pRetrying?: boolean;
     /** The panel's own refresh — the same handler as its Refresh button. */
     pOnRetry: () => void;
+    /** Another way out than trying again, under the reason. */
+    pAction?: { label: string; onClick: () => void; 'data-testid'?: string };
 }
 
 /**
@@ -511,7 +513,7 @@ export interface SideLoadErrorProps {
  *
  * What happened with Retry, and the reason in small type under it (three lines at most, in full on hover).
  */
-const SideLoadError = ({ 'data-testid': testId = 'side-load-error', pReason, pLastLoadedAt, pRetrying, pOnRetry }: SideLoadErrorProps) => {
+const SideLoadError = ({ 'data-testid': testId = 'side-load-error', pReason, pLastLoadedAt, pRetrying, pOnRetry, pAction }: SideLoadErrorProps) => {
     const { t } = useTranslation();
     const sAsOf = pLastLoadedAt !== undefined ? moment(pLastLoadedAt).format('HH:mm:ss') : undefined;
     return (
@@ -526,6 +528,11 @@ const SideLoadError = ({ 'data-testid': testId = 'side-load-error', pReason, pLa
             <button type="button" className={styles.sideLoadErrorRetry} disabled={pRetrying} onClick={pOnRetry} data-testid={`${testId}-retry`}>
                 {t('error-card.retry.label')}
             </button>
+            {pAction ? (
+                <button type="button" className={`${styles.sideLoadErrorRetry} ${styles.sideLoadErrorAction}`} onClick={pAction.onClick} data-testid={pAction['data-testid']}>
+                    {pAction.label}
+                </button>
+            ) : null}
         </div>
     );
 };

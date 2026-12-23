@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { LuBoxes, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { formatOfFile, type StageEntry } from '@/api/repository/stages';
 import { Button, Screen } from '@/design-system/components';
 import type { StageFileRef } from '@/recoil/stages';
 import { Waiting } from '../shared/Waiting';
+import { DropStageButton, DropStageModal, useTitleFocusAfterDrop, type DroppedStage } from './DropStageModal';
+import { StageUnreadText } from './StageUnreadText';
 import { stageLabel } from './stageModel';
 import type { useStages } from './useStages';
 
@@ -25,10 +27,12 @@ export interface FileGateProps {
 export const FileGate = ({ file, stages, onChoose, children, className, 'data-testid': testId }: FileGateProps) => {
     const { t } = useTranslation();
     const { error, loading, loadedAt, reload, reloadFolder } = stages;
+    // held here with its stage: the dialog stays while the file under it comes or changes
+    const [sDropping, setDropping] = useState<DroppedStage>();
+    useTitleFocusAfterDrop(testId);
     const sFolder = stages.folderOf(file);
     const sEntry = stages.entryOf(file);
-    if (sEntry) return <>{children(sEntry)}</>;
-    if (sFolder?.isCut) return <>{children({ stage: file.stage, path: file.path, format: formatOfFile(file.path) })}</>;
+    const sKnown: KnownFile | undefined = sEntry ?? (sFolder?.isCut ? { stage: file.stage, path: file.path, format: formatOfFile(file.path) } : undefined);
     const sName = stageLabel(file.stage);
     const state = () => {
         if (loadedAt === undefined && error)
@@ -59,12 +63,15 @@ export const FileGate = ({ file, stages, onChoose, children, className, 'data-te
                     icon={<LuTriangleAlert size={22} />}
                     title={t('workspace.stages.files.error', { stage: sName })}
                     actions={
-                        <Button loading={sFolder.loading} icon={<LuRefreshCw size={15} />} onClick={() => reloadFolder(file.stage)}>
-                            {t('new-board.try-again.label')}
-                        </Button>
+                        <>
+                            <Button loading={sFolder.loading} icon={<LuRefreshCw size={15} />} onClick={() => reloadFolder(file.stage)}>
+                                {t('new-board.try-again.label')}
+                            </Button>
+                            <DropStageButton onClick={() => setDropping(sFolder)} />
+                        </>
                     }
                 >
-                    {sFolder.reason}
+                    <StageUnreadText reason={sFolder.reason} />
                 </Screen.State>
             );
         if (loadedAt === undefined || loading || (sFolder && !sFolder.files))
@@ -85,9 +92,20 @@ export const FileGate = ({ file, stages, onChoose, children, className, 'data-te
         );
     };
     return (
-        <Screen.Root className={className} data-testid={testId}>
-            <Screen.Header title={file.path} meta={t('workspace.stages.stage.name.label', { stage: sName })} />
-            {state()}
-        </Screen.Root>
+        <>
+            {sKnown ? (
+                children(sKnown)
+            ) : (
+                <Screen.Root className={className} data-testid={testId}>
+                    {sFolder?.reason ? (
+                        <Screen.Header title={sName} meta={sFolder.folder ? t('workspace.stages.stage.folder.label', { folder: sFolder.folder }) : undefined} />
+                    ) : (
+                        <Screen.Header title={file.path} meta={t('workspace.stages.stage.name.label', { stage: sName })} />
+                    )}
+                    {state()}
+                </Screen.Root>
+            )}
+            {sDropping ? <DropStageModal pStage={sDropping} pOnClose={() => setDropping(undefined)} /> : null}
+        </>
     );
 };
