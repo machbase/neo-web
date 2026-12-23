@@ -188,19 +188,22 @@ export const HistoryScreen = () => {
                         variant="empty"
                         title={t('workspace.history.none.title')}
                         actions={
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                className={styles.button}
-                                icon={<LuCodeXml size={15} />}
-                                onClick={openEditor}
-                                data-testid="history-new-sql"
-                            >
-                                {t('workspace.open-sql.label')}
-                            </Button>
+                            // what is run now would not be kept
+                            sStopped ? undefined : (
+                                <Button
+                                    variant="primary"
+                                    size="sm"
+                                    className={styles.button}
+                                    icon={<LuCodeXml size={15} />}
+                                    onClick={openEditor}
+                                    data-testid="history-new-sql"
+                                >
+                                    {t('workspace.open-sql.label')}
+                                </Button>
+                            )
                         }
                     >
-                        {t('workspace.history.none.body', { days: BAR_DAYS })}
+                        {sStopped ? t('workspace.history.none.stopped.body') : t('workspace.history.none.body', { days: BAR_DAYS })}
                     </Screen.State>
                 )}
             </Screen.Root>
@@ -239,7 +242,8 @@ export const HistoryScreen = () => {
                             className={styles.iconButton}
                             icon={<LuTrash2 size={15} />}
                             aria-label={t('workspace.history.clear.title')}
-                            title={t('workspace.history.clear.title')}
+                            title={sStopped?.gone ? t('workspace.history.clear.gone.tooltip') : t('workspace.history.clear.title')}
+                            disabled={sStopped?.gone}
                             onClick={() => setClearing(true)}
                             data-testid="history-clear"
                         />

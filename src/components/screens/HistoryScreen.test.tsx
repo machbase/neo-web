@@ -308,6 +308,7 @@ describe('when it stopped', () => {
         await show(ok(RUNS));
         expect(screen.getByTestId('history-stopped')).toHaveTextContent('SQL has not been recorded since 14:20. (No space left.)');
         expect(rows()).toHaveLength(4);
+        expect(screen.getByTestId('history-clear')).toBeEnabled();
         mockStart.mockImplementation(async () => (mockFailure.mockReturnValue(null), { ok: true, steps: steps('ok pass pass ok ok') }));
         await press('history-check-again');
         expect(screen.getByRole('heading', { name: 'Recording again' })).toBeInTheDocument();
@@ -321,6 +322,9 @@ describe('when it stopped', () => {
         await show(ok([]));
         expect(screen.getByTestId('history-stopped')).toHaveTextContent('since Yesterday 12:00');
         expect(screen.queryByTestId('history-recording')).not.toBeInTheDocument();
+        // what is run now is not kept: no promise of it, and no way to go and run it
+        expect(screen.getByText('SQL run after recording starts again is kept here.')).toBeInTheDocument();
+        expect(screen.queryByTestId('history-new-sql')).not.toBeInTheDocument();
     });
 
     it('keeps the runs on screen when the table was dropped, and starts from the beginning when asked', async () => {
@@ -329,6 +333,8 @@ describe('when it stopped', () => {
         await press('history-refresh');
         expect(rows()).toHaveLength(4);
         expect(screen.getByTestId('history-stopped')).toHaveTextContent('SQL is not being recorded. (The table is not there any more.)');
+        expect(screen.getByTestId('history-clear')).toBeDisabled();
+        expect(screen.getByTestId('history-clear')).toHaveAttribute('title', 'There is no history to clear: its table is gone.');
         await press('history-check-again');
         expect(screen.getByTestId('history-start')).toBeInTheDocument();
         expect(mockStart).not.toHaveBeenCalled();

@@ -10619,7 +10619,10 @@
                 "body": "Delete all of your query history? This cannot be undone.",
                 "error": "Could not clear it. {{reason}}",
                 "label": "Clear",
-                "success": "Query history cleared."
+                "success": "Query history cleared.",
+                "gone": {
+                    "tooltip": "There is no history to clear: its table is gone."
+                }
             },
             "open": {
                 "label": "Open in editor"
@@ -10733,7 +10736,10 @@
             },
             "none": {
                 "title": "No SQL recorded yet",
-                "body": "SQL run in the SQL editor is kept here for {{days}} days."
+                "body": "SQL run in the SQL editor is kept here for {{days}} days.",
+                "stopped": {
+                    "body": "SQL run after recording starts again is kept here."
+                }
             }
         },
         "no-response": {

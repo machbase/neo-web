@@ -510,10 +510,6 @@ $reach: 8px;
     line-height: 18px;
     white-space: nowrap;
     transform: translateX(-50%);
-
-    &:first-child {
-        transform: none;
-    }
 }
 
 .timeBar {
