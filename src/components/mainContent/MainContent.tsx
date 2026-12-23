@@ -21,6 +21,7 @@ import { extractionExtension } from '@/utils';
 import { Close, VscMultipleWindows } from '@/assets/icons/Icon';
 import { ContextMenu, Toast } from '@/design-system/components';
 import { TabContentRendererMap, tabContentKind, type TabContentRenderer } from './TabContentRendererMap';
+import { NewTabMenu } from './NewTabMenu';
 import { OpenTabsMenu } from './OpenTabsMenu';
 import { TabStrip } from './TabStrip';
 import { DocumentBand } from '@/components/screens/library/DocumentTab';
@@ -291,7 +292,12 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         <ErrorBoundary name="region:tab-bar" variant="inline">
             <Tabs.Header>
                 <TabStrip
-                    pinned={sPinnedId ? tabHeader(sPinnedId, tabIds.indexOf(sPinnedId)) : null}
+                    pinned={
+                        <>
+                            {sPinnedId ? tabHeader(sPinnedId, tabIds.indexOf(sPinnedId)) : null}
+                            <NewTabMenu />
+                        </>
+                    }
                     activeTabId={sSelectedTab}
                     count={tabIds.length}
                     onScroll={closeTabContextMenu}

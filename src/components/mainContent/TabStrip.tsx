@@ -11,7 +11,7 @@ const OPEN_TAB = '[role="tab"][aria-selected="true"]';
 
 type Side = 'left' | 'right';
 interface TabStripProps {
-    /** The tab that stays at the left end, whatever the others are scrolled to. */
+    /** What stays at the left end, whatever the tabs are scrolled to: the tab that is always there, and the new tab button. */
     pinned?: React.ReactNode;
     children: React.ReactNode;
     /** The open tab, brought into sight whenever it changes, and how many there are. */

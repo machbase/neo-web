@@ -112,8 +112,8 @@ interface MenuContentProps {
     'data-testid'?: string;
     children: ReactNode;
     className?: string;
-    /** left: 8px in from the trigger's left edge; right: flush with its right edge; beside: 8px out past its right edge. */
-    align?: 'left' | 'right' | 'beside';
+    /** left: 8px in from the trigger's left edge; start: flush with it; right: flush with its right edge; beside: 8px out past its right edge. */
+    align?: 'left' | 'start' | 'right' | 'beside';
     /** A list of choices: focus goes to the current item (aria-current) or the first, the arrows, Home and End move it, and Escape gives it back to the trigger. */
     keyboard?: boolean;
 }
@@ -136,9 +136,11 @@ const MenuContent = ({ children, className, align = 'left', keyboard = false, 'd
         let left =
             align === 'left'
                 ? triggerRect.left + window.scrollX + 8
-                : align === 'beside'
-                  ? triggerRect.right + window.scrollX + 8
-                  : triggerRect.right + window.scrollX - menuRect.width;
+                : align === 'start'
+                  ? triggerRect.left + window.scrollX
+                  : align === 'beside'
+                    ? triggerRect.right + window.scrollX + 8
+                    : triggerRect.right + window.scrollX - menuRect.width;
 
         // Adjust if menu overflows right
         if (left + menuRect.width > viewportWidth) {

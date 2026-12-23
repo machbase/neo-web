@@ -30,3 +30,18 @@ test('the pinned tab is one of the tabs and stays out of what scrolls', () => {
     expect(screen.getByRole('tablist')).toContainElement(tabs[0]);
     expect(screen.getByTestId('tabs-scroller')).not.toContainElement(tabs[0]);
 });
+
+test('the arrows go from tab to tab, past a button between them, and do nothing on it', () => {
+    const onPick = jest.fn();
+    const tab = (name: string) => <button role="tab" onClick={() => onPick(name)}>{name}</button>;
+    render(<TabStrip activeTabId="file" count={2} onDragOver={jest.fn()} pinned={<>{tab('Home')}<button>New</button></>}>{tab('file.sql')}</TabStrip>);
+    const [home, file] = screen.getAllByRole('tab');
+    home.focus();
+    fireEvent.keyDown(home, { key: 'ArrowRight' });
+    expect(file).toHaveFocus();
+    const button = screen.getByRole('button', { name: 'New' });
+    button.focus();
+    fireEvent.keyDown(button, { key: 'ArrowRight' });
+    expect(button).toHaveFocus();
+    expect(onPick.mock.calls).toEqual([['file.sql']]);
+});
