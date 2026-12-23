@@ -61,6 +61,10 @@ const LineChart = ({
     pBoardInfo,
     pOnResolveTheme,
     pOnRefreshTick,
+    // Where the panel is shown somewhere else than on its dashboard (My workspace): the option as it is drawn there,
+    // and the chart once it is there.
+    pAdjustOption,
+    pOnChart,
 }: any) => {
     const { t } = useTranslation();
     const panelId = pChartVariableId + '-' + pPanelInfo.id;
@@ -386,6 +390,7 @@ const LineChart = ({
             let sParsedChartCode: any;
             try {
                 sParsedChartOption = DashboardChartOptionParser(pPanelInfo, sAliasList, { startTime: sStartTime, endTime: sEndTime });
+                if (pAdjustOption) sParsedChartOption = pAdjustOption(sParsedChartOption);
                 sParsedChartCode = DashboardChartCodeParser(
                     pPanelInfo.chartOptions,
                     chartTypeConverter(pPanelInfo.type),
@@ -716,6 +721,7 @@ const LineChart = ({
                     // Save go through the same useEffect but without this flag, which means
                     // the user-toggled tag visibility survives those re-renders.
                     pResetLegendSelection={pBoardTimeMinMax?.refresh === true}
+                    pOnChart={pOnChart}
                 />
             ) : null}
             {sTqlResultType !== TqlResType.VISUAL && sTqlData ? (

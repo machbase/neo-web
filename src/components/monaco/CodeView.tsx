@@ -52,7 +52,7 @@ export const CodeView = ({ language, text, numbered = true, folds, 'data-testid'
     const sIsDiff = typeof text !== 'string';
 
     return (
-        <div className={styles.code} data-testid={testId}>
+        <div className={styles.code} data-code data-testid={testId}>
             {sLines.map((aLine, aIndex) => {
                 const sFold = folds?.find(([aFrom, aTo]) => aIndex >= aFrom && aIndex < aTo && !sOpened.includes(aFrom));
                 if (sFold && aIndex !== sFold[0]) return null;

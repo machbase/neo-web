@@ -24,6 +24,8 @@ interface ShowChartProps {
      * previously toggled legend (tag) selection is preserved across re-renders.
      */
     pResetLegendSelection?: boolean;
+    /** Told each time a chart was made: its values may still be on their way. */
+    pOnChart?: (aChart: any) => void;
 }
 
 export const ShowVisualization = (props: ShowChartProps) => {
@@ -39,6 +41,7 @@ export const ShowVisualization = (props: ShowChartProps) => {
         pChartOpt,
         pTitle,
         pResetLegendSelection,
+        pOnChart,
     } = props;
     // TQL charts render whatever theme the server resolved from the .tql's own theme(), exposed
     // as pData.theme. The dashboard must NOT force the panel-picker theme onto them (issue #1435):
@@ -463,6 +466,8 @@ export const ShowVisualization = (props: ShowChartProps) => {
         if (CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART)) {
             RestoreLegendSelectionWhenReady();
             AttachLegendCaptureHandler();
+            const sChart = pOnChart && GetChartInstance();
+            if (sChart) pOnChart(sChart);
         }
 
         GetIsTqlType() &&

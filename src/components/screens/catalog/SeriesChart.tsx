@@ -18,15 +18,23 @@ export interface SeriesChartProps {
     onSelectAt?: (aAt: number) => void;
     /** Little room upward: three values on the axis at most. */
     isLow?: boolean;
+    /** Has the last word on how it is drawn. */
+    adjustOption?: (aOption: any, aIsLow: boolean) => any;
 }
 
 /** The picked tags over the range. Dragging across it picks a part. */
-export const SeriesChart = ({ series, range, axis, onPick, onSelectAt, isLow = false }: SeriesChartProps) => {
+export const SeriesChart = ({ series, range, axis, onPick, onSelectAt, isLow = false, adjustOption }: SeriesChartProps) => {
     useTranslation();
     const sTheme = useThemeVersion();
-    // the option holds the theme's colors as they are now
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const sOption = useMemo(() => seriesChartOption(series, range, axis, isLow), [series, range, axis, isLow, sTheme]);
+    const sOption = useMemo(
+        () => {
+            const sDrawn = seriesChartOption(series, range, axis, isLow);
+            return adjustOption ? adjustOption(sDrawn, isLow) : sDrawn;
+        },
+        // the option holds the theme's colors as they are now
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [series, range, axis, isLow, adjustOption, sTheme],
+    );
     const sBox = useRef<HTMLDivElement>(null);
     const [sDrag, setDrag] = useState<{ from: number; to: number } | null>(null);
 
