@@ -241,7 +241,7 @@ export const AddSourceModal = ({ sources, ranges, missing = 'all', onAdd, onClos
     };
 
     return (
-        <Modal.Root isOpen onClose={onClose} className={list.dialog} data-testid="studio-add-modal">
+        <Modal.Root isOpen onClose={onClose} className={`${list.dialog} ${dialog.typeface}`} data-testid="studio-add-modal">
             <Modal.Header>
                 <Modal.Title>{t('workspace.studio.add-source.label')}</Modal.Title>
                 <Modal.Close />

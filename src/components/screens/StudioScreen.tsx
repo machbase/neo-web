@@ -13,6 +13,7 @@ import documentStyles from './library/DocumentTab.module.scss';
 import { useLibrary } from './library/useLibrary';
 import { useShowDocument } from './library/useDocTab';
 import { MonitorTabs } from './monitor/MonitorTabs';
+import dialogStyles from './shared/Dialog.module.scss';
 import { TOOL_LABELS } from './shared/openInTool';
 import { useOpenEditor, useOpenInTool } from './shared/useOpenInTool';
 import { AddSourceModal } from './studio/AddSourceModal';
@@ -326,7 +327,7 @@ export const StudioScreen = () => {
                     }}
                 />
             ) : null}
-            {dialog?.kind === 'name' ? <StudioNameModal {...dialog} onClose={() => setDialog(undefined)} onSaved={openAsked} /> : null}
+            {dialog?.kind === 'name' ? <StudioNameModal {...dialog} onClose={() => setDialog(undefined)} onSaved={openAsked} ground={dialogStyles.typeface} /> : null}
             {dialog?.kind === 'newer' && doc ? <StudioNewerModal doc={doc} onSave={save} onClose={() => setDialog(undefined)} /> : null}
             {asked && !dialog ? (
                 <StudioReplaceModal asked={asked} onSave={() => void save().then((aEnd) => aEnd === 'saved' && openAsked())} />

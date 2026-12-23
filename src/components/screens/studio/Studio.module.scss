@@ -213,7 +213,6 @@ $edge: 16px;
     margin-left: -6px;
     padding: 0 8px 0 4px;
     font-size: 13px;
-    font-weight: 500;
 
     &:not(:disabled) {
         color: t.$accent-text;
@@ -221,6 +220,7 @@ $edge: 16px;
 }
 
 .columnAddMenu {
+    @include t.ui-font;
     min-width: 180px;
     max-height: 260px;
     overflow-y: auto;
