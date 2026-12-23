@@ -19,6 +19,10 @@ $version-accent: var(--neo-accent-text, #4199ff);
     --ghost-hover-bg: #{c.$side-hover-bg};
 }
 
+.thinIcons svg[stroke-width='2'] {
+    stroke-width: 1.75;
+}
+
 // The panels' icon buttons: square, one icon size, whatever the call site drew it at
 @mixin icon-button($box) {
     min-width: $box;

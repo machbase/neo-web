@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { cellText } from './rowFilter';
 
 const WIDEST = 420;
@@ -6,7 +7,7 @@ const letters = (aText: string) => [...aText].reduce((aSum, aLetter) => aSum + (
 
 /**
  * The least width of each column of a grid of rows, from every row it has: a grid that draws only the rows in sight would
- * otherwise change its columns as it is scrolled. What the columns leave is shared among them by the table itself.
+ * otherwise change its columns as it is scrolled.
  */
 export const gridWidths = (aHeads: readonly (readonly (string | undefined)[])[], aRows: readonly (readonly unknown[])[], aPadding: number): string[] =>
     aHeads.map((aHead, i) => {
@@ -16,3 +17,14 @@ export const gridWidths = (aHeads: readonly (readonly (string | undefined)[])[],
         );
         return `min(${sMost}ch + ${aPadding + 1}px, ${WIDEST}px)`;
     });
+
+/** The column of the rows' numbers, before the others. */
+const NUMBERS = 56;
+/** On the head's row: what its columns leave of the grid, a container, is shared among them alike. */
+export const gridShare = (aWidths: readonly string[]) =>
+    ({ '--grid-share': `max(0px, (100cqi - ${NUMBERS}px - ${aWidths.join(' - ')}) / ${aWidths.length || 1})` }) as CSSProperties;
+/** On each head of that row. As wide at the most too, or the table would share the rest itself, by the columns' own widths. */
+export const columnWidth = (aWidth: string): CSSProperties => {
+    const sWidth = `calc(${aWidth} + var(--grid-share))`;
+    return { width: sWidth, minWidth: aWidth, maxWidth: sWidth };
+};

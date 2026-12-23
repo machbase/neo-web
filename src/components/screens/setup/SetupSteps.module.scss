@@ -5,7 +5,7 @@
 .steps {
     margin: 0;
     padding: 8px 0 0;
-    border-top: 1px solid t.$border-color-default;
+    border-top: 1px solid t.alpha(t.$border-color-default, 0.77);
     list-style: none;
 
     li {
@@ -31,7 +31,7 @@
 
     b {
         display: block;
-        color: t.$text-primary;
+        color: t.$text-soft;
         font-size: 13px;
         font-weight: 400;
         line-height: 18px;
@@ -50,7 +50,7 @@
         height: 8px;
         overflow: hidden;
         text-decoration: none;
-        background: t.alpha(t.$neutral-main, 0.3);
+        background: t.alpha(t.$border-color-default, 0.46);
         border-radius: 2px;
     }
 
@@ -156,6 +156,7 @@
 
 // where it stopped
 .fail u i {
+    box-sizing: border-box;
     min-width: 5px;
     border-right: 2px solid t.$error-main;
     border-radius: 2px 0 0 2px;

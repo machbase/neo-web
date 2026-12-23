@@ -5,6 +5,14 @@
     @include t.nav-search;
     flex: none;
     margin: 8px 17px 2px;
+    // the well of the page beside it
+    background: t.$bg-well;
+    border-color: t.alpha(t.$border-color-default, 0.77);
+
+    &:hover:not(:focus-within) {
+        background: linear-gradient(t.$side-hover-bg, t.$side-hover-bg), t.$bg-well;
+        border-color: t.alpha(t.$border-color-default, 0.77);
+    }
 
     input {
         flex: 1;
@@ -15,6 +23,7 @@
         background: none;
         border: 0;
         outline: none;
+        text-overflow: ellipsis;
 
         &::placeholder {
             color: t.$text-tertiary;

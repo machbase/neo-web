@@ -35,6 +35,7 @@ export const SidePanel = ({
             title={panelTitle(pSelectedExtension as PanelId, t)}
             toggle={sIsList && pOnClose ? <HideList key={pSelectedExtension} onHide={() => pOnClose()} /> : undefined}
             onClose={sIsList ? undefined : pOnClose}
+            thinIcons={sIsList}
         >
             {/* The explorer stays mounted and hides itself while another panel is open; this wrapper hides
                 its error card the same way, or the card would sit on top of whichever panel is showing. */}

@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuCircle, LuCircleAlert, LuCircleCheck, LuCircleMinus, LuCircleX, LuLoaderCircle } from 'react-icons/lu';
+import { LuCircle, LuCircleCheck, LuCircleMinus, LuCircleX, LuLoaderCircle, LuTriangleAlert } from 'react-icons/lu';
 import { SETUP, type SetupFailure, type SetupNote, type SetupStep, type SysTableSpec } from '@/api/repository/sysTableSetup';
 import { formatDuration } from '../history/historyModel';
 import { countText, setupFailureText } from './setupText';
@@ -13,7 +13,7 @@ const LOOKS: Readonly<Record<SetupStep['state'], ComponentType>> = {
     ok: LuCircleCheck,
     pass: LuCircleMinus,
     fail: LuCircleX,
-    unknown: LuCircleAlert,
+    unknown: LuTriangleAlert,
 };
 
 const noteText = (aNote: SetupNote, t: TFunction) => {
@@ -64,7 +64,7 @@ export const SetupSteps = ({ spec, use, steps, failure, narrow }: SetupStepsProp
                         </div>
                         <u aria-hidden="true">
                             {ms || state === 'run' ? (
-                                <i style={{ marginLeft: `min(${sFrom}%, calc(100% - 3px))`, width: `${ms ? (ms / sTotal) * 100 : 100 - sFrom}%` }} />
+                                <i style={{ marginLeft: `min(${sFrom}%, calc(100% - ${state === 'fail' ? 5 : 3}px))`, width: `${ms ? (ms / sTotal) * 100 : 100 - sFrom}%` }} />
                             ) : null}
                         </u>
                         <em>{ms ? formatDuration(ms) : ''}</em>

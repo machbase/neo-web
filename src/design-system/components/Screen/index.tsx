@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { createContext, useContext, type ReactNode, type KeyboardEvent } from 'react';
-import { LuCircleAlert, LuInbox, LuLock, LuX } from 'react-icons/lu';
+import { LuInbox, LuLock, LuTriangleAlert, LuX } from 'react-icons/lu';
 import styles from './index.module.scss';
 
 // The frame every workspace screen (#1610) is drawn in: a header (title, one meta line, buttons on the
@@ -45,20 +45,29 @@ export interface ScreenHeaderProps {
     actions?: ReactNode;
     /** Stands between the title and the buttons in place of the meta line: filters. The screen lays it out. */
     children?: ReactNode;
+    /** The buttons go under the title, whole, when they do not fit beside it and what the meta line cannot do without. */
+    wraps?: boolean;
 }
 
-const Header = ({ title, titleField, titleAction, meta, actions, children }: ScreenHeaderProps) => (
-    <header className={`${styles.header} ${children ? styles.headerFilled : ''}`}>
-        {useContext(LeadContext)}
-        {/* the screen's focus target: opening the screen from the menu or a tab moves focus here */}
-        <h2 className={`${styles.title} ${titleField ? styles.titleEdited : ''}`} tabIndex={-1} title={titleField ? undefined : title} data-screen-title>
-            {titleField ?? title}
-        </h2>
-        {titleAction && !titleField ? <span className={styles.titleAction}>{titleAction}</span> : null}
-        {children ?? <p className={styles.meta}>{meta}</p>}
-        {actions ? <div className={styles.actions}>{actions}</div> : null}
-    </header>
-);
+const Header = ({ title, titleField, titleAction, meta, actions, children, wraps }: ScreenHeaderProps) => {
+    const line = (
+        <>
+            {useContext(LeadContext)}
+            {/* the screen's focus target: opening the screen from the menu or a tab moves focus here */}
+            <h2 className={`${styles.title} ${titleField ? styles.titleEdited : ''}`} tabIndex={-1} title={titleField ? undefined : title} data-screen-title>
+                {titleField ?? title}
+            </h2>
+            {titleAction && !titleField ? <span className={styles.titleAction}>{titleAction}</span> : null}
+            {children ?? <p className={styles.meta}>{meta}</p>}
+        </>
+    );
+    return (
+        <header className={`${styles.header} ${children ? styles.headerFilled : ''} ${wraps ? styles.headerWraps : ''}`}>
+            {wraps ? <div className={styles.headerLine}>{line}</div> : line}
+            {actions ? <div className={styles.actions}>{actions}</div> : null}
+        </header>
+    );
+};
 
 /** The row of filters under the header: fields, segmented buttons, a search box. */
 const FilterBar = ({ children }: { children: ReactNode }) => <div className={styles.filterBar}>{children}</div>;
@@ -78,11 +87,11 @@ export interface ScreenCardProps {
     title?: ReactNode;
     actions?: ReactNode;
     children?: ReactNode;
-    /** No padding around the children: a table fills the card to its line. */
+    /** No padding around the children: a table fills the well to its edge. */
     flush?: boolean;
 }
 
-/** A card drawn with a thin line. */
+/** A titled part of a screen: its name on the page, what it holds in a well under it. */
 const Card = ({ title, actions, children, flush }: ScreenCardProps) => (
     <div className={styles.card}>
         {title || actions ? (
@@ -91,7 +100,7 @@ const Card = ({ title, actions, children, flush }: ScreenCardProps) => (
                 {actions ? <div className={styles.cardActions}>{actions}</div> : null}
             </div>
         ) : null}
-        <div className={flush ? undefined : styles.cardBody}>{children}</div>
+        <div className={flush ? styles.cardFlush : styles.cardBody}>{children}</div>
     </div>
 );
 
@@ -210,7 +219,7 @@ export interface ScreenStateProps {
     icon?: ReactNode;
 }
 
-const STATE_ICONS = { empty: LuInbox, error: LuCircleAlert, denied: LuLock } as const;
+const STATE_ICONS = { empty: LuInbox, error: LuTriangleAlert, denied: LuLock } as const;
 
 /** A screen (or a card) with nothing to show: empty, could not be read, or not this account's to see. */
 const State = ({ variant, title, children, actions, icon }: ScreenStateProps) => {

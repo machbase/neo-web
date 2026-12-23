@@ -20,6 +20,8 @@ export interface SideWrapperProps {
     toggle?: React.ReactNode;
     /** The title row's close button. */
     onClose?: (event: React.MouseEvent) => void;
+    /** Its icons are drawn with the workspace screens' line (#1610), thinner than the others'. */
+    thinIcons?: boolean;
 }
 
 export interface SideHeaderActionsProps {
@@ -151,7 +153,7 @@ const ROW_TOOLTIP_ID = 'side-row-tooltip';
  * The side frame. With a title it draws the one row every panel shares (#1610): the panel's name, the panel's
  * own buttons (Side.HeaderActions: New, the rest, then Side.Refresh) and Close, the same whichever panel is open. The row is the frame's, so a panel that breaks still has its name and its way out.
  */
-const SideWrapper = ({ children, title, toggle, onClose }: SideWrapperProps) => {
+const SideWrapper = ({ children, title, toggle, onClose, thinIcons }: SideWrapperProps) => {
     const { t } = useTranslation();
     const closeLabel = t('workspace.controls.close-panel.label');
     const [sLead, setLead] = useState<HTMLElement | null>(null);
@@ -159,7 +161,7 @@ const SideWrapper = ({ children, title, toggle, onClose }: SideWrapperProps) => 
     const sSlots = useMemo(() => (title ? { lead: sLead, actions: sActions } : undefined), [title, sLead, sActions]);
 
     return (
-        <div className={styles.sideWrapper}>
+        <div className={`${styles.sideWrapper} ${thinIcons ? styles.thinIcons : ''}`}>
             {title ? (
                 <header className={styles.sideHeader} data-testid="side-panel-header">
                     {toggle}

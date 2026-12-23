@@ -1,8 +1,14 @@
 @use '@/design-system/tokens' as t;
 
 // The workspace screens' frame (#1610). Sizes are the mockup's (neo-web-1610-시안소스/v3, pages.css wins
-// over style.css); colours are the shared tokens: the content (bg-secondary), cards on it (bg-elevated),
+// over style.css); colours are the shared tokens: the content (bg-secondary), a card's or a table's well in it (bg-well),
 // thin lines (border-color-default). Weights stay at 500 or less.
+
+@mixin well {
+    overflow: hidden;
+    background: t.$bg-well;
+    border-radius: t.rounded(10px);
+}
 
 .root {
     @include t.ui-font;
@@ -76,7 +82,8 @@
     margin: 0;
     overflow: hidden;
     color: t.$text-tertiary;
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 18px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -88,13 +95,37 @@
     gap: 8px;
 }
 
+// the title's line is as long as the title and what its meta line cannot do without: the buttons fit after that, or go under it
+.headerWraps {
+    flex-wrap: wrap;
+    row-gap: 4px;
+
+    .actions {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+}
+
+.headerLine {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 12px;
+    align-items: center;
+    min-width: 0;
+    min-height: 40px;
+
+    .meta {
+        flex: 1 0 auto;
+    }
+}
+
 .filterBar {
     display: flex;
     flex: none;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 0 16px 12px;
+    padding: 0 16px 16px;
 }
 
 .body {
@@ -127,28 +158,33 @@
     }
 }
 
+// its name stands on the page, what it holds in a well under it
 .card {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    overflow: hidden;
-    background: t.$bg-elevated;
-    border: 1px solid t.$border-color-default;
-    border-radius: 8px;
+
+    // given more height than it needs, the well takes it
+    > :last-child {
+        flex: 1 0 auto;
+    }
 }
 
 .cardTitle {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 42px;
-    padding: 0 8px 0 16px;
+    min-height: 24px;
+    margin-bottom: 8px;
 
     h3 {
         flex: 1;
         min-width: 0;
         margin: 0;
         overflow: hidden;
-        font-size: 13.5px;
+        font-size: 15px;
         font-weight: 500;
+        line-height: 22px;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
@@ -162,7 +198,13 @@
 }
 
 .cardBody {
-    padding: 0 16px 14px;
+    @include well;
+
+    padding: 14px 16px;
+}
+
+.cardFlush {
+    @include well;
 }
 
 // a detail card next to the main content: the mockup's .lib / .col2 (316px, 260px when narrow)
@@ -223,22 +265,23 @@
         z-index: 1;
         height: 32px;
         padding: 0 12px;
-        color: t.$text-tertiary;
-        font-size: 11.5px;
-        font-weight: 400;
-        letter-spacing: 0.02em;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
         text-align: left;
         white-space: nowrap;
-        background: t.$bg-elevated;
-        box-shadow: inset 0 -1px 0 t.$border-color-default;
+        background: t.$bg-well;
+        box-shadow: inset 0 -1px 0 t.alpha(t.$border-color-default, 0.62);
     }
 
-    // the line under a row is a shadow inside the cell, so a hovered or picked row's background does not cut it
+    // the line under a row is a shadow inside the cell, so a hovered or picked row's background does not cut it; the last
+    // row has one too, as the well may go on under it
     td {
-        height: 36px;
+        height: 40px;
         padding: 0 12px;
+        color: t.$text-soft;
         white-space: nowrap;
-        box-shadow: inset 0 -1px 0 0 t.$border-color-default;
+        box-shadow: inset 0 -1px 0 0 t.alpha(t.$border-color-default, 0.46);
     }
 
     th:first-child,
@@ -249,10 +292,6 @@
     th:last-child,
     td:last-child {
         padding-right: 16px;
-    }
-
-    tbody tr:last-child > td {
-        box-shadow: none;
     }
 
     .number {
@@ -266,7 +305,7 @@
     cursor: pointer;
 
     &:hover > td {
-        background: t.$table-row-hover-bg;
+        background: t.$soft-hover-bg;
     }
 
     // the focus ring goes round the whole row, inside it and rounded (a cell-by-cell outline would break at each cell)
@@ -308,15 +347,20 @@
 
     h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: 15px;
         font-weight: 500;
+        line-height: 22px;
     }
 
     p {
         max-width: 440px;
         margin: 4px 0 0;
-        color: t.$text-secondary;
+        color: t.$text-tertiary;
         word-break: keep-all;
+    }
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
     }
 }
 
@@ -327,13 +371,12 @@
     height: 44px;
     margin-bottom: 14px;
     color: t.$text-secondary;
-    background: t.$bg-elevated;
+    background: t.alpha(t.$border-color-default, 0.38);
     border-radius: 10px;
 }
 
 .stateError .stateIcon {
     color: t.$error-text;
-    background: t.alpha(t.$error-main, 0.14);
 }
 
 .stateActions {
@@ -342,6 +385,23 @@
     justify-content: center;
     gap: 8px;
     margin-top: 14px;
+}
+
+// twice: over the size a button comes in
+.stateActions.stateActions button {
+    height: 30px;
+    min-height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    border-radius: t.rounded(6px);
+
+    // the button fills this with its icon
+    > :has(> svg),
+    > * > svg {
+        width: 15px;
+        height: 15px;
+    }
 }
 
 .pending {

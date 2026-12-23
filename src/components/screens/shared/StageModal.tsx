@@ -22,7 +22,7 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
     const [sAccess, setAccess] = useState('read');
     /** The keys of what is wrong. */
     const [sErrors, setErrors] = useState<{ name?: string; folder?: string }>({});
-    const [sFailure, setFailure] = useState<string>();
+    const [sFailure, setFailure] = useState<{ reason: string; unanswered?: true; folder: string }>();
     const [sIsBusy, setIsBusy] = useState(false);
 
     const handleRegister = async () => {
@@ -44,10 +44,10 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
         try {
             // asked of the server first: what it answers to a name that is taken is only words
             const sTaken = await hasStage(sStage, String(getUserName()));
-            if (!sTaken.ok) return setFailure(sTaken.reason);
+            if (!sTaken.ok) return setFailure({ ...sTaken, folder: sPath });
             if (sTaken.data) return setErrors({ name: 'workspace.shared.stage.name-taken.error' });
             const sResult = await createStage(sStage, sPath, sAccess === 'write');
-            if (!sResult.ok) return setFailure(sResult.reason);
+            if (!sResult.ok) return setFailure({ ...sResult, folder: sPath });
             showTranslatedToast(Toast.success, (t) => t('workspace.shared.stage.success', { name: sStage }), { id: 'stage-register' });
             pOnDone();
         } catch {
@@ -61,7 +61,7 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
         <Modal.Root
             isOpen
             onClose={pOnClose}
-            className={`${styles.dialog} ${styles.narrow} ${dialog.typeface}`}
+            className={`${styles.dialog} ${styles.narrow} ${dialog.ground}`}
             data-testid="stage-register-modal"
             onKeyDown={(aEvent) => {
                 if (aEvent.key === 'Enter' && (aEvent.target as HTMLElement).tagName === 'INPUT') void handleRegister();
@@ -109,7 +109,15 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
                         <Dropdown.List />
                     </Dropdown.Menu>
                 </Dropdown.Root>
-                {sFailure ? <Alert title={t('workspace.shared.stage.error')} message={sFailure} /> : null}
+                {sFailure ? (
+                    <div role="alert">
+                        <Alert
+                            title={t('workspace.shared.stage.error')}
+                            message={sFailure.unanswered ? t('workspace.stages.no-answer.hint') : t('workspace.shared.stage.refused.hint', { folder: sFailure.folder })}
+                            detail={sFailure.unanswered ? undefined : sFailure.reason}
+                        />
+                    </div>
+                ) : null}
             </Modal.Body>
             <Modal.Footer>
                 <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>

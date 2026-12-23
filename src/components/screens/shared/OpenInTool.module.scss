@@ -22,6 +22,9 @@
         color: t.$text-secondary;
         font: inherit;
         font-size: 13px;
+        // a long name is not left with its last letter alone on a line, nor a line with a small kana first
+        text-wrap: balance;
+        line-break: strict;
         background: none;
         border: 1px solid t.$border-color-default;
         border-radius: t.rounded(8px);

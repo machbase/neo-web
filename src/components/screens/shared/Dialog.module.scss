@@ -6,9 +6,23 @@
 }
 
 // the two weights a dialog of theirs is drawn in: it is on the page's body, outside the screen that has them
-.typeface,
 .ground {
     @include t.ui-font;
+
+    // the design's line
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+
+    // of one height, whatever font has the letters: Japanese ones come from another, and taller, one
+    [data-testid='modal-footer'] button {
+        line-height: 18px;
+    }
+}
+
+// not where it stands on a page, among that page's own
+.ground .plain {
+    font-weight: 500;
 }
 
 // a dialog one of them opens, and the fields in it. Not one over a tab of the existing screens
