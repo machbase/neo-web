@@ -25,6 +25,7 @@ import { workspaceFailureText } from './library/workspaceFailure';
 import { VersionChanges } from './library/VersionChanges';
 import { type VersionChange, compareVersions, describeChange, describeDiff, repeatsBefore, versionBefore, versionChanges } from './library/compareVersions';
 import { actionNote, VersionList } from './library/VersionList';
+import { Waiting } from './shared/Waiting';
 import styles from './library/Library.module.scss';
 
 // My workspace (#1610): the document picked in the side panel (side/Library) — the version on screen over the whole
@@ -43,14 +44,6 @@ const LOOKS: readonly (readonly [Look, string])[] = [
 ];
 /** The button that reads again what could not be read. */
 const RETRY = { size: 'sm', className: styles.action, icon: <LuRefreshCw size={15} /> } as const;
-
-const Waiting = ({ label }: { label: string }) => (
-    <div className={styles.waiting} role="status" aria-label={label}>
-        {[38, 62, 30, 54, 46, 26].map((aWidth) => (
-            <i key={aWidth} style={{ width: `${aWidth}%` }} />
-        ))}
-    </div>
-);
 
 /** Puts the focus back on the screen's title, once what had it is gone. One that has moved on by then stays. */
 const focusTitle = () =>
@@ -405,7 +398,7 @@ export const LibraryScreen = () => {
                     {workspaceFailureText(doc.failure, t)}
                 </Screen.State>
             );
-        if (content === undefined || !view) return <Waiting label={t('workspace.library.loading.label')} />;
+        if (content === undefined || !view) return <Waiting label={t('workspace.library.loading.label')} className={styles.waiting} />;
         if (sLookNow === 'latest' && latest !== undefined)
             return (
                 <>
@@ -423,7 +416,7 @@ export const LibraryScreen = () => {
                         <VersionChanges kind={sKind} from={sWas} to={content} versions={{ from: sBefore, to: revision }} sameAs={sBefore} />
                     </>
                 );
-            if (!(sBefore in unread)) return <Waiting label={t('workspace.library.working-out.label')} />;
+            if (!(sBefore in unread)) return <Waiting label={t('workspace.library.working-out.label')} className={styles.waiting} />;
             return (
                 <Screen.State variant="error" title={t('workspace.library.load-version.error', { version: sBefore })} actions={<Button {...RETRY} onClick={() => void doc.load(sBefore)}>{t('new-board.try-again.label')}</Button>}>
                     {t('workspace.library.worked-out-from.body', { reason: workspaceFailureText(unread[sBefore], t) })}
@@ -435,7 +428,7 @@ export const LibraryScreen = () => {
     };
 
     // a version alone has no list to say how it was made
-    const sNotes = !sChange ? [] : !allowed ? [shortTime(sChange.at), t('workspace.library.saved-by.label', { name: sChange.author })] : sHasList ? [shortTime(sChange.at), sChange.author, actionNote(sChange, t)] : [actionNote(sChange, t) || describeChange(sAmounts.get(revision) ?? { state: 'pending' }, t), sChange.author, shortTime(sChange.at)];
+    const sNotes = !sChange ? [] : !allowed ? [shortTime(sChange.at), t('workspace.library.saved-by.label', { name: sChange.author })] : sHasList ? [shortTime(sChange.at), sChange.author, actionNote(sChange, t)] : [shortTime(sChange.at), sChange.author, actionNote(sChange, t) || describeChange(sAmounts.get(revision) ?? { state: 'pending' }, t)];
 
     const sMeta = (
         <span className={styles.meta}>

@@ -1,0 +1,13 @@
+@use '@/design-system/tokens' as t;
+
+.waiting {
+    display: grid;
+    gap: 18px;
+    padding-top: 9px;
+
+    i {
+        height: 9px;
+        background: t.$border-color-default;
+        border-radius: t.rounded(4px);
+    }
+}

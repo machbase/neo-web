@@ -129,6 +129,8 @@ it('shows a version alone without a list or a way to compare it', async () => {
     expect(screen.queryByTestId('library-versions')).toBeNull();
     expect(screen.queryByTestId('library-look-content')).toBeNull();
     expect(screen.getByTestId('library-content')).toHaveTextContent('First saved');
+    // in the order of any other version: when, who, how
+    expect(screen.getByTestId('library-content')).toHaveTextContent(/v1.*SYS.*First saved/);
 });
 
 it('names the panels a dashboard version changed, and shows only those', async () => {

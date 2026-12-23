@@ -284,19 +284,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 }
 
-// the lines of a content on its way
-.waiting {
-    display: grid;
-    gap: 18px;
-    padding-top: 9px;
-
-    i {
-        height: 9px;
-        background: t.$border-color-default;
-        border-radius: t.rounded(4px);
-    }
-}
-
 // the ways of looking at a version
 .segment {
     display: inline-flex;
