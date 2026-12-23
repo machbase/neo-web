@@ -29,7 +29,7 @@ export const ClearHistoryModal = ({ onClear, onClose, onCleared }: ClearHistoryM
     };
 
     return (
-        <Modal.Root isOpen onClose={onClose} data-testid="history-clear-dialog">
+        <Modal.Root isOpen onClose={onClose} className={dialog.typeface} data-testid="history-clear-dialog">
             <Modal.Header>
                 <Modal.Title>{t('workspace.history.clear.title')}</Modal.Title>
                 <Modal.Close />
