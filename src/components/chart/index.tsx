@@ -230,7 +230,7 @@ const Drawing = ({ run, columns, settings, onChange, answer, onRetry }: Omit<Con
                     variant="error"
                     title={t('sql-chart.load.error')}
                     actions={
-                        <Button variant="secondary" size="sm" icon={<LuRefreshCw size={14} />} onClick={onRetry} data-testid="sql-chart-retry">
+                        <Button variant="secondary" size="sm" className={styles.retry} icon={<LuRefreshCw size={14} />} onClick={onRetry} data-testid="sql-chart-retry">
                             {t('error-card.retry.label')}
                         </Button>
                     }

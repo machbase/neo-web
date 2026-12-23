@@ -355,3 +355,8 @@
         padding-left: 16px;
     }
 }
+
+// a button's words, not the paler ones that look as if it cannot be pressed
+.retry.retry:not(:disabled) {
+    color: t.$text-soft;
+}
