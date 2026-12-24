@@ -1045,7 +1045,8 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         height: 40px;
     }
 
-    td:last-child {
+    // the type, with its sizes
+    td:nth-last-child(-n + 2) {
         max-width: none;
     }
 
@@ -1089,6 +1090,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 }
 
 .size {
+    flex: none;
     width: 70px;
 }
 
@@ -1114,6 +1116,18 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
     .before {
         background: t.alpha(t.$warning-main, 0.12);
+
+        // what cannot be undone, as strong as what agrees to it
+        p {
+            color: t.$text-primary;
+        }
+
+        code {
+            color: t.$text-tertiary;
+            font-size: 12px;
+            line-height: 18px;
+            overflow-wrap: anywhere;
+        }
     }
 }
 
@@ -1495,12 +1509,25 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 // ---------- narrower screens ----------
 
+// the column stays: a row without one of the file's has a cell over it
+@mixin no-value {
+    th:nth-child(3),
+    td.sample:not([colspan]) {
+        width: 0;
+        min-width: 0;
+        padding: 0;
+        font-size: 0;
+    }
+}
+
 // the file's name and value give way first: the size of a column's type is not to be scrolled to
 @container (max-width: 1150px) {
-    // what is written is shown beside it: the name and the type go first
+    // a whole time is read in what is saved; the file's own columns share the rest
     .newColumns {
         .saved {
-            display: none;
+            width: 156px;
+            min-width: 156px;
+            max-width: 156px;
         }
 
         td:is(.source, .sample, [colspan]) {
@@ -1518,8 +1545,22 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     }
 }
 
-@container (max-width: 900px) {
+@container (max-width: 1080px) {
     .newColumns {
+        // told apart by their whole names
+        th:nth-child(2) {
+            min-width: 100px;
+        }
+
+        .saved {
+            width: 128px;
+            min-width: 128px;
+        }
+
+        .role {
+            width: 157px;
+        }
+
         :is(th, td):not(.arrow) {
             padding-right: 6px;
             padding-left: 10px;
@@ -1544,6 +1585,18 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     .size {
         width: 58px;
     }
+
+    .size:has(+ .size),
+    .size + .size {
+        width: 42px;
+    }
+}
+
+// no room for both: a value is seen as it is saved, and as it is written in the step before
+@container (min-width: 840.02px) and (max-width: 1000px) {
+    .newColumns {
+        @include no-value;
+    }
 }
 
 @container (max-width: 860px) {
@@ -1558,6 +1611,13 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         .preview {
             height: 256px;
         }
+    }
+}
+
+@container (max-width: 840px) {
+    // what is written is shown beside it: the name and the type go first
+    .newColumns .saved {
+        display: none;
     }
 }
 
@@ -1592,15 +1652,8 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 }
 
 @container (max-width: 720px) {
-    // the column stays: a row without one of the file's has a cell over it
     .newColumns {
-        th:nth-child(3),
-        td.sample:not([colspan]) {
-            width: 0;
-            min-width: 0;
-            padding: 0;
-            font-size: 0;
-        }
+        @include no-value;
     }
 }
 

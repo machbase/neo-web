@@ -12535,7 +12535,7 @@
                     "label": "Unix nanoseconds"
                 },
                 "custom": {
-                    "label": "Custom format"
+                    "label": "Custom"
                 }
             },
             "time-zone": {

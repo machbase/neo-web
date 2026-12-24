@@ -265,10 +265,8 @@ export const CheckStep = ({ state }: { state: ImportState }) => {
                                     <div className={styles.before} role="alert" data-testid="import-replace-warning">
                                         <LuTriangleAlert size={16} className={styles.warnIcon} aria-hidden />
                                         <div>
-                                            <p>
-                                                {t('workspace.import.replace.warning.body', { table: sName })}{' '}
-                                                <code className={styles.mono}>{clearTableSql(table!.kind, tableSqlPath(table!))}</code>
-                                            </p>
+                                            <p>{t('workspace.import.replace.warning.body', { table: sName })}</p>
+                                            <code className={styles.mono}>{clearTableSql(table!.kind, tableSqlPath(table!))}</code>
                                             <Checkbox
                                                 label={t('workspace.import.replace.confirm.label', { table: sName })}
                                                 checked={sConfirmReplace}

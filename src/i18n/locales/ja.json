@@ -12470,7 +12470,7 @@
                     "label": "Unixナノ秒"
                 },
                 "custom": {
-                    "label": "カスタム形式"
+                    "label": "カスタム"
                 }
             },
             "time-zone": {

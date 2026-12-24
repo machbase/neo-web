@@ -12479,7 +12479,7 @@
                     "label": "Unix 纳秒"
                 },
                 "custom": {
-                    "label": "自定义格式"
+                    "label": "自定义"
                 }
             },
             "time-zone": {

@@ -530,10 +530,13 @@ const NewTableCards = ({ state }: { state: ImportState }) => {
                                 {sTagMode !== 'column' ? (
                                     <tr>
                                         <td className={styles.number}>1</td>
-                                        <td colSpan={3}>
+                                        <td colSpan={2}>
                                             <div className={styles.fixed}>
                                                 <TagSource state={state} value={sTagValue} column={sOrder[0].name} />
                                             </div>
+                                        </td>
+                                        <td className={styles.arrow}>
+                                            <LuArrowRight size={16} aria-hidden />
                                         </td>
                                         <td>{sOrder[0].name}</td>
                                         <td>{t('workspace.import.role.tag.label')}</td>

@@ -12435,7 +12435,7 @@
                 },
                 "custom": {
                     "label": "직접 입력",
-                    "aria-label": "사용자 지정 구분자",
+                    "aria-label": "구분자 직접 입력",
                     "placeholder": "구분자 입력"
                 },
                 "unsupported": {
@@ -12472,7 +12472,7 @@
                     "label": "Unix 나노초"
                 },
                 "custom": {
-                    "label": "사용자 지정 형식"
+                    "label": "직접 입력"
                 }
             },
             "time-zone": {
