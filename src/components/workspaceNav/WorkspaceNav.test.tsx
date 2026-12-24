@@ -318,3 +318,15 @@ it('keeps the second click of a double click from the item the list scrolled und
     await act(async () => void fireEvent.click(screen.getByTestId('nav-item-collect'), { detail: 1 }));
     expect(screen.getByTestId('nav-item-collect')).toHaveAttribute('aria-current', 'page');
 });
+
+it('puts the screen in light and back from the account menu', () => {
+    setup();
+    const choose = (aName: string) => {
+        fireEvent.click(screen.getByTestId('gnb-item-SETTINGS'));
+        fireEvent.click(screen.getByText(aName));
+    };
+    choose('Switch to light theme');
+    expect(document.documentElement.dataset.neoScheme).toBe('light');
+    choose('Switch to dark theme');
+    expect(document.documentElement.dataset.neoScheme).toBeUndefined();
+});

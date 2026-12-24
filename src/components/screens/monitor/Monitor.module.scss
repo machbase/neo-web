@@ -206,7 +206,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     button[aria-pressed='true'] {
         color: t.$text-primary;
         font-weight: 500;
-        background: t.alpha(t.$neutral-main, 0.28);
+        background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.28));
     }
 
     small {
@@ -669,7 +669,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         color: t.$text-soft;
         text-overflow: ellipsis;
         white-space: nowrap;
-        box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.46);
+        box-shadow: inset 0 -1px var(--table-line, t.alpha(t.$border-color-default, 0.46));
     }
 
     th:first-child,

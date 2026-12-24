@@ -18,7 +18,14 @@ export const useEditorTheme = (aMonaco: ReturnType<typeof useMonaco>) => {
         aMonaco.editor.defineTheme(EDITOR_THEME, {
             base: currentScheme() === 'light' ? 'vs' : 'vs-dark',
             inherit: true,
-            rules: [],
+            // Monaco's own are too faint on the light screen's white
+            rules:
+                currentScheme() === 'light'
+                    ? [
+                          { token: 'string.sql', foreground: 'e00000' },
+                          { token: 'operator.sql', foreground: '5f6f7f' },
+                      ]
+                    : [],
             colors: {
                 'editor.background': resolvePageColor('var(--neo-bg-secondary, #252525)', '#252525'),
                 // the box around the current line: a small step from the editor's colour toward its text, faint under

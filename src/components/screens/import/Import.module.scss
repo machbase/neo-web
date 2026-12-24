@@ -7,7 +7,7 @@
 $edge: 16px;
 $well: t.$bg-well;
 // thin lines by their weight: between rows, under a head and over the buttons, round a field (and under the pointer), round a button
-$row-line: t.alpha(t.$border-color-default, 0.46);
+$row-line: var(--table-line, t.alpha(t.$border-color-default, 0.46));
 $head-line: t.alpha(t.$border-color-default, 0.62);
 $field-line: t.alpha(t.$border-color-default, 0.77);
 $field-hover-line: t.alpha(t.$border-color-strong, 0.58);
@@ -288,7 +288,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     button[aria-pressed='true'] {
         color: t.$text-primary;
         font-weight: 500;
-        background: t.alpha(t.$neutral-main, 0.28);
+        background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.28));
     }
 }
 
@@ -1115,7 +1115,7 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     padding: 12px $edge 14px;
 
     .before {
-        background: t.alpha(t.$warning-main, 0.12);
+        background: var(--warning-box-bg, t.alpha(t.$warning-main, 0.12));
 
         // what cannot be undone, as strong as what agrees to it
         p {

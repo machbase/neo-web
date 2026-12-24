@@ -105,6 +105,14 @@
         "menu": {
             "label": "設定"
         },
+        "theme": {
+            "to-light": {
+                "label": "ライトテーマに切り替え"
+            },
+            "to-dark": {
+                "label": "ダークテーマに切り替え"
+            }
+        },
         "license": {
             "label": "ライセンス"
         },

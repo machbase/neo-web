@@ -5,11 +5,10 @@ import { formatPlace, formatValue, valueAxis, valueRange, type SeriesPoint } fro
 import { valueTicks } from './valueTicks';
 import styles from './Catalog.module.scss';
 
+export { TAG_COLORS } from './tagColors';
+
 /** The plot's place in the chart's box; a drag over it is measured from these too. */
 export const GRID = { left: 48, right: 32, top: 16, bottom: 28 };
-
-/** A tag's colour, by its place among the picked ones. The first three are the monitoring charts' lines too (monitor/chartOption.ts). */
-export const TAG_COLORS = ['#6f93ff', '#1fa99a', '#d97a2b', '#cc44c4'] as const;
 
 export interface ChartSeries {
     name: string;
@@ -88,8 +87,8 @@ export const chartInk = () => ({
     text: resolveEchartsColor('var(--neo-text-muted, #818181)', '#818181'),
     pointer: resolveEchartsColor('var(--neo-text-tertiary, #a3a3a3)', '#a3a3a3'),
     well: resolveEchartsColor('var(--neo-bg-well, #141414)', '#141414'),
-    axis: resolveEchartsColor('var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', 'rgba(255, 255, 255, 0.13)'),
-    grid: resolveEchartsColor('color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent)', 'rgba(255, 255, 255, 0.06)'),
+    axis: resolveEchartsColor('var(--chart-axis-line, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)))', 'rgba(255, 255, 255, 0.13)'),
+    grid: resolveEchartsColor('var(--table-line, color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent))', 'rgba(255, 255, 255, 0.06)'),
 });
 
 /** The days and the clock on a time axis, in the words of the language. */

@@ -225,6 +225,22 @@
 }
 
 /**
+ * The menu and the tab bar on the light screen's navy floor (:root[data-neo-own-light]): their texts are light there.
+ * What opens from them is drawn on the page's body, so it keeps the light screen's.
+ */
+@mixin on-navy-floor {
+    --neo-text-primary: #f1f1f1;
+    --neo-text-secondary: #c8d2e6;
+    --neo-text-tertiary: #aebbd4;
+    --neo-text-muted: #9fb0cf;
+    --neo-accent-text: #6bb0ff;
+    --neo-success-text: #9df486;
+    --neo-border-color-default: rgba(255, 255, 255, 0.1);
+    --neo-border-color-focus: #6bb0ff;
+    --neo-scrollbar-thumb: #5a6c90;
+}
+
+/**
  * The menu's Quick find and the side panels' search fields
  */
 @mixin nav-search {

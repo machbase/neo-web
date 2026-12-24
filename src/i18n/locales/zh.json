@@ -105,6 +105,14 @@
         "menu": {
             "label": "设置"
         },
+        "theme": {
+            "to-light": {
+                "label": "切换到浅色主题"
+            },
+            "to-dark": {
+                "label": "切换到深色主题"
+            }
+        },
         "license": {
             "label": "许可证"
         },

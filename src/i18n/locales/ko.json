@@ -105,6 +105,14 @@
         "menu": {
             "label": "설정"
         },
+        "theme": {
+            "to-light": {
+                "label": "밝은 테마로 바꾸기"
+            },
+            "to-dark": {
+                "label": "어두운 테마로 바꾸기"
+            }
+        },
         "license": {
             "label": "라이선스"
         },

@@ -38,6 +38,10 @@
         @include t.fade-in(0.15s);
         @include t.custom-scrollbar;
         animation: slideDown 0.15s ease-out;
+
+        :global(:root[data-neo-scheme='light']) & {
+            box-shadow: t.$menu-shadow;
+        }
     }
 
     &__item {

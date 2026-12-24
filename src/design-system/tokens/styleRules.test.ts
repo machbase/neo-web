@@ -63,6 +63,8 @@ for (const sLine of read('components/tagAnalyzer/ui/_theme.scss').split('\n')) {
 }
 /** Custom properties a part sets for its subtree (`--page-bg`, the data viewer's `--color-*`…): what they hold. */
 const HOOKS = new Map<string, string>();
+/** What only the web UI's own light sets (global.scss, `data-neo-own-light`): a site using one is judged by its fallback, what every other screen draws. */
+const OWN_LIGHT = new Set([...(/\[data-neo-own-light\] \{([^}]*)\}/.exec(read('design-system/global.scss'))?.[1] ?? '').matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]));
 for (const f of FILES.filter((f) => /\.(scss|css)$/.test(f))) {
     for (const sLine of read(f).split('\n')) {
         const m = /^\s*--(?!neo-)([a-z0-9-]+)\s*:\s*(.+?);/.exec(sLine);
@@ -102,6 +104,7 @@ function tokenIn(aValue: string, aLocals: Map<string, string>, aDepth = 0): stri
     if (sKind === 'sass') return SASS_TOKEN.get(sName) ?? `?${sName}`;
     if (sKind === 'ta') return tokenIn(TA_VARS.get(sName) ?? '', new Map(), aDepth + 1) ?? `ta:${sName}`;
     if (sKind === 'hook') {
+        if (OWN_LIGHT.has(sName)) return tokenIn(aValue.replace(new RegExp(`var\\(\\s*--${sName}\\b`, 'g'), '('), aLocals, aDepth + 1);
         const sHeld = HOOKS.get(sName);
         return (sHeld && tokenIn(sHeld, new Map(), aDepth + 1)) || `hook:${sName}`;
     }

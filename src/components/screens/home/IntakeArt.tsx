@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useScheme } from '@/design-system/theme';
 import { INTAKE_STILL, drawIntake } from './intake';
 import styles from './Home.module.scss';
 
@@ -7,14 +8,15 @@ import styles from './Home.module.scss';
 const START = 8;
 
 /**
- * The banner's drawing in the dark scheme (what it shows: intake.ts). Decoration only. Its clock runs only while it
- * is on screen: a covered window has no frames, and a hidden tab or a banner scrolled away stops it. With reduced
- * motion it is one still picture.
+ * The banner's drawing, in the colors of the scheme in use (what it shows: intake.ts). Decoration only. Its clock
+ * runs only while it is on screen: a covered window has no frames, and a hidden tab or a banner scrolled away stops
+ * it. With reduced motion it is one still picture.
  */
 export const IntakeArt = memo(function IntakeArt() {
     const { t } = useTranslation();
     const sRef = useRef<HTMLCanvasElement>(null);
     const sSecond = useRef(START);
+    const sLight = useScheme() === 'light';
     const sRecent = t('workspace.home.banner-recent.label');
 
     useEffect(() => {
@@ -39,7 +41,7 @@ export const IntakeArt = memo(function IntakeArt() {
                 sCanvas.height = sHeight;
             }
             x.setTransform(sRatio, 0, 0, sRatio, 0, 0);
-            drawIntake(x, clientWidth, clientHeight, sReduced.matches ? INTAKE_STILL : sSecond.current, sReduced.matches, sRecent);
+            drawIntake(x, clientWidth, clientHeight, sReduced.matches ? INTAKE_STILL : sSecond.current, sReduced.matches, sRecent, sLight);
         };
         const tick = (aNow: number) => {
             sSecond.current += Math.min(0.1, (aNow - sLast) / 1000);
@@ -81,7 +83,7 @@ export const IntakeArt = memo(function IntakeArt() {
             sReduced.removeEventListener('change', update);
             sDensity?.removeEventListener('change', watchDensity);
         };
-    }, [sRecent]);
+    }, [sRecent, sLight]);
 
     return <canvas ref={sRef} className={styles.intake} aria-hidden="true" data-testid="home-banner-art" />;
 });

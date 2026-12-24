@@ -48,7 +48,7 @@
         &[aria-pressed='true'] {
             color: t.$text-primary;
             font-weight: 500;
-            background: t.alpha(t.$neutral-main, 0.3);
+            background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.3));
         }
 
         &:focus-visible {

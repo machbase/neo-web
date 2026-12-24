@@ -98,6 +98,7 @@ const TimeChart = ({ data, x, y, kind }: { data: ChartRows; x: number; y: number
     }, [data, x, y]);
     const option = useMemo(() => {
         const { text, pointer, well, axis, grid } = chartInk();
+        const sColors = TAG_COLORS.map((aColor) => resolveEchartsColor(aColor, '#6f93ff'));
         const sIsMany = sShown.length > 1;
         const sAxis = {
             axisLine: { lineStyle: { color: axis } },
@@ -109,7 +110,7 @@ const TimeChart = ({ data, x, y, kind }: { data: ChartRows; x: number; y: number
             // a cell's time is read as the clock it shows, so the axis must not move it to this browser's zone
             useUTC: true,
             animation: false,
-            color: TAG_COLORS,
+            color: sColors,
             grid: { left: 12, right: 32, top: sIsMany ? 32 : 12, bottom: 0, containLabel: true },
             legend: {
                 show: sIsMany,
@@ -160,7 +161,7 @@ const TimeChart = ({ data, x, y, kind }: { data: ChartRows; x: number; y: number
                               symbolSize: 8,
                               lineStyle: { width: 2, join: 'round' },
                               itemStyle: { borderColor: well, borderWidth: 2 },
-                              emphasis: { scale: false, lineStyle: { width: 2, color: TAG_COLORS[i] } },
+                              emphasis: { scale: false, lineStyle: { width: 2, color: sColors[i] } },
                           }
                         : kind === 'dot'
                           ? { symbolSize: 4 }
@@ -175,7 +176,7 @@ const TimeChart = ({ data, x, y, kind }: { data: ChartRows; x: number; y: number
                           tooltip: { show: false },
                           z: 3,
                           symbolSize: sIsMany ? 6 : 8,
-                          itemStyle: { color: TAG_COLORS[i], opacity: 1, borderColor: well, borderWidth: sIsMany ? 1.5 : 2 },
+                          itemStyle: { color: sColors[i], opacity: 1, borderColor: well, borderWidth: sIsMany ? 1.5 : 2 },
                           data: points.slice(-1),
                       }))
                     : []),

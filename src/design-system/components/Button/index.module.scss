@@ -74,12 +74,12 @@
     }
 
     &--secondary {
-        background-color: transparent;
+        background-color: var(--secondary-button-bg, transparent);
         color: t.$text-muted;
         border: 1px solid t.$border-color-default;
 
         &:hover:not(:disabled) {
-            background-color: t.$hover-bg;
+            background-color: var(--secondary-button-hover-bg, t.$hover-bg);
             color: t.$text-primary;
 
             svg {

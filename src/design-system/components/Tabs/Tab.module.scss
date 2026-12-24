@@ -112,3 +112,16 @@
     background: t.$tabbar-hover-bg;
     color: t.$tabbar-active-text;
 }
+
+// The open tab is a light chip on the light screen's navy bar
+:global(:root[data-neo-own-light]) .tab_select {
+    --neo-accent-text: #005fb8;
+    --neo-border-color-focus: #005fb8;
+    --neo-tabbar-active-text: #171717;
+    --neo-tabbar-inactive-text: #4d4d4d;
+    --neo-tabbar-hover-bg: rgba(0, 0, 0, 0.06);
+
+    .tab_close {
+        color: t.$tabbar-inactive-text;
+    }
+}

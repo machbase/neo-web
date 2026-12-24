@@ -9,7 +9,7 @@
 $well: t.$bg-well;
 $button-line: t.alpha(t.$border-color-strong, 0.36);
 $button-hover: t.alpha(t.$list-hover-bg, 0.77);
-$row-line: t.alpha(t.$border-color-default, 0.46);
+$row-line: var(--card-line, t.alpha(t.$border-color-default, 0.46));
 
 // sizes are the mockup's, which counts padding and border in (the app's reset leaves content-box)
 .home,
@@ -211,7 +211,7 @@ $row-line: t.alpha(t.$border-color-default, 0.46);
         &[aria-pressed='true'] {
             color: t.$text-primary;
             font-weight: 500;
-            background: t.alpha(t.$neutral-main, 0.3);
+            background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.3));
         }
     }
 }
@@ -225,7 +225,7 @@ $row-line: t.alpha(t.$border-color-default, 0.46);
     min-height: 164px;
     padding: 24px 32px;
     overflow: hidden;
-    background: linear-gradient(100deg, $well 30%, color-mix(in srgb, t.$accent-main 23%, $well));
+    background: var(--hero-bg, linear-gradient(100deg, $well 30%, color-mix(in srgb, t.$accent-main 23%, $well)));
     border-radius: 12px;
 
     // a low window: the recent files stay in sight
@@ -289,7 +289,7 @@ $row-line: t.alpha(t.$border-color-default, 0.46);
     gap: 8px;
 }
 
-// the dark scheme's drawing (IntakeArt.tsx)
+// the drawing (IntakeArt.tsx)
 .intake {
     position: absolute;
     top: 0;
@@ -299,25 +299,6 @@ $row-line: t.alpha(t.$border-color-default, 0.46);
     height: 100%;
     pointer-events: none;
     mask-image: linear-gradient(90deg, transparent, black 14%);
-}
-
-// the light scheme's (Relief.tsx)
-.relief {
-    position: absolute;
-    top: -26px;
-    right: 0;
-    // clear of the buttons on a narrow sheet
-    width: min(66%, 100% - 340px);
-    height: 236px;
-    opacity: 0.62;
-    pointer-events: none;
-    mask-image: linear-gradient(90deg, transparent, black 22%);
-
-    path {
-        fill: none;
-        stroke: t.$accent-text;
-        stroke-width: 1;
-    }
 }
 
 // ---------- start a task ----------
@@ -969,10 +950,6 @@ $row-line: t.alpha(t.$border-color-default, 0.46);
 
     .tasks {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .relief {
-        width: min(55%, 100% - 340px);
     }
 }
 

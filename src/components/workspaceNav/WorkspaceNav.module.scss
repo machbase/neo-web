@@ -49,6 +49,10 @@
     }
 }
 
+:global(:root[data-neo-own-light]) .nav {
+    @include t.on-navy-floor;
+}
+
 .label {
     flex: 1;
     min-width: 0;
@@ -70,7 +74,7 @@
 
 // The logo is one picture (logo_machbaseNeo_general_a.png, 200×48: the wordmark over NEO), drawn at
 // 112px wide and cut by background position into the wordmark and NEO. It is drawn dark: white on the
-// dark screen, as it is on a light one.
+// dark screen and on the light one's navy floor, as it is on a builder's light theme.
 .logo {
     display: flex;
     align-items: flex-end;
@@ -84,7 +88,7 @@
     }
 }
 
-:global(:root[data-neo-scheme='light']) .logo {
+:global(:root[data-neo-scheme='light']:not([data-neo-own-light])) .logo {
     filter: none;
 }
 
@@ -186,6 +190,14 @@
 
     &:hover {
         background: t.$gnb-hover-bg;
+    }
+}
+
+:global(:root[data-neo-own-light]) .find {
+    border-color: t.$border-color-default;
+
+    &:not(:hover) {
+        background: t.alpha(t.$border-color-default, 0.6);
     }
 }
 

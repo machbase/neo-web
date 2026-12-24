@@ -1,4 +1,5 @@
 import { isNumericType } from '@/utils/isNumericType';
+import { TAG_COLORS } from '@/components/screens/catalog/tagColors';
 import type { STATEMENT_TYPE } from '@/utils/sqlFormatter';
 
 // What the SQL editor's CHART tab draws (#1610): the columns picked for it, and the rows made into series.
@@ -7,8 +8,8 @@ import type { STATEMENT_TYPE } from '@/utils/sqlFormatter';
 export const CHART_ROWS = 5000;
 /** The series drawn at once: no two have the same colour. */
 export const CHART_SERIES = 8;
-/** The first four are the tags' colours in the mockup (#1610). */
-export const SERIES_COLORS = ['#6f93ff', '#1fa99a', '#d97a2b', '#cc44c4', '#a88b2c', '#9887ef', '#0aac23', '#2c97c9'] as const;
+/** The first four are the tags' colours in the mockup (#1610). Deeper on the light screen (global.scss). */
+export const SERIES_COLORS = [...TAG_COLORS, 'var(--series-5, #a88b2c)', 'var(--series-6, #9887ef)', 'var(--series-7, #0aac23)', 'var(--series-8, #2c97c9)'] as const;
 
 export type ChartShape = 'line' | 'bar' | 'dot';
 export type ColumnKind = 'time' | 'number' | 'text';

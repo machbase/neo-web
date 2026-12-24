@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { IntakeArt } from './IntakeArt';
-import { INTAKE_STILL, drawIntake } from './intake';
+import { INTAKE_STILL, drawIntake, lightColor } from './intake';
 
 /** A 2D context that keeps the texts it is asked to draw. */
 const fakeContext = () => {
@@ -37,6 +37,14 @@ it('puts a reading in the table each second, with its own time', () => {
     expect(sNewest(9.4)).toContain('14:20:09');
     expect(sNewest(9.4)).not.toContain('14:20:10');
     expect(sNewest(10.4)).toContain('14:20:10');
+});
+
+it('turns the lightness of a color over for the light scheme', () => {
+    expect(lightColor('#fff')).toBe('rgba(0,0,0,1)');
+    expect(lightColor('#5b9dff')).toBe('rgba(0,66,164,1)');
+    expect(lightColor('#8b95a3')).toBe('rgba(92,102,116,1)');
+    expect(lightColor('rgba(47,127,220,0.3)')).toBe('rgba(35,115,208,0.3)');
+    expect(lightColor(`rgba(47,127,220,${3e-8})`)).toBe('rgba(35,115,208,3e-8)');
 });
 
 describe('its clock', () => {

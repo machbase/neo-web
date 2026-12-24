@@ -13,7 +13,7 @@
 
         &[aria-pressed='true'] {
             font-weight: 500;
-            background: t.alpha(t.$neutral-main, 0.12);
+            background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.12));
         }
 
         span {
@@ -26,6 +26,11 @@
 .list.list {
     background: t.$bg-primary;
     border-color: t.alpha(t.$border-color-default, 0.77);
+}
+
+// on the light screen's gray the picked row is as light as the quick search's, which is on white
+:global(:root[data-neo-scheme='light']) .list.list [aria-checked='true'] {
+    background: color-mix(in srgb, t.$accent-main 16%, t.$bg-well);
 }
 
 .name {

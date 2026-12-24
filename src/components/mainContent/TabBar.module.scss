@@ -168,7 +168,7 @@
 
 // the open tab, lighter than its mark on the bar: the menu's ground is (doubled: over the menu's hover)
 .openTabsMenu.openTabsMenu .current.current {
-    background: t.alpha(t.$neutral-main, 0.19);
+    background: var(--open-tab-row-bg, t.alpha(t.$neutral-main, 0.19));
     font-weight: 500;
     color: t.$tabbar-active-text;
 }

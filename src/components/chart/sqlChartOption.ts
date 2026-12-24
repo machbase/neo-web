@@ -71,7 +71,9 @@ export const barLayout = (aSeries: readonly ChartSeries[], aPlaces: number | und
     };
 };
 
-export const sqlChartOption = ({ series, categories }: Pick<ChartData, 'series' | 'categories'>, aShape: ChartShape, aWidth: number) => {
+export const sqlChartOption = ({ series: aSeries, categories }: Pick<ChartData, 'series' | 'categories'>, aShape: ChartShape, aWidth: number) => {
+    // a canvas takes no var()
+    const series = aSeries.map((aOne) => ({ ...aOne, color: resolveEchartsColor(aOne.color, /#\w{6}/.exec(aOne.color)?.[0] ?? '#6f93ff') }));
     const sText = resolveEchartsColor('var(--neo-text-tertiary, #a3a3a3)', '#a3a3a3');
     const sGrid = resolveEchartsColor(APP_CHART_LINE, '#323333');
     const sAxisText = { color: sText, fontSize: 11, hideOverlap: true };

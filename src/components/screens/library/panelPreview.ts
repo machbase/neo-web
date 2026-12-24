@@ -24,8 +24,8 @@ const SLIDER_ROOM = 44;
 /** The axes of a chart in the well: the lines of the data are the ones to see. */
 export const quietAxis = (aAxis: any) => {
     const sText = resolveEchartsColor('var(--neo-text-muted, #818181)', '#818181');
-    const sLine = { lineStyle: { color: resolveEchartsColor('var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', 'rgba(255, 255, 255, 0.13)') } };
-    const sGrid = resolveEchartsColor('color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent)', 'rgba(255, 255, 255, 0.06)');
+    const sLine = { lineStyle: { color: resolveEchartsColor('var(--chart-axis-line, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)))', 'rgba(255, 255, 255, 0.13)') } };
+    const sGrid = resolveEchartsColor('var(--table-line, color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent))', 'rgba(255, 255, 255, 0.06)');
     return {
         ...aAxis,
         // a time axis writes a round hour in bold

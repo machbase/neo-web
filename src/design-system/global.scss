@@ -77,8 +77,8 @@ body .react-tooltip {
 // same treatment — their hues, as deep as a light panel and its selected row need (luminance 0.16).
 // The dark screen has none of these.
 :where(:root[data-neo-scheme='light']) {
-    // The workspace's floor and side sheets are designed for the dark screen only (#1610): a light theme keeps
-    // the colours those parts had.
+    // The workspace's floor and side sheets (#1610): the web UI's own light sets them (theme/lightTheme.ts); a theme
+    // that does not keeps the colours those parts had.
     --neo-bg-frame: var(--neo-bg-primary);
     --neo-bg-dock: var(--neo-bg-panel);
     --neo-bg-well: var(--neo-bg-elevated);
@@ -114,6 +114,32 @@ body .react-tooltip {
     --table-type-tag: #2b74aa;
     --table-type-view: #6f5fca;
     --table-type-transaction: #55793d;
+    // the lines of the workspace's charts (catalog/seriesOption.ts, monitor/chartOption.ts)
+    --series-1: #2f5bea;
+    --series-2: #0d9488;
+    --series-3: #c2620c;
+    --series-4: #a21caf;
+    --series-5: #8a6d00;
+    --series-6: #6a4ce2;
+    --series-7: #008a17;
+    --series-8: #0b7fb5;
+    --series-error: #c4262e;
+}
+
+// The web UI's own light screen (theme/lightTheme.ts), where no token says it. A builder's light theme sets none of
+// these: each part keeps the color it names as its fallback.
+:root[data-neo-own-light] {
+    --secondary-button-bg: #ffffff;
+    --secondary-button-hover-bg: #eff4fb;
+    --segment-on-bg: #dce7f7;
+    --hero-bg: linear-gradient(100deg, #ffffff 25%, #c2d6f5);
+    --open-tab-row-bg: #d9e5f6;
+    --warning-box-bg: #fdf6e9;
+    --run-icon-bg: #e6ecf6;
+    --opened-run-bg: #e9eff8;
+    --card-line: rgba(20, 45, 90, 0.13);
+    --table-line: rgba(20, 45, 90, 0.09);
+    --chart-axis-line: rgba(20, 45, 90, 0.24);
 }
 
 // Tag Analyzer's warning wash behind warning-coloured text (hover, active toggles): a light theme's

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { THEME_CHANGE_EVENT } from './theme';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { currentScheme, THEME_CHANGE_EVENT } from './theme';
 
 /**
  * A number that changes each time a theme is applied — for the components that hold resolved
@@ -14,3 +14,11 @@ export const useThemeVersion = () => {
     }, []);
     return sVersion;
 };
+
+const onThemeChange = (aNotify: () => void) => {
+    window.addEventListener(THEME_CHANGE_EVENT, aNotify);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, aNotify);
+};
+
+/** Whether the screen is dark or light now, the builder's theme included. */
+export const useScheme = () => useSyncExternalStore(onThemeChange, currentScheme);

@@ -5,10 +5,11 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useRecoilValue } from 'recoil';
 import { useNavigate } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
-import { LuChevronDown, LuChevronRight, LuChevronsUpDown, LuCircleUser, LuPanelLeft, LuSearch } from 'react-icons/lu';
+import { LuChevronDown, LuChevronRight, LuChevronsUpDown, LuCircleUser, LuMoon, LuPanelLeft, LuSearch, LuSun } from 'react-icons/lu';
 import { Logout, Key, VscKey, TableHeader } from '@/assets/icons/Icon';
 import { RiLockPasswordLine } from 'react-icons/ri';
 import { Menu } from '@/design-system/components';
+import { chooseScheme, useScheme } from '@/design-system/theme';
 import { BADGE_KEYWORD, gLicense } from '@/recoil/recoil';
 import { exitTabSession, SessionExitReason, useManagementTabs, useTabTransaction } from '@/features/tabs/runtime';
 import { logOut } from '@/api/repository/login';
@@ -238,6 +239,7 @@ const Account = ({ pMini, pLoginChecked }: Pick<WorkspaceNavProps, 'pMini' | 'pL
     const experiment = useExperimentEnabled();
     // The cached flag can belong to the previous session until /api/check returns.
     const showLanguageSettings = pLoginChecked && experiment;
+    const sIsLight = useScheme() === 'light';
     const run = useTabTransaction();
     const sNavigate = useNavigate();
     const sLicense = useRecoilValue(gLicense);
@@ -303,6 +305,9 @@ const Account = ({ pMini, pLoginChecked }: Pick<WorkspaceNavProps, 'pMini' | 'pL
                 </Menu.Trigger>
                 {/* 8px in from the menu's edge; icons only: 8px out beside it */}
                 <Menu.Content align={pMini ? 'beside' : 'left'}>
+                    <Menu.Item icon={sIsLight ? <LuMoon size={16} /> : <LuSun size={16} />} onClick={() => chooseScheme(sIsLight ? 'dark' : 'light')}>
+                        {sIsLight ? t('settings.theme.to-dark.label') : t('settings.theme.to-light.label')}
+                    </Menu.Item>
                     <Menu.Item icon={<Key />} rightIcon={sBadge && <BadgeStatus />} onClick={() => setLicenseModal(true)}>
                         <span>{t('settings.license.label')}</span>
                     </Menu.Item>

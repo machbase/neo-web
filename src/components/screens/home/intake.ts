@@ -87,10 +87,26 @@ export const INTAKE_MIN_WIDTH = 350;
 /** The second a still drawing shows: the table and the chart are full. */
 export const INTAKE_STILL = 12.999;
 
+const sLightColors = new Map<string, string>();
+/** The light scheme's color of a dark one: the same hue with its lightness turned over. */
+export const lightColor = (aColor: string) => {
+    const sKnown = sLightColors.get(aColor);
+    if (sKnown) return sKnown;
+    // a nearly gone alpha is written 3e-8
+    const sHex = aColor.startsWith('#') ? (aColor.length === 4 ? aColor.replace(/[^#]/g, '$&$&') : aColor) : '';
+    const [r, g, b, a = 1] = sHex ? [1, 3, 5].map((i) => parseInt(sHex.slice(i, i + 2), 16)) : (aColor.match(/[\d.]+(?:e-\d+)?/g) ?? []).map(Number);
+    const sShift = 255 - Math.max(r, g, b) - Math.min(r, g, b);
+    const sColor = `rgba(${[r, g, b].map((v) => Math.round(v + sShift)).join(',')},${a})`;
+    // the fading ones are new at every frame
+    if (sLightColors.size < 400) sLightColors.set(aColor, sColor);
+    return sColor;
+};
+
 /** Draws the banner at a second. `aStill`: no highlight, no ring, nothing on its way. `aRecent`: the chart's name. */
-export const drawIntake = (x: CanvasRenderingContext2D, aWidth: number, aHeight: number, aSecond: number, aStill: boolean, aRecent: string) => {
+export const drawIntake = (x: CanvasRenderingContext2D, aWidth: number, aHeight: number, aSecond: number, aStill: boolean, aRecent: string, aLight = false) => {
+    const tone = (aColor: string) => (aLight ? lightColor(aColor) : aColor);
     const text = (aColor: string, aText: string, aLeft: number, aMiddle: number) => {
-        x.fillStyle = aColor;
+        x.fillStyle = tone(aColor);
         x.fillText(aText, aLeft, aMiddle);
     };
     const textEnd = (aColor: string, aText: string, aRight: number, aMiddle: number) => {
@@ -131,13 +147,13 @@ export const drawIntake = (x: CanvasRenderingContext2D, aWidth: number, aHeight:
 
     // the two cards
     const sCard = x.createLinearGradient(0, 0, 0, aHeight);
-    sCard.addColorStop(0, 'rgba(20,24,31,.92)');
-    sCard.addColorStop(1, 'rgba(20,24,31,.72)');
+    sCard.addColorStop(0, aLight ? 'rgba(255,255,255,.92)' : 'rgba(20,24,31,.92)');
+    sCard.addColorStop(1, aLight ? 'rgba(255,255,255,.78)' : 'rgba(20,24,31,.72)');
     const card = (aLeft: number, w: number) => {
         x.fillStyle = sCard;
         round(aLeft, 10, w, aHeight - 20, 9);
         x.fill();
-        x.strokeStyle = 'rgba(255,255,255,.08)';
+        x.strokeStyle = tone('rgba(255,255,255,.08)');
         x.lineWidth = 1;
         round(aLeft + 0.5, 10.5, w - 1, aHeight - 21, 9);
         x.stroke();
@@ -163,13 +179,13 @@ export const drawIntake = (x: CanvasRenderingContext2D, aWidth: number, aHeight:
         if (!aStill && n === sNow) sLight = 0.3 * ease(0.5, 0.7, sAge) * (1 - ease(0.8, 1, sAge) * 0.6);
         if (!aStill && n === sNow - 1) sLight = 0.12 * (1 - ease(0, 1, sAge - 1));
         if (sLight) {
-            x.fillStyle = `rgba(47,127,220,${sLight})`;
+            x.fillStyle = tone(`rgba(47,127,220,${sLight})`);
             x.fillRect(sTable + 1, y - ROW / 2, 240, ROW);
         }
         if (n === sNow) continue; // still a line on its way, drawn below
         const sReading = READINGS[mod(n, READINGS.length)];
         x.globalAlpha = clamp(0, 1, 1 - Math.max(0, sAt - sRows + 1.9) * 0.42);
-        x.strokeStyle = 'rgba(255,255,255,.055)';
+        x.strokeStyle = tone('rgba(255,255,255,.055)');
         x.lineWidth = 1;
         line(sTable + 1, sTable + 241, y + ROW / 2);
         text('#c9d1db', sReading.tag, sName, y);
@@ -236,22 +252,22 @@ export const drawIntake = (x: CanvasRenderingContext2D, aWidth: number, aHeight:
     const sShown = Math.floor((sEnd - sPlot - 8) / sStep);
     x.font = SANS;
     text('#8b95a3', aRecent, sPlot + 8, 23);
-    x.strokeStyle = 'rgba(255,255,255,.06)';
+    x.strokeStyle = tone('rgba(255,255,255,.06)');
     x.lineWidth = 1;
     for (let i = 0; i < 4; i++) line(sPlot + 8, sEnd + 14, sFloor - (i * sHigh) / 3);
 
     const sPoints = Array.from({ length: sShown * 4 + 1 }, (_, i) => [sEnd - (i / 4) * sStep, sFloor - valueAt(aSecond * 4 - i / 4) * sHigh] as const);
     x.beginPath();
     sPoints.forEach(([aLeft, y], i) => (i ? x.lineTo(aLeft, y) : x.moveTo(aLeft, y)));
-    x.strokeStyle = '#5b9dff';
+    x.strokeStyle = tone('#5b9dff');
     x.lineWidth = 2;
     x.stroke();
     x.lineTo(sPoints[sPoints.length - 1][0], sFloor);
     x.lineTo(sEnd, sFloor);
     x.closePath();
     const sUnder = x.createLinearGradient(0, sFloor - sHigh, 0, sFloor);
-    sUnder.addColorStop(0, 'rgba(91,157,255,.30)');
-    sUnder.addColorStop(1, 'rgba(91,157,255,0)');
+    sUnder.addColorStop(0, tone('rgba(91,157,255,.30)'));
+    sUnder.addColorStop(1, tone('rgba(91,157,255,0)'));
     x.fillStyle = sUnder;
     x.fill();
 
@@ -260,11 +276,11 @@ export const drawIntake = (x: CanvasRenderingContext2D, aWidth: number, aHeight:
         x.beginPath();
         x.arc(sTipLeft, sTipTop, r, 0, TURN);
     };
-    x.fillStyle = '#fff';
+    x.fillStyle = tone('#fff');
     ring(3.2);
     x.fill();
     if (aStill) return;
-    x.strokeStyle = `rgba(91,157,255,${0.7 * (1 - mod(aSecond, 1))})`;
+    x.strokeStyle = tone(`rgba(91,157,255,${0.7 * (1 - mod(aSecond, 1))})`);
     x.lineWidth = 1.5;
     ring(4 + mod(aSecond, 1) * 9);
     x.stroke();

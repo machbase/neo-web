@@ -908,7 +908,7 @@ $head-line: t.alpha(t.$border-color-default, 0.62);
         padding: 5px 10px;
         text-align: left;
         white-space: nowrap;
-        border-bottom: 1px solid t.alpha(t.$border-color-default, 0.46);
+        border-bottom: 1px solid var(--table-line, t.alpha(t.$border-color-default, 0.46));
 
         &:last-child {
             text-align: right;

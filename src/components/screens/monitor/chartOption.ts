@@ -21,12 +21,12 @@ export interface ChartMark {
     label: string;
 }
 
-/** The monitoring charts' own: a line's colour is not the accent's or a state's. */
+/** The monitoring charts' own: a line's colour is not the accent's or a state's. Deeper on the light screen (design-system/global.scss). */
 export const LINE_COLORS = {
-    first: '#6f93ff',
-    second: '#1fa99a',
-    third: '#d97a2b',
-    error: '#fa6464',
+    first: 'var(--series-1, #6f93ff)',
+    second: 'var(--series-2, #1fa99a)',
+    third: 'var(--series-3, #d97a2b)',
+    error: 'var(--series-error, #fa6464)',
 } as const;
 
 const AXIS_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
@@ -113,10 +113,10 @@ export const chartOption = (aInput: ChartInput) => {
     const sText = resolveEchartsColor('var(--neo-text-muted, #818181)', '#818181');
     const sPointerColor = resolveEchartsColor('var(--neo-text-tertiary, #a3a3a3)', '#a3a3a3');
     const sWell = resolveEchartsColor('var(--neo-bg-well, #141414)', '#141414');
-    const sLineColor = resolveEchartsColor('var(--neo-border-color-default, rgba(255, 255, 255, 0.13))', 'rgba(255, 255, 255, 0.13)');
-    const sGridColor = resolveEchartsColor('color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent)', 'rgba(255, 255, 255, 0.06)');
+    const sLineColor = resolveEchartsColor('var(--chart-axis-line, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)))', 'rgba(255, 255, 255, 0.13)');
+    const sGridColor = resolveEchartsColor('var(--table-line, color-mix(in srgb, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)) 46%, transparent))', 'rgba(255, 255, 255, 0.06)');
     const sErrorText = resolveEchartsColor('var(--neo-error-text, #fa6464)', '#fa6464');
-    const sColors = series.map(({ color }) => resolveEchartsColor(color, '#4199ff'));
+    const sColors = series.map(({ color }) => resolveEchartsColor(color, /#\w{6}/.exec(color)?.[0] ?? '#6f93ff'));
     const sValues = fit
         ? series
               .flatMap(({ points }) => points.flatMap(({ value, low, high }) => [value, low, high]))

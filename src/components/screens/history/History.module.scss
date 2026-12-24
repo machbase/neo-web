@@ -13,8 +13,8 @@ $line: t.alpha(t.$border-color-default, 0.77);
 $field-hover-line: t.alpha(t.$border-color-strong, 0.58);
 $button-line: t.alpha(t.$border-color-strong, 0.36);
 $button-hover: t.alpha(t.$list-hover-bg, 0.77);
-$raised: t.alpha(t.$border-color-default, 0.28);
-$square: t.alpha(t.$border-color-default, 0.55);
+$raised: var(--opened-run-bg, t.alpha(t.$border-color-default, 0.28));
+$square: var(--run-icon-bg, t.alpha(t.$border-color-default, 0.55));
 // what neither failed nor is picked
 $quiet-bar: color-mix(in srgb, #{t.$status-none}, #{t.$text-primary} 12.5%);
 
@@ -278,7 +278,7 @@ header:has(> .bars) {
     button[aria-pressed='true'] {
         color: t.$text-primary;
         font-weight: 500;
-        background: t.alpha(t.$neutral-main, 0.28);
+        background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.28));
     }
 
     small {

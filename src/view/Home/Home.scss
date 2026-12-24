@@ -34,6 +34,12 @@ $gap: 8px;
     flex: none;
     height: 44px;
 }
+:root[data-neo-own-light] .workspace-tab-bar {
+    @include t.on-navy-floor;
+    --neo-text-tertiary: #c8d2e6;
+    // under the pointer; the open tab, on white, has its own (Tab.module.scss)
+    --neo-tabbar-active-text: #f1f1f1;
+}
 .body-form {
     flex: 1;
     min-height: 0;

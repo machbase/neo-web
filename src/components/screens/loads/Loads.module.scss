@@ -12,7 +12,7 @@
 
 $edge: 16px;
 $well: t.$bg-well;
-$row-line: t.alpha(t.$border-color-default, 0.46);
+$row-line: var(--table-line, t.alpha(t.$border-color-default, 0.46));
 $head-line: t.alpha(t.$border-color-default, 0.62);
 $field-line: t.alpha(t.$border-color-default, 0.77);
 
@@ -382,7 +382,7 @@ $field-line: t.alpha(t.$border-color-default, 0.77);
     gap: 9px;
     padding: 9px 12px;
     overflow-wrap: anywhere;
-    background: t.alpha(t.$warning-main, 0.16);
+    background: var(--warning-box-bg, t.alpha(t.$warning-main, 0.16));
     border-radius: t.rounded(6px);
 
     > svg {

@@ -105,6 +105,14 @@
         "menu": {
             "label": "Settings"
         },
+        "theme": {
+            "to-light": {
+                "label": "Switch to light theme"
+            },
+            "to-dark": {
+                "label": "Switch to dark theme"
+            }
+        },
         "license": {
             "label": "License"
         },
