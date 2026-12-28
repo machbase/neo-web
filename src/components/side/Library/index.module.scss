@@ -94,26 +94,6 @@
     }
 }
 
-// how many accounts see the document: on its name's line, not between the two. Sharing is one color wherever it is
-// said (screens/library: .link)
-.shared.shared {
-    top: 7px;
-    align-self: flex-start;
-    color: t.$accent-text;
-
-    span {
-        display: flex;
-        gap: 4px;
-        align-items: center;
-        line-height: 16px;
-    }
-
-    // a selected row is lighter
-    [aria-current='true'] > & {
-        color: color-mix(in srgb, t.$accent-text 90%, t.$text-primary);
-    }
-}
-
 .menu {
     width: 200px;
     padding: 4px;
@@ -219,4 +199,34 @@
     padding: 5px 9px;
     color: t.$side-text-muted;
     font-size: 13px;
+}
+
+// in an empty workspace, where its documents' names start
+.note {
+    margin: 0;
+    padding: 5px 9px 5px 23px;
+    color: t.$side-text-muted;
+    font-size: 12px;
+}
+
+// a workspace's row, whose count makes way for its buttons, as a stage's does (Catalog). Twice: over Side.ItemAction's own layout
+.workspace.workspace {
+    // out of sight, but still the row's next Tab and what a closed dialog gives the focus back to
+    > :has(> .act) {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    &:is(:hover, :focus-visible, :has(:focus-visible)) {
+        > .count {
+            display: none;
+        }
+
+        > :has(> .act) {
+            position: static;
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
 }

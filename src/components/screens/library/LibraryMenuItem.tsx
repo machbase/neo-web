@@ -12,19 +12,19 @@ import { useLibrary } from './useLibrary';
 
 /**
  * What a tab's menu has of My workspace (#1610): to add what the tab holds, or to see its document there. Nothing for a
- * tab that holds no document, and for an account that makes none.
+ * tab that holds no document.
  */
 export const LibraryMenuItem = ({ tabId, onDone }: { tabId: string; onDone: (isAsking: boolean) => void }) => {
     const { t } = useTranslation();
     const sTab = useTabById(tabId);
     const { doc, setup } = useStudio();
-    const { allowed, isGone } = useLibrary();
+    const { isGone } = useLibrary();
     const showDocument = useShowDocument();
     const setDialog = useSetRecoilState(gLibraryTabDialog);
 
     // the analysis is not in its tab (studio/studioStore)
     const sIsStudio = sTab?.type === 'studio';
-    if (!allowed || !sTab || !(sIsStudio || canSaveTab(sTab))) return null;
+    if (!sTab || !(sIsStudio || canSaveTab(sTab))) return null;
     const sLink = sIsStudio ? doc : docLinkOf(sTab);
     const sIsHere = !!sLink && !isGone(sLink.id);
 

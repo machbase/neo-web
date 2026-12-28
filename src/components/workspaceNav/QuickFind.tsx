@@ -19,7 +19,6 @@ import { localizeTabTitle } from '@/i18n/tabTitle';
 import { gCatalogTarget } from '@/recoil/catalog';
 import { gStageTarget } from '@/recoil/stages';
 import icons from '@/utils/icons';
-import { useShortTime } from '@/utils/shortTime';
 import { FOUND_LIMIT, SEARCHED_TABLES, type FindTable } from './findCatalog';
 import { itemLabel, type NavItem } from './menu';
 import { useServerFind } from './useServerFind';
@@ -57,7 +56,6 @@ const OPEN_TABS_AT_START = 4;
 
 export const QuickFind = ({ items, onRun, onClose }: QuickFindProps) => {
     const { t } = useTranslation();
-    const shortTime = useShortTime();
     const [sQuery, setQuery] = useState('');
     const [sPickedKey, setPickedKey] = useState('');
     const [sExpanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -142,10 +140,9 @@ export const QuickFind = ({ items, onRun, onClose }: QuickFindProps) => {
                         .map((aDoc) => ({
                             key: `doc:${aDoc.id}`,
                             label: aDoc.name,
-                            detail: shortTime(aDoc.updated),
+                            detail: library.workspaceNameOf(aDoc.id),
                             icon: icons(aDoc.kind === 'analysis' ? 'studio' : aDoc.kind),
-                            // one shared with this account can only be viewed
-                            run: () => (library.allowed ? void openContent(aDoc) : openVersions(aDoc)),
+                            run: () => void openContent(aDoc),
                             runOther: () => openVersions(aDoc),
                         })),
                 },
@@ -231,7 +228,7 @@ export const QuickFind = ({ items, onRun, onClose }: QuickFindProps) => {
                 return { ...aGroup, options: [...options.slice(0, SHOWN), sMore] };
             });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [items, t, sText, sTabs, library.docs, library.allowed, server.tables, server.tags, server.columns, stages.folders, sExpanded]);
+    }, [items, t, sText, sTabs, library.docs, library.workspaces, server.tables, server.tags, server.columns, stages.folders, sExpanded]);
 
     const sOptions = useMemo(() => sGroups.flatMap(({ options }) => options), [sGroups]);
     // kept by its key: an answer that comes in above does not move it

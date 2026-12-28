@@ -96,9 +96,10 @@ export const useRename = ({ view, onRenamed, onConflict, onClosed, onBusy }: Use
         if (!sEdit || !sIsOpen.current) return;
         const { doc, value } = sEdit;
         const sName = withKind(value.trim(), doc.kind);
+        const sIn = docs.find(({ id }) => id === doc.id)?.workspace ?? doc.workspace;
         const sReason = !value.trim()
             ? 'workspace.library.name.error'
-            : docs.some((aDoc) => aDoc.id !== doc.id && aDoc.name === sName)
+            : docs.some((aDoc) => aDoc.id !== doc.id && aDoc.workspace === sIn && aDoc.name === sName)
               ? 'workspace.library.name-taken.error'
               : isNameTooLong(sName)
                 ? 'workspace.library.name-long.error'

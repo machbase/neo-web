@@ -9933,22 +9933,7 @@
             "title": "我的工作区",
             "search": {
                 "placeholder": "搜索文档",
-                "aria-label": "搜索文档、所有者"
-            },
-            "own": {
-                "title": "我的文档"
-            },
-            "shared-in": {
-                "title": "共享给我的文档"
-            },
-            "shared-by": {
-                "label": "{{name}} 所有 · 可查看"
-            },
-            "private": {
-                "label": "仅自己可见"
-            },
-            "share-button": {
-                "label": "共享"
+                "aria-label": "搜索文档和工作区"
             },
             "no-match": {
                 "message": "没有匹配的文档"
@@ -10003,15 +9988,6 @@
             "conflict-restore": {
                 "error": "已有更新的版本，无法还原文档。"
             },
-            "conflict-share": {
-                "error": "已有更新的版本，无法共享文档。"
-            },
-            "conflict-share-latest": {
-                "error": "已有更新的版本，无法共享最新版本。"
-            },
-            "conflict-share-first": {
-                "body": "文档未共享。"
-            },
             "conflict-delete": {
                 "error": "已有更新的版本，无法删除文档。"
             },
@@ -10053,9 +10029,6 @@
             },
             "restored": {
                 "label": "从 v{{version}} 还原"
-            },
-            "same-as": {
-                "label": "与 v{{version}} 相同"
             },
             "created": {
                 "label": "首次保存"
@@ -10110,9 +10083,6 @@
                 "unsaved": {
                     "hint": "未保存在此处"
                 },
-                "loading": {
-                    "message": "正在加载文件…"
-                },
                 "stages-unusable": {
                     "error": "此服务器无法使用暂存区文件。"
                 },
@@ -10125,23 +10095,17 @@
                 "no-tabs": {
                     "message": "没有包含可保存内容的标签页。"
                 },
+                "show-stages": {
+                    "label": "打开暂存区"
+                },
                 "more": {
                     "message": "还有 {{countText}} 个。请搜索查找。"
-                },
-                "cut": {
-                    "message": "{{stages}} 中还有未在此列出的文件。"
-                },
-                "unlisted": {
-                    "error": "无法列出 {{stage}} 的文件。"
                 },
                 "folder": {
                     "hint": "要使用服务器的其他文件夹，请<stage>注册暂存区</stage>"
                 },
                 "peek": {
                     "label": "查看要保存的内容"
-                },
-                "file": {
-                    "hint": "文件保留在暂存区中，仅保存读取该文件的查询。"
                 },
                 "open-file": {
                     "hint": "文件保持不变，标签页中的当前内容将另存为文档。"
@@ -10156,7 +10120,7 @@
                     "success": "已将 {{name}} 添加到我的工作区。"
                 },
                 "empty": {
-                    "body": "添加已打开的标签页或暂存区文件，即可在此查看文档及其历史版本。"
+                    "body": "添加已打开的标签页，即可在此查看文档及其历史版本。"
                 }
             },
             "tab-panels": {
@@ -10210,9 +10174,6 @@
             "renamed": {
                 "summary": "重命名：{{from}} → {{to}}",
                 "label": "已重命名"
-            },
-            "saved-by": {
-                "label": "由 {{name}} 保存"
             },
             "working-out": {
                 "label": "正在比较更改"
@@ -10485,74 +10446,6 @@
                     "label": "分析"
                 }
             },
-            "share": {
-                "title": "共享文档",
-                "body": "所选账号只能查看正在共享的版本（v{{version}}）。之后保存的内容不会显示给他们。",
-                "loading": {
-                    "message": "正在加载账号…"
-                },
-                "none": {
-                    "message": "没有可共享的其他账号。"
-                },
-                "save": {
-                    "label": "保存"
-                },
-                "error": "未能保存共享设置。"
-            },
-            "share-first": {
-                "body": "所选账号只能查看最新版本（v{{version}}）。之后保存的内容不会显示给他们。",
-                "error": "无法共享。"
-            },
-            "share-latest": {
-                "label": "共享最新版本",
-                "tooltip": "可查看此文档的账号看到的版本将从 v{{version}} 变为最新版本。",
-                "success_other": "{{count}} 个账号可以查看最新版本",
-                "error": "正在共享的版本未更改。"
-            },
-            "share-version": {
-                "success_other": "{{count}} 个账号可以查看 v{{version}}",
-                "error": "无法共享 v{{version}}。{{reason}}"
-            },
-            "share-none": {
-                "success": "现在仅自己可见"
-            },
-            "share-unconfirmed": {
-                "error": "无法确认是否已共享。"
-            },
-            "share-load": {
-                "error": "无法加载可查看此文档的账号。"
-            },
-            "shared-with": {
-                "label": "已共享给 {{names}}"
-            },
-            "shared-count": {
-                "label_other": "已共享给 {{count}} 个账号"
-            },
-            "shared-version": {
-                "label_other": "v{{version}} 已共享给 {{count}} 个账号"
-            },
-            "shared-now": {
-                "label": "共享中"
-            },
-            "shared-unknown": {
-                "label": "共享状态未知"
-            },
-            "delete-shared": {
-                "body_other": "可查看此文档的 {{count}} 个账号也将无法再查看。"
-            },
-            "delete-shared-unknown": {
-                "body": "可查看此文档的账号也将无法再查看。"
-            },
-            "shared-none": {
-                "title": "没有共享给您的文档",
-                "body": "SYS 账号共享文档后，会显示在这里。"
-            },
-            "unshared": {
-                "body": "此文档已删除或不再共享给您。"
-            },
-            "view-only": {
-                "label": "共享给您的文档 · 仅可查看"
-            },
             "layout": {
                 "title": "布局",
                 "version": {
@@ -10612,6 +10505,90 @@
                 },
                 "saved": {
                     "success_other": "已保存 {{count}} 个文档。"
+                }
+            },
+            "workspace": {
+                "title": "工作区",
+                "default": {
+                    "label": "默认工作区"
+                },
+                "count": {
+                    "label_other": "{{countText}} 个"
+                },
+                "empty": {
+                    "message": "没有文档。"
+                },
+                "menu": {
+                    "aria-label": "{{name}} 菜单"
+                },
+                "add-document": {
+                    "label": "添加文档"
+                },
+                "add-here": {
+                    "tooltip": "向此工作区添加文档"
+                },
+                "create": {
+                    "title": "新建工作区",
+                    "label": "创建",
+                    "success": "已创建工作区：{{name}}",
+                    "error": "工作区未创建。"
+                },
+                "rename": {
+                    "title": "重命名工作区",
+                    "error": "工作区未重命名。"
+                },
+                "name": {
+                    "placeholder": "例如：B 线点检"
+                },
+                "taken": {
+                    "error": "已有同名工作区。"
+                },
+                "gone": {
+                    "error": "此工作区已被删除。请重新选择。"
+                },
+                "unavailable": {
+                    "error": "无法为保存用的表添加列，因此不能划分工作区。"
+                },
+                "new": {
+                    "label": "创建新工作区"
+                },
+                "new-name": {
+                    "label": "新工作区名称"
+                },
+                "move": {
+                    "title": "移动到其他工作区",
+                    "aria-label": "目标工作区",
+                    "hint": "已保存的版本会一起移动。",
+                    "label": "移动",
+                    "success": "已移动到：{{name}}",
+                    "error": "文档未移动。"
+                },
+                "move-here": {
+                    "label": "当前位置"
+                },
+                "move-taken": {
+                    "error": "该工作区中已有同名文档。"
+                },
+                "delete": {
+                    "title": "删除工作区",
+                    "body": "将删除此工作区及其中的 {{documents}} 个文档和所有 {{versions}} 个已保存的版本。此操作无法撤销。",
+                    "success": "已删除工作区：{{name}}",
+                    "error": "工作区未删除。"
+                },
+                "delete-empty": {
+                    "body": "此工作区中没有文档。"
+                },
+                "delete-unsaved": {
+                    "body": "已打开标签页中未保存的内容也会丢失。"
+                },
+                "delete-changed": {
+                    "message": "此工作区中的文档已发生变化。请重新确认内容。"
+                },
+                "delete-reading": {
+                    "message": "正在确认其中的文档…"
+                },
+                "delete-unread": {
+                    "error": "无法确认其中的文档。"
                 }
             }
         },
@@ -10744,10 +10721,6 @@
             "busy": {
                 "error": "正在加载。请在加载结束后重新导入。"
             },
-            "denied": {
-                "title": "目前只有 SYS 账户可以查看加载历史",
-                "body": "不会记录其他账户导入的文件。"
-            },
             "no-match": {
                 "title": "没有匹配的任务",
                 "body": "请更改表或状态，或清除搜索条件。"
@@ -10755,10 +10728,6 @@
         },
         "history": {
             "title": "查询历史",
-            "denied": {
-                "title": "目前仅 SYS 账号可使用查询历史",
-                "body": "其他账号执行的 SQL 不会被记录。"
-            },
             "record": {
                 "error": "无法记录上次执行的 SQL。{{reason}}"
             },
@@ -10907,9 +10876,6 @@
             },
             "truncated-sql": {
                 "hint": "SQL 过长，末尾部分未保存。"
-            },
-            "account-missing": {
-                "error": "未找到账户 {{account}}。"
             },
             "stopped": {
                 "message": "SQL 当前未被记录。"
@@ -11704,9 +11670,8 @@
             "no-tables": {
                 "message": "没有表"
             },
-            "group": {
-                "label": "表 · {{group}}",
-                "aria-label": "{{group}} 的表"
+            "databases": {
+                "label": "数据库"
             },
             "stage-files": {
                 "label": "暂存区文件",
@@ -11714,6 +11679,9 @@
             },
             "stage-files-cut": {
                 "hint": "{{stage}} 中还有未在此列出的文件。"
+            },
+            "no-openable-files": {
+                "message": "没有可打开的文件"
             },
             "no-tables-match": {
                 "message": "没有匹配的表"
@@ -11755,9 +11723,6 @@
             },
             "start": {
                 "label": "开始记录"
-            },
-            "denied": {
-                "message": "只有 SYS 账户可以开始记录。"
             },
             "running": {
                 "title": "正在准备记录",
@@ -11871,7 +11836,7 @@
             },
             "check": {
                 "label": "检查是否可以创建",
-                "hint": "账户以及同名的表"
+                "hint": "是否已有同名的表"
             },
             "table": {
                 "label": "创建表"
@@ -11887,10 +11852,10 @@
                 "hint": "所需的列和索引"
             },
             "name-taken": {
-                "hint": "SYS 账户，已有同名的表"
+                "hint": "已有同名的表"
             },
             "name-free": {
-                "hint": "SYS 账户，没有同名的表"
+                "hint": "没有同名的表"
             },
             "present": {
                 "hint": "已存在，已跳过"

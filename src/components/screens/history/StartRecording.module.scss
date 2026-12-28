@@ -117,20 +117,6 @@ $line: t.alpha(t.$border-color-default, 0.77);
     font-weight: 500;
 }
 
-.locked {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    color: t.$text-secondary;
-
-    svg {
-        flex: none;
-        width: 16px;
-        height: 16px;
-        color: t.$text-tertiary;
-    }
-}
-
 // the list's rows with nothing in them, fading out
 .blank {
     min-height: 0;

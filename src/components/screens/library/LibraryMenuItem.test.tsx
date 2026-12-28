@@ -3,14 +3,12 @@ import { useRecoilValue } from 'recoil';
 import type { StudioSource } from '@/api/repository/studio';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { gLibrary, gLibraryDocId, gLibraryTabDialog } from '@/recoil/library';
-import { isCurUserEqualAdmin } from '@/utils';
 import { addSources, getStudio, newStudio, settleStudio } from '../studio/studioStore';
 import { LibraryMenuItem } from './LibraryMenuItem';
 
-jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn() }));
 
-const DOC = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 2, updated: 1 };
-const READ = { docs: [DOC], loading: false, loadedAt: 1 };
+const DOC = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 2, updated: 1, workspace: 'default' };
+const READ = { docs: [DOC], workspaces: [{ id: 'default' }], loading: false, loadedAt: 1 };
 const SOURCE = { database: 'MACHBASEDB', user: 'SYS', table: 'CURRENT_A', tag: 'motor_01' } as unknown as StudioSource;
 const tab = (type: string, aRest = {}) => ({ id: 't1', type, name: type, code: '', savedCode: false, path: '', ...aRest });
 
@@ -41,7 +39,6 @@ const press = () => act(async () => void fireEvent.click(screen.getByRole('butto
 beforeEach(() => {
     onDone.mockReset();
     sDialog = undefined;
-    (isCurUserEqualAdmin as jest.Mock).mockReturnValue(true);
     newStudio();
 });
 
@@ -62,7 +59,7 @@ it.each([
 it.each([
     ['at its version', { templateKey: 'workspace:d1@2' }, READ],
     ['edited since', { templateKey: 'workspace:d1@1', code: 'SELECT 9;' }, READ],
-    ['while the list is not read', { templateKey: 'workspace:d9@1' }, { docs: [], loading: false }],
+    ['while the list is not read', { templateKey: 'workspace:d9@1' }, { docs: [], workspaces: [{ id: 'default' }], loading: false }],
 ])('leads to the document of a tab %s', async (_aCase, aRest, aLibrary) => {
     open(tab('sql', aRest), aLibrary);
     expect(item()).toHaveTextContent('See in My workspace');
@@ -74,12 +71,6 @@ it.each([
 
 it.each(['home', 'history', 'new', 'image', 'unknown', 'term', 'appView', 'timer'])('has nothing for a tab of %s', (aType) => {
     open(tab(aType));
-    expect(item()).toBeNull();
-});
-
-it('has nothing for an account that makes no documents', () => {
-    (isCurUserEqualAdmin as jest.Mock).mockReturnValue(false);
-    open(tab('sql'));
     expect(item()).toBeNull();
 });
 

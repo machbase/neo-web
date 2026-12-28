@@ -340,10 +340,11 @@ it('offers an import when there is no table, and another try when the list fails
     expect(await screen.findByText('chart of a, b, c')).toBeTruthy();
 });
 
-it('neither asks for nor tells of loads while they are not recorded', async () => {
+it('tells nothing of loads while none was recorded', async () => {
+    (listImportJobs as jest.Mock).mockResolvedValue({ status: 'off' });
     show();
     expect(await screen.findByText('chart of a, b, c')).toBeTruthy();
-    expect(listImportJobs).not.toHaveBeenCalled();
+    await waitFor(() => expect(listImportJobs).toHaveBeenCalledWith({ table: expect.objectContaining({ table: 'VIB' }) }));
     expect(screen.queryByText(/load history/i)).toBeNull();
 });
 

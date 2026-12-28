@@ -25,6 +25,12 @@ export const extensionOf = (aPath: string) => {
     return sName.includes('.') ? sName.slice(sName.lastIndexOf('.') + 1).toLowerCase() : '';
 };
 
+/** What a query that reads the file is called: `sub/motor.csv.gz` as `motor.sql`. */
+export const queryName = (aPath: string) => {
+    const sName = aPath.slice(aPath.lastIndexOf('/') + 1).replace(/\.(gz|gzip|zst|zstd)$/i, '');
+    return `${sName.replace(/(?!^)\.[^.]+$/, '')}.sql`;
+};
+
 /** A column's type by the name it has in a table, as Import data calls it. */
 export const typeText = (aColumn: StageColumn) => {
     const { type } = aColumn;

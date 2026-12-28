@@ -3,26 +3,6 @@
 // What is added to My workspace, and its content before it is (#1610), as the mockup's (neo-web-1610-시안소스/v3, lib1.css
 // .adh .adl). Twice: over the list the other screens pick from.
 
-.segment.segment {
-    border-color: t.alpha(t.$border-color-default, 0.77);
-    border-radius: t.rounded(7px);
-
-    button {
-        padding: 0 10px;
-        border-radius: t.rounded(5px);
-
-        &[aria-pressed='true'] {
-            font-weight: 500;
-            background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.12));
-        }
-
-        span {
-            color: t.$text-secondary;
-            font-size: 12px;
-        }
-    }
-}
-
 .list.list {
     background: t.$bg-primary;
     border-color: t.alpha(t.$border-color-default, 0.77);

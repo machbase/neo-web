@@ -9924,22 +9924,7 @@
             "title": "マイワークスペース",
             "search": {
                 "placeholder": "文書を検索",
-                "aria-label": "文書・所有者を検索"
-            },
-            "own": {
-                "title": "自分の文書"
-            },
-            "shared-in": {
-                "title": "共有された文書"
-            },
-            "shared-by": {
-                "label": "{{name}} 所有 · 閲覧"
-            },
-            "private": {
-                "label": "自分のみ"
-            },
-            "share-button": {
-                "label": "共有"
+                "aria-label": "文書、ワークスペースを検索"
             },
             "no-match": {
                 "message": "一致する文書はありません"
@@ -9994,15 +9979,6 @@
             "conflict-restore": {
                 "error": "新しいバージョンが保存されたため、文書を復元できませんでした。"
             },
-            "conflict-share": {
-                "error": "新しいバージョンが保存されたため、文書を共有できませんでした。"
-            },
-            "conflict-share-latest": {
-                "error": "新しいバージョンが保存されたため、最新バージョンを共有できませんでした。"
-            },
-            "conflict-share-first": {
-                "body": "文書は共有されませんでした。"
-            },
             "conflict-delete": {
                 "error": "新しいバージョンが保存されたため、文書を削除できませんでした。"
             },
@@ -10044,9 +10020,6 @@
             },
             "restored": {
                 "label": "v{{version}} から復元"
-            },
-            "same-as": {
-                "label": "v{{version}} と同じ"
             },
             "created": {
                 "label": "初回保存"
@@ -10101,9 +10074,6 @@
                 "unsaved": {
                     "hint": "未保存"
                 },
-                "loading": {
-                    "message": "ファイルを読み込み中…"
-                },
                 "stages-unusable": {
                     "error": "このサーバーではステージファイルを利用できません。"
                 },
@@ -10116,23 +10086,17 @@
                 "no-tabs": {
                     "message": "保存する内容のあるタブはありません。"
                 },
+                "show-stages": {
+                    "label": "ステージを開く"
+                },
                 "more": {
                     "message": "ほかに {{countText}} 件あります。検索して見つけてください。"
-                },
-                "cut": {
-                    "message": "{{stages}} にはここに表示されていないファイルがあります。"
-                },
-                "unlisted": {
-                    "error": "{{stage}} のファイル一覧を取得できませんでした。"
                 },
                 "folder": {
                     "hint": "サーバーの別のフォルダーを使うには<stage>ステージを登録</stage>"
                 },
                 "peek": {
                     "label": "保存される内容を表示"
-                },
-                "file": {
-                    "hint": "ファイルはステージに残り、ファイルを読み込むクエリが保存されます。"
                 },
                 "open-file": {
                     "hint": "ファイルはそのまま残し、タブの現在の内容を文書として別に保存します。"
@@ -10147,7 +10111,7 @@
                     "success": "{{name}} をマイワークスペースに追加しました。"
                 },
                 "empty": {
-                    "body": "開いているタブやステージファイルを追加すると、文書とそのバージョン履歴がここに表示されます。"
+                    "body": "開いているタブを追加すると、文書とそのバージョン履歴がここに表示されます。"
                 }
             },
             "tab-panels": {
@@ -10201,9 +10165,6 @@
             "renamed": {
                 "summary": "名前を変更：{{from}} → {{to}}",
                 "label": "名前を変更"
-            },
-            "saved-by": {
-                "label": "{{name}} が保存"
             },
             "working-out": {
                 "label": "変更内容を確認中"
@@ -10476,74 +10437,6 @@
                     "label": "分析"
                 }
             },
-            "share": {
-                "title": "文書を共有",
-                "body": "選択したアカウントは共有中のバージョン（v{{version}}）の内容を閲覧できるだけです。その後に保存した内容は表示されません。",
-                "loading": {
-                    "message": "アカウントを読み込み中…"
-                },
-                "none": {
-                    "message": "共有できる他のアカウントがありません。"
-                },
-                "save": {
-                    "label": "保存"
-                },
-                "error": "共有設定は保存されませんでした。"
-            },
-            "share-first": {
-                "body": "選択したアカウントは最新バージョン（v{{version}}）の内容を閲覧できるだけです。その後に保存した内容は表示されません。",
-                "error": "共有できませんでした。"
-            },
-            "share-latest": {
-                "label": "最新バージョンを共有",
-                "tooltip": "共有先のアカウントに表示されるバージョンが v{{version}} から最新バージョンに変わります。",
-                "success_other": "{{count}} 件のアカウントが最新バージョンを閲覧できます",
-                "error": "共有中のバージョンは変更されませんでした。"
-            },
-            "share-version": {
-                "success_other": "{{count}} 件のアカウントが v{{version}} を閲覧できます",
-                "error": "v{{version}} を共有できませんでした。{{reason}}"
-            },
-            "share-none": {
-                "success": "自分だけが閲覧できるようになりました"
-            },
-            "share-unconfirmed": {
-                "error": "共有されたかどうかを確認できませんでした。"
-            },
-            "share-load": {
-                "error": "共有先のアカウントを読み込めませんでした。"
-            },
-            "shared-with": {
-                "label": "{{names}} と共有中"
-            },
-            "shared-count": {
-                "label_other": "{{count}} 件のアカウントと共有中"
-            },
-            "shared-version": {
-                "label_other": "v{{version}} を {{count}} 件のアカウントと共有中"
-            },
-            "shared-now": {
-                "label": "共有中"
-            },
-            "shared-unknown": {
-                "label": "共有状態不明"
-            },
-            "delete-shared": {
-                "body_other": "共有先の {{count}} 件のアカウントからも閲覧できなくなります。"
-            },
-            "delete-shared-unknown": {
-                "body": "共有先のアカウントからも閲覧できなくなります。"
-            },
-            "shared-none": {
-                "title": "共有された文書はありません",
-                "body": "SYSアカウントが文書を共有すると、ここに表示されます。"
-            },
-            "unshared": {
-                "body": "文書が削除されたか、共有が解除されました。"
-            },
-            "view-only": {
-                "label": "共有された文書 · 閲覧のみ"
-            },
             "layout": {
                 "title": "配置",
                 "version": {
@@ -10603,6 +10496,90 @@
                 },
                 "saved": {
                     "success_other": "{{count}} 件の文書を保存しました。"
+                }
+            },
+            "workspace": {
+                "title": "ワークスペース",
+                "default": {
+                    "label": "既定のワークスペース"
+                },
+                "count": {
+                    "label_other": "{{countText}} 件"
+                },
+                "empty": {
+                    "message": "文書はありません。"
+                },
+                "menu": {
+                    "aria-label": "{{name}} のメニュー"
+                },
+                "add-document": {
+                    "label": "文書を追加"
+                },
+                "add-here": {
+                    "tooltip": "このワークスペースに文書を追加"
+                },
+                "create": {
+                    "title": "新しいワークスペース",
+                    "label": "作成",
+                    "success": "ワークスペースを作成しました: {{name}}",
+                    "error": "ワークスペースは作成されませんでした。"
+                },
+                "rename": {
+                    "title": "ワークスペースの名前を変更",
+                    "error": "ワークスペースの名前は変更されませんでした。"
+                },
+                "name": {
+                    "placeholder": "例: ライン B 点検"
+                },
+                "taken": {
+                    "error": "同じ名前のワークスペースがあります。"
+                },
+                "gone": {
+                    "error": "このワークスペースは削除されました。選び直してください。"
+                },
+                "unavailable": {
+                    "error": "保存用テーブルに列を追加できないため、ワークスペースを分けられません。"
+                },
+                "new": {
+                    "label": "新しいワークスペースを作成"
+                },
+                "new-name": {
+                    "label": "新しいワークスペースの名前"
+                },
+                "move": {
+                    "title": "別のワークスペースへ移動",
+                    "aria-label": "移動先のワークスペース",
+                    "hint": "保存済みのバージョンも一緒に移動します。",
+                    "label": "移動",
+                    "success": "移動しました: {{name}}",
+                    "error": "文書は移動されませんでした。"
+                },
+                "move-here": {
+                    "label": "現在の場所"
+                },
+                "move-taken": {
+                    "error": "そのワークスペースに同じ名前の文書があります。"
+                },
+                "delete": {
+                    "title": "ワークスペースを削除",
+                    "body": "このワークスペースと中の文書 {{documents}} 件、保存済みの {{versions}} バージョンがすべて削除されます。この操作は元に戻せません。",
+                    "success": "ワークスペースを削除しました: {{name}}",
+                    "error": "ワークスペースは削除されませんでした。"
+                },
+                "delete-empty": {
+                    "body": "このワークスペースに文書はありません。"
+                },
+                "delete-unsaved": {
+                    "body": "開いているタブの保存していない内容も失われます。"
+                },
+                "delete-changed": {
+                    "message": "このワークスペースの文書が変更されました。内容をもう一度確認してください。"
+                },
+                "delete-reading": {
+                    "message": "中の文書を確認中…"
+                },
+                "delete-unread": {
+                    "error": "中の文書を確認できませんでした。"
                 }
             }
         },
@@ -10735,10 +10712,6 @@
             "busy": {
                 "error": "読み込みを実行中です。完了後にもう一度インポートしてください。"
             },
-            "denied": {
-                "title": "現在、読み込み履歴を表示できるのは SYS アカウントのみです",
-                "body": "他のアカウントがインポートしたファイルは記録されません。"
-            },
             "no-match": {
                 "title": "一致するジョブがありません",
                 "body": "テーブルやステータスを変更するか、検索語を消去してください。"
@@ -10746,10 +10719,6 @@
         },
         "history": {
             "title": "クエリ履歴",
-            "denied": {
-                "title": "現在、クエリ履歴を利用できるのはSYSアカウントのみです",
-                "body": "他のアカウントで実行したSQLは記録されません。"
-            },
             "record": {
                 "error": "最後に実行したSQLを記録できませんでした。{{reason}}"
             },
@@ -10898,9 +10867,6 @@
             },
             "truncated-sql": {
                 "hint": "SQLが長いため、末尾は保存されませんでした。"
-            },
-            "account-missing": {
-                "error": "アカウント {{account}} が見つかりません。"
             },
             "stopped": {
                 "message": "SQL は記録されていません。"
@@ -11695,9 +11661,8 @@
             "no-tables": {
                 "message": "テーブルはありません"
             },
-            "group": {
-                "label": "テーブル · {{group}}",
-                "aria-label": "{{group}}のテーブル"
+            "databases": {
+                "label": "データベース"
             },
             "stage-files": {
                 "label": "ステージのファイル",
@@ -11705,6 +11670,9 @@
             },
             "stage-files-cut": {
                 "hint": "{{stage}}には、ここに表示されている以外にもファイルがあります。"
+            },
+            "no-openable-files": {
+                "message": "開けるファイルがありません"
             },
             "no-tables-match": {
                 "message": "一致するテーブルはありません"
@@ -11746,9 +11714,6 @@
             },
             "start": {
                 "label": "記録を開始"
-            },
-            "denied": {
-                "message": "記録を開始できるのは SYS アカウントのみです。"
             },
             "running": {
                 "title": "記録の準備中",
@@ -11862,7 +11827,7 @@
             },
             "check": {
                 "label": "作成できるか確認",
-                "hint": "アカウントと同名のテーブル"
+                "hint": "同名のテーブルの有無"
             },
             "table": {
                 "label": "テーブルを作成"
@@ -11878,10 +11843,10 @@
                 "hint": "必要な列とインデックス"
             },
             "name-taken": {
-                "hint": "SYS アカウント、同名のテーブルあり"
+                "hint": "同名のテーブルあり"
             },
             "name-free": {
-                "hint": "SYS アカウント、同名のテーブルなし"
+                "hint": "同名のテーブルなし"
             },
             "present": {
                 "hint": "既に存在するためスキップ"

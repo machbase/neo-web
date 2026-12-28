@@ -7,7 +7,7 @@ import { useOpenEditor } from '../shared/useOpenInTool';
 import { Waiting } from '../shared/Waiting';
 import catalog from '../catalog/Catalog.module.scss';
 import type { KnownFile } from './FileGate';
-import { typeText } from './stageModel';
+import { queryName, typeText } from './stageModel';
 import { useFileActions } from './useFileActions';
 import { isZeroFile, type FileRows } from './useFileRows';
 import styles from './Stages.module.scss';
@@ -39,7 +39,7 @@ export const FileButtons = ({ file, disabled, sql, isMain }: FileButtonsProps) =
                 aria-label={t('workspace.stages.open-sql.label')}
                 title={t('workspace.stages.open-sql.label')}
                 disabled={disabled}
-                onClick={() => openEditor('sql', { code: sql ?? stageFileQuery(file) })}
+                onClick={() => openEditor('sql', { name: queryName(file.path), code: sql ?? stageFileQuery(file) })}
                 data-testid="stage-file-sql"
             >
                 <span>{t('workspace.stages.open-sql.label')}</span>

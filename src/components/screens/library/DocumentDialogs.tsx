@@ -9,14 +9,12 @@ import styles from './DocumentDialog.module.scss';
 
 export interface DeleteModalProps {
     pDoc: WorkspaceDocView;
-    /** How many accounts see it; undefined when they do and how many is not known. */
-    pShared: number | undefined;
     /** Answers why it could not be deleted. */
     pOnDelete: () => Promise<WorkspaceFailure | undefined>;
     pOnClose: () => void;
 }
 
-export const DeleteModal = ({ pDoc, pShared, pOnDelete, pOnClose }: DeleteModalProps) => {
+export const DeleteModal = ({ pDoc, pOnDelete, pOnClose }: DeleteModalProps) => {
     const { t } = useTranslation();
     const [sFailure, setFailure] = useState<WorkspaceFailure>();
     const [sIsDeleting, setIsDeleting] = useState(false);
@@ -52,7 +50,6 @@ export const DeleteModal = ({ pDoc, pShared, pOnDelete, pOnClose }: DeleteModalP
                 <b>{pDoc.name}</b>
             </p>
             <p>{t('workspace.library.delete.body', { count: pDoc.changes.length })}</p>
-            {pShared === 0 ? null : <p>{pShared ? t('workspace.library.delete-shared.body', { count: pShared }) : t('workspace.library.delete-shared-unknown.body')}</p>}
             {sFailure ? <Alert title={t('workspace.library.delete.error')} message={workspaceFailureText(sFailure, t)} /> : null}
         </DocumentDialog>
     );
@@ -60,15 +57,13 @@ export const DeleteModal = ({ pDoc, pShared, pOnDelete, pOnClose }: DeleteModalP
 
 export interface Conflict {
     /** What was not done. */
-    action: 'restore' | 'share' | 'share-latest' | 'delete' | 'rename';
+    action: 'restore' | 'delete' | 'rename';
     /** The version that got there first; without it the document could not be read again. */
     version?: number;
 }
 
 const NOT_DONE: Record<Conflict['action'], string> = {
     restore: 'workspace.library.restore.error',
-    share: 'workspace.library.conflict-share-first.body',
-    'share-latest': 'workspace.library.share-latest.error',
     delete: 'workspace.library.delete.error',
     rename: 'workspace.library.rename.error',
 };

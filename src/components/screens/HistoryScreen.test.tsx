@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { clearQueryHistory, getQueryHistory, getRecordFailure, startRecording, type QueryRun } from '@/api/repository/queryHistory';
-import type { SetupReport, SetupStep } from '@/api/repository/sysTableSetup';
-import { isCurUserEqualAdmin } from '@/utils';
+import type { SetupReport, SetupStep } from '@/api/repository/ownTableSetup';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import { HistoryScreen } from './HistoryScreen';
@@ -12,13 +11,12 @@ jest.mock('./setup/useOpenTableInfo', () => ({ useOpenTableInfo: () => mockOpenT
 jest.mock('@/api/repository/queryHistory', () => ({
     HISTORY_TABLE: jest.requireActual('@/api/repository/queryHistory').HISTORY_TABLE,
     PHASES: jest.requireActual('@/api/repository/queryHistory').PHASES,
-    QUERY_HISTORY_TABLE: 'MACHBASEDB.SYS._NEO_QUERY_HISTORY',
+    queryHistoryTable: () => 'MACHBASEDB.SYS._NEO_QUERY_HISTORY',
     startRecording: jest.fn(),
     getQueryHistory: jest.fn(),
     clearQueryHistory: jest.fn(),
     getRecordFailure: jest.fn(() => null),
 }));
-jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn() }));
 jest.mock('@/utils/ClipboardCopy', () => ({ ClipboardCopy: jest.fn() }));
 jest.mock('@/features/tabs/runtime', () => ({ useActiveTabKind: jest.fn() }));
 jest.mock('./home/useHomeOpen', () => ({ useHomeOpen: () => mockOpen }));
@@ -27,7 +25,6 @@ jest.mock('@/components/monaco/CodeView', () => ({ CodeView: ({ text, 'data-test
 const mockGet = getQueryHistory as jest.Mock;
 const mockClear = clearQueryHistory as jest.Mock;
 const mockKind = useActiveTabKind as jest.Mock;
-const mockAdmin = isCurUserEqualAdmin as jest.Mock;
 const mockFailure = getRecordFailure as jest.Mock;
 const mockStart = startRecording as jest.Mock;
 
@@ -75,7 +72,6 @@ const show = async (aAnswer: unknown) => {
 const rows = () => screen.queryAllByTestId('history-row');
 
 beforeEach(() => {
-    mockAdmin.mockReturnValue(true);
     jest.clearAllMocks();
     mockKind.mockReturnValue('history');
     mockFailure.mockReturnValue(null);
@@ -233,15 +229,6 @@ describe('without runs to show', () => {
         expect(mockOpen.tool).toHaveBeenCalledWith({ type: 'sql', label: 'SQL' });
     });
 
-    it('is SYS\'s only for now, and is not read for another account', async () => {
-        mockAdmin.mockReturnValue(false);
-        render(<HistoryScreen />);
-        expect(screen.getByTestId('history-start-denied')).toHaveTextContent('Only the SYS account can start recording.');
-        ['history-start', 'history-start-sql-toggle'].forEach((aId) => expect(screen.queryByTestId(aId)).not.toBeInTheDocument());
-        expect(mockGet).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('history-refresh')).not.toBeInTheDocument();
-    });
-
     it('says why it could not be read and tries again', async () => {
         await show({ status: 'error', reason: 'No privilege' });
         expect(screen.getByRole('alert')).toHaveTextContent('No privilege');
@@ -265,7 +252,7 @@ describe('before it is recorded', () => {
         await press('history-start-sql-toggle');
         expect(screen.getByTestId('history-start-sql')).toHaveTextContent('CREATE TABLE IF NOT EXISTS MACHBASEDB.SYS._NEO_QUERY_HISTORY');
         await press('history-start-sql-copy');
-        expect(ClipboardCopy).toHaveBeenCalledWith(expect.stringMatching(/^CREATE TABLE[^]+_IX2 ON [^]+;$/));
+        expect(ClipboardCopy).toHaveBeenCalledWith(expect.stringMatching(/^CREATE TABLE[^]+_IX1 ON [^]+;$/));
         expect(mockStart).not.toHaveBeenCalled();
     });
 

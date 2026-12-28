@@ -7,13 +7,11 @@ import { DocumentTabDialogs } from './DocumentTabDialogs';
 import { useCloseTabs } from './useCloseTabs';
 
 jest.mock('@/api/repository/workspaceDocs', () => ({
-    DOCUMENT_TABLE: jest.requireActual('@/api/repository/workspaceDocs').DOCUMENT_TABLE,
+    ...jest.requireActual('@/api/repository/workspaceDocs'),
     createWorkspaceDoc: jest.fn(),
     listWorkspaceDocs: jest.fn(),
     saveWorkspaceDoc: jest.fn(),
 }));
-jest.mock('@/api/repository/workspaceShares', () => ({ listAllShares: jest.fn(async () => ({ ok: true, data: {} })) }));
-jest.mock('@/api/repository/stages', () => ({ listStageFiles: jest.fn(async () => ({ ok: false, reason: '' })) }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn() }));
 
 const mockSave = saveWorkspaceDoc as jest.Mock;
@@ -54,7 +52,7 @@ const button = (aName: string) => screen.getByTestId(`document-close-${aName}`);
 beforeEach(() => {
     jest.resetAllMocks();
     (isCurUserEqualAdmin as jest.Mock).mockReturnValue(true);
-    mockList.mockResolvedValue({ ok: true, data: [] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [], workspaces: [{ id: 'default' }] } });
     mockSave.mockImplementation(saves);
     sTold = { success: jest.spyOn(Toast, 'success').mockReturnValue(undefined), error: jest.spyOn(Toast, 'error').mockReturnValue(undefined) };
 });
@@ -134,7 +132,7 @@ it('says why of each, when more than one could not be saved', async () => {
 
 describe('a document somebody saved meanwhile', () => {
     beforeEach(() => {
-        mockList.mockResolvedValue({ ok: true, data: [{ id: 'd1', name: 'daily.sql', kind: 'sql', version: 5, updated: 5 }] });
+        mockList.mockResolvedValue({ ok: true, data: { docs: [{ id: 'd1', name: 'daily.sql', kind: 'sql', version: 5, updated: 5, workspace: 'default' }], workspaces: [{ id: 'default' }] } });
         mockSave.mockImplementation((aDoc, content) =>
             aDoc.id === 'd1' && aDoc.version < 5 ? Promise.resolve({ ok: false, cause: 'conflict', reason: '' }) : saves(aDoc, content),
         );

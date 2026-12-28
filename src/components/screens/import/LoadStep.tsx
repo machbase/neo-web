@@ -146,8 +146,8 @@ const loadMessage = (load: LoadState, table: string, aSaved: number, t: TFunctio
 export interface LoadStepProps {
     state: ImportState;
     onOpenTable: () => void;
-    /** Shows it in Load history; absent for an account whose loads are not recorded. */
-    onOpenHistory?: () => void;
+    /** Shows it in Load history. */
+    onOpenHistory: () => void;
 }
 
 /** The last step (#1610): how far the load is, and what came of it. */
@@ -254,7 +254,7 @@ export const LoadStep = ({ state, onOpenTable, onOpenHistory }: LoadStepProps) =
                                 {t('workspace.import.load.back.label')}
                             </Action>
                         ) : null}
-                        {onOpenHistory && !load.unrecorded ? (
+                        {!load.unrecorded ? (
                             <Action onClick={onOpenHistory} data-testid="import-open-history">
                                 {t('workspace.import.load.history.label')}
                             </Action>

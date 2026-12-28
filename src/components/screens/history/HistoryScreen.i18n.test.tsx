@@ -128,17 +128,17 @@ it('preserves singular, zero and missing row counts and explains which SQL text 
     expect(maskedNote(run({ sql: 'SELECT ?', masked: false }))).toBe('');
 });
 
-it('translates local account errors and keeps identically worded server errors unchanged', async () => {
-    const serverText = 'The account SYS was not found.';
+it('translates errors of our own and keeps identically worded server errors unchanged', async () => {
+    const serverText = 'The table is not there any more.';
     jest.mocked(getQueryHistory)
-        .mockResolvedValueOnce({ status: 'error', reason: { code: 'account-missing', account: 'SYS' } })
+        .mockResolvedValueOnce({ status: 'error', reason: { code: 'table-missing' } })
         .mockResolvedValueOnce({ status: 'error', reason: serverText })
         .mockResolvedValueOnce({ status: 'error', reason: { code: 'no-response' } });
     render(<HistoryScreen />);
     await screen.findByTestId('history-retry');
     expect(screen.getByText(serverText)).toBeInTheDocument();
     await changeLanguage('ko');
-    expect(screen.getByText('SYS 계정을 찾을 수 없습니다.')).toBeInTheDocument();
+    expect(screen.getByText('테이블이 더 이상 없습니다.')).toBeInTheDocument();
     expect(getQueryHistory).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('history-retry'));
     expect(await screen.findByText(serverText)).toBeInTheDocument();

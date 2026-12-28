@@ -1,21 +1,19 @@
 import type { TFunction } from 'i18next';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { withClocks } from '@/api/repository/catalog';
-import { stageFileQuery, type StageFile } from '@/api/repository/stages';
 import { createWorkspaceDoc, saveWorkspaceDoc, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
 import { CodeView } from '@/components/monaco/CodeView';
 import { SaveModal } from '@/components/side/FileExplorer/SaveModal';
 import { Alert, Button, Input, Modal, Toast } from '@/design-system/components';
 import { useReadTabsTransaction, useTabRuntimeCommands, type GBoardListType } from '@/features/tabs/runtime';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
-import { useRead } from '../catalog/useRead';
 import { docLinkOf, linkToDoc, markSaved } from './docTab';
 import { freeName, isNameless, languageOf, tabContent, withKind } from './documentKinds';
 import { DocumentDialog } from './DocumentDialog';
 import { FirstSaveModal } from './FirstSaveModal';
 import { useDocTab, useShowDocument } from './useDocTab';
 import { useLibrary } from './useLibrary';
+import { useWorkspaceChoice, WorkspaceField } from './WorkspaceField';
 import { workspaceFailureText } from './workspaceFailure';
 import dialog from '../shared/Dialog.module.scss';
 import styles from './AddDocumentModal.module.scss';
@@ -23,13 +21,12 @@ import styles from './AddDocumentModal.module.scss';
 // Adding to My workspace (#1610), whichever dialog asks for it: the one with a list to pick from (AddDocumentModal), or
 // the one a tab opens for itself (AddTabModal).
 
-/** What is added: an open tab's content, or the query that reads a file of a stage. */
+/** What is added: an open tab's content. */
 export interface AddSource {
     key: string;
     /** The name the document is offered. */
     title: string;
-    tab?: GBoardListType;
-    file?: StageFile;
+    tab: GBoardListType;
 }
 
 export interface AddOptions {
@@ -38,6 +35,8 @@ export interface AddOptions {
     isNumbered?: boolean;
     /** The page in view stays, and the message leads to the document. Otherwise the document is shown. */
     isStaying?: boolean;
+    /** The workspace it is offered; without it, the one looked at last. */
+    workspace?: string;
     onClose: () => void;
 }
 
@@ -57,13 +56,16 @@ const NamedText = ({ name, render }: { name: string; render: (t: TFunction, aNam
     );
 };
 
-export const useAddDocument = ({ source, isNumbered, isStaying, onClose }: AddOptions) => {
+export const useAddDocument = ({ source, isNumbered, isStaying, workspace, onClose }: AddOptions) => {
     const { t } = useTranslation();
     const read = useReadTabsTransaction();
     const commands = useTabRuntimeCommands();
     const showDocument = useShowDocument();
     const docTab = useDocTab();
-    const { docs, put, reload } = useLibrary();
+    const { docs: sAllDocs, put, reload } = useLibrary();
+    const choice = useWorkspaceChoice(workspace);
+    // a name is one document's in its workspace only
+    const docs = sAllDocs.filter(choice.holds);
     const [sTyped, setTyped] = useState<string>();
     const [sIsNameless, setIsNameless] = useState(false);
     const [sFailure, setFailure] = useState<WorkspaceFailure | 'closed'>();
@@ -74,7 +76,7 @@ export const useAddDocument = ({ source, isNumbered, isStaying, onClose }: AddOp
     const sTitle = source?.title ?? '';
     const sIsOffered = !!isNumbered && sTyped === undefined;
     const sName = sTyped ?? (isNumbered ? freeName(sTitle, docs) : sTitle);
-    const sKind = source?.tab?.type ?? 'sql';
+    const sKind = source?.tab.type ?? 'sql';
     const sFull = withKind(sName.trim(), sKind);
     const sSame = sName.trim() ? docs.find((aDoc) => aDoc.name === sFull) : undefined;
 
@@ -93,12 +95,12 @@ export const useAddDocument = ({ source, isNumbered, isStaying, onClose }: AddOp
         if (sIsSaving || !source) return;
         if (isNameless(sName, sKind)) return setIsNameless(true);
         // its content now, not when the dialog opened
-        const sTab = source.tab && read.getBoards().find((aBoard) => aBoard.id === source.tab!.id);
-        if (source.tab && !sTab) return setFailure('closed');
+        const sTab = read.getBoards().find((aBoard) => aBoard.id === source.tab.id);
+        if (!sTab) return setFailure('closed');
         const sLink = docLinkOf(sTab);
         setIsSaving(true);
         setFailure(undefined);
-        if (sTab && sLink && sSame?.id === sLink.id) {
+        if (sLink && sSame?.id === sLink.id) {
             // its own document: the same as saving it in its editor
             const sEnd = await docTab.save(sTab.id);
             setIsSaving(false);
@@ -111,20 +113,29 @@ export const useAddDocument = ({ source, isNumbered, isStaying, onClose }: AddOp
         }
         if (sSetup) setSetup({ ...sSetup, steps: [] });
         let sNew = sFull;
+        let sWorkspace = '';
         if (!sSame) {
             // the list may not be read yet, or be old: one with that name takes this as its next version, once the dialog has said so
             const sList = await reload();
-            const sIsTaken = !!sList?.ok && sList.data.some((aDoc) => aDoc.name === sFull);
+            const sThere = sList?.ok ? sList.data.docs.filter(choice.holds) : [];
+            const sIsTaken = sThere.some((aDoc) => aDoc.name === sFull);
             if (!sList?.ok || (sIsTaken && !sIsOffered)) {
                 setIsSaving(false);
                 setSetup(undefined);
                 return sList && !sList.ok ? setFailure(sList) : undefined;
             }
-            if (sIsTaken) sNew = freeName(sTitle, sList.data);
+            if (sIsTaken) sNew = freeName(sTitle, sThere);
+            const sPlace = await choice.settle(sList.data, sSetup && ((aSteps) => setSetup({ ...sSetup, steps: aSteps }))).catch(() => undefined);
+            if (!sPlace?.ok) {
+                setIsSaving(false);
+                setSetup(sPlace?.setup);
+                return sPlace && !sPlace.setup ? setFailure(sPlace) : undefined;
+            }
+            sWorkspace = sPlace.data;
         }
-        const sSaved = source.file ? stageFileQuery(await withClocks(source.file)) : tabContent(sTab!);
+        const sSaved = tabContent(sTab);
         const create = () =>
-            sSetup ? createWorkspaceDoc(sNew, sKind, sSaved, (aSteps) => setSetup({ ...sSetup, steps: aSteps })) : createWorkspaceDoc(sNew, sKind, sSaved);
+            createWorkspaceDoc(sNew, sKind, sSaved, sWorkspace, sSetup && ((aSteps) => setSetup({ ...sSetup, steps: aSteps })));
         const sResult = await (sSame ? saveWorkspaceDoc(sSame, sSaved) : create()).catch(() => undefined);
         setIsSaving(false);
         if (!sResult) return;
@@ -147,7 +158,7 @@ export const useAddDocument = ({ source, isNumbered, isStaying, onClose }: AddOp
         const sDoc = sResult.data;
         put(sDoc);
         // a tab on no file is this document's from now on; one on a file stays the file's
-        if (sTab && !sTab.path)
+        if (!sTab.path)
             commands.updateBoards((aBoards) =>
                 aBoards.map((aBoard) => (aBoard.id === sTab.id && !aBoard.path ? markSaved(linkToDoc(aBoard, sDoc), sTab) : aBoard)),
             );
@@ -169,6 +180,7 @@ export const useAddDocument = ({ source, isNumbered, isStaying, onClose }: AddOp
 
     return {
         source,
+        choice,
         kind: sKind,
         name: sName,
         isTyped: sTyped !== undefined,
@@ -178,7 +190,6 @@ export const useAddDocument = ({ source, isNumbered, isStaying, onClose }: AddOp
         setup: sSetup,
         failure: sFailure,
         isSaving: sIsSaving,
-        isStaying,
         rename,
         reset,
         save,
@@ -206,11 +217,8 @@ export const AddDocumentDialog = ({ add, onClose, children, summary, nameRef, is
     const sNameId = useId();
     const [sIsToFile, setIsToFile] = useState(false);
     const { source, same, failure } = add;
-    const { tab, file } = source ?? {};
-    // how a file writes its times is read from the file, once what is saved is asked for
-    const [sPeeked, setPeeked] = useState<string>();
-    const sQuery = useRead(file && sPeeked === source!.key ? source!.key : null, async () => stageFileQuery(await withClocks(file!)));
-    const sText = file ? (sQuery.data ?? stageFileQuery(file)) : tab && languageOf(add.kind) ? tabContent(tab) : '';
+    const tab = source?.tab;
+    const sText = tab && languageOf(add.kind) ? tabContent(tab) : '';
 
     // the file dialog takes over, and closes this one with it
     if (sIsToFile) return <SaveModal pIsSave owner={read.getBoards().find((aBoard) => aBoard.id === tab?.id)} setIsOpen={onClose} />;
@@ -220,7 +228,7 @@ export const AddDocumentDialog = ({ add, onClose, children, summary, nameRef, is
                 setup={add.setup}
                 running={add.isSaving}
                 onClose={onClose}
-                onSaveFile={tab ? () => setIsToFile(true) : undefined}
+                onSaveFile={() => setIsToFile(true)}
                 onRetry={() => void add.save()}
                 className={ground}
             />
@@ -228,8 +236,7 @@ export const AddDocumentDialog = ({ add, onClose, children, summary, nameRef, is
 
     const hint = () => {
         if (same) return t('workspace.library.next-version.hint', { name: same.name, version: same.version });
-        if (file) return t('workspace.library.add.file.hint');
-        return add.isStaying && tab?.path ? t('workspace.library.add.open-file.hint') : t('workspace.library.add.version.hint');
+        return tab?.path ? t('workspace.library.add.open-file.hint') : t('workspace.library.add.version.hint');
     };
 
     return (
@@ -268,8 +275,9 @@ export const AddDocumentDialog = ({ add, onClose, children, summary, nameRef, is
                             if (aEvent.key === 'Enter' && !aEvent.nativeEvent.isComposing) void add.save();
                         }}
                     />
+                    <WorkspaceField choice={add.choice} onEnter={() => void add.save()} />
                     {sText.trim() ? (
-                        <details className={styles.peek} key={source.key} onToggle={(aEvent) => setPeeked(aEvent.currentTarget.open ? source.key : undefined)}>
+                        <details className={styles.peek} key={source.key}>
                             <summary data-testid="library-add-content">{t('workspace.library.add.peek.label')}</summary>
                             <div>
                                 <CodeView language={languageOf(add.kind)!} text={sText} />

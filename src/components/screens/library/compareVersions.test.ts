@@ -417,7 +417,7 @@ it('says no more than that a damaged document changed', () => {
 });
 
 it('tells what is known of each version, and works each out once', () => {
-    const sChanges = [5, 4, 3, 2].map((revision) => ({ revision, action: 'save', author: 'SYS', at: 0 })) as any;
+    const sChanges = [5, 4, 3, 2].map((revision) => ({ revision, action: 'save', at: 0 })) as any;
     const sCache = new Map<number, VersionChange>();
     const states = (aContents: Record<number, string>, aUnread: Record<number, string> = {}) =>
         [...versionChanges('sql', sChanges, aContents, aUnread, sCache).values()].map((aChange) => aChange.state);
@@ -426,7 +426,7 @@ it('tells what is known of each version, and works each out once', () => {
     expect(states({ 5: 'a', 4: 'a', 3: 'b' })).toEqual(['same', 'changed', 'pending', 'cut']);
     expect(sCache.size).toBe(2);
     expect(versionChanges('sql', [{ revision: 1 } as any], {}, {}, new Map()).get(1)).toEqual({ state: 'first' });
-    // the published version is kept past the ones that followed it: the next one is not compared with it
+    // a version is only compared with the one just before it
     expect(versionChanges('sql', [{ revision: 9 }, { revision: 8 }, { revision: 2 }] as any, { 9: 'a', 8: 'b', 2: 'c' }, {}, new Map()).get(8)).toEqual({ state: 'cut' });
 });
 

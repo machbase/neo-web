@@ -7,7 +7,7 @@ import { gCatalogTarget, type CatalogTarget } from '@/recoil/catalog';
 import { CatalogSide } from './index';
 
 jest.mock('@/features/tabs/runtime', () => ({ useManagementTabs: () => ({ open: jest.fn() }), useActiveTabKind: () => 'catalog' }));
-jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys' }));
+jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys', isCurUserEqualAdmin: () => true }));
 jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn() }));
 jest.mock('@/api/repository/catalog', () => ({
     ...jest.requireActual('@/api/repository/catalog'),
@@ -51,27 +51,24 @@ const show = async () => {
     };
     return { reopen, unmount };
 };
-/** Every group's name and the rows under it, in order. */
-const groups = () =>
-    screen
-        .queryAllByRole('group')
-        .map((aGroup) => [
-            within(aGroup).getAllByRole('button')[0].textContent,
-            ...Array.from(aGroup.querySelectorAll<HTMLElement>('[data-testid^="catalog-item-"], [data-testid^="catalog-file-"]')).map(({ dataset }) =>
-                dataset.testid!.replace(/^catalog-(item|file)-/, ''),
-            ),
-        ]);
-const head = (aName: string) => screen.getByRole('button', { name: aName });
+/** The rows on screen in order: a section by its name, the others under their depth (a folded one ends in +). */
+const rows = () =>
+    Array.from(screen.getByTestId('catalog-side').querySelectorAll<HTMLElement>('[data-side-row]')).map((aRow) => {
+        const sName = aRow.querySelector('[data-side-name]')?.textContent ?? aRow.textContent;
+        return `${'  '.repeat(Number(aRow.dataset.depth ?? 0))}${sName}${aRow.getAttribute('aria-expanded') === 'false' ? ' +' : ''}`;
+    });
+const row = (aId: string) => screen.getByTestId(`catalog-${aId}`);
+const press = (aId: string) => fireEvent.click(row(aId));
+const count = (aId: string) => row(aId).lastElementChild!.previousElementSibling!.textContent;
 const look = (aText: string) => fireEvent.change(screen.getByTestId('catalog-search'), { target: { value: aText } });
 const openMenu = () => {
     fireEvent.click(screen.getByTestId('catalog-type-filter'));
     return within(screen.getByTestId('db-explorer-type-menu'));
 };
 
-const SYS = ['Tables · MACHBASEDB.SYS', 'VIB', 'ORDERS'];
-const KEV = ['Tables · MACHBASEDB.KEV', 'LAB'];
-const FACTORY = ['Tables · FACTORY.SYS', 'PUMP'];
-const FILES = ['Stage files', 'SYS.PLC/2026/motor.csv'];
+const START = ['Databases', 'MACHBASEDB', '  SYS', '    VIB', '    ORDERS', '  KEV +', 'FACTORY', '  SYS', '    PUMP', 'Stages', 'PLC', '  2026/motor.csv'];
+/** START with a folded row, which takes the rows under it away. */
+const folded = (aAt: number, aUnder: number) => [...START.slice(0, aAt), `${START[aAt]} +`, ...START.slice(aAt + aUnder + 1)];
 
 beforeEach(async () => {
     await i18n.changeLanguage('en');
@@ -90,63 +87,87 @@ beforeEach(async () => {
     });
 });
 
-it('folds a group by its name, and keeps it folded when the list comes back', async () => {
+it('is a tree of databases and stages, with other accounts folded, and keeps its folds when the list comes back', async () => {
     const { reopen, unmount } = await show();
-    expect(groups()).toEqual([SYS, KEV, FACTORY, FILES]);
-    fireEvent.click(head(SYS[0]));
-    fireEvent.click(head(FILES[0]));
-    expect(head(SYS[0])).toHaveAttribute('aria-expanded', 'false');
-    const sFolded = [[SYS[0]], KEV, FACTORY, [FILES[0]]];
-    expect(groups()).toEqual(sFolded);
+    expect(rows()).toEqual(START);
+    expect(count('db-MACHBASEDB')).toBe('3');
+    expect(count('stage-SYS.PLC')).toBe('1 file');
+    press('user-MACHBASEDB.KEV');
+    expect(rows()).toContain('    LAB');
+    press('user-MACHBASEDB.KEV');
+    press('user-MACHBASEDB.SYS');
+    expect(rows()).toEqual(folded(2, 2));
     await reopen();
-    expect(groups()).toEqual(sFolded);
+    expect(rows()).toEqual(folded(2, 2));
     // the page loaded again
     unmount();
     await show();
-    expect(groups()).toEqual(sFolded);
-    fireEvent.click(head(SYS[0]));
-    expect(groups()).toEqual([SYS, KEV, FACTORY, [FILES[0]]]);
+    expect(rows()).toEqual(folded(2, 2));
+    press('user-MACHBASEDB.SYS');
+    press('stage-SYS.PLC');
+    expect(rows()).toEqual(folded(10, 1));
+    press('stage-SYS.PLC');
+    press('db-MACHBASEDB');
+    expect(rows()).toEqual(folded(1, 4));
+    press('db-MACHBASEDB');
+    fireEvent.click(screen.getByRole('button', { name: 'Databases' }));
+    expect(rows()).toEqual(folded(0, 8));
 });
 
-it('opens every group for a search or a filter, whose folds are its own', async () => {
+it('opens only the branches with a match for a search or a filter, whose folds are its own, and counts them', async () => {
     await show();
-    fireEvent.click(head(SYS[0]));
-    look('vib');
-    expect(groups()).toEqual([[SYS[0], 'VIB']]);
-    fireEvent.click(head(SYS[0]));
-    expect(groups()).toEqual([[SYS[0]]]);
-    look('orders');
-    expect(groups()).toEqual([[SYS[0], 'ORDERS']]);
+    press('user-MACHBASEDB.SYS');
+    look('lab');
+    const LAB = ['Databases', 'MACHBASEDB', '  KEV', '    LAB'];
+    expect(rows()).toEqual(LAB);
+    expect(count('db-MACHBASEDB')).toBe('1/3');
+    press('user-MACHBASEDB.KEV');
+    expect(rows()).toEqual([...LAB.slice(0, 2), '  KEV +']);
+    look('motor');
+    expect(rows()).toEqual(['Stages', 'PLC', '  2026/motor.csv']);
+    expect(count('stage-SYS.PLC')).toBe('1/1');
     // back at the first search, its fold is forgotten: a match would hide in it
-    look('vib');
-    expect(groups()).toEqual([[SYS[0], 'VIB']]);
+    look('lab');
+    expect(rows()).toEqual(LAB);
     look('');
-    expect(groups()).toEqual([[SYS[0]], KEV, FACTORY, FILES]);
+    expect(rows()).toEqual(folded(2, 2));
     fireEvent.click(openMenu().getByTestId('type-tag'));
-    expect(groups()).toEqual([[SYS[0], 'ORDERS'], KEV, FILES]);
+    expect(rows()).toEqual(['Databases', 'MACHBASEDB', '  SYS', '    ORDERS', '  KEV', '    LAB', 'Stages', 'PLC', '  2026/motor.csv']);
+    expect(count('db-MACHBASEDB')).toBe('2/3');
 });
 
-it('opens the group of a table another screen asked for, once', async () => {
-    const { reopen } = await show();
-    fireEvent.click(head(FACTORY[0]));
-    act(() => ask({ database: 'FACTORY', user: 'SYS', table: 'PUMP' }));
-    expect(groups()).toContainEqual(FACTORY);
-    // folded over the one that is open, it stays so
-    fireEvent.click(head(FACTORY[0]));
-    await reopen();
-    expect(groups()).toContainEqual([FACTORY[0]]);
-});
-
-it('opens the group of a row picked in a search, also of the one that is open already', async () => {
+it('finds tables by their database and account too', async () => {
     await show();
-    fireEvent.click(head(SYS[0]));
-    look('vib');
-    fireEvent.click(screen.getByTestId('catalog-item-VIB'));
-    look('');
-    expect(groups()).toContainEqual(SYS);
+    look('factory');
+    expect(rows()).toEqual(['Databases', 'FACTORY', '  SYS', '    PUMP']);
+    look('kev');
+    expect(rows()).toEqual(['Databases', 'MACHBASEDB', '  KEV', '    LAB']);
 });
 
-it('keeps the groups in their order when types are left out, and Reset brings all of them back', async () => {
+it('opens the branches over a table another screen asked for, once', async () => {
+    const { reopen } = await show();
+    press('db-MACHBASEDB');
+    act(() => ask({ database: 'MACHBASEDB', user: 'KEV', table: 'LAB' }));
+    expect(rows()).toContain('    LAB');
+    // folded over the one that is open, it stays so
+    press('user-MACHBASEDB.KEV');
+    await reopen();
+    expect(rows()).toEqual(START);
+});
+
+it('opens the branches over a row picked in a search, also of the one that is open already', async () => {
+    await show();
+    press('user-MACHBASEDB.SYS');
+    press('stage-SYS.PLC');
+    look('vib');
+    press('item-VIB');
+    look('motor');
+    press('file-SYS.PLC/2026/motor.csv');
+    look('');
+    expect(rows()).toEqual(START);
+});
+
+it('keeps the tree in its order when types are left out, and Reset brings all of it back', async () => {
     await show();
     const sMenu = openMenu();
     expect(sMenu.getByText('Reset')).toBeDisabled();
@@ -157,20 +178,70 @@ it('keeps the groups in their order when types are left out, and Reset brings al
         sMenu.getByTestId('type-transaction').querySelector('.db-explorer-type-icon')!.innerHTML,
     );
     fireEvent.click(sMenu.getByText('None'));
-    expect(groups()).toEqual([]);
+    expect(rows()).toEqual([]);
     fireEvent.click(sMenu.getByTestId('type-transaction'));
-    expect(groups()).toEqual([[SYS[0], 'ORDERS'], KEV]);
+    expect(rows()).toEqual(['Databases', 'MACHBASEDB', '  SYS', '    ORDERS', '  KEV', '    LAB']);
     fireEvent.click(sMenu.getByText('Reset'));
-    expect(groups()).toEqual([SYS, KEV, FACTORY, FILES]);
+    expect(rows()).toEqual(START);
     expect(screen.getByTestId('catalog-type-filter')).not.toHaveClass('on');
 });
 
-it('marks a name apart from what shares its line, and tells the whole of what is under a file', async () => {
+it('has the order of the Database tree: SYS first, then by type, then by name, in the filter too', async () => {
+    (catalog.listCatalogTables as jest.Mock).mockResolvedValue([
+        table('MACHBASEDB.KEV.AA', 'TAG', 1),
+        table('MACHBASEDB.SYS.A_VIEW', 'VIEW', 2),
+        table('MACHBASEDB.SYS.A_LOOKUP', 'LOOKUP', 3),
+        table('MACHBASEDB.SYS.B_KV', 'KV', 4),
+        table('MACHBASEDB.SYS.C_TX', 'TRANSACTION', 5),
+        table('MACHBASEDB.SYS.D_LOG', 'LOG', 6),
+        table('MACHBASEDB.SYS.Z_TAG', 'TAG', 7),
+        table('MACHBASEDB.SYS.ZA_TAG', 'TAG', 8),
+        table('MACHBASEDB.SYS.E_VOLATILE', 'VOLATILE', 9),
+    ]);
     await show();
-    expect(screen.getByTestId('catalog-item-VIB').querySelector('[data-side-label]')).toHaveTextContent(/^VIB$/);
-    const sFile = screen.getByTestId('catalog-file-SYS.PLC/2026/motor.csv');
-    expect(sFile.querySelector('[data-side-label]')).toHaveTextContent(/^2026\/motor\.csv$/);
-    expect(within(sFile).getByText(/^PLC · 2\.0 KB · /)).toHaveAttribute('title', expect.stringMatching(/^PLC · 2\.0 KB · Nov 3/));
+    // the server sorts names by their bytes: _ after the letters
+    expect(rows().slice(2, 12)).toEqual(['  SYS', ...['ZA_TAG', 'Z_TAG', 'D_LOG', 'C_TX', 'E_VOLATILE', 'A_LOOKUP', 'B_KV', 'A_VIEW'].map((aName) => `    ${aName}`), '  KEV +']);
+    expect(openMenu().getAllByTestId(/^type-/).map(({ dataset }) => dataset.testid)).toEqual(
+        ['tag', 'log', 'transaction', 'volatile', 'lookup', 'keyValue', 'view', 'stage file'].map((aType) => `type-${aType}`),
+    );
+});
+
+it('has a table on one line with its rows, its type and last value in the tooltip, and nothing to unfold', async () => {
+    (catalog.readBaseAxes as jest.Mock).mockResolvedValue(new Map([['-1:1', { kind: 'distance', column: 'POS' }]]));
+    (catalog.readExtent as jest.Mock).mockResolvedValue({ rows: 12345, range: [0, 40] });
+    window.IntersectionObserver = class {
+        constructor(private readonly see: (aEntries: { isIntersecting: boolean }[]) => void) {}
+        observe() {
+            this.see([{ isIntersecting: true }]);
+        }
+        disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+    await show();
+    const sTable = row('item-VIB');
+    expect(sTable).toHaveTextContent(/^VIB12\.3K$/);
+    expect(sTable).not.toHaveAttribute('aria-expanded');
+    expect(sTable.dataset.tooltipContent).toMatch(/^MACHBASEDB\.SYS\.VIB\nTAG table · 12,345 rows · .*40/);
+    expect(row('file-SYS.PLC/2026/motor.csv')).toHaveTextContent(/^2026\/motor\.csv2\.0 KB · Nov 3/);
+});
+
+it('says under a stage why its files are not all there', async () => {
+    (stages.listStages as jest.Mock).mockResolvedValue({ ok: true, data: ['SYS.PLC', 'SYS.GONE', 'SYS.NONE', 'SYS.DOCS'].map((stage) => ({ stage, canRead: true, canWrite: true })) });
+    const sRead = { files: [{ stage: 'SYS.PLC', path: 'a.csv', size: 1, modified: 0, format: 'CSV' }], isCut: true };
+    const sDocs = [{ stage: 'SYS.DOCS', path: 'notes.xlsx', size: 1, modified: 0 }];
+    (stages.listStageEntries as jest.Mock).mockImplementation(async (aStage: string) =>
+        aStage === 'SYS.GONE' ? { ok: false, cause: 'failed', reason: 'no such folder' } : { ok: true, data: aStage === 'SYS.PLC' ? sRead : { files: aStage === 'SYS.DOCS' ? sDocs : [], isCut: false } },
+    );
+    await show();
+    expect(count('stage-SYS.PLC')).toMatch(/^1\+ file/);
+    expect(row('file-SYS.PLC/a.csv').nextElementSibling).toHaveTextContent('PLC');
+    expect(row('stage-SYS.GONE').nextElementSibling).toHaveTextContent('Could not list the files of GONE.');
+    expect(row('stage-SYS.GONE').nextElementSibling).toHaveAttribute('title', expect.stringContaining('no such folder'));
+    expect(row('stage-SYS.NONE').nextElementSibling).toHaveTextContent(/No files/i);
+    // files there are, but none for this screen
+    expect(count('stage-SYS.DOCS')).toBe('0 files');
+    expect(row('stage-SYS.DOCS').nextElementSibling).toHaveTextContent('No files that can be opened here');
+    look('notes');
+    expect(screen.queryByTestId('catalog-stage-SYS.DOCS')).toBeNull();
 });
 
 it('clears the search by its button, the focus staying in the field', async () => {

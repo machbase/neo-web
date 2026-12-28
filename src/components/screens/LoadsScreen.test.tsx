@@ -4,13 +4,12 @@ import { listImportJobs, type ImportJob } from '@/api/repository/importJobs';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import { gCatalogTarget } from '@/recoil/catalog';
 import { gLoadsTarget, gStageTarget } from '@/recoil/stages';
-import { isCurUserEqualAdmin } from '@/utils';
 import { RecoilRoot } from 'recoil';
 import { importAgain, stopLoad, useImport } from './import/importStore';
 import { LoadsScreen } from './LoadsScreen';
 
 const mockOpen = jest.fn();
-jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn(), getUserName: () => 'sys' }));
+jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys' }));
 jest.mock('@/api/repository/importJobs', () => ({ ...jest.requireActual('@/api/repository/importJobs'), listImportJobs: jest.fn() }));
 jest.mock('@/features/tabs/runtime', () => ({ useActiveTabKind: jest.fn(), useManagementTabs: () => ({ open: mockOpen }) }));
 jest.mock('./import/importStore', () => ({
@@ -74,19 +73,11 @@ const answer = (aJobs: ImportJob[]) => mock(listImportJobs).mockResolvedValue({ 
 
 beforeEach(() => {
     jest.clearAllMocks();
-    mock(isCurUserEqualAdmin).mockReturnValue(true);
     mock(useActiveTabKind).mockReturnValue('loads');
     mock(useImport).mockReturnValue({});
     answer(JOBS);
 });
 afterEach(() => jest.useRealTimers());
-
-it('asks nothing for another account, and says whose it is', async () => {
-    mock(isCurUserEqualAdmin).mockReturnValue(false);
-    await draw();
-    expect(screen.getByText('For now only the SYS account can see the load history')).toBeInTheDocument();
-    expect(listImportJobs).not.toHaveBeenCalled();
-});
 
 it('waits, then says there is none, with the way to Import data', async () => {
     let finish: (aRead: unknown) => void = () => {};

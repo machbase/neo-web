@@ -1,10 +1,10 @@
 import request from '../core';
-import { addOptionalColumns, setupSql, setUpSysTable, type SetupStep, type SysTableSpec } from './sysTableSetup';
+import { addOptionalColumns, setupSql, setUpOwnTable, type SetupStep, type OwnTableSpec } from './ownTableSetup';
 
 jest.mock('../core', () => ({ __esModule: true, default: jest.fn() }));
 const mockRequest = request as unknown as jest.Mock;
 
-const SPEC: SysTableSpec = {
+const SPEC: OwnTableSpec = {
     name: '_T',
     columns: [
         { name: 'ID', type: 'VARCHAR(36)', rule: 'PRIMARY KEY' },
@@ -62,7 +62,7 @@ beforeEach(() => {
 it('makes the table, then its indexes, checks them and does what it was made for', async () => {
     server();
     const sSeen: string[] = [];
-    const sResult = await setUpSysTable(SPEC, use, (aSteps) => sSeen.push(states(aSteps)));
+    const sResult = await setUpOwnTable(SPEC, use, (aSteps) => sSeen.push(states(aSteps)));
     expect(sResult).toMatchObject({ ok: true, data: 'x' });
     expect(sResult.steps.map(({ note }) => note)).toEqual([
         { found: 'name-free' },
@@ -93,19 +93,19 @@ it('makes the table, then its indexes, checks them and does what it was made for
 
 it('leaves a table that is there as it is, with more columns and longer text than it needs too', async () => {
     server({ table: true, columns: [['ID', 5, 64], ...COLUMNS.slice(1), ['OLD_MS', 20, 8]] });
-    const sResult = await setUpSysTable(SPEC, use);
+    const sResult = await setUpOwnTable(SPEC, use);
     expect(states(sResult.steps)).toBe('ok pass pass ok ok');
     expect(writes()).toEqual([]);
 });
 
 it('goes on from the indexes when only they are missing', async () => {
     server({ answers: { 'CREATE INDEX': refused('disk is full') } });
-    const sFailed = await setUpSysTable(SPEC, use);
+    const sFailed = await setUpOwnTable(SPEC, use);
     expect(states(sFailed.steps)).toBe('ok ok fail wait wait');
     expect(sFailed).toMatchObject({ failure: { at: 2, cause: 'refused', reason: 'disk is full', problem: undefined } });
     server({ table: true, indexes: INDEXES.slice(0, 1) });
     mockRequest.mockClear();
-    expect(states((await setUpSysTable(SPEC, use)).steps)).toBe('ok pass ok ok ok');
+    expect(states((await setUpOwnTable(SPEC, use)).steps)).toBe('ok pass ok ok ok');
     expect(writes()).toHaveLength(2);
 });
 
@@ -118,7 +118,7 @@ it('says what is different in a table of another structure, and touches nothing'
         ],
         indexes: [['_T_UX2', 'ID']],
     });
-    const sResult = await setUpSysTable(SPEC, use);
+    const sResult = await setUpOwnTable(SPEC, use);
     expect(states(sResult.steps)).toBe('ok pass pass fail wait');
     expect(sResult).toMatchObject({
         failure: {
@@ -142,7 +142,7 @@ it('says what is different in a table of another structure, and touches nothing'
 it('takes no answer for not known, and a page from something in front of the server for no answer', async () => {
     for (const sAnswer of [LOST, { status: 502, data: '<html>Bad Gateway</html>' }]) {
         server({ answers: { 'CREATE TABLE': sAnswer } });
-        const sResult = await setUpSysTable(SPEC, use);
+        const sResult = await setUpOwnTable(SPEC, use);
         expect(states(sResult.steps)).toBe('ok unknown wait wait wait');
         expect(sResult).toMatchObject({ ok: false, failure: { at: 1, cause: 'unanswered' } });
     }
@@ -150,23 +150,23 @@ it('takes no answer for not known, and a page from something in front of the ser
 
 it('leaves a cancelled request to the caller', async () => {
     mockRequest.mockRejectedValue(new Error('canceled'));
-    await expect(setUpSysTable(SPEC, use)).rejects.toThrow('canceled');
+    await expect(setUpOwnTable(SPEC, use)).rejects.toThrow('canceled');
 });
 
 describe('an optional column', () => {
-    const sSpec: SysTableSpec = { ...SPEC, columns: [...SPEC.columns, { name: 'NOTE_MS', type: 'DOUBLE', optional: true }] };
+    const sSpec: OwnTableSpec = { ...SPEC, columns: [...SPEC.columns, { name: 'NOTE_MS', type: 'DOUBLE', optional: true }] };
     const sAdd = 'ALTER TABLE MACHBASEDB.SYS._T ADD COLUMN (NOTE_MS DOUBLE)';
 
     it('is made with the table, and added to one that was made without it', async () => {
         expect(setupSql(sSpec)).toContain('NOTE_MS  DOUBLE');
         server({ table: true });
-        await setUpSysTable(sSpec, use);
+        await setUpOwnTable(sSpec, use);
         expect(writes()).toEqual([sAdd]);
     });
 
     it('is done without when it is refused, and is no other structure', async () => {
         server({ table: true, answers: { ALTER: refused('no') } });
-        const sResult = await setUpSysTable(sSpec, use);
+        const sResult = await setUpOwnTable(sSpec, use);
         expect(sResult).toMatchObject({ ok: true });
         expect(sResult.steps[3].note).toEqual({ found: { columns: 3, indexes: 2 } });
         await expect(addOptionalColumns(sSpec, { id: 7, databaseId: 1 })).resolves.toEqual([]);

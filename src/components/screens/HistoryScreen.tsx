@@ -5,7 +5,6 @@ import { LuCodeXml, LuRefreshCw, LuSearch, LuTrash2, LuTriangleAlert } from 'rea
 import { Button, Dropdown, IconButton, Input, Screen, Toast } from '@/design-system/components';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import type { QueryRun } from '@/api/repository/queryHistory';
-import { isCurUserEqualAdmin } from '@/utils';
 import { useHomeOpen } from './home/useHomeOpen';
 import { ClearHistoryModal } from './history/ClearHistoryModal';
 import { DayBars } from './history/DayBars';
@@ -37,14 +36,13 @@ import shared from './shared/Shared.module.scss';
 // Query history (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.history): one title row with
 // a small bar for each of 14 days and the filters, and the runs by day; a row opens where it stands. Before that,
 // recording is started here (hist0.js).
-// Tables: `_NEO_QUERY_HISTORY` (design 2.3), made, read and cleared with SQL (api/repository/queryHistory.ts); the SQL
-// editor writes it (components/sql). It is SYS's table, so for now only SYS has a history.
+// Tables: `_NEO_QUERY_HISTORY` (design 3.1), made, read and cleared with SQL (api/repository/queryHistory.ts); the SQL
+// editor writes it (components/sql). Each account has its own.
 // Register: features/tabs/core/screens.ts (kind 'history'), components/screens/index.ts (renderer).
 
 export const HistoryScreen = () => {
     const { t } = useTranslation();
-    const sAllowed = isCurUserEqualAdmin();
-    const sActive = useActiveTabKind() === 'history' && sAllowed;
+    const sActive = useActiveTabKind() === 'history';
     const { state, refresh, clear } = useQueryHistory(sActive);
     const { start, begin, dismiss } = useRecordingStart(sActive, refresh);
     const open = useHomeOpen();
@@ -101,11 +99,11 @@ export const HistoryScreen = () => {
 
     const openEditor = () => open.tool({ type: 'sql', label: 'SQL' });
 
-    if (!sAllowed || start || state.status === 'off')
+    if (start || state.status === 'off')
         return (
             <Screen.Root className={shared.titled} data-testid="screen-history">
                 <Screen.Header title={t('workspace.history.title')} />
-                <StartRecording denied={!sAllowed} start={start} onStart={(aAgain) => void begin(aAgain)} onOpenSql={openEditor} onShowHistory={dismiss} />
+                <StartRecording start={start} onStart={(aAgain) => void begin(aAgain)} onOpenSql={openEditor} onShowHistory={dismiss} />
             </Screen.Root>
         );
 

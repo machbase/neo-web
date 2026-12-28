@@ -1,17 +1,15 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { listStageFiles } from '@/api/repository/stages';
 import { createWorkspaceDoc, listWorkspaceDocs } from '@/api/repository/workspaceDocs';
-import type { SetupReport, SetupStep } from '@/api/repository/sysTableSetup';
+import type { SetupReport, SetupStep } from '@/api/repository/ownTableSetup';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { isCurUserEqualAdmin } from '@/utils';
 import { AddDocumentModal } from './AddDocumentModal';
 
 jest.mock('@/api/repository/workspaceDocs', () => ({
-    DOCUMENT_TABLE: jest.requireActual('@/api/repository/workspaceDocs').DOCUMENT_TABLE,
+    ...jest.requireActual('@/api/repository/workspaceDocs'),
     createWorkspaceDoc: jest.fn(),
     listWorkspaceDocs: jest.fn(),
 }));
-jest.mock('@/api/repository/stages', () => ({ listStageFiles: jest.fn(async () => undefined) }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn() }));
 jest.mock('@/components/side/FileExplorer/SaveModal', () => ({
     SaveModal: ({ owner, pIsSave, setIsOpen }: any) => (
@@ -24,7 +22,7 @@ jest.mock('@/components/side/FileExplorer/SaveModal', () => ({
 const mockCreate = createWorkspaceDoc as jest.Mock;
 const mockList = listWorkspaceDocs as jest.Mock;
 const TAB = { id: 't1', type: 'sql', name: 'daily', code: 'SELECT 9;', savedCode: false, path: '' };
-const VIEW = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 1, updated: 1, content: 'SELECT 9;', changes: [] };
+const VIEW = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 1, updated: 1, workspace: 'default', content: 'SELECT 9;', changes: [] };
 const steps = (aStates: string): SetupStep[] => aStates.split(' ').map((state) => ({ state: state as SetupStep['state'], ms: 0 }));
 const stopped = (aStates: string, aFailure: object) => ({
     ok: false,
@@ -46,9 +44,8 @@ const saveFirst = async (aResult: unknown) => {
 
 beforeEach(() => {
     jest.resetAllMocks();
-    (listStageFiles as jest.Mock).mockResolvedValue({ ok: false, reason: 'no such statement' });
     (isCurUserEqualAdmin as jest.Mock).mockReturnValue(true);
-    mockList.mockResolvedValue({ ok: true, data: [] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [], workspaces: [{ id: 'default' }] } });
 });
 
 it('says at which step the first save stopped, and saves once trying again gets through', async () => {
@@ -58,7 +55,7 @@ it('says at which step the first save stopped, and saves once trying again gets 
     expect(sModal).toHaveTextContent('Create the table');
     expect(sModal).toHaveTextContent('disk is full');
     let finish!: (aResult: unknown) => void;
-    mockCreate.mockImplementationOnce((_aName, _aKind, _aContent, aReport: SetupReport) => {
+    mockCreate.mockImplementationOnce((_aName, _aKind, _aContent, _aWorkspace, aReport: SetupReport) => {
         aReport(steps('ok run wait wait wait'));
         return new Promise((aResolve) => (finish = aResolve));
     });
@@ -71,7 +68,7 @@ it('says at which step the first save stopped, and saves once trying again gets 
     ).toEqual(['ok', 'run', 'wait', 'wait', 'wait']);
     ['library-setup-retry', 'library-setup-file'].forEach((aId) => expect(screen.getByTestId(aId)).toBeDisabled());
     await act(async () => finish({ ok: true, data: VIEW }));
-    expect(mockCreate).toHaveBeenLastCalledWith('daily.sql', 'sql', 'SELECT 9;', expect.any(Function));
+    expect(mockCreate).toHaveBeenLastCalledWith('daily.sql', 'sql', 'SELECT 9;', 'default', expect.any(Function));
     expect(onClose).toHaveBeenCalledTimes(1);
 });
 
@@ -124,4 +121,20 @@ it('adds only what is in sight: a search that hides the picked row picks the fir
     expect(screen.getByTestId('library-add-confirm')).toBeDisabled();
     search('');
     expect(screen.getByTestId('library-add-confirm')).toBeEnabled();
+});
+
+it('says of a tab on a file that the file stays as it is, and only of one', async () => {
+    const sTabs = [{ ...TAB, name: 'daily.sql', path: '/work/' }, { ...TAB, id: 't2', name: 'other' }];
+    await act(async () => {
+        render(
+            <TabsTestRoot initialBoards={sTabs as any} initialSelectedTab="t1">
+                <AddDocumentModal onClose={onClose} />
+            </TabsTestRoot>,
+        );
+    });
+    const sModal = screen.getByTestId('library-add-modal');
+    expect(sModal).toHaveTextContent('The file stays as it is. What is in the tab now is saved as a document.');
+    await press('library-add-row-t2');
+    expect(sModal).not.toHaveTextContent('The file stays as it is.');
+    expect(sModal).toHaveTextContent('A version is kept each time you save.');
 });

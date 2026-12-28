@@ -144,51 +144,16 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     border-radius: t.rounded(6px);
 }
 
-// how new the document is, then who sees it: said whole, a long name beside it is cut short
+// how new the document is: said whole, a long name beside it is cut short
 .meta {
     display: flex;
     font-size: 12px;
     line-height: 18px;
-
-    i {
-        margin: 0 6px;
-        font-style: normal;
-    }
 }
 
 .page > header > p:has(> .meta) {
     flex-shrink: 0;
     flex-basis: auto;
-    // the focus ring of the words that open the share dialog is not cut off
-    overflow: visible;
-}
-
-// words in a line that open something
-.link {
-    display: inline-flex;
-    gap: 5px;
-    align-items: center;
-    padding: 0;
-    color: t.$accent-text;
-    font: inherit;
-    background: none;
-    border: 0;
-    border-radius: t.rounded(4px);
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-        text-decoration: underline;
-    }
-
-    &:focus-visible {
-        outline: 2px solid t.$border-color-focus;
-    }
-}
-
-@container (max-width: 600px) {
-    .meta > span:first-child:not(:last-child) {
-        display: none;
-    }
 }
 
 // the buttons go below; what is beside the name still cuts it short rather than going there too
@@ -367,10 +332,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
             small {
                 color: t.$text-secondary;
             }
-
-            .sharedNow {
-                color: color-mix(in srgb, t.$accent-text 90%, t.$text-primary);
-            }
         }
 
         &:focus-visible {
@@ -437,14 +398,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
         min-width: 0;
         font-size: 12px;
         line-height: 18px;
-    }
-
-    // the version the accounts it is shared with see
-    .sharedNow {
-        display: inline-flex;
-        gap: 5px;
-        align-items: center;
-        color: t.$accent-text;
     }
 
     // how much it changed is not known here (yet)
@@ -897,17 +850,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 }
 
 @container (max-width: 760px) {
-    // the button's icon, and its name in the tooltip: the words beside the title keep their room
-    .action:has(.shareLabel) {
-        gap: 0;
-        width: 30px;
-        padding: 0;
-    }
-
-    .shareLabel {
-        display: none;
-    }
-
     .versions {
         flex-basis: 200px;
 
@@ -1010,4 +952,42 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 
 .refused {
     color: t.$error-text;
+}
+
+// the workspace a document is in, beside its version: pressed, it moves the document to another
+.place {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+
+    > i {
+        display: grid;
+        place-items: center;
+
+        svg {
+            width: 14px;
+            height: 14px;
+        }
+    }
+}
+
+button.place {
+    color: t.$accent-text;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        border-radius: t.rounded(3px);
+    }
 }
