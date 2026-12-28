@@ -953,3 +953,41 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 .refused {
     color: t.$error-text;
 }
+
+// the workspace a document is in, beside its version: pressed, it moves the document to another
+.place {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+
+    > i {
+        display: grid;
+        place-items: center;
+
+        svg {
+            width: 14px;
+            height: 14px;
+        }
+    }
+}
+
+button.place {
+    color: t.$accent-text;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        border-radius: t.rounded(3px);
+    }
+}

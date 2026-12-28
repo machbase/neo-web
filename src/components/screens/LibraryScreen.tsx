@@ -8,6 +8,7 @@ import { Button, Screen, Toast } from '@/design-system/components';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { gLibraryAsk } from '@/recoil/library';
 import { ClipboardCopy } from '@/utils/ClipboardCopy';
+import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
 import { AddDocumentModal, useOpenSqlEditor } from './library/AddDocumentModal';
 import { ConflictModal, DeleteModal, type Conflict } from './library/DocumentDialogs';
@@ -22,6 +23,7 @@ import { workspaceFailureText } from './library/workspaceFailure';
 import { VersionChanges } from './library/VersionChanges';
 import { type VersionChange, compareVersions, describeChange, describeDiff, versionBefore, versionChanges } from './library/compareVersions';
 import { actionNote, VersionList } from './library/VersionList';
+import { MoveDocumentModal } from './library/WorkspaceDialogs';
 import { Waiting } from './shared/Waiting';
 import styles from './library/Library.module.scss';
 
@@ -56,13 +58,13 @@ const CONFLICT_TOASTS: Readonly<Record<Conflict['action'], string>> = {
 export const LibraryScreen = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const { docs, loadedAt, loading, error, currentId, reload, put, drop, pick } = useLibrary();
+    const { docs, loadedAt, loading, error, currentId, workspaces, workspaceNameOf, reload, put, drop, pick } = useLibrary();
     const sSummary = docs.find((aDoc) => aDoc.id === currentId);
     const doc = useDocument(currentId, sSummary);
     const putRow = usePutRow();
     const openDocument = useOpenDocument();
     const openSqlEditor = useOpenSqlEditor();
-    const [sDialog, setDialog] = useState<{ kind: 'add' } | { kind: 'delete'; id: string }>();
+    const [sDialog, setDialog] = useState<{ kind: 'add' } | { kind: 'delete' | 'move'; id: string }>();
     const [sConflict, setConflict] = useState<Conflict>();
     const [sLook, setLook] = useState<{ id: string; look: Look }>({ id: '', look: 'content' });
     // the documents a version is being made of: a ref, for what is pressed in a notification of an earlier render
@@ -315,7 +317,28 @@ export const LibraryScreen = () => {
     // a version alone has no list to say how it was made
     const sNotes = !sChange ? [] : [shortTime(sChange.at), actionNote(sChange, t) || (sHasList ? '' : describeChange(sAmounts.get(revision) ?? { state: 'pending' }, t))];
 
-    const sMeta = <span className={styles.meta}>{sVersion ? t('workspace.library.latest.label', { version: sVersion }) : ''}</span>;
+    // the list tells where it is: the view may be from before it was moved
+    const sWorkspace = workspaceNameOf(currentId);
+    const sPlace = sWorkspace && (
+        <>
+            <i aria-hidden>{icons('closedDirectory')}</i>
+            {sWorkspace}
+        </>
+    );
+    const sMeta = (
+        <span className={styles.meta}>
+            {!sPlace ? null : workspaces.length > 1 ? (
+                <button type="button" className={styles.place} title={t('workspace.library.workspace.move.title')} onClick={() => setDialog({ kind: 'move', id: currentId })} data-testid="library-workspace">
+                    {sPlace}
+                </button>
+            ) : (
+                <span className={styles.place} data-testid="library-workspace">
+                    {sPlace}
+                </span>
+            )}
+            {sVersion ? `${sPlace ? '\u00a0· ' : ''}${t('workspace.library.latest.label', { version: sVersion })}` : ''}
+        </span>
+    );
 
     return page(
         <Screen.Header title={sName} titleField={rename.field} titleAction={sRename} meta={rename.field ? rename.note : sMeta} actions={sActions} />,
@@ -369,6 +392,7 @@ export const LibraryScreen = () => {
             </section>
             {sHasList ? <VersionList kind={sKind} changes={view.changes} amounts={sAmounts} revision={revision} onSelect={doc.select} /> : null}
             {view && sDialog?.kind === 'delete' && sDialog.id === view.id ? <DeleteModal pDoc={view} pOnDelete={() => handleDelete(view)} pOnClose={() => setDialog(undefined)} /> : null}
+            {sSummary && sDialog?.kind === 'move' && sDialog.id === sSummary.id ? <MoveDocumentModal doc={sSummary} onClose={() => setDialog(undefined)} /> : null}
             {sConflict ? (
                 <ConflictModal
                     pConflict={sConflict}

@@ -1,0 +1,37 @@
+@use '@/design-system/tokens' as t;
+
+// The workspaces of My workspace (#1610), as the mockup's (neo-web-1610-시안소스/v3, ws.css).
+
+.field {
+    gap: 4px;
+
+    label {
+        font-weight: 400;
+    }
+
+    div:has(> input) {
+        height: 30px;
+        padding: 0 10px;
+        border-radius: t.rounded(6px);
+    }
+}
+
+// twice: over the dialogs' own text, and their lists
+.refused.refused.refused {
+    margin: 0;
+    color: t.$error-text;
+    font-size: 12.5px;
+}
+
+.targets.targets {
+    height: auto;
+    max-height: 252px;
+    margin-top: 0;
+    background: t.$bg-primary;
+    border-color: t.alpha(t.$border-color-default, 0.77);
+}
+
+// the light dialog's own white
+:global(:root[data-neo-scheme='light']) .targets.targets {
+    background: none;
+}

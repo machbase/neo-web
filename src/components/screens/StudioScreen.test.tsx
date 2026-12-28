@@ -16,7 +16,10 @@ import { StudioScreen } from './StudioScreen';
 import { emptySetup, encodeStudio, sourceName } from './studio/studioModel';
 import { changeSetup, getStudio, isStudioChanged, loadStudio, newStudio } from './studio/studioStore';
 
-jest.mock('@/api/repository/workspaceDocs');
+jest.mock('@/api/repository/workspaceDocs', () => ({
+    ...jest.createMockFromModule<object>('@/api/repository/workspaceDocs'),
+    arrangeWorkspaces: jest.requireActual('@/api/repository/workspaceDocs').arrangeWorkspaces,
+}));
 const mockIsAdmin = jest.fn(() => true);
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: () => mockIsAdmin() }));
 jest.mock('@/api/repository/catalog', () => ({ ...jest.requireActual('@/api/repository/catalog'), listCatalogTables: jest.fn(), readSchema: jest.fn() }));
@@ -37,7 +40,7 @@ const TAG = { database: TABLE.database, user: TABLE.user, table: TABLE.name, tag
 const LOG = { database: TABLE.database, user: TABLE.user, table: 'METER', time: '_ARRIVAL_TIME', value: 'POWER' };
 const FILE = { stage: 'SYS.RAW', path: 'run/levels.csv', time: 'TIME', value: 'LEVEL' };
 const stageOf = (stage: string) => ({ stage, name: stage.slice(4), canRead: true, canWrite: false, comment: '', folder: '/data' });
-const DOC = { id: 'd1', name: 'daily.studio', version: 1, kind: 'analysis', updated: 0 };
+const DOC = { id: 'd1', name: 'daily.studio', version: 1, kind: 'analysis', updated: 0, workspace: 'default' };
 const UNKNOWN: WorkspaceFailure = { ok: false, cause: 'failed', code: 'no-response', reason: 'The server did not answer.' };
 const saved = (name: string, content: string) => ({ ok: true as const, data: { ...DOC, id: 'd2', name, content, changes: [] } });
 
@@ -70,7 +73,7 @@ beforeEach(() => {
     jest.spyOn(Toast, 'error').mockReturnValue(undefined);
     jest.spyOn(Toast, 'info').mockReturnValue(undefined);
     jest.spyOn(Toast, 'success').mockReturnValue(undefined);
-    jest.mocked(listWorkspaceDocs).mockResolvedValue({ ok: true, data: [DOC] });
+    jest.mocked(listWorkspaceDocs).mockResolvedValue({ ok: true, data: { docs: [DOC], workspaces: [{ id: 'default' }] } });
     jest.mocked(createWorkspaceDoc).mockImplementation(async (name, _kind, content) => saved(name, content));
     jest.mocked(listCatalogTables).mockResolvedValue([TABLE]);
     jest.mocked(readSchema).mockResolvedValue({
@@ -142,7 +145,7 @@ it('keeps the draft and blocks every unanswered name, even with other casing or 
     enterName('Copy');
     expect(screen.getByTestId('studio-save-confirm')).toBeEnabled();
     await click('studio-save-confirm');
-    expect(createWorkspaceDoc).toHaveBeenLastCalledWith('Copy.studio', 'analysis', content, undefined);
+    expect(createWorkspaceDoc).toHaveBeenLastCalledWith('Copy.studio', 'analysis', content, 'default', undefined);
     expect(screen.queryByTestId('studio-save-modal')).toBeNull();
     expect(getStudio()).toMatchObject({ doc: { name: 'Copy.studio' }, saved: content });
 });
@@ -166,7 +169,7 @@ it('refreshes the list after an unanswered save and offers a copy of the latest 
     const original = encodeStudio({ ...emptySetup(), sources: [TAG] });
     loadStudio(DOC, original);
     await show([LOG]);
-    jest.mocked(listWorkspaceDocs).mockResolvedValue({ ok: true, data: [{ ...DOC, version: 2 }] });
+    jest.mocked(listWorkspaceDocs).mockResolvedValue({ ok: true, data: { docs: [{ ...DOC, version: 2 }], workspaces: [{ id: 'default' }] } });
     jest.mocked(saveWorkspaceDoc).mockImplementationOnce(async () => {
         changeSetup({ layout: 'split' });
         return UNKNOWN;

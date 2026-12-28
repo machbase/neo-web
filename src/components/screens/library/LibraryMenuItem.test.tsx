@@ -7,8 +7,8 @@ import { addSources, getStudio, newStudio, settleStudio } from '../studio/studio
 import { LibraryMenuItem } from './LibraryMenuItem';
 
 
-const DOC = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 2, updated: 1 };
-const READ = { docs: [DOC], loading: false, loadedAt: 1 };
+const DOC = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 2, updated: 1, workspace: 'default' };
+const READ = { docs: [DOC], workspaces: [{ id: 'default' }], loading: false, loadedAt: 1 };
 const SOURCE = { database: 'MACHBASEDB', user: 'SYS', table: 'CURRENT_A', tag: 'motor_01' } as unknown as StudioSource;
 const tab = (type: string, aRest = {}) => ({ id: 't1', type, name: type, code: '', savedCode: false, path: '', ...aRest });
 
@@ -59,7 +59,7 @@ it.each([
 it.each([
     ['at its version', { templateKey: 'workspace:d1@2' }, READ],
     ['edited since', { templateKey: 'workspace:d1@1', code: 'SELECT 9;' }, READ],
-    ['while the list is not read', { templateKey: 'workspace:d9@1' }, { docs: [], loading: false }],
+    ['while the list is not read', { templateKey: 'workspace:d9@1' }, { docs: [], workspaces: [{ id: 'default' }], loading: false }],
 ])('leads to the document of a tab %s', async (_aCase, aRest, aLibrary) => {
     open(tab('sql', aRest), aLibrary);
     expect(item()).toHaveTextContent('See in My workspace');

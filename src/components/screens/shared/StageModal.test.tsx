@@ -25,3 +25,21 @@ it('does not send anyone to the folder when the server did not answer', async ()
     await register();
     expect(screen.getByRole('alert')).toHaveTextContent(/The stage was not registered\.The server is not answering\. Check the connection, then try again\.$/);
 });
+
+it('asks for a name no stage of the account has, and registers it in capitals, read only', async () => {
+    const onDone = jest.fn();
+    const press = () => act(async () => void fireEvent.click(screen.getByTestId('stage-register-confirm')));
+    mockCreate.mockReset().mockResolvedValue({ ok: true, data: undefined });
+    (hasStage as jest.Mock).mockResolvedValueOnce({ ok: true, data: true });
+    render(<StageModal pOnClose={jest.fn()} pOnDone={onDone} />);
+    await press();
+    expect(screen.getByText('Enter a name.')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('stage-register-name'), { target: { value: 'lab' } });
+    fireEvent.change(screen.getByTestId('stage-register-folder'), { target: { value: '/data/lab' } });
+    await press();
+    expect(screen.getByText('There is a stage with this name.')).toBeInTheDocument();
+    expect(mockCreate).not.toHaveBeenCalled();
+    await press();
+    expect(mockCreate).toHaveBeenCalledWith('LAB', '/data/lab', false);
+    expect(onDone).toHaveBeenCalled();
+});

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LuArrowRight, LuArrowUpRight, LuBraces, LuCloudUpload, LuLayoutDashboard, LuPlug, LuPlus, LuSlidersHorizontal, LuSquareTerminal, LuStar, LuX } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
 import { Button, IconButton, Screen, Toast } from '@/design-system/components';
@@ -22,6 +22,7 @@ import { ServerActivity } from './home/ServerActivity';
 import { useFileDrop } from './home/useFileDrop';
 import { useHomeOpen, type HomeTool } from './home/useHomeOpen';
 import { useMetricsAccess } from './home/useMetricsAccess';
+import { useLibrary } from './library/useLibrary';
 import styles from './home/Home.module.scss';
 
 // Home (#1610) — the 148 build's home, drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.home and
@@ -86,9 +87,11 @@ interface FileRowProps {
     onStar: () => void;
     /** Takes it off the recent files. */
     onRemove?: () => void;
+    /** The workspace a document is in, once that is known. */
+    workspace?: string;
 }
 
-const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove }: FileRowProps) => {
+const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove, workspace }: FileRowProps) => {
     const { t } = useTranslation();
     const sKey = encodeURIComponent(file.path + file.name);
     const shortTime = useShortTime();
@@ -98,7 +101,7 @@ const FileRow = ({ file, openedAt, starred, onOpen, onStar, onRemove }: FileRowP
             <Row
                 type={extractionExtension(file.name).toLowerCase()}
                 title={file.name}
-                detail={documentIdOf(file) === undefined ? file.path : t('workspace.library.title')}
+                detail={documentIdOf(file) === undefined ? file.path : (workspace ?? t('workspace.library.title'))}
                 time={openedAt ? shortTime(openedAt) : undefined}
                 onClick={onOpen}
                 testId={`home-${onRemove ? 'recent' : 'favorite'}-${sKey}`}
@@ -141,6 +144,15 @@ export const HomeScreen = () => {
     const sRecents = useRecentFilesAndDocuments();
     const metrics = useMetricsAccess();
     const sFavorites = useFavoriteFiles();
+    const { loadedAt, loading, reload, workspaceNameOf } = useLibrary();
+    // a document's row names the workspace it is in, which only the list tells
+    const sHasDocuments = [...sRecents, ...sFavorites].some((aFile) => documentIdOf(aFile) !== undefined);
+    useEffect(() => {
+        if (sActive && sHasDocuments && loadedAt === undefined && !loading) void reload();
+        // once a visit: one that failed is not asked for again and again
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sActive, sHasDocuments]);
+    const workspaceOf = (aFile: FavoriteFile) => workspaceNameOf(documentIdOf(aFile) ?? '');
     const [sSettings, saveSettings] = useHomeSettings();
     const [sList, setList] = useState<HomeList>(sSettings.list);
     const [sIsSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -209,6 +221,7 @@ export const HomeScreen = () => {
                         file={aFile}
                         openedAt={sRecents.find((aRecent) => sameFile(aRecent, aFile))?.openedAt}
                         starred
+                        workspace={workspaceOf(aFile)}
                         onOpen={() => open.file(aFile)}
                         onStar={() => star(aFile)}
                     />
@@ -223,6 +236,7 @@ export const HomeScreen = () => {
                     file={aFile}
                     openedAt={aFile.openedAt}
                     starred={isStarred(aFile)}
+                    workspace={workspaceOf(aFile)}
                     onOpen={() => openRecent(aFile)}
                     onStar={() => star(aFile)}
                     onRemove={() => removeRecent(aFile)}

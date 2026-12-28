@@ -62,7 +62,7 @@ beforeEach(() => {
     mockTags.mockReset().mockResolvedValue(tags(0));
     mockColumns.mockReset().mockResolvedValue({ items: [], more: false });
     (listStages as jest.Mock).mockReset().mockResolvedValue({ ok: false, reason: 'syntax error near SHOW STAGES' });
-    (listWorkspaceDocs as jest.Mock).mockReset().mockResolvedValue({ ok: true, data: [] });
+    (listWorkspaceDocs as jest.Mock).mockReset().mockResolvedValue({ ok: true, data: { docs: [], workspaces: [{ id: 'default' }] } });
 });
 afterEach(() => jest.useRealTimers());
 

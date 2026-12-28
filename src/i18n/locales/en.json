@@ -9916,10 +9916,7 @@
             "title": "My workspace",
             "search": {
                 "placeholder": "Search documents",
-                "aria-label": "Search documents and owners"
-            },
-            "own": {
-                "title": "My documents"
+                "aria-label": "Search documents and workspaces"
             },
             "no-match": {
                 "message": "No matching documents"
@@ -10070,9 +10067,6 @@
                 "unsaved": {
                     "hint": "Not saved here"
                 },
-                "loading": {
-                    "message": "Loading the files…"
-                },
                 "stages-unusable": {
                     "error": "Stage files cannot be used on this server."
                 },
@@ -10085,23 +10079,17 @@
                 "no-tabs": {
                     "message": "No open tab has anything to save."
                 },
+                "show-stages": {
+                    "label": "Open Stages"
+                },
                 "more": {
                     "message": "{{countText}} more. Search to find them."
-                },
-                "cut": {
-                    "message": "{{stages}} has more files than are listed here."
-                },
-                "unlisted": {
-                    "error": "Could not list {{stage}}."
                 },
                 "folder": {
                     "hint": "To use another folder of the server, <stage>register a stage</stage>"
                 },
                 "peek": {
                     "label": "See what is saved"
-                },
-                "file": {
-                    "hint": "The file stays in its stage. The query that reads it is saved."
                 },
                 "open-file": {
                     "hint": "The file stays as it is. What is in the tab now is saved as a document."
@@ -10116,7 +10104,7 @@
                     "success": "Added {{name}} to My workspace."
                 },
                 "empty": {
-                    "body": "Add an open tab or a stage file to keep it here with its versions."
+                    "body": "Add an open tab to keep it here with its versions."
                 }
             },
             "tab-panels": {
@@ -10510,6 +10498,91 @@
                 "saved": {
                     "success_one": "Saved {{count}} document.",
                     "success_other": "Saved {{count}} documents."
+                }
+            },
+            "workspace": {
+                "title": "Workspace",
+                "default": {
+                    "label": "Default workspace"
+                },
+                "count": {
+                    "label_one": "{{countText}} document",
+                    "label_other": "{{countText}} documents"
+                },
+                "empty": {
+                    "message": "No documents."
+                },
+                "menu": {
+                    "aria-label": "{{name}} menu"
+                },
+                "add-document": {
+                    "label": "Add document"
+                },
+                "add-here": {
+                    "tooltip": "Add a document to this workspace"
+                },
+                "create": {
+                    "title": "New workspace",
+                    "label": "Create",
+                    "success": "Created the workspace {{name}}.",
+                    "error": "The workspace was not created."
+                },
+                "rename": {
+                    "title": "Rename workspace",
+                    "error": "The workspace was not renamed."
+                },
+                "name": {
+                    "placeholder": "e.g. Line B checks"
+                },
+                "taken": {
+                    "error": "There is a workspace with this name."
+                },
+                "gone": {
+                    "error": "This workspace has been deleted. Choose another one."
+                },
+                "unavailable": {
+                    "error": "The table could not be given the column that workspaces need."
+                },
+                "new": {
+                    "label": "Create a new workspace"
+                },
+                "new-name": {
+                    "label": "Name of the new workspace"
+                },
+                "move": {
+                    "title": "Move to another workspace",
+                    "aria-label": "Workspace to move to",
+                    "hint": "Its saved versions move with it.",
+                    "label": "Move",
+                    "success": "Moved to {{name}}.",
+                    "error": "The document was not moved."
+                },
+                "move-here": {
+                    "label": "It is here now"
+                },
+                "move-taken": {
+                    "error": "That workspace has a document with this name."
+                },
+                "delete": {
+                    "title": "Delete workspace",
+                    "body": "The workspace will be deleted with its documents ({{documents}}) and all their saved versions ({{versions}}). This cannot be undone.",
+                    "success": "Deleted the workspace {{name}}.",
+                    "error": "The workspace was not deleted."
+                },
+                "delete-empty": {
+                    "body": "There are no documents in this workspace."
+                },
+                "delete-unsaved": {
+                    "body": "Unsaved changes in open tabs will be lost too."
+                },
+                "delete-changed": {
+                    "message": "The documents in this workspace have changed since. Check again what will be deleted."
+                },
+                "delete-reading": {
+                    "message": "Checking what is in it…"
+                },
+                "delete-unread": {
+                    "error": "What is in it could not be checked."
                 }
             }
         },

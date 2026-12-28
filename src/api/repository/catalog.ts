@@ -507,12 +507,6 @@ const readPlainHead = async (aFile: FileRef, aLimit: number) => {
     const sColumns = sHead.columns.map((name, i) => ({ name, type: sHead.types[i] }));
     return { sHead, clocks: sText ? clocksOf(sColumns, sText.rows) : [] };
 };
-/** The file with `clocks`, for a query that shows its times as the file writes them; as it was when it cannot be read. */
-export const withClocks = async (aFile: FileRef): Promise<FileRef> => {
-    if (!isTextFile(aFile)) return aFile;
-    const sRead = await readPlainHead(aFile, 1).catch(() => undefined);
-    return { ...aFile, clocks: sRead?.clocks };
-};
 /** The file's first rows, its times as the file writes them; `clocks` goes with the file into every other query. */
 export const readFileHead = async (aFile: FileRef, aLimit: number): Promise<CatalogRows & Pick<FileRef, 'clocks'>> => {
     const { sHead, clocks } = await readPlainHead(aFile, aLimit);

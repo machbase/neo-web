@@ -73,7 +73,7 @@ it('shows the first file that can be read, and leaves word for the tools', async
     const sFile = { stage: 'SYS.PLC', path: 'motor.csv' };
     expect(asked()).toEqual([[sFile], [sFile]]);
     fireEvent.click(screen.getByTestId('stage-file-sql'));
-    expect(mockOpenEditor).toHaveBeenCalledWith('sql', { code: stages.stageFileQuery(sFile) });
+    expect(mockOpenEditor).toHaveBeenCalledWith('sql', { name: 'motor.sql', code: stages.stageFileQuery(sFile) });
 });
 
 it('tells the last load of a file to an account other than SYS too, from its own loads', async () => {

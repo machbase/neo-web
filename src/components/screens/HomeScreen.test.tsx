@@ -71,7 +71,7 @@ it('takes a file off the recent files, and puts it back', () => {
 });
 
 describe('a document of My workspace', () => {
-    const view = { id: 'd1', name: 'weekly.sql', kind: 'sql', version: 3, updated: 9, content: 'SELECT 3', changes: [] };
+    const view = { id: 'd1', name: 'weekly.sql', kind: 'sql', version: 3, updated: 9, workspace: 'default', content: 'SELECT 3', changes: [] };
     beforeEach(() => {
         localStorage.setItem('recentDocuments:SYS', JSON.stringify([{ name: 'daily.sql', path: 'workspace:d1', openedAt: 3 }]));
         localStorage.setItem('favoriteFiles:SYS', JSON.stringify([{ name: 'daily.sql', path: 'workspace:d1' }]));
@@ -104,7 +104,7 @@ describe('a document of My workspace', () => {
     it('is put in a list read before it was made: that list would tell it was deleted', async () => {
         jest.mocked(getWorkspaceDoc).mockResolvedValue({ ok: true, data: view });
         setup();
-        act(() => sLibrary[1]((aState) => ({ ...aState, docs: [{ id: 'd0', name: 'a.sql', kind: 'sql', version: 1, updated: 1 }], loadedAt: 1 })));
+        act(() => sLibrary[1]((aState) => ({ ...aState, docs: [{ id: 'd0', name: 'a.sql', kind: 'sql', version: 1, updated: 1, workspace: 'default' }], loadedAt: 1 })));
         fireEvent.click(screen.getByTestId(/^home-recent-.*d1/));
         await waitFor(() => expect(sLibrary[0].docs.map(({ id, name }) => [id, name])).toEqual([['d1', 'weekly.sql'], ['d0', 'a.sql']]));
     });

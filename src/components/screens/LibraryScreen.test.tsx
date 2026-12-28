@@ -4,17 +4,16 @@ import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import i18n from '@/i18n';
 import { LibrarySide } from '@/components/side/Library';
 import { deleteWorkspaceDoc, getWorkspaceDoc, getWorkspaceDocContent, isNameTooLong, listWorkspaceDocs, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc, createWorkspaceDoc } from '@/api/repository/workspaceDocs';
-import { createStage, hasStage, listStageFiles } from '@/api/repository/stages';
 import { DocumentBand, DocumentVersion } from './library/DocumentTab';
 import { DocumentTabDialogs } from './library/DocumentTabDialogs';
 import { useDocTab } from './library/useDocTab';
 import { getRecentDocuments } from '@/utils/recentFiles';
 import { LibraryScreen } from './LibraryScreen';
 
-jest.mock('@/api/repository/workspaceDocs');
-jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStageFiles: jest.fn(), createStage: jest.fn(), hasStage: jest.fn() }));
-// the file's times name no zone
-jest.mock('@/api/repository/catalog', () => ({ ...jest.requireActual('@/api/repository/catalog'), withClocks: async (aFile: any) => ({ ...aFile, clocks: ['ts'] }) }));
+jest.mock('@/api/repository/workspaceDocs', () => ({
+    ...jest.createMockFromModule<object>('@/api/repository/workspaceDocs'),
+    arrangeWorkspaces: jest.requireActual('@/api/repository/workspaceDocs').arrangeWorkspaces,
+}));
 // drawn from what the server answers, and with the server's chart scripts: only that they are asked for is checked here
 jest.mock('./library/DashboardCharts', () => ({ usePreviewBoard: () => undefined, PreviewPanel: ({ name, shownAs }: any) => <i data-testid="panel" title={shownAs}>{name}</i> }));
 jest.mock('./library/TazCharts', () => ({ useRollups: () => undefined, TazChart: ({ panel }: any) => <i data-testid="chart">{panel.title}</i> }));
@@ -24,13 +23,14 @@ jest.mock('@/components/monaco/CodeView', () => ({
 }));
 
 const mock = <T extends (...aArgs: any[]) => any>(aFunction: T) => aFunction as unknown as jest.Mock;
-const doc = (aVersion: number) => ({ id: 'd1', name: 'daily.sql', kind: 'sql', version: aVersion, updated: 1766370000000 });
+const doc = (aVersion: number) => ({ id: 'd1', name: 'daily.sql', kind: 'sql', version: aVersion, updated: 1766370000000, workspace: 'default' });
 const view = (aVersion: number, aContent = `SELECT ${aVersion};`) => ({
     ...doc(aVersion),
     content: aContent,
     changes: Array.from({ length: aVersion }, (_, i) => ({ revision: aVersion - i, action: 'save', at: 1766370000000 })),
 });
 const good = <T,>(data: T) => ({ ok: true, data });
+const listed = (docs: object[], workspaces: object[] = [{ id: 'default' }]) => good({ docs, workspaces });
 const bad = (cause: string, reason = 'disk is full') => ({ ok: false, cause, reason });
 
 const SQL_TAB = { id: 't1', type: 'sql', name: 'daily', code: 'SELECT 9;', savedCode: false, path: '' };
@@ -53,10 +53,9 @@ const code = () => screen.getByTestId('code').textContent;
 beforeEach(() => {
     jest.resetAllMocks();
     localStorage.clear();
-    mock(listWorkspaceDocs).mockResolvedValue(good([doc(2)]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2)]));
     mock(getWorkspaceDoc).mockResolvedValue(good(view(2)));
     mock(getWorkspaceDocContent).mockResolvedValue(good('SELECT 1;'));
-    mock(listStageFiles).mockResolvedValue({ ok: false, reason: 'no such statement' });
 });
 
 it('shows the latest version, and an older one beside what changed since', async () => {
@@ -78,7 +77,7 @@ it('shows the latest version, and an older one beside what changed since', async
 
 const versions = (aContents: Record<number, unknown>) => {
     const sLatest = Math.max(...Object.keys(aContents).map(Number));
-    mock(listWorkspaceDocs).mockResolvedValue(good([doc(sLatest)]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(sLatest)]));
     mock(getWorkspaceDoc).mockResolvedValue(good(view(sLatest, aContents[sLatest] as string)));
     mock(getWorkspaceDocContent).mockImplementation(async (_aId: string, aRevision: number) => (typeof aContents[aRevision] === 'string' ? good(aContents[aRevision]) : aContents[aRevision]));
 };
@@ -178,14 +177,14 @@ it('gives the focus back to the page when a refused restore is closed without a 
 it('stays on the first document when another comes before it', async () => {
     const other = { ...doc(1), id: 'd2', name: 'b.sql', updated: doc(1).updated + 1000 };
     await show();
-    mock(listWorkspaceDocs).mockResolvedValue(good([other, doc(2)]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([other, doc(2)]));
     await click('library-refresh');
     expect(screen.getByRole('heading', { name: 'daily.sql' })).toBeInTheDocument();
 });
 
 it('reads the document again with the list, after it could not be read', async () => {
     await show();
-    mock(listWorkspaceDocs).mockImplementation(async () => good([doc(3)]));
+    mock(listWorkspaceDocs).mockImplementation(async () => listed([doc(3)]));
     mock(getWorkspaceDoc).mockResolvedValue(bad('failed'));
     await click('library-refresh');
     expect(screen.queryByTestId('library-version-3')).toBeNull();
@@ -208,7 +207,7 @@ it('restores an older version as a new one', async () => {
 });
 
 it('reads a document again when it is picked back before the other one came', async () => {
-    mock(listWorkspaceDocs).mockResolvedValue(good([doc(2), { ...doc(1), id: 'd2', name: 'b.sql' }]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2), { ...doc(1), id: 'd2', name: 'b.sql' }]));
     mock(getWorkspaceDoc).mockImplementation((aId: string) => (aId === 'd2' ? new Promise(() => {}) : Promise.resolve(good(view(2)))));
     await show();
     await click('library-item-d2');
@@ -248,7 +247,7 @@ it('keeps the delete dialog open with the reason when it fails, and drops the do
 it('says a document deleted elsewhere is gone, once the list is read again', async () => {
     await show();
     await click('library-item-d1');
-    mock(listWorkspaceDocs).mockResolvedValue(good([{ ...doc(1), id: 'd2', name: 'b.sql' }]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([{ ...doc(1), id: 'd2', name: 'b.sql' }]));
     await click('library-refresh');
     expect(screen.getByText('This document is not here')).toBeInTheDocument();
     expect(screen.queryByTestId('library-open')).toBeNull();
@@ -270,6 +269,7 @@ it('locks the restore of a version it could not read, and reads it again', async
 it('updates the save dialog language without losing the draft name or the server error', async () => {
     await show([SQL_TAB]);
     await click('library-add');
+    await click('library-menu-add');
     const name = screen.getByTestId('library-add-name');
     fireEvent.change(name, { target: { value: '월별 Report' } });
     mock(createWorkspaceDoc).mockResolvedValueOnce(bad('failed', 'disk is full'));
@@ -290,7 +290,7 @@ it('updates the save dialog language without losing the draft name or the server
             expect(screen.getByTestId('library-add-name')).toHaveValue('월별 Report');
         }
         expect(createWorkspaceDoc).toHaveBeenCalledTimes(1);
-        expect(createWorkspaceDoc).toHaveBeenCalledWith('월별 Report.sql', 'sql', SQL_TAB.code);
+        expect(createWorkspaceDoc).toHaveBeenCalledWith('월별 Report.sql', 'sql', SQL_TAB.code, 'default', undefined);
         expect(saveWorkspaceDoc).not.toHaveBeenCalled();
     } finally {
         await act(async () => { await i18n.changeLanguage(language); });
@@ -302,22 +302,24 @@ it('saves an open tab as the next version of the document with its name, or as a
     mock(createWorkspaceDoc).mockResolvedValue(good({ ...view(1), id: 'd2', name: 'other.sql' }));
     await show([SQL_TAB, { ...SQL_TAB, id: 't2', name: 'SQL', code: '-- line B: *current*\nSELECT 8;' }]);
     await click('library-add');
+    await click('library-menu-add');
     expect(screen.getByTestId('library-add-confirm')).toHaveTextContent('Save as v3');
     await click('library-add-confirm');
     expect(saveWorkspaceDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', version: 2 }), 'SELECT 9;');
 
     // the first tab is that document's now, with nothing new in it
     await click('library-add');
+    await click('library-menu-add');
     expect(screen.queryByTestId('library-add-row-t1')).toBeNull();
     // a tab without a name of its own is offered its first comment
     expect(screen.getByTestId('library-add-name')).toHaveValue('line B current.sql');
     fireEvent.change(screen.getByTestId('library-add-name'), { target: { value: 'other' } });
     await click('library-add-confirm');
-    expect(createWorkspaceDoc).toHaveBeenCalledWith('other.sql', 'sql', '-- line B: *current*\nSELECT 8;');
+    expect(createWorkspaceDoc).toHaveBeenCalledWith('other.sql', 'sql', '-- line B: *current*\nSELECT 8;', 'default', undefined);
 });
 
 const two = () => {
-    mock(listWorkspaceDocs).mockResolvedValue(good([doc(2), { ...doc(1), id: 'd2', name: 'b.sql' }]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2), { ...doc(1), id: 'd2', name: 'b.sql' }]));
     mock(getWorkspaceDoc).mockImplementation((aId: string) => Promise.resolve(good(aId === 'd2' ? { ...view(1, 'B'), id: 'd2', name: 'b.sql' } : view(3))));
 };
 
@@ -343,9 +345,10 @@ it('reads the list before it makes a new document: never a second one of a name'
     mock(listWorkspaceDocs).mockResolvedValue(bad('failed'));
     await show([SQL_TAB]);
     await click('library-add');
+    await click('library-menu-add');
     await click('library-add-confirm');
     expect(screen.getByTestId('library-add-modal')).toHaveTextContent('disk is full');
-    mock(listWorkspaceDocs).mockResolvedValue(good([doc(2)]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2)]));
     await click('library-add-confirm');
     expect(screen.getByTestId('library-add-modal')).toHaveTextContent('daily.sql is already here at v2');
     expect(createWorkspaceDoc).not.toHaveBeenCalled();
@@ -354,10 +357,11 @@ it('reads the list before it makes a new document: never a second one of a name'
 });
 
 it('does not offer to save again what was saved and could not be read back', async () => {
-    mock(listWorkspaceDocs).mockResolvedValue(good([]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([]));
     mock(createWorkspaceDoc).mockResolvedValue(bad('unread'));
     await show([SQL_TAB]);
     await click('library-add');
+    await click('library-menu-add');
     await click('library-add-confirm');
     expect(createWorkspaceDoc).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('library-add-modal')).toBeNull();
@@ -369,7 +373,7 @@ it('reformats dates without reloading the document or changing the selected vers
     const latest = view(2);
     latest.changes[0].at = now;
     latest.changes[1].at = old;
-    mock(listWorkspaceDocs).mockResolvedValue(good([{ ...doc(2), updated: now }]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([{ ...doc(2), updated: now }]));
     mock(getWorkspaceDoc).mockResolvedValue(good(latest));
     await show();
     await click('library-version-1');
@@ -396,11 +400,12 @@ it('reformats dates without reloading the document or changing the selected vers
 
 it('translates an oversized document warning but leaves an identical server message alone', async () => {
     const { createWorkspaceDoc: create } = jest.requireActual<typeof import('@/api/repository/workspaceDocs')>('@/api/repository/workspaceDocs');
-    const failure = await create('daily.sql', 'sql', '가'.repeat(180_000));
+    const failure = await create('daily.sql', 'sql', '가'.repeat(180_000), 'default');
     const server = 'The document is larger than 512 KiB.';
     mock(saveWorkspaceDoc).mockResolvedValueOnce(failure).mockResolvedValueOnce(bad('failed', server));
     await show([SQL_TAB]);
     await click('library-add');
+    await click('library-menu-add');
     await click('library-add-confirm');
     const dialog = screen.getByTestId('library-add-modal');
     expect(dialog).toHaveTextContent(server);
@@ -471,7 +476,7 @@ describe('a new name', () => {
 
     it('leaves out the ending of an analysis too, and is refused when the table would cut it', async () => {
         const sName = { name: 'motors.studio', kind: 'analysis' };
-        mock(listWorkspaceDocs).mockResolvedValue(good([{ ...doc(2), ...sName }]));
+        mock(listWorkspaceDocs).mockResolvedValue(listed([{ ...doc(2), ...sName }]));
         mock(getWorkspaceDoc).mockResolvedValue(good({ ...view(2, '{}'), ...sName }));
         mock(isNameTooLong).mockImplementation((aName) => aName.length > 40);
         await show();
@@ -497,7 +502,7 @@ describe('a new name', () => {
 });
 
 it('lists the kinds picked, and says so until it is cleared', async () => {
-    mock(listWorkspaceDocs).mockResolvedValue(good([doc(2), { ...doc(1), id: 'd2', name: 'a.dsh', kind: 'dsh' }, { ...doc(1), id: 'd3', name: 'c.tql', kind: 'tql' }]));
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2), { ...doc(1), id: 'd2', name: 'a.dsh', kind: 'dsh' }, { ...doc(1), id: 'd3', name: 'c.tql', kind: 'tql' }]));
     await show();
     await click('library-filter');
     await click('library-filter-dsh');
@@ -508,50 +513,14 @@ it('lists the kinds picked, and says so until it is cleared', async () => {
     expect(screen.getByTestId('library-item-d1')).toBeInTheDocument();
 });
 
-describe('a stage file', () => {
-    const FILE = { stage: 'SYS.PLC', path: 'sub/motor_01.csv', size: 1892, modified: 0, format: 'CSV' };
-    beforeEach(() => mock(listStageFiles).mockResolvedValue(good({ files: [FILE], unread: [], cut: [] })));
-
-    it('is saved as the query that reads it, and comes first with no tab to add', async () => {
-        mock(createWorkspaceDoc).mockResolvedValue(good({ ...view(1), id: 'd2', name: 'motor_01.sql' }));
-        await show();
-        await click('library-add');
-        expect(screen.getByTestId('library-add-stages')).toHaveAttribute('aria-pressed', 'true');
-        await click('library-add-confirm');
-        await waitFor(() =>
-            expect(createWorkspaceDoc).toHaveBeenCalledWith(
-                'motor_01.sql',
-                'sql',
-                "SELECT *\nFROM READ('@SYS.PLC/sub/motor_01.csv', 'type.ts=TIMESTAMP WITHOUT TIME ZONE')\nLIMIT 200;\n",
-            ),
-        );
-    });
-
-    it('may need a stage first: registering one comes back to the list', async () => {
-        mock(hasStage).mockResolvedValueOnce(good(true)).mockResolvedValue(good(false));
-        mock(createStage).mockResolvedValue(good(undefined));
-        await show();
-        await click('library-add');
-        await click('library-add-stage');
-        await click('stage-register-confirm');
-        expect(screen.getByText('Enter a name.')).toBeInTheDocument();
-        fireEvent.change(screen.getByTestId('stage-register-name'), { target: { value: 'lab' } });
-        fireEvent.change(screen.getByTestId('stage-register-folder'), { target: { value: '/data/lab' } });
-        await click('stage-register-confirm');
-        expect(screen.getByText('There is a stage with this name.')).toBeInTheDocument();
-        await click('stage-register-confirm');
-        expect(createStage).toHaveBeenCalledWith('LAB', '/data/lab', false);
-        expect(screen.getByTestId('library-add-modal')).toBeInTheDocument();
-        expect(listStageFiles).toHaveBeenCalledTimes(2);
-    });
-
-    it('cannot be used where the server has no stages: the reason stands in the list', async () => {
-        mock(listStageFiles).mockResolvedValue({ ok: false, reason: 'no such statement' });
-        await show();
-        await click('library-add');
-        expect(screen.getByTestId('library-add-list')).toHaveTextContent('Stage files cannot be used on this server. no such statement');
-        expect(screen.getByTestId('library-add-confirm')).toBeDisabled();
-    });
+it('with no tab to add, leads to where one starts: the SQL editor, or Stages', async () => {
+    await show();
+    await click('library-add');
+    await click('library-menu-add');
+    expect(screen.getByTestId('library-add-list')).toHaveTextContent('No open tab has anything to save. Open SQL editor · Open Stages');
+    expect(screen.getByTestId('library-add-confirm')).toBeDisabled();
+    await click('library-add-show-stages');
+    expect(screen.queryByTestId('library-add-modal')).toBeNull();
 });
 
 describe("a document's tab", () => {
@@ -626,7 +595,7 @@ describe("a document's tab", () => {
     it('asks before it is saved over a version it has not seen', async () => {
         mock(saveWorkspaceDoc).mockResolvedValueOnce(bad('conflict')).mockResolvedValue(good(view(4, 'SELECT 9;')));
         await edit();
-        mock(listWorkspaceDocs).mockResolvedValue(good([doc(3)]));
+        mock(listWorkspaceDocs).mockResolvedValue(listed([doc(3)]));
         await click('save');
         expect(screen.getByTestId('document-newer-modal')).toHaveTextContent('v3 was saved while you were editing v2.');
         expect(screen.getByTestId('document-band')).toHaveTextContent('v3 was saved.');
@@ -637,7 +606,7 @@ describe("a document's tab", () => {
     });
 
     it('keeps its own content over a newer version, or is saved as a copy', async () => {
-        mock(listWorkspaceDocs).mockResolvedValue(good([doc(3)]));
+        mock(listWorkspaceDocs).mockResolvedValue(listed([doc(3)]));
         await edit();
         await click('document-band-copy');
         expect(screen.getByTestId('library-add-name')).toHaveValue('daily copy.sql');
@@ -668,7 +637,7 @@ describe("a document's tab", () => {
     });
 
     it('says when its document is gone', async () => {
-        mock(listWorkspaceDocs).mockResolvedValue(good([]));
+        mock(listWorkspaceDocs).mockResolvedValue(listed([]));
         await edit();
         expect(screen.getByTestId('document-band')).toHaveTextContent('This document was deleted.');
         await click('document-band-add');

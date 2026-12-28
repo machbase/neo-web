@@ -65,7 +65,7 @@ export const useDocTab = () => {
             const sTab = read.getBoards().find((aBoard) => aBoard.id === aTabId);
             const sLink = docLinkOf(sTab);
             if (!sTab || !sLink) return { end: 'none' };
-            const sDoc: WorkspaceDoc = aOver ?? { id: sLink.id, name: sTab.name, kind: sTab.type, version: sLink.version, updated: 0 };
+            const sDoc = aOver ?? { id: sLink.id, name: sTab.name, kind: sTab.type, version: sLink.version };
             if (!aOver && isBoardSaved(sTab)) return { end: 'unchanged', doc: sDoc };
             const sAnswer = saveWorkspaceDoc(sDoc, tabContent(sTab))
                 .catch(() => undefined)

@@ -9901,10 +9901,7 @@
             "title": "我的工作区",
             "search": {
                 "placeholder": "搜索文档",
-                "aria-label": "搜索文档、所有者"
-            },
-            "own": {
-                "title": "我的文档"
+                "aria-label": "搜索文档和工作区"
             },
             "no-match": {
                 "message": "没有匹配的文档"
@@ -10054,9 +10051,6 @@
                 "unsaved": {
                     "hint": "未保存在此处"
                 },
-                "loading": {
-                    "message": "正在加载文件…"
-                },
                 "stages-unusable": {
                     "error": "此服务器无法使用暂存区文件。"
                 },
@@ -10069,23 +10063,17 @@
                 "no-tabs": {
                     "message": "没有包含可保存内容的标签页。"
                 },
+                "show-stages": {
+                    "label": "打开暂存区"
+                },
                 "more": {
                     "message": "还有 {{countText}} 个。请搜索查找。"
-                },
-                "cut": {
-                    "message": "{{stages}} 中还有未在此列出的文件。"
-                },
-                "unlisted": {
-                    "error": "无法列出 {{stage}} 的文件。"
                 },
                 "folder": {
                     "hint": "要使用服务器的其他文件夹，请<stage>注册暂存区</stage>"
                 },
                 "peek": {
                     "label": "查看要保存的内容"
-                },
-                "file": {
-                    "hint": "文件保留在暂存区中，仅保存读取该文件的查询。"
                 },
                 "open-file": {
                     "hint": "文件保持不变，标签页中的当前内容将另存为文档。"
@@ -10100,7 +10088,7 @@
                     "success": "已将 {{name}} 添加到我的工作区。"
                 },
                 "empty": {
-                    "body": "添加已打开的标签页或暂存区文件，即可在此查看文档及其历史版本。"
+                    "body": "添加已打开的标签页，即可在此查看文档及其历史版本。"
                 }
             },
             "tab-panels": {
@@ -10482,6 +10470,90 @@
                 },
                 "saved": {
                     "success_other": "已保存 {{count}} 个文档。"
+                }
+            },
+            "workspace": {
+                "title": "工作区",
+                "default": {
+                    "label": "默认工作区"
+                },
+                "count": {
+                    "label_other": "{{countText}} 个"
+                },
+                "empty": {
+                    "message": "没有文档。"
+                },
+                "menu": {
+                    "aria-label": "{{name}} 菜单"
+                },
+                "add-document": {
+                    "label": "添加文档"
+                },
+                "add-here": {
+                    "tooltip": "向此工作区添加文档"
+                },
+                "create": {
+                    "title": "新建工作区",
+                    "label": "创建",
+                    "success": "已创建工作区：{{name}}",
+                    "error": "工作区未创建。"
+                },
+                "rename": {
+                    "title": "重命名工作区",
+                    "error": "工作区未重命名。"
+                },
+                "name": {
+                    "placeholder": "例如：B 线点检"
+                },
+                "taken": {
+                    "error": "已有同名工作区。"
+                },
+                "gone": {
+                    "error": "此工作区已被删除。请重新选择。"
+                },
+                "unavailable": {
+                    "error": "无法为保存用的表添加列，因此不能划分工作区。"
+                },
+                "new": {
+                    "label": "创建新工作区"
+                },
+                "new-name": {
+                    "label": "新工作区名称"
+                },
+                "move": {
+                    "title": "移动到其他工作区",
+                    "aria-label": "目标工作区",
+                    "hint": "已保存的版本会一起移动。",
+                    "label": "移动",
+                    "success": "已移动到：{{name}}",
+                    "error": "文档未移动。"
+                },
+                "move-here": {
+                    "label": "当前位置"
+                },
+                "move-taken": {
+                    "error": "该工作区中已有同名文档。"
+                },
+                "delete": {
+                    "title": "删除工作区",
+                    "body": "将删除此工作区及其中的 {{documents}} 个文档和所有 {{versions}} 个已保存的版本。此操作无法撤销。",
+                    "success": "已删除工作区：{{name}}",
+                    "error": "工作区未删除。"
+                },
+                "delete-empty": {
+                    "body": "此工作区中没有文档。"
+                },
+                "delete-unsaved": {
+                    "body": "已打开标签页中未保存的内容也会丢失。"
+                },
+                "delete-changed": {
+                    "message": "此工作区中的文档已发生变化。请重新确认内容。"
+                },
+                "delete-reading": {
+                    "message": "正在确认其中的文档…"
+                },
+                "delete-unread": {
+                    "error": "无法确认其中的文档。"
                 }
             }
         },

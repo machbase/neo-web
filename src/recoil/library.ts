@@ -1,21 +1,23 @@
 import { atom } from 'recoil';
-import type { WorkspaceDoc, WorkspaceFailure } from '@/api/repository/workspaceDocs';
+import { DEFAULT_WORKSPACE, type WorkspaceFailure, type WorkspaceList } from '@/api/repository/workspaceDocs';
 
-export interface LibraryState {
-    docs: WorkspaceDoc[];
+export interface LibraryState extends WorkspaceList {
     loading: boolean;
-    /** When `docs` was read, once it was. */
+    /** When it was read, once it was. */
     loadedAt?: number;
     error?: WorkspaceFailure;
 }
 
-export const EMPTY_LIBRARY: LibraryState = { docs: [], loading: false };
+export const EMPTY_LIBRARY: LibraryState = { docs: [], workspaces: [{ id: DEFAULT_WORKSPACE }], loading: false };
 
 /** My workspace's document list: the side panel and the screen read the same one. */
 export const gLibrary = atom<LibraryState>({ key: 'gLibrary', default: EMPTY_LIBRARY });
 
 /** The document picked in the list; '' before one is. */
 export const gLibraryDocId = atom<string>({ key: 'gLibraryDocId', default: '' });
+
+/** The workspace something was saved in last. It is the one offered next until another document is picked than `after`. */
+export const gLibraryWorkspace = atom<{ id: string; after: string }>({ key: 'gLibraryWorkspace', default: { id: '', after: '' } });
 
 /** The tab that is to be closed, or (`others`) every one but it. */
 export interface ClosingTabs {

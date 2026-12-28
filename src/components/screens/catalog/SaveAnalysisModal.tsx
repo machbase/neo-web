@@ -2,12 +2,14 @@ import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { createWorkspaceDoc, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
 import type { CatalogRange } from '@/api/repository/catalog';
+import type { SetupStep } from '@/api/repository/ownTableSetup';
 import { Alert, Input, Modal, Textarea, Toast } from '@/design-system/components';
 import { encodeWrkCells } from '@/features/tabs/codecs/wrkCodec';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { withKind } from '../library/documentKinds';
 import { FirstSaveModal } from '../library/FirstSaveModal';
 import { useLibrary } from '../library/useLibrary';
+import { useWorkspaceChoice, WorkspaceField } from '../library/WorkspaceField';
 import { workspaceFailureText } from '../library/workspaceFailure';
 import { useOpenEditor } from '../shared/useOpenInTool';
 import { analysisCells } from './analysisWorksheet';
@@ -28,7 +30,8 @@ export interface SaveAnalysisModalProps {
 /** Keeps the picked range in My workspace as a worksheet: its numbers, chart and rows, with a note (#1610). */
 export const SaveAnalysisModal = ({ data: { table, schema, tags, picked, unit }, value, range, stats, onClose }: SaveAnalysisModalProps) => {
     const { t } = useTranslation();
-    const { docs, put, reload } = useLibrary();
+    const { put, reload } = useLibrary();
+    const choice = useWorkspaceChoice();
     const openEditor = useOpenEditor();
     const [sName, setName] = useState(() => `${table.name} ${formatRange(schema!.axis!.kind, range)}`);
     const [sNote, setNote] = useState('');
@@ -48,16 +51,21 @@ export const SaveAnalysisModal = ({ data: { table, schema, tags, picked, unit },
         if (sSetup) setSetup({ ...sSetup, steps: [] });
         // the list may not be read yet, or be old
         const sList = await reload();
-        if (!sList?.ok || (sList.data ?? docs).some(({ name }) => name === sFull)) {
+        if (!sList?.ok || sList.data.docs.some((aDoc) => choice.holds(aDoc) && aDoc.name === sFull)) {
             setIsSaving(false);
             setSetup(undefined);
             if (sList?.ok) setError({ taken: sFull });
             else if (sList) setFailure(sList);
             return;
         }
-        const sResult = await createWorkspaceDoc(sFull, 'wrk', encodeWrkCells(cells()), sSetup && ((aSteps) => setSetup({ ...sSetup, steps: aSteps }))).catch(
-            () => undefined,
-        );
+        const report = sSetup && ((aSteps: SetupStep[]) => setSetup({ ...sSetup, steps: aSteps }));
+        const sPlace = await choice.settle(sList.data, report).catch(() => undefined);
+        if (!sPlace?.ok) {
+            setIsSaving(false);
+            setSetup(sPlace?.setup);
+            return sPlace && !sPlace.setup ? setFailure(sPlace) : undefined;
+        }
+        const sResult = await createWorkspaceDoc(sFull, 'wrk', encodeWrkCells(cells()), sPlace.data, report).catch(() => undefined);
         setIsSaving(false);
         if (!sResult) return;
         if (!sResult.ok) {
@@ -116,6 +124,7 @@ export const SaveAnalysisModal = ({ data: { table, schema, tags, picked, unit },
                     onKeyDown={(aEvent) => aEvent.key === 'Enter' && void handleSave()}
                     data-testid="catalog-save-name"
                 />
+                <WorkspaceField choice={choice} onEnter={() => void handleSave()} />
                 <Textarea
                     fullWidth
                     label={t('workspace.catalog.notes.label')}

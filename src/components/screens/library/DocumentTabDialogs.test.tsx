@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSetRecoilState } from 'recoil';
-import { listStageFiles } from '@/api/repository/stages';
 import { createWorkspaceDoc, listWorkspaceDocs, saveWorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { Toast } from '@/design-system/components';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
@@ -10,18 +9,17 @@ import { DocumentTabDialogs } from './DocumentTabDialogs';
 import { useDocTab } from './useDocTab';
 
 jest.mock('@/api/repository/workspaceDocs', () => ({
-    DOCUMENT_TABLE: jest.requireActual('@/api/repository/workspaceDocs').DOCUMENT_TABLE,
+    ...jest.requireActual('@/api/repository/workspaceDocs'),
     createWorkspaceDoc: jest.fn(),
     listWorkspaceDocs: jest.fn(),
     saveWorkspaceDoc: jest.fn(),
 }));
-jest.mock('@/api/repository/stages', () => ({ listStageFiles: jest.fn(async () => undefined) }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn() }));
 
 const mockCreate = createWorkspaceDoc as jest.Mock;
 const mockSave = saveWorkspaceDoc as jest.Mock;
 const mockList = listWorkspaceDocs as jest.Mock;
-const doc = (id: string, name: string, version = 1) => ({ id, name, kind: 'sql', version, updated: version });
+const doc = (id: string, name: string, version = 1) => ({ id, name, kind: 'sql', version, updated: version, workspace: 'default' });
 const tab = (id: string, name: string, code: string, aRest = {}) => ({ id, type: 'sql', name, code, savedCode: false, path: '', ...aRest });
 const HOME = { id: 'home', type: 'home', name: 'Home', code: undefined, savedCode: false, path: '' };
 
@@ -57,8 +55,7 @@ const tabOf = (aId: string) => sBoards.find(({ id }) => id === aId);
 beforeEach(() => {
     jest.resetAllMocks();
     (isCurUserEqualAdmin as jest.Mock).mockReturnValue(true);
-    (listStageFiles as jest.Mock).mockResolvedValue({ ok: false, reason: 'no such statement' });
-    mockList.mockResolvedValue({ ok: true, data: [] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [], workspaces: [{ id: 'default' }] } });
     mockCreate.mockImplementation(async (aName: string, aKind: string, content: string) => ({
         ok: true,
         data: { ...doc('new', aName), kind: aKind, content, changes: [] },
@@ -66,7 +63,7 @@ beforeEach(() => {
 });
 
 it('leaves the question about a newer version standing, when a copy is given the name of its own document', async () => {
-    mockList.mockResolvedValue({ ok: true, data: [doc('d1', 'daily.sql', 3)] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [doc('d1', 'daily.sql', 3)], workspaces: [{ id: 'default' }] } });
     mockSave.mockResolvedValue({ ok: false, cause: 'conflict', reason: '' });
     await open([tab('t1', 'daily.sql', 'SELECT 2;', { templateKey: 'workspace:d1@2' })], { kind: 'add', tabId: 't1', name: 'daily copy.sql' });
     type('daily.sql');
@@ -78,7 +75,6 @@ it('leaves the question about a newer version standing, when a copy is given the
 it('does not offer another tab in place of one that has been closed', async () => {
     await open([tab('t2', 'SQL', '-- other')], { kind: 'add', tabId: 'gone' });
     expect(screen.queryByTestId('library-add-modal')).toBeNull();
-    expect(listStageFiles).not.toHaveBeenCalled();
 });
 
 it('makes the tab its document, leaves the page in view, and leads to the document from the message', async () => {
@@ -86,14 +82,13 @@ it('makes the tab its document, leaves the page in view, and leads to the docume
     await open([tab('t1', 'SQL', '-- Line A current\nSELECT 1;')], { kind: 'add', tabId: 't1' });
     // the tab is known: nothing to pick from, and no stage is asked for its files
     expect(screen.queryByTestId('library-add-search')).toBeNull();
-    expect(listStageFiles).not.toHaveBeenCalled();
     expect(nameBox()).toHaveValue('Line A current.sql');
     expect(nameBox()).toHaveFocus();
     expect([nameBox().selectionStart, nameBox().selectionEnd]).toEqual([0, 'Line A current'.length]);
     expect(screen.getByTestId('library-add-modal')).toHaveTextContent('A version is kept each time you save.');
 
     await act(async () => void fireEvent.keyDown(nameBox(), { key: 'Enter' }));
-    expect(mockCreate).toHaveBeenCalledWith('Line A current.sql', 'sql', '-- Line A current\nSELECT 1;');
+    expect(mockCreate).toHaveBeenCalledWith('Line A current.sql', 'sql', '-- Line A current\nSELECT 1;', 'default', undefined);
     expect(screen.queryByTestId('library-add-modal')).toBeNull();
     expect(sSelected).toBe('home');
     expect(tabOf('t1')).toMatchObject({ name: 'Line A current.sql', templateKey: 'workspace:new@1' });
@@ -106,7 +101,7 @@ it('makes the tab its document, leaves the page in view, and leads to the docume
 
 it('keeps the tab of a file on its file, and offers the next version of a document that has its name', async () => {
     const sFile = tab('t1', 'shift.sql', '-- not its name\nSELECT 1;', { path: '/factory/' });
-    mockList.mockResolvedValue({ ok: true, data: [doc('d1', 'daily.sql', 4)] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [doc('d1', 'daily.sql', 4)], workspaces: [{ id: 'default' }] } });
     await open([sFile], { kind: 'add', tabId: 't1' });
     const sModal = screen.getByTestId('library-add-modal');
     expect(nameBox()).toHaveValue('shift.sql');
@@ -120,7 +115,7 @@ it('keeps the tab of a file on its file, and offers the next version of a docume
 });
 
 it('numbers a name that a document has, unless it was typed', async () => {
-    mockList.mockResolvedValue({ ok: true, data: [doc('d1', 'SQL.sql'), doc('d2', 'SQL 2.sql')] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [doc('d1', 'SQL.sql'), doc('d2', 'SQL 2.sql')], workspaces: [{ id: 'default' }] } });
     await open([tab('t1', 'SQL', 'SELECT 1;')], { kind: 'add', tabId: 't1' });
     expect(nameBox()).toHaveValue('SQL 3.sql');
     expect(screen.getByTestId('library-add-confirm')).toHaveTextContent('Add');
@@ -130,17 +125,17 @@ it('numbers a name that a document has, unless it was typed', async () => {
 
 it('takes the next number when a document got the offered name meanwhile, and asks when it was typed', async () => {
     await open([tab('t1', 'SQL', 'SELECT 1;')], { kind: 'add', tabId: 't1' });
-    mockList.mockResolvedValue({ ok: true, data: [doc('d1', 'SQL.sql'), doc('d2', 'mine.sql')] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [doc('d1', 'SQL.sql'), doc('d2', 'mine.sql')], workspaces: [{ id: 'default' }] } });
     type('mine.sql');
     await press('library-add-confirm');
     expect(mockCreate).not.toHaveBeenCalled();
     expect(screen.getByTestId('library-add-confirm')).toHaveTextContent('Save as v2');
     await act(async () => ask(undefined));
 
-    mockList.mockResolvedValue({ ok: true, data: [] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [], workspaces: [{ id: 'default' }] } });
     await act(async () => ask({ kind: 'add', tabId: 't1' }));
     // what another browser saved since
-    mockList.mockResolvedValue({ ok: true, data: [doc('d1', 'SQL.sql'), doc('d3', 'SQL 2.sql')] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [doc('d1', 'SQL.sql'), doc('d3', 'SQL 2.sql')], workspaces: [{ id: 'default' }] } });
     await press('library-add-confirm');
     expect(mockCreate.mock.calls[0][0]).toBe('SQL 3.sql');
 });
@@ -151,7 +146,7 @@ it('makes no second document of one whose answer was lost', async () => {
     await press('library-add-confirm');
     expect(screen.getByTestId('library-add-modal')).toHaveTextContent('The server did not answer.');
     // it was saved after all
-    mockList.mockResolvedValue({ ok: true, data: [doc('d1', 'SQL.sql')] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [doc('d1', 'SQL.sql')], workspaces: [{ id: 'default' }] } });
     await press('library-add-confirm');
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(nameBox()).toHaveValue('SQL.sql');
@@ -176,7 +171,7 @@ it('keeps the name being typed when another tab turns out to be behind, and says
     const sTold = jest.spyOn(Toast, 'error').mockReturnValue(undefined);
     let answer: (aResult: object) => void = () => undefined;
     mockSave.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    mockList.mockResolvedValue({ ok: true, data: [doc('d1', 'daily.sql', 3)] });
+    mockList.mockResolvedValue({ ok: true, data: { docs: [doc('d1', 'daily.sql', 3)], workspaces: [{ id: 'default' }] } });
     await open([tab('t1', 'daily.sql', 'SELECT 2;', { templateKey: 'workspace:d1@2' }), tab('t2', 'SQL', 'SELECT 1;')], { kind: 'add', tabId: 't2' });
     type('shift.sql');
     let sEnd: Promise<string>;
@@ -198,7 +193,7 @@ it('leaves the focus where it was put, when the list comes late and numbers the 
     mockList.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await open([tab('t1', 'SQL', 'SELECT 1;')], { kind: 'add', tabId: 't1' });
     screen.getByTestId('library-add-confirm').focus();
-    await act(async () => answer({ ok: true, data: [doc('d1', 'SQL.sql')] }));
+    await act(async () => answer({ ok: true, data: { docs: [doc('d1', 'SQL.sql')], workspaces: [{ id: 'default' }] } }));
     expect(nameBox()).toHaveValue('SQL 2.sql');
     expect(screen.getByTestId('library-add-confirm')).toHaveFocus();
 });

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { SetupStep } from '@/api/repository/ownTableSetup';
 import { createWorkspaceDoc, getWorkspaceDocContent, saveWorkspaceDoc, type WorkspaceDoc, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
 import { LiveText, showTranslatedToast } from '@/i18n/LiveText';
 import { Alert, Button, Input, Modal, Toast } from '@/design-system/components';
@@ -8,6 +9,7 @@ import { withKind } from '../library/documentKinds';
 import { FirstSaveModal } from '../library/FirstSaveModal';
 import { useShowDocument } from '../library/useDocTab';
 import { useLibrary } from '../library/useLibrary';
+import { useWorkspaceChoice, WorkspaceField } from '../library/WorkspaceField';
 import { workspaceFailureText } from '../library/workspaceFailure';
 import { encodeStudio, placeName, sourceName, studioErrorText, type StudioSetup } from './studioModel';
 import {
@@ -94,7 +96,7 @@ export const useStudioDoc = () => {
         }
         const sContent = encodeStudio(sNow.setup);
         sIsSaving = true;
-        const sResult = await saveWorkspaceDoc({ ...doc, kind: 'analysis', updated: 0 }, sContent)
+        const sResult = await saveWorkspaceDoc({ ...doc, kind: 'analysis' }, sContent)
             .catch(() => undefined)
             .finally(() => (sIsSaving = false));
         // the session ended
@@ -194,7 +196,8 @@ export const StudioNameModal = ({
     ground = '',
 }: StudioNameOptions & { onClose: () => void; onSaved?: () => void; ground?: string }) => {
     const { t } = useTranslation();
-    const { docs, put, reload } = useLibrary();
+    const { put, reload } = useLibrary();
+    const choice = useWorkspaceChoice();
     const showDocument = useShowDocument();
     const [sName, setName] = useState(() => name ?? suggestName(getStudio().setup));
     const [sBlocked, setBlocked] = useState<string[]>(() => mergeBlocked(blocked, getStudioUncertainNames()));
@@ -221,16 +224,21 @@ export const StudioNameModal = ({
             setIsBusy(false);
             return onClose();
         }
-        if (!sList?.ok || (sList.data ?? docs).some((aDoc) => aDoc.name === sFull)) {
+        if (!sList?.ok || sList.data.docs.some((aDoc) => choice.holds(aDoc) && aDoc.name === sFull)) {
             setIsBusy(false);
             setSetup(undefined);
             if (sList?.ok) setError({ taken: sFull });
             else if (sList) setFailure(sList);
             return;
         }
-        const sResult = await createWorkspaceDoc(sFull, 'analysis', sContent, sSetup && ((aSteps) => setSetup({ ...sSetup, steps: aSteps }))).catch(
-            () => undefined,
-        );
+        const report = sSetup && ((aSteps: SetupStep[]) => setSetup({ ...sSetup, steps: aSteps }));
+        const sPlace = await choice.settle(sList.data, report).catch(() => undefined);
+        if (!sPlace?.ok) {
+            setIsBusy(false);
+            setSetup(sPlace?.setup);
+            return sPlace && !sPlace.setup ? setFailure(sPlace) : undefined;
+        }
+        const sResult = await createWorkspaceDoc(sFull, 'analysis', sContent, sPlace.data, report).catch(() => undefined);
         setIsBusy(false);
         if (!sResult) return;
         const sDraftChanged = getStudioDraftId() !== sDraftId;
@@ -295,6 +303,7 @@ export const StudioNameModal = ({
                     onKeyDown={(aEvent) => aEvent.key === 'Enter' && !aEvent.nativeEvent.isComposing && void handleSave()}
                     data-testid="studio-save-name"
                 />
+                <WorkspaceField choice={choice} onEnter={() => void handleSave()} />
                 <p>{t('workspace.studio.save-new.hint')}</p>
                 {sUncertainName ? <Alert variant="warning" message={t('workspace.studio.save-uncertain.error', { name: sUncertainName })} /> : null}
                 {sFailure ? <Alert title={t('workspace.studio.save-new.error')} message={workspaceFailureText(sFailure, t)} /> : null}
