@@ -1,28 +1,26 @@
 import { createWorkspaceDoc, deleteWorkspaceDoc, DOCUMENT_TABLE, getWorkspaceDoc, listWorkspaceDocs, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc } from './workspaceDocs';
 
 const mockRequest = jest.fn();
+let mockAccount = 'sys';
 jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => mockRequest(aConfig) }));
-jest.mock('@/utils', () => ({ generateUUID: () => 'new-id', getUserName: () => 'sys' }));
+jest.mock('@/utils', () => ({ generateUUID: () => 'new-id', getUserName: () => mockAccount }));
 
 const DOC = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 3, updated: 0 };
 const rows = (...aRows: unknown[][]) => ({ success: true, data: { rows: aRows } });
 const done = { success: true, reason: 'ok' };
 const refused = (aReason: string) => ({ status: 500, data: { success: false, reason: aReason } });
-const HISTORY = rows([4, 'daily.sql', 'sql', 'restore', 1, 'SYS', 2_000_000], [3, 'daily.sql', 'sql', 'save', null, 'SYS', 1_000_000]);
+const HISTORY = rows([4, 'daily.sql', 'sql', 'restore', 1, 2_000_000], [3, 'daily.sql', 'sql', 'save', null, 1_000_000]);
 
 /** Answers each statement by what it says; `latest` is given one at a time, the last one again and again. */
 const TYPES: Record<string, number> = { VARCHAR: 5, INTEGER: 8, DATETIME: 6, SHORT: 4, TEXT: 49 };
 const COLUMNS = rows(...DOCUMENT_TABLE.columns.map(({ name, type }) => [name, TYPES[/^\w+/.exec(type)![0]], Number(/\d+/.exec(type)?.[0] ?? 8)]));
-const INDEXES = rows(['_NEO_WS_REVISION_UX1', 'DOC_ID'], ['_NEO_WS_REVISION_UX1', 'REVISION']);
+const INDEXES = rows(['_NEO_WORKSPACE_UX1', 'DOC_ID'], ['_NEO_WORKSPACE_UX1', 'REVISION']);
 const server = ({ latest = [3], insert = done, table = rows([7]), list = rows(), history = HISTORY, content = rows(['SELECT 1;']), columns = COLUMNS, create = done }: Record<string, any> = {}) => {
     const sLatest = [...latest];
     let sMade = false;
     mockRequest.mockImplementation(async (aConfig: any) => {
         const sSql = sqlOf(aConfig);
-        if (sSql.includes('IS_LATEST = 1 OR')) return list;
-        // nothing is shared or published here: see workspaceShares.test
-        if (sSql.includes('_NEO_WS_ACCESS')) return rows();
-        if (sSql.includes("ACTION = 'publish'")) return rows([null]);
+        if (sSql.includes('WHERE IS_LATEST = 1')) return list;
         if (sSql.startsWith('INSERT')) return insert;
         if (sSql.startsWith('CREATE TABLE')) {
             sMade = create === done;
@@ -41,7 +39,10 @@ const sqlOf = ({ url, data }: any): string => data?.q ?? decodeURIComponent(url.
 const statements = () => mockRequest.mock.calls.map(([aConfig]) => sqlOf(aConfig));
 const writes = () => statements().filter((aSql) => !aSql.startsWith('SELECT'));
 
-beforeEach(() => mockRequest.mockReset());
+beforeEach(() => {
+    mockRequest.mockReset();
+    mockAccount = 'sys';
+});
 
 describe('the list', () => {
     it('is empty, and makes no table, before the first document', async () => {
@@ -57,19 +58,6 @@ describe('the list', () => {
             ['b', 1, 9],
             ['a', 2, 5],
         ]);
-    });
-
-    it('tells the version published last, wherever it stands', async () => {
-        server({
-            list: rows(['now', 3, 'now.sql', 'sql', 3_000_000, 'publish'], ['then', 2, 'old.sql', 'sql', 1_000_000, 'publish'], ['then', 1, 'old.sql', 'sql', 500_000, 'publish'], ['then', 5, 'then.sql', 'sql', 2_000_000, 'save'], ['never', 1, 'never.sql', 'sql', 1_000_000, 'save']),
-        });
-        const sResult = await listWorkspaceDocs();
-        expect(sResult.ok && sResult.data.map(({ name, version, published }) => [name, version, published])).toEqual([
-            ['now.sql', 3, 3],
-            ['then.sql', 5, 2],
-            ['never.sql', 1, undefined],
-        ]);
-        expect(statements().filter((aSql) => aSql.includes('_NEO_WS_REVISION') && !aSql.includes('M$SYS'))).toHaveLength(1);
     });
 
     it('fails with the reason of the server or of the connection', async () => {
@@ -95,7 +83,7 @@ describe('a document', () => {
     });
 
     it('is missing when the table is not there, and failed when that cannot be told', async () => {
-        server({ table: rows(), history: refused('Table _NEO_WS_REVISION does not exist.') });
+        server({ table: rows(), history: refused('Table _NEO_WORKSPACE does not exist.') });
         await expect(getWorkspaceDoc('d1')).resolves.toMatchObject({ ok: false, cause: 'missing' });
         server({ history: refused('Out of memory.') });
         await expect(getWorkspaceDoc('d1')).resolves.toMatchObject({ ok: false, cause: 'failed', reason: 'Out of memory.' });
@@ -122,14 +110,28 @@ describe('a document', () => {
         const create = await page();
         await expect(create("it's.sql", 'sql', "SELECT 'C:\\temp';\n")).resolves.toMatchObject({ ok: true });
         const [sTable, sIndex, sInsert] = writes();
-        expect(sTable).toMatch(/^CREATE TABLE IF NOT EXISTS MACHBASEDB\.SYS\._NEO_WS_REVISION /);
+        expect(sTable).toMatch(/^CREATE TABLE IF NOT EXISTS MACHBASEDB\.SYS\._NEO_WORKSPACE /);
         expect(sIndex).toMatch(/^CREATE UNIQUE INDEX IF NOT EXISTS .*\(DOC_ID, REVISION\)$/);
-        expect(sInsert).toContain("VALUES ('new-id', 1, 'it''s.sql', 'sql', 'save', NULL, 'SYS', SYSDATE, ");
+        expect(sInsert).toContain("VALUES ('new-id', 1, 'it''s.sql', 'sql', 'save', NULL, SYSDATE, ");
         expect(mockRequest.mock.calls.filter(([aConfig]) => aConfig.method === 'POST')).toHaveLength(3);
         // the next one is only put in
         mockRequest.mockClear();
         await create('b.sql', 'sql', 'x');
         expect(statements()[0]).toMatch(/^INSERT/);
+    });
+
+    it('is kept in the table of the account signed in, looked for again when another signs in on the same page', async () => {
+        const create = await page();
+        for (const sAccount of ['amy', 'bob']) {
+            mockAccount = sAccount;
+            mockRequest.mockClear();
+            server({ table: rows() });
+            await expect(create('a.sql', 'sql', 'x')).resolves.toMatchObject({ ok: true });
+            const sOwn = `MACHBASEDB.${sAccount.toUpperCase()}._NEO_WORKSPACE`;
+            expect(statements()[0]).toContain(`MU.NAME = '${sAccount.toUpperCase()}' AND MT.NAME = '_NEO_WORKSPACE'`);
+            expect(writes()).toHaveLength(3);
+            expect(writes().every((aSql) => aSql.includes(sOwn))).toBe(true);
+        }
     });
 
     it('says at which step its table could not be made; a save that failed by itself has none', async () => {
@@ -167,15 +169,15 @@ describe('the next version', () => {
         server({ latest: [3, 4] });
         await expect(saveWorkspaceDoc(DOC, 'SELECT 2;')).resolves.toMatchObject({ ok: true });
         const [sInsert, sUpdate, ...sRest] = writes();
-        expect(sInsert).toContain("VALUES ('d1', 4, 'daily.sql', 'sql', 'save', NULL, 'SYS', SYSDATE, 'SELECT 2;', 1)");
-        expect(sUpdate).toBe("UPDATE MACHBASEDB.SYS._NEO_WS_REVISION SET IS_LATEST = 0 WHERE DOC_ID = 'd1' AND REVISION <= 3 AND IS_LATEST = 1");
+        expect(sInsert).toContain("VALUES ('d1', 4, 'daily.sql', 'sql', 'save', NULL, SYSDATE, 'SELECT 2;', 1)");
+        expect(sUpdate).toBe("UPDATE MACHBASEDB.SYS._NEO_WORKSPACE SET IS_LATEST = 0 WHERE DOC_ID = 'd1' AND REVISION <= 3 AND IS_LATEST = 1");
         expect(sRest).toEqual([]);
     });
 
     it('of a restore is copied from the version asked for', async () => {
         server({ latest: [3, 4] });
         await restoreWorkspaceDoc(DOC, 1);
-        expect(writes()[0]).toContain("SELECT DOC_ID, 4, 'daily.sql', KIND, 'restore', REVISION, 'SYS', SYSDATE, CONTENT, 1 FROM");
+        expect(writes()[0]).toContain("SELECT DOC_ID, 4, 'daily.sql', KIND, 'restore', REVISION, SYSDATE, CONTENT, 1 FROM");
         expect(writes()[0]).toMatch(/REVISION = 1$/);
     });
 
@@ -184,7 +186,7 @@ describe('the next version', () => {
         await renameWorkspaceDoc(DOC, "o'k.sql");
         // the server refuses a bare NULL in the SELECT that fills the row (MACHCLI-ERR-2042)
         expect(writes()[0]).toContain(
-            "(DOC_ID, REVISION, NAME, KIND, ACTION, AUTHOR, CREATED_AT, CONTENT, IS_LATEST) SELECT DOC_ID, 4, 'o''k.sql', KIND, 'rename', 'SYS', SYSDATE, CONTENT, 1 FROM",
+            "(DOC_ID, REVISION, NAME, KIND, ACTION, CREATED_AT, CONTENT, IS_LATEST) SELECT DOC_ID, 4, 'o''k.sql', KIND, 'rename', SYSDATE, CONTENT, 1 FROM",
         );
         expect(writes()[0]).toMatch(/REVISION = 3$/);
     });
@@ -192,7 +194,7 @@ describe('the next version', () => {
     it('drops what is past the 24 kept', async () => {
         server({ latest: [30, 31] });
         await saveWorkspaceDoc({ ...DOC, version: 30 }, 'x');
-        expect(writes()[2]).toBe("DELETE FROM MACHBASEDB.SYS._NEO_WS_REVISION WHERE DOC_ID = 'd1' AND REVISION <= 7");
+        expect(writes()[2]).toBe("DELETE FROM MACHBASEDB.SYS._NEO_WORKSPACE WHERE DOC_ID = 'd1' AND REVISION <= 7");
     });
 
     it('is a conflict, writing nothing, when a newer one is there; missing when the document is gone', async () => {
@@ -269,7 +271,7 @@ it('deletes a document only at the version the caller knows', async () => {
     expect(writes()).toEqual([]);
     server({ latest: [3, null] });
     await expect(deleteWorkspaceDoc('d1', 3)).resolves.toMatchObject({ ok: true });
-    expect(writes().at(-1)).toMatch(/^DELETE FROM MACHBASEDB\.SYS\._NEO_WS_REVISION WHERE DOC_ID = 'd1'/);
+    expect(writes().at(-1)).toMatch(/^DELETE FROM MACHBASEDB\.SYS\._NEO_WORKSPACE WHERE DOC_ID = 'd1'/);
     // a version saved in between keeps the document
     server({ latest: [3, 4] });
     await expect(deleteWorkspaceDoc('d1', 3)).resolves.toMatchObject({ cause: 'conflict' });

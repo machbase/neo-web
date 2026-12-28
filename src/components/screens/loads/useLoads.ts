@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { listImportJobs, recordsImportJobs, type ImportJob } from '@/api/repository/importJobs';
+import { listImportJobs, type ImportJob } from '@/api/repository/importJobs';
 import { StatementError } from '@/api/repository/sysTable';
 import { useActiveTabKind } from '@/features/tabs/runtime';
 import { useRead } from '../catalog/useRead';
@@ -65,7 +65,7 @@ export const useLoads = () => {
         if (sIsActive && !sWasActive.current) setTimes((aTimes) => aTimes + 1);
         sWasActive.current = sIsActive;
     }, [sIsActive]);
-    const { data, error, loading, reload } = useRead(recordsImportJobs() ? String(sTimes) : null, async () => {
+    const { data, error, loading, reload } = useRead(String(sTimes), async () => {
         const sRead = await listImportJobs();
         if (sRead.status === 'error') throw new StatementError(sRead.reason);
         return { jobs: sRead.status === 'ok' ? sRead.jobs : [], readAt: Date.now() };
@@ -97,5 +97,5 @@ export const useLoads = () => {
     const sHasFailed = useRef(false);
     if (error || !loading) sHasFailed.current = !!error;
     const sIsUnknown = !!loads && !loads.length && sHasFailed.current;
-    return { loads: !recordsImportJobs() ? [] : sIsUnknown ? undefined : loads, error, loading, reload };
+    return { loads: sIsUnknown ? undefined : loads, error, loading, reload };
 };

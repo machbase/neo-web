@@ -12,7 +12,6 @@ jest.mock('@/api/repository/workspaceDocs', () => ({
     listWorkspaceDocs: jest.fn(),
     saveWorkspaceDoc: jest.fn(),
 }));
-jest.mock('@/api/repository/workspaceShares', () => ({ listAllShares: jest.fn(async () => ({ ok: true, data: {} })) }));
 jest.mock('@/api/repository/stages', () => ({ listStageFiles: jest.fn(async () => ({ ok: false, reason: '' })) }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn() }));
 

@@ -9899,18 +9899,6 @@
             "own": {
                 "title": "내 문서"
             },
-            "shared-in": {
-                "title": "공유받은 문서"
-            },
-            "shared-by": {
-                "label": "{{name}} 소유 · 보기"
-            },
-            "private": {
-                "label": "나만 보기"
-            },
-            "share-button": {
-                "label": "공유"
-            },
             "no-match": {
                 "message": "찾는 문서가 없습니다"
             },
@@ -9964,15 +9952,6 @@
             "conflict-restore": {
                 "error": "새 버전이 저장되어 문서를 되돌리지 못했습니다."
             },
-            "conflict-share": {
-                "error": "새 버전이 저장되어 문서를 공유하지 못했습니다."
-            },
-            "conflict-share-latest": {
-                "error": "새 버전이 저장되어 최신 버전을 공유하지 못했습니다."
-            },
-            "conflict-share-first": {
-                "body": "문서는 공유되지 않았습니다."
-            },
             "conflict-delete": {
                 "error": "새 버전이 저장되어 문서를 삭제하지 못했습니다."
             },
@@ -10014,9 +9993,6 @@
             },
             "restored": {
                 "label": "v{{version}}에서 되돌림"
-            },
-            "same-as": {
-                "label": "v{{version}}과(와) 같음"
             },
             "created": {
                 "label": "처음 저장"
@@ -10171,9 +10147,6 @@
             "renamed": {
                 "summary": "이름을 바꿈: {{from}} → {{to}}",
                 "label": "이름 바꿈"
-            },
-            "saved-by": {
-                "label": "{{name}} 저장"
             },
             "working-out": {
                 "label": "바뀐 곳 계산 중"
@@ -10443,74 +10416,6 @@
                     "label": "분석 스튜디오"
                 }
             },
-            "share": {
-                "title": "문서 공유",
-                "body": "선택한 계정은 공유 중인 버전(v{{version}}) 내용을 볼 수만 있습니다. 이후에 저장한 내용은 보이지 않습니다.",
-                "loading": {
-                    "message": "계정을 불러오는 중…"
-                },
-                "none": {
-                    "message": "공유할 다른 계정이 없습니다."
-                },
-                "save": {
-                    "label": "저장"
-                },
-                "error": "공유할 계정을 저장하지 못했습니다."
-            },
-            "share-first": {
-                "body": "선택한 계정은 최신 버전(v{{version}}) 내용을 볼 수만 있습니다. 이후에 저장한 내용은 보이지 않습니다.",
-                "error": "공유하지 못했습니다."
-            },
-            "share-latest": {
-                "label": "최신 버전 공유",
-                "tooltip": "공유한 계정에게 보이는 버전이 v{{version}}에서 최신 버전으로 바뀝니다.",
-                "success_other": "{{count}}명이 최신 버전을 볼 수 있습니다",
-                "error": "공유 중인 버전은 바뀌지 않았습니다."
-            },
-            "share-version": {
-                "success_other": "{{count}}명이 v{{version}}을(를) 볼 수 있습니다",
-                "error": "v{{version}}을(를) 공유하지 못했습니다. {{reason}}"
-            },
-            "share-none": {
-                "success": "이제 나만 볼 수 있습니다"
-            },
-            "share-unconfirmed": {
-                "error": "공유됐는지 확인하지 못했습니다."
-            },
-            "share-load": {
-                "error": "공유한 계정을 불러오지 못했습니다."
-            },
-            "shared-with": {
-                "label": "{{names}}에게 공유됨"
-            },
-            "shared-count": {
-                "label_other": "{{count}}명과 공유 중"
-            },
-            "shared-version": {
-                "label_other": "{{count}}명에게 v{{version}} 공유 중"
-            },
-            "shared-now": {
-                "label": "공유 중"
-            },
-            "shared-unknown": {
-                "label": "공유 확인 안 됨"
-            },
-            "delete-shared": {
-                "body_other": "공유한 {{count}}명도 더 이상 볼 수 없습니다."
-            },
-            "delete-shared-unknown": {
-                "body": "공유한 계정도 더 이상 볼 수 없습니다."
-            },
-            "shared-none": {
-                "title": "공유받은 문서가 없습니다",
-                "body": "SYS 계정이 문서를 공유하면 여기에 표시됩니다."
-            },
-            "unshared": {
-                "body": "삭제되었거나 공유가 해제된 문서입니다."
-            },
-            "view-only": {
-                "label": "공유받은 문서 · 보기 전용"
-            },
             "layout": {
                 "title": "배치",
                 "version": {
@@ -10702,10 +10607,6 @@
             "busy": {
                 "error": "적재가 진행 중입니다. 끝난 뒤 다시 가져오세요."
             },
-            "denied": {
-                "title": "지금은 SYS 계정만 적재 이력을 볼 수 있습니다",
-                "body": "다른 계정이 가져온 파일은 기록되지 않습니다."
-            },
             "no-match": {
                 "title": "조건에 맞는 작업이 없습니다",
                 "body": "테이블이나 상태를 바꾸거나 검색어를 지워 보세요."
@@ -10713,10 +10614,6 @@
         },
         "history": {
             "title": "쿼리 이력",
-            "denied": {
-                "title": "지금은 SYS 계정만 쿼리 이력을 볼 수 있습니다",
-                "body": "다른 계정이 실행한 SQL은 기록되지 않습니다."
-            },
             "record": {
                 "error": "마지막으로 실행한 SQL을 기록하지 못했습니다. {{reason}}"
             },
@@ -10865,9 +10762,6 @@
             },
             "truncated-sql": {
                 "hint": "SQL이 길어 끝부분은 저장되지 않았습니다."
-            },
-            "account-missing": {
-                "error": "{{account}} 계정을 찾을 수 없습니다."
             },
             "stopped": {
                 "message": "SQL이 기록되지 않고 있습니다."
@@ -11714,9 +11608,6 @@
             "start": {
                 "label": "기록 시작"
             },
-            "denied": {
-                "message": "SYS 계정만 기록을 시작할 수 있습니다."
-            },
             "running": {
                 "title": "기록을 준비하고 있습니다",
                 "body": "테이블을 만들고 제대로 쓰이는지 확인합니다.",
@@ -11829,7 +11720,7 @@
             },
             "check": {
                 "label": "만들 수 있는지 확인",
-                "hint": "SYS 계정인지, 같은 이름의 테이블이 있는지"
+                "hint": "같은 이름의 테이블이 있는지"
             },
             "table": {
                 "label": "테이블 만들기"
@@ -11845,10 +11736,10 @@
                 "hint": "컬럼과 인덱스를 정해진 것과 비교"
             },
             "name-taken": {
-                "hint": "SYS 계정, 같은 이름의 테이블이 이미 있음"
+                "hint": "같은 이름의 테이블이 이미 있음"
             },
             "name-free": {
-                "hint": "SYS 계정, 같은 이름의 테이블 없음"
+                "hint": "같은 이름의 테이블 없음"
             },
             "present": {
                 "hint": "이미 있어 건너뜀"

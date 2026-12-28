@@ -249,11 +249,8 @@ export const compareVersions = (aKind: string, aOld: string, aNew: string): Vers
     };
 };
 
-/** The version just before, while it is kept: a published one may be kept long after the ones that followed it. */
+/** The version just before, while it is kept. */
 export const versionBefore = (aChanges: readonly WorkspaceDocChange[], aRevision: number) => aChanges.find(({ revision }) => revision === aRevision - 1)?.revision;
-
-/** Whether it was made of the version before it, to be shared: the two hold the same. */
-export const repeatsBefore = ({ revision, action, source }: WorkspaceDocChange) => action === 'publish' && source === revision - 1;
 
 /** Each version against the one before it. `aChanges` is newest first; `aCache` keeps what was worked out, by version. */
 export const versionChanges = (
@@ -266,8 +263,6 @@ export const versionChanges = (
     new Map(
         aChanges.map((aChange) => {
             const { revision } = aChange;
-            // known without reading either
-            if (repeatsBefore(aChange)) return [revision, { state: 'same' }];
             const sBefore = versionBefore(aChanges, revision);
             if (sBefore === undefined) return [revision, { state: revision === 1 ? 'first' : 'cut' }];
             const sKnown = aCache.get(revision);

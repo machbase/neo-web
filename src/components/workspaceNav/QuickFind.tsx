@@ -144,8 +144,7 @@ export const QuickFind = ({ items, onRun, onClose }: QuickFindProps) => {
                             label: aDoc.name,
                             detail: shortTime(aDoc.updated),
                             icon: icons(aDoc.kind === 'analysis' ? 'studio' : aDoc.kind),
-                            // one shared with this account can only be viewed
-                            run: () => (library.allowed ? void openContent(aDoc) : openVersions(aDoc)),
+                            run: () => void openContent(aDoc),
                             runOther: () => openVersions(aDoc),
                         })),
                 },
@@ -231,7 +230,7 @@ export const QuickFind = ({ items, onRun, onClose }: QuickFindProps) => {
                 return { ...aGroup, options: [...options.slice(0, SHOWN), sMore] };
             });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [items, t, sText, sTabs, library.docs, library.allowed, server.tables, server.tags, server.columns, stages.folders, sExpanded]);
+    }, [items, t, sText, sTabs, library.docs, server.tables, server.tags, server.columns, stages.folders, sExpanded]);
 
     const sOptions = useMemo(() => sGroups.flatMap(({ options }) => options), [sGroups]);
     // kept by its key: an answer that comes in above does not move it

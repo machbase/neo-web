@@ -1,28 +1,26 @@
-import { hasSysTable, NoAnswerError, readRows as read, runStatement as write, StatementError } from './sysTable';
-import { removeShares } from './workspaceAccess';
-import { SETUP, setUpSysTable, type SetupFailure, type SetupReport, type SetupResult, type SetupStep, type SysTableSpec } from './sysTableSetup';
-import { generateUUID, getUserName } from '@/utils';
+import { accountName, hasOwnTable, NoAnswerError, ownTable, readRows as read, runStatement as write, StatementError } from './sysTable';
+import { SETUP, setUpOwnTable, type SetupFailure, type SetupReport, type SetupResult, type SetupStep, type OwnTableSpec } from './ownTableSetup';
+import { generateUUID } from '@/utils';
 import { sqlLongString, sqlString } from '@/utils/queryText';
 
-// The documents of My workspace (#1610), kept in a SYS table and read and written with SQL (/web/api/query): one row
-// a saved version, IS_LATEST = 1 on the newest. The columns are the design's (ch. 2.2); a unique index stands in for
-// its two-column primary key, which the engine does not take yet. Only SYS has documents: the table is open to no other
-// account, and one is shown the published version through workspaceShares.
+// The documents of My workspace (#1610), kept in a table of the account signed in and read and written with SQL
+// (/web/api/query): one row a saved version, IS_LATEST = 1 on the newest. The columns are the design's (ch. 2); a unique
+// index stands in for a two-column primary key, which not every engine takes.
 //
 // Statements run one at a time, with no transaction over them. A new version is put in first, and the index lets
 // one of two writers of the same number through; the older row's IS_LATEST is cleared after it. A reader that meets
 // two marked rows takes the higher version.
 
-const TABLE_NAME = '_NEO_WS_REVISION';
-const TABLE = `MACHBASEDB.SYS.${TABLE_NAME}`;
+const TABLE_NAME = '_NEO_WORKSPACE';
+const table = () => ownTable(TABLE_NAME);
 /** Versions kept of each document. */
 const KEPT_VERSIONS = 24;
 const MAX_CONTENT_BYTES = 512 * 1024;
 /** What NAME holds: a longer one would be cut without a word, its ending first. */
 const MAX_NAME_BYTES = 255;
 
-const COLUMNS = 'DOC_ID, REVISION, NAME, KIND, ACTION, SOURCE_REV, AUTHOR, CREATED_AT, CONTENT, IS_LATEST';
-export const DOCUMENT_TABLE: SysTableSpec = {
+const COLUMNS = 'DOC_ID, REVISION, NAME, KIND, ACTION, SOURCE_REV, CREATED_AT, CONTENT, IS_LATEST';
+export const DOCUMENT_TABLE: OwnTableSpec = {
     name: TABLE_NAME,
     columns: [
         { name: 'DOC_ID', type: 'VARCHAR(36)', rule: 'NOT NULL' },
@@ -31,16 +29,12 @@ export const DOCUMENT_TABLE: SysTableSpec = {
         { name: 'KIND', type: 'VARCHAR(16)', rule: 'NOT NULL' },
         { name: 'ACTION', type: 'VARCHAR(16)', rule: 'NOT NULL' },
         { name: 'SOURCE_REV', type: 'INTEGER' },
-        { name: 'AUTHOR', type: 'VARCHAR(80)', rule: 'NOT NULL' },
         { name: 'CREATED_AT', type: 'DATETIME', rule: 'NOT NULL' },
         { name: 'CONTENT', type: 'TEXT' },
         { name: 'IS_LATEST', type: 'SHORT', rule: 'NOT NULL' },
     ],
     indexes: [{ name: `${TABLE_NAME}_UX1`, columns: ['DOC_ID', 'REVISION'], unique: true }],
 };
-
-/** Whose every document is: no other account can make one. */
-export const DOCUMENT_OWNER = 'SYS';
 
 export interface WorkspaceDoc {
     id: string;
@@ -51,18 +45,15 @@ export interface WorkspaceDoc {
     version: number;
     /** When it was saved, in milliseconds. */
     updated: number;
-    /** The version published last, the one the accounts it is shared with see; none before the first. Told only to SYS. */
-    published?: number;
 }
 
 export interface WorkspaceDocChange {
     revision: number;
-    action: 'save' | 'publish' | 'restore' | 'rename';
+    action: 'save' | 'restore' | 'rename';
     /** The version it was made from; none for a save or a new name. */
     source?: number;
     /** The document's name in that version. */
     name: string;
-    author: string;
     at: number;
 }
 
@@ -87,7 +78,7 @@ export interface WorkspaceFailure {
 export type WorkspaceResult<T> = { ok: true; data: T } | WorkspaceFailure;
 
 /** Why the table that a save needs could not be made, as a failure of the save. The last step is the save itself. */
-export const setupFailed = ({ steps, failure }: Extract<SetupResult<unknown>, { ok: false }>): WorkspaceFailure => ({
+const setupFailed = ({ steps, failure }: Extract<SetupResult<unknown>, { ok: false }>): WorkspaceFailure => ({
     ok: false,
     cause: 'failed',
     reason: failure.reason,
@@ -98,10 +89,10 @@ export const setupFailed = ({ steps, failure }: Extract<SetupResult<unknown>, { 
 });
 
 const VERSION_EXPIRED: WorkspaceFailure = { ok: false, cause: 'missing', code: 'version-expired', reason: 'This version is no longer kept.' };
-export const MISSING: WorkspaceFailure = { ok: false, cause: 'missing', reason: 'It has been deleted.' };
-export const CONFLICT: WorkspaceFailure = { ok: false, cause: 'conflict', reason: 'A newer version was saved.' };
+const MISSING: WorkspaceFailure = { ok: false, cause: 'missing', reason: 'It has been deleted.' };
+const CONFLICT: WorkspaceFailure = { ok: false, cause: 'conflict', reason: 'A newer version was saved.' };
 
-export const answer = async <T>(aWork: () => Promise<WorkspaceResult<T>>): Promise<WorkspaceResult<T>> => {
+const answer = async <T>(aWork: () => Promise<WorkspaceResult<T>>): Promise<WorkspaceResult<T>> => {
     try {
         return await aWork();
     } catch (aError) {
@@ -117,51 +108,38 @@ const afterSaved = async (aWork: () => Promise<WorkspaceResult<WorkspaceDocView>
     return sResult.ok || sResult.cause !== 'failed' ? sResult : { ...sResult, cause: 'unread' };
 };
 
-export const toMillis = (aNanos: unknown) => Math.floor(Number(aNanos) / 1e6);
-/** The account signed in, as SQL text. */
-export const userSql = () => sqlString(String(getUserName() ?? 'SYS').toUpperCase());
-
+const toMillis = (aNanos: unknown) => Math.floor(Number(aNanos) / 1e6);
 /** The document's newest version; undefined when it has none. */
-export const latestOf = async (aId: string): Promise<number | undefined> => {
-    const sLatest = (await read(`SELECT MAX(REVISION) FROM ${TABLE} WHERE DOC_ID = ${sqlString(aId)}`))[0]?.[0];
+const latestOf = async (aId: string): Promise<number | undefined> => {
+    const sLatest = (await read(`SELECT MAX(REVISION) FROM ${table()} WHERE DOC_ID = ${sqlString(aId)}`))[0]?.[0];
     return sLatest == null ? undefined : Number(sLatest);
 };
 
-/** The version other accounts see, once the document is shared; undefined when none was published. */
-export const publishedOf = async (aId: string): Promise<number | undefined> => {
-    const sPublished = (await read(`SELECT MAX(REVISION) FROM ${TABLE} WHERE DOC_ID = ${sqlString(aId)} AND ACTION = 'publish'`))[0]?.[0];
-    return sPublished == null ? undefined : Number(sPublished);
-};
-
 const contentOf = async (aId: string, aRevision: number): Promise<string | undefined> => {
-    const sRows = await read(`SELECT CONTENT FROM ${TABLE} WHERE DOC_ID = ${sqlString(aId)} AND REVISION = ${aRevision}`);
+    const sRows = await read(`SELECT CONTENT FROM ${table()} WHERE DOC_ID = ${sqlString(aId)} AND REVISION = ${aRevision}`);
     // an empty text is stored as NULL
     return sRows.length ? (sRows[0][0] ?? '') : undefined;
 };
 
 const viewOf = async (aId: string): Promise<WorkspaceResult<WorkspaceDocView>> => {
-    const sRows = await read(`SELECT REVISION, NAME, KIND, ACTION, SOURCE_REV, AUTHOR, CREATED_AT FROM ${TABLE} WHERE DOC_ID = ${sqlString(aId)} ORDER BY REVISION DESC`);
+    const sRows = await read(`SELECT REVISION, NAME, KIND, ACTION, SOURCE_REV, CREATED_AT FROM ${table()} WHERE DOC_ID = ${sqlString(aId)} ORDER BY REVISION DESC`);
     if (!sRows.length) return MISSING;
     const [sVersion, sName, sKind] = sRows[0];
     const sContent = await contentOf(aId, sVersion);
     if (sContent === undefined) return MISSING;
-    const sChanges = sRows.map(([aRevision, aName, , aAction, aSource, aAuthor, aAt]) => ({ revision: aRevision, action: aAction, source: aSource ?? undefined, name: aName, author: aAuthor, at: toMillis(aAt) }));
-    const published = sChanges.find(({ action }) => action === 'publish')?.revision;
-    return { ok: true, data: { id: aId, name: sName, kind: sKind, version: sVersion, updated: sChanges[0].at, published, changes: sChanges, content: sContent } };
+    const sChanges = sRows.map(([aRevision, aName, , aAction, aSource, aAt]) => ({ revision: aRevision, action: aAction, source: aSource ?? undefined, name: aName, at: toMillis(aAt) }));
+    return { ok: true, data: { id: aId, name: sName, kind: sKind, version: sVersion, updated: sChanges[0].at, changes: sChanges, content: sContent } };
 };
 
 /** Every document, newest first. None before the first is saved: the table is made with it. */
 export const listWorkspaceDocs = () =>
     answer<WorkspaceDoc[]>(async () => {
-        if (!(await hasSysTable(TABLE_NAME))) return { ok: true, data: [] };
+        if (!(await hasOwnTable(TABLE_NAME))) return { ok: true, data: [] };
         const sDocs = new Map<string, WorkspaceDoc>();
-        const sPublished = new Map<string, number>();
-        for (const [aId, aRevision, aName, aKind, aAt, aAction] of await read(`SELECT DOC_ID, REVISION, NAME, KIND, CREATED_AT, ACTION FROM ${TABLE} WHERE IS_LATEST = 1 OR ACTION = 'publish'`)) {
-            if (aAction === 'publish') sPublished.set(aId, Math.max(aRevision, sPublished.get(aId) ?? 0));
-            // a version published before is never the higher of the two
+        for (const [aId, aRevision, aName, aKind, aAt] of await read(`SELECT DOC_ID, REVISION, NAME, KIND, CREATED_AT FROM ${table()} WHERE IS_LATEST = 1`)) {
             if ((sDocs.get(aId)?.version ?? 0) < aRevision) sDocs.set(aId, { id: aId, name: aName, kind: aKind, version: aRevision, updated: toMillis(aAt) });
         }
-        return { ok: true, data: [...sDocs.values()].map((aDoc) => ({ ...aDoc, published: sPublished.get(aDoc.id) })).sort((a, b) => b.updated - a.updated) };
+        return { ok: true, data: [...sDocs.values()].sort((a, b) => b.updated - a.updated) };
     });
 
 /** A document at its latest version. */
@@ -171,7 +149,7 @@ export const getWorkspaceDoc = (aId: string) =>
             return await viewOf(aId);
         } catch (aError) {
             // no table, no document: Home may know one from a database that was here before
-            if (aError instanceof StatementError && !(await hasSysTable(TABLE_NAME))) return MISSING;
+            if (aError instanceof StatementError && !(await hasOwnTable(TABLE_NAME))) return MISSING;
             throw aError;
         }
     });
@@ -190,8 +168,8 @@ const TOO_LARGE: WorkspaceFailure = { ok: false, cause: 'failed', code: 'too-lar
 export const isNameTooLong = (aName: string) => bytesOf(aName) > MAX_NAME_BYTES;
 const LONG_NAME: WorkspaceFailure = { ok: false, cause: 'failed', code: 'name-too-long', reason: 'This name is too long.' };
 
-/** The table was made or checked in this page. */
-let sIsReady = false;
+/** The account whose table was made or checked in this page. */
+let sReadyFor = '';
 
 /** Makes the document. The first one makes the table too; `aReport` is told how that goes. */
 export const createWorkspaceDoc = (aName: string, aKind: string, aContent: string, aReport?: SetupReport) =>
@@ -199,20 +177,21 @@ export const createWorkspaceDoc = (aName: string, aKind: string, aContent: strin
         if (isTooLarge(aContent)) return TOO_LARGE;
         if (isNameTooLong(aName)) return LONG_NAME;
         const sId = generateUUID();
+        const sAccount = accountName();
         const insert = () =>
-            write(`INSERT INTO ${TABLE} (${COLUMNS}) VALUES (${sqlString(sId)}, 1, ${sqlString(aName)}, ${sqlString(aKind)}, 'save', NULL, ${userSql()}, SYSDATE, ${sqlLongString(aContent)}, 1)`);
-        if (sIsReady && !aReport) {
+            write(`INSERT INTO ${table()} (${COLUMNS}) VALUES (${sqlString(sId)}, 1, ${sqlString(aName)}, ${sqlString(aKind)}, 'save', NULL, SYSDATE, ${sqlLongString(aContent)}, 1)`);
+        if (sReadyFor === sAccount && !aReport) {
             try {
                 await insert();
             } catch (aError) {
                 // the table may have been dropped since: the next try looks
-                sIsReady = false;
+                sReadyFor = '';
                 throw aError;
             }
         } else {
-            const sSetup = await setUpSysTable(DOCUMENT_TABLE, async () => ({ data: await insert(), note: 'v1' }), aReport);
+            const sSetup = await setUpOwnTable(DOCUMENT_TABLE, async () => ({ data: await insert(), note: 'v1' }), aReport);
             if (!sSetup.ok) return setupFailed(sSetup);
-            sIsReady = true;
+            sReadyFor = sAccount;
         }
         return afterSaved(() => viewOf(sId));
     });
@@ -237,7 +216,7 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
     const sNext = aDoc.version + 1;
     const sWhere = `WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION`;
     try {
-        await write(`INSERT INTO ${TABLE} ${aRow(sNext)}`);
+        await write(`INSERT INTO ${table()} ${aRow(sNext)}`);
     } catch (aError) {
         // refused by the index: someone else's version took the number first. Never probe with SELECT after an uncertain write.
         if (aError instanceof StatementError && !(aError instanceof NoAnswerError) && ((await latestOf(aDoc.id)) ?? 0) >= sNext) return CONFLICT;
@@ -245,12 +224,8 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
     }
     return afterSaved(async () => {
         if ((await latestOf(aDoc.id)) === aDoc.version) return VERSION_EXPIRED;
-        await write(`UPDATE ${TABLE} SET IS_LATEST = 0 ${sWhere} <= ${aDoc.version} AND IS_LATEST = 1`);
-        if (sNext > KEPT_VERSIONS) {
-            // the published version stays, however old: it is the one other accounts see
-            const sPublished = await publishedOf(aDoc.id);
-            await write(`DELETE FROM ${TABLE} ${sWhere} <= ${sNext - KEPT_VERSIONS}${sPublished === undefined ? '' : ` AND REVISION <> ${sPublished}`}`);
-        }
+        await write(`UPDATE ${table()} SET IS_LATEST = 0 ${sWhere} <= ${aDoc.version} AND IS_LATEST = 1`);
+        if (sNext > KEPT_VERSIONS) await write(`DELETE FROM ${table()} ${sWhere} <= ${sNext - KEPT_VERSIONS}`);
         return viewOf(aDoc.id);
     });
 };
@@ -259,29 +234,18 @@ const addVersion = async (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aRow: (aNe
 export const saveWorkspaceDoc = (aDoc: WorkspaceDoc, aContent: string) =>
     answer<WorkspaceDocView>(async () => {
         if (isTooLarge(aContent)) return TOO_LARGE;
-        return addVersion(aDoc, (aNext) => `(${COLUMNS}) VALUES (${sqlString(aDoc.id)}, ${aNext}, ${sqlString(aDoc.name)}, ${sqlString(aDoc.kind)}, 'save', NULL, ${userSql()}, SYSDATE, ${sqlLongString(aContent)}, 1)`);
+        return addVersion(aDoc, (aNext) => `(${COLUMNS}) VALUES (${sqlString(aDoc.id)}, ${aNext}, ${sqlString(aDoc.name)}, ${sqlString(aDoc.kind)}, 'save', NULL, SYSDATE, ${sqlLongString(aContent)}, 1)`);
     });
 
 /** Makes a next version holding what `aRevision` held. */
-const repeatVersion = (aDoc: WorkspaceDoc, aRevision: number, aAction: 'restore' | 'publish') =>
+export const restoreWorkspaceDoc = (aDoc: WorkspaceDoc, aRevision: number) =>
     answer(() =>
         addVersion(
             aDoc,
             (aNext) =>
-                `(${COLUMNS}) SELECT DOC_ID, ${aNext}, ${sqlString(aDoc.name)}, KIND, '${aAction}', REVISION, ${userSql()}, SYSDATE, CONTENT, 1 FROM ${TABLE} WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION = ${aRevision}`,
+                `(${COLUMNS}) SELECT DOC_ID, ${aNext}, ${sqlString(aDoc.name)}, KIND, 'restore', REVISION, SYSDATE, CONTENT, 1 FROM ${table()} WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION = ${aRevision}`,
         ),
     );
-
-export const restoreWorkspaceDoc = (aDoc: WorkspaceDoc, aRevision: number) => repeatVersion(aDoc, aRevision, 'restore');
-
-/** Makes the latest version the one that the accounts the document is shared with see, as a next version. */
-export const publishWorkspaceDoc = async (aDoc: WorkspaceDoc): Promise<WorkspaceResult<WorkspaceDocView>> => {
-    const sResult = await repeatVersion(aDoc, aDoc.version, 'publish');
-    if (sResult.ok || (sResult.cause !== 'conflict' && sResult.code !== 'no-response')) return sResult;
-    // the version there may be this very publication: its answer was lost, or it was asked for twice
-    const sNow = await getWorkspaceDoc(aDoc.id);
-    return sNow.ok && sNow.data.version === aDoc.version + 1 && sNow.data.changes[0].action === 'publish' ? sNow : sResult;
-};
 
 /** Makes a next version with the same content and another name. */
 export const renameWorkspaceDoc = (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, aName: string) =>
@@ -291,7 +255,7 @@ export const renameWorkspaceDoc = (aDoc: Pick<WorkspaceDoc, 'id' | 'version'>, a
             aDoc,
             // a SELECT that fills a row cannot name NULL, so SOURCE_REV is left out
             (aNext) =>
-                `(${COLUMNS.replace('SOURCE_REV, ', '')}) SELECT DOC_ID, ${aNext}, ${sqlString(aName)}, KIND, 'rename', ${userSql()}, SYSDATE, CONTENT, 1 FROM ${TABLE} WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION = ${aDoc.version}`,
+                `(${COLUMNS.replace('SOURCE_REV, ', '')}) SELECT DOC_ID, ${aNext}, ${sqlString(aName)}, KIND, 'rename', SYSDATE, CONTENT, 1 FROM ${table()} WHERE DOC_ID = ${sqlString(aDoc.id)} AND REVISION = ${aDoc.version}`,
         );
     });
 
@@ -299,12 +263,8 @@ export const deleteWorkspaceDoc = (aId: string, aExpected: number) =>
     answer<undefined>(async () => {
         const sLatest = await latestOf(aId);
         if (sLatest !== undefined && sLatest !== aExpected) return CONFLICT;
-        await write(`DELETE FROM ${TABLE} WHERE DOC_ID = ${sqlString(aId)} AND REVISION <= ${aExpected}`);
+        await write(`DELETE FROM ${table()} WHERE DOC_ID = ${sqlString(aId)} AND REVISION <= ${aExpected}`);
         // a version saved in between stays, and the document with it
         if ((await latestOf(aId)) !== undefined) return CONFLICT;
-        // the document is gone either way: a row left behind shows nobody anything
-        await removeShares(aId).catch((aError) => {
-            if (!(aError instanceof StatementError)) throw aError;
-        });
         return { ok: true, data: undefined };
     });

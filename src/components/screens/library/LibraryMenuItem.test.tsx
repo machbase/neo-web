@@ -3,11 +3,9 @@ import { useRecoilValue } from 'recoil';
 import type { StudioSource } from '@/api/repository/studio';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { gLibrary, gLibraryDocId, gLibraryTabDialog } from '@/recoil/library';
-import { isCurUserEqualAdmin } from '@/utils';
 import { addSources, getStudio, newStudio, settleStudio } from '../studio/studioStore';
 import { LibraryMenuItem } from './LibraryMenuItem';
 
-jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), isCurUserEqualAdmin: jest.fn() }));
 
 const DOC = { id: 'd1', name: 'daily.sql', kind: 'sql', version: 2, updated: 1 };
 const READ = { docs: [DOC], loading: false, loadedAt: 1 };
@@ -41,7 +39,6 @@ const press = () => act(async () => void fireEvent.click(screen.getByRole('butto
 beforeEach(() => {
     onDone.mockReset();
     sDialog = undefined;
-    (isCurUserEqualAdmin as jest.Mock).mockReturnValue(true);
     newStudio();
 });
 
@@ -74,12 +71,6 @@ it.each([
 
 it.each(['home', 'history', 'new', 'image', 'unknown', 'term', 'appView', 'timer'])('has nothing for a tab of %s', (aType) => {
     open(tab(aType));
-    expect(item()).toBeNull();
-});
-
-it('has nothing for an account that makes no documents', () => {
-    (isCurUserEqualAdmin as jest.Mock).mockReturnValue(false);
-    open(tab('sql'));
     expect(item()).toBeNull();
 });
 

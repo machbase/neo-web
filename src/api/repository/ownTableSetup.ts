@@ -1,31 +1,31 @@
-import { findSysTable, NoAnswerError, readRows, runStatement, StatementError, type SysTable } from './sysTable';
+import { findOwnTable, NoAnswerError, ownTable, readRows, runStatement, StatementError, type CatalogEntry } from './sysTable';
 import { TABLE_COLUMN_TYPE } from '@/utils/constants';
 
-// Making a SYS table the workspace screens need (#1610), a step at a time: can it be made, the table, its indexes,
+// Making a table the workspace screens need (#1610), in the schema of the account signed in, a step at a time: can it be made, the table, its indexes,
 // is it what it should be, and the use it was made for. A table that is there already is only checked, never changed
 // or dropped; more columns than are needed are fine, as a table an earlier version made has. The one exception is a
 // column the spec calls optional: it is added to a table an earlier version made, and done without when it cannot be.
 
-export interface SysTableSpec {
+export interface OwnTableSpec {
     name: string;
     /** optional: added later than the table's first version; what is kept does not need it. */
     columns: readonly { name: string; type: string; rule?: string; optional?: boolean }[];
     indexes: readonly { name: string; columns: readonly string[]; unique?: boolean }[];
 }
 
-const pathOf = (aSpec: SysTableSpec) => `MACHBASEDB.SYS.${aSpec.name}`;
+const pathOf = (aSpec: OwnTableSpec) => ownTable(aSpec.name);
 
-const createTable = (aSpec: SysTableSpec) => {
+const createTable = (aSpec: OwnTableSpec) => {
     const sName = Math.max(...aSpec.columns.map((aColumn) => aColumn.name.length));
     const sType = Math.max(...aSpec.columns.map((aColumn) => aColumn.type.length));
     const sColumns = aSpec.columns.map(({ name, type, rule }) => `    ${name.padEnd(sName)}  ${rule ? `${type.padEnd(sType)}  ${rule}` : type}`);
     return `CREATE TABLE IF NOT EXISTS ${pathOf(aSpec)} (\n${sColumns.join(',\n')}\n)`;
 };
-const createIndex = (aSpec: SysTableSpec, { name, columns, unique }: SysTableSpec['indexes'][number]) =>
+const createIndex = (aSpec: OwnTableSpec, { name, columns, unique }: OwnTableSpec['indexes'][number]) =>
     `CREATE ${unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS ${name} ON ${pathOf(aSpec)} (${columns.join(', ')})`;
 
 /** What is run to make it, to read and to copy. */
-export const setupSql = (aSpec: SysTableSpec) =>
+export const setupSql = (aSpec: OwnTableSpec) =>
     [createTable(aSpec), ...aSpec.indexes.map((aIndex) => createIndex(aSpec, aIndex))].map((aSql) => `${aSql};`).join('\n');
 
 /** A column or an index that is not as it should be. */
@@ -78,17 +78,17 @@ export type SetupResult<T> = { ok: true; steps: SetupStep[]; data: T } | { ok: f
 /** 5 → VARCHAR. An engine's new type keeps its number. */
 const typeName = (aCode: number) => TABLE_COLUMN_TYPE.find(({ key }) => key === Number(aCode))?.value ?? `type ${aCode}`;
 
-const inTable = ({ id, databaseId }: SysTable, aAlias = '') => `${aAlias}TABLE_ID = ${id} AND ${aAlias}DATABASE_ID = ${databaseId}`;
+const inTable = ({ id, databaseId }: CatalogEntry, aAlias = '') => `${aAlias}TABLE_ID = ${id} AND ${aAlias}DATABASE_ID = ${databaseId}`;
 
 /** The columns of the spec the table lacks, or has as another type. */
-const compareColumns = async (aSpec: SysTableSpec, aTable: SysTable) => {
+const compareColumns = async (aSpec: OwnTableSpec, aTable: CatalogEntry) => {
     const sColumns = new Map(
         (await readRows(`SELECT NAME, TYPE, LENGTH FROM M$SYS_COLUMNS WHERE ${inTable(aTable)}`)).map(([aName, aType, aLength]) => [
             aName,
             { type: typeName(aType), length: Number(aLength) },
         ]),
     );
-    const diffsOf = (aColumns: SysTableSpec['columns']) =>
+    const diffsOf = (aColumns: OwnTableSpec['columns']) =>
         aColumns.flatMap(({ name, type }): ShapeDiff[] => {
             const [, sType, sLength] = /^(\w+)(?:\((\d+)\))?$/.exec(type) as RegExpExecArray;
             const sFound = sColumns.get(name);
@@ -100,7 +100,7 @@ const compareColumns = async (aSpec: SysTableSpec, aTable: SysTable) => {
 };
 
 /** What the table that is there lacks of what is needed. */
-const compareShape = async (aSpec: SysTableSpec, aTable: SysTable) => {
+const compareShape = async (aSpec: OwnTableSpec, aTable: CatalogEntry) => {
     const sColumns = await compareColumns(aSpec, aTable);
     const sIndexes = new Map<string, string[]>();
     const sIndexRows = await readRows(
@@ -117,14 +117,14 @@ const compareShape = async (aSpec: SysTableSpec, aTable: SysTable) => {
     return { ...sColumns, indexes };
 };
 
-const presentOptional = (aSpec: SysTableSpec, aLacking: readonly ShapeDiff[]) =>
+const presentOptional = (aSpec: OwnTableSpec, aLacking: readonly ShapeDiff[]) =>
     aSpec.columns.filter(({ name, optional }) => optional && !aLacking.some((aDiff) => aDiff.name === name)).map(({ name }) => name);
 
 /** The optional columns the table has. */
-export const optionalColumns = async (aSpec: SysTableSpec, aTable: SysTable): Promise<string[]> => presentOptional(aSpec, (await compareColumns(aSpec, aTable)).optional);
+export const optionalColumns = async (aSpec: OwnTableSpec, aTable: CatalogEntry): Promise<string[]> => presentOptional(aSpec, (await compareColumns(aSpec, aTable)).optional);
 
 /** Adds the optional columns a table of ours does not have yet. Answers those it has then: one that was refused is done without. */
-export const addOptionalColumns = async (aSpec: SysTableSpec, aTable: SysTable): Promise<string[]> => {
+export const addOptionalColumns = async (aSpec: OwnTableSpec, aTable: CatalogEntry): Promise<string[]> => {
     const { columns, optional } = await compareColumns(aSpec, aTable);
     // another structure: not ours to add to
     const sMissing = columns.length ? [] : optional.filter(({ found }) => !found);
@@ -158,7 +158,7 @@ class ShapeError extends Error {
  * Makes sure the table is there and is what it should be, then does `aUse` as the last step (it answers its data and a
  * note). `aReport` is told of every change. Rejects only when a request was cancelled with its session.
  */
-export const setUpSysTable = async <T>(aSpec: SysTableSpec, aUse: () => Promise<{ data: T; note: string | { found: SetupNote } }>, aReport?: SetupReport): Promise<SetupResult<T>> => {
+export const setUpOwnTable = async <T>(aSpec: OwnTableSpec, aUse: () => Promise<{ data: T; note: string | { found: SetupNote } }>, aReport?: SetupReport): Promise<SetupResult<T>> => {
     const sSteps: SetupStep[] = Object.values(SETUP).map(() => ({ state: 'wait', ms: 0 }));
     let sAt: number = SETUP.check;
     const put = (aStep: SetupStep) => {
@@ -184,7 +184,7 @@ export const setUpSysTable = async <T>(aSpec: SysTableSpec, aUse: () => Promise<
 
     try {
         const { found } = await step(SETUP.check, async () => {
-            const sFound = await findSysTable(aSpec.name);
+            const sFound = await findOwnTable(aSpec.name);
             return { found: sFound, note: { found: sFound ? ('name-taken' as const) : ('name-free' as const) } };
         });
         await step(SETUP.table, async () => {
@@ -206,7 +206,7 @@ export const setUpSysTable = async <T>(aSpec: SysTableSpec, aUse: () => Promise<
             return { note: sMissing.map(({ name }) => name.replace(aSpec.name, '')).join(', ') };
         });
         await step(SETUP.shape, async () => {
-            const sTable = await findSysTable(aSpec.name);
+            const sTable = await findOwnTable(aSpec.name);
             if (!sTable) throw new SetupError('table-missing', 'The table is not there any more.');
             const { columns, optional, indexes } = await compareShape(aSpec, sTable);
             const sDiffs = [...columns, ...indexes];

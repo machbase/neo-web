@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { LuCircleCheck, LuCircleMinus, LuCircleX, LuLoaderCircle, LuTriangleAlert } from 'react-icons/lu';
-import { listImportJobs, recordsImportJobs, SILENT_MS, type ImportJob, type ImportJobFilter, type ImportJobStatus } from '@/api/repository/importJobs';
+import { listImportJobs, SILENT_MS, type ImportJob, type ImportJobFilter, type ImportJobStatus } from '@/api/repository/importJobs';
 import type { CatalogTable } from '@/api/repository/catalog';
 import { StatementError } from '@/api/repository/sysTable';
 import type { ScreenKind } from '@/features/tabs/core/screens';
@@ -41,7 +41,7 @@ export const useLastLoad = (aScreen: ScreenKind, aFilter: ImportJobFilter, aMatc
         sWasActive.current = sIsActive;
     }, [sIsActive]);
     const sKey = JSON.stringify(aFilter);
-    const { data, error, reload } = useRead(recordsImportJobs() ? `${sKey}${sTimes}` : null, async () => {
+    const { data, error, reload } = useRead(`${sKey}${sTimes}`, async () => {
         const sRead = await listImportJobs(aFilter);
         if (sRead.status === 'error') throw new StatementError(sRead.reason);
         return { key: sKey, jobs: sRead.status === 'ok' ? sRead.jobs : [] };
@@ -70,13 +70,12 @@ const Status = ({ job, short }: { job: ImportJob; short?: boolean }) => {
 const useFileLoad = ({ stage, path }: StageFileRef, aScreen: ScreenKind) =>
     useLastLoad(aScreen, { stage }, ({ files }) => files.some((aFile) => aFile.path === path));
 
-/** The latest load of a file: how it ended, the table, and when. Nothing for an account whose loads are not recorded. */
+/** The latest load of a file: how it ended, the table, and when. */
 export const FileLoad = ({ file, screen, label }: { file: StageFileRef; screen: ScreenKind; label: (aContent: React.ReactNode) => React.ReactNode }) => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
     const { job, error } = useFileLoad(file, screen);
     const { showLoads } = useFileActions();
-    if (!recordsImportJobs()) return null;
     const sWords = job ? `${job.table}, ${shortTime(job.createdAt)}` : undefined;
     return label(
         job ? (
@@ -139,8 +138,8 @@ export const FileLoadLine = ({ file }: { file: StageFileRef }) => {
                 {job.table}, {shortTime(job.createdAt)}
             </HeaderLoad>
         );
-    // an account whose loads are not recorded, or not read yet
-    if (!recordsImportJobs() || (job === undefined && !error)) return null;
+    // not read yet
+    if (job === undefined && !error) return null;
     return (
         <span className={styles.noLoad} title={error}>
             {job === null ? t('workspace.stages.last-load.none.label') : `${t('workspace.stages.last-load.title')} · ${t('workspace.stages.last-load.error')}`}

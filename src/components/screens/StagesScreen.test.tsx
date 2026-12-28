@@ -76,12 +76,12 @@ it('shows the first file that can be read, and leaves word for the tools', async
     expect(mockOpenEditor).toHaveBeenCalledWith('sql', { code: stages.stageFileQuery(sFile) });
 });
 
-it('neither asks for nor tells of loads for an account whose loads are not recorded', async () => {
+it('tells the last load of a file to an account other than SYS too, from its own loads', async () => {
     mockIsAdmin.mockReturnValue(false);
     show();
     await screen.findByTestId('grid');
-    expect(listImportJobs).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('stage-file-load')).toBeNull();
+    expect(await screen.findByTestId('stage-file-load')).toHaveTextContent('VIB');
+    expect(listImportJobs).toHaveBeenCalledWith({ stage: 'SYS.PLC' });
 });
 
 it('does not read a file of another format, and says why one could not be read', async () => {

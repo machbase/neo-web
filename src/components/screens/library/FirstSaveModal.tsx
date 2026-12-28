@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { LuFile } from 'react-icons/lu';
 import { DOCUMENT_TABLE, type WorkspaceFailure } from '@/api/repository/workspaceDocs';
-import { SETUP } from '@/api/repository/sysTableSetup';
+import { SETUP } from '@/api/repository/ownTableSetup';
 import { Button, Modal } from '@/design-system/components';
 import { SetupSteps } from '../setup/SetupSteps';
 import { DocumentDialog } from './DocumentDialog';

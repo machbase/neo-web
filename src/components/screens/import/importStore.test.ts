@@ -1328,7 +1328,8 @@ it('keeps the checked mapping for every file and the recorded job if choices cha
     mapColumn(0, 'VAL');
     setWriteMode('replace');
     await checkRows();
-    const sRecord = jest.spyOn(importJobs, 'updateImportJob');
+    const sAdd = jest.spyOn(importJobs, 'addImportJob').mockResolvedValue(undefined);
+    const sRecord = jest.spyOn(importJobs, 'updateImportJob').mockResolvedValue(undefined);
     try {
         let finish!: () => void;
         mock(runStatement).mockReturnValueOnce(new Promise<void>((aResolve) => (finish = aResolve)));
@@ -1340,6 +1341,7 @@ it('keeps the checked mapping for every file and the recorded job if choices cha
         expect(mock(insertRows).mock.calls.map(([, rows]) => rows)).toEqual([[['10']], [['20']]]);
         expect(sRecord).toHaveBeenLastCalledWith(expect.objectContaining({ spec: expect.objectContaining({ mapping: { A: 'VAL' } }) }));
     } finally {
+        sAdd.mockRestore();
         sRecord.mockRestore();
     }
 });

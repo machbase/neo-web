@@ -1,5 +1,4 @@
 import { atom } from 'recoil';
-import type { WorkspaceShare } from '@/api/repository/workspaceAccess';
 import type { WorkspaceDoc, WorkspaceFailure } from '@/api/repository/workspaceDocs';
 
 export interface LibraryState {
@@ -8,10 +7,6 @@ export interface LibraryState {
     /** When `docs` was read, once it was. */
     loadedAt?: number;
     error?: WorkspaceFailure;
-    /** Whom each document is shared with, by its id; undefined while that is not known. */
-    shares?: Record<string, WorkspaceShare[]>;
-    /** They could not be read, the last time they were asked for. */
-    sharesUnread?: boolean;
 }
 
 export const EMPTY_LIBRARY: LibraryState = { docs: [], loading: false };

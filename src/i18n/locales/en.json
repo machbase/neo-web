@@ -9921,18 +9921,6 @@
             "own": {
                 "title": "My documents"
             },
-            "shared-in": {
-                "title": "Shared with me"
-            },
-            "shared-by": {
-                "label": "From {{name}} · View"
-            },
-            "private": {
-                "label": "Only you"
-            },
-            "share-button": {
-                "label": "Share"
-            },
             "no-match": {
                 "message": "No matching documents"
             },
@@ -9987,15 +9975,6 @@
             "conflict-restore": {
                 "error": "Could not restore a document. A newer version was saved."
             },
-            "conflict-share": {
-                "error": "Could not share a document. A newer version was saved."
-            },
-            "conflict-share-latest": {
-                "error": "Could not share the latest version. A newer version was saved."
-            },
-            "conflict-share-first": {
-                "body": "The document was not shared."
-            },
             "conflict-delete": {
                 "error": "Could not delete a document. A newer version was saved."
             },
@@ -10037,9 +10016,6 @@
             },
             "restored": {
                 "label": "Restored from v{{version}}"
-            },
-            "same-as": {
-                "label": "Same as v{{version}}"
             },
             "created": {
                 "label": "First saved"
@@ -10196,9 +10172,6 @@
             "renamed": {
                 "summary": "Renamed: {{from}} → {{to}}",
                 "label": "Renamed"
-            },
-            "saved-by": {
-                "label": "Saved by {{name}}"
             },
             "working-out": {
                 "label": "Working out what changed"
@@ -10474,79 +10447,6 @@
                     "label": "Analysis"
                 }
             },
-            "share": {
-                "title": "Share document",
-                "body": "The accounts you select can only view the shared version (v{{version}}). They will not see what you save later.",
-                "loading": {
-                    "message": "Loading the accounts…"
-                },
-                "none": {
-                    "message": "There are no other accounts to share with."
-                },
-                "save": {
-                    "label": "Save"
-                },
-                "error": "Sharing was not saved."
-            },
-            "share-first": {
-                "body": "The accounts you select can only view the latest version (v{{version}}). They will not see what you save later.",
-                "error": "The document was not shared."
-            },
-            "share-latest": {
-                "label": "Share latest version",
-                "tooltip": "The accounts this document is shared with will see the latest version instead of v{{version}}.",
-                "success_one": "{{count}} account can view the latest version",
-                "success_other": "{{count}} accounts can view the latest version",
-                "error": "The shared version was not changed."
-            },
-            "share-version": {
-                "success_one": "{{count}} account can view v{{version}}",
-                "success_other": "{{count}} accounts can view v{{version}}",
-                "error": "Could not share v{{version}}. {{reason}}"
-            },
-            "share-none": {
-                "success": "Only you can view it now"
-            },
-            "share-unconfirmed": {
-                "error": "Could not check whether it was shared."
-            },
-            "share-load": {
-                "error": "Could not load the accounts it is shared with."
-            },
-            "shared-with": {
-                "label": "Shared with {{names}}"
-            },
-            "shared-count": {
-                "label_one": "Shared with {{count}} account",
-                "label_other": "Shared with {{count}} accounts"
-            },
-            "shared-version": {
-                "label_one": "v{{version}} shared with {{count}} account",
-                "label_other": "v{{version}} shared with {{count}} accounts"
-            },
-            "shared-now": {
-                "label": "Shared"
-            },
-            "shared-unknown": {
-                "label": "Sharing unknown"
-            },
-            "delete-shared": {
-                "body_one": "The account it is shared with will no longer see it.",
-                "body_other": "The {{count}} accounts it is shared with will no longer see it."
-            },
-            "delete-shared-unknown": {
-                "body": "The accounts it is shared with will no longer see it."
-            },
-            "shared-none": {
-                "title": "No documents shared with you",
-                "body": "When SYS shares a document with you, it shows here."
-            },
-            "unshared": {
-                "body": "It has been deleted, or is no longer shared with you."
-            },
-            "view-only": {
-                "label": "Shared with you · View only"
-            },
             "layout": {
                 "title": "Layout",
                 "version": {
@@ -10742,10 +10642,6 @@
             "busy": {
                 "error": "A load is running. Import again after it ends."
             },
-            "denied": {
-                "title": "For now only the SYS account can see the load history",
-                "body": "Files imported by other accounts are not recorded."
-            },
             "no-match": {
                 "title": "No jobs match",
                 "body": "Change the table or status, or clear the search."
@@ -10753,10 +10649,6 @@
         },
         "history": {
             "title": "Query history",
-            "denied": {
-                "title": "Only the SYS account has a query history for now",
-                "body": "SQL run by other accounts is not recorded."
-            },
             "record": {
                 "error": "The last SQL you ran could not be recorded. {{reason}}"
             },
@@ -10908,9 +10800,6 @@
             },
             "truncated-sql": {
                 "hint": "The end of this long SQL was not saved."
-            },
-            "account-missing": {
-                "error": "The account {{account}} was not found."
             },
             "stopped": {
                 "message": "SQL is not being recorded."
@@ -11768,9 +11657,6 @@
             "start": {
                 "label": "Start recording"
             },
-            "denied": {
-                "message": "Only the SYS account can start recording."
-            },
             "running": {
                 "title": "Getting ready to record",
                 "body": "Creating the table and checking that it works.",
@@ -11883,7 +11769,7 @@
             },
             "check": {
                 "label": "Check that it can be created",
-                "hint": "The account, and a table with the same name"
+                "hint": "A table with the same name"
             },
             "table": {
                 "label": "Create the table"
@@ -11899,10 +11785,10 @@
                 "hint": "The columns and indexes it needs"
             },
             "name-taken": {
-                "hint": "SYS account, a table with this name is there"
+                "hint": "A table with this name is there"
             },
             "name-free": {
-                "hint": "SYS account, no table with this name"
+                "hint": "No table with this name"
             },
             "present": {
                 "hint": "Already there, skipped"

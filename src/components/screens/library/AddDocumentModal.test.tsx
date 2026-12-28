@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { listStageFiles } from '@/api/repository/stages';
 import { createWorkspaceDoc, listWorkspaceDocs } from '@/api/repository/workspaceDocs';
-import type { SetupReport, SetupStep } from '@/api/repository/sysTableSetup';
+import type { SetupReport, SetupStep } from '@/api/repository/ownTableSetup';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { isCurUserEqualAdmin } from '@/utils';
 import { AddDocumentModal } from './AddDocumentModal';

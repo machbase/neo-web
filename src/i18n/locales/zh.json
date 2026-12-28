@@ -9906,18 +9906,6 @@
             "own": {
                 "title": "我的文档"
             },
-            "shared-in": {
-                "title": "共享给我的文档"
-            },
-            "shared-by": {
-                "label": "{{name}} 所有 · 可查看"
-            },
-            "private": {
-                "label": "仅自己可见"
-            },
-            "share-button": {
-                "label": "共享"
-            },
             "no-match": {
                 "message": "没有匹配的文档"
             },
@@ -9971,15 +9959,6 @@
             "conflict-restore": {
                 "error": "已有更新的版本，无法还原文档。"
             },
-            "conflict-share": {
-                "error": "已有更新的版本，无法共享文档。"
-            },
-            "conflict-share-latest": {
-                "error": "已有更新的版本，无法共享最新版本。"
-            },
-            "conflict-share-first": {
-                "body": "文档未共享。"
-            },
             "conflict-delete": {
                 "error": "已有更新的版本，无法删除文档。"
             },
@@ -10021,9 +10000,6 @@
             },
             "restored": {
                 "label": "从 v{{version}} 还原"
-            },
-            "same-as": {
-                "label": "与 v{{version}} 相同"
             },
             "created": {
                 "label": "首次保存"
@@ -10178,9 +10154,6 @@
             "renamed": {
                 "summary": "重命名：{{from}} → {{to}}",
                 "label": "已重命名"
-            },
-            "saved-by": {
-                "label": "由 {{name}} 保存"
             },
             "working-out": {
                 "label": "正在比较更改"
@@ -10450,74 +10423,6 @@
                     "label": "分析"
                 }
             },
-            "share": {
-                "title": "共享文档",
-                "body": "所选账号只能查看正在共享的版本（v{{version}}）。之后保存的内容不会显示给他们。",
-                "loading": {
-                    "message": "正在加载账号…"
-                },
-                "none": {
-                    "message": "没有可共享的其他账号。"
-                },
-                "save": {
-                    "label": "保存"
-                },
-                "error": "未能保存共享设置。"
-            },
-            "share-first": {
-                "body": "所选账号只能查看最新版本（v{{version}}）。之后保存的内容不会显示给他们。",
-                "error": "无法共享。"
-            },
-            "share-latest": {
-                "label": "共享最新版本",
-                "tooltip": "可查看此文档的账号看到的版本将从 v{{version}} 变为最新版本。",
-                "success_other": "{{count}} 个账号可以查看最新版本",
-                "error": "正在共享的版本未更改。"
-            },
-            "share-version": {
-                "success_other": "{{count}} 个账号可以查看 v{{version}}",
-                "error": "无法共享 v{{version}}。{{reason}}"
-            },
-            "share-none": {
-                "success": "现在仅自己可见"
-            },
-            "share-unconfirmed": {
-                "error": "无法确认是否已共享。"
-            },
-            "share-load": {
-                "error": "无法加载可查看此文档的账号。"
-            },
-            "shared-with": {
-                "label": "已共享给 {{names}}"
-            },
-            "shared-count": {
-                "label_other": "已共享给 {{count}} 个账号"
-            },
-            "shared-version": {
-                "label_other": "v{{version}} 已共享给 {{count}} 个账号"
-            },
-            "shared-now": {
-                "label": "共享中"
-            },
-            "shared-unknown": {
-                "label": "共享状态未知"
-            },
-            "delete-shared": {
-                "body_other": "可查看此文档的 {{count}} 个账号也将无法再查看。"
-            },
-            "delete-shared-unknown": {
-                "body": "可查看此文档的账号也将无法再查看。"
-            },
-            "shared-none": {
-                "title": "没有共享给您的文档",
-                "body": "SYS 账号共享文档后，会显示在这里。"
-            },
-            "unshared": {
-                "body": "此文档已删除或不再共享给您。"
-            },
-            "view-only": {
-                "label": "共享给您的文档 · 仅可查看"
-            },
             "layout": {
                 "title": "布局",
                 "version": {
@@ -10709,10 +10614,6 @@
             "busy": {
                 "error": "正在加载。请在加载结束后重新导入。"
             },
-            "denied": {
-                "title": "目前只有 SYS 账户可以查看加载历史",
-                "body": "不会记录其他账户导入的文件。"
-            },
             "no-match": {
                 "title": "没有匹配的任务",
                 "body": "请更改表或状态，或清除搜索条件。"
@@ -10720,10 +10621,6 @@
         },
         "history": {
             "title": "查询历史",
-            "denied": {
-                "title": "目前仅 SYS 账号可使用查询历史",
-                "body": "其他账号执行的 SQL 不会被记录。"
-            },
             "record": {
                 "error": "无法记录上次执行的 SQL。{{reason}}"
             },
@@ -10872,9 +10769,6 @@
             },
             "truncated-sql": {
                 "hint": "SQL 过长，末尾部分未保存。"
-            },
-            "account-missing": {
-                "error": "未找到账户 {{account}}。"
             },
             "stopped": {
                 "message": "SQL 当前未被记录。"
@@ -11721,9 +11615,6 @@
             "start": {
                 "label": "开始记录"
             },
-            "denied": {
-                "message": "只有 SYS 账户可以开始记录。"
-            },
             "running": {
                 "title": "正在准备记录",
                 "body": "正在创建表并检查其是否可用。",
@@ -11836,7 +11727,7 @@
             },
             "check": {
                 "label": "检查是否可以创建",
-                "hint": "账户以及同名的表"
+                "hint": "是否已有同名的表"
             },
             "table": {
                 "label": "创建表"
@@ -11852,10 +11743,10 @@
                 "hint": "所需的列和索引"
             },
             "name-taken": {
-                "hint": "SYS 账户，已有同名的表"
+                "hint": "已有同名的表"
             },
             "name-free": {
-                "hint": "SYS 账户，没有同名的表"
+                "hint": "没有同名的表"
             },
             "present": {
                 "hint": "已存在，已跳过"

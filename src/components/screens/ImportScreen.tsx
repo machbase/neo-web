@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { LuCheck } from 'react-icons/lu';
 import { useRecoilState, useSetRecoilState } from 'recoil';
-import { recordsImportJobs } from '@/api/repository/importJobs';
 import { listStageEntries } from '@/api/repository/stages';
 import { Screen, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
@@ -178,7 +177,7 @@ export const ImportScreen = () => {
                         ) : step === 2 ? (
                             <CheckStep state={state} />
                         ) : (
-                            <LoadStep state={state} onOpenTable={openTable} onOpenHistory={recordsImportJobs() ? openHistory : undefined} />
+                            <LoadStep state={state} onOpenTable={openTable} onOpenHistory={openHistory} />
                         )}
                     </>
                 )}

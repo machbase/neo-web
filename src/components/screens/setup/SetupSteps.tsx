@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCircle, LuCircleCheck, LuCircleMinus, LuCircleX, LuLoaderCircle, LuTriangleAlert } from 'react-icons/lu';
-import { SETUP, type SetupFailure, type SetupNote, type SetupStep, type SysTableSpec } from '@/api/repository/sysTableSetup';
+import { SETUP, type SetupFailure, type SetupNote, type SetupStep, type OwnTableSpec } from '@/api/repository/ownTableSetup';
 import { formatDuration } from '../history/historyModel';
 import { countText, setupFailureText } from './setupText';
 import styles from './SetupSteps.module.scss';
@@ -23,7 +23,7 @@ const noteText = (aNote: SetupNote, t: TFunction) => {
 };
 
 export interface SetupStepsProps {
-    spec: SysTableSpec;
+    spec: OwnTableSpec;
     /** The last step: the use the table is made for. */
     use: { name: string; note: string };
     steps: readonly SetupStep[];

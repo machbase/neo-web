@@ -9,7 +9,6 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
 import { gCatalogTarget } from '@/recoil/catalog';
 import { gLoadsTarget } from '@/recoil/stages';
-import { isCurUserEqualAdmin } from '@/utils';
 import catalog from './catalog/Catalog.module.scss';
 import { importAgain, stopLoad } from './import/importStore';
 import { count } from './import/text';
@@ -22,7 +21,7 @@ import styles from './loads/Loads.module.scss';
 
 // Load history (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages2.js M.loads): the files this account loaded in the
 // last 14 days, a row a load, which opens where it stands. The page that loads writes `_NEO_IMPORT_JOB`
-// (api/repository/importJobs.ts); it is SYS's table, so for now only SYS has a history.
+// (api/repository/importJobs.ts); each account has its own.
 // Register: features/tabs/core/screens.ts (kind 'loads'), components/screens/index.ts (renderer).
 
 const PAGE_SIZE = 100;
@@ -99,16 +98,6 @@ export const LoadsScreen = () => {
             {t('workspace.home.import.label')}
         </Button>
     );
-
-    if (!isCurUserEqualAdmin())
-        return (
-            <Screen.Root className={catalog.screen} data-testid="screen-loads">
-                <Screen.Header title={sTitle} />
-                <Screen.State variant="denied" title={t('workspace.loads.denied.title')}>
-                    {t('workspace.loads.denied.body')}
-                </Screen.State>
-            </Screen.Root>
-        );
 
     if (loads ? !loads.length && !sFilter.table : !loading)
         return (

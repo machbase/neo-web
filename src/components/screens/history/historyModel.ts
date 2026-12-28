@@ -91,7 +91,6 @@ export const groupByDay = (aRuns: readonly DatedRun[]): DayGroup[] => {
 
 export const historyReason = (reason: QueryHistoryReason, t: TFunction) => {
     if (typeof reason === 'string') return reason;
-    if (reason.code === 'account-missing') return t('workspace.history.account-missing.error', { account: reason.account });
     if (reason.code === 'table-missing') return t('workspace.setup.table-missing.error');
     return t('workspace.no-response.error');
 };

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { SetupFailure } from '@/api/repository/sysTableSetup';
+import type { SetupFailure } from '@/api/repository/ownTableSetup';
 
 export const countText = ({ columns, indexes }: { columns: number; indexes: number }, t: TFunction) => {
     const sColumns = t('workspace.setup.columns.label', { count: columns });

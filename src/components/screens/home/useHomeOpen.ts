@@ -1,6 +1,5 @@
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { getWorkspaceDoc } from '@/api/repository/workspaceDocs';
-import { getSharedDoc } from '@/api/repository/workspaceShares';
 import { localizeLoadedBoardError } from '@/components/side/FileExplorer/loadBoardFromFile';
 import type { TFunction } from 'i18next';
 import { useCallback, useMemo } from 'react';
@@ -14,11 +13,9 @@ import { useManagementTabs, useTabRuntimeCommands, useTabsRuntimeStore } from '@
 import { SCREEN_TITLES, type ScreenKind } from '@/features/tabs/core/screens';
 import { Toast } from '@/design-system/components';
 import { gImportFiles } from '@/recoil/importFiles';
-import { extractionExtension, isCurUserEqualAdmin } from '@/utils';
+import { extractionExtension } from '@/utils';
 import type { FavoriteFile } from '@/utils/favoriteFiles';
 import { documentIdOf, getRecentDocuments, getRecentFiles, recordRecentFile, removeRecentFile, sameFile } from '@/utils/recentFiles';
-import { recordDocument } from '../library/recentDocument';
-import { useShowDocument } from '../library/useDocTab';
 import { usePutRow } from '../library/useLibrary';
 import { useOpenDocument } from '../library/useOpenDocument';
 import { workspaceFailureText } from '../library/workspaceFailure';
@@ -49,7 +46,6 @@ export function useHomeOpen() {
     const openFile = useOpenFileTab();
     const openTemplate = useOpenTemplate();
     const openDocument = useOpenDocument();
-    const showDocument = useShowDocument();
     const begin = useBeginOpen();
     const putRow = usePutRow();
     const setImportFiles = useSetRecoilState(gImportFiles);
@@ -65,12 +61,11 @@ export function useHomeOpen() {
         [store, commands],
     );
 
-    /** A document at its latest version: in its editor, or in My workspace for an account it is shared with. Answers whether it was gone, and taken off the recent files. */
+    /** A document at its latest version: in its editor. Answers whether it was gone, and taken off the recent files. */
     const fromWorkspace = useCallback(
         async (aId: string, aFile: FavoriteFile): Promise<boolean> => {
             const sRequest = begin();
-            const sIsOwner = isCurUserEqualAdmin();
-            const sResult = await (sIsOwner ? getWorkspaceDoc : getSharedDoc)(aId).catch(() => undefined);
+            const sResult = await getWorkspaceDoc(aId).catch(() => undefined);
             const sIsFocused = !!sRequest?.canFocus();
             const sIsCurrent = !!sRequest?.current();
             sRequest?.release();
@@ -78,26 +73,19 @@ export function useHomeOpen() {
             if (!sResult || !sIsCurrent) return false;
             if (sResult.ok) {
                 putRow(sResult.data);
-                if (sIsOwner) openDocument(sResult.data, sResult.data.version, sResult.data.content, sIsFocused);
-                else {
-                    recordDocument(sResult.data);
-                    if (sIsFocused) showDocument(aId);
-                }
+                openDocument(sResult.data, sResult.data.version, sResult.data.content, sIsFocused);
                 return false;
             }
             const sIsGone = sResult.cause === 'missing' && getRecentDocuments().some((aRecent) => sameFile(aRecent, aFile));
             showTranslatedToast(
                 Toast.error,
-                (t) => {
-                    const reason = sResult.cause === 'missing' && !sIsOwner ? t('workspace.library.unshared.body') : workspaceFailureText(sResult, t);
-                    return t(sIsGone ? 'workspace.home.missing-document.error' : 'workspace.library.open.error', { name: aFile.name, reason });
-                },
+                (t) => t(sIsGone ? 'workspace.home.missing-document.error' : 'workspace.library.open.error', { name: aFile.name, reason: workspaceFailureText(sResult, t) }),
                 { id: 'workspace-open' },
             );
             if (sIsGone) removeRecentFile(aFile);
             return sIsGone;
         },
-        [begin, putRow, openDocument, showDocument],
+        [begin, putRow, openDocument],
     );
 
     /** Answers whether the file was gone, and taken off the recent files. */

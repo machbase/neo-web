@@ -1,12 +1,11 @@
 import { toEpochMs } from '@/components/newBoard/serverMetrics';
-import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 import { clipBytes, historyErrorText, sqlHistoryText } from '@/utils/sqlHistoryText';
-import { findSysTable, hasSysTable, readRows, runStatement, NoAnswerError, StatementError } from './sysTable';
-import { addOptionalColumns, optionalColumns, SetupError, setUpSysTable, type SetupReport, type SysTableSpec } from './sysTableSetup';
+import { accountName, findOwnTable, hasOwnTable, ownTable, readRows, runStatement, NoAnswerError, StatementError } from './sysTable';
+import { addOptionalColumns, optionalColumns, SetupError, setUpOwnTable, type SetupReport, type OwnTableSpec } from './ownTableSetup';
 
-// The account's own SQL runs (#1610), kept with SQL in the SYS table `_NEO_QUERY_HISTORY` (design 2.3).
-// Only the SQL editor records (`recordQueryRun`), and only for SYS: another account may neither write nor read a SYS table.
+// The account's own SQL runs (#1610), kept with SQL in its own table `_NEO_QUERY_HISTORY` (design 3.1).
+// Only the SQL editor records (`recordQueryRun`).
 // The table is made when recording is started from the screen (`startRecording`), and by nothing else; without it no run is kept.
 
 export type QueryRunStatus = 'completed' | 'failed' | 'cancelled';
@@ -52,7 +51,7 @@ export interface QueryRun {
 
 // Server text is opaque. Keep locally generated errors separate so a language change
 // can update the message without repeating a query or a delete.
-export type QueryHistoryReason = string | { code: 'account-missing'; account: string } | { code: 'no-response' } | { code: 'table-missing' };
+export type QueryHistoryReason = string | { code: 'no-response' } | { code: 'table-missing' };
 
 export type QueryHistoryRead =
     | { status: 'ok'; runs: QueryRun[] }
@@ -61,8 +60,8 @@ export type QueryHistoryRead =
     | { status: 'error'; reason: QueryHistoryReason };
 
 const TABLE_NAME = '_NEO_QUERY_HISTORY';
-export const QUERY_HISTORY_TABLE = `MACHBASEDB.SYS.${TABLE_NAME}`;
-/** As many as are kept for one account (design 2.3). */
+export const queryHistoryTable = () => ownTable(TABLE_NAME);
+/** As many as are kept (design 3.1). */
 const MAX_RUNS = 1000;
 const MAX_DAYS = 14;
 const CLEAN_EVERY = 60_000;
@@ -86,22 +85,7 @@ const COLUMNS = [
 /** Added to the table after its first version: one that is there may not have them. */
 const PHASE_COLUMNS = { parse: 'PARSE_MS', execute: 'EXECUTE_MS', receive: 'RECEIVE_MS', render: 'RENDER_MS' } as const satisfies Record<keyof RunPhases, string>;
 
-class MissingAccount extends StatementError {
-    constructor(readonly account: string) {
-        super(`The account ${account} was not found.`);
-    }
-}
-
-/** Runs belong to an account by its number, not its name: an account made again under the same name is another one. */
-const accountId = async (): Promise<number> => {
-    const sName = (getUserName() || 'SYS').toUpperCase();
-    const sId = (await readRows(`SELECT USER_ID FROM M$SYS_USERS WHERE NAME = ${sqlString(sName)}`))[0]?.[0];
-    if (sId === undefined || sId === null || !Number.isInteger(Number(sId))) throw new MissingAccount(sName);
-    return Number(sId);
-};
-
 const reasonOf = (error: unknown): QueryHistoryReason => {
-    if (error instanceof MissingAccount) return { code: 'account-missing', account: error.account };
     if (error instanceof NoAnswerError || (error instanceof StatementError && !error.reason)) return { code: 'no-response' };
     return error instanceof Error ? error.message : String(error);
 };
@@ -142,12 +126,12 @@ export const toQueryRun = (aRow: readonly unknown[], aPhaseColumns: readonly str
 /** The account's runs since a time (epoch ms), newest first. */
 export const getQueryHistory = async (aFrom: number): Promise<QueryHistoryRead> => {
     try {
-        const sTable = await findSysTable(TABLE_NAME);
+        const sTable = await findOwnTable(TABLE_NAME);
         if (!sTable) return { status: 'off' };
         const sPhaseColumns = await optionalColumns(HISTORY_TABLE, sTable);
         const sRows = await readRows(
-            `SELECT ${[...COLUMNS, ...sPhaseColumns].join(', ')} FROM ${QUERY_HISTORY_TABLE} WHERE ACCOUNT_ID = ${await accountId()}` +
-                ` AND STARTED_AT >= FROM_TIMESTAMP(${aFrom}000000) ORDER BY STARTED_AT DESC LIMIT ${MAX_RUNS}`,
+            `SELECT ${[...COLUMNS, ...sPhaseColumns].join(', ')} FROM ${queryHistoryTable()} WHERE` +
+                ` STARTED_AT >= FROM_TIMESTAMP(${aFrom}000000) ORDER BY STARTED_AT DESC LIMIT ${MAX_RUNS}`,
         );
         return { status: 'ok', runs: sRows.map((aRow) => toQueryRun(aRow, sPhaseColumns)).filter((aRun): aRun is QueryRun => aRun !== null) };
     } catch (aError) {
@@ -158,7 +142,7 @@ export const getQueryHistory = async (aFrom: number): Promise<QueryHistoryRead> 
 /** Deletes every run of the account. Resolves to why it failed, or null. */
 export const clearQueryHistory = async (): Promise<QueryHistoryReason | null> => {
     try {
-        await runStatement(`DELETE FROM ${QUERY_HISTORY_TABLE} WHERE ACCOUNT_ID = ${await accountId()}`);
+        await runStatement(`DELETE FROM ${queryHistoryTable()}`);
         return null;
     } catch (aError) {
         return reasonOf(aError);
@@ -186,11 +170,10 @@ export interface EditorRun {
     phases?: RunPhases;
 }
 
-export const HISTORY_TABLE: SysTableSpec = {
+export const HISTORY_TABLE: OwnTableSpec = {
     name: TABLE_NAME,
     columns: [
         { name: 'ID', type: 'VARCHAR(36)', rule: 'PRIMARY KEY' },
-        { name: 'ACCOUNT_ID', type: 'INTEGER', rule: 'NOT NULL' },
         { name: 'STARTED_AT', type: 'DATETIME', rule: 'NOT NULL' },
         { name: 'STATUS', type: 'VARCHAR(16)', rule: 'NOT NULL' },
         { name: 'MODE', type: 'VARCHAR(8)', rule: 'NOT NULL' },
@@ -207,13 +190,8 @@ export const HISTORY_TABLE: SysTableSpec = {
         { name: 'RESPONSE_BYTES', type: 'LONG' },
         ...PHASES.map((aPhase) => ({ name: PHASE_COLUMNS[aPhase], type: 'DOUBLE', optional: true })),
     ],
-    indexes: [
-        { name: `${TABLE_NAME}_IX1`, columns: ['ACCOUNT_ID', 'STARTED_AT'] },
-        { name: `${TABLE_NAME}_IX2`, columns: ['STARTED_AT'] },
-    ],
+    indexes: [{ name: `${TABLE_NAME}_IX1`, columns: ['STARTED_AT'] }],
 };
-
-let sCleanedAt = 0;
 
 const newId = () => {
     const sHex = [...crypto.getRandomValues(new Uint8Array(16))].map((aByte) => aByte.toString(16).padStart(2, '0')).join('');
@@ -224,16 +202,15 @@ const STATUS_TEXTS: Readonly<Record<QueryRunStatus, string>> = { completed: 'Com
 const textValue = (aText: string, aBytes: number) => (aText ? sqlString(clipBytes(aText, aBytes)) : 'NULL');
 const numberValue = (aNumber: number | undefined) => (aNumber === undefined ? 'NULL' : String(aNumber));
 
-const insertRun = (aRun: EditorRun, aId: string, aAccount: number, aPhaseColumns: readonly string[]) => {
+const insertRun = (aRun: EditorRun, aId: string, aPhaseColumns: readonly string[], aStatus = STATUS_TEXTS[aRun.status]) => {
     const sSql = sqlHistoryText(aRun.sql);
     // 8192 and an ellipsis fit the column
     const sText = clipBytes(sSql.text, 8192);
     const sError = !aRun.error ? '' : sSql.text ? historyErrorText(aRun.error) : 'Statement details not retained.';
     const sValues: [string, string][] = [
         ['ID', sqlString(aId)],
-        ['ACCOUNT_ID', String(aAccount)],
         ['STARTED_AT', `FROM_TIMESTAMP(${Math.round(aRun.at)}000000)`],
-        ['STATUS', sqlString(STATUS_TEXTS[aRun.status])],
+        ['STATUS', sqlString(aStatus)],
         ['MODE', (aRun.stmtType ? aRun.stmtType === 'explain' : /^explain\b/i.test(sSql.text)) ? "'plan'" : "'sql'"],
         ['SQL_TEXT', textValue(sText, 8200)],
         ['MASKED', sSql.masked || sText !== sSql.text ? '1' : '0'],
@@ -248,19 +225,7 @@ const insertRun = (aRun: EditorRun, aId: string, aAccount: number, aPhaseColumns
         ['RESPONSE_BYTES', numberValue(aRun.bytes)],
         ...PHASES.filter((aPhase) => aPhaseColumns.includes(PHASE_COLUMNS[aPhase])).map((aPhase): [string, string] => [PHASE_COLUMNS[aPhase], numberValue(aRun.phases?.[aPhase])]),
     ];
-    return `INSERT INTO ${QUERY_HISTORY_TABLE} (${sValues.map(([aColumn]) => aColumn).join(', ')}) VALUES (${sValues.map(([, aValue]) => aValue).join(', ')})`;
-};
-
-/** Runs past the days or the number that are kept. */
-const cleanRuns = async (aAccount: number) => {
-    if (Date.now() - sCleanedAt < CLEAN_EVERY) return;
-    sCleanedAt = Date.now();
-    await runStatement(`DELETE FROM ${QUERY_HISTORY_TABLE} WHERE STARTED_AT < FROM_TIMESTAMP(${sCleanedAt - MAX_DAYS * 86_400_000}000000)`);
-    const sPast = (await readRows(`SELECT STARTED_AT FROM ${QUERY_HISTORY_TABLE} WHERE ACCOUNT_ID = ${aAccount} ORDER BY STARTED_AT DESC LIMIT ${MAX_RUNS}, 1`))[0]?.[0];
-    const sPastMs = toEpochMs(sPast);
-    // up to the end of that millisecond: the number read here has lost its last digits
-    if (sPast && Number.isFinite(sPastMs))
-        await runStatement(`DELETE FROM ${QUERY_HISTORY_TABLE} WHERE ACCOUNT_ID = ${aAccount} AND STARTED_AT < FROM_TIMESTAMP(${Math.floor(sPastMs) + 1}000000)`);
+    return `INSERT INTO ${queryHistoryTable()} (${sValues.map(([aColumn]) => aColumn).join(', ')}) VALUES (${sValues.map(([, aValue]) => aValue).join(', ')})`;
 };
 
 /** Runs are not being kept: since when, and why the last one was not. */
@@ -270,58 +235,82 @@ export interface RecordFailure {
     /** The table was there and is not any more. */
     gone: boolean;
 }
-/** The history screen says it: the editor does not. */
-let sRecordFailure: RecordFailure | null = null;
-export const getRecordFailure = () => sRecordFailure;
 
-/** The account's number and the phase columns there are, once the table was seen to be there. */
-let sTarget: { account: number; phaseColumns: readonly string[] } | null = null;
+/** How the recording goes, for the account that is signed in. */
+interface Recording {
+    account: string;
+    /** The phase columns there are, once the table was seen to be there. */
+    phaseColumns?: readonly string[];
+    /** The history screen says it: the editor does not. */
+    failure: RecordFailure | null;
+    cleanedAt: number;
+}
+let sRecording: Recording | undefined;
+/** Another account may sign in without the page being read again: it starts anew. */
+const recording = (): Recording => {
+    const account = accountName();
+    if (sRecording?.account !== account) sRecording = { account, failure: null, cleanedAt: 0 };
+    return sRecording;
+};
+export const getRecordFailure = () => recording().failure;
+
+/** Runs past the days or the number that are kept. */
+const cleanRuns = async (aRecording: Recording) => {
+    const sNow = Date.now();
+    if (sNow - aRecording.cleanedAt < CLEAN_EVERY) return;
+    aRecording.cleanedAt = sNow;
+    await runStatement(`DELETE FROM ${queryHistoryTable()} WHERE STARTED_AT < FROM_TIMESTAMP(${sNow - MAX_DAYS * 86_400_000}000000)`);
+    const sPast = (await readRows(`SELECT STARTED_AT FROM ${queryHistoryTable()} ORDER BY STARTED_AT DESC LIMIT ${MAX_RUNS}, 1`))[0]?.[0];
+    const sPastMs = toEpochMs(sPast);
+    // up to the end of that millisecond: the number read here has lost its last digits
+    if (sPast && Number.isFinite(sPastMs))
+        await runStatement(`DELETE FROM ${queryHistoryTable()} WHERE STARTED_AT < FROM_TIMESTAMP(${Math.floor(sPastMs) + 1}000000)`);
+};
 
 /** Keeps a run of the SQL editor, when the table is there. Never rejects: the statement has run, whether it could be recorded or not. */
 export const recordQueryRun = async (aRun: EditorRun): Promise<void> => {
-    if (!isCurUserEqualAdmin()) return;
-    const sKnown = sTarget !== null;
+    const sMine = recording();
+    const sKnown = sMine.phaseColumns !== undefined;
     try {
-        if (sTarget === null) {
+        if (sMine.phaseColumns === undefined) {
             // asked before each run until it is there: it may be made from another window
-            const sTable = await findSysTable(TABLE_NAME);
+            const sTable = await findOwnTable(TABLE_NAME);
             if (!sTable) {
-                if (sRecordFailure) sRecordFailure = { ...sRecordFailure, gone: true };
+                if (sMine.failure) sMine.failure = { ...sMine.failure, gone: true };
                 return;
             }
-            const account = await accountId();
             // a table made before the phases were kept gets their columns; without them the run is kept all the same
-            const phaseColumns = await addOptionalColumns(HISTORY_TABLE, sTable).catch((aError): string[] => {
+            sMine.phaseColumns = await addOptionalColumns(HISTORY_TABLE, sTable).catch((aError): string[] => {
                 if (aError instanceof StatementError) return [];
                 throw aError;
             });
-            sTarget = { account, phaseColumns };
         }
-        const { account: sMine, phaseColumns } = sTarget;
-        await runStatement(insertRun(aRun, newId(), sMine, phaseColumns));
-        sRecordFailure = null;
+        // another account signed in meanwhile: this is not its run
+        if (recording() !== sMine) return;
+        await runStatement(insertRun(aRun, newId(), sMine.phaseColumns));
+        sMine.failure = null;
         await cleanRuns(sMine).catch(() => undefined);
     } catch (aError) {
-        sTarget = null;
+        sMine.phaseColumns = undefined;
         // a request cancelled with its session says nothing of the recording
         if (!(aError instanceof StatementError)) return;
         // dropped since it was last seen, or refused for another reason: the catalog tells
-        const sGone = sKnown && !(await hasSysTable(TABLE_NAME).catch(() => true));
-        sRecordFailure = { since: sRecordFailure?.since ?? Date.now(), reason: reasonOf(aError), gone: sGone };
+        const sGone = sKnown && !(await hasOwnTable(TABLE_NAME).catch(() => true));
+        sMine.failure = { since: sMine.failure?.since ?? Date.now(), reason: reasonOf(aError), gone: sGone };
     }
 };
 
-/** No account has this number, so a test record left behind is in nobody's history; the days that are kept take it away. */
-const TEST_ACCOUNT = -1;
+/** Not one of the statuses of a run, so a test record left behind is not shown; the days that are kept take it away. */
+const TEST_STATUS = 'Test';
 
 /** Writes a record, reads it back and takes it away. */
 const tryRecord = async () => {
     const sId = newId();
-    const sWhere = `FROM ${QUERY_HISTORY_TABLE} WHERE ID = ${sqlString(sId)}`;
+    const sWhere = `FROM ${queryHistoryTable()} WHERE ID = ${sqlString(sId)}`;
     const sTest: EditorRun = { sql: 'SELECT 1', status: 'completed', at: Date.now(), elapsedMs: 0, file: '', database: '', zone: '', timeFormat: '', rows: 0, bytes: 0 };
     let sTaken = false;
     try {
-        await runStatement(insertRun(sTest, sId, TEST_ACCOUNT, []));
+        await runStatement(insertRun(sTest, sId, [], TEST_STATUS));
         if ((await readRows(`SELECT ID ${sWhere}`)).length !== 1) throw new SetupError('not-read', 'The test record was written but could not be read back.');
         sTaken = true;
         await runStatement(`DELETE ${sWhere}`);
@@ -335,10 +324,11 @@ const tryRecord = async () => {
 
 /** Makes the table, or checks the one that is there, and records from then on. */
 export const startRecording = async (aReport?: SetupReport) => {
-    const sResult = await setUpSysTable(HISTORY_TABLE, tryRecord, aReport);
+    const sMine = recording();
+    const sResult = await setUpOwnTable(HISTORY_TABLE, tryRecord, aReport);
     if (sResult.ok) {
-        sTarget = null;
-        sRecordFailure = null;
+        sMine.phaseColumns = undefined;
+        sMine.failure = null;
     }
     return sResult;
 };

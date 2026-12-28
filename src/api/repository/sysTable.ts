@@ -1,7 +1,9 @@
 import request from '../core';
+import { getUserName } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 
-// SQL over /web/api/query for the SYS tables the workspace screens keep their data in (#1610).
+// SQL over /web/api/query (#1610). What the workspace screens keep is in tables of the account signed in, one set for each
+// account in its own schema: an account cannot give another a right to its tables, so none reads what another keeps.
 
 /** A statement the server refused, or that did not reach it: then there is no `reason`, and a screen says so in its own words. */
 export class StatementError extends Error {
@@ -35,20 +37,29 @@ export const runStatement = async (aSql: string): Promise<void> => {
 };
 
 /** Where the catalog keeps a table. */
-export interface SysTable {
+export interface CatalogEntry {
     id: number;
     databaseId: number;
 }
 
-/** Where the catalog keeps a table of SYS; undefined when there is none. Asked of the catalog, not read from an error's words. */
-export const findSysTable = async (aName: string): Promise<SysTable | undefined> => {
+/** Undefined when there is none. Asked of the catalog, not read from an error's words. */
+const findTable = async (aOwner: string, aName: string): Promise<CatalogEntry | undefined> => {
     const sRow = (
         await readRows(
             'SELECT MT.ID, MT.DATABASE_ID FROM M$SYS_TABLES MT, M$SYS_USERS MU WHERE MT.USER_ID = MU.USER_ID' +
-                ` AND MT.DATABASE_NAME = 'MACHBASEDB' AND MU.NAME = 'SYS' AND MT.NAME = ${sqlString(aName)}`,
+                ` AND MT.DATABASE_NAME = 'MACHBASEDB' AND MU.NAME = ${sqlString(aOwner)} AND MT.NAME = ${sqlString(aName)}`,
         )
     )[0];
     return sRow && { id: sRow[0], databaseId: sRow[1] };
 };
 
-export const hasSysTable = async (aName: string): Promise<boolean> => (await findSysTable(aName)) !== undefined;
+/** A table of the server's own. */
+export const findSysTable = (aName: string) => findTable('SYS', aName);
+
+/** The account signed in, as the catalog writes it. */
+export const accountName = () => String(getUserName() || 'SYS').toUpperCase();
+/** The whole name of a table of the account signed in: asked for each time, as another may sign in without the page being read again. */
+export const ownTable = (aName: string) => `MACHBASEDB.${accountName()}.${aName}`;
+/** Of the account signed in only: SYS sees the ones of the same name that others have. */
+export const findOwnTable = (aName: string) => findTable(accountName(), aName);
+export const hasOwnTable = async (aName: string): Promise<boolean> => (await findOwnTable(aName)) !== undefined;

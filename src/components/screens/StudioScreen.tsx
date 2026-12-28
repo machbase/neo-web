@@ -269,19 +269,17 @@ export const StudioScreen = () => {
                             {t('workspace.studio.open-sql.label')}
                         </Button>
                         <StudioOpenMenu view={sCanOpenSql ? sView : undefined} sources={setup.sources} />
-                        {library.allowed ? (
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                className={catalog.button}
-                                icon={<LuSave size={16} />}
-                                disabled={!sHasSources}
-                                onClick={() => void save()}
-                                data-testid="studio-save"
-                            >
-                                {t('save-dialog.save.label')}
-                            </Button>
-                        ) : null}
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            className={catalog.button}
+                            icon={<LuSave size={16} />}
+                            disabled={!sHasSources}
+                            onClick={() => void save()}
+                            data-testid="studio-save"
+                        >
+                            {t('save-dialog.save.label')}
+                        </Button>
                     </>
                     )
                 }

@@ -2,9 +2,8 @@ import { clearQueryHistory, getQueryHistory, HISTORY_TABLE, toQueryRun } from '.
 
 const mockFetch = jest.fn();
 const mockUser = jest.fn();
-const mockAdmin = jest.fn();
 jest.mock('../core', () => ({ __esModule: true, default: (aConfig: unknown) => mockFetch(aConfig) }));
-jest.mock('@/utils', () => ({ getUserName: () => mockUser(), isCurUserEqualAdmin: () => mockAdmin() }));
+jest.mock('@/utils', () => ({ getUserName: () => mockUser() }));
 
 const FROM = 1765206000000;
 const ROW = ['a', 1766370000000000000, 'Completed', 'sql', 'SELECT ?', 1, null, 'MACHBASEDB', 'trend.sql', 'Asia/Seoul', 38.2, 24, 1, 1800];
@@ -15,14 +14,13 @@ const bad = (svrReason: string) => ({ status: 500, data: { success: false, reaso
 const sqlOf = ({ url, data }: any): string => data?.q ?? decodeURIComponent(url.split('?q=')[1]);
 
 /** Answers each statement by what it reads. */
-const answer = ({ table = good([[7]]), account = good([[1]]), history = good([]) }: Record<string, unknown> = {}) =>
-    mockFetch.mockImplementation(async (aConfig: any) => ((aSql: string) => (aSql.includes('M$SYS_TABLES') ? table : aSql.includes('M$SYS_USERS') ? account : history))(sqlOf(aConfig)));
+const answer = ({ table = good([[7]]), history = good([]) }: Record<string, unknown> = {}) =>
+    mockFetch.mockImplementation(async (aConfig: any) => ((aSql: string) => (aSql.includes('M$SYS_TABLES') ? table : history))(sqlOf(aConfig)));
 const statements = () => mockFetch.mock.calls.map(([aConfig]) => sqlOf(aConfig));
 
 beforeEach(() => {
     mockFetch.mockReset();
     mockUser.mockReset().mockReturnValue('sys');
-    mockAdmin.mockReset().mockReturnValue(true);
 });
 
 describe('a row of the table', () => {
@@ -60,19 +58,18 @@ describe('a row of the table', () => {
     it('is dropped when its status, time or id is not one', () => {
         [0, 1, 2].forEach((aIndex) => expect(toQueryRun(ROW.map((aValue, i) => (i === aIndex ? null : aValue)))).toBeNull());
         expect(toQueryRun(ROW.map((aValue, i) => (i === 2 ? 'Running' : aValue)))).toBeNull();
+        // a test record left behind
+        expect(toQueryRun(ROW.map((aValue, i) => (i === 2 ? 'Test' : aValue)))).toBeNull();
     });
 });
 
 describe('reading the history', () => {
-    it('looks for the table, then reads this account since the given time', async () => {
+    it('looks for the table, then reads it since the given time', async () => {
         answer({ history: good([ROW, PLAN]) });
         await expect(getQueryHistory(FROM)).resolves.toMatchObject({ status: 'ok', runs: [{ id: 'a' }, { id: 'b' }] });
-        const [sTable, , sAccount, sHistory] = statements();
-        expect(sTable).toContain("MT.NAME = '_NEO_QUERY_HISTORY'");
-        expect(sAccount).toBe("SELECT USER_ID FROM M$SYS_USERS WHERE NAME = 'SYS'");
-        expect(sHistory).toContain(
-            'FROM MACHBASEDB.SYS._NEO_QUERY_HISTORY WHERE ACCOUNT_ID = 1 AND STARTED_AT >= FROM_TIMESTAMP(1765206000000000000) ORDER BY STARTED_AT DESC LIMIT 1000',
-        );
+        const [sTable, , sHistory] = statements();
+        expect(sTable).toContain("MU.NAME = 'SYS' AND MT.NAME = '_NEO_QUERY_HISTORY'");
+        expect(sHistory).toContain('FROM MACHBASEDB.SYS._NEO_QUERY_HISTORY WHERE STARTED_AT >= FROM_TIMESTAMP(1765206000000000000) ORDER BY STARTED_AT DESC LIMIT 1000');
     });
 
     it('is off, which is no error, when the catalog has no such table, and reads no further', async () => {
@@ -92,46 +89,30 @@ describe('reading the history', () => {
 });
 
 describe('the account', () => {
-    it('is SYS when the login has no name, and a quote in a name is doubled', async () => {
+    it('is SYS when the login has no name; another reads and deletes in its own table', async () => {
         answer();
         mockUser.mockReturnValue(undefined);
         await getQueryHistory(FROM);
-        expect(statements()[2]).toContain("NAME = 'SYS'");
+        expect(statements()[0]).toContain("MU.NAME = 'SYS'");
         mockFetch.mockClear();
-        mockUser.mockReturnValue("o'neil");
+        mockUser.mockReturnValue('amy');
         await getQueryHistory(FROM);
-        expect(statements()[2]).toContain("NAME = 'O''NEIL'");
-    });
-
-    it('does not mistake a server message for a missing account or missing response', async () => {
-        const reason = 'The account SYS was not found.';
-        answer({ account: bad(reason) });
-        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason });
-        await expect(clearQueryHistory()).resolves.toBe(reason);
-        answer({ account: { success: false } });
-        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason: { code: 'no-response' } });
-        await expect(clearQueryHistory()).resolves.toEqual({ code: 'no-response' });
-        expect(statements().some((aSql) => aSql.includes('MACHBASEDB.SYS.'))).toBe(false);
+        await expect(clearQueryHistory()).resolves.toBeNull();
+        expect(statements()[0]).toContain("MU.NAME = 'AMY'");
+        expect(statements().at(-2)).toContain('FROM MACHBASEDB.AMY._NEO_QUERY_HISTORY WHERE');
+        expect(statements().at(-1)).toBe('DELETE FROM MACHBASEDB.AMY._NEO_QUERY_HISTORY');
     });
 
     it("does not give the browser's words for a cut connection as the server's reason", async () => {
-        answer({ account: { message: 'Network Error' } });
-        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason: { code: 'no-response' } });
-    });
-
-    it('that is not there reads and deletes nothing', async () => {
-        answer({ account: good([]) });
-        const reason = { code: 'account-missing', account: 'SYS' };
-        await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason });
-        await expect(clearQueryHistory()).resolves.toEqual(reason);
-        expect(statements().some((aSql) => aSql.includes('MACHBASEDB.SYS.'))).toBe(false);
+        for (const sAnswer of [{ message: 'Network Error' }, { success: false }]) {
+            answer({ history: sAnswer });
+            await expect(getQueryHistory(FROM)).resolves.toEqual({ status: 'error', reason: { code: 'no-response' } });
+            await expect(clearQueryHistory()).resolves.toEqual({ code: 'no-response' });
+        }
     });
 });
 
-it('deletes the runs of this account only, or says why not', async () => {
-    answer({ account: good([[12]]) });
-    await expect(clearQueryHistory()).resolves.toBeNull();
-    expect(statements().at(-1)).toBe('DELETE FROM MACHBASEDB.SYS._NEO_QUERY_HISTORY WHERE ACCOUNT_ID = 12');
+it('says why the runs could not be deleted', async () => {
     answer({ history: bad('No privilege') });
     await expect(clearQueryHistory()).resolves.toBe('No privilege');
 });
@@ -165,6 +146,29 @@ describe('recording a run of the SQL editor', () => {
         expect(inserts()).toHaveLength(1);
     });
 
+    it('starts anew for another account on the same page, and writes in its table', async () => {
+        answer({ history: bad('disk is full') });
+        const { record, failure } = await page();
+        await record(RUN);
+        expect(failure()).toMatchObject({ reason: 'disk is full' });
+        mockUser.mockReturnValue('amy');
+        expect(failure()).toBeNull();
+        mockFetch.mockClear();
+        answer();
+        await record(RUN);
+        expect(statements()[0]).toContain("MU.NAME = 'AMY'");
+        expect(inserts()).toEqual([expect.stringContaining('INSERT INTO MACHBASEDB.AMY._NEO_QUERY_HISTORY ')]);
+    });
+
+    it('does not keep a run in the table of the account that signed in while the table was looked for', async () => {
+        answer();
+        const { record } = await page();
+        const sRecorded = record(RUN);
+        mockUser.mockReturnValue('amy');
+        await sRecorded;
+        expect(inserts()).toEqual([]);
+    });
+
     it('writes a row for each run, looking for the table once', async () => {
         answer();
         const { record } = await page();
@@ -172,7 +176,7 @@ describe('recording a run of the SQL editor', () => {
         await record({ ...RUN, status: 'failed', error: "ERR-2, near 'kim'", rows: undefined, partial: undefined, bytes: undefined, file: '' });
         expect(statements().filter((aSql) => aSql.includes('M$SYS_TABLES'))).toHaveLength(1);
         expect(inserts()[0]).toContain(
-            `, 1, FROM_TIMESTAMP(${FROM}000000), 'Completed', 'sql', 'SELECT * FROM T WHERE N = ?', 1, NULL, 'MACHBASEDB', 'a/trend.sql', 'LOCAL', 'ns', 1.5, 200, 1, 90)`
+            `, FROM_TIMESTAMP(${FROM}000000), 'Completed', 'sql', 'SELECT * FROM T WHERE N = ?', 1, NULL, 'MACHBASEDB', 'a/trend.sql', 'LOCAL', 'ns', 1.5, 200, 1, 90)`
         );
         expect(inserts()[1]).toContain(`'Failed', 'sql', 'SELECT * FROM T WHERE N = ?', 1, 'ERR-2, near ?', 'MACHBASEDB', NULL, 'LOCAL', 'ns', 1.5, NULL, 0, NULL)`);
     });
@@ -289,7 +293,7 @@ describe('recording a run of the SQL editor', () => {
             const { start } = await page();
             await expect(start()).resolves.toMatchObject({ ok: true });
             expect(inserts()).toHaveLength(1);
-            expect(inserts()[0]).toMatch(/VALUES \('[^']+', -1, /);
+            expect(inserts()[0]).toMatch(/VALUES \('[^']+', FROM_TIMESTAMP\(\d+\), 'Test', /);
             const sId = /VALUES \('([^']+)'/.exec(inserts()[0])![1];
             expect(statements()).toContain(`DELETE FROM MACHBASEDB.SYS._NEO_QUERY_HISTORY WHERE ID = '${sId}'`);
         });
@@ -323,15 +327,6 @@ describe('recording a run of the SQL editor', () => {
         await record(RUN);
         const sDeletes = statements().filter((aSql) => aSql.startsWith('DELETE'));
         expect(sDeletes).toHaveLength(2);
-        expect(sDeletes[0]).not.toContain('ACCOUNT_ID');
-        expect(sDeletes[1]).toContain(`ACCOUNT_ID = 1 AND STARTED_AT < FROM_TIMESTAMP(${sPast + 1}000000)`);
-    });
-
-    it('is left out for an account other than SYS', async () => {
-        answer();
-        mockAdmin.mockReturnValue(false);
-        const { record } = await page();
-        await record(RUN);
-        expect(mockFetch).not.toHaveBeenCalled();
+        expect(sDeletes[1]).toContain(`_NEO_QUERY_HISTORY WHERE STARTED_AT < FROM_TIMESTAMP(${sPast + 1}000000)`);
     });
 });

@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LuCircleCheck, LuCircleX, LuCodeXml, LuCopy, LuLock, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
-import { HISTORY_TABLE, QUERY_HISTORY_TABLE } from '@/api/repository/queryHistory';
-import { SETUP, setupSql } from '@/api/repository/sysTableSetup';
+import { LuCircleCheck, LuCircleX, LuCodeXml, LuCopy, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
+import { HISTORY_TABLE, queryHistoryTable } from '@/api/repository/queryHistory';
+import { SETUP, setupSql } from '@/api/repository/ownTableSetup';
 import { CodeView } from '@/components/monaco/CodeView';
 import { Button, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
@@ -15,8 +15,6 @@ import shared from './History.module.scss';
 import styles from './StartRecording.module.scss';
 
 export interface StartRecordingProps {
-    /** Not an account that can start it. */
-    denied?: boolean;
     start: RecordingStart | null;
     onStart: (aAgain: boolean) => void;
     onOpenSql: () => void;
@@ -67,7 +65,7 @@ type Tone = 'ok' | 'fail' | 'unknown';
 const TONES = { ok: LuCircleCheck, fail: LuCircleX, unknown: LuTriangleAlert } as const;
 
 /** The query history before it is recorded (#1610): what is kept and where, then each step of making its table. */
-export const StartRecording = ({ denied, start, onStart, onOpenSql, onShowHistory }: StartRecordingProps) => {
+export const StartRecording = ({ start, onStart, onOpenSql, onShowHistory }: StartRecordingProps) => {
     const { t } = useTranslation();
     const [sShowsSql, setShowsSql] = useState(false);
     const openTableInfo = useOpenTableInfo();
@@ -99,18 +97,11 @@ export const StartRecording = ({ denied, start, onStart, onOpenSql, onShowHistor
     const again = () => onStart(!!start?.again);
 
     const words = (): { tone?: Tone; title: string; text: ReactNode; buttons: ReactNode } => {
-        if (denied || !start)
+        if (!start)
             return {
                 title: t('workspace.history-start.before.title'),
                 text: t('workspace.history-start.before.body'),
-                buttons: denied ? (
-                    <span className={styles.locked} data-testid="history-start-denied">
-                        <LuLock aria-hidden="true" />
-                        {t('workspace.history-start.denied.message')}
-                    </span>
-                ) : (
-                    button(t('workspace.history-start.start.label'), () => onStart(false), 'history-start')
-                ),
+                buttons: button(t('workspace.history-start.start.label'), () => onStart(false), 'history-start'),
             };
         if (start.state === 'running')
             return {
@@ -195,10 +186,10 @@ export const StartRecording = ({ denied, start, onStart, onOpenSql, onShowHistor
 
     const { tone, title, text, buttons } = words();
     const ToneIcon = tone && TONES[tone];
-    const sBefore = denied || !start;
+    const sBefore = !start;
 
     return (
-        <div className={styles.page} data-testid="history-start-page" data-state={denied ? 'denied' : (sState ?? 'before')}>
+        <div className={styles.page} data-testid="history-start-page" data-state={sState ?? 'before'}>
             <div className={styles.columns}>
                 <section>
                     <h3 ref={sTitle} tabIndex={-1} className={tone && styles[tone]}>
@@ -217,25 +208,23 @@ export const StartRecording = ({ denied, start, onStart, onOpenSql, onShowHistor
                                 <dt>{t('workspace.history-start.days.label')}</dt>
                                 <dd>{t('workspace.history-start.days.body')}</dd>
                                 <dt>{t('workspace.history-start.place.label')}</dt>
-                                <dd className={styles.path}>{QUERY_HISTORY_TABLE}</dd>
+                                <dd className={styles.path}>{queryHistoryTable()}</dd>
                             </dl>
-                            {denied ? null : (
-                                <button
-                                    type="button"
-                                    className={`${shared.textButton} ${styles.sqlToggle}`}
-                                    aria-expanded={sShowsSql}
-                                    onClick={() => setShowsSql(!sShowsSql)}
-                                    data-testid="history-start-sql-toggle"
-                                >
-                                    {sShowsSql ? t('workspace.history-start.sql-hide.label') : t('workspace.history-start.sql-show.label')}
-                                </button>
-                            )}
+                            <button
+                                type="button"
+                                className={`${shared.textButton} ${styles.sqlToggle}`}
+                                aria-expanded={sShowsSql}
+                                onClick={() => setShowsSql(!sShowsSql)}
+                                data-testid="history-start-sql-toggle"
+                            >
+                                {sShowsSql ? t('workspace.history-start.sql-hide.label') : t('workspace.history-start.sql-show.label')}
+                            </button>
                         </>
                     ) : (
                         <SetupSteps spec={HISTORY_TABLE} use={{ name: t('workspace.history-start.use.label'), note: t('workspace.history-start.use.hint') }} steps={start.steps} failure={start.failure} />
                     )}
                 </section>
-                {!sBefore ? null : sShowsSql && !denied ? (
+                {!sBefore ? null : sShowsSql ? (
                     <div className={styles.sql}>
                         <header>
                             {t('workspace.history-start.sql.title')}

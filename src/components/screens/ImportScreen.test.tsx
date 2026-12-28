@@ -30,6 +30,8 @@ jest.mock('@/api/repository/currentDatabase', () => ({
     getCurrentDatabaseName: () => 'MACHBASEDB',
     isDatabaseWritable: () => true,
 }));
+// what is kept of a load: see importJobs.test
+jest.mock('@/api/repository/importJobs', () => ({ ...jest.requireActual('@/api/repository/importJobs'), addImportJob: jest.fn(), updateImportJob: jest.fn() }));
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys' }));
 jest.mock('@/components/monaco/CodeView', () => ({ CodeView: ({ text }: any) => <pre data-testid="sql">{text}</pre> }));
 
@@ -453,7 +455,7 @@ const renderTableFailure = (cause: 'table-check' | 'table-changed', cleared: Loa
         unknownRows: hasUnknownRows ? [{ file: 0, from: 2, to: 3 }] : [],
     };
     const files = [{ id: 1, file, status: 'ready' as const, read: file.size, rows: 2, columns: ['code', 'label'], bytes: [1, 3] }];
-    render(<LoadStep state={{ ...getImport(), step: 3, files, load }} onOpenTable={jest.fn()} />);
+    render(<LoadStep state={{ ...getImport(), step: 3, files, load }} onOpenTable={jest.fn()} onOpenHistory={jest.fn()} />);
     return screen.getByTestId('import-outcome');
 };
 
@@ -740,8 +742,7 @@ it('loads files of one stage and one format, as it does those of this computer',
     await click('import-load');
     await enabled('import-open-table');
     expect(message()).toBe('Saved 6 rows to CODES.');
-    // with nothing recorded, nothing is said of it
-    expect(screen.queryByTestId('import-open-history')).toBeNull();
+    expect(screen.getByTestId('import-open-history')).toBeInTheDocument();
     expect(screen.queryByTestId('import-unrecorded')).toBeNull();
 });
 

@@ -1,14 +1,12 @@
 import { toEpochMs } from '@/components/newBoard/serverMetrics';
-import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { sqlString } from '@/utils/queryText';
 import { clipBytes } from '@/utils/sqlHistoryText';
-import { hasSysTable, readRows, runStatement, NoAnswerError, StatementError } from './sysTable';
-import { setUpSysTable, type SysTableSpec } from './sysTableSetup';
+import { hasOwnTable, ownTable, readRows, runStatement, NoAnswerError, StatementError } from './sysTable';
+import { setUpOwnTable, type OwnTableSpec } from './ownTableSetup';
 
-// The files Import data loaded (#1610), a row a load, in the SYS table `_NEO_IMPORT_JOB` (design 2.4). The page that
+// The files Import data loaded (#1610), a row a load, in the account's own table `_NEO_IMPORT_JOB` (design 3.2). The page that
 // loads writes its row as it goes: the row of a page that went away stays `running`, and is told by when it last changed.
-// Only for SYS: another account may neither write nor read a SYS table. The table is made with the first load. Keeping
-// the record never holds up or fails the load: `save` answers why it was not kept.
+// What other accounts loaded is not known here. The table is made with the first load. Keeping the record never holds up or fails the load: `save` answers why it was not kept.
 
 export type ImportJobStatus = 'running' | 'stopping' | 'completed' | 'partial' | 'review' | 'failed' | 'cancelled';
 
@@ -60,16 +58,15 @@ export type ImportJobsRead =
     | { status: 'error'; reason: string };
 
 const TABLE_NAME = '_NEO_IMPORT_JOB';
-const TABLE = `MACHBASEDB.SYS.${TABLE_NAME}`;
+const table = () => ownTable(TABLE_NAME);
 export const KEPT_DAYS = 14;
 /** A load tells of itself more often than this; one that has not is no longer going on. */
 export const SILENT_MS = 60_000;
 
-export const IMPORT_JOB_TABLE: SysTableSpec = {
+export const IMPORT_JOB_TABLE: OwnTableSpec = {
     name: TABLE_NAME,
     columns: [
         { name: 'ID', type: 'VARCHAR(36)', rule: 'PRIMARY KEY' },
-        { name: 'ACCOUNT_ID', type: 'INTEGER', rule: 'NOT NULL' },
         { name: 'STATUS', type: 'VARCHAR(16)', rule: 'NOT NULL' },
         { name: 'SOURCE_TYPE', type: 'VARCHAR(8)', rule: 'NOT NULL' },
         { name: 'SOURCE_STAGE', type: 'VARCHAR(256)' },
@@ -92,18 +89,10 @@ export const IMPORT_JOB_TABLE: SysTableSpec = {
         { name: 'FINISHED_AT', type: 'DATETIME' },
     ],
     indexes: [
-        { name: `${TABLE_NAME}_IX1`, columns: ['ACCOUNT_ID', 'UPDATED_AT'] },
+        { name: `${TABLE_NAME}_IX1`, columns: ['CREATED_AT'] },
         { name: `${TABLE_NAME}_IX2`, columns: ['TARGET_DB', 'TARGET_OWNER', 'TARGET_TABLE'] },
         { name: `${TABLE_NAME}_IX3`, columns: ['SOURCE_STAGE'] },
     ],
-};
-
-/** A load belongs to an account by its number: one made again under the same name is another. */
-const accountId = async () => {
-    const sName = (getUserName() || 'SYS').toUpperCase();
-    const sId = (await readRows(`SELECT USER_ID FROM M$SYS_USERS WHERE NAME = ${sqlString(sName)}`))[0]?.[0];
-    if (!Number.isInteger(Number(sId ?? NaN))) throw new StatementError(`The account ${sName} was not found.`);
-    return Number(sId);
 };
 
 const LISTED = [
@@ -159,9 +148,6 @@ const toJob = (aRow: readonly any[]): ImportJob => {
     };
 };
 
-/** Whether this login's loads are recorded at all. Everything here follows it: a caller needs no condition of its own. */
-export const recordsImportJobs = () => isCurUserEqualAdmin();
-
 export interface ImportJobFilter {
     /** OWNER.NAME */
     stage?: string;
@@ -169,20 +155,17 @@ export interface ImportJobFilter {
 }
 
 /** The account's loads of the days that are kept, newest first. */
-export const listImportJobs = async ({ stage, table }: ImportJobFilter = {}): Promise<ImportJobsRead> => {
-    // another account has none, and may not ask
-    if (!recordsImportJobs()) return { status: 'off' };
+export const listImportJobs = async ({ stage, table: sInto }: ImportJobFilter = {}): Promise<ImportJobsRead> => {
     try {
-        if (!(await hasSysTable(TABLE_NAME))) return { status: 'off' };
+        if (!(await hasOwnTable(TABLE_NAME))) return { status: 'off' };
         const sWhere = [
-            `ACCOUNT_ID = ${await accountId()}`,
             `CREATED_AT >= FROM_TIMESTAMP(${Date.now() - KEPT_DAYS * 86_400_000}000000)`,
             ...(stage ? [`SOURCE_STAGE = ${sqlString(stage)}`] : []),
-            ...(table
-                ? [`TARGET_DB = ${sqlString(table.database)}`, `TARGET_OWNER = ${sqlString(table.user)}`, `TARGET_TABLE = ${sqlString(table.table)}`]
+            ...(sInto
+                ? [`TARGET_DB = ${sqlString(sInto.database)}`, `TARGET_OWNER = ${sqlString(sInto.user)}`, `TARGET_TABLE = ${sqlString(sInto.table)}`]
                 : []),
         ];
-        const sRows = await readRows(`SELECT ${LISTED.join(', ')} FROM ${TABLE} WHERE ${sWhere.join(' AND ')} ORDER BY CREATED_AT DESC LIMIT 1000`);
+        const sRows = await readRows(`SELECT ${LISTED.join(', ')} FROM ${table()} WHERE ${sWhere.join(' AND ')} ORDER BY CREATED_AT DESC LIMIT 1000`);
         return { status: 'ok', jobs: sRows.map(toJob) };
     } catch (aError) {
         // a request cancelled with its session is the caller's to drop
@@ -194,7 +177,7 @@ export const listImportJobs = async ({ stage, table }: ImportJobFilter = {}): Pr
 
 /** The latest of the jobs that saved rows of that file. `aJobs` is newest first. */
 export const lastLoadOf = (aJobs: readonly ImportJob[], aStage: string, aPath: string) =>
-    recordsImportJobs() ? aJobs.find(({ stage, files }) => stage === aStage && files.some(({ path, saved }) => path === aPath && saved > 0)) : undefined;
+    aJobs.find(({ stage, files }) => stage === aStage && files.some(({ path, saved }) => path === aPath && saved > 0));
 
 const timeSql = (aMs: number) => `FROM_TIMESTAMP(${Math.round(aMs)}000000)`;
 const changing = (aJob: ImportJob): [string, string][] => [
@@ -214,14 +197,12 @@ const changing = (aJob: ImportJob): [string, string][] => [
 /** randomUUID is there only over HTTPS. */
 export const newJobId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((aByte) => aByte.toString(16).padStart(2, '0')).join('');
 
-/** Puts a new job in, making the table when there is none. Answers why it was not kept, or nothing (also when none is kept). */
+/** Puts a new job in, making the table when there is none. Answers why it was not kept, or nothing. */
 export const addImportJob = async (aJob: ImportJob): Promise<string | undefined> => {
-    if (!recordsImportJobs()) return undefined;
     try {
-        const sSetup = await setUpSysTable(IMPORT_JOB_TABLE, async () => {
+        const sSetup = await setUpOwnTable(IMPORT_JOB_TABLE, async () => {
             const sValues: [string, string][] = [
                 ['ID', sqlString(aJob.id)],
-                ['ACCOUNT_ID', String(await accountId())],
                 ['SOURCE_TYPE', aJob.stage ? "'stage'" : "'upload'"],
                 ['SOURCE_STAGE', aJob.stage ? sqlString(aJob.stage) : 'NULL'],
                 ['TARGET_DB', sqlString(aJob.database)],
@@ -233,13 +214,13 @@ export const addImportJob = async (aJob: ImportJob): Promise<string | undefined>
                 ...changing(aJob),
             ];
             await runStatement(
-                `INSERT INTO ${TABLE} (${sValues.map(([aName]) => aName).join(', ')}) VALUES (${sValues.map(([, aValue]) => aValue).join(', ')})`,
+                `INSERT INTO ${table()} (${sValues.map(([aName]) => aName).join(', ')}) VALUES (${sValues.map(([, aValue]) => aValue).join(', ')})`,
             );
             return { data: undefined, note: 'recorded' };
         });
         if (!sSetup.ok) return sSetup.failure.reason;
         // it is in: what is past its days goes with it, and the next one tries again when it does not
-        await runStatement(`DELETE FROM ${TABLE} WHERE CREATED_AT < ${timeSql(Date.now() - KEPT_DAYS * 86_400_000)}`).catch(() => undefined);
+        await runStatement(`DELETE FROM ${table()} WHERE CREATED_AT < ${timeSql(Date.now() - KEPT_DAYS * 86_400_000)}`).catch(() => undefined);
     } catch (aError) {
         return aError instanceof Error ? aError.message : String(aError);
     }
@@ -247,10 +228,9 @@ export const addImportJob = async (aJob: ImportJob): Promise<string | undefined>
 
 /** Writes how a job goes. Answers why it was not kept, or nothing. */
 export const updateImportJob = async (aJob: ImportJob): Promise<string | undefined> => {
-    if (!recordsImportJobs()) return undefined;
     try {
         await runStatement(
-            `UPDATE ${TABLE} SET ${changing(aJob)
+            `UPDATE ${table()} SET ${changing(aJob)
                 .map(([aName, aValue]) => `${aName} = ${aValue}`)
                 .join(', ')} WHERE ID = ${sqlString(aJob.id)}`,
         );

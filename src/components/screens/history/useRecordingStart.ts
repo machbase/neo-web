@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { startRecording } from '@/api/repository/queryHistory';
-import type { SetupFailure, SetupStep } from '@/api/repository/sysTableSetup';
+import type { SetupFailure, SetupStep } from '@/api/repository/ownTableSetup';
 import { Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
 

@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useSetRecoilState } from 'recoil';
-import { LuFilter, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2, LuUsers } from 'react-icons/lu';
-import { DOCUMENT_OWNER, getWorkspaceDoc, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { LuFilter, LuPencil, LuPlus, LuSearch, LuTextCursorInput, LuTrash2 } from 'react-icons/lu';
+import { getWorkspaceDoc, type WorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { AddDocumentModal } from '@/components/screens/library/AddDocumentModal';
 import { kindIcon, kindName } from '@/components/screens/library/documentKinds';
 import { recordDocument } from '@/components/screens/library/recentDocument';
@@ -24,7 +24,7 @@ import styles from './index.module.scss';
 export const LibrarySide = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
-    const { docs, allowed, loading, loadedAt, error, currentId, reload, sharingOf } = useLibrary();
+    const { docs, loading, loadedAt, error, currentId, reload } = useLibrary();
     const showDocument = useShowDocument();
     const openDocument = useOpenDocument();
     const setAsk = useSetRecoilState(gLibraryAsk);
@@ -40,8 +40,7 @@ export const LibrarySide = () => {
     }, [reload]);
 
     const sText = sQuery.trim().toLowerCase();
-    // an owner is found by the whole name: a letter of it would find every document
-    const sNamed = sText === DOCUMENT_OWNER.toLowerCase() ? docs : docs.filter((aDoc) => aDoc.name.toLowerCase().includes(sText));
+    const sNamed = docs.filter((aDoc) => aDoc.name.toLowerCase().includes(sText));
     const sFound = sKinds.size ? sNamed.filter(({ kind }) => sKinds.has(kind)) : sNamed;
     // the kinds there are, and any still picked after its last document went
     const sAllKinds = [...new Set([...docs.map(({ kind }) => kind), ...sKinds])].sort((a, b) => kindName(a, t).localeCompare(kindName(b, t)));
@@ -73,40 +72,38 @@ export const LibrarySide = () => {
 
     return (
         <>
-            {allowed || docs.length ? (
-                <div className={styles.search}>
-                    <LuSearch size={16} aria-hidden />
-                    <input
-                        type="text"
-                        value={sQuery}
-                        placeholder={t('workspace.library.search.placeholder')}
-                        aria-label={t('workspace.library.search.aria-label')}
-                        data-testid="library-search"
-                        onChange={(aEvent) => setQuery(aEvent.target.value)}
-                        onKeyDown={(aEvent) => aEvent.key === 'Escape' && setQuery('')}
-                    />
-                    {sAllKinds.length ? (
-                        <button
-                            type="button"
-                            className={sKinds.size || sFilterAt ? styles.on : undefined}
-                            aria-label={sKinds.size ? t('workspace.library.filter-picked.aria-label', { countText: sKinds.size }) : t('workspace.library.filter.label')}
-                            title={t('workspace.library.filter.label')}
-                            aria-haspopup="dialog"
-                            aria-expanded={!!sFilterAt}
-                            data-testid="library-filter"
-                            // before the open menu hears of a press outside it: the same press closes it, and does not open it again
-                            onMouseDown={(aEvent) => aEvent.stopPropagation()}
-                            onClick={(aEvent) => {
-                                const { left, bottom } = aEvent.currentTarget.parentElement!.getBoundingClientRect();
-                                setFilterAt(sFilterAt ? undefined : { x: left + 8, y: bottom + 2 });
-                            }}
-                        >
-                            <LuFilter size={16} />
-                            {sKinds.size || null}
-                        </button>
-                    ) : null}
-                </div>
-            ) : null}
+            <div className={styles.search}>
+                <LuSearch size={16} aria-hidden />
+                <input
+                    type="text"
+                    value={sQuery}
+                    placeholder={t('workspace.library.search.placeholder')}
+                    aria-label={t('workspace.library.search.aria-label')}
+                    data-testid="library-search"
+                    onChange={(aEvent) => setQuery(aEvent.target.value)}
+                    onKeyDown={(aEvent) => aEvent.key === 'Escape' && setQuery('')}
+                />
+                {sAllKinds.length ? (
+                    <button
+                        type="button"
+                        className={sKinds.size || sFilterAt ? styles.on : undefined}
+                        aria-label={sKinds.size ? t('workspace.library.filter-picked.aria-label', { countText: sKinds.size }) : t('workspace.library.filter.label')}
+                        title={t('workspace.library.filter.label')}
+                        aria-haspopup="dialog"
+                        aria-expanded={!!sFilterAt}
+                        data-testid="library-filter"
+                        // before the open menu hears of a press outside it: the same press closes it, and does not open it again
+                        onMouseDown={(aEvent) => aEvent.stopPropagation()}
+                        onClick={(aEvent) => {
+                            const { left, bottom } = aEvent.currentTarget.parentElement!.getBoundingClientRect();
+                            setFilterAt(sFilterAt ? undefined : { x: left + 8, y: bottom + 2 });
+                        }}
+                    >
+                        <LuFilter size={16} />
+                        {sKinds.size || null}
+                    </button>
+                ) : null}
+            </div>
             {sKinds.size ? (
                 <p className={styles.picked} data-testid="library-filter-summary">
                     <span>{t('workspace.library.filter.summary', { kinds: [...sKinds].map((aKind) => kindName(aKind, t)).join(', '), countText: formatCount(sFound.length) })}</span>
@@ -128,19 +125,17 @@ export const LibrarySide = () => {
                 <Side.Section>
                     <Side.HeaderActions>
                         <Button.Group>
-                            {allowed ? (
-                                <Button
-                                    // its tooltip goes with the press: under the dialog it would stay, over the search field
-                                    key={String(sIsAdding)}
-                                    size="side"
-                                    variant="ghost"
-                                    icon={<LuPlus size={16} />}
-                                    isToolTip
-                                    toolTipContent={t('group-widget.add.label')}
-                                    data-testid="library-add"
-                                    onClick={() => setIsAdding(true)}
-                                />
-                            ) : null}
+                            <Button
+                                // its tooltip goes with the press: under the dialog it would stay, over the search field
+                                key={String(sIsAdding)}
+                                size="side"
+                                variant="ghost"
+                                icon={<LuPlus size={16} />}
+                                isToolTip
+                                toolTipContent={t('group-widget.add.label')}
+                                data-testid="library-add"
+                                onClick={() => setIsAdding(true)}
+                            />
                             <Side.Refresh data-testid="library-refresh" pLoading={loading} onClick={() => void reload()} />
                         </Button.Group>
                     </Side.HeaderActions>
@@ -150,58 +145,38 @@ export const LibrarySide = () => {
                         pError={error}
                         pLoadedAt={loadedAt}
                         pIsEmpty={docs.length === 0}
-                        pEmpty={t(allowed ? 'workspace.library.empty.title' : 'workspace.library.shared-none.title')}
+                        pEmpty={t('workspace.library.empty.title')}
                         pOnRetry={() => void reload()}
                     />
                     {sFound.length ? (
                         // the name of a group, not a fold
                         <Side.Title style={{ cursor: 'default' }}>
-                            <span>{t(allowed ? 'workspace.library.own.title' : 'workspace.library.shared-in.title')}</span>
+                            <span>{t('workspace.library.own.title')}</span>
                         </Side.Title>
                     ) : null}
                     <Side.List>
-                        {sFound.map((aDoc) => {
-                            const sAccounts = sharingOf(aDoc)?.accounts;
-                            const sShared = sAccounts && t('workspace.library.shared-with.label', { names: sAccounts.join(', ') });
-                            return (
-                                <Side.Item
-                                    key={aDoc.id}
-                                    data-testid={`library-item-${aDoc.id}`}
-                                    active={sIsScreenOpen && aDoc.id === currentId}
-                                    onClick={() => {
-                                        recordDocument(aDoc);
-                                        showDocument(aDoc.id);
-                                    }}
-                                    onContextMenu={(aEvent) => {
-                                        aEvent.preventDefault();
-                                        // one shared with this account can only be viewed
-                                        if (!allowed) return;
-                                        setMenu({ doc: aDoc, x: aEvent.clientX, y: aEvent.clientY });
-                                    }}
-                                >
-                                    <Side.ItemContent>
-                                        <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>
-                                        <Side.ItemText
-                                            description={
-                                                allowed
-                                                    ? shortTime(aDoc.updated)
-                                                    : `${t('workspace.library.shared-by.label', { name: DOCUMENT_OWNER })} · ${shortTime(aDoc.updated)}`
-                                            }
-                                        >
-                                            {aDoc.name}
-                                        </Side.ItemText>
-                                    </Side.ItemContent>
-                                    {sAccounts ? (
-                                        <Side.ItemMeta className={styles.shared}>
-                                            <span role="img" aria-label={sShared} title={sShared}>
-                                                <LuUsers size={14} />
-                                                {formatCount(sAccounts.length)}
-                                            </span>
-                                        </Side.ItemMeta>
-                                    ) : null}
-                                </Side.Item>
-                            );
-                        })}
+                        {sFound.map((aDoc) => (
+                            <Side.Item
+                                key={aDoc.id}
+                                data-testid={`library-item-${aDoc.id}`}
+                                active={sIsScreenOpen && aDoc.id === currentId}
+                                onClick={() => {
+                                    recordDocument(aDoc);
+                                    showDocument(aDoc.id);
+                                }}
+                                onContextMenu={(aEvent) => {
+                                    aEvent.preventDefault();
+                                    setMenu({ doc: aDoc, x: aEvent.clientX, y: aEvent.clientY });
+                                }}
+                            >
+                                <Side.ItemContent>
+                                    <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>
+                                    <Side.ItemText description={shortTime(aDoc.updated)}>
+                                        {aDoc.name}
+                                    </Side.ItemText>
+                                </Side.ItemContent>
+                            </Side.Item>
+                        ))}
                         {docs.length > 0 && sFound.length === 0 ? <p className={styles.none}>{t('workspace.library.no-match.message')}</p> : null}
                     </Side.List>
                 </Side.Section>

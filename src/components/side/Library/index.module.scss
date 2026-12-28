@@ -94,26 +94,6 @@
     }
 }
 
-// how many accounts see the document: on its name's line, not between the two. Sharing is one color wherever it is
-// said (screens/library: .link)
-.shared.shared {
-    top: 7px;
-    align-self: flex-start;
-    color: t.$accent-text;
-
-    span {
-        display: flex;
-        gap: 4px;
-        align-items: center;
-        line-height: 16px;
-    }
-
-    // a selected row is lighter
-    [aria-current='true'] > & {
-        color: color-mix(in srgb, t.$accent-text 90%, t.$text-primary);
-    }
-}
-
 .menu {
     width: 200px;
     padding: 4px;
