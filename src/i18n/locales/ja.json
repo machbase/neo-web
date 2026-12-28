@@ -11554,9 +11554,8 @@
             "no-tables": {
                 "message": "テーブルはありません"
             },
-            "group": {
-                "label": "テーブル · {{group}}",
-                "aria-label": "{{group}}のテーブル"
+            "databases": {
+                "label": "データベース"
             },
             "stage-files": {
                 "label": "ステージのファイル",
@@ -11564,6 +11563,9 @@
             },
             "stage-files-cut": {
                 "hint": "{{stage}}には、ここに表示されている以外にもファイルがあります。"
+            },
+            "no-openable-files": {
+                "message": "開けるファイルがありません"
             },
             "no-tables-match": {
                 "message": "一致するテーブルはありません"

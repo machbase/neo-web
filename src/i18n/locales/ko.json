@@ -11556,9 +11556,8 @@
             "no-tables": {
                 "message": "테이블이 없습니다"
             },
-            "group": {
-                "label": "테이블 · {{group}}",
-                "aria-label": "{{group}}의 테이블"
+            "databases": {
+                "label": "데이터베이스"
             },
             "stage-files": {
                 "label": "스테이지 파일",
@@ -11566,6 +11565,9 @@
             },
             "stage-files-cut": {
                 "hint": "{{stage}} 스테이지에는 여기에 나온 것보다 파일이 더 있습니다."
+            },
+            "no-openable-files": {
+                "message": "열 수 있는 파일이 없습니다"
             },
             "no-tables-match": {
                 "message": "찾는 테이블이 없습니다"

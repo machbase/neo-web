@@ -11563,9 +11563,8 @@
             "no-tables": {
                 "message": "没有表"
             },
-            "group": {
-                "label": "表 · {{group}}",
-                "aria-label": "{{group}} 的表"
+            "databases": {
+                "label": "数据库"
             },
             "stage-files": {
                 "label": "暂存区文件",
@@ -11573,6 +11572,9 @@
             },
             "stage-files-cut": {
                 "hint": "{{stage}} 中还有未在此列出的文件。"
+            },
+            "no-openable-files": {
+                "message": "没有可打开的文件"
             },
             "no-tables-match": {
                 "message": "没有匹配的表"

@@ -11605,9 +11605,8 @@
             "no-tables": {
                 "message": "No tables"
             },
-            "group": {
-                "label": "Tables · {{group}}",
-                "aria-label": "Tables of {{group}}"
+            "databases": {
+                "label": "Databases"
             },
             "stage-files": {
                 "label": "Stage files",
@@ -11615,6 +11614,9 @@
             },
             "stage-files-cut": {
                 "hint": "{{stage}} has more files than are listed here."
+            },
+            "no-openable-files": {
+                "message": "No files that can be opened here"
             },
             "no-tables-match": {
                 "message": "No matching tables"
