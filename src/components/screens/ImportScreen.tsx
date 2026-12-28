@@ -15,12 +15,12 @@ import { gImportStageFiles, gLoadsTarget, type StageFileRef } from '@/recoil/sta
 import { useFileDrop } from './home/useFileDrop';
 import { CheckStep } from './import/CheckStep';
 import { ColumnsStep } from './import/ColumnsStep';
-import { DropZone, FilesStep, ParquetNotice } from './import/FilesStep';
+import { DropZone, FilesStep } from './import/FilesStep';
 import { FileView } from './import/FileView';
 import { addFiles, chooseStageFiles, getImport, goToStep, isLoading, loadTarget, tableDisplayPath, useImport, type ImportState } from './import/importStore';
 import { LoadStep } from './import/LoadStep';
 import { rowsText } from './import/text';
-import { baseName, FILE_TYPES, isParquet, isReadableFile, isStageSource, isZstd, stageSourceOf } from './import/source';
+import { baseName, FILE_TYPES, isReadableFile, isStageSource, stageSourceOf } from './import/source';
 import { StagePicker } from './import/StagePicker';
 import { failureText, stageLabel } from './stages/stageModel';
 import styles from './import/Import.module.scss';
@@ -62,7 +62,7 @@ const isBusy = () => {
 const take = (aFiles: readonly File[]) => {
     const { files, load } = getImport();
     const sReadable = aFiles.filter(({ name }) => isReadableFile(name));
-    const sRefused = aFiles.filter((aFile) => !sReadable.includes(aFile) && !isParquet(aFile.name));
+    const sRefused = aFiles.filter((aFile) => !sReadable.includes(aFile));
     if (sReadable.length && !load && files.some(({ file }) => isStageSource(file))) {
         showTranslatedToast(Toast.error, (t) => t('workspace.import.mixed.error'), { id: 'import-files' });
         return;
@@ -88,7 +88,7 @@ const takeStage = async (aFiles: readonly StageFileRef[]) => {
         return;
     }
     const sFound = sListed.data.files.filter((aEntry) => aFiles.some((aFile) => aFile.stage === stage && aFile.path === aEntry.path));
-    const sUsed = sFound.filter(({ path, format }) => format && !isZstd(path));
+    const sUsed = sFound.filter(({ path }) => isReadableFile(path));
     const sLeft = aFiles.filter(({ path }) => !sUsed.some((aEntry) => aEntry.path === path));
     if (sLeft.length)
         showTranslatedToast(Toast.error, (t) => t('workspace.import.gone.error', { files: sLeft.map(({ path }) => baseName(path)).join(', ') }), {
@@ -104,13 +104,11 @@ export const ImportScreen = () => {
     const [sHandedStage, setHandedStage] = useRecoilState(gImportStageFiles);
     const setLoadsTarget = useSetRecoilState(gLoadsTarget);
     const [sIsPicking, setIsPicking] = useState(false);
-    const [sParquet, setParquet] = useState<readonly string[]>([]);
     const setCatalogTarget = useSetRecoilState(gCatalogTarget);
     const management = useManagementTabs();
     const sInput = useRef<HTMLInputElement>(null);
     const receive = (aFiles: readonly File[]) => {
         if (!aFiles.length || isBusy()) return;
-        setParquet(aFiles.filter(({ name }) => isParquet(name)).map(({ name }) => name));
         take(aFiles);
     };
     const drop = useFileDrop(receive);
@@ -125,7 +123,6 @@ export const ImportScreen = () => {
         if (!sHandedStage.length) return;
         setHandedStage([]);
         if (isBusy()) return;
-        setParquet([]);
         void takeStage(sHandedStage);
     }, [sHandedStage, setHandedStage]);
 
@@ -162,10 +159,6 @@ export const ImportScreen = () => {
                             }
                         />
                         <Steps state={state} />
-                        {sParquet.length ? (
-                            // with no file here the drop zone has the button
-                            <ParquetNotice names={sParquet} onStage={files.length ? pick : undefined} onClose={() => setParquet([])} />
-                        ) : null}
                         {!files.length ? (
                             <Screen.Body>
                                 <DropZone again={state.again} onChoose={choose} onStage={pick} />
@@ -187,8 +180,7 @@ export const ImportScreen = () => {
                 type="file"
                 multiple
                 hidden
-                // a Parquet file can be chosen, to be told where it goes
-                accept={[...FILE_TYPES, '.parquet'].join(',')}
+                accept={FILE_TYPES.join(',')}
                 onChange={(aEvent) => {
                     receive(Array.from(aEvent.target.files ?? []));
                     // the same file can be chosen again
@@ -201,10 +193,7 @@ export const ImportScreen = () => {
                     chosen={state.load ? [] : files.map(({ file }) => file).filter(isStageSource)}
                     replaces={!state.load && files.some(({ file }) => !isStageSource(file))}
                     onClose={() => setIsPicking(false)}
-                    onChoose={(aFiles) => {
-                        setParquet([]);
-                        void chooseStageFiles(aFiles);
-                    }}
+                    onChoose={(aFiles) => void chooseStageFiles(aFiles)}
                 />
             ) : null}
             {drop.isOver ? (

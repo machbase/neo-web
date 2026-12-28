@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
-import { LuCircleCheck, LuCloudUpload, LuTable, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { LuCircleCheck, LuCloudUpload, LuTable, LuX } from 'react-icons/lu';
 import { MdOutlineKeyboardArrowDown } from 'react-icons/md';
 import { IANA_TIMEZONES } from '@/assets/ts/timezones';
 import { Checkbox, Input, Screen } from '@/design-system/components';
@@ -40,7 +40,7 @@ const ENCODINGS: { value: Encoding; label: string }[] = [
     { value: 'utf-16le', label: 'UTF-16 LE' },
     { value: 'utf-16be', label: 'UTF-16 BE' },
 ];
-const FORMATS = 'CSV, TSV, JSON, JSON Lines';
+const FORMATS = 'CSV, TSV, TXT, JSON, JSON Lines, Parquet, GZ, ZST';
 
 const FileStatus = ({ file: { file, status, read, reason }, paused }: { file: ImportFile; paused: boolean }) => {
     const { t } = useTranslation();
@@ -77,11 +77,7 @@ export const DropZone = ({ again, onChoose, onStage }: ChooseFiles & { again?: I
             ) : (
                 <>
                     <b>{t('workspace.import.drop.title')}</b>
-                    <p>
-                        {FORMATS}
-                        <br />
-                        {t('workspace.import.drop.parquet.hint')}
-                    </p>
+                    <p>{FORMATS}</p>
                 </>
             )}
             <div className={styles.dropActions}>
@@ -92,30 +88,6 @@ export const DropZone = ({ again, onChoose, onStage }: ChooseFiles & { again?: I
                     {t('workspace.import.choose-stage.label')}
                 </Action>
             </div>
-        </div>
-    );
-};
-
-/** Files of this computer that only a stage can give: said until it is closed, or files are chosen again. */
-export const ParquetNotice = ({ names, onStage, onClose }: { names: readonly string[]; onStage?: () => void; onClose: () => void }) => {
-    const { t } = useTranslation();
-    return (
-        <div className={styles.notice} role="alert" data-testid="import-parquet-notice">
-            <LuTriangleAlert size={16} aria-hidden />
-            <span>
-                <b>
-                    {names.length > 1
-                        ? t('workspace.import.parquet-more.title', { file: names[0], count: names.length - 1 })
-                        : t('workspace.import.parquet.title', { file: names[0] })}
-                </b>{' '}
-                {t('workspace.import.parquet.body')}
-            </span>
-            {onStage ? (
-                <Action icon={icons('stages')} onClick={onStage} data-testid="import-notice-stage">
-                    {t('workspace.import.choose-stage.label')}
-                </Action>
-            ) : null}
-            <IconAction icon={<LuX size={16} />} aria-label={t('common.close.label')} onClick={onClose} data-testid="import-notice-close" />
         </div>
     );
 };

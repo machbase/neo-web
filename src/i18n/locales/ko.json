@@ -12352,10 +12352,7 @@
                 "label": "놓으면 파일이 추가됩니다"
             },
             "drop": {
-                "title": "파일을 여기에 놓으세요",
-                "parquet": {
-                    "hint": "Parquet은 스테이지에 있는 파일만 가져올 수 있습니다."
-                }
+                "title": "파일을 여기에 놓으세요"
             },
             "drop-again": {
                 "title": "{{files}} 파일을 다시 놓으세요",
@@ -12366,13 +12363,6 @@
             },
             "choose-stage": {
                 "label": "스테이지에서 고르기"
-            },
-            "parquet": {
-                "title": "{{file}} 파일은 이 PC에서 가져올 수 없습니다.",
-                "body": "Parquet 파일은 스테이지 폴더에 넣고 스테이지에서 고르세요."
-            },
-            "parquet-more": {
-                "title_other": "{{file}} 외 {{count}}개는 이 PC에서 가져올 수 없습니다."
             },
             "reading": {
                 "title": "읽는 방법"
@@ -12529,6 +12519,9 @@
                 },
                 "bad-gzip": {
                     "error": "gzip 파일이 아니거나 손상된 파일입니다."
+                },
+                "bad-zstd": {
+                    "error": "Zstandard 파일이 아니거나 손상된 파일입니다."
                 },
                 "changed": {
                     "error": "고른 뒤 파일이 변경되었습니다. 다시 고르세요."
@@ -13187,9 +13180,6 @@
                 },
                 "loaded-today": {
                     "label": "오늘 {{time}}에 적재함"
-                },
-                "zstd": {
-                    "label": "Zstandard는 여기서 읽을 수 없음"
                 },
                 "other-stage": {
                     "label": "다른 스테이지"

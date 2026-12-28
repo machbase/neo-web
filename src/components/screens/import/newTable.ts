@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { byteLength, isNumberType, type Needed, type SourceColumn, type TargetColumn } from './convert';
-import { baseName, isParquet, isReadableFile } from './source';
+import { baseName, isReadableFile } from './source';
 import type { Words } from './text';
 
 // The table a file is loaded into when there is none yet (#1610). What each kind takes was measured on 8.7.3.
@@ -43,7 +43,7 @@ export interface NewTable {
 export const fileTagStem = (aFileName: string): string => {
     const sName = baseName(aFileName.replace(/\\/g, '/'));
     const sData = sName.replace(/\.(gz|gzip|zst|zstd)$/i, '');
-    const sStem = isReadableFile(sData) || isParquet(sData) ? sData.slice(0, sData.lastIndexOf('.')) : sData;
+    const sStem = isReadableFile(sData) ? sData.slice(0, sData.lastIndexOf('.')) : sData;
     return sStem || sName;
 };
 

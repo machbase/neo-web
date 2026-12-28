@@ -11,7 +11,7 @@ import { formatSize } from '../history/historyModel';
 import { PickList, type PickRow } from '../shared/PickList';
 import { StageModal } from '../shared/StageModal';
 import { extensionOf, failureText, stageLabel } from '../stages/stageModel';
-import { isZstd, stageSourceOf, type StageSource } from './source';
+import { importFormatOf, stageSourceOf, type StageSource } from './source';
 import { count } from './text';
 import dialog from '../shared/Dialog.module.scss';
 import list from '../shared/PickList.module.scss';
@@ -43,7 +43,7 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
     const sIsLive = useRef(true);
     const load = async () => {
         setStages(undefined);
-        const sResult = await listStageFiles().catch(() => undefined);
+        const sResult = await listStageFiles(importFormatOf).catch(() => undefined);
         if (sResult && sIsLive.current) setStages(sResult);
     };
     useEffect(() => {
@@ -92,13 +92,12 @@ export const StagePicker = ({ chosen, replaces, onChoose, onClose }: StagePicker
             name: aFile.path,
             detail: `${aFile.format} · ${formatSize(aFile.size)} · ${shortTime(aFile.modified)}`,
             note: sLoad ? loadedText(sLoad.createdAt) : undefined,
-            locked: isZstd(aFile.path)
-                ? t('workspace.import.picker.zstd.label')
-                : sFirst && sFirst.stage !== aFile.stage
-                  ? t('workspace.import.picker.other-stage.label')
-                  : sFirst && sFirst.format !== aFile.format
-                    ? t('workspace.import.picker.other-format.label')
-                    : undefined,
+            locked:
+                sFirst && sFirst.stage !== aFile.stage
+                    ? t('workspace.import.picker.other-stage.label')
+                    : sFirst && sFirst.format !== aFile.format
+                      ? t('workspace.import.picker.other-format.label')
+                      : undefined,
         };
     };
     const sGroups = [...new Set(sFiles.map(({ stage }) => stage))].map((aStage) => ({

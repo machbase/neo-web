@@ -4,7 +4,7 @@ import type { Words } from './text';
 
 // Where Import data (#1610) reads from: a file of this computer, or one of a stage. A stage's text file comes as its own
 // bytes and goes through the same reader, so its lines, its bad rows and its encoding are told as those of any file. Only
-// one with types of its own (Parquet) is read by the server.
+// one with types of its own (Parquet) is read by the server there, and by parquetRows here. Both take the same files.
 
 export interface StageSource {
     /** Without its folders. */
@@ -28,14 +28,24 @@ export const stageSourceOf = ({ stage, path, size, modified }: Omit<StageFile, '
     path,
 });
 
-const PACKED = /\.(gz|gzip)$/i;
-export const isJsonFile = (aName: string) => /\.(json|jsonl|ndjson)(\.gz|\.gzip)?$/i.test(aName);
+const GZIP = /\.(gz|gzip)$/i;
+const ZSTD = /\.(zst|zstd)$/i;
+/** The name without what it is packed in: `motor.csv.gz` as `motor.csv`. */
+const plainName = (aName: string) => aName.replace(GZIP, '').replace(ZSTD, '');
+export const isJsonFile = (aName: string) => /\.(json|jsonl|ndjson)$/i.test(plainName(aName));
 export const isParquet = (aName: string) => /\.parquet$/i.test(aName);
-/** A browser cannot unpack it. */
-export const isZstd = (aName: string) => /\.(zst|zstd)$/i.test(aName);
-/** Files of this computer that can be read. */
-export const FILE_TYPES = ['.csv', '.tsv', '.txt', '.json', '.jsonl', '.ndjson'];
-export const isReadableFile = (aName: string) => FILE_TYPES.some((aType) => aName.toLowerCase().endsWith(aType));
+/** What can be read, wherever it is: a text may be packed, too. */
+const TEXT_FORMATS: Readonly<Record<string, string>> = { csv: 'CSV', tsv: 'TSV', txt: 'TXT', json: 'JSON', jsonl: 'JSON Lines', ndjson: 'JSON Lines' };
+const PACKED_TYPES = ['.gz', '.gzip', '.zst', '.zstd'];
+export const FILE_TYPES = [...Object.keys(TEXT_FORMATS).map((aType) => `.${aType}`), '.parquet', ...PACKED_TYPES];
+/** What the file is by its name, when it can be read. */
+export const importFormatOf = (aName: string): string | undefined => {
+    if (isParquet(aName)) return 'Parquet';
+    const sName = plainName(aName);
+    const sAt = sName.lastIndexOf('.');
+    return sAt < 0 ? undefined : TEXT_FORMATS[sName.slice(sAt + 1).toLowerCase()];
+};
+export const isReadableFile = (aName: string) => !!importFormatOf(aName);
 
 /** The same file, as far as can be told without reading it. */
 export const isSameFile = (a: ImportSource, b: ImportSource) =>
@@ -58,21 +68,40 @@ export interface BytePiece {
     last: boolean;
 }
 
-/** The stage's pieces as a stream the browser unpacks; `aRead` is told how far each one goes. */
-const unpack = (aPieces: ReturnType<typeof readStageBytes>, aRead: (aBytes: number) => void) => {
+interface RawPiece {
+    data: Uint8Array;
+    /** Where it ends in the file as it is stored. */
+    end: number;
+}
+
+const localPieces = async function* (aFile: File, aPiece: number): AsyncGenerator<RawPiece> {
+    for (let sAt = 0; sAt < aFile.size; sAt += aPiece) {
+        const end = Math.min(sAt + aPiece, aFile.size);
+        yield { data: new Uint8Array(await aFile.slice(sAt, end).arrayBuffer()), end };
+    }
+};
+const stagePieces = async function* (aFile: StageSource, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<RawPiece> {
+    for await (const sPiece of readStageBytes(aFile, aPiece, undefined, aSignal, aFile.size)) {
+        if (sPiece.size !== aFile.size) throw new FileFormatError((t) => t('workspace.import.file.changed.error'));
+        yield sPiece;
+    }
+};
+
+/** The pieces as a stream the browser unpacks; `aRead` is told how far each one goes. */
+const gunzip = (aPieces: AsyncGenerator<RawPiece>, aRead: (aBytes: number) => void) => {
     const sStream = new ReadableStream<BufferSource>({
         pull: async (aControl) => {
             const { done, value } = await aPieces.next();
             if (done) return aControl.close();
             aRead(value.end);
-            aControl.enqueue(value.data);
+            aControl.enqueue(value.data as BufferSource);
         },
         cancel: async () => void (await aPieces.return(undefined)),
     });
     return sStream.pipeThrough(new DecompressionStream('gzip'));
 };
 
-async function* readPacked(aPieces: ReturnType<typeof readStageBytes>): AsyncGenerator<Omit<BytePiece, 'last'>> {
+async function* readGzip(aPieces: AsyncGenerator<RawPiece>): AsyncGenerator<Omit<BytePiece, 'last'>> {
     let bytes = 0;
     let sLost: unknown;
     const watched = (async function* () {
@@ -83,7 +112,7 @@ async function* readPacked(aPieces: ReturnType<typeof readStageBytes>): AsyncGen
             throw aError;
         }
     })();
-    const sReader = unpack(watched, (aBytes) => (bytes = aBytes)).getReader();
+    const sReader = gunzip(watched, (aBytes) => (bytes = aBytes)).getReader();
     try {
         for (;;) {
             const { done, value } = await sReader.read().catch(() => {
@@ -97,23 +126,32 @@ async function* readPacked(aPieces: ReturnType<typeof readStageBytes>): AsyncGen
     }
 }
 
+/** A browser has nothing of its own for these. */
+async function* readZstd(aPieces: AsyncGenerator<RawPiece>, aSize: number): AsyncGenerator<Omit<BytePiece, 'last'>> {
+    const { Decompress } = await import('fzstd');
+    let sOut: Uint8Array[] = [];
+    // what it hands over is written again with the next block
+    const sUnpack = new Decompress((aData) => void sOut.push(aData.slice()));
+    for await (const { data, end } of aPieces) {
+        try {
+            sUnpack.push(data, end >= aSize);
+        } catch {
+            throw new FileFormatError((t) => t('workspace.import.file.bad-zstd.error'));
+        }
+        for (const sData of sOut) if (sData.length) yield { data: sData, bytes: end };
+        sOut = [];
+    }
+}
+
 /** The file's bytes, unpacked, a piece at a time. The last one says so; it may be empty. */
 export async function* readBytes(aFile: ImportSource, aPiece: number, aSignal?: AbortSignal): AsyncGenerator<BytePiece> {
-    if (!isStageSource(aFile)) {
-        for (let sAt = 0; sAt < aFile.size; sAt += aPiece) {
-            const bytes = Math.min(sAt + aPiece, aFile.size);
-            yield { data: new Uint8Array(await aFile.slice(sAt, bytes).arrayBuffer()), bytes, last: bytes >= aFile.size };
-        }
+    const sPieces = isStageSource(aFile) ? stagePieces(aFile, aPiece, aSignal) : localPieces(aFile, aPiece);
+    if (GZIP.test(aFile.name)) for await (const sPiece of readGzip(sPieces)) yield { ...sPiece, last: false };
+    else if (ZSTD.test(aFile.name)) for await (const sPiece of readZstd(sPieces, aFile.size)) yield { ...sPiece, last: false };
+    else if (!isStageSource(aFile)) {
+        for await (const { data, end } of sPieces) yield { data, bytes: end, last: end >= aFile.size };
         return;
-    }
-    const sPieces = (async function* () {
-        for await (const sPiece of readStageBytes(aFile, aPiece, undefined, aSignal, aFile.size)) {
-            if (sPiece.size !== aFile.size) throw new FileFormatError((t) => t('workspace.import.file.changed.error'));
-            yield sPiece;
-        }
-    })();
-    if (PACKED.test(aFile.name)) for await (const sPiece of readPacked(sPieces)) yield { ...sPiece, last: false };
-    else for await (const { data, end } of sPieces) yield { data, bytes: end, last: false };
+    } else for await (const { data, end } of sPieces) yield { data, bytes: end, last: false };
     yield { data: new Uint8Array(), bytes: aFile.size, last: true };
 }
 

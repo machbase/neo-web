@@ -12359,10 +12359,7 @@
                 "label": "松开以添加文件"
             },
             "drop": {
-                "title": "将文件拖放到此处",
-                "parquet": {
-                    "hint": "Parquet 文件只能从暂存区导入。"
-                }
+                "title": "将文件拖放到此处"
             },
             "drop-again": {
                 "title": "请重新拖放：{{files}}",
@@ -12373,13 +12370,6 @@
             },
             "choose-stage": {
                 "label": "从暂存区选择"
-            },
-            "parquet": {
-                "title": "无法从本机导入 {{file}}。",
-                "body": "请将 Parquet 文件放入暂存区的文件夹，然后从暂存区选择。"
-            },
-            "parquet-more": {
-                "title_other": "无法从本机导入 {{file}} 等另外 {{count}} 个文件。"
             },
             "reading": {
                 "title": "读取方式"
@@ -12536,6 +12526,9 @@
                 },
                 "bad-gzip": {
                     "error": "文件不是 gzip 文件或已损坏。"
+                },
+                "bad-zstd": {
+                    "error": "文件不是 Zstandard 文件或已损坏。"
                 },
                 "changed": {
                     "error": "文件在选择后已更改。请重新选择。"
@@ -13194,9 +13187,6 @@
                 },
                 "loaded-today": {
                     "label": "已于今天 {{time}} 加载"
-                },
-                "zstd": {
-                    "label": "Zstandard，此处无法读取"
                 },
                 "other-stage": {
                     "label": "其他暂存区"

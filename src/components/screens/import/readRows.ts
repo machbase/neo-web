@@ -3,6 +3,7 @@ import { readStageRows } from '@/api/repository/importData';
 import { countStageRows, readStageHead, type StageColumn, type StageResult } from '@/api/repository/stages';
 import { StatementError } from '@/api/repository/sysTable';
 import { parseArrayJsonLosslessly } from '@/utils/arrayValue';
+import { openParquet } from './parquetRows';
 import { FileFormatError, isJsonFile, isParquet, isStageSource, joinBytes, readBytes, readHead, type ImportSource, type StageSource } from './source';
 import { count } from './text';
 
@@ -319,18 +320,19 @@ const answerOf = <T>(aResult: StageResult<T>): T => {
     return aResult.data;
 };
 
-/** A file with types of its own, as the server reads it; a row's line is its number. */
+const pickFields = (aAll: readonly StageColumn[], aColumns?: readonly string[]) =>
+    aColumns?.map((aName) => {
+        const sField = aAll.find(({ name }) => name === aName);
+        if (!sField) throw new FileFormatError((t) => t('workspace.import.file.no-column.error', { column: aName }));
+        return sField;
+    }) ?? aAll;
+
+/** A file with types of its own, as the server reads it in a stage; a row's line is its number. */
 async function* readTyped(aFile: StageSource, aColumns?: readonly string[], aSignal?: AbortSignal): AsyncGenerator<DataBatch> {
     const [sHead, sTotal] = await Promise.all([readStageHead(aFile, 1), countStageRows(aFile)]).then(
         ([aHead, aTotal]) => [answerOf(aHead), answerOf(aTotal)] as const,
     );
-    const fields = aColumns
-        ? aColumns.map((aName) => {
-              const sField = sHead.columns.find(({ name }) => name === aName);
-              if (!sField) throw new FileFormatError((t) => t('workspace.import.file.no-column.error', { column: aName }));
-              return sField;
-          })
-        : sHead.columns;
+    const fields = pickFields(sHead.columns, aColumns);
     const columns = fields.map(({ name }) => name);
     let sDone = 0;
     // with no row there is still what its columns are
@@ -342,6 +344,21 @@ async function* readTyped(aFile: StageSource, aColumns?: readonly string[], aSig
     }
     // a read that breaks off ends as if it were complete
     if (sDone !== sTotal) throw new FileFormatError((t) => t('workspace.import.file.cut-short.error'));
+}
+
+const TYPED_ROWS = 5000;
+/** The same, of a file of this computer. */
+async function* readTypedHere(aFile: File, aColumns?: readonly string[], aSignal?: AbortSignal): AsyncGenerator<DataBatch> {
+    const sParquet = await openParquet(aFile);
+    const fields = pickFields(sParquet.fields, aColumns);
+    const columns = fields.map(({ name }) => name);
+    let sDone = 0;
+    yield { rows: [], lines: [], bytes: 0, columns, fields };
+    for await (const { rows, share } of sParquet.readRows(columns, TYPED_ROWS, aSignal)) {
+        const lines = rows.map((_, i) => sDone + i + 1);
+        sDone += rows.length;
+        yield { rows, lines, bytes: Math.floor(aFile.size * share), columns, fields };
+    }
 }
 
 export type DataBatch = RowBatch & {
@@ -361,7 +378,7 @@ export async function* readRows(
     aSignal?: AbortSignal,
     aPiece = PIECE,
 ): AsyncGenerator<DataBatch> {
-    if (isStageSource(aFile) && isParquet(aFile.name)) return yield* readTyped(aFile, aColumns, aSignal);
+    if (isParquet(aFile.name)) return yield* isStageSource(aFile) ? readTyped(aFile, aColumns, aSignal) : readTypedHere(aFile, aColumns, aSignal);
     if (isJsonFile(aFile.name)) {
         let columns = aColumns ?? [];
         for await (const { texts, lines, bytes } of readJsonTexts(aFile, aOptions, aPiece, aSignal)) {

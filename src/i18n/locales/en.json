@@ -12410,10 +12410,7 @@
                 "label": "Drop to add the files"
             },
             "drop": {
-                "title": "Drop files here",
-                "parquet": {
-                    "hint": "Parquet files can only be imported from a stage."
-                }
+                "title": "Drop files here"
             },
             "drop-again": {
                 "title": "Drop {{files}} again",
@@ -12424,14 +12421,6 @@
             },
             "choose-stage": {
                 "label": "Choose from a stage"
-            },
-            "parquet": {
-                "title": "{{file}} cannot be imported from this computer.",
-                "body": "Put Parquet files in a stage's folder and choose them from the stage."
-            },
-            "parquet-more": {
-                "title_one": "{{file}} and {{count}} more cannot be imported from this computer.",
-                "title_other": "{{file}} and {{count}} more cannot be imported from this computer."
             },
             "reading": {
                 "title": "How to read"
@@ -12588,6 +12577,9 @@
                 },
                 "bad-gzip": {
                     "error": "The file is not a gzip file, or it is damaged."
+                },
+                "bad-zstd": {
+                    "error": "The file is not a Zstandard file, or it is damaged."
                 },
                 "changed": {
                     "error": "The file has changed since it was chosen. Choose it again."
@@ -13255,9 +13247,6 @@
                 },
                 "loaded-today": {
                     "label": "Loaded today {{time}}"
-                },
-                "zstd": {
-                    "label": "Zstandard, not read here"
                 },
                 "other-stage": {
                     "label": "Another stage"

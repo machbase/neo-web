@@ -106,8 +106,8 @@ const readEntries = async (aStage: string) => {
 /** Every file of a stage, those READ cannot read too; `isCut` when there are more than are listed. */
 export const listStageEntries = (aStage: string) => answer(() => readEntries(aStage));
 
-/** The files READ can read, of every stage this account reads. */
-export const listStageFiles = () =>
+/** The files READ can read, or those `aFormatOf` has a format for, of every stage this account reads. */
+export const listStageFiles = (aFormatOf: (aPath: string) => string | undefined = formatOfFile) =>
     answer<StageFiles>(async () => {
         const sStages = (await readStages()).filter(({ canRead }) => canRead);
         const sResult: StageFiles = { files: [], unread: [], cut: [] };
@@ -116,7 +116,10 @@ export const listStageFiles = () =>
             const { stage } = sStages[aIndex];
             if (!aList.ok) return sResult.unread.push({ stage, reason: aList.reason, ...(aList.unanswered ? { unanswered: true } : {}) });
             if (aList.data.isCut) sResult.cut.push(stage);
-            sResult.files.push(...aList.data.files.filter((aFile): aFile is StageFile => !!aFile.format));
+            for (const sFile of aList.data.files) {
+                const format = aFormatOf(sFile.path);
+                if (format) sResult.files.push({ ...sFile, format });
+            }
         });
         return sResult;
     });

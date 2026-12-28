@@ -30,6 +30,9 @@
         "axios": "^1.7.7",
         "dayjs": "^1.11.23",
         "dompurify": "^3.2.7",
+        "fzstd": "^0.1.1",
+        "hyparquet": "^1.35.3",
+        "hyparquet-compressors": "^1.1.5",
         "i18next": "^26.7.1",
         "mermaid": "^10.2.3",
         "moment": "^2.29.4",
@@ -104,7 +107,7 @@
             "/\\.claude/"
         ],
         "transformIgnorePatterns": [
-            "/node_modules/(?!split-pane-react)"
+            "/node_modules/(?!split-pane-react|hyparquet|hysnappy)"
         ],
         "moduleNameMapper": {
             "split-pane-react": "<rootDir>/node_modules/split-pane-react/esm/index.js",

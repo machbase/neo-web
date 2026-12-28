@@ -151,11 +151,8 @@ it('checks a file against a table, loads the good rows, and says which are left 
     expect(screen.getByTestId('import-result')).toHaveTextContent('2/ 2 rows100%');
 });
 
-it.each([
-    ['of another kind', ['photo.png', 'notes.md'], 'photo.png, notes.md'],
-    ['in Parquet', ['a.parquet'], undefined],
-    ['in Parquet and of another kind', ['a.parquet', 'photo.png'], 'photo.png'],
-] as const)('keeps what came of a load when only files it cannot take are dropped: %s', async (_, aNames, aTold) => {
+it('keeps what came of a load when only files it cannot take are dropped', async () => {
+    const aNames = ['photo.png', 'notes.md'];
     const sToast = jest.spyOn(Toast, 'error').mockImplementation(() => '');
     const drop = (...aFiles: File[]) => fireEvent.drop(screen.getByTestId('screen-import'), { dataTransfer: { types: ['Files'], files: aFiles } });
     // a name of its own: a file loaded before is asked about
@@ -170,14 +167,10 @@ it.each([
     await act(async () => void drop(...aNames.map((aName) => testFile(aName, 'x'))));
     expect(message()).toBe('Saved 3 rows to CODES.');
     expect(screen.getByTestId('import-result').textContent).toBe(sResult);
-    // it is told of all the same: a file in Parquet over the result, any other in a toast
-    expect(sToast).toHaveBeenCalledTimes(aTold ? 1 : 0);
-    if (aTold) {
-        const { container } = render(<>{sToast.mock.calls[0][0]}</>);
-        expect(container).toHaveTextContent(aTold);
-        expect(container).not.toHaveTextContent('a.parquet');
-    }
-    expect(screen.queryAllByTestId('import-parquet-notice')).toHaveLength(aNames.some((aName) => aName.endsWith('.parquet')) ? 1 : 0);
+    // it is told of all the same
+    expect(sToast).toHaveBeenCalledTimes(1);
+    const { container } = render(<>{sToast.mock.calls[0][0]}</>);
+    expect(container).toHaveTextContent('photo.png, notes.md');
     // one it can take starts over, as before
     await act(async () => void drop(testFile('more.csv', CODES)));
     await enabled('import-next');
@@ -827,19 +820,11 @@ it('has nothing to ask of a Parquet file whose times are all in UTC, and finds o
     expect(screen.getByTestId('import-next')).toBeDisabled();
 });
 
-it('says that a Parquet file of this computer goes through a stage, and takes the others', async () => {
-    const add = (...aFiles: File[]) => fireEvent.change(screen.getByTestId('import-file-input'), { target: { files: aFiles } });
-    add(testFile('a.parquet', 'PAR1'), testFile('b.parquet', 'PAR1'));
-    expect(screen.getByTestId('import-parquet-notice')).toHaveTextContent('a.parquet and 1 more cannot be imported from this computer.');
-    // the drop zone under it has the button
-    expect(screen.queryByTestId('import-notice-stage')).toBeNull();
-    await click('import-notice-close');
-    expect(screen.queryByTestId('import-parquet-notice')).toBeNull();
-    await choose(testFile('a.parquet', 'PAR1'), testFile('codes.csv', CODES));
-    expect(screen.getByTestId('import-notice-stage')).toBeInTheDocument();
-    expect(screen.getByTestId('import-files')).not.toHaveTextContent('a.parquet');
-    await choose(testFile('more.csv', CODES));
-    expect(screen.queryByTestId('import-parquet-notice')).toBeNull();
+it('offers the files of a stage by what can be read here: a plain text and a packed one too, and no others', async () => {
+    await click('import-choose-stage');
+    const [aFormatOf] = mock(listStageFiles).mock.lastCall!;
+    expect(['a.txt', 'a.csv.zst', 'a.jsonl.gz', 'a.parquet', 'a.png', 'a.gz'].map(aFormatOf!)).toEqual(['TXT', 'CSV', 'JSON Lines', 'Parquet', undefined, undefined]);
+    for (const sType of ['.txt', '.parquet', '.gz', '.zst']) expect(screen.getByTestId('import-file-input').getAttribute('accept')!.split(',')).toContain(sType);
 });
 
 // ---------- how the text is read ----------

@@ -12350,10 +12350,7 @@
                 "label": "ドロップしてファイルを追加"
             },
             "drop": {
-                "title": "ここにファイルをドロップ",
-                "parquet": {
-                    "hint": "Parquetファイルはステージからのみインポートできます。"
-                }
+                "title": "ここにファイルをドロップ"
             },
             "drop-again": {
                 "title": "もう一度ドロップしてください：{{files}}",
@@ -12364,13 +12361,6 @@
             },
             "choose-stage": {
                 "label": "ステージから選択"
-            },
-            "parquet": {
-                "title": "{{file}} はこのコンピューターからインポートできません。",
-                "body": "Parquetファイルはステージのフォルダーに置き、ステージから選択してください。"
-            },
-            "parquet-more": {
-                "title_other": "{{file}} ほか {{count}} 件はこのコンピューターからインポートできません。"
             },
             "reading": {
                 "title": "読み取り方法"
@@ -12527,6 +12517,9 @@
                 },
                 "bad-gzip": {
                     "error": "gzipファイルではないか、破損しています。"
+                },
+                "bad-zstd": {
+                    "error": "Zstandardファイルではないか、破損しています。"
                 },
                 "changed": {
                     "error": "選択後にファイルが変更されました。もう一度選択してください。"
@@ -13185,9 +13178,6 @@
                 },
                 "loaded-today": {
                     "label": "今日 {{time}} に読み込み済み"
-                },
-                "zstd": {
-                    "label": "Zstandardはここでは読み取れません"
                 },
                 "other-stage": {
                     "label": "別のステージ"

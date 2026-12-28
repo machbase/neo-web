@@ -483,34 +483,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
     justify-content: center;
 }
 
-.notice {
-    display: flex;
-    flex: none;
-    gap: 9px;
-    align-items: center;
-    margin: 3px $edge 9px;
-    padding: 8px 12px;
-    min-height: 46px;
-    box-sizing: border-box;
-    background: t.alpha(t.$warning-main, 0.16);
-    border-radius: t.rounded(6px);
-
-    > svg {
-        flex: none;
-        color: t.$warning-text;
-    }
-
-    > span {
-        flex: 1;
-        min-width: 0;
-        overflow-wrap: anywhere;
-    }
-
-    b {
-        font-weight: 500;
-    }
-}
-
 .unrecorded {
     margin: 0;
     color: t.$text-secondary;
@@ -1665,10 +1637,6 @@ $button-hover: t.alpha(t.$list-hover-bg, 0.77);
 }
 
 @container (max-width: 560px) {
-    .notice {
-        flex-wrap: wrap;
-    }
-
     .steps li + li::before {
         width: 10px;
         margin: 0 6px;
