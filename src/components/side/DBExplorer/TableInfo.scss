@@ -73,7 +73,7 @@
             justify-content: space-between;
 
             &:hover {
-                background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+                background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
             }
 
             &-path {
@@ -153,13 +153,13 @@
         }
     }
 }
-.size-16 {
-    width: 16px;
-    height: 16px;
+// a backup that is not mounted
+.backup-unmounted {
+    color: var(--neo-side-text-muted, var(--neo-text-tertiary, #a3a3a3));
 }
 
 .db-wrap:hover {
-    background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+    background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
 }
 .user-wrap {
     flex-direction: column;
@@ -185,7 +185,7 @@
             }
         }
         .user-folder-wrap:hover {
-            background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+            background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
         }
     }
 }
@@ -215,7 +215,7 @@
             align-items: center;
 
             &:hover {
-                background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+                background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
             }
 
             .label-arrow {
@@ -285,7 +285,7 @@
             }
         }
         .table-column-wrap:hover {
-            background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+            background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
         }
         .table-type {
             font-size: 14px;
@@ -298,7 +298,6 @@
             display: flex;
             flex-direction: row;
             cursor: default;
-            padding-left: 40px;
 
             &-row {
                 width: 100%;
@@ -315,38 +314,30 @@
             }
 
             &:hover {
-                background-color: var(--neo-side-hover-bg, var(--neo-list-hover-bg, rgba(255, 255, 255, 0.13)));
+                background-color: var(--neo-side-hover-bg, var(--neo-soft-hover-bg, rgba(255, 255, 255, 0.05)));
             }
         }
     }
 
     .r-txt {
-        font-size: 12px;
-        color: var(--neo-side-text-muted, var(--neo-text-muted, #818181));
+        // 11px on the 13px name's baseline
+        position: relative;
+        top: 1.4px;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        color: var(--neo-side-text-muted, var(--neo-text-tertiary, #a3a3a3));
         white-space: nowrap;
         text-overflow: ellipsis;
         word-break: break-all;
         overflow: hidden;
         min-width: 4px;
         margin: 0;
-        padding-right: 16px;
         align-content: center;
     }
 
-    // Side.ItemText renders the name inside a nested div, and the design-system's
-    // truncation rule only reaches it through .itemTextWrapper (the copyable variant).
-    // These rows don't use copyable, so the nested div carries its own truncation.
-    .table-name-text,
-    .column-name-text {
-        display: block;
-        min-width: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-
     // Row tail: trailing meta text (record count / column type / index type) by default,
-    // swapped for the action icons on hover. The two are mutually exclusive so the icons
+    // swapped for the action icons on hover, and while the row or one of its buttons has the keyboard
+    // (not :focus-within: a clicked row keeps the focus, and would keep its count hidden). The two are mutually exclusive so the icons
     // never steal width from the name.
     .db-explorer-row-tail {
         display: flex;
@@ -359,12 +350,23 @@
     .db-explorer-row-actions {
         display: none;
         align-items: center;
-        gap: 2px;
         flex-shrink: 0;
-        padding-right: 8px;
+
+        // a row's buttons, as Side.ItemAction's
+        button {
+            min-width: 24px;
+            max-width: 24px;
+            min-height: 24px;
+            max-height: 24px;
+
+            svg {
+                width: 16px;
+                height: 16px;
+            }
+        }
     }
 
-    .db-explorer-row:hover {
+    .db-explorer-row:is(:hover, :focus-visible, :has(:focus-visible)) {
         .r-txt {
             display: none;
         }
@@ -379,7 +381,9 @@
     // flex-end clips the overflow at the left edge, hiding them entirely). Pin the tail
     // while hovered — 3 classes + pseudo-class outranks the design-system rule — so the
     // name absorbs the shrink and the icons stay whole until the row itself no longer fits.
-    .db-explorer-row:hover > .db-explorer-row-tail {
+    // A table's short count is pinned all the time, for the same reason.
+    .db-explorer-row > .db-explorer-row-tail.is-count,
+    .db-explorer-row:is(:hover, :focus-visible, :has(:focus-visible)) > .db-explorer-row-tail {
         flex: 0 0 auto;
     }
     .r-btn {

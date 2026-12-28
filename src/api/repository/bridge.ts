@@ -9,8 +9,7 @@
 // now addressed by numeric `id` instead of name — a name string answers `-32602`.
 // The external signatures and return envelopes ({ data, success, reason, elapse }) are kept as-is so
 // the bridge components render unchanged; only the internals are swapped to RPC + adapters.
-import { resMessage } from '@/utils/resMessage';
-import { rpcCall, rpcFailure, RpcMethod } from './rpc';
+import { rpcCall, rpcFailure, rpcReadFailure, RpcMethod } from './rpc';
 
 export type BridgeType = 'SQLite' | 'PostgreSQL' | 'MySQL' | 'MSSQL' | 'MQTT' | 'NATS';
 interface SubrItemType {
@@ -94,12 +93,8 @@ const errEnvelope = (msg: string): any => ({
 export const getBridge = async (): Promise<BridgeListResType> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.bridge.list, []);
-        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
+        const err = rpcReadFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
         if (err) return err;
-        // the api core RESOLVES with the axios error (network failure) or the error response (HTTP
-        // error) instead of rejecting, so a body that is not JSON-RPC is a failed read, not an empty
-        // list (issue #1570 F-29)
-        if ((res as any)?.jsonrpc !== '2.0') return { success: false, reason: resMessage(res, (res as any)?.message || ''), elapse: '', data: [] };
         const rows = (res?.result ?? []) as any[];
         const data: BridgeItemType[] = rows.map((it) => ({
             name: it?.name ?? it?.Name ?? '',
@@ -284,7 +279,7 @@ const toSubrItem = (s: any): SubrItemType => {
 export const getSubr = async (): Promise<SUBR_RES_TYPE> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.subscriber.list, []);
-        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
+        const err = rpcReadFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }), 'Failed to load subscribers');
         if (err) return err;
         const rows = (res?.result ?? []) as any[];
         return { success: true, reason: 'success', elapse: '', data: rows.map(toSubrItem) };

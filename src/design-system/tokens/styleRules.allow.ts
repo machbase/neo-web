@@ -16,7 +16,7 @@ export const STYLE_RULE_EXCEPTIONS: readonly StyleRuleException[] = [
     { file: /^assets\/md\//, why: "markdown rendering: GitHub's light and dark stylesheets, syntax colours included" },
     { file: /createPanel\/option\/YAxisOptions\.tsx/, match: /#FF0000/, why: 'the default colour of a new threshold line (data the user edits)' },
     { file: /tql\/ShowVisualization\.tsx/, match: /#000000/, why: "a chart title's own colour (data)" },
-    { file: /monaco\/MonacoEditor\.tsx/, match: /editor\.lineHighlightBorder/, why: "the current line's box: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
+    { file: /monaco\/useEditorTheme\.ts/, match: /editor\.lineHighlightBorder/, why: "the current line's box: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
     { file: /design-system\/theme\/appChartTheme\.ts/, match: /APP_CHART_LINE =/, why: "a chart's grid and axis lines: both sides of the mix fall back to the dark screen's line, so with no theme the mix is that line" },
     { file: /newBoard\/ShellCards\.tsx/, why: "a terminal's look in a shell card (a terminal's own colours)" },
     { file: /newBoard\/BoardPreview\.tsx/, match: /fill="#|stroke="#/, why: "the Create new cards' pictures of what a file becomes: chart series and SQL keyword colours, drawn blurred behind the card" },
@@ -30,15 +30,12 @@ export const STYLE_RULE_EXCEPTIONS: readonly StyleRuleException[] = [
     { file: /assets\/scss\/variables\.scss/, match: /^\$l-/, why: "the old light palette ($l-*): a light mode's own values next to the dark ones" },
     { file: /(UrlDownloadModal|DBMountModal|FolderModal)\.scss/, match: /rgba\(38, 40, 49, 0\.5\)|#262831|color-white/, why: "the old dialogs' light mode (their -dark rules paint over it)" },
     { file: /tql\/Table\.scss/, match: /white/, why: "the TQL table's light mode" },
-    { file: /^view\/Home\//, match: /color-white/, why: "the old Home view's light page" },
 
     { file: /shell\/(appTerminalTheme\.ts|Shell\.scss)/, match: /#000\b|#000000|#add6ff/, why: "a terminal's own black and its selection (the xterm palette), whatever the page around it" },
 
 
     // states drawn on purpose another way
     { file: /dataViewer\/DataViewerPage\.scss/, match: /--color-surface-hover-(block|light)\)/, why: 'a picked row in a checklist: the checkbox says it, the row only tints (a selection would stripe the list)' },
-    { file: /side\/AppStore\/PkgPillBar\.scss/, match: /--neo-active-bg/, why: "the pill of the page that is open: where you are (active), not an item picked in a list (the side panel's selected)" },
-    { file: /side\/AppStore\/item\.scss/, match: /background: t\.\$side-hover-bg;/, why: "the App Store's selected card: its accent bar says it, the card only takes the panel's hover wash (a selection is the accent's own hue and hid the bar)" },
     { file: /ExplorerSearchFilter\.scss/, match: /search-match-bg-onsel/, why: 'a search match highlighted over a selected row' },
     { file: /newBoard\/legacy\/index\.tsx/, match: /hover-bg, rgba\(200, 200, 200/, why: 'a drop target while a file is dragged over it: a hover' },
     { file: /design-system\/tokens\/_mixins\.scss/, match: /selected-bg;|radial-gradient/, why: "a state mixin (active-state, drag-handle states): the state is in the caller's selector" },

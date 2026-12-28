@@ -1,3 +1,5 @@
+import type { ScreenKind, ScreenPageState } from './screens';
+
 declare const worksheetEditorDocumentBrand: unique symbol;
 export type WorksheetEditorDocumentBrand = { readonly [worksheetEditorDocumentBrand]: true };
 
@@ -109,7 +111,8 @@ export interface CameraPageState extends BlackboxServerPageState {
     readonly detail?: Readonly<Record<string, unknown>>;
 }
 
-export interface PageStateByKind {
+// The workspace screens (screens.ts) are page tabs too, each with its own kind.
+export interface PageStateByKind extends Record<ScreenKind, ScreenPageState> {
     timer: TimerPageState;
     bridge: BridgePageState;
     subscriber: SubscriberPageState;

@@ -1,6 +1,6 @@
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { resolveTabListItemView } from '@/features/tabs/core';
+import { isPinnedTab, resolveTabListItemView } from '@/features/tabs/core';
 import type { TabId, TabListItemView, TabListSurface, TabsState } from '@/features/tabs/core';
 import { useTabStoreApi } from './TabStoreContext';
 
@@ -31,6 +31,11 @@ export function useTabListItem(
 
 export function useTabOrder() {
     return useTabSelector(state => state.order);
+}
+
+/** The tab that is always there (core/reducer isPinnedTab). */
+export function usePinnedTabId(): TabId | undefined {
+    return useTabSelector(state => state.order.find(id => isPinnedTab(state, id)));
 }
 
 export function useTabPanelIds(): readonly TabId[] {

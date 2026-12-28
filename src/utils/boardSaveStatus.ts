@@ -3,10 +3,11 @@ import { isDshContentEqual } from '@/features/tabs/codecs/dshCodec';
 import { isTextContentEqual } from '@/features/tabs/codecs/textCodec';
 import { EDITABLE_FILE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import { isWorksheetContentEqual } from '@/features/tabs/core/concurrency';
+import { SCREEN_KINDS } from '@/features/tabs/core/screens';
 import { isTazBoardSaved as isTagAnalyzerBoardSaved } from '@/components/tagAnalyzer/persistence/tazBoardSnapshot';
 
 // Tab types that are always considered "saved" (no unsaved indicator)
-const ALWAYS_SAVED_TYPES = ['appStore', 'appView', 'DBTable', 'camera', 'blackboxsvr', 'event'];
+const ALWAYS_SAVED_TYPES: readonly string[] = ['appStore', 'appView', 'DBTable', 'camera', 'blackboxsvr', 'event', ...SCREEN_KINDS];
 
 /**
  * Determine whether a board (tab) has unsaved changes.

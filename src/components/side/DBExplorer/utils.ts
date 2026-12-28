@@ -3,6 +3,7 @@ import { VECTOR_COLUMN_TYPE, VECTOR_ELEMENT_BYTES } from '@/utils/constants';
 import { getColumnType } from '@/utils/dashboardUtil';
 import { formatDistanceReadout } from '@/utils/distanceRange';
 import { DATETIME_COLUMN_TYPE } from '@/utils/timeFieldColumns';
+import { isArrayTypeColumn } from '@/utils/arrayValue';
 import moment from 'moment';
 import { sqlIdentifierPath, sqlString } from '@/utils/queryText';
 
@@ -235,6 +236,28 @@ export const getTableTypeColor = (aTableType: string) => {
     }
 };
 
+const ROW_COUNT_UNITS = [
+    { value: 1e9, suffix: 'G' },
+    { value: 1e6, suffix: 'M' },
+    { value: 1e3, suffix: 'K' },
+];
+
+/** A table's row count in three figures: 999, 5.12K, 18.2M, 3.84G. The exact count is in the row's tooltip. */
+export const formatRowCount = (aCount: number | string): string => {
+    const sCount = Number(aCount);
+    if (!Number.isFinite(sCount) || sCount < 1000) return String(aCount);
+    const sAt = ROW_COUNT_UNITS.findIndex((aUnit) => sCount >= aUnit.value);
+    const sScaled = sCount / ROW_COUNT_UNITS[sAt].value;
+    const sRounded = Number(sScaled.toFixed(sScaled < 10 ? 2 : sScaled < 100 ? 1 : 0));
+    // 999,500 rounds to 1000K: that is 1M
+    if (sRounded >= 1000 && sAt > 0) return `1${ROW_COUNT_UNITS[sAt - 1].suffix}`;
+    return `${sRounded}${ROW_COUNT_UNITS[sAt].suffix}`;
+};
+
+/** Whether two table-list rows are one table. By name: a table's id changes when it is dropped and created again. */
+export const isSameTable = (aLeft?: readonly unknown[], aRight?: readonly unknown[]): boolean =>
+    !!aLeft && !!aRight && [E_TABLE_INFO.DB_NM, E_TABLE_INFO.USER_NM, E_TABLE_INFO.TB_NM].every((aIdx) => String(aLeft[aIdx] ?? '') === String(aRight[aIdx] ?? ''));
+
 // Composite indexes have one catalog row per column. Encode both names before joining them.
 export const getIndexRowKey = (indexName: string | number, columnName: string | number) =>
     `${encodeURIComponent(indexName)}:${encodeURIComponent(columnName)}`;
@@ -391,8 +414,22 @@ const toNumber = (value: CatalogCell) => {
     return typeof numeric === 'number' && !Number.isNaN(numeric) ? numeric : undefined;
 };
 
-const isVectorDimension = (length: unknown): length is number =>
+/** A VECTOR's dimension or an ARRAY's element count: the LENGTH of such a column. */
+const isElementCount = (length: unknown): length is number =>
     typeof length === 'number' && Number.isInteger(length) && length > 0;
+
+// Bytes in one element. A DECIMAL's depends on its precision, which the catalog query does not read.
+const ELEMENT_BYTES: Record<number, number> = {
+    [VECTOR_COLUMN_TYPE]: VECTOR_ELEMENT_BYTES,
+    137: 2, // SHORT[]
+    141: 2, // USHORT[]
+    145: 4, // INTEGER[]
+    149: 4, // UINTEGER[]
+    153: 8, // LONG[]
+    157: 8, // ULONG[]
+    161: 4, // FLOAT[]
+    165: 8, // DOUBLE[]
+};
 
 export const formatDisplayColumnType = (typeValue: string | number, lengthValue: string | number) => {
     const code = toNumber(typeValue);
@@ -400,7 +437,9 @@ export const formatDisplayColumnType = (typeValue: string | number, lengthValue:
 
     const type = getColumnType(code);
     const length = Number(lengthValue);
-    return code === VECTOR_COLUMN_TYPE && isVectorDimension(length) ? `${type}[${length}]` : type;
+    if (!isElementCount(length)) return type;
+    if (code === VECTOR_COLUMN_TYPE) return `${type}[${length}]`;
+    return isArrayTypeColumn(code) ? type.replace('[]', `[${length}]`) : type;
 };
 
 export type ColumnDescription = { kind: 'flag'; code: keyof typeof flagValues } | { kind: 'server'; text: string };
@@ -546,21 +585,20 @@ export const buildDisplayColumnInfo = (columns: DecodedColumn[], descColumnInfo?
     return {
         columns: ['NAME', 'TYPE', 'LENGTH', 'BYTE', 'DESC'],
         rows: columns.map(({ name: columnName, type: typeValue, length, description }) => {
-            const isVector = Number(typeValue) === VECTOR_COLUMN_TYPE;
+            const type = Number(typeValue);
             let rawLength = length;
             const descLength = descLengthMap.get(String(columnName));
-            let vectorDim: number | undefined;
+            let elementCount: number | undefined;
             let byteLength = rawLength;
-            if (isVector) {
+            if (type === VECTOR_COLUMN_TYPE || isArrayTypeColumn(type)) {
                 if (typeof rawLength === 'number' && !Number.isFinite(rawLength)) rawLength = '';
-                // Each dimension contributes one FLOAT32 to the payload.
-                vectorDim = [rawLength, descLength].find(isVectorDimension);
-                byteLength = vectorDim === undefined ? '' : vectorDim * VECTOR_ELEMENT_BYTES;
+                elementCount = [rawLength, descLength].find(isElementCount);
+                byteLength = elementCount !== undefined && type in ELEMENT_BYTES ? elementCount * ELEMENT_BYTES[type] : '';
             }
 
             return [
                 columnName,
-                formatDisplayColumnType(typeValue, vectorDim ?? rawLength),
+                formatDisplayColumnType(typeValue, elementCount ?? rawLength),
                 descLength ?? rawLength,
                 byteLength,
                 descriptionValue(description),

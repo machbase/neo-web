@@ -291,7 +291,7 @@
 
     .page-hover-bg-wrapper {
         &:hover {
-            background-color: t.$tabbar-hover-bg;
+            background-color: t.$hover-bg;
         }
     }
 
@@ -879,11 +879,11 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        // the header row under the open tab is the tab's surface: one color from the tab down to the page
-        background-color: t.$tabbar-active-bg;
+        // the page's own surface: one colour from the header row down
+        background-color: t.$bg-secondary;
         border-bottom: solid 1px t.$border-color-default;
         position: static;
-        box-shadow: 1px 1px 8px #00000060;
+        box-shadow: var(--page-header-shadow, 1px 1px 8px #00000060);
 
         &-l {
             display: flex;
@@ -962,7 +962,7 @@
     .page-content-block {
         padding: 12px 16px;
         &:hover {
-            background-color: t.$tabbar-hover-bg;
+            background-color: t.$hover-bg;
         }
         &:visited {
             color: var(--neo-accent-text, #4199ff);

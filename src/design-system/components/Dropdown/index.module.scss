@@ -44,7 +44,7 @@
 
 .dropdown-label {
     font-size: t.$font-size-base;
-    font-weight: 500;
+    font-weight: var(--ui-control-weight, 500);
     color: var(--label-text, t.$text-secondary);
     user-select: none;
 }
@@ -78,7 +78,7 @@
 
         &:focus-visible {
             border-color: t.$border-color-focus;
-            box-shadow: 0 0 0 2px color-mix(in srgb, var(--neo-border-color-focus, rgb(0, 108, 210)) 20%, transparent);
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--neo-border-color-focus, #4199ff) 20%, transparent);
         }
 
         // Open state (matches Input focus-within style)

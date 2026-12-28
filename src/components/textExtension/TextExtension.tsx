@@ -5,6 +5,7 @@ import { useFileEditor } from '@/components/monaco/useFileEditor';
 import { MonacoEditor } from '@/components/monaco/MonacoEditor';
 import { Save, SaveAs, BiSolidEdit, Play, MdLink } from '@/assets/icons/Icon';
 import { Markdown } from '@/components/worksheet/Markdown';
+import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { Button, Page, ErrorBoundary } from '@/design-system/components';
 import { useShareAvailability } from '@/hooks/useShareAvailability';
 
@@ -66,6 +67,7 @@ export const TextExtension = (props: TextExtensionProps) => {
                             onClick={() => setIsPreView(!sIsPreview)}
                         />
                     ) : null}
+                    <DocumentVersion tabId={owner.ownerTabId} />
                     <Button size="icon" variant="ghost" isToolTip toolTipContent={t('taz-board.save.label')} icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
                     <Button size="icon" variant="ghost" isToolTip toolTipContent={t('taz-board.save-as.label')} icon={<SaveAs size={16} />} onClick={() => setIsOpenModal(true)} />
                     {pLang === 'html' && sShareAvailable ? <Button size="icon" variant="ghost" isToolTip toolTipContent={t('text-editor.copy-link.label')} onClick={handleCopyLink} icon={<MdLink size={16} />} data-testid="html-copy-link" /> : null}

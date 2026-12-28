@@ -13,27 +13,32 @@
 // sets (`set`) on the page's :root and lets its own CSS fill every other token (the var() fallbacks),
 // so the screen is right whatever token list the builder worked `resolved` out with — `resolved` is
 // for package apps, which have no such CSS. The web UI knows nothing of the builder beyond the state:
-// it does not keep the user's themes, take requests, or choose a theme itself, and the Settings menu
-// has no Theme item (it comes back once packages can add to it).
+// it does not keep the user's themes or take requests.
+//
+// The web UI's own two screens, dark and light, are chosen in the account menu (`chooseScheme`) and
+// kept beside the state, `neo.scheme` = { v: 1, scheme, at }. Of the two the one chosen last is worn.
 //
 // Writing the state is the notification: the browser fires `storage` in every other page of this
 // origin, and the page wears the new state at once (another tab included). An uninstall cannot reach a
 // browser's storage, so a state whose owner is no longer installed (`/public/<owner>/package.json`
 // gone) is ignored: the dark defaults show.
 //
-// Themes are an experiment: with the server's experiment mode off (`themesEnabled`) the dark
-// defaults draw every page, the sign-in page included. The state is kept, and comes back when
-// experiment mode is on again.
+// The builder's themes are an experiment: with the server's experiment mode off (`themesEnabled`) only
+// the web UI's own dark or light draws every page, the sign-in page included. The state is kept, and
+// comes back when experiment mode is on again.
 
 import { EXPERIMENT_CHANGE_EVENT, isExperimentOn, LOCAL_STORAGE_EXPERIMENT_KEY } from '@/hooks/useExperiment';
+import { LIGHT_THEME } from './lightTheme';
 
-/** Whether themes are on: only in experiment mode (the flag the server last gave). */
+/** Whether the builder's themes are on: only in experiment mode (the flag the server last gave). */
 export const themesEnabled = (): boolean => isExperimentOn();
 
 export type ThemeScheme = 'dark' | 'light';
 
 /** The theme state's key; the Theme Builder writes it, this module reads it. */
 export const THEME_STATE_KEY = 'neo.theme.state';
+/** The web UI's own dark or light, as the account menu last chose. */
+export const SCHEME_KEY = 'neo.scheme';
 /** The <style> the values the theme sets are worn by. */
 export const THEME_STYLE_ID = 'neo-theme-state';
 /** Fired on window after the page wears another theme (or the dark defaults): for code that holds resolved colours. */
@@ -126,11 +131,33 @@ let sIgnored: string | null = null;
 const sChecked = new Set<string>();
 const stateId = (aState: ThemeState) => `${aState.owner}@${aState.at}`;
 
-/** The theme the page should wear now; null: the dark defaults. */
+interface SchemeChoice {
+    scheme: ThemeScheme;
+    at: number;
+}
+/** The choice of this page when the storage could not take it. */
+let sUnkept: SchemeChoice | null = null;
+
+const readSchemeChoice = (): SchemeChoice | null => {
+    if (sUnkept) return sUnkept;
+    try {
+        const s = JSON.parse(localStorage.getItem(SCHEME_KEY) ?? 'null');
+        if (s?.v !== 1 || (s.scheme !== 'dark' && s.scheme !== 'light')) return null;
+        return { scheme: s.scheme, at: Number.isFinite(s.at) ? s.at : 0 };
+    } catch {
+        return null;
+    }
+};
+
+const lightState = (at: number): ThemeState => ({ owner: '', scheme: 'light', theme: { pkg: '', stylesheet: '', label: '' }, set: { ...LIGHT_THEME }, at });
+
+/** The theme the page should wear now, the builder's or the web UI's own, whichever was chosen last; null: the dark defaults. */
 export const themeInUse = (): ThemeState | null => {
-    if (!themesEnabled()) return null;
-    const sState = readThemeState();
-    return sState && stateId(sState) !== sIgnored ? sState : null;
+    const sKept = themesEnabled() ? readThemeState() : null;
+    const sState = sKept && stateId(sKept) !== sIgnored ? sKept : null;
+    const sChoice = readSchemeChoice();
+    if (!sChoice || (sState && sState.at > sChoice.at)) return sState;
+    return sChoice.scheme === 'light' ? lightState(sChoice.at) : null;
 };
 
 /** The sign-in picture of the theme in use, by the key it is kept under; null: the web UI's own. */
@@ -140,12 +167,12 @@ let sWorn: string | null = null;
 
 /**
  * Puts the document in the theme in use (or the dark defaults): the values the theme sets on :root,
- * its scheme on <html> (`data-neo-scheme`, `color-scheme`). Fires THEME_CHANGE_EVENT when that
+ * its scheme on <html> (`data-neo-scheme`, `color-scheme`; `data-neo-own-light`: the web UI's own light). Fires THEME_CHANGE_EVENT when that
  * changed, so code that holds resolved colours — the editor, charts — reads them again.
  */
 export const applyThemeState = () => {
     const sState = themeInUse();
-    const sKey = sState ? `${sState.scheme}|${JSON.stringify(sState.set)}` : '';
+    const sKey = sState ? `${sState.owner ? '' : 'own '}${sState.scheme}|${JSON.stringify(sState.set)}` : '';
     if (sKey === sWorn) return;
     sWorn = sKey;
     const sRoot = document.documentElement;
@@ -153,6 +180,7 @@ export const applyThemeState = () => {
     if (!sState) {
         sOld?.remove();
         delete sRoot.dataset.neoScheme;
+        delete sRoot.dataset.neoOwnLight;
         sRoot.style.removeProperty('color-scheme');
     } else {
         const sStyle = sOld instanceof HTMLStyleElement ? sOld : document.createElement('style');
@@ -163,9 +191,24 @@ export const applyThemeState = () => {
         // last in <head>: after every app stylesheet
         if (!sStyle.isConnected) document.head.appendChild(sStyle);
         sRoot.dataset.neoScheme = sState.scheme;
+        // the web UI's own light has a dark menu and tab bar; the builder's light themes do not
+        if (sState.owner) delete sRoot.dataset.neoOwnLight;
+        else sRoot.dataset.neoOwnLight = '';
         sRoot.style.setProperty('color-scheme', sState.scheme);
     }
     window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: sState ? { scheme: sState.scheme } : null }));
+};
+
+/** Puts this browser in the web UI's own dark or light, over a theme chosen before it. */
+export const chooseScheme = (scheme: ThemeScheme) => {
+    const sChoice = { scheme, at: Date.now() };
+    try {
+        localStorage.setItem(SCHEME_KEY, JSON.stringify({ v: 1, ...sChoice }));
+        sUnkept = null;
+    } catch {
+        sUnkept = sChoice;
+    }
+    applyThemeState();
 };
 
 /**
@@ -209,7 +252,9 @@ export const currentScheme = (): ThemeScheme => (document.documentElement.style.
  */
 export const listenForThemeState = () => {
     const sOnStorage = (aEvent: StorageEvent) => {
-        if (aEvent.key === null || aEvent.key === THEME_STATE_KEY || aEvent.key === LOCAL_STORAGE_EXPERIMENT_KEY) {
+        // chosen in another tab, after this one's
+        if (aEvent.key === null || aEvent.key === SCHEME_KEY) sUnkept = null;
+        if (aEvent.key === null || aEvent.key === THEME_STATE_KEY || aEvent.key === SCHEME_KEY || aEvent.key === LOCAL_STORAGE_EXPERIMENT_KEY) {
             applyThemeState();
             void checkThemeOwner();
         }
@@ -230,5 +275,6 @@ export const listenForThemeState = () => {
 export const resetThemeStateForTests = () => {
     sWorn = null;
     sIgnored = null;
+    sUnkept = null;
     sChecked.clear();
 };

@@ -295,7 +295,7 @@ $on-surface-disabled: var(--neo-text-disabled, #818181);
             border-color: var(--neo-border-color-strong, #767676);
         }
         &:focus {
-            border-color: var(--neo-border-color-focus, rgb(0, 108, 210));
+            border-color: var(--neo-border-color-focus, #4199ff);
         }
     }
 }

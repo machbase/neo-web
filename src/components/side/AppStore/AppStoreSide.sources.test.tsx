@@ -243,13 +243,15 @@ beforeEach(() => {
 
 const card = (name: string) => within(screen.getByTestId(`package-item-${name}`));
 const dialog = () => within(screen.getByTestId('pkg-plan-dialog'));
-/** Opens the panel and waits for `name`'s card. */
-const openPanel = async (name: string) => {
+const renderPanel = () =>
     render(
         <RecoilRoot initializeState={({ set }) => set(gServerVersion, 'v8.7.3')}>
             <AppStoreSide />
         </RecoilRoot>,
     );
+/** Opens the panel and waits for `name`'s card. */
+const openPanel = async (name: string) => {
+    renderPanel();
     await screen.findByTestId(`package-item-${name}`, undefined, { timeout: 3000 });
     if (!hub.hold) await settle();
 };
@@ -272,6 +274,13 @@ const cards = () =>
 const confirm = async (label: string) => {
     await press(dialog().getByRole('button', { name: label }));
     await waitFor(() => expect(screen.queryByText('Working…')).not.toBeInTheDocument(), { timeout: 5000 });
+};
+/** Uninstall is in the card's version window, not on the card (#1610). */
+const askUninstall = async (name: string) => {
+    expect(card(name).queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument();
+    await press(card(name).getByRole('button', { name: 'Select version' }));
+    await press(within(screen.getByTestId('pkg-version-menu')).getByRole('button', { name: 'Uninstall' }));
+    expect(screen.queryByTestId('pkg-version-menu')).not.toBeInTheDocument();
 };
 const planRows = () =>
     [...screen.getByTestId('pkg-plan-dialog').querySelectorAll('.pkg-plan-row')].map((r) =>
@@ -335,7 +344,7 @@ describe('one version, one row, one place it comes from', () => {
         await press(card('neo-pkg-a').getByRole('button', { name: 'Select version' }));
         const menu = screen.getByTestId('pkg-version-menu');
         const shown = [...menu.querySelectorAll('.pkg-version-menu-row')].map((r) => (r.textContent ?? '').replace('default', '').trim());
-        expect(shown).toEqual([`v${own.replace(/^v/i, '')}local`, 'v0.9.0']);
+        expect(shown).toEqual([`${own.replace(/^v/i, '')}local`, '0.9.0']);
 
         await press(within(menu).getByRole('button', { name: `Install ${own.replace(/^v/i, '')}` }));
         await confirm('Install');
@@ -389,7 +398,7 @@ describe('the hub has not answered yet', () => {
         mockServer.installed.set('neo-pkg-player', { name: 'neo-pkg-player', version: '1.0.0', neoDependencies: { 'neo-pkg-media': '^1.0.0' } });
         await openPanel('neo-pkg-media');
 
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         expect(planRows()).toEqual(['Remove neo-pkg-media v1.0.0 —', 'Stops working neo-pkg-player v1.0.0 v1.0.0']);
         expect(dialog().getByRole('button', { name: 'Uninstall anyway' })).toBeEnabled();
     });
@@ -470,7 +479,7 @@ describe('builds that overlap', () => {
     test('a removed package stays removed when an older build ends last', async () => {
         mockServer.installed.set('neo-pkg-media', { name: 'neo-pkg-media', version: '1.0.0' });
         await openPanel('neo-pkg-media'); // 1: hangs
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         await press(dialog().getByRole('button', { name: 'Uninstall' }));
         await hubAsked(3); // 2: the look right before it ran
         await hubEnds(3, [hubEntry('neo-pkg-other', [{ version: 'v1.0.0' }])]);
@@ -491,7 +500,7 @@ describe('builds that overlap', () => {
         await press(dialog().getAllByRole('button', { name: 'Close' }).pop() as HTMLElement);
         await hubEnds(1, gaveUp);
 
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         expect(planRows()).toContain('Stops working neo-pkg-player v1.0.0 v1.0.0');
     });
 
@@ -534,7 +543,7 @@ describe('builds that overlap', () => {
     test('a finished command does not wait for the hub', async () => {
         mockServer.installed.set('neo-pkg-media', { name: 'neo-pkg-media', version: '1.0.0' });
         await openPanel('neo-pkg-media');
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         await confirm('Uninstall'); // (the hub never answers here)
         expect(mockServer.requests).toEqual(['remove neo-pkg-media']);
         await waitFor(() => expect(cards()).toEqual([]));
@@ -547,7 +556,7 @@ describe('builds that overlap', () => {
         await openPanel('neo-pkg-media');
         let remove: () => void = () => {};
         mockServer.removing = new Promise((resolve) => (remove = resolve));
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         await press(dialog().getByRole('button', { name: 'Uninstall' }));
 
         await press(screen.getByTestId('packages-search-toggle'));
@@ -655,7 +664,7 @@ describe('a window that is open while things change', () => {
     test('a package that needs the one to remove was installed from elsewhere: it is named before anything is removed', async () => {
         mockServer.installed.set('neo-pkg-media', { name: 'neo-pkg-media', version: '1.0.0' });
         await openWithHub('neo-pkg-media', []);
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         mockServer.installed.set('neo-pkg-player', { name: 'neo-pkg-player', version: '1.0.0', neoDependencies: { 'neo-pkg-media': '^1.0.0' } });
         await confirm('Uninstall');
         expect(mockServer.requests).toEqual([]);
@@ -696,7 +705,7 @@ describe('a window that is open while things change', () => {
         mockServer.installed.set('neo-pkg-media', { name: 'neo-pkg-media', version: '1.0.0' });
         await openPanel('neo-pkg-media');
         await hubEnds(1, []);
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         mockServer.installed.clear();
         await refresh();
         await settle();
@@ -707,7 +716,7 @@ describe('a window that is open while things change', () => {
     test('an uninstall whose card goes away ends on Done, like one whose card stays', async () => {
         mockServer.installed.set('neo-pkg-media', { name: 'neo-pkg-media', version: '1.0.0' });
         await openPanel('neo-pkg-media');
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         await confirm('Uninstall');
         expect(cards()).toEqual([]);
         expect(dialog().getByText('Done', { selector: '.pkg-plan-progress-top span' })).toBeInTheDocument();
@@ -756,14 +765,14 @@ test('an old scan that ends after a newer one changes nothing', async () => {
     mockServer.installed.set('neo-pkg-foo-main', { name: 'neo-pkg-foo', version: '1.0.0' }); // unpacked by hand
     await refresh();
     await settle();
-    expect(card('neo-pkg-foo').getByText('not installed')).toBeInTheDocument();
+    expect(card('neo-pkg-foo').getByText(/^Not installed/)).toBeInTheDocument();
     await act(async () => end());
     await settle();
     await press(screen.getByTestId('packages-search-toggle'));
     await act(async () => void fireEvent.change(screen.getByTestId('packages-search'), { target: { value: 'foo' } }));
     await act(async () => void (await new Promise((r) => setTimeout(r, 700)))); // the debounce, and the rebuild
     expect(cards()).toEqual(['neo-pkg-foo']);
-    expect(card('neo-pkg-foo').queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument();
+    expect(card('neo-pkg-foo').queryByRole('button', { name: 'Select version' })).not.toBeInTheDocument();
 });
 
 describe('what the server has could not be read', () => {
@@ -775,10 +784,10 @@ describe('what the server has could not be read', () => {
         await openPanel('notes');
         await hubAsked(1);
         await hubEnds(1, Error('offline'));
-        expect(card('notes').getByText('v1.0.0')).toBeInTheDocument();
+        expect(card('notes').getByText('1.0.0')).toBeInTheDocument();
         expect(card('notes').getByTestId('package-status')).toBeInTheDocument();
         expect(card('notes').queryByRole('button', { name: 'Install' })).not.toBeInTheDocument();
-        await press(card('notes').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('notes');
         expect(dialog().getByRole('button', { name: 'Uninstall' })).toBeEnabled();
         expect(mockServer.requests).toEqual([]);
     });
@@ -793,7 +802,7 @@ describe('what the server has could not be read', () => {
         getTqlChart.mockResolvedValue({ data: { success: false, reason: 'down' } });
         await refresh();
         await settle();
-        expect(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' })).toBeInTheDocument();
+        expect(card('neo-pkg-media').getByRole('button', { name: 'Select version' })).toBeEnabled();
         expect(screen.getByTestId('packages-load-error')).toBeInTheDocument();
 
         getTqlChart.mockImplementation(answers);
@@ -810,7 +819,7 @@ describe('what the server has could not be read', () => {
         mockServer.unreadable.add('neo-pkg-player');
         await openPanel('neo-pkg-media');
         expect(card('neo-pkg-player').getByText('version unknown')).toBeInTheDocument();
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         expect(dialog().getByText(/The package.json of neo-pkg-player cannot be read, so whether it needs neo-pkg-media is not known/)).toBeInTheDocument();
         expect(dialog().queryByText('No installed package needs it.')).not.toBeInTheDocument();
     });
@@ -850,7 +859,7 @@ describe('the window and the server', () => {
             </RecoilRoot>,
         );
         await screen.findByTestId('package-item-neo-pkg-media', undefined, { timeout: 3000 });
-        await press(card('neo-pkg-media').getByRole('button', { name: 'Uninstall' }));
+        await askUninstall('neo-pkg-media');
         await press(dialog().getByRole('button', { name: 'Uninstall' }));
         await act(async () => showView('neo-pkg-x'));
         expect(screen.queryByTestId('package-item-neo-pkg-media')).not.toBeInTheDocument();
@@ -865,14 +874,14 @@ test('the card names the version its button installs, and where that one comes f
     mockServer.archives = [{ name: 'neo-pkg-a', version: '1.0.0' }];
     await openPanel('neo-pkg-a');
     // v2.0.0 is newer and runs on this server, but cannot be had
-    expect(card('neo-pkg-a').getByText('v1.0.0')).toBeInTheDocument();
+    expect(card('neo-pkg-a').getByText('1.0.0')).toBeInTheDocument();
     expect(card('neo-pkg-a').getByText('local')).toBeInTheDocument();
     await press(card('neo-pkg-a').getByRole('button', { name: 'Install' }));
     expect(screen.getByText('Install neo-pkg-a v1.0.0')).toBeInTheDocument();
 });
 
 test('a search that matches nothing says so, with the way back; spaces around it do not count', async () => {
-    hub.entries = [hubEntry('neo-pkg-a', [{ version: 'v1.0.0' }])];
+    hub.entries = [hubEntry('neo-pkg-a', [{ version: 'v1.0.0' }]), hubEntry('neo-pkg-b', [{ version: 'v1.0.0' }])];
     await openPanel('neo-pkg-a');
     const search = async (value: string) => {
         await act(async () => void fireEvent.change(screen.getByTestId('packages-search'), { target: { value } }));
@@ -881,9 +890,29 @@ test('a search that matches nothing says so, with the way back; spaces around it
     await press(screen.getByTestId('packages-search-toggle'));
     await search('  pkg-a ');
     expect(cards()).toEqual(['neo-pkg-a']);
+    expect(screen.getByText('1/2')).toBeInTheDocument();
     await search('zzz');
     expect(screen.getByTestId('packages-search-empty')).toHaveTextContent('No package matches “zzz”.');
     await press(screen.getByRole('button', { name: 'Clear search' }));
     await act(async () => void (await new Promise((r) => setTimeout(r, 700))));
-    expect(cards()).toEqual(['neo-pkg-a']);
+    expect(cards()).toEqual(['neo-pkg-a', 'neo-pkg-b']);
+});
+
+// #1610 — the panel is never blank: grey bars until the first read ends, then one line.
+test.each([
+    ['the hub lists nothing', [] as unknown[], 'No packages available'],
+    ['the hub is out of reach', new Error('aborted'), 'Catalog unavailable'],
+])('no package at all, %s: bars while it is read, then a line', async (_, answer, line) => {
+    hub.hold = true;
+    renderPanel();
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+    await hubAsked(1);
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+    await hubEnds(1, answer as Error);
+    expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
+    expect(screen.getByText(line)).toBeInTheDocument();
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText(answer instanceof Error ? '목록을 불러올 수 없음' : '사용 가능한 패키지가 없습니다')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

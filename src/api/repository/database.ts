@@ -3,6 +3,7 @@ import { getRequestSession } from '../core/requestSession';
 import { SQL_BASE_LIMIT } from '@/utils/sqlFormatter';
 import request from '../core';
 import { tqlString } from '@/utils/queryText';
+import { queryFailureMessage } from '@/utils/resMessage';
 
 const parseTqlResponse = (data: any) => {
     if (typeof data === 'string') {
@@ -57,14 +58,32 @@ const wrapSqlForTql = (sql: string, database?: string) => {
     return `SQL(${sUse ? sUse + ', ' : ''}${tqlString(sql)})\nJSON()`;
 };
 
-export const fetchQuery = async (query: string, preserveArrayNumbers = false) => {
-    const sData: any = await request({
+const requestQuery = (query: string, preserveArrayNumbers = false): Promise<any> =>
+    request({
         method: 'GET',
         url: `/api/query?q=` + encodeURIComponent(query),
         ...(preserveArrayNumbers ? { preserveArrayNumbers: true } : {}),
     } as any);
-    return { ...(sData?.status != null ? { status: sData.status } : {}), svrState: sData?.success === true && !(sData?.status >= 400), svrData: sData?.data, svrReason: getReasonText(sData) };
+export const fetchQuery = async (query: string, preserveArrayNumbers = false) => {
+    const sData = await requestQuery(query, preserveArrayNumbers);
+    // a refusal is the server's own answer; a failed request, or a page put up by something in front of the server, has none
+    const sIsAnswer = typeof (sData?.success ?? sData?.data?.success) === 'boolean';
+    return {
+        ...(sData?.status != null ? { status: sData.status } : {}),
+        svrState: sData?.success === true && !(sData?.status >= 400),
+        svrData: sData?.data,
+        svrReason: getReasonText(sData),
+        ...(sIsAnswer ? {} : { svrUnanswered: true }),
+    };
 };
+
+/** An empty error message lets the view supply a localized explanation. */
+export const fetchQueryRows = async (query: string): Promise<unknown[][]> => {
+    const response = await requestQuery(query);
+    if (response?.success !== true || response?.status >= 400) throw new Error(queryFailureMessage(response));
+    return response.data?.rows ?? [];
+};
+
 /**
  * Run SQL through TQL over POST.
  *

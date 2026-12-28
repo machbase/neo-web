@@ -1,0 +1,45 @@
+@use '@/design-system/tokens' as t;
+
+// The documents about to be closed (#1610), as the mockup's .cll. Only the list scrolls.
+.list {
+    flex: none;
+    max-height: 204px;
+    margin: 0;
+    padding: 6px 0;
+    color: t.$text-primary;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    overflow: auto;
+    list-style: none;
+    scrollbar-width: thin;
+
+    li {
+        display: flex;
+        gap: 8px;
+        padding: 5px 12px;
+
+        > div {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    small {
+        display: block;
+        color: t.$error-text;
+        font-size: 12px;
+        line-height: 18px;
+    }
+}
+
+.icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 20px;
+
+    svg {
+        width: 15px;
+        height: 15px;
+    }
+}

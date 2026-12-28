@@ -56,7 +56,7 @@
 
     // Hover state
     &:not(:disabled):hover + .checkbox-checkmark {
-        border-color: var(--neo-border-color-focus, rgb(0, 108, 210));
+        border-color: var(--neo-border-color-focus, #4199ff);
     }
 
     &:checked:not(:disabled):hover + .checkbox-checkmark {

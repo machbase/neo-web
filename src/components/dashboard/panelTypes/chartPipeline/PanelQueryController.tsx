@@ -49,6 +49,8 @@ const PanelQueryController = ({
     pBoardInfo,
     pOnResolveTheme,
     onQuerySuccess,
+    pAdjustOption,
+    pOnChart,
 }: any) => {
     const { t } = useTranslation();
     const { getTqlScripts, getTqlChart, fetchBlockTimeMinMax } = env;
@@ -163,6 +165,7 @@ const PanelQueryController = ({
             let sParsedChartCode: any;
             try {
                 sParsedChartOption = DashboardChartOptionParser(projection.panel, sAliasList, { startTime: sStartTime, endTime: sEndTime }, env);
+                if (pAdjustOption) sParsedChartOption = pAdjustOption(sParsedChartOption);
                 sParsedChartCode = DashboardChartCodeParser(
                     projection.panel.chartOptions,
                     chartTypeConverter(pPanelInfo.type),
@@ -266,6 +269,7 @@ const PanelQueryController = ({
                         visual?.onPaint?.();
                         onChartReady?.();
                     }}
+                    pOnChart={pOnChart}
                     pChartRequest={visual?.request}
                     pPreparedCode={visual?.prepared}
                     pOnAssetsSettled={visual?.finish}

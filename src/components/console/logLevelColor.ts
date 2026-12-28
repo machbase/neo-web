@@ -30,3 +30,13 @@ export const logRepeatBadgeStyle = (aLevel: string | undefined) => ({
     // text-on-accent is the signal and primary fills' text; on the neutral fill the page's text reads
     color: aLevel === 'TRACE' || aLevel === 'DEBUG' ? 'var(--neo-text-primary, #f1f1f1)' : 'var(--neo-text-on-accent, #ffffff)',
 });
+
+/** What the dot on the console's tab tells of the logs not seen yet: an error, a warning, or only that there are some. */
+export type LogMark = 'ERROR' | 'WARN' | 'TRACE';
+
+/** The worst of the mark so far and the levels of the logs that came. */
+export const worstLogMark = (aMark: LogMark | null, aLogs: { level?: string }[]): LogMark => {
+    const sLevels = [aMark, ...aLogs.map((aLog) => aLog.level)];
+    if (sLevels.includes('ERROR')) return 'ERROR';
+    return sLevels.includes('WARN') ? 'WARN' : 'TRACE';
+};

@@ -15,22 +15,17 @@
 // about two sibling elements.
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MdRefresh } from 'react-icons/md';
-import { Button, Side } from '@/design-system/components';
+import { Side } from '@/design-system/components';
 import type { CatalogStatus } from '@/recoil/appStore';
 import { CatalogStatusIcon } from './CatalogStatusIcon';
 
 /** The header row exactly as AppStore/index.tsx composes it. */
 const Header = ({ pStatus, pEntryCount = 3, onRefresh = jest.fn() }: { pStatus: CatalogStatus; pEntryCount?: number; onRefresh?: () => void }) => (
-    <Side.Title>
-        <span className="app-store-title-lead">
-            <CatalogStatusIcon pStatus={pStatus} pEntryCount={pEntryCount} />
-            PACKAGES
-        </span>
-        <Button.Group>
-            <Button size="side" variant="none" isToolTip toolTipContent="Refresh" icon={<MdRefresh size={16} />} onClick={onRefresh} />
-        </Button.Group>
-    </Side.Title>
+    <Side.Root title="App Store">
+        <Side.HeaderActions lead={<CatalogStatusIcon pStatus={pStatus} pEntryCount={pEntryCount} />}>
+            <Side.Refresh onClick={onRefresh} />
+        </Side.HeaderActions>
+    </Side.Root>
 );
 
 describe('App Store header row', () => {
@@ -39,7 +34,7 @@ describe('App Store header row', () => {
 
         expect(screen.getAllByRole('button')).toHaveLength(1);
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
-        expect(screen.getByText('PACKAGES')).toBeInTheDocument();
+        expect(screen.getByText('App Store')).toBeInTheDocument();
     });
 
     test('offline adds ONE indicator and still no second control', () => {

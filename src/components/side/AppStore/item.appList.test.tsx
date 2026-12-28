@@ -250,7 +250,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
     });
 
     test('and it opens no pill either', () => {
@@ -273,7 +273,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|APP: neo-pkg-demo'));
         expect(screen.getByTestId('tabs').textContent).not.toContain('PKG:');
     });
 
@@ -284,7 +284,7 @@ describe('a stray row opens nothing at all', () => {
         fireEvent.click(rowsOf(container)[0]);
 
         await waitFor(() => expect(screen.getByTestId('pills').textContent).toBe('neo-pkg-demo#neo-pkg-demo'));
-        expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home|APP: neo-pkg-demo');
     });
 
     test('설치한 앱을 확인하는 동안 카탈로그로 돌아가면 앱 탭은 뒤에서 열린다', async () => {
@@ -318,7 +318,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|APP: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|APP: neo-pkg-demo'));
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -340,7 +340,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|PKG: neo-pkg-demo'));
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -351,7 +351,7 @@ describe('a stray row opens nothing at all', () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home|PKG: neo-pkg-demo');
         expect(screen.getByTestId('pills').textContent).toBe('#');
     });
 
@@ -373,7 +373,7 @@ describe('Remove directory does not select the card', () => {
 
         fireEvent.click(screen.getByText('Remove directory'));
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
     });
 
     test('confirming it opens no tab either', () => {
@@ -382,7 +382,7 @@ describe('Remove directory does not select the card', () => {
         fireEvent.click(screen.getByText('Remove directory'));
         fireEvent.click(screen.getByText('Remove'));
 
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
     });
 });
 
@@ -391,7 +391,7 @@ describe('Remove directory does not select the card', () => {
 // ---------------------------------------------------------------------------
 // The version menu and the plan window are PORTALS (rendered into document.body),
 // yet React bubbles their click events up the COMPONENT tree - through AppItem to
-// the row's open handler. Picking "v1.1.0 update ->" therefore raised the update
+// the row's open handler. Picking 1.1.0 and its button therefore raised the update
 // prompt AND opened the package behind it.
 describe("clicks inside the card's portals do not open the package", () => {
     const updatableCard = () => ({
@@ -411,13 +411,13 @@ describe("clicks inside the card's portals do not open the package", () => {
     // the plan window, which asks first like every path (nothing else changes here).
     const pickVersion = async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Select version' }));
-        fireEvent.click(screen.getByRole('button', { name: /v1\.1\.0/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^1\.1\.0/ }));
         await settle();
         fireEvent.click(screen.getByRole('button', { name: 'Update to 1.1.0' }));
         await settle();
     };
     const nothingOpened = () => {
-        expect(screen.getByTestId('tabs').textContent).toBe('new');
+        expect(screen.getByTestId('tabs').textContent).toBe('Home');
         expect(screen.getByTestId('pills').textContent).toBe('#');
     };
 
@@ -463,6 +463,6 @@ describe("clicks inside the card's portals do not open the package", () => {
 
         fireEvent.click(rowsOf(container)[0]);
 
-        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('new|PKG: neo-pkg-demo'));
+        await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Home|PKG: neo-pkg-demo'));
     });
 });

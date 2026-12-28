@@ -10,6 +10,6 @@ test('a light theme brings ANSI colours that read on light and a light selection
     document.documentElement.style.setProperty('color-scheme', 'light');
     const sTheme = appTerminalTheme();
     expect(sTheme.white).toBe('#555555');
-    expect(sTheme.yellow).toBe('#949800');
+    expect(sTheme.yellow).toBe('#7a6400');
     expect(sTheme.selectionBackground).toBeDefined();
 });

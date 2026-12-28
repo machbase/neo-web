@@ -1,12 +1,14 @@
 // Variable editor (EDIT): a saved name is always wrapped as {{name}}, whatever else the edit changed.
 // Covers: dsh-variable-edit-normalize-name, dsh-var-table-no-raw-json, dsh-var-table-row-edit-delete.
 jest.mock('@/api/repository/api', () => ({ postFileList: jest.fn() }));
+jest.mock('@/api/repository/workspaceDocs', () => ({ ...jest.requireActual('@/api/repository/workspaceDocs'), saveWorkspaceDoc: jest.fn() }));
 
 import i18n from '@/i18n';
 import { Toast } from '@/design-system/components';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useTabById } from '@/features/tabs/runtime';
+import { saveWorkspaceDoc } from '@/api/repository/workspaceDocs';
 import { Variable } from './index';
 
 const BOARD_ID = 'board-1';
@@ -93,6 +95,23 @@ describe('variable editor saves a normalized name', () => {
         expect(screen.getByText('{{tag2}}')).toBeInTheDocument();
         expect(screen.queryByText('tag2')).not.toBeInTheDocument();
     });
+});
+
+it.each([
+    ['is saved with the document of My workspace it is in', { templateKey: 'workspace:d1@4' }, 1],
+    ['is kept in a dashboard that is not saved anywhere yet', {}, 0],
+])('a variable %s', async (_name, aBoard, aTimes) => {
+    jest.mocked(saveWorkspaceDoc).mockClear().mockResolvedValue({ ok: false, cause: 'failed', reason: '' });
+    render(
+        <TabsTestRoot initialBoards={[{ ...makeBoard(), ...aBoard } as any]}>
+            <BoardVariable />
+        </TabsTestRoot>
+    );
+    openVariable();
+    renameTo('tag2');
+    await act(async () => void fireEvent.click(screen.getByText('Save')));
+    expect(saveWorkspaceDoc).toHaveBeenCalledTimes(aTimes);
+    if (aTimes) expect(saveWorkspaceDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', version: 4 }), expect.stringContaining('{{tag2}}'));
 });
 
 describe('variable table', () => {

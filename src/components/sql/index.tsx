@@ -3,10 +3,12 @@ import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { ErrorBoundary, SplitPane, Pane, Page, Tabs } from '@/design-system/components';
 import RESULT from './result';
 import { sqlDiagnosticText, type SqlDiagnostic } from './sqlDiagnostic';
-import CHART from '@/components/chart';
+import CHART, { type ChartRun } from '@/components/chart';
+import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { useTabOwner, TabTargetDatabaseResolver, type TabTargetDatabaseValue, type GBoardListType } from '@/features/tabs/runtime';
-import { getTqlChart } from '@/api/repository/machiot';
-import { envDirectiveReasons, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
+import { getTqlChart, type ResponseTimes } from '@/api/repository/machiot';
+import { PHASES, recordQueryRun, type RunPhases } from '@/api/repository/queryHistory';
+import { envDirectiveReasons, resolveOutputOptions, SQL_EDITOR_PAGE_SIZE, sqlBasicFormatter, sqlCsvDownloadUrl, STATEMENT_TYPE } from '@/utils/sqlFormatter';
 import { Button } from '@/design-system/components';
 import './index.scss';
 import { BarChart, AiOutlineFileDone, Save, LuFlipVertical, Play, SaveAs, Download, RowNumberOn, RowNumberOff } from '@/assets/icons/Icon';
@@ -35,6 +37,31 @@ const formatElapse = (aElapse: unknown): string => {
     if (!sMatch) return sText;
     return `${Number(sMatch[1]).toFixed(1)} ${sMatch[2]}`;
 };
+
+/** What the server answered, for the query history (#1610). `INSERT`, `CREATE` … answer one MESSAGE cell, which is not a result set. */
+const runOutcome = (aSql: string, aResult: any) => {
+    if (!aResult?.data?.success) return { status: 'failed' as const, error: getChartRequestFailureDetails(aResult)?.reason ?? 'Request failed.' };
+    const sData = aResult.data.data;
+    const sIsMessage = sData?.columns?.length === 1 && sData.columns[0] === 'MESSAGE' && !/^\s*(select|with)\b/i.test(aSql);
+    const sRows: number | undefined = sIsMessage ? undefined : sData?.rows?.length;
+    const sResponse = aResult.request?.response;
+    return {
+        status: 'completed' as const,
+        rows: sRows,
+        partial: sRows !== undefined && sRows >= SQL_EDITOR_PAGE_SIZE,
+        bytes: typeof sResponse === 'string' ? new TextEncoder().encode(sResponse).length : undefined,
+    };
+};
+
+/** The press of Run: when, and how long cutting the script into statements took. */
+interface SplitTime {
+    at: number;
+    start: number;
+    end: number;
+}
+
+/** Rows not drawn by then are not coming (their pane has no room for one). */
+const PAINT_LIMIT = 3000;
 
 interface SqlProps {
     pInfo: GBoardListType;
@@ -89,8 +116,8 @@ const SqlEditor = ({
     const [sTextField, setTextField] = useState<'' | 'processing' | 'cancelled'>('');
     const [sMoreResult, setMoreResult] = useState<boolean>(false);
     const [sShowRowNumber, setShowRowNumber] = useState<boolean>(true);
-    const [sChartAxisList, setChartAxisList] = useState<string[]>([]);
-    const [sChartQueryList, setChartQueryList] = useState<STATEMENT_TYPE[] | []>([]);
+    // What the CHART tab draws from: the run whose rows the RESULT tab holds, in the database that run used.
+    const [sChartRun, setChartRun] = useState<ChartRun | undefined>(undefined);
     const sSaveCommand = useRef<any>(null);
     const sNavi = useRef(null);
     const [sProcessing, setProcessing] = useState<boolean>(false);
@@ -100,6 +127,16 @@ const SqlEditor = ({
     // Changes each time the result is dropped, so rows still on their way for it are not put on the next one.
     const sResultGeneration = useRef<number>(0);
     const sSqlLocation = useRef<LocationType>();
+    // The last statement's history row, which waits for its table to be on the screen. Told whether it got there.
+    const sResultBody = useRef<HTMLDivElement>(null);
+    const sIsActive = useRef(pIsActiveTab);
+    sIsActive.current = pIsActiveTab;
+    const sUnrecorded = useRef<((aShown: boolean) => void) | null>(null);
+    const settleRecord = (aShown: boolean) => {
+        const sRecord = sUnrecorded.current;
+        sUnrecorded.current = null;
+        sRecord?.(aShown);
+    };
     useEffect(() => {
         // A replace can shorten the document without another mouse click.
         const editor = editorRef.current;
@@ -135,10 +172,6 @@ const SqlEditor = ({
         sqlMultiLineParser();
     };
 
-    const getTargetQuery = (): string => {
-        return sOldFetchTxt?.text ?? '';
-    };
-
     /**
      * Picking a database says nothing anywhere else. The console is shared by every tab, so a line
      * about this worksheet's chip would surface while the user is running something in another one
@@ -158,8 +191,7 @@ const SqlEditor = ({
         setErrLog(null);
         setEnvReasons(null);
         setNotice(null);
-        setChartQueryList([]);
-        setChartAxisList([]);
+        setChartRun(undefined);
     };
 
     const sqlMultiLineParser = async (_text?: string, aLocation?: LocationType) => {
@@ -182,9 +214,12 @@ const SqlEditor = ({
         // nothing to run must leave it as it was (#1606).
         setProcessing(true);
         const signal = createSignal();
+        const sAt = Date.now();
+        const sStart = performance.now();
 
         try {
             const splitList: SplitItemType[] | undefined = await fetchSplitter(text, signal);
+            const sSplit: SplitTime = { at: sAt, start: sStart, end: performance.now() };
             // The split failed (`fetchSplitter` has shown why) or was stopped.
             if (!splitList) {
                 setProcessing(false);
@@ -199,13 +234,9 @@ const SqlEditor = ({
                 selection: { startColumn: 1, endColumn: 1, startLineNumber: line, endLineNumber: line,
                     positionColumn: 1, positionLineNumber: line, selectionStartColumn: 1, selectionStartLineNumber: line },
             };
-            // The chip's value joins `env` here, once — the grid, "more rows" and the CSV download
-            // all read the statement this produces, so they stay pinned to the database the run used.
-            // Filter first, then merge, so the raw and merged arrays stay index-aligned. The CHART
-            // tab needs the raw one: it issues its own query and has to re-apply the *current*
-            // chip, which it cannot do to a statement that already carries an injected `env.use`.
-            const sRawQuery = SqlSplitHelper(cursor, splitList);
-            const sParsedQuery = applyTargetDatabase<SplitItemType>(sRawQuery, sTargetDb);
+            // The chip's value joins `env` here, once — the grid, "more rows", the CSV download and the
+            // CHART tab all read the statement this produces, so they stay pinned to the database the run used.
+            const sParsedQuery = applyTargetDatabase<SplitItemType>(SqlSplitHelper(cursor, splitList), sTargetDb);
 
             if (!sParsedQuery || sParsedQuery?.length === 0 || (sParsedQuery?.length === 1 && sParsedQuery[0]?.length === 0)) {
                 setNotice(nothingRunNotice(cursor, splitList));
@@ -216,7 +247,7 @@ const SqlEditor = ({
             clearResult();
             setProcessing(true);
             setTextField('processing');
-            await fetchSql(sParsedQuery, sRawQuery, signal);
+            await fetchSql(sParsedQuery, signal, sSplit);
         } catch (e: any) {
             if (e?.code === 'ERR_CANCELED') {
                 setTextField('cancelled');
@@ -242,16 +273,62 @@ const SqlEditor = ({
     };
 
     const fetchSql = useCallback(
-        async (aParsedQuery: STATEMENT_TYPE[], aRawQuery: STATEMENT_TYPE[], signal: AbortSignal) => {
+        async (aParsedQuery: STATEMENT_TYPE[], signal: AbortSignal, aSplit: SplitTime) => {
             setEndRecord(() => false);
             setEnvReasons(envDirectiveReasons(aParsedQuery));
             const sQueryReslutList: any = [];
 
             try {
-                for (const curQuery of aParsedQuery) {
-                    const sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal);
+                const sBoard = owner.read() ?? pInfo;
+                const sFile = sBoard.path ? `${sBoard.path}/${sBoard.name}`.replace(/\/+/g, '/').replace(/^\//, '') : '';
+                for (const [i, curQuery] of aParsedQuery.entries()) {
+                    const sOutput = resolveOutputOptions(curQuery.env, sTimeRange, sTimeZone);
+                    // the script is cut once: that time, and what was done since, are the first statement's
+                    const sAt = i ? Date.now() : aSplit.at;
+                    const sSent = i ? performance.now() : aSplit.end;
+                    const sTimes: ResponseTimes = {};
+                    // One history row for each statement sent. Not awaited: the history never holds up or fails the run.
+                    const record = (aOutcome: ReturnType<typeof runOutcome> | { status: 'cancelled' }, aPhases: RunPhases) => {
+                        const phases: RunPhases = { parse: i ? undefined : aSplit.end - aSplit.start, ...aPhases };
+                        void recordQueryRun({
+                            sql: curQuery.text,
+                            stmtType: curQuery.stmtType,
+                            at: sAt,
+                            elapsedMs: PHASES.reduce((aSum, aPhase) => aSum + (phases[aPhase] ?? 0), 0),
+                            phases,
+                            file: sFile,
+                            database: curQuery.env?.bridge ? 'Bridge' : curQuery.env?.use || sSessionDb || '',
+                            zone: sOutput.tz,
+                            timeFormat: sOutput.timeformat,
+                            ...aOutcome,
+                        });
+                    };
+                    let sQueryResult: any;
+                    try {
+                        sQueryResult = await getTqlChart(sqlBasicFormatter(curQuery.text, 1, sTimeRange, sTimeZone, SQL_EDITOR_PAGE_SIZE, curQuery.env), undefined, signal, undefined, sTimes);
+                    } catch (e: any) {
+                        const sStopped = performance.now();
+                        if (signal.aborted)
+                            record({ status: 'cancelled' }, { execute: (sTimes.begun ?? sStopped) - sSent, receive: sTimes.begun && sStopped - sTimes.begun });
+                        throw e;
+                    }
+                    const sRead = performance.now();
+                    const sDone = sTimes.done ?? sRead;
                     sQueryReslutList.push(sQueryResult);
-                    if (!sQueryResult?.data?.success) throw new Error('Query failed');
+                    if (!sQueryResult?.data?.success) {
+                        // it stopped while it ran, whatever its refusal took to arrive
+                        record(runOutcome(curQuery.text, sQueryResult), { execute: sDone - sSent });
+                        throw new Error('Query failed');
+                    }
+                    const sBegun = Math.min(sTimes.begun ?? sDone, sDone);
+                    const complete = (aRender?: number) =>
+                        record(runOutcome(curQuery.text, sQueryResult), { execute: sBegun - sSent, receive: sDone - sBegun, render: aRender });
+                    // only the last statement's rows are put on the screen: another's end with the reading
+                    if (i < aParsedQuery.length - 1) complete(sRead - sDone);
+                    else {
+                        settleRecord(false);
+                        sUnrecorded.current = (aShown) => complete(aShown ? performance.now() - sDone : undefined);
+                    }
                 }
             } catch (e: any) {
                 if (e?.code === 'ERR_CANCELED') throw e;
@@ -264,22 +341,14 @@ const SqlEditor = ({
             }
 
             const sLowerQuery = aParsedQuery[sQueryReslutList.length - 1];
-            // The chart gets the statement as the splitter reported it — `-- env: use=` intact, no
-            // chip value merged in — so a later chip change is not mistaken for a directive.
-            const sLowerRawQuery = aRawQuery[sQueryReslutList.length - 1] ?? sLowerQuery;
-
-            // insert, create, delete, update...
-            if (sQueryReslutList.at(-1)?.data?.success && sQueryReslutList.at(-1)?.data?.data && sQueryReslutList.at(-1)?.data?.data?.columns) {
-                setChartQueryList([sLowerRawQuery]);
-                setChartAxisList(sQueryReslutList.at(-1).data.data.columns);
-            } else {
-                setChartQueryList([]);
-                setChartAxisList([]);
-            }
+            const sResult = sQueryReslutList.at(-1)?.data?.data;
+            setChartRun(sResult?.columns ? { statement: sLowerQuery, timeZone: sTimeZone, columns: sResult.columns, types: sResult.types ?? [], rows: sResult.rows ?? [] } : undefined);
 
             setResultLimit(2);
             setElapse(String(sQueryReslutList.at(-1)?.data?.elapse ?? ''));
             setSqlResponseData(sQueryReslutList.at(-1).data.data);
+            // nothing to draw
+            if (!sResult) settleRecord(false);
 
             if (sQueryReslutList.at(-1).data.success === true) {
                 setErrLog(null);
@@ -295,8 +364,32 @@ const SqlEditor = ({
                 return false;
             }
         },
-        [sTimeRange, sTimeZone]
+        [sTimeRange, sTimeZone, sSessionDb, owner, pInfo]
     );
+
+    // The rows of the last run: their history row is written once they are painted, and without that time when the tab is
+    // closed, another run takes their place or they are out of sight before.
+    useEffect(() => {
+        if (!sUnrecorded.current) return;
+        if (document.hidden) return settleRecord(false);
+        const giveUp = () => settleRecord(false);
+        const sSince = performance.now();
+        let sPainted: ReturnType<typeof setTimeout> | undefined;
+        // a long table measures its room first and draws its rows frames later
+        const look = () => {
+            if (!sIsActive.current || !sResultBody.current || performance.now() - sSince > PAINT_LIMIT) return giveUp();
+            if (sSqlResponseData?.rows?.length && !sResultBody.current.querySelector('[data-testid^="cell-"]')) sFrame = requestAnimationFrame(look);
+            else sPainted = setTimeout(() => settleRecord(true));
+        };
+        let sFrame = requestAnimationFrame(look);
+        document.addEventListener('visibilitychange', giveUp);
+        return () => {
+            cancelAnimationFrame(sFrame);
+            clearTimeout(sPainted);
+            document.removeEventListener('visibilitychange', giveUp);
+            giveUp();
+        };
+    }, [sSqlResponseData]);
 
     const getSubTabIcon = (aTarget: string) => {
         switch (aTarget) {
@@ -384,21 +477,6 @@ const SqlEditor = ({
         return sParts.join(' · ');
     }, [sSqlResponseData, sElapse, t]);
 
-    /**
-     * The statement the CHART tab draws from, with the chip's value merged in.
-     *
-     * The chip rides on `pQueryList` rather than CHART's `pTargetDb` on purpose. Both reach the
-     * same place — `applyTargetDatabase` inside the chart is a no-op once `pTargetDb` is null, so
-     * `env.use` set here is what the chart query carries — but only `pTargetDb` sits in the
-     * chart's redraw effect. Handing the value over this way means picking a database costs
-     * nothing: the drawing stays as it is until the user presses the chart's own play button,
-     * which reads this prop at click time and redraws against whatever the chip says then.
-     *
-     * If CHART's effect ever grows a `pQueryList` dependency, that gating is gone and every chip
-     * change fires a query again.
-     */
-    const sChartQueryListForDraw = useMemo(() => applyTargetDatabase<STATEMENT_TYPE>(sChartQueryList, sTargetDb), [sChartQueryList, sTargetDb]);
-
     return (
         <>
             <Page pRef={sSaveCommand}>
@@ -446,6 +524,7 @@ const SqlEditor = ({
                                 </Button.Group>
                                 <span className="editor-header-divider" />
                                 <Button.Group>
+                                    <DocumentVersion tabId={pInfo.id} />
                                     <Button size="icon" variant="ghost" isToolTip toolTipContent={t('save-dialog.save.label')} icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
                                     <Button size="icon" variant="ghost" isToolTip toolTipContent={t('sql-ui.save-as.label')} data-testid="sql-save-as" icon={<SaveAs size={16} />} onClick={() => setIsSaveModal(true)} />
                                 </Button.Group>
@@ -467,7 +546,7 @@ const SqlEditor = ({
                     <Pane style={{ overflow: 'initial' }} minSize={50}>
                         {/* The result side on its own: a result that cannot be shown no longer takes the query editor with
                             it, so the query can be fixed and run again — the next result is shown afresh. */}
-                        <ErrorBoundary name="tab-result:sql" variant="region" resetKeys={[sSqlResponseData, sTextField, sErrLog, sChartQueryList, sSelectedSubTab]}>
+                        <ErrorBoundary name="tab-result:sql" variant="region" resetKeys={[sSqlResponseData, sTextField, sErrLog, sChartRun, sSelectedSubTab]}>
                             <Page.Header>
                                 <Tabs.Root
                                     selectedTab={sSelectedSubTab}
@@ -539,7 +618,7 @@ const SqlEditor = ({
                                         ) : null}
                                         {/* `-- env:` directives the splitter rejected: a banner above the body, so a successful result stays visible. */}
                                         {sEnvReasons ? <div className="sql-env-warn-body">{t('sql-ui.env-ignored.label', { reason: sEnvReasons })}</div> : null}
-                                        <div className="sql-result-body-content">
+                                        <div ref={sResultBody} className="sql-result-body-content">
                                             {sErrLog ? (
                                                 <div className={sDbNotFound ? 'sql-error-body sql-error-body--db-not-found' : 'sql-error-body'} style={{ padding: '0 1rem' }} data-testid="sql-error">
                                                     {sqlDiagnosticText(sErrLog, t)}
@@ -569,14 +648,7 @@ const SqlEditor = ({
                                     </div>
                                 ) : null}
 
-                                <CHART
-                                    pQueryList={sChartQueryListForDraw}
-                                    pDisplay={sSelectedSubTab === 'CHART' ? '' : 'none'}
-                                    pChartAixsList={sChartAxisList}
-                                    pIsVertical={isVertical}
-                                    pSqlQueryTxt={getTargetQuery}
-                                    pSizes={sizes}
-                                />
+                                <CHART run={sChartRun} isRunning={sTextField === 'processing'} isShown={sSelectedSubTab === 'CHART'} />
                             </Page.Body>
                         </ErrorBoundary>
                     </Pane>

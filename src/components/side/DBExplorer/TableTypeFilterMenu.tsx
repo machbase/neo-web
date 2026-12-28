@@ -1,16 +1,22 @@
 import { useTranslation } from 'react-i18next';
+import type { ReactNode } from 'react';
 import { Popover } from '@/design-system/components';
 import { formatCount, TypeOption } from './explorerFilter';
-import { getTableTypeColor } from './utils';
+import { TableTypeIcon } from './TableTypeIcon';
+
+/** One that is not a table type (stage files) comes with its own name and icon. */
+export type TypeMenuOption = TypeOption & { label?: string; icon?: ReactNode };
 
 export interface TableTypeFilterMenuProps {
     pIsOpen: boolean;
     pPosition: { x: number; y: number };
     pDbName: string;
-    pOptions: TypeOption[];
+    pOptions: TypeMenuOption[];
     pOnToggle: (aType: string) => void;
     pOnSelectAll: () => void;
     pOnClear: () => void;
+    /** Reset, where nothing checked hides every row instead of standing for no filter: it goes back to all of them. */
+    pOnReset?: () => void;
     pOnClose: () => void;
 }
 
@@ -19,7 +25,7 @@ export interface TableTypeFilterMenuProps {
  * the current search. Checking a box does not close the menu — picking three types in a row
  * is the common case — so it closes on Escape or on a click outside.
  */
-export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOnToggle, pOnSelectAll, pOnClear, pOnClose }: TableTypeFilterMenuProps) => {
+export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOnToggle, pOnSelectAll, pOnClear, pOnReset, pOnClose }: TableTypeFilterMenuProps) => {
     const { t } = useTranslation();
     if (!pIsOpen) return null;
 
@@ -45,7 +51,7 @@ export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOn
                 </div>
                 <div className="db-explorer-type-menu-list">
                     {pOptions.length === 0 && <div className="db-explorer-type-menu-empty">{t('database-ui.no-tables.label')}</div>}
-                    {pOptions.map((aOption: TypeOption) => {
+                    {pOptions.map((aOption: TypeMenuOption) => {
                         // A checked type stays clickable even at count 0 — otherwise a filter
                         // that hides everything could not be undone from here.
                         const sLocked = aOption.disabled && !aOption.checked;
@@ -61,20 +67,27 @@ export const TableTypeFilterMenu = ({ pIsOpen, pPosition, pDbName, pOptions, pOn
                             >
                                 <span className={`db-explorer-type-check ${aOption.checked ? 'is-checked' : ''}`} aria-hidden="true">
                                     {aOption.checked && (
-                                        <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M2.5 6.3 4.8 8.6 9.5 3.6" />
                                         </svg>
                                     )}
                                 </span>
-                                <span className="db-explorer-type-swatch" style={{ backgroundColor: getTableTypeColor(aOption.type) }} aria-hidden="true" />
-                                <span className="db-explorer-type-name">{aOption.type}</span>
+                                <span className="db-explorer-type-icon" aria-hidden="true">
+                                    {aOption.icon ?? <TableTypeIcon pType={aOption.type} />}
+                                </span>
+                                <span className="db-explorer-type-name">{aOption.label ?? aOption.type}</span>
                                 <span className="db-explorer-type-count">{formatCount(aOption.count)}</span>
                             </button>
                         );
                     })}
                 </div>
                 <div className="db-explorer-type-menu-foot">
-                    <button type="button" className="db-explorer-inline-link" onClick={pOnClear} disabled={!sAnyChecked}>
+                    <button
+                        type="button"
+                        className="db-explorer-inline-link"
+                        onClick={pOnReset ?? pOnClear}
+                        disabled={pOnReset ? sAllChecked || sSelectableTypes.length === 0 : !sAnyChecked}
+                    >
                         {t('database-ui.reset.label')}
                     </button>
                     <span className="db-explorer-type-menu-hint">{t('database-ui.esc-close.label')}</span>

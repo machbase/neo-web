@@ -26,19 +26,22 @@ export const rgbToHex = (aRgb: string): string | undefined => {
 
 /**
  * `aValue` resolved against the document's current variables, as hex. `aFallback` when the
- * browser cannot resolve it (no DOM, an invalid value).
+ * browser cannot resolve it (no DOM, an invalid value). `aWithin`: as an element there sees it.
  */
-export const resolveCssColor = (aValue: string, aFallback: string): string => {
+export const resolveCssColor = (aValue: string, aFallback: string, aWithin?: Element | null): string => {
     if (typeof document === 'undefined' || !document.body) return aFallback;
     const sProbe = document.createElement('span');
     sProbe.style.display = 'none';
     sProbe.style.color = aValue;
     if (!sProbe.style.color) return aFallback;
-    document.body.appendChild(sProbe);
+    (aWithin ?? document.body).appendChild(sProbe);
     const sResolved = getComputedStyle(sProbe).color;
     sProbe.remove();
     return rgbToHex(sResolved) ?? aFallback;
 };
+
+/** `resolveCssColor` for what is drawn on the workspace's page, whose ground is its sheet's (Home.scss). */
+export const resolvePageColor = (aValue: string, aFallback: string): string => resolveCssColor(aValue, aFallback, document.querySelector('.sheet--page'));
 
 /**
  * `resolveCssColor` for ECharts: `#rrggbbaa` comes back as `rgba()`, which every ECharts version

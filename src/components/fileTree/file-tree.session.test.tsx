@@ -7,7 +7,7 @@ import {FileTree} from '@/components/fileTree/file-tree';
 import {gFileTree,gDeleteFileList} from '@/recoil/fileTree';
 import {cancelAllPendingFileWrites} from '@/api/repository/fileWriteQueue';
 import {getRequestSession} from '@/api/core/requestSession';
-jest.mock('@/design-system/components',()=>({Toast:{error:jest.fn(),success:jest.fn()},Input:()=>null}));
+jest.mock('@/design-system/components',()=>({Side:jest.requireActual('@/design-system/components/Side').Side,Toast:{error:jest.fn(),success:jest.fn()},Input:()=>null}));
 const oldAdapter=request.defaults.adapter;
 afterEach(()=>{request.defaults.adapter=oldAdapter;cancelAllPendingFileWrites();localStorage.clear();});
 for(const [logout,unmount] of [[false,false],[true,false],[true,true]])test('old multi-drag must not dispatch remaining files with new login, unmount='+unmount+', logout='+logout,async()=>{

@@ -8,20 +8,20 @@ import { currentScheme, resolveCssColor } from '@/design-system/theme';
 const LIGHT_ANSI: ITheme = {
     black: '#000000',
     red: '#cd3131',
-    green: '#00bc00',
-    yellow: '#949800',
+    green: '#107c10',
+    yellow: '#7a6400',
     blue: '#0451a5',
     magenta: '#bc05bc',
-    cyan: '#0598bc',
+    cyan: '#04728f',
     white: '#555555',
     brightBlack: '#666666',
     brightRed: '#cd3131',
-    brightGreen: '#14ce14',
-    brightYellow: '#b5ba00',
+    brightGreen: '#0f7a2a',
+    brightYellow: '#806000',
     brightBlue: '#0451a5',
     brightMagenta: '#bc05bc',
-    brightCyan: '#0598bc',
-    brightWhite: '#a5a5a5',
+    brightCyan: '#04728f',
+    brightWhite: '#6b6b6b',
 };
 
 /**

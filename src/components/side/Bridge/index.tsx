@@ -1,51 +1,55 @@
 import { showTranslatedToast } from '@/i18n/LiveText';
+import { inlineErrorText } from '@/utils/resMessage';
 import { useTranslation } from 'react-i18next';
 import { useActiveBridge, useActiveSubr } from '@/features/tabs/runtime';
 import { useManagementTabs, detailFields } from '@/features/tabs/runtime/managementTabs';
-import { MdRefresh } from 'react-icons/md';
 import { Button, Side, Toast } from '@/design-system/components';
-import { useEffect, useState } from 'react';
-import { GoPlus } from 'react-icons/go';
+import { useEffect } from 'react';
+import { LuDatabase, LuPlus, LuSignpost } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { gBridgeList, setBridgeTree } from '@/recoil/recoil';
-import { resMessage } from '@/utils/resMessage';
+import { useSideRead } from '@/hooks/useSideRead';
 import { BridgeItemType, getBridge, getSubr } from '@/api/repository/bridge';
 import icons from '@/utils/icons';
 import { useSubscriberTabActions } from '../../bridge/subscriber/useSubscriberTabActions';
-import { SUBSCRIBER_TYPE } from '../../bridge/content';
+import { bridgeTypeHelper, SUBSCRIBER_TYPE } from '../../bridge/content';
 
 export const BridgeSide = () => {
     const { t } = useTranslation();
-    const [sIsCollapse, setIsCollapse] = useState<boolean>(true);
     const [sBridge, setBridge] = useRecoilState<BridgeItemType[]>(gBridgeList);
     const sActiveName = useActiveBridge();
     const sActiveSubrName = useActiveSubr();
     const { openSubscriber } = useSubscriberTabActions();
 
+    // Either read failing keeps what the tree already shows of it: blanking it looks exactly like "every bridge
+    // (or subscriber) was deleted". The line over the tree says which one and why.
+    const sBridges = useSideRead(
+        'bridges',
+        getBridge,
+        (aBridges) => setBridge((aTree) => setBridgeTree(aBridges, aTree.flatMap((aItem) => aItem.childs ?? []))),
+        t('service-side.load-bridge.error'),
+    );
+    const sSubscribers = useSideRead(
+        'subscribers',
+        getSubr,
+        (aSubscribers) => setBridge((aTree) => setBridgeTree(aTree.map((aItem) => ({ ...aItem, childs: undefined })), aSubscribers)),
+        t('workspace.controls.load-subscribers.error'),
+    );
+    const sFailed = !sBridges.error && sSubscribers.error
+        ? { error: t('workspace.controls.subscribers.error', { reason: sSubscribers.error }), loadedAt: sSubscribers.loadedAt }
+        : sBridges;
+    const sLoading = sBridges.loading || sSubscribers.loading;
+
     const getBridgeList = async () => {
-        const sResBridge = await getBridge();
-        if (sResBridge?.success) {
-            const sResSubr = await getSubr();
-            if (sResSubr?.success) setBridge(setBridgeTree(sResBridge.data, sResSubr.data));
-            else setBridge(setBridgeTree(sResBridge.data, []));
-        } else {
-            // keep whatever the tree already shows: blanking it on a transport failure looks
-            // exactly like "every bridge was deleted"
-            showTranslatedToast(Toast.error, t => resMessage(sResBridge, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
-        }
+        const sReason = await sBridges.reload();
+        if (sReason === undefined) await sSubscribers.reload();
+        else showTranslatedToast(Toast.error, t => inlineErrorText(sReason, t('service-side.load-bridge.error'), t), { id: 'bridge-list', testId: 'bridge-list-error-toast' });
     };
     const { open } = useManagementTabs();
     const openBridgeInfo = (item: BridgeItemType) => open('bridge', detailFields('BRIDGE', item));
     const handleCreate = (e: React.MouseEvent) => {
         e.stopPropagation();
         open('bridge', detailFields('BRIDGE'));
-    };
-    const handleRefresh = (e: React.MouseEvent) => {
-        e && e.stopPropagation();
-        getBridgeList();
-    };
-    const handleCollapse = () => {
-        setIsCollapse(!sIsCollapse);
     };
     // const getState = (aState: string) => {
     //     if (aState.toUpperCase() === 'RUNNING' || aState.toUpperCase() === 'STARTING') return '#5CA3DC';
@@ -60,47 +64,46 @@ export const BridgeSide = () => {
     return (
         <Side.Container data-testid="bridge-side">
             <Side.Section>
-                <Side.Collapse pCallback={handleCollapse} pCollapseState={sIsCollapse}>
-                    <span>{t('service-side.bridge.label')}</span>
+                <Side.HeaderActions>
                     <Button.Group>
-                        <Button size="side" variant="ghost" icon={<GoPlus size={16} />} isToolTip data-testid="bridge-new" toolTipContent={t('service-side.new-bridge.label')} aria-label={t('service-side.new-bridge.label')} onClick={handleCreate} />
-                        <Button size="side" variant="ghost" icon={<MdRefresh size={16} />} isToolTip data-testid="bridge-refresh" toolTipContent={t('dashboard-controls.refresh.label')} aria-label={t('dashboard-controls.refresh.label')} onClick={handleRefresh} />
+                        <Button size="side" variant="ghost" icon={<LuPlus size={16} />} isToolTip data-testid="bridge-new" toolTipContent={t('service-side.new-bridge.label')} aria-label={t('service-side.new-bridge.label')} onClick={handleCreate} />
+                        <Side.Refresh data-testid="bridge-refresh" pLoading={sLoading} onClick={getBridgeList} />
                     </Button.Group>
-                </Side.Collapse>
+                </Side.HeaderActions>
+                <Side.State data-testid="bridge-load-error" pLoading={sLoading} pError={sFailed.error} pLoadedAt={sFailed.loadedAt} pIsEmpty={!sBridge?.length} pEmpty={t('workspace.controls.no-bridges.message')} pOnRetry={getBridgeList} />
+                <Side.List>
+                    {sBridge &&
+                        sBridge.length !== 0 &&
+                        sBridge.map((aItem, aIdx: number) => {
+                            return (
+                                <Side.Box key={aIdx}>
+                                    <Side.Item onClick={() => openBridgeInfo(aItem)} data-testid={`bridge-item-${encodeURIComponent(aItem.name)}`} active={sActiveName === aItem?.name}>
+                                        <Side.ItemContent>
+                                            <Side.ItemIcon>
+                                                {SUBSCRIBER_TYPE.includes(aItem?.type) ? icons((aItem?.type as any) === 'mqtt' ? 'bridge-mqtt' : 'bridge-nats') : <LuDatabase size={16} />}
+                                            </Side.ItemIcon>
+                                            <Side.ItemText>{aItem?.name}</Side.ItemText>
+                                        </Side.ItemContent>
+                                        <Side.ItemMeta>{bridgeTypeHelper(aItem?.type)}</Side.ItemMeta>
+                                    </Side.Item>
 
-                {sIsCollapse && (
-                    <Side.List>
-                        {sBridge &&
-                            sBridge.length !== 0 &&
-                            sBridge.map((aItem, aIdx: number) => {
-                                return (
-                                    <Side.Box key={aIdx}>
-                                        <Side.Item onClick={() => openBridgeInfo(aItem)} data-testid={`bridge-item-${encodeURIComponent(aItem.name)}`} active={sActiveName === aItem?.name}>
-                                            <Side.ItemContent>
-                                                <Side.ItemIcon style={{ width: '16px' }}>
-                                                    {icons(SUBSCRIBER_TYPE.includes(aItem?.type) ? ((aItem?.type as any) === 'mqtt' ? 'bridge-mqtt' : 'bridge-nats') : 'bridge-db')}
-                                                </Side.ItemIcon>
-                                                <Side.ItemText>{aItem?.name}</Side.ItemText>
-                                            </Side.ItemContent>
-                                        </Side.Item>
-
-                                        {aItem?.childs &&
-                                            aItem.childs.map((aChild, bIdx) => {
-                                                return (
-                                                    <Side.Item key={aChild.id} onClick={() => openSubscriber(aItem, aChild)} active={sActiveSubrName === aChild.id}>
-                                                        <Side.ItemContent>
-                                                            <Side.ItemIcon>{aItem?.childs?.length == bIdx + 1 ? '└' : '├'}</Side.ItemIcon>
-                                                            <Side.ItemIcon>{icons('bridge-child')}</Side.ItemIcon>
-                                                            <Side.ItemText>{aChild.name}</Side.ItemText>
-                                                        </Side.ItemContent>
-                                                    </Side.Item>
-                                                );
-                                            })}
-                                    </Side.Box>
-                                );
-                            })}
-                    </Side.List>
-                )}
+                                    {aItem?.childs &&
+                                        aItem.childs.map((aChild) => {
+                                            return (
+                                                <Side.Item key={aChild.id} depth={1} onClick={() => openSubscriber(aItem, aChild)} active={sActiveSubrName === aChild.id}>
+                                                    <Side.ItemContent>
+                                                        <Side.ItemIcon>
+                                                            <LuSignpost size={16} />
+                                                        </Side.ItemIcon>
+                                                        <Side.ItemText>{aChild.name}</Side.ItemText>
+                                                    </Side.ItemContent>
+                                                </Side.Item>
+                                            );
+                                        })}
+                                </Side.Box>
+                            );
+                        })}
+                </Side.List>
             </Side.Section>
         </Side.Container>
     );

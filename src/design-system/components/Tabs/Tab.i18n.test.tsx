@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '@/i18n';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { GBoardListType } from '@/features/tabs/runtime/types';
@@ -24,6 +24,16 @@ test.each([
     ['token', 'TOKEN: create', '새 토큰'],
     ['key', 'CERT: create', '새 인증서'],
     ['new', 'new', '새 탭'],
+    ['home', 'Home', '홈'],
+    ['library', 'My workspace', '내 작업 공간'],
+    ['history', 'Query history', '쿼리 이력'],
+    ['catalog', 'Data explorer', '데이터 탐색기'],
+    ['stages', 'Stages', '스테이지'],
+    ['import', 'Import data', '데이터 가져오기'],
+    ['loads', 'Load history', '적재 이력'],
+    ['studio', 'Analysis studio', '분석 스튜디오'],
+    ['system', 'System status', '시스템 상태'],
+    ['collect', 'Collection health', '수집 상태'],
     ['subscriber', 'SUBR: create', '새 구독자'],
     ['shell-manage', 'SHELL: create', '새 셸'],
     ['camera', 'CAMERA: New', '새 카메라'],
@@ -87,5 +97,43 @@ test('keeps plain file names untouched even when matching i18n keys or English p
     } finally {
         view.unmount();
         await act(async () => { await i18n.changeLanguage('en'); });
+    }
+});
+
+test('the pinned tab has no cross and does not move, on the bar or among the open tabs', () => {
+    const onClose = jest.fn();
+    const tab = (isPinned: boolean) => (
+        <TabsTestRoot initialBoards={[base({ type: isPinned ? 'home' : 'new' })]} initialSelectedTab="1">
+            <Tab {...props} tabId="1" pOnCloseTab={onClose} pIsPinned={isPinned} />
+        </TabsTestRoot>
+    );
+    const { unmount } = render(tab(true));
+    const home = screen.getByRole('tab');
+    fireEvent.mouseEnter(home);
+    expect(screen.queryByTestId('close')).toBeNull();
+    fireEvent(home.firstElementChild!, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(home.firstElementChild).toHaveAttribute('draggable', 'false');
+    unmount();
+    render(tab(false));
+    fireEvent.mouseEnter(screen.getByRole('tab'));
+    expect(screen.getByTestId('close')).toBeInTheDocument();
+});
+
+test('the open tab has its cross without the pointer, unless it is not saved: then the dot, and the cross under the pointer', () => {
+    const tab = (isOpen: boolean, isSaved: boolean) => (
+        <TabsTestRoot initialBoards={[base({ type: 'sql', name: 'a.sql', path: '/', code: 'select 1', savedCode: isSaved ? 'select 1' : 'select' })]} initialSelectedTab="1">
+            <Tab {...props} pSelectedTab={isOpen ? '1' : '2'} tabId="1" />
+        </TabsTestRoot>
+    );
+    const told = () => ['close', 'saved', 'unsaved'].filter((id) => screen.queryByTestId(id));
+    for (const [isOpen, isSaved, atRest] of [[true, true, ['close', 'saved']], [true, false, ['unsaved']], [false, true, ['saved']], [false, false, ['unsaved']]] as const) {
+        const { unmount } = render(tab(isOpen, isSaved));
+        expect(told()).toEqual(atRest);
+        fireEvent.mouseEnter(screen.getByRole('tab'));
+        expect(told()).toEqual(['close']);
+        fireEvent.mouseLeave(screen.getByRole('tab'));
+        expect(told()).toEqual(atRest);
+        unmount();
     }
 });

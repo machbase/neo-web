@@ -259,11 +259,8 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
     const [sLastFetchTime, setLastFetchTime] = useState<string>('');
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sMetaView, setMetaView] = useState<'table' | 'hierarchy'>('table');
-    const [sRecordInfo, setRecordInfo] = useState<{ cnt: number; min: number; max: number }>({
-        cnt: 0,
-        min: 0,
-        max: 0,
-    });
+    // undefined until the count is read, null when it could not be: 0 is an empty table
+    const [sRecordInfo, setRecordInfo] = useState<{ cnt: number; min: number; max: number } | null>();
     const [sRefreshCnt, setRefreshCnt] = useState<number>(0);
     const [sGroupWidth, setGroupWidth] = useState<any[]>(['60%', '40%']);
     const [sIsHiddenCol, setIsHiddenCol] = useState<boolean>(true);
@@ -287,17 +284,14 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
         const milliseconds = unit === 'ms' ? value : value * 1000;
         const duration = moment.duration(milliseconds);
 
-        const years = duration.years();
-        const months = duration.months();
-        const days = duration.days();
+        // whole days, not months and years: those are averages, and 365 days came out as 11 months 30 days
+        const days = Math.floor(duration.asDays());
         const hours = duration.hours();
         const minutes = duration.minutes();
         const seconds = duration.seconds();
         const ms = duration.milliseconds();
 
         const parts = [];
-        if (years > 0) parts.push(t('table-duration.year.label', { value: years }));
-        if (months > 0) parts.push(t('table-duration.month.label', { value: months }));
         if (days > 0) parts.push(t('table-duration.day.label', { value: days }));
         if (hours > 0) parts.push(t('table-duration.hour.label', { value: hours }));
         if (minutes > 0) parts.push(t('table-duration.minute.label', { value: minutes }));
@@ -387,7 +381,7 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
                 min: svrData?.rows?.[0]?.[svrData?.columns?.indexOf?.('MIN')] ?? 0,
                 max: svrData?.rows?.[0]?.[svrData?.columns?.indexOf?.('MAX')] ?? 0,
             });
-        } else setRecordInfo({ cnt: 0, min: 0, max: 0 });
+        } else setRecordInfo(null);
     };
     const FetchColumn = async () => {
         const rawColumnQuery = `SELECT NAME, TYPE, LENGTH, FLAG as DESC FROM M$SYS_COLUMNS WHERE TABLE_ID=${mTableInfo[E_TABLE_INFO.TB_ID]} AND DATABASE_ID=${
@@ -408,6 +402,8 @@ const DBTableContent = ({ pCode, pIsActiveTab }: DBTablePageProps) => {
         if (!svrState) {
             setRawColumnInfo(undefined);
             setLogicalLengthCandidates([]);
+            // the count is asked for after the columns: without them it is not read either
+            setRecordInfo(null);
             return;
         }
 
@@ -773,7 +769,7 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                     FetchViewSql();
                 else setViewSqlInfo(undefined);
             } else {
-                setRecordInfo({ cnt: 0, min: 0, max: 0 });
+                setRecordInfo(undefined);
                 setRawColumnInfo(undefined);
                 setLogicalLengthCandidates([]);
                 setIndexInfo(undefined);
@@ -817,6 +813,8 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                         flexDirection: 'row',
                                         alignItems: 'center',
                                         textWrap: 'nowrap',
+                                        minWidth: 0,
+                                        maxWidth: '100%',
                                     }}
                                 >
                                     <Page.SubTitle>{t('db-table-detail.table.label')}</Page.SubTitle>
@@ -830,8 +828,15 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                             ],
                                         }}
                                     />
-                                    <Page.ContentTitle>{`${mTableInfo[E_TABLE_INFO.TB_NM]}`}</Page.ContentTitle>
-                                    <Page.ContentDesc>{`(${mTableInfo[E_TABLE_INFO.DB_NM]}.${mTableInfo[E_TABLE_INFO.USER_NM]})`}</Page.ContentDesc>
+                                    {/* whose table it is gives way first, then a long name down to some letters; the buttons stay in view */}
+                                    <div style={{ minWidth: `min(${mTableInfo[E_TABLE_INFO.TB_NM].length}ch, 8em)` }}>
+                                        <Page.ContentTitle>
+                                            <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>{`${mTableInfo[E_TABLE_INFO.TB_NM]}`}</span>
+                                        </Page.ContentTitle>
+                                    </div>
+                                    <Page.ContentDesc style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 9999 }}>
+                                        {`(${mTableInfo[E_TABLE_INFO.DB_NM]}.${mTableInfo[E_TABLE_INFO.USER_NM]})`}
+                                    </Page.ContentDesc>
                                     <Button.Copy
                                         size="xsm"
                                         variant="ghost"
@@ -860,9 +865,11 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                         flex: 1,
                                     }}
                                 >
-                                    <Page.DpRow style={{ gap: '4px' }}>
+                                    <Page.DpRow style={{ gap: '4px', textWrap: 'nowrap' }}>
                                         <Page.ContentDesc data-testid="record-count">
-                                            {t('db-table-detail.record.label', { count: sRecordInfo?.cnt?.toLocaleString() ?? '0' })}
+                                            {sRecordInfo === undefined
+                                                ? ''
+                                                : t('db-table-detail.record.label', { count: sRecordInfo?.cnt?.toLocaleString() ?? t('common.unavailable.label') })}
                                         </Page.ContentDesc>
                                         <Button
                                             data-testid="refresh"
@@ -882,17 +889,12 @@ SELECT sub.NAME, sub.TYPE, sub.COLUMN_NAME as 'COLUMN', (vi.TABLE_END_RID - vi.E
                                             <Page.Space />
                                             <div style={{ textWrap: 'nowrap' }}>
                                                 <Page.ContentDesc>
-                                                    {formatTableBaseExtent(
-                                                        sRecordInfo?.min,
-                                                        mBaseColumn.isDistance,
-                                                        t('common.unavailable.label'),
-                                                    )}
-                                                    {' ~ '}
-                                                    {formatTableBaseExtent(
-                                                        sRecordInfo?.max,
-                                                        mBaseColumn.isDistance,
-                                                        t('common.unavailable.label'),
-                                                    )}
+                                                    {/* its line is kept while it is read */}
+                                                    {sRecordInfo === undefined
+                                                        ? '\u00a0'
+                                                        : [sRecordInfo?.min, sRecordInfo?.max]
+                                                              .map((aEnd) => formatTableBaseExtent(aEnd, mBaseColumn.isDistance, t('common.unavailable.label')))
+                                                              .join(' ~ ')}
                                                 </Page.ContentDesc>
                                             </div>
                                         </Page.DpRowBetween>

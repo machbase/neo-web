@@ -1,5 +1,17 @@
 import type { TFunction } from 'i18next';
 
+const isFailureMessage = (value: unknown): value is string => {
+    if (typeof value !== 'string') return false;
+    const message = value.trim();
+    return message !== '' && message !== 'success';
+};
+
+/** Query failures may arrive as an HTTP response, a network error or plain text. */
+export const queryFailureMessage = (response: any): string => {
+    const data = response?.data;
+    return [data?.reason, response?.reason, data?.message, response?.message, data, response, response?.statusText].find(isFailureMessage) ?? '';
+};
+
 /**
  * Pull a human-readable message out of a FAILED repository response.
  *
@@ -20,9 +32,7 @@ import type { TFunction } from 'i18next';
 export const resMessage = (aRes: any, aFallback: string, t?: TFunction): string => {
     if (t && typeof aRes?.rpcErrorCode === 'number') return t('common.rpc-error.error', { code: aRes.rpcErrorCode });
     const sRaw = aRes?.reason ?? aRes?.data?.reason ?? aRes?.statusText;
-    if (typeof sRaw !== 'string') return aFallback;
-    const sMsg = sRaw.trim();
-    return sMsg === '' || sMsg === 'success' ? aFallback : sMsg;
+    return isFailureMessage(sRaw) ? sRaw.trim() : aFallback;
 };
 
 /** Keep the origin so an app fallback can follow the selected language. */

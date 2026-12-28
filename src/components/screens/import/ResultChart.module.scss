@@ -1,0 +1,171 @@
+@use '@/design-system/tokens' as t;
+
+// A file's rows as a chart (#1610)
+
+$edge: 16px;
+
+.chart {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.axes {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px $edge 0;
+
+    label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: t.$text-tertiary;
+        white-space: nowrap;
+    }
+}
+
+.axis {
+    min-width: 130px;
+    max-width: 240px;
+}
+
+.timeChart {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 260px;
+    padding: 12px 0;
+    container-type: inline-size;
+}
+
+.bars {
+    padding: 12px $edge;
+}
+
+// what is drawn, and under it the last value of each line, large
+.head {
+    flex: none;
+    padding: 0 $edge 8px;
+
+    ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 20px;
+        align-items: baseline;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        min-width: 0;
+    }
+
+    i {
+        flex: none;
+        align-self: center;
+        width: 3px;
+        height: 18px;
+        margin-right: -1px;
+        border-radius: 2px;
+    }
+
+    b {
+        flex: none;
+        font-size: 28px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.4px;
+        line-height: 36px;
+    }
+
+    span {
+        max-width: 240px;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    // by the chart's own width, not the window's
+    @container (max-width: 520px) {
+        b {
+            font-size: 24px;
+        }
+    }
+
+    @container (max-width: 340px) {
+        b {
+            font-size: 18px;
+        }
+    }
+}
+
+.chart h4 {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    color: t.$text-soft;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+
+    small {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+// the values make their column, so that every bar ends at the same place
+.bars {
+    display: grid;
+    grid-template-columns: 90px 1fr minmax(72px, max-content);
+    column-gap: 12px;
+
+    h4 {
+        grid-column: 1 / -1;
+        margin-bottom: 8px;
+    }
+
+    > div {
+        display: grid;
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
+        align-items: center;
+        height: 22.5px;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    i {
+        height: 12px;
+    }
+
+    u {
+        display: block;
+        height: 100%;
+        background: t.$accent-main;
+        border-radius: 2px;
+    }
+
+    b {
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        white-space: nowrap;
+    }
+}

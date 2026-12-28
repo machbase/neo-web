@@ -6,6 +6,8 @@ import { LuFlipVertical } from 'react-icons/lu';
 import { useEffect, useRef, useState } from 'react';
 import { IoArrowBackOutline } from 'react-icons/io5';
 import { generateUUID } from '@/utils';
+import { docLinkOf } from '@/components/screens/library/docTab';
+import { useDocTab } from '@/components/screens/library/useDocTab';
 import { useDashboardVariables } from './useDashboardVariables';
 import { Close, PlusCircle } from '@/assets/icons/Icon';
 import { DOWNLOADER_EXTENSION, sqlOriginDataDownloader as Downloader } from '@/utils/sqlOriginDataDownloader';
@@ -46,6 +48,11 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
     const updateVariables = useDashboardVariables(pBoardInfo.id, {
         onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')),
     });
+    const { save: saveDocument } = useDocTab();
+    /** Keeps the change where the dashboard is kept: a document of My workspace is on no file, and is saved as its next version. */
+    const keepVariables = (edit: (variables: VARIABLE_TYPE[]) => VARIABLE_TYPE[]) => {
+        if (docLinkOf(updateVariables(edit))) void saveDocument(pBoardInfo.id);
+    };
     const sBodyRef: any = useRef(null);
     const [isVertical, setIsVertical] = useState<boolean>(true);
     const [sGroupWidth, setGroupWidth] = useState<number[]>([50, 50]);
@@ -59,7 +66,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
     };
     const handleUpdateVarOrigin = () => {
         if (sUpdateVariable.mode === 'EDIT') {
-            updateVariables(variables => variables.map((varInfo: VARIABLE_TYPE) => {
+            keepVariables(variables => variables.map((varInfo: VARIABLE_TYPE) => {
                 if (sUpdateVariable.data.id === varInfo.id) {
                     const tmpValue = sUpdateVariable.data.valueList?.filter((value) => value.id === sUpdateVariable.data.use.id);
                     if (tmpValue?.length > 0) return { ...sUpdateVariable.data, key: variableNmValidator(sUpdateVariable.data.key), use: tmpValue[0] };
@@ -70,7 +77,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
         }
         if (sUpdateVariable.mode === 'CREATE') {
             const id = generateUUID();
-            updateVariables(variables => variables.concat({
+            keepVariables(variables => variables.concat({
                 ...sUpdateVariable.data,
                 key: variableNmValidator(sUpdateVariable.data.key),
                 use: sUpdateVariable.data.valueList[0],
@@ -100,7 +107,7 @@ export const Variable = ({ pBoardInfo, pSetModal }: { pBoardInfo: any; pSetModal
     const handleVariableDelete = (item: any[]) => {
         const sVariable = findRowVariable(item);
         if (!sVariable) return;
-        updateVariables(variables => variables.filter(variable => variable.id !== sVariable.id));
+        keepVariables(variables => variables.filter(variable => variable.id !== sVariable.id));
         setUpdateVariable(DEFAULT_VARIABLE);
     };
     const handleVariableRowSelect = (item: any[]) => {

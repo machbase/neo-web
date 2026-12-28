@@ -6,6 +6,7 @@ export type { TabAdapterMeta, TabRevisions, TabStateSnapshot, TabsRuntimeStore }
 export {
     useTabSelector, useTabShallowSelector,
     useTabOrder,
+    usePinnedTabId,
     useTabPanelIds,
     useTabMetaById,
     useTabListItem,
@@ -20,6 +21,7 @@ export {
     useActiveSubr,
     useActiveKey,
     useActiveToken,
+    useActiveShell,
     useActiveCamera,
 } from './hooks';
 export type { GBoardListType } from './types';

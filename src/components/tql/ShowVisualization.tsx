@@ -4,6 +4,7 @@ import { getEcharts } from '@/plugin/echartsRuntime';
 import { CheckObjectKey, E_VISUAL_LOAD_ID, PanelIdParser } from '@/utils/dashboardUtil';
 import { ChartThemeBackgroundColor } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
+import { resolveCssColor } from '@/design-system/theme';
 
 import { publicChartCode, useVisualizationAssets, type ExecuteVisualCode, type PreparedCode } from '@/components/dashboard/panelTypes/chartPipeline/useVisualizationAssets';
 import { useVisualizationChart } from '@/components/dashboard/panelTypes/chartPipeline/useVisualizationChart';
@@ -29,6 +30,8 @@ interface ShowChartProps {
     pPreparedCode?: PreparedCode;
     pOnAssetsSettled?: () => void;
     pOnAssetsError?: (error: Error) => void;
+    /** Told each time a chart was made: its values may still be on their way. */
+    pOnChart?: (aChart: any) => void;
 }
 
 export const ShowVisualization = (props: ShowChartProps) => (
@@ -47,6 +50,7 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
         pTheme,
         pChartOpt,
         pTitle,
+        pOnChart,
     } = props;
     // TQL charts render whatever theme the server resolved from the .tql's own theme(), exposed
     // as pData.theme. The dashboard must NOT force the panel-picker theme onto them (issue #1435):
@@ -81,6 +85,13 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
     };
 
     const GetIsTqlType = () => pPanelType && pPanelType === 'Tql chart';
+    /** A chart in the dark theme on the page sits on the page's sheet (Home.scss sets the colour); elsewhere it keeps its own. */
+    const GetDarkGround = () =>
+        resolveCssColor(
+            `var(--page-dark-chart-bg, ${ChartThemeBackgroundColor['dark']})`,
+            ChartThemeBackgroundColor['dark'],
+            wrapRef.current,
+        );
     const CreateElement = (): HTMLDivElement => {
         const Element = props.pPreparedCode?.takeElement?.() ?? document.createElement('div');
         const sSize = GetPanelSize();
@@ -89,7 +100,7 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
         Element.style.height = sSize.h;
         Element.style.margin = pIsCenter ? 'auto' : 'initial';
         Element.style.backgroundColor =
-            ChartThemeBackgroundColor[sTheme as ChartTheme] ?? ChartThemeBackgroundColor.dark;
+            sTheme === 'dark' ? GetDarkGround() : (ChartThemeBackgroundColor[sTheme as ChartTheme] ?? ChartThemeBackgroundColor.dark);
 
         GetIsTqlType() &&
             Element.setAttribute('name', PanelIdParser(pPanelId) ?? pData[GetVisualID()]);
@@ -108,7 +119,7 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
         }
         const sInstance = sEcharts.init(sDom, sTheme);
         if (sTheme === 'dark')
-            sInstance.setOption({ backgroundColor: ChartThemeBackgroundColor['dark'] });
+            sInstance.setOption({ backgroundColor: GetDarkGround() });
     };
     const EchartInstance = (domElement: any) => {
         const sEcharts = getEcharts();
@@ -127,10 +138,17 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
             sChart?.[sCommand]();
         }
     };
+    const notifyChart = () => {
+        if (!pOnChart || !CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART)) return;
+        const sDom = (wrapRef.current?.firstElementChild ?? document.getElementById(pData[E_VISUAL_LOAD_ID.CHART])) as HTMLElement | null;
+        const sChart = sDom ? getEcharts()?.getInstanceByDom(sDom) : undefined;
+        if (sChart) pOnChart(sChart);
+    };
     const paint = async (executeCode: ExecuteVisualCode, isCurrent: () => boolean) => {
         if (props.pPreparedCode?.mounted) {
             AddRenderCompleteAttr();
             props.pOnChartReady?.();
+            notifyChart();
             return;
         }
         if (isMap && wrapRef.current) {
@@ -157,7 +175,10 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
         if (!isCurrent()) return;
         pPanelRef && AddRenderCompleteAttr();
 
-        if (pData?.chartID) props.pOnChartReady?.();
+        if (pData?.chartID) {
+            props.pOnChartReady?.();
+            notifyChart();
+        }
     };
 
     useVisualizationAssets(props, paint, props.inline ? publicChartCode : undefined);

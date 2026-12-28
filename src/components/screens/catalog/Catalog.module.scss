@@ -1,0 +1,1478 @@
+@use '@/design-system/tokens' as t;
+
+// Data explorer (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css and more.css: .bar, .tgp, .rs, .cx,
+// .gd, .fot, .mxs, .hds, .flat) and, since 12/23, 큰숫자-구현/C-탐색기와스테이지.md: no cards, a darker well for what is shown. The header and tabs stay; what is under them scrolls. The pane is a size container: a
+// chart takes about half of it, and never less than its labels need.
+
+$edge: 16px;
+// what is shown stands in a well of the page: a chart, a table, a number, a definition
+$well: t.$bg-well;
+// thin lines by their weight: between rows, under a head and the tabs, round a field, round a button
+$row-line: var(--table-line, t.alpha(t.$border-color-default, 0.46));
+$head-line: t.alpha(t.$border-color-default, 0.62);
+$field-line: t.alpha(t.$border-color-default, 0.77);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.58);
+$button-line: t.alpha(t.$border-color-strong, 0.36);
+$button-hover: t.alpha(t.$list-hover-bg, 0.77);
+
+// a button whose words stand after its icon
+@mixin icon-only {
+    width: 31px;
+    padding: 0;
+
+    > div + div {
+        display: none;
+    }
+}
+
+@mixin well {
+    background: $well;
+    border-radius: t.rounded(10px);
+}
+
+@mixin title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 22px;
+}
+
+// a drop-down as wide as its words
+@mixin picked($height, $size) {
+    width: auto;
+
+    [aria-haspopup] {
+        height: $height;
+        padding-left: 10px;
+        font-size: $size;
+        font-weight: 400;
+        background: $well;
+        border-color: $field-line;
+        border-radius: t.rounded(6px);
+
+        &:hover:not(:disabled) {
+            border-color: $field-hover-line;
+        }
+
+        // the size is this field's, not the drop-down's own
+        span {
+            font-size: inherit;
+        }
+    }
+}
+
+@mixin search-field {
+    --neo-field-bg: #{$well};
+
+    div:has(> input) {
+        height: 30px;
+        border-radius: t.rounded(6px);
+
+        &:not(:focus-within) {
+            border-color: $field-line;
+
+            &:hover {
+                border-color: $field-hover-line;
+            }
+        }
+    }
+
+    input,
+    input::placeholder {
+        font-size: 13px;
+    }
+
+    // the hint may be longer than the field
+    input {
+        text-overflow: ellipsis;
+    }
+}
+
+// the rows of every table here but the data's own (.grid)
+@mixin rows {
+    table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    th {
+        height: 32px;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0;
+        white-space: nowrap;
+        background: $well;
+        box-shadow: inset 0 -1px 0 $head-line;
+    }
+
+    td {
+        height: 40px;
+        white-space: nowrap;
+
+        &:not(.soft) {
+            color: t.$text-soft;
+        }
+    }
+
+    tbody tr > td,
+    tbody tr:last-child > td {
+        box-shadow: inset 0 -1px 0 $row-line;
+    }
+
+    th,
+    td {
+        padding: 0 12px;
+
+        &:first-child {
+            padding-left: $edge;
+        }
+
+        &:last-child {
+            padding-right: $edge;
+        }
+    }
+
+    .number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+// ---------- the shared frame, as it is on this screen ----------
+
+.screen.screen {
+    background: t.$bg-primary;
+
+    // its icon buttons (the design system's ghost button)
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{$button-hover};
+
+    [data-screen-title] {
+        font-size: 20px;
+        letter-spacing: -0.2px;
+        line-height: 28px;
+    }
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+}
+
+// drawn outside the screen, with its line
+.menu svg[stroke-width='2'] {
+    stroke-width: 1.75;
+}
+
+.pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    container: pane / size;
+}
+
+// ---------- the controls over a tab ----------
+
+.bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 12px $edge $edge;
+}
+
+// over a title, which has room of its own
+.barOver {
+    padding-bottom: 0;
+
+    + .scroll > .words {
+        margin-top: $edge;
+    }
+}
+
+.space {
+    flex: 1;
+}
+
+// what the bar ends with: on a line of its own too it stays together, at the end
+.tools {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    margin-left: auto;
+}
+
+.search {
+    @include search-field;
+
+    width: 230px;
+}
+
+.button.button {
+    flex: none;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    border-radius: t.rounded(6px);
+
+    :has(> svg),
+    svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    &:disabled {
+        opacity: 0.45;
+    }
+
+    &:not(.filled) {
+        color: t.$text-soft;
+        border-color: $button-line;
+
+        svg {
+            color: t.$text-tertiary;
+        }
+
+        &:hover:not(:disabled) {
+            background: $button-hover;
+        }
+    }
+
+    &.low {
+        height: 28px;
+        min-height: 28px;
+    }
+}
+
+.iconButton.iconButton {
+    flex: none;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    border-radius: t.rounded(6px);
+
+    &:disabled {
+        opacity: 0.45;
+    }
+}
+
+// in the row of controls: smaller, and quieter under the pointer
+.smallIcon.smallIcon {
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    flex: none;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    border-radius: t.rounded(6px);
+
+    // the icon alone tells that it is on
+    &.on {
+        --ghost-icon: #{t.$accent-text};
+        --ghost-icon-hover: #{t.$accent-text};
+
+        color: t.$accent-text;
+    }
+}
+
+// the lengths and the button to type one stay on one line
+.period {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    align-items: center;
+}
+
+.segments {
+    display: inline-flex;
+    flex: none;
+    padding: 2px;
+    background: $well;
+    border: 1px solid $field-line;
+    border-radius: t.rounded(7px);
+
+    button {
+        height: 24px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(5px);
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-soft;
+        }
+
+        &[aria-pressed='true'] {
+            color: t.$text-primary;
+            font-weight: 500;
+            background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.28));
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+}
+
+.pickColumn {
+    display: flex;
+    flex: none;
+    gap: 7px;
+    align-items: center;
+    color: t.$text-tertiary;
+    font-size: 13px;
+
+    > div {
+        @include picked(30px, 13px);
+
+        max-width: 200px;
+    }
+}
+
+// the part of the period on screen
+.part {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    white-space: nowrap;
+    background: linear-gradient(t.alpha(t.$accent-main, 0.14), t.alpha(t.$accent-main, 0.14)), t.$soft-hover-bg;
+    border-radius: t.rounded(6px);
+
+    .link {
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+
+.picker {
+    position: relative;
+    min-width: 0;
+}
+
+.pickerButton {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    box-sizing: border-box;
+    max-width: 360px;
+    height: 30px;
+    padding: 0 10px;
+    color: t.$text-primary;
+    font: inherit;
+    background: $well;
+    border: 1px solid $field-line;
+    border-radius: t.rounded(6px);
+    cursor: pointer;
+
+    &:hover {
+        border-color: $field-hover-line;
+    }
+
+    svg {
+        flex: none;
+        color: t.$text-tertiary;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    small {
+        flex: none;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 1px;
+    }
+}
+
+.tagList {
+    @include search-field;
+
+    position: absolute;
+    top: 34px;
+    left: 0;
+    z-index: 20;
+    box-sizing: border-box;
+    width: 340px;
+    padding: 10px;
+    background: t.$menu-bg;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(8px);
+    box-shadow: t.$menu-shadow;
+
+    > p {
+        margin: 12px 4px;
+    }
+
+    footer {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 8px;
+        padding: 8px 4px 0;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        border-top: 1px solid t.$border-color-default;
+    }
+}
+
+.tagRows {
+    margin-top: 8px;
+}
+
+.tagRow {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    height: 34px;
+    padding: 0 6px;
+    border-radius: t.rounded(6px);
+
+    &:hover {
+        background: t.$hover-bg;
+    }
+
+    label {
+        display: flex;
+        flex: 1;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+        cursor: pointer;
+
+        > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    > button {
+        flex: none;
+        opacity: 0;
+    }
+
+    &:hover > button,
+    &:focus-within > button {
+        opacity: 1;
+    }
+
+    small {
+        flex: none;
+        min-width: 66px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-align: right;
+    }
+}
+
+.longMenu {
+    max-height: min(480px, 70vh);
+    overflow: auto;
+}
+
+.menuTitle {
+    margin: 0;
+    padding: 6px 10px 3px;
+    color: t.$text-tertiary;
+    font-size: 11.5px;
+    font-weight: 400;
+}
+
+// ---------- what a tab holds ----------
+
+.scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 $edge $edge;
+    overflow: auto;
+}
+
+.first {
+    padding-top: $edge;
+}
+
+.stale {
+    opacity: 0.6;
+}
+
+// a titled part of a tab: its name on the page, what it holds in a well under it
+.panel {
+    flex: none;
+    min-width: 0;
+    padding: 1px 0;
+
+    > h3 {
+        @include title;
+
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 0;
+
+        small {
+            overflow: hidden;
+            color: t.$text-tertiary;
+            font-size: 12px;
+            font-weight: 400;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    + .panel,
+    .metrics + &,
+    .histograms + & {
+        margin-top: 24px;
+    }
+}
+
+// a wide table scrolls inside its well, and its head goes with it
+.flow.flow {
+    @include well;
+    @include rows;
+
+    overflow-x: auto;
+
+    th {
+        position: static;
+    }
+
+    td .link {
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+
+.heading {
+    @include title;
+
+    margin: 24px 0 12px;
+}
+
+// words in a table's place
+.words.words {
+    @include well;
+
+    margin: 0;
+    padding: 12px $edge;
+    color: t.$text-tertiary;
+    font-size: 13px;
+    line-height: 20px;
+
+    p {
+        margin: 0;
+    }
+
+    .link {
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    b {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    &.problem {
+        color: t.$error-text;
+    }
+}
+
+.under {
+    margin: 0;
+    padding: 12px 0 0;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.none {
+    margin: 0;
+    padding: $edge;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.problem {
+    margin: 0;
+    padding: 12px 0;
+    color: t.$error-text;
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+}
+
+.quiet {
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+// as large as what it stands beside
+.soft.soft {
+    color: t.$text-tertiary;
+}
+
+.mono {
+    font-family: 'D2Coding', monospace;
+    font-size: 12px;
+}
+
+.warning {
+    color: t.$warning-text;
+}
+
+.good,
+.stopped {
+    display: inline-flex;
+    vertical-align: middle;
+    gap: 6px;
+    align-items: center;
+    color: t.$text-tertiary;
+}
+
+// nothing to look at: only its icon is green
+.good svg {
+    color: t.alpha(t.$success-text, 0.68);
+}
+
+.link {
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    font-size: 12.5px;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+}
+
+.tagName {
+    display: inline-flex;
+    vertical-align: middle;
+    gap: 9px;
+    align-items: center;
+    min-width: 0;
+    max-width: 280px;
+
+    i {
+        flex: none;
+        width: 10px;
+        height: 3px;
+        border-radius: 2px;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.readFirst {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    padding: $edge;
+
+    p {
+        margin: 0;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+    }
+
+    &.middle {
+        flex: 1;
+        flex-flow: column nowrap;
+        justify-content: center;
+        height: 100%;
+        text-align: center;
+    }
+}
+
+// ---------- the chart ----------
+
+.chartCard {
+    flex: none;
+    min-width: 0;
+    margin-bottom: 14px;
+    container: chart / inline-size;
+    --plot-height: clamp(168px, calc(50cqh - 128px), 340px);
+}
+
+// the values first, large; the chart's name and how it was put together at the other end
+.chartHead {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: baseline;
+    min-height: 36px;
+    overflow: hidden;
+
+    h3 {
+        flex: none;
+        margin: 0;
+        color: t.$text-soft;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 20px;
+    }
+
+    // gives way before the tags' names do
+    p {
+        flex: 0 1000 auto;
+        min-width: 80px;
+        // words shorter than that take no more than they need
+        min-width: calc-size(max-content, min(size, 80px));
+        margin: 0;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 20px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+
+        &:empty {
+            display: none;
+        }
+    }
+
+    // the longest names give way first, and no number does: with no name left to give way, the next ones go on another line
+    ul {
+        display: flex;
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        order: -1;
+        gap: 0 20px;
+        align-items: baseline;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        list-style: none;
+    }
+
+    li {
+        display: grid;
+        flex: 1 1 min-content;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        max-width: max-content;
+        gap: 8px;
+        align-items: baseline;
+        min-width: 0;
+
+        // a number by itself
+        &:not(:has(> span)) {
+            grid-template-columns: auto;
+        }
+
+        i {
+            align-self: center;
+            width: 3px;
+            height: 18px;
+            // nearer its number than the number is to the name
+            margin-right: -1px;
+            border-radius: 2px;
+        }
+
+        b {
+            font-size: 28px;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.4px;
+            line-height: 36px;
+            white-space: nowrap;
+        }
+
+        span {
+            overflow: hidden;
+            color: t.$text-tertiary;
+            font-size: 12px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+// a narrow chart: its name on a line of its own over the values
+@container chart (max-width: 759.98px) {
+    .chartHead {
+        flex-wrap: wrap;
+        gap: 0 8px;
+        min-height: 56px;
+
+        p {
+            flex: 1 1 0;
+        }
+
+        ul {
+            flex: 1 0 100%;
+            order: 1;
+        }
+    }
+}
+
+@container chart (max-width: 520px) {
+    .chartHead li b {
+        font-size: 24px;
+    }
+}
+
+@container chart (max-width: 340px) {
+    .chartHead {
+        ul {
+            column-gap: 8px;
+        }
+
+        li {
+            gap: 4px;
+        }
+
+        li b {
+            font-size: 18px;
+        }
+    }
+}
+
+.plotBox {
+    @include well;
+
+    height: calc(var(--plot-height) + 16px);
+    margin-top: 8px;
+    overflow: hidden;
+
+    > .problem {
+        padding: 12px $edge;
+    }
+}
+
+// the values at the pointer
+.tip {
+    padding: 6px 10px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    line-height: 18px;
+    background: $well;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+
+    > div {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: t.$text-secondary;
+    }
+
+    i {
+        flex: none;
+        width: 8px;
+        height: 2px;
+        border-radius: 1px;
+    }
+
+    b {
+        color: t.$text-primary;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    span {
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// of a chart that only moves with the pointed one: the values alone; for one line, just its number
+.tipSmall {
+    padding: 2px 7px;
+    box-shadow: none;
+
+    > div:only-child :is(i, span) {
+        display: none;
+    }
+}
+
+.plot {
+    position: relative;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+}
+
+.fill {
+    width: 100%;
+    height: 100%;
+}
+
+.drag {
+    position: absolute;
+    pointer-events: none;
+}
+
+.rangeStats {
+    border-top: 1px solid $head-line;
+
+    header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        box-sizing: border-box;
+        min-height: 40px;
+        padding: 8px 8px 4px 0;
+
+        h3 {
+            flex: none;
+            margin: 0;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        > span {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    > .problem {
+        padding: 0 0 12px;
+    }
+}
+
+// ---------- the rows ----------
+
+// what the chart leaves, and at least three rows with the head and the foot
+.gridCard {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 174px;
+
+    > .none,
+    > .problem {
+        @include well;
+
+        flex: 1;
+        padding: $edge;
+    }
+}
+
+.grid {
+    @include well;
+
+    // what its columns are measured by (shared/gridWidths)
+    container-type: inline-size;
+
+    flex: 1 0 142px;
+    height: auto !important;
+
+    table {
+        width: 100%;
+        font-size: 12px;
+        border-spacing: 0;
+    }
+
+    // the app sets a font on every element
+    :is(th, td, small, span) {
+        font-family: 'D2Coding', monospace;
+    }
+
+    th,
+    td {
+        box-sizing: border-box;
+        max-width: 420px;
+        padding: 0 10px;
+        overflow: hidden;
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    th {
+        height: 40px;
+        color: t.$text-primary;
+        font-weight: 500;
+        line-height: 15px;
+        background: $well;
+        box-shadow: inset 0 -1px 0 $head-line;
+
+        small {
+            display: block;
+            color: t.$text-muted;
+            font-size: 11px;
+            font-weight: 400;
+        }
+
+        &:first-child {
+            color: t.$text-muted;
+            font-weight: 400;
+        }
+    }
+
+    td {
+        height: 28px;
+        color: t.$text-soft;
+
+        // the list's own spacer row has a single cell
+        &:not(:only-child) {
+            box-shadow: inset 0 -1px 0 $row-line;
+        }
+
+        &:first-child {
+            color: t.$text-muted;
+        }
+    }
+
+    // the rest is shared among the columns
+    th:first-child,
+    td:first-child {
+        width: 56px;
+        min-width: 56px;
+    }
+
+    tr:hover td {
+        background: t.$soft-hover-bg;
+    }
+
+    .number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+// more rows under the last one in sight
+.gridMore {
+    mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+
+// the head over nothing
+.gridEmpty {
+    overflow: auto;
+
+    p {
+        position: sticky;
+        left: 0;
+        margin: 0;
+        padding: $edge;
+        color: t.$text-tertiary;
+        font-size: 12.5px;
+    }
+}
+
+.foot {
+    display: flex;
+    flex: none;
+    gap: 16px;
+    align-items: center;
+    min-height: 32px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    white-space: nowrap;
+
+    // gives way before the load that is told of beside it
+    > span:last-child {
+        flex: 0 1000 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.loadRecord {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    margin-right: -8px;
+}
+
+.limit {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+
+    > div {
+        @include picked(24px, 12px);
+    }
+}
+
+// ---------- a tab that is one table: its well takes the height there is, whatever the number of rows ----------
+
+.flat.flat,
+.flatTable.flatTable {
+    @include well;
+    @include rows;
+
+    flex: 1;
+    min-height: 0;
+    margin: 0 $edge 8px;
+}
+
+.flatTable.flatTable {
+    margin-top: $edge;
+    overflow: auto;
+}
+
+.flat {
+    th:not(.number) {
+        text-align: left;
+    }
+
+    // a tag's name is told in the narrowest pane too: there the table scrolls
+    th:first-child {
+        min-width: 90px;
+    }
+
+    td:first-child {
+        width: 34%;
+        max-width: 0;
+    }
+
+    tbody tr {
+        cursor: pointer;
+
+        &:hover td {
+            background: t.$soft-hover-bg;
+        }
+    }
+}
+
+.name {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    max-width: 100%;
+    padding: 0;
+    color: t.$text-primary;
+    font: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    svg {
+        flex: none;
+        color: t.$text-tertiary;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+}
+
+.chevron {
+    width: 16px;
+
+    svg {
+        display: block;
+        margin-left: auto;
+    }
+}
+
+// ---------- statistics ----------
+
+.histograms {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: 24px;
+}
+
+.histogram {
+    @include well;
+
+    min-width: 0;
+    padding: 1px 0;
+
+    > h3 {
+        @include title;
+
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 10px $edge;
+
+        small {
+            flex: none;
+            color: t.$text-tertiary;
+            font-size: 12px;
+            font-weight: 400;
+        }
+    }
+}
+
+.bars {
+    display: flex;
+    gap: 2px;
+    align-items: flex-end;
+    height: 110px;
+    margin: 0 $edge;
+    border-bottom: 1px solid t.$border-color-default;
+
+    i {
+        position: relative;
+        flex: 1;
+        height: 100%;
+
+        &::after {
+            position: absolute;
+            inset: auto 0 0;
+            height: var(--height);
+            background: var(--color);
+            border-radius: 2px 2px 0 0;
+            opacity: 0.8;
+            content: '';
+        }
+
+        &:hover::after {
+            opacity: 1;
+        }
+    }
+}
+
+.scale {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px $edge 12px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+// ---------- overview ----------
+
+.metrics {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+}
+
+.metric {
+    min-width: 0;
+    padding: 15px $edge;
+    background: $well;
+    border-radius: t.rounded(10px);
+
+    > span {
+        display: block;
+        min-height: 18px;
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+
+        &:first-child {
+            font-size: 13px;
+            line-height: 19.5px;
+        }
+    }
+
+    strong {
+        display: block;
+        margin: 2px 0;
+        padding-bottom: 6px;
+        overflow: hidden;
+        font-size: 28px;
+        font-weight: 500;
+        line-height: 36px;
+        letter-spacing: -0.4px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    small {
+        margin-left: 3px;
+        line-height: 1;
+        color: t.$text-tertiary;
+        font-size: 13px;
+        font-weight: 400;
+        letter-spacing: 0;
+    }
+}
+
+.ddl {
+    @include well;
+
+    position: relative;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+
+    > p {
+        margin: 0;
+        padding: 0 $edge;
+    }
+
+    > .button {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        // a long first line goes under it
+        background: $well;
+    }
+}
+
+// ---------- dialogs ----------
+
+.dialog {
+    width: 440px;
+    max-width: calc(100vw - 32px);
+}
+
+.wide {
+    width: 520px;
+}
+
+.lead {
+    margin: 0 0 14px;
+    color: t.$text-secondary;
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+
+    + p {
+        margin: 12px 0 0;
+        padding: 0;
+    }
+
+    // the browser draws a field's calendar in the system's scheme, whatever the field's own ground (index.css)
+    :global(:root:not([data-neo-scheme])) & input {
+        color-scheme: dark;
+    }
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    max-height: 220px;
+    margin: 0 0 14px;
+    padding: 0;
+    overflow: auto;
+    border: 0;
+
+    legend {
+        margin-bottom: 8px;
+        padding: 0;
+        color: t.$text-secondary;
+        font-size: 12px;
+    }
+
+    label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+        cursor: pointer;
+
+        span {
+            overflow: hidden;
+            font-family: 'D2Coding', monospace;
+            font-size: 12px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+// ---------- a narrow pane: the buttons' words go, their icons stay ----------
+
+@container pane (max-width: 1000px) {
+    .collapses.collapses {
+        @include icon-only;
+
+        width: 32px;
+    }
+}
+
+@container pane (max-width: 900px) {
+    .shrinks.shrinks {
+        @include icon-only;
+    }
+}
+
+// four numbers side by side would cut their dates and units
+@container pane (max-width: 760px) {
+    .metrics:has(> :nth-child(4)) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+// a table's seven tabs would go past the edge
+@container pane (max-width: 460px) {
+    .pane > [role='tablist']:has(> :nth-child(7)) {
+        gap: 16px;
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        button {
+            flex: none;
+        }
+    }
+}
+
+@container pane (max-width: 760px) {
+    .histograms {
+        grid-template-columns: repeat(min(2, var(--n)), minmax(0, 1fr));
+    }
+}

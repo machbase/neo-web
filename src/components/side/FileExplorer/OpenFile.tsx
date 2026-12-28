@@ -1,5 +1,5 @@
 import { SaveCricle } from '@/assets/icons/Icon';
-import { useTabListItem, type GBoardListType, useTabRuntimeCommands } from '@/features/tabs/runtime';
+import { usePinnedTabId, useTabListItem, type GBoardListType, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { localizeTabTitle } from '@/i18n/tabTitle';
 import icons from '@/utils/icons';
 import { memo, useState } from 'react';
@@ -9,19 +9,23 @@ import { Button, Side } from '@/design-system/components';
 type OpenFileProps = ({ tabId: string; pBoard?: never } | { tabId?: never; pBoard: GBoardListType }) & {
     pSetSelectedTab: (id: string) => void;
     pIdx?: number;
+    /** In place of closing it at once. */
+    pOnClose?: (id: string) => void;
 };
 
-const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
+const OpenFile = ({ tabId, pBoard, pSetSelectedTab, pOnClose }: OpenFileProps) => {
     const { t } = useTranslation();
     const id = tabId ?? pBoard.id;
     const item = useTabListItem(id, 'openEditors', pBoard);
     const { closeTab } = useTabRuntimeCommands();
+    const isPinned = usePinnedTabId() === id;
     const [sHover, setHover] = useState(false);
     if (!item) return null;
     const title = localizeTabTitle(item, t);
     const handleClose = (event: React.MouseEvent) => {
         event.stopPropagation();
-        closeTab(id);
+        if (pOnClose) pOnClose(id);
+        else closeTab(id);
     };
 
     return (
@@ -31,7 +35,7 @@ const OpenFile = ({ tabId, pBoard, pSetSelectedTab }: OpenFileProps) => {
                 <Side.ItemText>{title}</Side.ItemText>
             </Side.ItemContent>
             <Side.ItemAction>
-                {sHover ? (
+                {sHover && !isPinned ? (
                     <span onClick={handleClose} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {icons('close')}
                     </span>

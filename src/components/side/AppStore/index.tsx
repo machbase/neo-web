@@ -1,12 +1,11 @@
 import { useRecoveredUninstall } from './pkgLifecycle/usePkgCommand';
 import { useTranslation } from 'react-i18next';
 import './index.scss';
-import { MdRefresh } from 'react-icons/md';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecoilCallback, useRecoilValue, useRecoilState } from 'recoil';
 import { resetPkgHubBackoff } from '@/api/repository/appStore';
 import { invalidateLocalArchiveCache } from '@/api/repository/onpremCatalog';
-import { gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gActivePkgView } from '@/recoil/appStore';
+import { gCatalogAll, gPossiblePkgs, gSearchPkgName, gPkgHealth, gCatalogStatus, gCatalogScanWarnings, gActivePkgView } from '@/recoil/appStore';
 import { useAtomTransaction } from '@/recoil/useAtomTransaction';
 import { useTabTransaction } from '@/features/tabs/runtime';
 import type { APP_INFO } from '@/api/repository/appStore';
@@ -15,7 +14,7 @@ import { PkgPlanDialog } from './PkgPlanDialog';
 import type { PlanRequest } from './pkgPlan';
 import { useListedCard } from './usePlanState';
 import useDebounce from '@/hooks/useDebounce';
-import { Side, Button } from '@/design-system/components';
+import { Side } from '@/design-system/components';
 import { checkPkgHealth } from './pkgLifecycle';
 import { rebuildCatalog } from './rebuildCatalog';
 import { CatalogStatusIcon } from './CatalogStatusIcon';
@@ -35,6 +34,7 @@ export const AppStoreSide = () => {
     const { t } = useTranslation();
     // RECOIL var
     const sPossiblePkgList = useRecoilValue(gPossiblePkgs);
+    const sCatalogSize = useRecoilValue(gCatalogAll).length;
     const [sSearchName, setSearchPkgName] = useRecoilState(gSearchPkgName);
     const transact = useAtomTransaction();
     const runTabCommand = useTabTransaction();
@@ -259,38 +259,31 @@ export const AppStoreSide = () => {
                     only the list itself moves.
                    ------------------------------------------------------------------ */}
                 <div className="app-store-header">
-                    <Side.Title>
-                        {/* CATALOG SOURCE INDICATOR (offline / local-only / hub failure),
-                            issue #1452. LEADS the title, and is not in the button group:
-                            it is a statement about what this list contains, and beside
-                            Refresh it read as a third control the user was meant to press.
-                            It used to be a full-width banner below this title, which cost
-                            three lines of a narrow panel and carried a Retry button that
-                            called the very same `handleRefresh` the Refresh button does.
-                            The explanation is in its tooltip. Renders null while the hub
-                            is answering — so the title must not depend on it for spacing. */}
-                        <span className="app-store-title-lead">
+                    <Side.HeaderActions
+                        lead={
+                            // CATALOG SOURCE INDICATOR (offline / local-only / hub failure),
+                            // issue #1452. LEADS the title, and is not beside the button: it is a
+                            // statement about what this list contains, and beside Refresh it read as
+                            // another control the user was meant to press. It used to be a full-width
+                            // banner below the title, which cost three lines of a narrow panel and
+                            // carried a Retry button that called the very same `handleRefresh` the
+                            // Refresh button does. The explanation is in its tooltip. Renders null
+                            // while the hub is answering.
                             <CatalogStatusIcon pStatus={sCatalogStatus} pEntryCount={sPossiblePkgList.length} />
-                            {t('archive-warnings.packages.label')}
-                        </span>
-                        <Button.Group>
-                            <Button
-                                size="side"
-                                variant="none"
-                                isToolTip
-                                toolTipContent={t('dashboard-controls.refresh.label')}
-                                icon={<MdRefresh size={16} />}
-                                onClick={handleRefresh}
-                            />
-                        </Button.Group>
-                    </Side.Title>
+                        }
+                    >
+                        <Side.Refresh pLoading={sCatalogLoading} onClick={handleRefresh} />
+                    </Side.HeaderActions>
 
-                    <PkgPillBar
-                        pOpen={openViews}
-                        pActive={activeView}
-                        onSelect={(name) => void selectPkgView(name)}
-                        onClose={closePkgSession}
-                    />
+                    {/* with no package open there is nothing to switch between */}
+                    {openViews.length > 0 && (
+                        <PkgPillBar
+                            pOpen={openViews}
+                            pActive={activeView}
+                            onSelect={(name) => void selectPkgView(name)}
+                            onClose={closePkgSession}
+                        />
+                    )}
 
                     {/* THE CATALOG'S OWN PINNED CONTROLS, in a wrapper of their own so
                         the rule that closes them off from the card list belongs to
@@ -315,6 +308,7 @@ export const AppStoreSide = () => {
                                 pValue={sSearchTxt}
                                 onChange={setSearchTxt}
                                 onEnter={() => setEnter(sEnter + 1)}
+                                pCount={`${sShownPkgList.length}/${sCatalogSize}`}
                                 pTrailing={
                                     <PkgTypeFilter
                                         pOptions={sTypeOptions}
@@ -352,8 +346,19 @@ export const AppStoreSide = () => {
                             />
                         )}
                         <AppList pList={sShownPkgList} pStatus="POSSIBLE" refresh={refreshJob} onPlan={(request, card) => setPlanWindow({ request, card, key: Date.now() })} />
+                        {sCatalogSize === 0 && !sCatalogStatus.serverError && (
+                            <Side.List>
+                                <Side.State
+                                    pLoading={sCatalogLoading}
+                                    pLoadedAt={sCatalogStatus.serverReadAt}
+                                    pIsEmpty
+                                    pEmpty={sCatalogStatus.mode === 'offline' ? t('catalog-status.failed.message') : t('workspace.controls.no-packages.message')}
+                                    pOnRetry={handleRefresh}
+                                />
+                            </Side.List>
+                        )}
                         {/* the search matched nothing: an empty panel would read as an empty store */}
-                        {sSearchName && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
+                        {sSearchName && sCatalogSize > 0 && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
                             <div className="pkg-type-filter-empty" data-testid="packages-search-empty">
                                 <span className="pkg-type-filter-empty-text">{t('pkg-version.no-results.message', { query: sSearchName })}</span>
                                 <button type="button" className="pkg-type-menu-link" onClick={() => setSearchTxt('')}>

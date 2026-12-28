@@ -107,6 +107,13 @@
         line-height: 1.4;
     }
 
+    &__detail {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+    }
+
     &__close {
         flex-shrink: 0;
         background: transparent;

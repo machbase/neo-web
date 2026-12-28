@@ -8,6 +8,7 @@ import { editorFor } from './editorDefinition';
 import CreatePanelBody from './CreatePanelBody';
 import CreatePanelFooter from './CreatePanelFooter';
 import CreatePanelRight from './CreatePanelRight';
+import { docLinkOf } from '@/components/screens/library/docTab';
 import { useSelectedTabId, useTabDialog } from '@/features/tabs/runtime';
 import { createDefaultTagTableOption, getChartDefaultWidthSize, getTableType, PanelIdParser, setUnitTime } from '@/utils/dashboardUtil';
 import { TableTypeOrderList } from '@/components/side/DBExplorer/utils';
@@ -60,6 +61,7 @@ const CreatePanel = ({
     pMoveDistanceRange,
     onDistanceCommit,
     pSetIsSaveModal,
+    pHandleSave,
     pBoardTimeMinMax,
     pChartVariableId,
     pOnTimeSourceChange,
@@ -79,6 +81,8 @@ const CreatePanel = ({
     onDistanceCommit?: () => void;
     pOnSaveTimeRange: (start: number | string, end: number | string) => void;
     pSetIsSaveModal: any;
+    /** Saves the dashboard where it is kept. */
+    pHandleSave?: () => void;
     pBoardTimeMinMax: any;
     pChartVariableId: string;
     pOnTimeSourceChange: (panels: any[]) => Promise<boolean>;
@@ -141,6 +145,8 @@ const CreatePanel = ({
         }
         if (result.status !== 'committed') return;
         if (result.nextBoard.path && dialog.current()) void saveBoard(result.nextBoard);
+        // a document of My workspace is on no file, and is saved as its next version
+        else if (docLinkOf(result.nextBoard) && dialog.current()) pHandleSave?.();
         return { previous: current.dashboard.panels, panels: result.nextBoard.dashboard.panels };
     }
 
@@ -381,7 +387,7 @@ const CreatePanel = ({
         dialog.dismiss();
         pSetType(undefined);
         pSetCreateModal(false);
-        if (current.path === '') pSetIsSaveModal(true);
+        if (current.path === '' && !docLinkOf(current)) pSetIsSaveModal(true);
     };
     const handleDiscard = () => {
         if (!dialog.current()) return;

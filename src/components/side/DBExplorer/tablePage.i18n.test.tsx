@@ -117,3 +117,59 @@ it('translates locally formatted rollup and retention periods without changing s
         expect(fetchTqlWithoutConsole).toHaveBeenCalledTimes(tqlCalls);
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
+
+// issue #1610 — 365 days read "11 months 30 days": months and years were average lengths
+it.each([
+    [31536000, 3600, '365일', '1시간'],
+    [7776000, 86400, '90일', '1일'],
+    [63072000, 129600, '730일', '1일 12시간'],
+])('writes a retention of %i seconds in days', async (duration, interval, durationText, intervalText) => {
+    const columns = { columns: ['NAME', 'TYPE', 'LENGTH', 'DESC'], rows: [['SQL_COLUMN', 5, 32, 0]], types: [] };
+    const retention = { columns: ['POLICY', 'DURATION', 'INTERVAL', 'STATE', 'LAST_DELETED_TIME'], rows: [['SQL_POLICY', duration, interval, 'WAITING', 0]], types: [] };
+    (fetchQuery as jest.Mock).mockImplementation(async (sql: string) => sql.includes('M$SYS_COLUMNS') ? { svrState: true, svrData: columns } : { svrState: false });
+    (fetchTqlWithoutConsole as jest.Mock).mockImplementation(async (query: string) => query.includes('M$retention') ? { svrState: true, svrData: retention } : { svrState: false });
+    await act(async () => { await i18n.changeLanguage('ko'); });
+    try {
+        render(<TabsTestRoot><DBTablePage pCode={{ code: { tableInfo: ['MACHBASEDB', 'SYS', 42, 'SQL_TAG', 6, 0, -1] } }} pIsActiveTab /></TabsTestRoot>);
+        const row = (await screen.findByText('SQL_POLICY')).closest('tr')!;
+        expect(Array.from(row.cells).map((cell) => cell.textContent)).toEqual(expect.arrayContaining([durationText, intervalText]));
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
+});
+
+// issue #1610 — a count that could not be read said 0; so did a distance table's range
+describe('a record count that was not read', () => {
+    const table = (base: number) => ({ columns: ['NAME', 'TYPE', 'LENGTH', 'DESC'], rows: [['TAG_COL', 5, 32, E_COLUMN_FLAG.TAGNAME], ['BASE_COL', base, 8, E_COLUMN_FLAG.BASETIME]], types: [] });
+    const show = async (base: number, count: any) => {
+        (fetchQuery as jest.Mock).mockClear();
+        (fetchQuery as jest.Mock).mockImplementation(async (sql: string) => sql.includes('M$SYS_COLUMNS') ? { svrState: true, svrData: table(base) } : sql.includes('COUNT(*)') ? count : { svrState: false });
+        (fetchTqlWithoutConsole as jest.Mock).mockResolvedValue({ svrState: false });
+        render(<TabsTestRoot><DBTablePage pCode={{ code: { tableInfo: ['MACHBASEDB', 'SYS', 42, 'SQL_TAG', 6, 0, 1] } }} pIsActiveTab /></TabsTestRoot>);
+        await waitFor(() => expect(fetchQuery).toHaveBeenCalledWith(expect.stringContaining('COUNT(*)')));
+        await act(async () => {});
+        return screen.getByTestId('db-table-detail');
+    };
+
+    it.each([['time', 6], ['distance', 20]])('is unavailable, with its %s range', async (_axis, base) => {
+        const page = await show(base, { svrState: false, svrReason: 'server busy' });
+        expect(screen.getByTestId('record-count')).toHaveTextContent('Record: N/A');
+        expect(page).toHaveTextContent('N/A ~ N/A');
+    });
+
+    it('says nothing of it while it is being read', async () => {
+        const page = await show(6, new Promise(() => {}));
+        expect(screen.getByTestId('record-count').textContent).toBe('');
+        expect(page).not.toHaveTextContent(/N\/A|Record/);
+    });
+
+    it('is unavailable too when the columns it waits for were not read', async () => {
+        (fetchQuery as jest.Mock).mockImplementation(async () => ({ svrState: false, svrReason: 'server busy' }));
+        (fetchTqlWithoutConsole as jest.Mock).mockResolvedValue({ svrState: false });
+        render(<TabsTestRoot><DBTablePage pCode={{ code: { tableInfo: ['MACHBASEDB', 'SYS', 42, 'SQL_TAG', 6, 0, 1] } }} pIsActiveTab /></TabsTestRoot>);
+        await waitFor(() => expect(screen.getByTestId('record-count')).toHaveTextContent('Record: N/A'));
+    });
+
+    it('an empty table still reads 0', async () => {
+        await show(6, { svrState: true, svrData: { columns: ['CNT', 'MIN', 'MAX'], rows: [[0, null, null]] } });
+        expect(screen.getByTestId('record-count')).toHaveTextContent('Record: 0');
+    });
+});

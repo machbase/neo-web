@@ -1,0 +1,145 @@
+@use '@/design-system/tokens' as t;
+
+.search {
+    @include t.search-box(t.$field-icon);
+    @include t.nav-search;
+    flex: none;
+    margin: 8px 17px 2px;
+    // the well of the page beside it
+    background: t.$bg-well;
+    border-color: t.alpha(t.$border-color-default, 0.77);
+
+    &:hover:not(:focus-within) {
+        background: linear-gradient(t.$side-hover-bg, t.$side-hover-bg), t.$bg-well;
+        border-color: t.alpha(t.$border-color-default, 0.77);
+    }
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        color: t.$text-primary;
+        font: inherit;
+        background: none;
+        border: 0;
+        outline: none;
+        text-overflow: ellipsis;
+
+        &::placeholder {
+            color: t.$text-tertiary;
+        }
+    }
+
+    button {
+        display: inline-flex;
+        flex: none;
+        margin-right: -4px;
+        padding: 4px;
+        color: t.$field-icon;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover,
+        &.on {
+            color: t.$text-primary;
+        }
+
+        &.on {
+            background: t.alpha(t.$neutral-main, 0.3);
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+
+        // the mockup's 2px between two of them
+        + button {
+            margin-left: -3px;
+        }
+    }
+}
+
+// among the table types of the filter's menu, whose icons have a color each
+.file {
+    color: t.$side-icon;
+}
+
+// a group's name in the list, whose own space at the sides is there already
+.group {
+    margin: 0 -8px;
+
+    // the first in a list with nothing over it, which has space of its own there
+    :first-child > [role='group']:first-child > & {
+        margin-top: -7px;
+    }
+}
+
+.line {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    small {
+        flex: none;
+        color: t.$side-text-muted;
+        font-size: 11px;
+        font-weight: 400;
+    }
+}
+
+.none {
+    margin: 0;
+    padding: 5px 9px;
+    color: t.$side-text-muted;
+    font-size: 13px;
+}
+
+.note {
+    margin: 0;
+    padding: 5px 9px;
+    color: t.$side-text-muted;
+    font-size: 12px;
+}
+
+// under a stage, where its files' names start
+.inside {
+    padding-left: 23px;
+}
+
+.unread {
+    padding-left: 14px;
+
+    > div {
+        padding-right: 9px;
+        padding-left: 9px;
+    }
+}
+
+// a stage's row, whose count makes way for the button that drops it. Twice: over Side.ItemAction's own layout
+.droppable.droppable {
+    // out of sight, but still the row's next Tab and what a closed dialog gives the focus back to
+    > :has(> .drop) {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    &:is(:hover, :focus-visible, :has(:focus-visible)) {
+        > .count {
+            display: none;
+        }
+
+        > :has(> .drop) {
+            position: static;
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
+}

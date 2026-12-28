@@ -9,7 +9,7 @@
 //   update→timer.update({id, …}), start/stop→timer.start|stop(id), delete→timer.delete(id).
 // Passing a name string where an id is expected fails loudly with `-32602 unmarshal to int64`,
 // so a missed call site can never silently act on the wrong entry.
-import { rpcCall, rpcFailure, RpcMethod } from './rpc';
+import { rpcCall, rpcFailure, rpcReadFailure, RpcMethod } from './rpc';
 
 export interface TimerItemType {
     /** Server-assigned identity. Every mutating RPC addresses the timer by this, never by name. */
@@ -108,7 +108,7 @@ const errEnvelope = (msg: string): any => ({
 export const getTimer = async (): Promise<TimerListResType> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.timer.list, []);
-        const err = rpcFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }));
+        const err = rpcReadFailure(res, reason => ({ success: false, reason, elapse: '', data: [] }), 'Failed to load timers');
         if (err) return err;
         const rows = (res?.result ?? []) as any[];
         return { success: true, reason: 'success', elapse: '', data: rows.map(toTimerItem) };

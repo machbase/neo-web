@@ -81,13 +81,13 @@ export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery, getS
     let pending: Promise<CurrentDatabase> | undefined;
     let sequence = 0;
 
-    const probe = async (issued: number, started: unknown): Promise<CurrentDatabase> => {
+    const probe = async (issued: number, started: unknown, requireRows = false): Promise<CurrentDatabase> => {
         const result = await aQuery(RESOLVE_SQL);
         if (issued !== sequence || started !== getSession?.()) throw new Error('Superseded database probe');
         const reason = String(result?.svrReason ?? '');
         if (!result?.svrState || (result.status ?? 0) >= 400) {
             // Neo returns SQL errors as HTTP 500 too. An unrelated 500 is not evidence.
-            if (!/^(?:MACHCLI-)?ERR-2025,? Table V\$DATABASES does not exist\.?$/i.test(reason.trim())) {
+            if (requireRows || !/^(?:MACHCLI-)?ERR-2025,? Table V\$DATABASES does not exist\.?$/i.test(reason.trim())) {
                 throw new Error(reason || 'V$DATABASES query failed');
             }
             setDatabases([]);
@@ -113,7 +113,7 @@ export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery, getS
         return current;
     };
 
-    const start = (refresh = false) => {
+    const start = (refresh = false, requireRows = false) => {
         const started = getSession?.();
         if (!hasSession) {
             session = started;
@@ -125,7 +125,7 @@ export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery, getS
         }
         if (!refresh && pending) return pending;
         const issued = ++sequence;
-        pending = probe(issued, started).catch(error => {
+        pending = probe(issued, started, requireRows).catch(error => {
             // Follow a newer refresh only within the login that started this read.
             if (sequence !== issued && pending && started === session && started === getSession?.()) return pending;
             if (sequence === issued) pending = undefined;
@@ -146,6 +146,10 @@ export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery, getS
         requireCurrentDatabase: () => start(),
         ensureCurrentDatabase: () => readCatalogue(),
         refreshDatabases: () => readCatalogue(true),
+        /** A cached answer cannot authorize clearing a table. */
+        verifyDatabases: () => start(true, true).catch(() => {
+            throw new Error('current database probe failed');
+        }),
         reset: () => { sequence++; pending = undefined; },
     };
 };

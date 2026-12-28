@@ -38,6 +38,10 @@
         @include t.fade-in(0.15s);
         @include t.custom-scrollbar;
         animation: slideDown 0.15s ease-out;
+
+        :global(:root[data-neo-scheme='light']) & {
+            box-shadow: t.$menu-shadow;
+        }
     }
 
     &__item {
@@ -49,7 +53,7 @@
         border: none;
         background: transparent;
         color: t.$text-primary;
-        font-size: t.$font-size-sm;
+        font-size: 13px;
         cursor: pointer;
         transition: background-color 0.15s ease;
         width: 100%;
@@ -72,6 +76,14 @@
             opacity: 0.4;
             cursor: not-allowed;
         }
+
+        // one icon size, whatever the call site drew it at (ContextMenu puts its icon straight in the item)
+        > svg,
+        .menu__item-icon svg {
+            flex: none;
+            width: 16px;
+            height: 16px;
+        }
     }
 
     // Selected state for menu items
@@ -89,7 +101,7 @@
         align-items: center;
         justify-content: center;
         color: t.$menu-item-icon;
-        font-size: t.$menu-icon-size;
+        font-size: 16px;
     }
 
     &__item-label {

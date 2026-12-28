@@ -6,6 +6,7 @@ import {
     filterVisibleTableRows,
     buildDataViewerColumnConfigFromColumnRows,
     buildDisplayColumnInfo,
+    formatDisplayColumnType,
     decodeColumns,
     buildDropObjectQuery,
     buildQualifiedTableName,
@@ -253,7 +254,7 @@ describe('catalog column types and lengths', () => {
         const original = structuredClone(raw);
         const expected = [
             ['V', 'vector[32]', 32, 128, ''], ['W', 'vector[1024]', 1024, 4096, ''],
-            ['ID', 'integer', haveDesc ? 11 : 4, 4, ''], ['BODY', 'varchar', 32, 32, ''], ['A', 'integer[]', 32, 32, ''],
+            ['ID', 'integer', haveDesc ? 11 : 4, 4, ''], ['BODY', 'varchar', 32, 32, ''], ['A', 'integer[32]', 32, 128, ''],
         ];
         expect(buildDisplayColumnInfo(decodeColumns(raw), haveDesc ? desc : undefined).rows).toEqual(expected);
         const resolved = resolveDisplayColumnInfo(decodeColumns(raw), haveDesc ? [desc] : [], { includeMeta: false, hideHidden: true });
@@ -274,6 +275,22 @@ describe('catalog column types and lengths', () => {
     ])('leaves VECTOR bytes empty when dimension %p has no valid description', (length, logicalLength) => {
         const column = { ...raw, rows: [['V', 173, length, 0]] };
         expect(buildDisplayColumnInfo(decodeColumns(column)).rows).toEqual([['V', 'vector', logicalLength, '', '']]);
+    });
+
+    // issue #1610 — an array's LENGTH is its element count, not its size
+    test.each([
+        [137, 'short[8]', 16], [141, 'ushort[8]', 16], [145, 'integer[8]', 32], [149, 'uinteger[8]', 32],
+        [153, 'long[8]', 64], [157, 'ulong[8]', 64], [161, 'float[8]', 32], [165, 'double[8]', 64], [169, 'decimal[8]', ''],
+    ])('ARRAY type %i says how many it holds and their bytes', (type, name, bytes) => {
+        const column = { ...raw, rows: [['A', type, 8, 0]] };
+        expect(buildDisplayColumnInfo(decodeColumns(column)).rows).toEqual([['A', name, 8, bytes, '']]);
+        expect(formatDisplayColumnType(type, 8)).toBe(name);
+    });
+
+    test.each([['', ''], [0, 0], [-1, -1]])('an ARRAY whose length reads %p takes the described one, or says none', (length, shown) => {
+        const column = { ...raw, rows: [['A', 145, length, 0]] };
+        expect(buildDisplayColumnInfo(decodeColumns(column), desc).rows).toEqual([['A', 'integer[32]', 32, 128, '']]);
+        expect(buildDisplayColumnInfo(decodeColumns(column)).rows).toEqual([['A', 'integer[]', shown, '', '']]);
     });
 
     test('uses the catalog dimension for type and bytes when both sources provide one', () => {

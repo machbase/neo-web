@@ -1,0 +1,25 @@
+@use '@/design-system/tokens' as t;
+
+// The button is 5px left of where the title starts without it, and pushes the title 32px. The two sheets start their
+// titles 1px apart, and the buttons stand at the same place.
+.toggle {
+    display: flex;
+    flex: none;
+
+    button {
+        width: 28px;
+        height: 28px;
+
+        &:focus-visible {
+            background-color: t.$hover-bg;
+        }
+    }
+}
+
+.hide {
+    margin: 0 4px 0 -6px;
+}
+
+.show {
+    margin: 0 -3px 0 -5px;
+}

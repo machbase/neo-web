@@ -1,4 +1,4 @@
-import { sqlContains, sqlIdentifier, sqlIdentifierPath, sqlQueryUrl, sqlString, tqlString } from './queryText';
+import { sqlContains, sqlIdentifier, sqlIdentifierPath, sqlLongString, sqlQueryUrl, sqlString, tqlString } from './queryText';
 
 /**
  * Every expected string here was sent to a machbase-neo 8.7.2 sandbox and matched exactly the
@@ -20,6 +20,22 @@ describe('sqlString', () => {
         expect(sqlString(String.raw`a\nb`)).toBe(String.raw`('a' || RTRIM('\\ ') || 'nb')`);
         expect(sqlString(String.raw`q\'x`)).toBe(String.raw`('q' || RTRIM('\\ ') || '''x')`);
         expect(sqlString(String.raw`a\\`)).toBe(String.raw`('a' || RTRIM('\\\\ '))`);
+    });
+});
+
+describe('sqlLongString', () => {
+    test('a backslash stays in the literal, doubled, unless a quote or the end follows it', () => {
+        expect(sqlLongString('')).toBe("''");
+        expect(sqlLongString("it's")).toBe("'it''s'");
+        expect(sqlLongString(String.raw`{"a":"","b":"x\ny\"z"}`)).toBe(String.raw`'{"a":\"","b":"x\\ny\\"z"}'`);
+        expect(sqlLongString(String.raw`q\'x`)).toBe(String.raw`('q' || (RTRIM('\\ ') || '''x'))`);
+        expect(sqlLongString('tail\\')).toBe(String.raw`('tail' || RTRIM('\\ '))`);
+    });
+
+    test('a document as large as is kept is one literal, whatever its line ends', () => {
+        const sText = 'SELECT 1;\n'.repeat(52_000);
+        expect(sqlLongString(sText)).toBe(`'${sText}'`);
+        expect(sqlLongString(JSON.stringify(sText))).not.toContain('||');
     });
 });
 

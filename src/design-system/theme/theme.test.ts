@@ -1,8 +1,13 @@
+import { readFileSync } from 'fs';
+import { LIGHT_THEME } from './lightTheme';
+import { parseThemeTokens } from './themeTokens';
 import {
     THEME_CHANGE_EVENT,
     THEME_STATE_KEY,
     THEME_STYLE_ID,
+    SCHEME_KEY,
     applyThemeState,
+    chooseScheme,
     checkThemeOwner,
     currentScheme,
     declaresTheme,
@@ -171,6 +176,76 @@ describe('following the Theme Builder (storage) and experiment mode', () => {
         expect(sSet).not.toHaveBeenCalled();
         sStop();
         sSet.mockRestore();
+    });
+});
+
+describe("the web UI's own dark and light (#1610)", () => {
+    const now = jest.spyOn(Date, 'now');
+    beforeEach(() => now.mockReturnValue(10));
+    afterAll(() => now.mockRestore());
+
+    test('dark until light is chosen, with or without experiment mode', () => {
+        localStorage.setItem('experimentMode', 'false');
+        applyThemeState();
+        expect(styleText()).toBeNull();
+        chooseScheme('light');
+        expect(currentScheme()).toBe('light');
+        expect(styleText()).toContain('--neo-bg-frame: #13264a;');
+        chooseScheme('dark');
+        expect(styleText()).toBeNull();
+        expect(document.documentElement.dataset.neoScheme).toBeUndefined();
+    });
+
+    test('kept over a reload, and followed by the other tabs', () => {
+        const sStop = listenForThemeState();
+        localStorage.setItem(SCHEME_KEY, JSON.stringify({ v: 1, scheme: 'light', at: 5 }));
+        storageEvent(SCHEME_KEY);
+        expect(currentScheme()).toBe('light');
+        sStop();
+    });
+
+    test.each(['{not json', '{"v":1,"scheme":"blue"}', '{"v":2,"scheme":"light"}', 'null'])('%s is no choice', (aText) => {
+        localStorage.setItem(SCHEME_KEY, aText);
+        applyThemeState();
+        expect(currentScheme()).toBe('dark');
+    });
+
+    test("over the builder's theme, the one chosen last", () => {
+        write(state({ at: 5 }));
+        chooseScheme('dark');
+        expect(styleText()).toBeNull();
+        write(state({ at: 11 }));
+        applyThemeState();
+        expect(styleText()).toContain('--neo-bg-primary: #f0f2fb');
+        now.mockReturnValue(12);
+        chooseScheme('light');
+        expect(styleText()).toContain('--neo-bg-frame: #13264a;');
+        expect(readThemeState()?.at).toBe(11);
+    });
+
+    test('worn even when the storage is full', () => {
+        const sSet = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new Error('quota');
+        });
+        chooseScheme('light');
+        expect(currentScheme()).toBe('light');
+        sSet.mockRestore();
+    });
+
+    test('its navy menu is its own: a light theme of the builder does not get it', () => {
+        chooseScheme('light');
+        expect(document.documentElement.dataset.neoOwnLight).toBe('');
+        write(state({ at: Date.now() + 1000 }));
+        applyThemeState();
+        expect(document.documentElement.dataset.neoScheme).toBe('light');
+        expect(document.documentElement.dataset.neoOwnLight).toBeUndefined();
+        chooseScheme('dark');
+        expect(document.documentElement.dataset.neoOwnLight).toBeUndefined();
+    });
+
+    test('every token it sets is one the screens read', () => {
+        const sNames = parseThemeTokens(['_colors', '_shadows', '_border-radius', '_effects'].map((aFile) => readFileSync(`src/design-system/tokens/${aFile}.scss`, 'utf8'))).map(({ name }) => name);
+        expect(Object.keys(LIGHT_THEME).filter((aName) => !sNames.includes(aName))).toEqual([]);
     });
 });
 

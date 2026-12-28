@@ -1,11 +1,5 @@
 {
     "table-duration": {
-        "year": {
-            "label": "{{value}}年"
-        },
-        "month": {
-            "label": "{{value}}个月"
-        },
         "day": {
             "label": "{{value}}天"
         },
@@ -110,6 +104,14 @@
     "settings": {
         "menu": {
             "label": "设置"
+        },
+        "theme": {
+            "to-light": {
+                "label": "切换到浅色主题"
+            },
+            "to-dark": {
+                "label": "切换到深色主题"
+            }
         },
         "license": {
             "label": "许可证"
@@ -312,7 +314,7 @@
             "label": "清空搜索"
         },
         "filters": {
-            "label_other": "{{count}} 个筛选条件 · 已显示 {{shown}}/{{total}}"
+            "label_other": "类型筛选 · 已显示 {{shown}}/{{total}}"
         },
         "clear-filters": {
             "label": "全部清除"
@@ -808,7 +810,7 @@
             "label": "文件资源管理器"
         },
         "dbexplorer": {
-            "label": "数据库资源管理器"
+            "label": "数据库树"
         },
         "shell": {
             "label": "终端"
@@ -1333,6 +1335,12 @@
         },
         "clear": {
             "label": "清除"
+        },
+        "new-logs": {
+            "label": "有新日志"
+        },
+        "no-logs": {
+            "message": "暂无日志。服务器发送新日志后会显示在此处。"
         },
         "console": {
             "label": "控制台"
@@ -2640,6 +2648,10 @@
             }
         },
         "template": {
+            "plot-measurement": {
+                "title": "绘制测量值",
+                "summary": "用一个数据点学习如何使用 SQL 结果工具"
+            },
             "server-metrics": {
                 "title": "服务器指标仪表板",
                 "summary": "在 15 个实时面板中查看 CPU、内存、HTTP、数据库连接池、追加和汇总",
@@ -8774,6 +8786,66 @@
         },
         "y-axis": {
             "label": "Y 轴"
+        },
+        "split": {
+            "label": "拆分依据"
+        },
+        "no-split": {
+            "label": "无"
+        },
+        "kind-time": {
+            "label": "时间"
+        },
+        "kind-number": {
+            "label": "数值"
+        },
+        "kind-text": {
+            "label": "文本"
+        },
+        "shape": {
+            "aria-label": "图表类型"
+        },
+        "line": {
+            "label": "折线"
+        },
+        "bar": {
+            "label": "柱状"
+        },
+        "dot": {
+            "label": "散点"
+        },
+        "rows": {
+            "label_other": "{{rows}} 行"
+        },
+        "cut": {
+            "label": "仅显示前 {{rows}} 行"
+        },
+        "series": {
+            "label": "{{total}} 个中的 {{shown}} 个"
+        },
+        "legend": {
+            "aria-label": "图例。点击名称可隐藏或显示"
+        },
+        "plot": {
+            "aria-label": "{{name}} 图表"
+        },
+        "loading": {
+            "message": "正在加载图表数据"
+        },
+        "load": {
+            "error": "无法加载图表数据"
+        },
+        "idle": {
+            "title": "没有执行结果",
+            "body": "执行语句后，即可用图表查看结果。"
+        },
+        "no-number": {
+            "title": "没有可绘制的数值列",
+            "body": "同时查询数值列，即可用图表查看。"
+        },
+        "no-rows": {
+            "title": "没有可绘制的值",
+            "body": "查询没有返回任何行。"
         }
     },
     "chart-type-choice": {
@@ -9673,6 +9745,4418 @@
         },
         "accept": {
             "label": "接受更改"
+        }
+    },
+    "workspace": {
+        "menu": {
+            "find": {
+                "label": "快速查找",
+                "aria-label": "快速查找 (Ctrl K)",
+                "placeholder": "查找菜单"
+            },
+            "keys": {
+                "label": "Ctrl K"
+            },
+            "menus": {
+                "label": "菜单"
+            },
+            "no-match": {
+                "message": "没有匹配的菜单。"
+            },
+            "expand": {
+                "label": "展开菜单"
+            },
+            "collapse": {
+                "label": "收起菜单"
+            },
+            "main": {
+                "label": "主菜单"
+            }
+        },
+        "pending": {
+            "message": "即将推出"
+        },
+        "open-sql": {
+            "label": "打开 SQL 编辑器"
+        },
+        "tables": {
+            "empty": {
+                "message": "没有表"
+            }
+        },
+        "home": {
+            "brand": {
+                "label": "MACHBASE NEO"
+            },
+            "banner-recent": {
+                "label": "最近的值"
+            },
+            "title": "工作区",
+            "new-sql": {
+                "label": "新建 SQL"
+            },
+            "import": {
+                "label": "导入数据",
+                "description": "预览文件并映射列"
+            },
+            "catalog": {
+                "label": "浏览表",
+                "description": "查找数据和标签"
+            },
+            "studio": {
+                "label": "分析工作室",
+                "description": "比较表和文件"
+            },
+            "dashboard": {
+                "label": "创建仪表板",
+                "description": "构建监控视图"
+            },
+            "bridge": {
+                "label": "连接数据源",
+                "description": "设置桥接和 MQTT"
+            },
+            "collect": {
+                "label": "检查采集状态",
+                "description": "查找缺失和延迟"
+            },
+            "tasks": {
+                "title": "开始任务"
+            },
+            "recent": {
+                "label": "最近的文件"
+            },
+            "examples": {
+                "label": "示例"
+            },
+            "empty": {
+                "message": "打开或保存的文件会显示在这里。可以先试试示例。"
+            },
+            "tools": {
+                "title": "开发者工具"
+            },
+            "damaged": {
+                "error": "{{file}} 已损坏，无法打开。{{reason}}"
+            },
+            "missing": {
+                "error": "无法打开 {{file}}，已将其从最近的文件中移除。{{reason}}"
+            },
+            "missing-document": {
+                "error": "已将 {{name}} 从最近的文件中移除。{{reason}}"
+            },
+            "favorites": {
+                "label": "收藏",
+                "message": "在最近文件中点亮星标，文件就会保留在这里。"
+            },
+            "favorite-add": {
+                "tooltip": "添加到收藏"
+            },
+            "favorite-remove": {
+                "tooltip": "从收藏中移除"
+            },
+            "favorite": {
+                "aria-label": "收藏：{{name}}"
+            },
+            "recent-remove": {
+                "tooltip": "从最近文件中移除",
+                "aria-label": "从最近文件中移除 {{name}}",
+                "success": "已从最近文件中移除。文件本身仍然保留。"
+            },
+            "open": {
+                "error": "无法打开 {{file}}。{{reason}}"
+            },
+            "unreadable": {
+                "error": "无法读取该文件。"
+            },
+            "drop": {
+                "title": "拖放到此处打开",
+                "body": "数据文件在“导入数据”中打开，其他文件在对应的编辑器中打开。"
+            },
+            "drop-refused": {
+                "error_other": "有 {{count}} 个文件无法在此打开。支持的格式：{{types}}"
+            },
+            "settings": {
+                "title": "首页设置",
+                "hint": "仅保存在此浏览器中。"
+            },
+            "settings-list": {
+                "label": "首先显示的列表"
+            }
+        },
+        "activity": {
+            "title": "服务器活动",
+            "denied": {
+                "title": "此账号无法查看服务器指标。",
+                "body": "如需查看，请向 SYS 账号管理员申请权限。"
+            },
+            "load": {
+                "error": "无法读取服务器指标。"
+            },
+            "reading": {
+                "message": "正在读取服务器活动…"
+            },
+            "storage": {
+                "label": "存储空间",
+                "aria-label": "已用存储空间"
+            },
+            "free": {
+                "label": "剩余 {{free}}"
+            },
+            "storage-used": {
+                "label": "已用 {{used}}% · 剩余 {{free}}"
+            },
+            "details": {
+                "label": "详情"
+            },
+            "refresh": {
+                "label": "刷新服务器活动"
+            },
+            "recorded": {
+                "tooltip": "每分钟记录一次"
+            },
+            "waiting": {
+                "message": "正在等待首次测量"
+            },
+            "period": {
+                "label": "截至 {{time}} 的最近一小时"
+            },
+            "append-errors": {
+                "label": "追加错误"
+            },
+            "no-data": {
+                "error": "服务器未返回指标。"
+            },
+            "append-rows": {
+                "label": "通过 Append 写入的行"
+            }
+        },
+        "library": {
+            "title": "我的工作区",
+            "search": {
+                "placeholder": "搜索文档",
+                "aria-label": "搜索文档、所有者"
+            },
+            "own": {
+                "title": "我的文档"
+            },
+            "shared-in": {
+                "title": "共享给我的文档"
+            },
+            "shared-by": {
+                "label": "{{name}} 所有 · 可查看"
+            },
+            "private": {
+                "label": "仅自己可见"
+            },
+            "share-button": {
+                "label": "共享"
+            },
+            "no-match": {
+                "message": "没有匹配的文档"
+            },
+            "load": {
+                "error": "无法加载文档列表"
+            },
+            "empty": {
+                "title": "没有已保存的文档"
+            },
+            "missing": {
+                "title": "找不到此文档",
+                "body": "此文档已删除。"
+            },
+            "choose": {
+                "label": "选择其他文档"
+            },
+            "name": {
+                "error": "请输入名称。"
+            },
+            "next-version": {
+                "hint": "{{name}} 已有 v{{version}} 版本。本次将保存为下一版本。"
+            },
+            "save-version": {
+                "label": "另存为 v{{version}}"
+            },
+            "save": {
+                "error": "无法保存文档。",
+                "success": "已将 {{name}} 保存为 v{{version}}。"
+            },
+            "save-unread": {
+                "error": "已保存 {{name}}，但无法加载。{{reason}}"
+            },
+            "open": {
+                "error": "无法打开 {{name}}。{{reason}}"
+            },
+            "delete": {
+                "title": "删除文档",
+                "body_other": "将删除此文档及其所有 {{count}} 个已保存的版本。此操作无法撤销。",
+                "error": "文档未删除。",
+                "success": "已删除 {{name}}。"
+            },
+            "conflict": {
+                "title": "有更新的版本",
+                "body": "打开此文档期间，有人保存了新版本。",
+                "hint": "请查看新版本后重试。",
+                "label": "查看新版本"
+            },
+            "conflict-version": {
+                "body": "打开此文档期间，有人保存了 v{{version}}。"
+            },
+            "conflict-restore": {
+                "error": "已有更新的版本，无法还原文档。"
+            },
+            "conflict-share": {
+                "error": "已有更新的版本，无法共享文档。"
+            },
+            "conflict-share-latest": {
+                "error": "已有更新的版本，无法共享最新版本。"
+            },
+            "conflict-share-first": {
+                "body": "文档未共享。"
+            },
+            "conflict-delete": {
+                "error": "已有更新的版本，无法删除文档。"
+            },
+            "restore": {
+                "error": "版本未还原。",
+                "success": "已从 v{{source}} 创建 v{{version}}。",
+                "label": "还原 v{{version}}"
+            },
+            "restore-unread": {
+                "error": "已还原 v{{version}}，但无法加载。{{reason}}"
+            },
+            "restore-version": {
+                "error": "无法还原 v{{version}}。{{reason}}"
+            },
+            "load-version": {
+                "error": "无法加载 v{{version}}"
+            },
+            "load-document": {
+                "error": "无法加载此文档"
+            },
+            "loading": {
+                "label": "正在加载内容"
+            },
+            "empty-document": {
+                "title": "此文档为空",
+                "body": "v{{version}} 保存时没有内容。"
+            },
+            "latest": {
+                "label": "最新 v{{version}}"
+            },
+            "content": {
+                "title": "内容"
+            },
+            "mode": {
+                "aria-label": "版本查看方式"
+            },
+            "versions": {
+                "title": "版本历史"
+            },
+            "restored": {
+                "label": "从 v{{version}} 还原"
+            },
+            "same-as": {
+                "label": "与 v{{version}} 相同"
+            },
+            "created": {
+                "label": "首次保存"
+            },
+            "unchanged": {
+                "body": "与 v{{version}} 相同。"
+            },
+            "no-panels": {
+                "message": "此仪表板没有面板。"
+            },
+            "no-charts": {
+                "message": "此面板没有图表。"
+            },
+            "no-cells": {
+                "message": "此工作表没有单元格。"
+            },
+            "untitled": {
+                "label": "无标题面板"
+            },
+            "preview": {
+                "error": "此版本无法显示为 {{kind}} 文档。{{reason}}"
+            },
+            "too-large": {
+                "error": "文档大小超过了 512 KiB。"
+            },
+            "version-expired": {
+                "error": "此版本已不再保留。"
+            },
+            "show": {
+                "label": "在我的工作区中查看"
+            },
+            "add": {
+                "title": "添加到我的工作区",
+                "sources": {
+                    "aria-label": "要添加的内容"
+                },
+                "tabs": {
+                    "label": "已打开的标签页"
+                },
+                "stages": {
+                    "label": "暂存区文件"
+                },
+                "search-tabs": {
+                    "placeholder": "搜索名称、内容"
+                },
+                "search-stages": {
+                    "placeholder": "搜索文件、暂存区"
+                },
+                "edited": {
+                    "hint": "基于 v{{version}} 编辑"
+                },
+                "unsaved": {
+                    "hint": "未保存在此处"
+                },
+                "loading": {
+                    "message": "正在加载文件…"
+                },
+                "stages-unusable": {
+                    "error": "此服务器无法使用暂存区文件。"
+                },
+                "no-match": {
+                    "message": "没有匹配项。"
+                },
+                "no-files": {
+                    "message": "没有可读取的暂存区文件。"
+                },
+                "no-tabs": {
+                    "message": "没有包含可保存内容的标签页。"
+                },
+                "more": {
+                    "message": "还有 {{countText}} 个。请搜索查找。"
+                },
+                "cut": {
+                    "message": "{{stages}} 中还有未在此列出的文件。"
+                },
+                "unlisted": {
+                    "error": "无法列出 {{stage}} 的文件。"
+                },
+                "folder": {
+                    "hint": "要使用服务器的其他文件夹，请<stage>注册暂存区</stage>"
+                },
+                "peek": {
+                    "label": "查看要保存的内容"
+                },
+                "file": {
+                    "hint": "文件保留在暂存区中，仅保存读取该文件的查询。"
+                },
+                "open-file": {
+                    "hint": "文件保持不变，标签页中的当前内容将另存为文档。"
+                },
+                "version": {
+                    "hint": "每次保存都会保留一个版本。"
+                },
+                "closed": {
+                    "error": "标签页已关闭。"
+                },
+                "done": {
+                    "success": "已将 {{name}} 添加到我的工作区。"
+                },
+                "empty": {
+                    "body": "添加已打开的标签页或暂存区文件，即可在此查看文档及其历史版本。"
+                }
+            },
+            "tab-panels": {
+                "summary_other": "{{countText}} 个面板"
+            },
+            "tab-charts": {
+                "summary_other": "{{countText}} 个图表"
+            },
+            "tab-empty": {
+                "summary": "空"
+            },
+            "rename": {
+                "success": "已重命名并创建 v{{version}}。",
+                "error": "名称未更改。",
+                "aria-label": "文档名称",
+                "hint": "按 Enter 保存，按 Esc 取消"
+            },
+            "rename-unread": {
+                "error": "已重命名为 {{name}}，但无法加载。{{reason}}"
+            },
+            "rename-failed": {
+                "error": "无法重命名 {{name}}。{{reason}}"
+            },
+            "rename-refused": {
+                "error": "名称未更改。{{reason}}"
+            },
+            "name-taken": {
+                "error": "已有同名文档。"
+            },
+            "name-long": {
+                "error": "名称过长。"
+            },
+            "conflict-rename": {
+                "error": "已有更新的版本，无法重命名文档。"
+            },
+            "looks": {
+                "changes": {
+                    "label": "更改"
+                },
+                "latest": {
+                    "label": "与最新版本比较"
+                }
+            },
+            "copy": {
+                "tooltip": "复制内容",
+                "success": "内容已复制。"
+            },
+            "since": {
+                "summary": "v{{version}}：{{changes}}"
+            },
+            "renamed": {
+                "summary": "重命名：{{from}} → {{to}}",
+                "label": "已重命名"
+            },
+            "saved-by": {
+                "label": "由 {{name}} 保存"
+            },
+            "working-out": {
+                "label": "正在比较更改"
+            },
+            "worked-out-from": {
+                "body": "需要此版本才能比较更改。{{reason}}"
+            },
+            "no-sources": {
+                "message": "此分析没有数据源。"
+            },
+            "video": {
+                "message": "{{name}}：视频仅在仪表板中显示。"
+            },
+            "extension": {
+                "message": "{{name}}：扩展面板仅在仪表板中显示。"
+            },
+            "panel-damaged": {
+                "title": "无法加载此面板。",
+                "error": "无法读取已保存的设置，因此无法在此显示。({{reason}})"
+            },
+            "change": {
+                "none": {
+                    "label": "无更改"
+                },
+                "unknown": {
+                    "label": "未知"
+                },
+                "nothing": {
+                    "label": "没有更改"
+                },
+                "not-known": {
+                    "label": "无法得知更改内容"
+                },
+                "cut": {
+                    "label": "上一版本已不再保留，无法比较"
+                }
+            },
+            "how": {
+                "added": {
+                    "label": "新增"
+                },
+                "changed": {
+                    "label": "更改"
+                },
+                "removed": {
+                    "label": "删除"
+                },
+                "added-mark": {
+                    "label": "新增"
+                },
+                "changed-mark": {
+                    "label": "更改"
+                },
+                "removed-mark": {
+                    "label": "删除"
+                },
+                "moved": {
+                    "label": "移动"
+                },
+                "moved-mark": {
+                    "label": "移动"
+                },
+                "resized": {
+                    "label": "调整大小"
+                },
+                "resized-mark": {
+                    "label": "调整大小"
+                }
+            },
+            "part": {
+                "added": {
+                    "label": "新增 {{name}}"
+                },
+                "changed": {
+                    "label": "更改 {{name}}"
+                },
+                "removed": {
+                    "label": "删除 {{name}}"
+                },
+                "content": {
+                    "label": "内容"
+                },
+                "settings": {
+                    "label": "设置"
+                },
+                "time-range": {
+                    "label": "时间范围"
+                },
+                "distance-range": {
+                    "label": "距离范围"
+                },
+                "variables": {
+                    "label": "变量"
+                },
+                "title": {
+                    "label": "标题"
+                },
+                "period": {
+                    "label": "时段"
+                },
+                "interval": {
+                    "label": "间隔"
+                },
+                "missing": {
+                    "label": "仅一方存在的时间"
+                },
+                "shell": {
+                    "label": "Shell"
+                },
+                "text": {
+                    "label": "文本"
+                },
+                "moved": {
+                    "label": "移动 {{name}}"
+                },
+                "resized": {
+                    "label": "调整 {{name}} 的大小"
+                },
+                "source-order": {
+                    "label": "数据源顺序"
+                },
+                "layout": {
+                    "label": "图表布局"
+                },
+                "difference": {
+                    "label": "差值设置"
+                }
+            },
+            "diff": {
+                "line": {
+                    "added": {
+                        "summary_other": "新增 {{countText}} 行"
+                    },
+                    "removed": {
+                        "summary_other": "删除 {{countText}} 行"
+                    }
+                },
+                "panel": {
+                    "kept": {
+                        "summary_other": "{{countText}} 个面板未更改"
+                    }
+                },
+                "chart": {
+                    "kept": {
+                        "summary_other": "{{countText}} 个图表未更改"
+                    }
+                },
+                "cell": {
+                    "kept": {
+                        "summary_other": "{{countText}} 个单元格未更改"
+                    }
+                },
+                "source": {
+                    "kept": {
+                        "summary_other": "{{countText}} 个数据源未更改"
+                    }
+                },
+                "more": {
+                    "added": {
+                        "summary": "新增 {{countText}}"
+                    },
+                    "removed": {
+                        "summary": "删除 {{countText}}"
+                    }
+                }
+            },
+            "tab": {
+                "version": {
+                    "tooltip": "在我的工作区中查看历史版本",
+                    "aria-label": "版本 {{version}}。在我的工作区中查看历史版本"
+                },
+                "saved": {
+                    "success": "已保存 v{{version}}。"
+                },
+                "see-versions": {
+                    "label": "查看历史版本"
+                },
+                "unchanged": {
+                    "message": "自 v{{version}} 以来没有更改。"
+                },
+                "save-failed": {
+                    "error": "无法保存 {{name}}。{{reason}}"
+                },
+                "newer": {
+                    "title": "已保存 v{{version}}。"
+                },
+                "newer-clean": {
+                    "body": "此标签页显示的是 v{{version}}。"
+                },
+                "newer-edited": {
+                    "body": "此处的内容基于 v{{version}} 编辑。"
+                },
+                "save-copy": {
+                    "label": "保存副本"
+                },
+                "open-version": {
+                    "label": "打开 v{{version}}"
+                },
+                "keep": {
+                    "label": "保留我的内容"
+                },
+                "deleted": {
+                    "title": "此文档已删除。",
+                    "body": "此处的内容可以另存为新文档。"
+                },
+                "save-new": {
+                    "label": "另存为新文档"
+                }
+            },
+            "newer": {
+                "body": "编辑 v{{version}} 期间，有人保存了 v{{latest}}。如果将您的内容保存为 v{{next}}，v{{latest}} 的内容将仅保留在历史版本中。"
+            },
+            "newer-unread": {
+                "body": "编辑 v{{version}} 期间，有人保存了新版本，但无法加载。您的更改未保存。"
+            },
+            "open-version": {
+                "error": "无法打开 v{{version}}。{{reason}}"
+            },
+            "setup": {
+                "saving": {
+                    "title": "正在保存"
+                },
+                "failed": {
+                    "title": "无法保存"
+                },
+                "running": {
+                    "body": "正在创建并检查用于保存文档的表。"
+                },
+                "shape": {
+                    "error": "已存在同名但结构不同的表。不会更改或删除此表。"
+                },
+                "unanswered": {
+                    "error": "无法确定表是否已创建。"
+                },
+                "table": {
+                    "error": "无法创建首次保存所需的表。"
+                },
+                "indexes": {
+                    "error": "无法创建首次保存所需表的索引。"
+                },
+                "check": {
+                    "error": "无法检查首次保存所需的表。"
+                },
+                "kept": {
+                    "body": "您正在编辑的内容仍保留在此。"
+                },
+                "use": {
+                    "label": "保存文档",
+                    "hint": "重新读取已保存的内容"
+                },
+                "file": {
+                    "label": "保存为文件"
+                }
+            },
+            "filter": {
+                "label": "按类型筛选",
+                "summary": "仅 {{kinds}} · 显示 {{countText}} 个"
+            },
+            "filter-picked": {
+                "aria-label": "按类型筛选：已选 {{countText}} 个"
+            },
+            "kinds": {
+                "title": "文档类型",
+                "esc": {
+                    "hint": "按 Esc 关闭"
+                }
+            },
+            "kind": {
+                "analysis": {
+                    "label": "分析"
+                }
+            },
+            "share": {
+                "title": "共享文档",
+                "body": "所选账号只能查看正在共享的版本（v{{version}}）。之后保存的内容不会显示给他们。",
+                "loading": {
+                    "message": "正在加载账号…"
+                },
+                "none": {
+                    "message": "没有可共享的其他账号。"
+                },
+                "save": {
+                    "label": "保存"
+                },
+                "error": "未能保存共享设置。"
+            },
+            "share-first": {
+                "body": "所选账号只能查看最新版本（v{{version}}）。之后保存的内容不会显示给他们。",
+                "error": "无法共享。"
+            },
+            "share-latest": {
+                "label": "共享最新版本",
+                "tooltip": "可查看此文档的账号看到的版本将从 v{{version}} 变为最新版本。",
+                "success_other": "{{count}} 个账号可以查看最新版本",
+                "error": "正在共享的版本未更改。"
+            },
+            "share-version": {
+                "success_other": "{{count}} 个账号可以查看 v{{version}}",
+                "error": "无法共享 v{{version}}。{{reason}}"
+            },
+            "share-none": {
+                "success": "现在仅自己可见"
+            },
+            "share-unconfirmed": {
+                "error": "无法确认是否已共享。"
+            },
+            "share-load": {
+                "error": "无法加载可查看此文档的账号。"
+            },
+            "shared-with": {
+                "label": "已共享给 {{names}}"
+            },
+            "shared-count": {
+                "label_other": "已共享给 {{count}} 个账号"
+            },
+            "shared-version": {
+                "label_other": "v{{version}} 已共享给 {{count}} 个账号"
+            },
+            "shared-now": {
+                "label": "共享中"
+            },
+            "shared-unknown": {
+                "label": "共享状态未知"
+            },
+            "delete-shared": {
+                "body_other": "可查看此文档的 {{count}} 个账号也将无法再查看。"
+            },
+            "delete-shared-unknown": {
+                "body": "可查看此文档的账号也将无法再查看。"
+            },
+            "shared-none": {
+                "title": "没有共享给您的文档",
+                "body": "SYS 账号共享文档后，会显示在这里。"
+            },
+            "unshared": {
+                "body": "此文档已删除或不再共享给您。"
+            },
+            "view-only": {
+                "label": "共享给您的文档 · 仅可查看"
+            },
+            "layout": {
+                "title": "布局",
+                "version": {
+                    "aria-label": "v{{version}} 的布局"
+                }
+            },
+            "setting": {
+                "width": {
+                    "label": "宽度"
+                },
+                "height": {
+                    "label": "高度"
+                },
+                "on": {
+                    "label": "开启"
+                },
+                "off": {
+                    "label": "关闭"
+                },
+                "other": {
+                    "label": "其他设置"
+                },
+                "becomes": {
+                    "label": "更改为"
+                }
+            },
+            "close": {
+                "one": {
+                    "body": "如果不保存就关闭，{{name}} 的更改将会丢失。"
+                },
+                "many": {
+                    "body_other": "如果不保存就关闭，{{count}} 个文档的更改将会丢失。"
+                },
+                "discard": {
+                    "label": "不保存"
+                },
+                "discard-all": {
+                    "label": "全部不保存"
+                },
+                "save-all": {
+                    "label": "全部保存"
+                },
+                "failed": {
+                    "error": "无法保存文档。"
+                },
+                "failed-some": {
+                    "error_other": "{{count}} 个文档中有 1 个无法保存。"
+                },
+                "failed-many": {
+                    "error_other": "无法保存 {{count}} 个文档。"
+                },
+                "not-closed": {
+                    "message": "标签页未关闭。"
+                },
+                "none-closed": {
+                    "message": "没有关闭任何标签页。"
+                },
+                "saved": {
+                    "success_other": "已保存 {{count}} 个文档。"
+                }
+            }
+        },
+        "loads": {
+            "title": "加载历史",
+            "table": {
+                "label": "表"
+            },
+            "file": {
+                "label": "文件"
+            },
+            "rows": {
+                "label": "行数"
+            },
+            "status": {
+                "label": "状态"
+            },
+            "started": {
+                "label": "开始时间"
+            },
+            "search": {
+                "placeholder": "搜索文件、表"
+            },
+            "detail": {
+                "title": "任务信息"
+            },
+            "empty": {
+                "title": "暂无已加载的文件",
+                "body": "导入文件的结果会在此保留 {{days}} 天。"
+            },
+            "source": {
+                "label": "来源"
+            },
+            "saved": {
+                "label": "已保存行数"
+            },
+            "total": {
+                "label": "总计"
+            },
+            "saved-rows": {
+                "label": "已保存"
+            },
+            "left-rows": {
+                "label": "已排除"
+            },
+            "unknown": {
+                "label": "未确认"
+            },
+            "meta": {
+                "label": "最近 {{days}} 天内我导入的文件"
+            },
+            "all-tables": {
+                "label": "所有表"
+            },
+            "all-sources": {
+                "label": "所有来源"
+            },
+            "to-check": {
+                "label": "待检查"
+            },
+            "from-stage": {
+                "label": "{{stage}} 暂存区"
+            },
+            "from-computer": {
+                "label": "从本机上传"
+            },
+            "into": {
+                "label": "追加到 {{table}}"
+            },
+            "into-new": {
+                "label": "新建 {{table}} 并保存"
+            },
+            "into-replace": {
+                "label": "删除 {{table}} 现有行后保存"
+            },
+            "files": {
+                "label": "{{file}} 等另外 {{more}} 个"
+            },
+            "so-far": {
+                "label": "已用时间"
+            },
+            "time-left": {
+                "label": "约剩 {{time}}"
+            },
+            "elsewhere": {
+                "label": "正在其他窗口中加载",
+                "message": "正在另一个浏览器窗口中加载。如需停止，请在该窗口中操作。"
+            },
+            "completed": {
+                "message": "已保存所有行。"
+            },
+            "partial": {
+                "label": "已排除 {{rows}}",
+                "message": "已排除格式不匹配或被服务器拒绝的 {{rows}}。"
+            },
+            "review": {
+                "label": "无法确认 {{rows}}是否已保存",
+                "message": "加载过程中发生错误，无法确认 {{rows}}是否已保存。重新导入会从头加载文件，已保存的行会重复。请先在表中删除已保存的行，然后重新导入。"
+            },
+            "closed": {
+                "label": "窗口已关闭，未完成",
+                "message": "执行加载的浏览器窗口已关闭，加载未完成。重新导入会从头加载文件，已保存的行会重复。请先在表中删除已保存的行，然后重新导入。"
+            },
+            "cancelled": {
+                "label": "中途停止",
+                "message": "已停止。在此之前保存的行仍保留在表中。"
+            },
+            "not-cleared": {
+                "label": "删除现有行被拒绝"
+            },
+            "cleared-none": {
+                "label": "现有行已删除，未保存新行"
+            },
+            "unknown-clear": {
+                "label": "无法确认是否已删除现有行",
+                "message": "服务器没有响应，无法确认 {{table}} 中的所有现有行是否已删除。未发送任何新行。请在表中确认后重新导入。"
+            },
+            "again": {
+                "label": "重新导入"
+            },
+            "loading": {
+                "message": "正在读取加载历史"
+            },
+            "load": {
+                "error": "无法读取加载历史"
+            },
+            "refresh": {
+                "error": "无法刷新加载历史。{{reason}}"
+            },
+            "busy": {
+                "error": "正在加载。请在加载结束后重新导入。"
+            },
+            "denied": {
+                "title": "目前只有 SYS 账户可以查看加载历史",
+                "body": "不会记录其他账户导入的文件。"
+            },
+            "no-match": {
+                "title": "没有匹配的任务",
+                "body": "请更改表或状态，或清除搜索条件。"
+            }
+        },
+        "history": {
+            "title": "查询历史",
+            "denied": {
+                "title": "目前仅 SYS 账号可使用查询历史",
+                "body": "其他账号执行的 SQL 不会被记录。"
+            },
+            "record": {
+                "error": "无法记录上次执行的 SQL。{{reason}}"
+            },
+            "loading": {
+                "message": "正在读取查询历史…"
+            },
+            "load": {
+                "error": "无法读取查询历史"
+            },
+            "refresh": {
+                "error": "无法刷新查询历史。{{reason}}"
+            },
+            "empty": {
+                "title": "没有查询历史",
+                "body": "此账号在最近 {{days}} 天内没有 SQL 执行记录。"
+            },
+            "no-match": {
+                "title": "没有匹配的执行记录",
+                "body": "请更改时间范围或状态，或清除搜索条件。"
+            },
+            "reset": {
+                "label": "清除筛选条件"
+            },
+            "clear": {
+                "title": "清除查询历史",
+                "body": "确定删除全部查询历史吗？此操作无法撤销。",
+                "error": "无法清除查询历史。{{reason}}",
+                "label": "清除",
+                "success": "已清除查询历史。",
+                "gone": {
+                    "tooltip": "表已不存在，没有可清除的历史"
+                }
+            },
+            "open": {
+                "label": "在编辑器中打开"
+            },
+            "copy": {
+                "label": "复制 SQL",
+                "success": "已复制 SQL。"
+            },
+            "more": {
+                "label": "还剩 {{left}} 条，显示接下来的 {{next}} 条"
+            },
+            "search": {
+                "aria-label": "搜索 SQL、文件和错误",
+                "placeholder": "搜索 SQL、文件和错误"
+            },
+            "period": {
+                "label": "最近 {{days}} 天"
+            },
+            "today": {
+                "label": "今天"
+            },
+            "yesterday": {
+                "label": "昨天"
+            },
+            "all": {
+                "label": "全部"
+            },
+            "failed": {
+                "label": "失败"
+            },
+            "cancelled": {
+                "label": "已取消"
+            },
+            "completed": {
+                "label": "成功"
+            },
+            "newest": {
+                "label": "最新优先"
+            },
+            "slowest": {
+                "label": "最慢优先",
+                "title": "按执行时间从长到短排列"
+            },
+            "untitled": {
+                "label": "无标题"
+            },
+            "no-sql": {
+                "label": "SQL 未保存",
+                "hint": "此 SQL 的内容未保存。"
+            },
+            "collapse": {
+                "label": "收起"
+            },
+            "less": {
+                "label": "收起"
+            },
+            "lines": {
+                "label": "显示全部 {{lines}} 行"
+            },
+            "elapsed": {
+                "label": "耗时",
+                "aria-label": "耗时 {{duration}}"
+            },
+            "phase-parse": {
+                "label": "解析"
+            },
+            "phase-execute": {
+                "label": "执行"
+            },
+            "phase-receive": {
+                "label": "接收响应"
+            },
+            "phase-render": {
+                "label": "显示"
+            },
+            "phases": {
+                "aria-label": "各阶段耗时"
+            },
+            "phase": {
+                "summary": "开始 {{start}} · 结束 {{end}} · 占总时长的 {{share}}"
+            },
+            "phase-share": {
+                "hint": "不足 1%"
+            },
+            "rows": {
+                "label": "已接收行数"
+            },
+            "size": {
+                "label": "响应大小"
+            },
+            "days": {
+                "aria-label": "每日执行次数。选择日期即可只查看当天的记录。",
+                "summary_other": "{{day}}：执行 {{runs}} 次"
+            },
+            "days-failed": {
+                "summary_other": "{{day}}：执行 {{runs}} 次，失败 {{failed}} 次"
+            },
+            "plan": {
+                "label": "计划",
+                "title": "执行计划"
+            },
+            "cancel-short": {
+                "label": "取消"
+            },
+            "partial": {
+                "label": "部分",
+                "summary": "{{rows}}（部分）"
+            },
+            "masked-values": {
+                "hint_other": "有 {{count}} 个值保存为 ?。请在编辑器中打开 SQL 后填入这些值。"
+            },
+            "masked-comments": {
+                "hint": "注释不会保存。"
+            },
+            "truncated-sql": {
+                "hint": "SQL 过长，末尾部分未保存。"
+            },
+            "account-missing": {
+                "error": "未找到账户 {{account}}。"
+            },
+            "stopped": {
+                "message": "SQL 当前未被记录。"
+            },
+            "stopped-since": {
+                "message": "自 {{time}} 起未记录 SQL。"
+            },
+            "recording": {
+                "label": "正在记录"
+            },
+            "none": {
+                "title": "尚未记录任何 SQL",
+                "body": "在 SQL 编辑器中执行的 SQL 会在此保留 {{days}} 天。",
+                "stopped": {
+                    "body": "重新开始记录后执行的 SQL 会保留在此处。"
+                }
+            }
+        },
+        "no-response": {
+            "error": "服务器未响应。"
+        },
+        "nav": {
+            "group": {
+                "data": {
+                    "label": "数据"
+                },
+                "collect": {
+                    "label": "采集"
+                },
+                "analyze": {
+                    "label": "分析"
+                },
+                "visualize": {
+                    "label": "可视化"
+                },
+                "monitor": {
+                    "label": "监控"
+                },
+                "develop": {
+                    "label": "开发"
+                },
+                "manage": {
+                    "label": "管理"
+                },
+                "help": {
+                    "label": "帮助"
+                }
+            },
+            "home": {
+                "label": "首页"
+            },
+            "catalog": {
+                "label": "数据资源管理器"
+            },
+            "stages": {
+                "label": "暂存区"
+            },
+            "system": {
+                "label": "系统状态"
+            },
+            "collect": {
+                "label": "采集状态"
+            },
+            "sql": {
+                "label": "SQL 编辑器"
+            },
+            "tql": {
+                "label": "TQL 编辑器"
+            },
+            "taz": {
+                "label": "标签分析器"
+            },
+            "account": {
+                "label": "账户"
+            }
+        },
+        "controls": {
+            "open-tabs": {
+                "label_other": "已打开 {{count}} 个标签页"
+            },
+            "unsaved": {
+                "label": "未保存"
+            },
+            "tabs-left": {
+                "label": "查看左侧标签页"
+            },
+            "tabs-right": {
+                "label": "查看右侧标签页"
+            },
+            "close-panel": {
+                "label": "关闭面板"
+            },
+            "hide-list": {
+                "label": "隐藏列表"
+            },
+            "show-list": {
+                "label": "显示列表"
+            },
+            "close-detail": {
+                "label": "关闭详情"
+            },
+            "loading": {
+                "label": "正在加载"
+            },
+            "new": {
+                "label": "新建"
+            },
+            "clear-search-text": {
+                "label": "清除搜索文本"
+            },
+            "no-packages": {
+                "message": "没有可用的软件包"
+            },
+            "no-bridges": {
+                "message": "没有桥接"
+            },
+            "no-databases": {
+                "message": "没有数据库"
+            },
+            "no-files": {
+                "message": "没有文件"
+            },
+            "no-references": {
+                "message": "没有参考资料"
+            },
+            "no-shells": {
+                "message": "没有自定义终端"
+            },
+            "no-timers": {
+                "message": "没有定时器"
+            },
+            "load-subscribers": {
+                "error": "无法加载订阅者"
+            },
+            "subscribers": {
+                "error": "订阅者：{{reason}}"
+            },
+            "timer-changing": {
+                "tooltip": "正在更改"
+            },
+            "timer-running": {
+                "tooltip": "正在运行。点击停止。"
+            },
+            "timer-stopped": {
+                "tooltip": "已停止。点击启动。"
+            },
+            "run-timer": {
+                "label": "运行 {{name}}"
+            },
+            "unknown-table-type": {
+                "label": "未知表类型"
+            },
+            "table-rows": {
+                "label_other": "{{countText}} 行"
+            },
+            "privileges": {
+                "label": "权限：{{privileges}}"
+            }
+        },
+        "format": {
+            "range": {
+                "label": "{{from}} 至 {{to}}"
+            },
+            "wide": {
+                "label": "宽度 {{value}}"
+            },
+            "milliseconds": {
+                "label": "{{value}} 毫秒"
+            },
+            "seconds": {
+                "label": "{{value}} 秒"
+            },
+            "minutes": {
+                "label": "{{value}} 分钟"
+            },
+            "hours": {
+                "label": "{{value}} 小时"
+            },
+            "days": {
+                "label": "{{value}} 天"
+            },
+            "step-milliseconds": {
+                "label": "{{value}} 毫秒间隔"
+            },
+            "step-seconds": {
+                "label": "{{value}} 秒间隔"
+            },
+            "step-minutes": {
+                "label": "{{value}} 分钟间隔"
+            },
+            "step-hours": {
+                "label": "{{value}} 小时间隔"
+            },
+            "step-days": {
+                "label": "{{value}} 天间隔"
+            },
+            "step-wide": {
+                "label": "{{value}} 间隔"
+            },
+            "now": {
+                "label": "刚刚"
+            },
+            "seconds-ago": {
+                "label": "{{value}} 秒前"
+            },
+            "minutes-ago": {
+                "label": "{{value}} 分钟前"
+            },
+            "today-at": {
+                "label": "今天 {{time}}"
+            },
+            "bytes": {
+                "label": "字节"
+            }
+        },
+        "catalog": {
+            "tabs": {
+                "aria-label": "表"
+            },
+            "data-tab": {
+                "label": "数据"
+            },
+            "tags-tab": {
+                "label": "标签"
+            },
+            "statistics-tab": {
+                "label": "统计"
+            },
+            "overview-tab": {
+                "label": "概览"
+            },
+            "columns-tab": {
+                "label": "列"
+            },
+            "indexes-tab": {
+                "label": "索引"
+            },
+            "load": {
+                "error": "无法加载表"
+            },
+            "missing": {
+                "title": "找不到此表",
+                "body": "此表已被删除，或当前账户无权查看。"
+            },
+            "choose": {
+                "label": "选择其他表"
+            },
+            "empty": {
+                "title": "暂无表",
+                "body": "导入文件创建表后，可在此查看数据。"
+            },
+            "kind": {
+                "label": "{{kind}} 表"
+            },
+            "view": {
+                "label": "视图",
+                "error": "无法读取视图。{{reason}}"
+            },
+            "last-value": {
+                "hint": "最新值 {{time}}",
+                "label": "最后一个值"
+            },
+            "up-to": {
+                "hint": "截至 {{value}}"
+            },
+            "open-sql": {
+                "label": "在 SQL 中打开"
+            },
+            "open-in": {
+                "label": "在其他工具中打开"
+            },
+            "open-edit": {
+                "label": "先更改标签和时段"
+            },
+            "import": {
+                "tooltip": "从文件导入数据"
+            },
+            "export-data": {
+                "aria-label": "导出数据",
+                "tooltip": "将此数据导出到文件"
+            },
+            "denied": {
+                "title": "您没有读取此表的权限",
+                "body": "请向表所有者 {{user}} 申请 SELECT 权限。您仍可查看列和索引。",
+                "label": "查看列"
+            },
+            "read": {
+                "error": "无法读取此表"
+            },
+            "aggregate-compare": {
+                "label": "聚合与比较"
+            },
+            "value": {
+                "label": "值"
+            },
+            "aggregate": {
+                "label": "聚合"
+            },
+            "interval": {
+                "label": "间隔"
+            },
+            "auto": {
+                "label": "自动"
+            },
+            "seconds": {
+                "label_other": "{{count}} 秒"
+            },
+            "minutes": {
+                "label_other": "{{count}} 分钟"
+            },
+            "hours": {
+                "label_other": "{{count}} 小时"
+            },
+            "compare": {
+                "label": "对比"
+            },
+            "compare-none": {
+                "label": "无"
+            },
+            "compare-day": {
+                "label": "前一天同一时间"
+            },
+            "compare-week": {
+                "label": "一周前同一时间"
+            },
+            "dashed-day": {
+                "hint": "虚线：前一天"
+            },
+            "dashed-week": {
+                "hint": "虚线：一周前"
+            },
+            "empty-day": {
+                "hint": "前一天无数据"
+            },
+            "empty-week": {
+                "hint": "一周前无数据"
+            },
+            "before": {
+                "label": "{{name}}，之前"
+            },
+            "band": {
+                "label": "平均值与最小–最大值"
+            },
+            "average": {
+                "label": "平均值"
+            },
+            "minimum": {
+                "label": "最小值"
+            },
+            "maximum": {
+                "label": "最大值"
+            },
+            "deviation": {
+                "label": "标准差"
+            },
+            "samples": {
+                "label": "样本数"
+            },
+            "step-band": {
+                "hint": "{{step}}平均值与最小–最大值"
+            },
+            "step-average": {
+                "hint": "{{step}}平均值"
+            },
+            "step-minimum": {
+                "hint": "{{step}}最小值"
+            },
+            "step-maximum": {
+                "hint": "{{step}}最大值"
+            },
+            "from-rollup": {
+                "hint": "汇总中的{{words}}"
+            },
+            "raw-values": {
+                "hint": "原始值"
+            },
+            "filter": {
+                "label": "筛选行"
+            },
+            "hide-chart": {
+                "label": "隐藏图表"
+            },
+            "show-chart": {
+                "label": "显示图表"
+            },
+            "chart": {
+                "aria-label": "图表",
+                "hint": "拖动以选择范围",
+                "error": "无法绘制图表。{{reason}}"
+            },
+            "draw-chart": {
+                "label": "绘制图表"
+            },
+            "values-loading": {
+                "message": "正在读取数值…"
+            },
+            "no-values": {
+                "message": "此时段内没有数值。"
+            },
+            "no-values-range": {
+                "message": "此范围内没有数值。"
+            },
+            "no-value": {
+                "label": "无数值"
+            },
+            "rows": {
+                "label": "行数",
+                "error": "无法读取行。{{reason}}"
+            },
+            "grid": {
+                "aria-label": "行"
+            },
+            "rows-unit": {
+                "label_other": "行"
+            },
+            "rows-loading": {
+                "message": "正在读取行…"
+            },
+            "no-match": {
+                "message": "没有符合筛选条件的行。"
+            },
+            "no-rows-period": {
+                "message": "此时段内没有行。"
+            },
+            "no-rows-range": {
+                "message": "此范围内没有行。"
+            },
+            "no-rows-table": {
+                "message": "此表没有行。"
+            },
+            "no-rows-file": {
+                "message": "此文件没有行。"
+            },
+            "latest-rows": {
+                "label_other": "最新 {{countText}} 行"
+            },
+            "last-rows": {
+                "label_other": "末尾 {{countText}} 行"
+            },
+            "first-rows": {
+                "label_other": "前 {{countText}} 行"
+            },
+            "rows-of": {
+                "label": "{{range}}，{{rows}}"
+            },
+            "rows-from": {
+                "label": "从 {{start}} 起，{{rows}}"
+            },
+            "limit": {
+                "label": "显示"
+            },
+            "read-first": {
+                "hint": "将读取约 {{rows}} 行，可能需要一些时间。缩短时段可减少读取的行数。"
+            },
+            "read-first-range": {
+                "hint": "将读取约 {{rows}} 行，可能需要一些时间。缩小范围可减少读取的行数。"
+            },
+            "calculate": {
+                "label": "计算"
+            },
+            "column": {
+                "label": "列"
+            },
+            "columns": {
+                "label": "列"
+            },
+            "type": {
+                "label": "类型"
+            },
+            "role": {
+                "label": "角色"
+            },
+            "index": {
+                "label": "索引"
+            },
+            "index-kind": {
+                "label": "种类"
+            },
+            "role-tag-name": {
+                "label": "标签名"
+            },
+            "role-base-time": {
+                "label": "基准时间"
+            },
+            "role-base-distance": {
+                "label": "基准距离"
+            },
+            "role-summarized": {
+                "label": "汇总列"
+            },
+            "role-metadata": {
+                "label": "元数据"
+            },
+            "role-lower-limit": {
+                "label": "元数据下限"
+            },
+            "role-upper-limit": {
+                "label": "元数据上限"
+            },
+            "role-primary-key": {
+                "label": "主键"
+            },
+            "no-indexes": {
+                "message": "此表没有索引。"
+            },
+            "ddl": {
+                "hint": "根据列和索引生成，不包含汇总、保留策略、距离函数、分析器和分区数。"
+            },
+            "ddl-copy": {
+                "label": "复制 DDL",
+                "success": "已复制 DDL。"
+            },
+            "export": {
+                "title": "导出为 CSV",
+                "body": "{{name}} 的所有行。",
+                "label": "导出"
+            },
+            "export-range": {
+                "body": "{{name}} 的所有行（{{range}}）。"
+            },
+            "export-columns": {
+                "error": "请至少选择一列。"
+            },
+            "time-zone": {
+                "label": "时区"
+            },
+            "file-tabs": {
+                "aria-label": "文件"
+            },
+            "time-column": {
+                "label": "时间列"
+            },
+            "value-column": {
+                "label": "数值列"
+            },
+            "show-stages": {
+                "label": "在暂存区中显示"
+            },
+            "whole-file": {
+                "label": "整个文件"
+            },
+            "read-file": {
+                "hint": "将读取整个文件，可能需要一些时间。"
+            },
+            "read-file-size": {
+                "hint": "将读取整个文件（{{size}}），可能需要一些时间。"
+            },
+            "file-unchanged": {
+                "hint": "文件不会被更改"
+            },
+            "first-value": {
+                "label": "首个值"
+            },
+            "latest-value": {
+                "label": "最新值"
+            },
+            "range": {
+                "label": "范围"
+            },
+            "rate": {
+                "label": "平均速率",
+                "hint_other": "{{countText}} 个标签，每个 {{rate}} 行/秒"
+            },
+            "rate-unit": {
+                "label": "行/秒"
+            },
+            "storage": {
+                "label": "存储大小",
+                "hint": "磁盘占用"
+            },
+            "storage-tag": {
+                "hint": "磁盘占用，不含汇总"
+            },
+            "loading": {
+                "message": "正在加载…"
+            },
+            "rollup": {
+                "title": "汇总",
+                "hint": "预先聚合，长时段也能快速读取"
+            },
+            "no-rollup": {
+                "message": "此表没有汇总。"
+            },
+            "source": {
+                "label": "来源"
+            },
+            "status": {
+                "label": "状态"
+            },
+            "running": {
+                "label": "运行中"
+            },
+            "stopped": {
+                "label": "已停止"
+            },
+            "waiting": {
+                "label": "等待处理的行"
+            },
+            "retention": {
+                "title": "保留策略",
+                "body": "<policy>{{policy}}</policy>：保留 {{keeps}}内的行，每 {{checks}}检查一次。"
+            },
+            "retention-deleted": {
+                "hint": "上次删除：{{time}}。"
+            },
+            "no-retention": {
+                "message": "没有保留策略。所有行都会保留，直到被删除。"
+            },
+            "permissions": {
+                "title": "权限"
+            },
+            "privileges": {
+                "label": "可执行操作"
+            },
+            "owner": {
+                "label": "所有者"
+            },
+            "period": {
+                "aria-label": "时段"
+            },
+            "whole-range": {
+                "label": "全部范围"
+            },
+            "set-period": {
+                "label": "设置时段"
+            },
+            "set-range": {
+                "label": "设置范围"
+            },
+            "reset": {
+                "label": "重置"
+            },
+            "start": {
+                "label": "开始"
+            },
+            "end": {
+                "label": "结束"
+            },
+            "period-missing": {
+                "error": "请同时设置开始和结束。"
+            },
+            "period-order": {
+                "error": "结束必须晚于开始。"
+            },
+            "period-future": {
+                "error": "该时间尚未到来。"
+            },
+            "selected-range": {
+                "title": "所选范围"
+            },
+            "change": {
+                "label": "与前一范围相比"
+            },
+            "tag": {
+                "label": "标签"
+            },
+            "save-analysis": {
+                "label": "保存分析",
+                "body": "将此范围的统计、图表和行作为工作表保存到我的工作区。",
+                "error": "无法保存分析。",
+                "success": "已将 {{name}} 保存到我的工作区。"
+            },
+            "save-taken": {
+                "error": "我的工作区中已有 {{name}}。"
+            },
+            "notes": {
+                "label": "备注",
+                "placeholder": "您的发现以及后续要检查的内容"
+            },
+            "save": {
+                "label": "保存"
+            },
+            "statistics": {
+                "error": "无法计算统计数据。{{reason}}",
+                "title": "各标签统计"
+            },
+            "calculating": {
+                "message": "正在计算…"
+            },
+            "pick-tag": {
+                "message": "请至少选择一个标签。"
+            },
+            "no-numbers": {
+                "message": "此表没有数值列。"
+            },
+            "usual-interval": {
+                "label": "通常间隔"
+            },
+            "longest-interval": {
+                "label": "最长间隔"
+            },
+            "gaps": {
+                "label": "缺口",
+                "hint": "超过通常间隔 {{times}} 倍没有数值的区间"
+            },
+            "distribution": {
+                "title": "数值分布"
+            },
+            "length": {
+                "label": "时长"
+            },
+            "show-on-chart": {
+                "label": "在图表中显示"
+            },
+            "gaps-cut": {
+                "hint": "共 {{total}} 个缺口，显示最近 {{shown}} 个。"
+            },
+            "no-gaps": {
+                "message": "没有缺口。"
+            },
+            "coarse": {
+                "hint": "按{{step}}读取，更短的缺口可能不会列出。"
+            },
+            "one-value": {
+                "message": "所有数值均为 {{value}}。"
+            },
+            "pick-tags": {
+                "label": "选择标签",
+                "hint": "最多选择 {{most}} 个标签。"
+            },
+            "picked-tags": {
+                "label": "{{picked}}/{{total}}"
+            },
+            "search-tags": {
+                "label": "搜索标签"
+            },
+            "only-tag": {
+                "aria-label": "仅显示 {{name}}"
+            },
+            "only": {
+                "label": "仅此"
+            },
+            "searching": {
+                "message": "正在搜索…"
+            },
+            "no-tags-match": {
+                "message": "没有匹配的标签"
+            },
+            "most-tags": {
+                "hint": "一次最多选择 {{most}} 个标签。"
+            },
+            "least-tags": {
+                "hint": "至少保留一个已选标签。"
+            },
+            "tags-found": {
+                "label": "{{total}} 个标签中的 {{found}} 个"
+            },
+            "tags-first": {
+                "label": "{{total}} 个标签中的前 {{shown}} 个"
+            },
+            "tags-count": {
+                "label_other": "{{countText}} 个标签"
+            },
+            "first": {
+                "label": "最早"
+            },
+            "last": {
+                "label": "最近"
+            },
+            "from": {
+                "label": "起点"
+            },
+            "to": {
+                "label": "终点"
+            },
+            "show-tag": {
+                "aria-label": "显示 {{name}} 的数据"
+            },
+            "clear-search": {
+                "label": "清除搜索"
+            },
+            "try-search": {
+                "hint": "请尝试其他搜索词。"
+            },
+            "no-tags": {
+                "title": "暂无标签",
+                "body": "表中有行后，标签会显示在此处。"
+            },
+            "list-search": {
+                "placeholder": "搜索表和列"
+            },
+            "list-search-files": {
+                "placeholder": "搜索表和文件",
+                "aria-label": "搜索表、文件和列"
+            },
+            "tables": {
+                "label": "表"
+            },
+            "type-filter": {
+                "label": "按表类型筛选"
+            },
+            "no-tables": {
+                "message": "没有表"
+            },
+            "group": {
+                "label": "表 · {{group}}",
+                "aria-label": "{{group}} 的表"
+            },
+            "stage-files": {
+                "label": "暂存区文件",
+                "error": "无法列出 {{stage}} 的文件。"
+            },
+            "stage-files-cut": {
+                "hint": "{{stage}} 中还有未在此列出的文件。"
+            },
+            "no-tables-match": {
+                "message": "没有匹配的表"
+            },
+            "no-list-match": {
+                "message": "没有匹配的表或文件"
+            },
+            "not-readable": {
+                "hint": "无读取权限"
+            },
+            "view-runs": {
+                "hint": "打开时运行其查询"
+            },
+            "count": {
+                "error": "无法统计行数"
+            }
+        },
+        "worksheet": {
+            "table": {
+                "label": "表：{{name}}"
+            },
+            "value": {
+                "label": "值：{{name}}"
+            },
+            "period": {
+                "label": "时段：{{range}}"
+            },
+            "range": {
+                "label": "范围：{{range}}"
+            }
+        },
+        "check-again": {
+            "label": "重新检查"
+        },
+        "history-start": {
+            "before": {
+                "title": "开始记录查询",
+                "body": "保留在 SQL 编辑器中执行的 SQL，方便您查找并再次使用。"
+            },
+            "start": {
+                "label": "开始记录"
+            },
+            "denied": {
+                "message": "只有 SYS 账户可以开始记录。"
+            },
+            "running": {
+                "title": "正在准备记录",
+                "body": "正在创建表并检查其是否可用。",
+                "label": "正在检查…"
+            },
+            "done": {
+                "title": "已开始记录",
+                "body": "从现在起，在 SQL 编辑器中执行的 SQL 会保留在此。检查耗时：{{duration}}"
+            },
+            "done-again": {
+                "title": "已恢复记录"
+            },
+            "view": {
+                "label": "查看查询历史"
+            },
+            "table-created": {
+                "message": "表已创建。"
+            },
+            "table-there": {
+                "message": "表已存在。"
+            },
+            "table-unknown": {
+                "message": "无法确定表是否已创建。"
+            },
+            "unanswered": {
+                "title": "未能完成检查",
+                "body": "请检查连接，然后重新检查。"
+            },
+            "shape": {
+                "title": "已存在同名的表",
+                "body": "该表的结构不同，因此尚未开始记录。此表不会被更改或删除。"
+            },
+            "table-info": {
+                "label": "打开表信息"
+            },
+            "table-failed": {
+                "title": "无法创建表",
+                "body": "未创建任何内容。请解决以下原因后重试。"
+            },
+            "indexes-failed": {
+                "title": "无法创建索引",
+                "body": "继续时将从索引开始。"
+            },
+            "continue": {
+                "label": "继续"
+            },
+            "failed": {
+                "title": "无法开始记录"
+            },
+            "use-created": {
+                "body": "表已创建，但未能完成测试记录的写入、读取和删除。"
+            },
+            "use-there": {
+                "body": "表已存在，但未能完成测试记录的写入、读取和删除。"
+            },
+            "check-failed": {
+                "body": "无法检查该表。请解决以下原因后重试。"
+            },
+            "kept": {
+                "label": "保留内容",
+                "body": "SQL、耗时、行数、错误",
+                "hint": "（其中的文本和数字保存为 ?）"
+            },
+            "days": {
+                "label": "保留时间",
+                "body": "14 天，每个账户最近 1,000 次执行"
+            },
+            "place": {
+                "label": "保留位置"
+            },
+            "sql-show": {
+                "label": "显示将要创建的表"
+            },
+            "sql-hide": {
+                "label": "隐藏将要创建的表"
+            },
+            "sql": {
+                "title": "将要创建的表和索引",
+                "aria-label": "将要执行的 SQL"
+            },
+            "use": {
+                "label": "写入并读取记录",
+                "hint": "一条测试记录，完成后删除"
+            },
+            "still-different": {
+                "error": "结构仍然不同。"
+            }
+        },
+        "setup": {
+            "wait": {
+                "aria-label": "等待中"
+            },
+            "run": {
+                "aria-label": "进行中"
+            },
+            "ok": {
+                "aria-label": "已完成"
+            },
+            "pass": {
+                "aria-label": "已跳过"
+            },
+            "fail": {
+                "aria-label": "失败"
+            },
+            "unknown": {
+                "aria-label": "未知"
+            },
+            "lost": {
+                "error": "服务器响应之前连接已中断。"
+            },
+            "check": {
+                "label": "检查是否可以创建",
+                "hint": "账户以及同名的表"
+            },
+            "table": {
+                "label": "创建表"
+            },
+            "index": {
+                "label": "创建索引"
+            },
+            "indexes": {
+                "label": "创建索引（{{total}}）"
+            },
+            "shape": {
+                "label": "检查结构",
+                "hint": "所需的列和索引"
+            },
+            "name-taken": {
+                "hint": "SYS 账户，已有同名的表"
+            },
+            "name-free": {
+                "hint": "SYS 账户，没有同名的表"
+            },
+            "present": {
+                "hint": "已存在，已跳过"
+            },
+            "works": {
+                "hint": "工作正常"
+            },
+            "columns": {
+                "label_other": "{{count}} 个列"
+            },
+            "indexes-count": {
+                "label_other": "{{count}} 个索引"
+            },
+            "both": {
+                "label": "{{columns}}、{{indexes}}"
+            },
+            "match": {
+                "hint": "{{parts}}一致"
+            },
+            "mismatch": {
+                "error_other": "与所需结构不符：{{parts}}"
+            },
+            "table-missing": {
+                "error": "该表已不存在。"
+            },
+            "not-read": {
+                "error": "测试记录已写入，但无法读回。"
+            },
+            "not-removed": {
+                "error": "无法删除测试记录。"
+            },
+            "needed": {
+                "label": "所需"
+            },
+            "found": {
+                "label": "现有"
+            },
+            "open-table": {
+                "error": "无法打开表 {{name}}。"
+            }
+        },
+        "monitor": {
+            "last-hour": {
+                "label": "最近 1 小时"
+            },
+            "last-hours": {
+                "label": "最近 {{hours}} 小时"
+            },
+            "recorded": {
+                "hint": "记录于 {{time}} · 每分钟"
+            },
+            "recorded-average": {
+                "hint": "记录于 {{time}} · {{minutes}} 分钟平均值、最低值和最高值"
+            },
+            "read-at": {
+                "hint": "读取于 {{time}}"
+            },
+            "auto-on": {
+                "label": "每分钟刷新"
+            },
+            "auto-off": {
+                "label": "不自动刷新"
+            },
+            "custom": {
+                "title": "自定义时间段",
+                "hint": "{{duration}}，使用此计算机的时区"
+            },
+            "dashboard": {
+                "label": "以仪表板打开"
+            },
+            "loading": {
+                "message": "正在读取服务器指标…"
+            },
+            "load": {
+                "error": "无法读取服务器指标"
+            },
+            "denied": {
+                "title": "此账户无法查看服务器指标",
+                "body": "请向 SYS 账户管理员申请 {{table}} 的读取权限。"
+            },
+            "missing": {
+                "title": "此服务器未记录指标",
+                "body": "缺少 machbase-neo 写入指标的 {{table}} 表。"
+            },
+            "empty": {
+                "title": "尚未记录任何指标",
+                "body": "服务器每分钟记录一次指标。请稍后刷新。"
+            },
+            "refresh": {
+                "error": "无法刷新指标。{{reason}}"
+            },
+            "stale": {
+                "message": "自 {{time}} 起，服务器未再记录指标。"
+            },
+            "no-data": {
+                "title": "此时间段内没有指标",
+                "body": "服务器在此时间段内没有记录，或记录已不再保留。"
+            },
+            "back": {
+                "label": "返回上一个时间段"
+            },
+            "format": {
+                "error": "请按 YYYY-MM-DD HH:mm:ss 格式输入两个时间。"
+            },
+            "short": {
+                "error": "结束时间必须比开始时间晚至少一分钟。"
+            },
+            "future": {
+                "error": "开始时间在未来。"
+            },
+            "chart": {
+                "aria-label": "{{title}}，{{unit}}。最新值：{{values}}"
+            },
+            "no-value": {
+                "label": "无值"
+            },
+            "axis-day": {
+                "label": "M月d日"
+            },
+            "yesterday": {
+                "label": "昨天 {{time}}"
+            },
+            "range": {
+                "label": "{{from}} 至 {{to}}"
+            },
+            "days": {
+                "label_other": "{{countText}} 天"
+            },
+            "hours": {
+                "label": "{{value}} 小时"
+            },
+            "minutes": {
+                "label": "{{value}} 分钟"
+            },
+            "seconds": {
+                "label": "{{value}} 秒"
+            },
+            "per-minute": {
+                "label": "每分钟"
+            },
+            "per-minutes": {
+                "label": "每 {{minutes}} 分钟"
+            },
+            "per-hours": {
+                "label": "每 {{hours}} 小时"
+            },
+            "average": {
+                "hint": "平均 {{value}}/分钟",
+                "label": "平均值"
+            },
+            "highest": {
+                "hint": "最高 {{value}}"
+            },
+            "none": {
+                "hint": "此时间段内没有"
+            },
+            "last-at": {
+                "hint": "最近一次 {{time}}"
+            },
+            "last-around": {
+                "hint": "最近一次约 {{time}}"
+            },
+            "rows-per-minute": {
+                "label": "行/分钟"
+            },
+            "runs-per-minute": {
+                "label": "次/分钟"
+            }
+        },
+        "system": {
+            "metrics": {
+                "label": "指标"
+            },
+            "sessions": {
+                "label": "会话"
+            },
+            "storage": {
+                "hint": "共 {{total}}，已用 {{used}}",
+                "error": "无法读取"
+            },
+            "storage-used": {
+                "label": "已用 {{used}}% · 剩余 {{free}}"
+            },
+            "http-requests": {
+                "label": "HTTP 请求"
+            },
+            "error-responses": {
+                "label": "服务器错误响应"
+            },
+            "traffic": {
+                "title": "HTTP 流量",
+                "label": "MB/分钟"
+            },
+            "received": {
+                "label": "接收"
+            },
+            "sent": {
+                "label": "发送"
+            },
+            "latency": {
+                "title": "响应时间"
+            },
+            "status-5xx": {
+                "label": "5xx"
+            },
+            "status-4xx": {
+                "label": "4xx"
+            },
+            "runs": {
+                "title": "SQL 执行",
+                "label": "执行"
+            },
+            "longest": {
+                "title": "耗时最长的 SQL",
+                "label": "最长"
+            },
+            "session-average": {
+                "label": "会话平均"
+            },
+            "connections": {
+                "title": "数据库连接",
+                "label": "已打开"
+            },
+            "pool": {
+                "label": "连接池"
+            },
+            "sessions-loading": {
+                "message": "正在读取会话…"
+            },
+            "sessions-load": {
+                "error": "无法读取会话"
+            },
+            "sessions-refresh": {
+                "error": "无法刷新会话。{{reason}}"
+            },
+            "session-id": {
+                "label": "ID"
+            },
+            "client": {
+                "label": "客户端"
+            },
+            "login": {
+                "label": "登录时间"
+            },
+            "sessions-count": {
+                "label_other": "{{countText}} 个打开的会话"
+            },
+            "engine": {
+                "label": "引擎 {{version}}"
+            }
+        },
+        "collect": {
+            "flow": {
+                "label": "整体流量"
+            },
+            "tags": {
+                "label": "按标签"
+            },
+            "rows": {
+                "label": "行"
+            },
+            "total": {
+                "label": "此时间段合计",
+                "hint": "不包括数据导入和 SQL INSERT"
+            },
+            "rollup": {
+                "title": "等待汇总",
+                "label": "等待的行"
+            },
+            "errors": {
+                "label": "错误"
+            },
+            "connections": {
+                "title": "Append 连接"
+            },
+            "opened": {
+                "label": "打开"
+            },
+            "closed": {
+                "label": "关闭"
+            },
+            "events": {
+                "title": "此时间段内的事件"
+            },
+            "events-more": {
+                "message": "更早的 {{total}} 个未列出。"
+            },
+            "events-none": {
+                "message": "没有追加错误，指标也没有中断。"
+            },
+            "event-errors": {
+                "title_other": "{{countText}} 个追加错误",
+                "body": "发生在 {{duration}}内。这些行未被存储。"
+            },
+            "event-pause": {
+                "title": "未记录指标",
+                "body": "持续 {{duration}}。服务器可能已关闭。"
+            },
+            "ok": {
+                "label": "正常"
+            },
+            "late": {
+                "label": "延迟"
+            },
+            "stopped": {
+                "label": "已停止"
+            },
+            "ahead": {
+                "message": "超前于服务器时钟"
+            },
+            "just-now": {
+                "message": "刚刚"
+            },
+            "ago": {
+                "message": "{{duration}}前"
+            },
+            "last-reading": {
+                "label": "最近读数"
+            },
+            "total-rows": {
+                "label": "总行数"
+            },
+            "last-hour": {
+                "aria-label": "{{tag}} 的最近 1 小时"
+            },
+            "tables-loading": {
+                "message": "正在读取标签表…"
+            },
+            "tables-load": {
+                "error": "无法读取标签表"
+            },
+            "no-tables": {
+                "title": "没有标签表",
+                "body": "当前数据库中没有此账户可读取的标签表。"
+            },
+            "interval": {
+                "label": "预期间隔",
+                "error": "请输入大于 0 的数字。"
+            },
+            "seconds": {
+                "label": "秒"
+            },
+            "minutes": {
+                "label": "分钟"
+            },
+            "hours": {
+                "label": "小时"
+            },
+            "tags-refresh": {
+                "error": "无法刷新标签。{{reason}}"
+            },
+            "tags-loading": {
+                "message": "正在读取标签…"
+            },
+            "tags-load": {
+                "error": "无法读取标签"
+            },
+            "no-tags": {
+                "title": "尚无标签",
+                "body": "{{table}} 中没有行。"
+            },
+            "no-match": {
+                "title": "没有匹配的标签",
+                "body": "请选择其他状态，或清除搜索。"
+            },
+            "rule": {
+                "hint": "超过预期间隔的 {{late}} 倍为延迟，超过 {{stopped}} 倍为停止。"
+            },
+            "every": {
+                "hint": "每 30 秒读取一次"
+            },
+            "stopped-at": {
+                "label": "停止于 {{time}}"
+            },
+            "hour-loading": {
+                "message": "正在读取最近 1 小时…"
+            },
+            "hour-load": {
+                "error": "无法读取最近 1 小时。{{reason}}"
+            },
+            "hour-empty": {
+                "message": "最近 1 小时内没有行。"
+            },
+            "hour-chart": {
+                "label": "{{column}}，{{seconds}} 秒平均值、最低值和最高值"
+            },
+            "no-numbers": {
+                "message": "此表没有可绘制的数值列。"
+            },
+            "hour-rows": {
+                "label": "最近 1 小时行数"
+            },
+            "latest": {
+                "label": "最新值"
+            },
+            "usual": {
+                "label": "通常间隔"
+            },
+            "longest": {
+                "label": "最长间隔"
+            },
+            "gaps": {
+                "label": "间断"
+            },
+            "written": {
+                "label": "最后写入行的时间"
+            },
+            "explore": {
+                "label": "在数据资源管理器中查看"
+            },
+            "period-rows": {
+                "label": "此时间段合计 {{rows}} 行"
+            }
+        },
+        "find": {
+            "input": {
+                "placeholder": "查找标签页、文档、表、标签、列、文件、菜单",
+                "aria-label": "查找标签页、文档、表、标签、列、文件和菜单项"
+            },
+            "results": {
+                "aria-label": "结果"
+            },
+            "tabs": {
+                "title": "打开的标签页"
+            },
+            "documents": {
+                "title": "文档"
+            },
+            "columns": {
+                "title": "列"
+            },
+            "files": {
+                "title": "暂存区文件"
+            },
+            "menu": {
+                "title": "菜单"
+            },
+            "tabs-more": {
+                "label": "再显示 {{total}} 个打开的标签页"
+            },
+            "documents-more": {
+                "label": "再显示 {{total}} 个文档"
+            },
+            "tables-more": {
+                "label": "再显示 {{total}} 个表"
+            },
+            "tags-more": {
+                "label": "再显示 {{total}} 个标签"
+            },
+            "columns-more": {
+                "label": "再显示 {{total}} 个列"
+            },
+            "files-more": {
+                "label": "再显示 {{total}} 个暂存区文件"
+            },
+            "menu-more": {
+                "label": "再显示 {{total}} 个菜单项"
+            },
+            "tags-cut": {
+                "hint": "匹配的标签超过 {{limit}} 个。请继续输入以缩小范围。"
+            },
+            "columns-cut": {
+                "hint": "匹配的列超过 {{limit}} 个。请继续输入以缩小范围。"
+            },
+            "tables-limit": {
+                "hint": "已在 {{total}} 个 TAG 表的前 {{searched}} 个中搜索标签。"
+            },
+            "partial": {
+                "error": "缺少部分结果。{{reason}}"
+            },
+            "no-match": {
+                "message": "没有匹配项。"
+            },
+            "select": {
+                "hint": "↑↓ 选择"
+            },
+            "open": {
+                "hint": "Enter 打开"
+            },
+            "versions": {
+                "hint": "Ctrl Enter 显示版本"
+            },
+            "searching": {
+                "message": "正在搜索…"
+            }
+        },
+        "import": {
+            "steps": {
+                "aria-label": "步骤"
+            },
+            "step": {
+                "files": {
+                    "label": "文件"
+                },
+                "columns": {
+                    "label": "列"
+                },
+                "check": {
+                    "label": "检查"
+                },
+                "load": {
+                    "label": "加载"
+                }
+            },
+            "files": {
+                "label_other": "{{count}} 个文件",
+                "failed": {
+                    "message": "请移除无法使用的文件后继续。"
+                },
+                "reading": {
+                    "message": "正在读取所有行。尚未写入任何表。"
+                },
+                "together": {
+                    "message_other": "{{count}} 个文件的列相同，将一起加载。"
+                },
+                "ready": {
+                    "message": "尚未写入任何表。"
+                }
+            },
+            "busy": {
+                "error": "正在加载。请在加载结束后添加文件。"
+            },
+            "mixed": {
+                "error": "本机文件和暂存区文件不能一起加载。请先移除暂存区文件。"
+            },
+            "unreadable": {
+                "error": "此处无法读取：{{files}}。可用格式：{{types}}"
+            },
+            "stage-read": {
+                "error": "无法读取暂存区 {{stage}}。{{reason}}"
+            },
+            "gone": {
+                "error": "此处无法读取或已不在暂存区中的文件：{{files}}"
+            },
+            "drop-over": {
+                "label": "松开以添加文件"
+            },
+            "drop": {
+                "title": "将文件拖放到此处",
+                "parquet": {
+                    "hint": "Parquet 文件只能从暂存区导入。"
+                }
+            },
+            "drop-again": {
+                "title": "请重新拖放：{{files}}",
+                "body": "将沿用上次的表 {{table}} 和列映射。"
+            },
+            "choose": {
+                "label": "选择文件"
+            },
+            "choose-stage": {
+                "label": "从暂存区选择"
+            },
+            "parquet": {
+                "title": "无法从本机导入 {{file}}。",
+                "body": "请将 Parquet 文件放入暂存区的文件夹，然后从暂存区选择。"
+            },
+            "parquet-more": {
+                "title_other": "无法从本机导入 {{file}} 等另外 {{count}} 个文件。"
+            },
+            "reading": {
+                "title": "读取方式"
+            },
+            "separator": {
+                "label": "分隔符",
+                "comma": {
+                    "label": "逗号",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为逗号。"
+                    }
+                },
+                "tab": {
+                    "label": "制表符",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为制表符。"
+                    }
+                },
+                "semicolon": {
+                    "label": "分号",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为分号。"
+                    }
+                },
+                "bar": {
+                    "label": "竖线",
+                    "needed": {
+                        "error": "使用此分隔符只能读出一列。请改为竖线。"
+                    }
+                },
+                "empty": {
+                    "error": "请输入分隔符。"
+                },
+                "custom": {
+                    "label": "自定义",
+                    "aria-label": "自定义分隔符",
+                    "placeholder": "输入分隔符"
+                },
+                "unsupported": {
+                    "error": "不支持此分隔符（不能包含引号或换行符）。"
+                }
+            },
+            "detected": {
+                "label": "{{name}}（自动检测）"
+            },
+            "first-row": {
+                "label": "首行",
+                "names": {
+                    "label": "列名"
+                },
+                "data": {
+                    "label": "数据"
+                }
+            },
+            "encoding": {
+                "label": "编码"
+            },
+            "time-format": {
+                "label": "时间格式",
+                "s": {
+                    "label": "Unix 秒"
+                },
+                "ms": {
+                    "label": "Unix 毫秒"
+                },
+                "us": {
+                    "label": "Unix 微秒"
+                },
+                "ns": {
+                    "label": "Unix 纳秒"
+                },
+                "custom": {
+                    "label": "自定义"
+                }
+            },
+            "time-zone": {
+                "label": "时区"
+            },
+            "file-info": {
+                "title": "文件信息",
+                "column": {
+                    "label": "列"
+                },
+                "type": {
+                    "label": "读取类型"
+                },
+                "utc": {
+                    "label": "以 UTC 存储"
+                },
+                "local": {
+                    "label": "存储时不含时区"
+                },
+                "zone": {
+                    "hint": "不含时区的时间按此时区读取。"
+                },
+                "nothing": {
+                    "hint": "文件已包含列名和类型，无需设置。"
+                }
+            },
+            "preview": {
+                "title": "预览"
+            },
+            "file": {
+                "reading": {
+                    "label": "正在读取 {{percent}}%"
+                },
+                "ready": {
+                    "label": "就绪"
+                },
+                "readable": {
+                    "label": "就绪"
+                },
+                "name": {
+                    "label": "名称"
+                },
+                "size": {
+                    "label": "大小"
+                },
+                "rows": {
+                    "label": "行数"
+                },
+                "status": {
+                    "label": "状态"
+                },
+                "remove": {
+                    "label": "移除 {{file}}"
+                },
+                "empty": {
+                    "error": "此文件没有任何行。"
+                },
+                "differs": {
+                    "error": "其列与 {{file}} 不同。请单独导入。"
+                },
+                "unreadable": {
+                    "error": "无法读取文件。文件在选择后可能已被移动或更改。"
+                },
+                "quote": {
+                    "error": "第 {{line}} 行开始的引号没有闭合。"
+                },
+                "not-json": {
+                    "error": "第 {{line}} 行不是 JSON 对象。"
+                },
+                "open-json": {
+                    "error": "第 {{line}} 行开始的 JSON 对象没有闭合。"
+                },
+                "bad-json": {
+                    "error": "无法读取第 {{line}} 行的 JSON 对象。"
+                },
+                "no-column": {
+                    "error": "文件中没有列 {{column}}。"
+                },
+                "cut-short": {
+                    "error": "服务器在到达文件末尾之前停止了。"
+                },
+                "bad-gzip": {
+                    "error": "文件不是 gzip 文件或已损坏。"
+                },
+                "changed": {
+                    "error": "文件在选择后已更改。请重新选择。"
+                },
+                "stage-gone": {
+                    "error": "{{file}} 已不在暂存区中。"
+                },
+                "stage-changed": {
+                    "error": "{{file}} 在选择后已更改。请重新选择。"
+                }
+            },
+            "from-stage": {
+                "label": "来自暂存区 {{stage}}"
+            },
+            "from-computer": {
+                "label": "来自本机"
+            },
+            "change-files": {
+                "label": "更改文件"
+            },
+            "add-files": {
+                "label": "添加文件"
+            },
+            "view": {
+                "label": "不建表直接查看",
+                "back": {
+                    "label": "返回"
+                }
+            },
+            "next": {
+                "label": "下一步"
+            },
+            "back": {
+                "label": "返回"
+            },
+            "viewer": {
+                "meta": {
+                    "label": "{{rows}} · 未建表查看"
+                },
+                "load": {
+                    "label": "加载到表"
+                },
+                "mode": {
+                    "aria-label": "视图"
+                },
+                "table": {
+                    "label": "表格"
+                },
+                "chart": {
+                    "label": "图表"
+                },
+                "statistics": {
+                    "label": "统计"
+                },
+                "time": {
+                    "label": "时间"
+                },
+                "no-time": {
+                    "label": "无"
+                },
+                "filter": {
+                    "label": "筛选"
+                },
+                "columns": {
+                    "aria-label": "列"
+                },
+                "reading": {
+                    "message": "正在读取文件…"
+                },
+                "failed": {
+                    "title": "无法读取文件",
+                    "body": "文件在选择后可能已被移动或更改。"
+                },
+                "first-rows": {
+                    "label_other": "前 {{countText}} 行"
+                },
+                "zone": {
+                    "label": "时间按 {{zone}} 显示"
+                },
+                "not-saved": {
+                    "label": "未保存到服务器"
+                }
+            },
+            "table": {
+                "title": "表",
+                "existing": {
+                    "label": "现有表"
+                },
+                "new": {
+                    "label": "新建表"
+                },
+                "name": {
+                    "label": "表名"
+                },
+                "load": {
+                    "error": "无法读取表。{{reason}}"
+                },
+                "pick": {
+                    "placeholder": "选择表"
+                },
+                "reading": {
+                    "placeholder": "正在读取表…"
+                },
+                "empty": {
+                    "message": "还没有可加载到的表。"
+                },
+                "into": {
+                    "title": "表"
+                },
+                "changed": {
+                    "error": "检查后 {{table}} 发生了变更。"
+                }
+            },
+            "kind": {
+                "tag": {
+                    "hint": "带有标签名和时间轴的传感器值"
+                },
+                "log": {
+                    "hint": "按到达顺序保存的记录"
+                },
+                "lookup": {
+                    "hint": "像代码表一样按键查找的值"
+                },
+                "volatile": {
+                    "hint": "仅保存在内存中的值。服务器重启后行会消失"
+                },
+                "transaction": {
+                    "hint": "一起提交或回滚的行"
+                }
+            },
+            "reset": {
+                "label": "重置"
+            },
+            "columns": {
+                "title": "列",
+                "mapping": {
+                    "hint": "文件中每个值的去向"
+                },
+                "new": {
+                    "hint": "文件中每个值的保存形式"
+                },
+                "skip": {
+                    "label": "不保存"
+                },
+                "file-column": {
+                    "label": "文件列"
+                },
+                "file-value": {
+                    "label": "文件值"
+                },
+                "table-column": {
+                    "label": "表列"
+                },
+                "saved-value": {
+                    "label": "保存的值（{{zone}}）"
+                },
+                "moved": {
+                    "message": "现在不保存列 {{column}}。{{target}} 只能对应文件中的一列。"
+                },
+                "order": {
+                    "label": "顺序"
+                },
+                "name": {
+                    "label": "列名",
+                    "aria-label": "{{column}} 的列名"
+                },
+                "role": {
+                    "label": "角色"
+                },
+                "type": {
+                    "label": "类型"
+                },
+                "size": {
+                    "aria-label": "{{column}} 的大小"
+                },
+                "digits": {
+                    "aria-label": "{{column}} 的位数"
+                },
+                "scale": {
+                    "aria-label": "{{column}} 的小数位数"
+                },
+                "fixed-tag": {
+                    "placeholder": "所有行的标签名"
+                },
+                "auto-id": {
+                    "label": "自动 ID",
+                    "hint": "由服务器编号",
+                    "saved": {
+                        "label": "自动"
+                    }
+                },
+                "sql": {
+                    "title": "要创建的表",
+                    "hint": "开始加载时执行"
+                },
+                "load": {
+                    "error": "无法读取 {{table}} 的列"
+                },
+                "rename": {
+                    "message": "请更改表名后继续。"
+                },
+                "pick": {
+                    "message": "请选择要加载到的表。"
+                },
+                "next": {
+                    "message": "下一步将检查 {{rows}}。尚未写入表。"
+                }
+            },
+            "check": {
+                "label": "检查"
+            },
+            "role": {
+                "tag": {
+                    "label": "标签名"
+                },
+                "time": {
+                    "label": "时间轴"
+                },
+                "distance": {
+                    "label": "距离轴"
+                },
+                "value": {
+                    "label": "汇总值"
+                },
+                "key": {
+                    "label": "主键"
+                },
+                "data": {
+                    "label": "数据"
+                }
+            },
+            "needed": {
+                "tag": {
+                    "label": "标签名"
+                },
+                "time": {
+                    "label": "时间轴"
+                },
+                "distance": {
+                    "label": "距离轴"
+                },
+                "value": {
+                    "label": "汇总值"
+                },
+                "key": {
+                    "label": "主键"
+                }
+            },
+            "table-name": {
+                "empty": {
+                    "error": "请输入新表的名称。"
+                },
+                "letters": {
+                    "error": "表名只能使用字母、数字和 _，且不能以数字开头。"
+                },
+                "long": {
+                    "error": "表名过长。"
+                },
+                "reserved": {
+                    "error": "以 _NEO_ 开头的名称保留给服务器使用。"
+                },
+                "taken": {
+                    "error": "已存在名为 {{name}} 的表。"
+                }
+            },
+            "missing": {
+                "any": {
+                    "error": "请至少选择一列进行保存。"
+                },
+                "mapping": {
+                    "error": "请为以下列选择文件列：{{columns}}。缺少该值的行无法保存。"
+                },
+                "tag": {
+                    "error": "请选择包含标签名的列，或输入用于所有行的标签名。"
+                },
+                "tag-name": {
+                    "error": "请输入随每行保存的标签名。"
+                },
+                "axis": {
+                    "error": "请选择用作时间轴或距离轴的列。"
+                },
+                "tag-column": {
+                    "error": "除标签名和轴之外，TAG 表还需要一列。"
+                },
+                "key": {
+                    "error": "请选择主键，或启用自动 ID。"
+                }
+            },
+            "column-name": {
+                "empty": {
+                    "error": "每一列都需要名称。"
+                },
+                "letters": {
+                    "error": "列名 {{name}} 只能使用字母、数字和 _，且不能以数字开头。"
+                },
+                "long": {
+                    "error": "列名 {{name}} 过长。"
+                },
+                "reserved": {
+                    "error": "服务器自身使用名称 {{name}}。请换一个名称。"
+                },
+                "twice": {
+                    "error": "有两列都名为 {{name}}。"
+                }
+            },
+            "column-size": {
+                "varchar": {
+                    "error": "{{name}} 的大小必须为 1 到 {{max}} 字节。"
+                },
+                "decimal": {
+                    "error": "{{name}} 最多 65 位，其中小数最多 30 位。"
+                }
+            },
+            "problem": {
+                "empty": {
+                    "error": "为空，但它是{{role}}"
+                },
+                "time": {
+                    "error": "不符合时间格式"
+                },
+                "whole": {
+                    "error": "不是整数"
+                },
+                "number": {
+                    "error": "不是数字"
+                },
+                "range": {
+                    "error": "超出 {{type}} 的范围"
+                },
+                "json": {
+                    "error": "不是 JSON"
+                },
+                "long": {
+                    "error_other": "超过 {{countText}} 字节"
+                },
+                "width": {
+                    "error_other": "有 {{countText}} 个值，应为 {{width}} 个"
+                },
+                "unknown": {
+                    "error": "不确定是否已保存"
+                }
+            },
+            "problems": {
+                "file": {
+                    "label": "文件"
+                },
+                "line": {
+                    "label": "行号"
+                },
+                "column": {
+                    "label": "列"
+                },
+                "value": {
+                    "label": "值"
+                },
+                "reason": {
+                    "label": "原因"
+                },
+                "empty": {
+                    "label": "空"
+                },
+                "title_other": "已排除：{{countText}} 行",
+                "loaded": {
+                    "title_other": "已排除：{{countText}} 行"
+                },
+                "first": {
+                    "hint_other": "仅显示前 {{countText}} 条"
+                },
+                "preparing": {
+                    "label": "正在准备…"
+                },
+                "download": {
+                    "label": "下载为 CSV"
+                }
+            },
+            "checking": {
+                "title": "正在检查所有行",
+                "aria-label": "已检查",
+                "done": {
+                    "label": "已检查 {{rows}}"
+                },
+                "unwritten": {
+                    "message": "尚未写入表。"
+                },
+                "failed": {
+                    "title": "检查已中断",
+                    "message": "没有写入表。"
+                }
+            },
+            "result": {
+                "save": {
+                    "label": "要保存的行"
+                },
+                "rows-unit": {
+                    "label_other": "行"
+                },
+                "columns-unit": {
+                    "label_other": "列"
+                },
+                "new-table": {
+                    "hint": "保存到开始加载时创建的 {{table}}"
+                },
+                "table": {
+                    "hint": "添加到 {{table}}"
+                },
+                "replace-table": {
+                    "hint": "删除所有现有行后保存到 {{table}}"
+                },
+                "left": {
+                    "label": "排除的行",
+                    "hint": "请查看下方原因"
+                },
+                "all": {
+                    "hint": "所有行都可以保存"
+                },
+                "fill": {
+                    "label": "要填充的列"
+                },
+                "utc-both": {
+                    "body": "以 UTC 存储的时间按 <zone>{{zone}} 时间</zone>显示。"
+                },
+                "utc": {
+                    "body": "文件中的时间以 UTC 存储，按 <zone>{{zone}} 时间</zone>显示。"
+                },
+                "local-both": {
+                    "body": "不含时区的时间按 <zone>{{zone}} 时间</zone>读取。"
+                },
+                "local": {
+                    "body": "时间按 <zone>{{zone}} 时间</zone>读取。"
+                },
+                "unix-both": {
+                    "body": "不含时区的时间按 <format>{{format}}</format>读取。"
+                },
+                "unix": {
+                    "body": "时间按 <format>{{format}}</format>读取。"
+                },
+                "change": {
+                    "label": "更改"
+                },
+                "unit-unsure": {
+                    "message": "2001–2050 年以外的时间无法确定单位，已排除。自行选择时间格式后即可保存。"
+                },
+                "volatile": {
+                    "message": "{{table}} 是 VOLATILE 表。服务器重启后行会消失。"
+                },
+                "before": {
+                    "message": "{{file}} 之前已加载到 {{table}}（{{time}}，{{rows}}）。",
+                    "hint": "再次加载可能会重复保存这些行。"
+                },
+                "again": {
+                    "label": "再次加载"
+                },
+                "undo": {
+                    "message": "加载无法撤销。已保存的行只能从表中删除。"
+                },
+                "none": {
+                    "message": "没有可以保存的行。"
+                },
+                "load": {
+                    "label": "将 {{rows}} 加载到 {{table}}"
+                },
+                "options": {
+                    "title": "加载选项"
+                },
+                "abort-blocked": {
+                    "message": "请修正 {{rows}} 中的错误，或选择“跳过该行”以加载其余行。"
+                },
+                "replace-confirm": {
+                    "message": "请确认是否可以删除 {{table}} 中的所有现有行。"
+                }
+            },
+            "load": {
+                "creating": {
+                    "label": "正在创建表"
+                },
+                "running": {
+                    "label": "正在加载",
+                    "message": "可以使用其他标签页。关闭或刷新此浏览器窗口会结束加载。"
+                },
+                "stopping": {
+                    "label": "正在停止",
+                    "message": "正在等待已发送的行。"
+                },
+                "stopped": {
+                    "label": "已停止"
+                },
+                "failed": {
+                    "label": "因错误停止"
+                },
+                "done": {
+                    "label": "完成",
+                    "message": "已将 {{rows}} 保存到 {{table}}。"
+                },
+                "partly": {
+                    "label": "部分行被排除"
+                },
+                "wait": {
+                    "label": "未开始"
+                },
+                "part-way": {
+                    "label": "中途停止"
+                },
+                "aria-label": "已加载",
+                "speed": {
+                    "label": "速度",
+                    "message": "{{rows}} 行/s"
+                },
+                "time-left": {
+                    "label": "剩余时间"
+                },
+                "time-taken": {
+                    "label": "耗时"
+                },
+                "minutes": {
+                    "label": "{{minutes}}分钟"
+                },
+                "seconds": {
+                    "label": "{{seconds}}秒"
+                },
+                "left": {
+                    "label": "已排除"
+                },
+                "saved": {
+                    "label": "已保存"
+                },
+                "not-created": {
+                    "message": "请返回更改表，或重试创建。"
+                },
+                "unknown-table": {
+                    "message": "继续时会先查找该表，仅在不存在时创建。"
+                },
+                "continue": {
+                    "message": "继续时从最后发送的行之后开始。已保存的行不会再次发送。",
+                    "label": "继续"
+                },
+                "continue-refused": {
+                    "message": "继续时从被拒绝的行重新开始。已保存的行不会再次发送。"
+                },
+                "unrecorded": {
+                    "message": "此次加载未记入加载历史。将在没有记录的情况下继续。"
+                },
+                "files": {
+                    "title": "文件"
+                },
+                "back": {
+                    "label": "返回列设置"
+                },
+                "history": {
+                    "label": "在加载历史中查看"
+                },
+                "another": {
+                    "label": "导入其他文件"
+                },
+                "open-table": {
+                    "label": "打开表"
+                },
+                "clearing": {
+                    "label": "正在清空表",
+                    "message": "正在删除 {{table}} 中的所有行，完成后开始加载。"
+                },
+                "not-cleared": {
+                    "message": "请返回修改设置，或重试清空表。"
+                },
+                "unknown-clear": {
+                    "message": "请先检查表。继续时会再次发送删除所有行的请求。"
+                },
+                "table-changed-back": {
+                    "message": "请返回重新选择表。"
+                },
+                "table-changed": {
+                    "message": "再次导入前请先检查表状态。"
+                }
+            },
+            "stop": {
+                "label": "停止",
+                "title": "停止加载",
+                "body": "停止加载到 {{table}} 吗？目前已保存的行会保留在表中。在导入其他文件或刷新此页面之前，可以从该处继续。",
+                "keep": {
+                    "label": "继续加载"
+                }
+            },
+            "outcome": {
+                "unknown-table": {
+                    "body": "服务器没有响应，因此不确定 {{table}} 是否已创建。没有保存任何行。"
+                },
+                "not-created": {
+                    "body": "无法创建表 {{table}}。没有保存任何行。"
+                },
+                "refused": {
+                    "body": "服务器拒绝了最后发送的所有行。"
+                },
+                "unasked": {
+                    "body": "服务器在处理任何行之前拒绝了最后一个请求。"
+                },
+                "unanswered": {
+                    "body": "保存行时连接断开。"
+                },
+                "server-error": {
+                    "body": "保存行时服务器发生错误。"
+                },
+                "created": {
+                    "body": "已创建表 {{table}}。"
+                },
+                "saved": {
+                    "body_other": "已在 {{table}} 中保存 {{rows}}。"
+                },
+                "none": {
+                    "body": "{{table}} 中没有保存任何行。"
+                },
+                "lines": {
+                    "body": "不确定 {{file}} 的第 {{from}} 到 {{to}} 行是否已保存。请在表中查找。"
+                },
+                "not-cleared": {
+                    "body": "服务器拒绝清空 {{table}}。未发送新行。"
+                },
+                "unknown-clear": {
+                    "body": "服务器没有响应，无法确定 {{table}} 中的所有行是否已删除。未发送新行。"
+                },
+                "aborted": {
+                    "body": "由于已选择遇到错误时停止，加载已停止。"
+                },
+                "cleared-none": {
+                    "body": "{{table}} 中的现有行已全部删除，且未保存任何新行。"
+                },
+                "cleared-unknown": {
+                    "body": "{{table}} 中的现有行已全部删除。"
+                },
+                "table-check": {
+                    "body": "写入前无法检查 {{table}} 的表信息。"
+                },
+                "lines-check": {
+                    "body": "无法确定 {{file}} 的第 {{from}} 至 {{to}} 行是否已保存。请在表中确认。"
+                }
+            },
+            "picker": {
+                "search": {
+                    "placeholder": "搜索文件和暂存区"
+                },
+                "list": {
+                    "aria-label": "暂存区文件"
+                },
+                "loading": {
+                    "message": "正在加载文件…"
+                },
+                "unavailable": {
+                    "error": "此服务器无法使用暂存区文件。"
+                },
+                "no-match": {
+                    "message": "没有匹配项。"
+                },
+                "empty": {
+                    "message": "没有暂存区包含可读取的文件。"
+                },
+                "loaded": {
+                    "label": "已于 {{time}} 加载"
+                },
+                "loaded-today": {
+                    "label": "已于今天 {{time}} 加载"
+                },
+                "zstd": {
+                    "label": "Zstandard，此处无法读取"
+                },
+                "other-stage": {
+                    "label": "其他暂存区"
+                },
+                "other-format": {
+                    "label": "其他格式"
+                },
+                "more": {
+                    "message_other": "还有 {{countText}} 个。请搜索查找。"
+                },
+                "cut": {
+                    "message": "{{stages}} 中还有未在此列出的文件。"
+                },
+                "unread": {
+                    "error": "无法列出 {{stage}}。{{reason}}"
+                },
+                "replaces": {
+                    "message": "这些文件将替换来自本机的文件。"
+                },
+                "rule": {
+                    "hint": "每次只能从一个暂存区加载一种格式的文件。要使用服务器的其他文件夹，请<register>注册暂存区</register>。"
+                },
+                "confirm": {
+                    "label_other": "选择 {{count}} 个文件"
+                }
+            },
+            "time-pattern": {
+                "invalid": {
+                    "error": "请输入包含年、月、日的有效时间格式（例如 MM/DD/YYYY HH:mm:ss）。"
+                },
+                "label": "时间模式"
+            },
+            "advanced": {
+                "label": "高级选项"
+            },
+            "skip-rows": {
+                "label": "跳过行数",
+                "invalid": {
+                    "error": "请输入 0 到 99,999 之间的整数。"
+                }
+            },
+            "flatten-json": {
+                "label": "将嵌套 JSON 展开为列"
+            },
+            "null-values": {
+                "label": "视为 NULL 的值"
+            },
+            "tag-mode": {
+                "column": {
+                    "label": "文件列"
+                },
+                "fixed": {
+                    "label": "固定值"
+                },
+                "filename": {
+                    "label": "文件名"
+                }
+            },
+            "fixed-value": {
+                "aria-label": "{{column}} 列的固定值",
+                "placeholder": "输入固定值",
+                "remove": {
+                    "aria-label": "移除 {{column}} 列的固定值"
+                },
+                "add": {
+                    "label": "添加固定值"
+                }
+            },
+            "error-policy": {
+                "label": "出错时",
+                "skip": {
+                    "label": "跳过该行"
+                },
+                "abort": {
+                    "label": "停止加载"
+                }
+            },
+            "write-mode": {
+                "label": "写入方式",
+                "append": {
+                    "label": "追加"
+                },
+                "replace": {
+                    "label": "替换"
+                }
+            },
+            "replace": {
+                "warning": {
+                    "body": "加载前将删除 {{table}} 中的所有现有行。此操作无法撤销。"
+                },
+                "confirm": {
+                    "label": "确认删除 {{table}} 中的所有行"
+                }
+            }
+        },
+        "shared": {
+            "open-in": {
+                "title": "在其他工具中打开",
+                "tool": {
+                    "aria-label": "工具"
+                },
+                "period": {
+                    "label": "时段"
+                },
+                "whole-range": {
+                    "label": "全部范围"
+                },
+                "last-1h": {
+                    "label": "最近 1 小时"
+                },
+                "last-6h": {
+                    "label": "最近 6 小时"
+                },
+                "last-24h": {
+                    "label": "最近 24 小时"
+                },
+                "last-7d": {
+                    "label": "最近 7 天"
+                },
+                "remove": {
+                    "aria-label": "移除 {{name}}"
+                },
+                "no-period": {
+                    "hint": "无法从此 SQL 判断时段，已设为最近 1 小时。"
+                },
+                "not-readable": {
+                    "error": "{{table}} 不是此账号可读取的标签表。请选择其他表。"
+                },
+                "failed": {
+                    "error": "无法在{{tool}}中打开这些标签。"
+                }
+            },
+            "tags": {
+                "searching": {
+                    "message": "正在搜索…"
+                },
+                "no-match": {
+                    "message": "没有匹配的标签"
+                }
+            },
+            "picked": {
+                "label": "已添加"
+            },
+            "stats": {
+                "empty": {
+                    "label": "空值"
+                },
+                "distinct": {
+                    "label": "不同值"
+                },
+                "minimum": {
+                    "label": "最小值"
+                },
+                "average": {
+                    "label": "平均值"
+                },
+                "maximum": {
+                    "label": "最大值"
+                },
+                "distribution": {
+                    "label": "分布"
+                },
+                "empty-rows": {
+                    "aria-label_other": "显示 {{column}} 为空的 {{countText}} 行"
+                },
+                "all-differ": {
+                    "label": "所有值均不同"
+                },
+                "bar": {
+                    "tooltip_other": "{{label}} · {{countText}} 行",
+                    "aria-label_other": "仅显示 {{label}} · {{countText}} 行"
+                },
+                "more": {
+                    "label": "另有 {{countText}} 个"
+                },
+                "received": {
+                    "hint_other": "基于收到的 {{countText}} 行。"
+                },
+                "press": {
+                    "hint": "点击柱形可在表格中仅保留对应的行。"
+                },
+                "range": {
+                    "label": "{{from}} ~ {{to}}"
+                }
+            },
+            "filter": {
+                "has": {
+                    "label": "包含"
+                },
+                "eq": {
+                    "label": "等于"
+                },
+                "ne": {
+                    "label": "不等于"
+                },
+                "ge": {
+                    "label": "大于等于"
+                },
+                "le": {
+                    "label": "小于等于"
+                },
+                "nul": {
+                    "label": "为空"
+                },
+                "has-condition": {
+                    "label": "{{column}} 包含 {{value}}"
+                },
+                "eq-condition": {
+                    "label": "{{column}} = {{value}}"
+                },
+                "ne-condition": {
+                    "label": "{{column}} ≠ {{value}}"
+                },
+                "ge-condition": {
+                    "label": "{{column}} ≥ {{value}}"
+                },
+                "le-condition": {
+                    "label": "{{column}} ≤ {{value}}"
+                },
+                "nul-condition": {
+                    "label": "{{column}} 为空"
+                },
+                "add": {
+                    "tooltip": "添加条件"
+                },
+                "found": {
+                    "summary": "收到的 {{total}} 行中的 {{found}} 行"
+                },
+                "scope": {
+                    "hint": "在收到的 {{total}} 行中筛选"
+                }
+            },
+            "stage": {
+                "title": "注册暂存区",
+                "body": "将服务器上的文件夹注册为暂存区。其中的文件不会更改。",
+                "folder": {
+                    "label": "服务器文件夹"
+                },
+                "access": {
+                    "label": "访问权限"
+                },
+                "read": {
+                    "label": "只读"
+                },
+                "write": {
+                    "label": "读写"
+                },
+                "register": {
+                    "label": "注册"
+                },
+                "success": "已注册 {{name}}。",
+                "error": "暂存区未注册。",
+                "name-format": {
+                    "error": "请以字母开头，仅使用字母、数字和下划线。"
+                },
+                "name-taken": {
+                    "error": "已有同名暂存区。"
+                },
+                "folder-empty": {
+                    "error": "请输入服务器上的文件夹。"
+                },
+                "folder-path": {
+                    "error": "请输入文件夹的完整路径。"
+                },
+                "refused": {
+                    "hint": "请确认服务器上存在 {{folder}} 文件夹且服务器可以读取，并确认此账户有权注册暂存区。"
+                }
+            }
+        },
+        "sql": {
+            "no-rows": {
+                "body": "结果中没有行。"
+            },
+            "chart-dot": {
+                "label": "点图"
+            },
+            "chart-by": {
+                "label": "按 {{column}}"
+            },
+            "chart-first-rows": {
+                "label": "{{all}} 行中的前 {{shown}} 行"
+            },
+            "chart-first-names": {
+                "label": "{{all}} 个名称中的前 {{shown}} 个"
+            },
+            "chart-last-bars": {
+                "label": "最后 {{shown}} 个"
+            },
+            "chart-no-number": {
+                "title": "没有可绘制的数值列",
+                "body": "要查看图表，请同时查询一个数值列。"
+            },
+            "chart-empty": {
+                "title": "没有可绘制的数据"
+            },
+            "chart-y-axis": {
+                "label": "Y 轴"
+            },
+            "chart-time-only": {
+                "tooltip": "仅当 X 轴为时间时可用"
+            }
+        },
+        "stages": {
+            "search": {
+                "placeholder": "搜索文件"
+            },
+            "register": {
+                "label": "注册暂存区"
+            },
+            "empty-list": {
+                "message": "没有暂存区"
+            },
+            "folder": {
+                "aria-label": "{{stage}} 的文件",
+                "denied": {
+                    "message": "没有读取权限"
+                },
+                "loading": {
+                    "message": "正在加载文件…"
+                },
+                "more": {
+                    "message": "还有未在此列出的文件。"
+                },
+                "count": {
+                    "label_other": "{{countText}} 个文件"
+                }
+            },
+            "no-match": {
+                "message": "没有匹配的文件"
+            },
+            "list": {
+                "error": "无法列出暂存区",
+                "unsupported": {
+                    "hint": "不支持暂存区的服务器也会这样响应。"
+                }
+            },
+            "files": {
+                "error": "无法读取 {{stage}} 暂存区",
+                "ask-owner": {
+                    "hint": "请联系暂存区所有者检查服务器文件夹。"
+                }
+            },
+            "denied": {
+                "title": "您没有读取 {{stage}} 的权限",
+                "body": "请向暂存区所有者申请读取权限。"
+            },
+            "denied-all": {
+                "title": "您没有读取这些暂存区的权限",
+                "body": "请向暂存区所有者申请读取权限。"
+            },
+            "missing": {
+                "title": "找不到此文件",
+                "body": "文件已被移动或删除，或其暂存区已被删除。"
+            },
+            "choose": {
+                "label": "选择其他文件"
+            },
+            "stage": {
+                "name": {
+                    "label": "{{stage}} 暂存区"
+                },
+                "folder": {
+                    "label": "暂存区 · {{folder}}"
+                }
+            },
+            "empty": {
+                "title": "还没有暂存区",
+                "body": "将服务器文件夹注册为暂存区后，可在此查看其中的文件并加载到表。"
+            },
+            "no-files": {
+                "title": "暂存区中没有文件",
+                "body": "请将 CSV、JSON 或 Parquet 文件放入暂存区的文件夹，然后刷新。"
+            },
+            "folder-empty": {
+                "title": "文件夹中没有文件",
+                "body": "请将 CSV、JSON 或 Parquet 文件放入服务器上的 {{folder}} 文件夹，然后刷新。"
+            },
+            "drop": {
+                "label": "移除暂存区",
+                "confirm": {
+                    "label": "移除"
+                },
+                "body": "将移除 <name>{{stage}}</name> 暂存区。服务器上的 <path>{{folder}}</path> 文件夹及其中的文件会保留。",
+                "effect": {
+                    "body": "读取此暂存区文件的 SQL 和分析将无法运行。授予其他账户的权限也会一并取消，重新注册后需要重新授权。"
+                },
+                "moved": {
+                    "hint": "如果文件夹已被移动或删除，请移除此暂存区，然后以新位置重新注册。"
+                },
+                "in-use": {
+                    "message": "有任务正在读取此暂存区，或有视图基于此暂存区创建。请在任务结束后重试，或先删除视图。"
+                },
+                "error": "暂存区未移除。",
+                "success": "已移除 {{name}} 暂存区。",
+                "unsure": {
+                    "error": "无法确认暂存区是否已移除。"
+                }
+            },
+            "open-sql": {
+                "label": "在 SQL 中打开"
+            },
+            "add-studio": {
+                "label": "添加到分析工作室"
+            },
+            "load": {
+                "label": "加载到表"
+            },
+            "columns": {
+                "name": {
+                    "label": "列"
+                },
+                "type": {
+                    "label": "读取类型"
+                },
+                "use": {
+                    "label": "用途"
+                },
+                "local": {
+                    "label": "存储时不含时区"
+                }
+            },
+            "file": {
+                "read": {
+                    "error": "无法读取文件"
+                },
+                "reading": {
+                    "message": "正在读取文件…"
+                },
+                "unsupported": {
+                    "title": "无法读取此格式"
+                },
+                "readable": {
+                    "hint": "可以读取 CSV、TSV、JSON、JSON Lines 和 Parquet 文件。"
+                },
+                "empty": {
+                    "message": "此文件没有任何行。"
+                },
+                "first-rows": {
+                    "label_other": "前 {{count}} 行"
+                },
+                "unchanged": {
+                    "label": "{{ms}} ms · 文件不会更改"
+                },
+                "rows": {
+                    "aria-label": "行"
+                },
+                "tabs": {
+                    "aria-label": "文件"
+                },
+                "data-tab": {
+                    "label": "数据"
+                },
+                "columns-tab": {
+                    "label": "列"
+                },
+                "zero": {
+                    "title": "文件为空",
+                    "body": "文件大小为 0 B，没有可读取的内容。请写入数据后刷新列表。"
+                },
+                "refused": {
+                    "hint": "请确认文件仍在服务器上，且内容符合 {{format}} 格式，然后重试。"
+                }
+            },
+            "fact": {
+                "format": {
+                    "label": "格式"
+                },
+                "unknown-format": {
+                    "label": "未知"
+                },
+                "size": {
+                    "label": "大小"
+                },
+                "changed": {
+                    "label": "更改时间"
+                },
+                "path": {
+                    "label": "读取名称"
+                }
+            },
+            "last-load": {
+                "running": {
+                    "label": "正在加载"
+                },
+                "stopping": {
+                    "label": "正在停止"
+                },
+                "completed": {
+                    "label": "已完成"
+                },
+                "partial": {
+                    "label": "部分加载"
+                },
+                "review": {
+                    "label": "需要检查"
+                },
+                "failed": {
+                    "label": "失败"
+                },
+                "cancelled": {
+                    "label": "已停止"
+                },
+                "none": {
+                    "label": "尚未加载"
+                },
+                "error": "无法读取",
+                "show": {
+                    "label": "查看 {{table}} 的加载历史。最近：{{status}}，{{time}}"
+                },
+                "title": "加载历史"
+            },
+            "no-answer": {
+                "hint": "服务器未响应。请检查连接后重试。"
+            }
+        },
+        "studio": {
+            "source-table-missing": {
+                "error": "此表已不存在。"
+            },
+            "source-denied": {
+                "error": "您没有 {{column}} 表的 SELECT 权限。"
+            },
+            "source-not-by-time": {
+                "error": "此表不是按时间排序的。"
+            },
+            "source-no-number": {
+                "error": "没有数值列。"
+            },
+            "source-number-missing": {
+                "error": "没有数值列 {{column}}。"
+            },
+            "source-tag-missing": {
+                "error": "此标签已不存在。"
+            },
+            "source-no-time": {
+                "error": "此数据源没有可用于比较的时间列。"
+            },
+            "source-time-missing": {
+                "error": "此数据源中没有时间列“{{column}}”。"
+            },
+            "added": {
+                "success": "已添加 {{names}}。"
+            },
+            "present": {
+                "message": "已存在：{{names}}。"
+            },
+            "left-out": {
+                "message": "最多 {{most}} 个数据源，未添加：{{names}}。"
+            },
+            "edited": {
+                "label": "已编辑"
+            },
+            "header": {
+                "description": "比较各数据源在相同时间的值"
+            },
+            "new-changed": {
+                "tooltip": "请先保存更改"
+            },
+            "open-sql": {
+                "label": "在 SQL 编辑器中打开"
+            },
+            "empty": {
+                "title": "请选择要比较的数据源",
+                "body": "选择标签、带时间列的表或暂存区文件即可查看其值。选择两个或以上即可在相同时间下比较差值。"
+            },
+            "add-source": {
+                "label": "添加数据源"
+            },
+            "place-table": {
+                "label": "{{name}} 表",
+                "tooltip": "在数据资源管理器中查看 {{name}}"
+            },
+            "place-stage": {
+                "label": "{{name}} 暂存区",
+                "tooltip": "在暂存区中查看 {{name}}"
+            },
+            "sources": {
+                "title": "数据源"
+            },
+            "has-values": {
+                "label": "有值的时段"
+            },
+            "base": {
+                "label": "基准"
+            },
+            "no-values": {
+                "label": "无值"
+            },
+            "reading": {
+                "label": "正在读取…"
+            },
+            "remove": {
+                "label": "移除 {{name}}"
+            },
+            "no-zone": {
+                "message_other": "{{names}} 未指定时区，时间按 {{zone}} 读取。"
+            },
+            "average": {
+                "label": "{{step}}平均值"
+            },
+            "interval-day": {
+                "label_other": "{{count}}天"
+            },
+            "interval-hour": {
+                "label_other": "{{count}}小时"
+            },
+            "interval-minute": {
+                "label_other": "{{count}}分钟"
+            },
+            "interval-second": {
+                "label_other": "{{count}}秒"
+            },
+            "interval-millisecond": {
+                "label_other": "{{count}}毫秒"
+            },
+            "interval-auto": {
+                "label": "自动 ({{average}})"
+            },
+            "largest": {
+                "label": "{{time}} 最大差值 {{value}}"
+            },
+            "values": {
+                "title": "值",
+                "error": "无法读取值。{{reason}}"
+            },
+            "values-unit": {
+                "aria-label": "值 ({{unit}})"
+            },
+            "average-band": {
+                "label": "{{average}}及最小–最大值"
+            },
+            "difference": {
+                "title": "差值"
+            },
+            "one-source": {
+                "hint": "再添加一个数据源即可查看差值。"
+            },
+            "draw": {
+                "label": "绘制图表"
+            },
+            "apart-period": {
+                "message": "此时段内各数据源没有共同的时间。",
+                "title": "此时段内没有共同的时间"
+            },
+            "apart": {
+                "message": "各数据源没有共同的时间。",
+                "title": "没有共同的时间"
+            },
+            "stage-gone": {
+                "title_other": "没有 {{stages}} 暂存区",
+                "body": "无法读取已移除的暂存区中的文件。请移除 {{names}}，或改用其他数据源。"
+            },
+            "reading-sources": {
+                "message": "正在读取数据源…"
+            },
+            "missing-drop": {
+                "label": "排除"
+            },
+            "missing-keep": {
+                "label": "保留基准的时间"
+            },
+            "latest-rows": {
+                "label": "{{all}} 行中的最新 {{shown}} 行"
+            },
+            "nothing": {
+                "title": "没有可显示的内容"
+            },
+            "nothing-read": {
+                "body": "无法读取任何数据源。原因显示在各数据源旁边。"
+            },
+            "nothing-in": {
+                "body": "数据源中没有值。"
+            },
+            "apart-change": {
+                "body": "各数据源有值的时间不同，无法比较。请在上方查看各数据源有值的时段，然后更换数据源。"
+            },
+            "apart-remove": {
+                "body": "各数据源有值的时间不同，无法比较。请在上方查看各数据源有值的时段，然后移除不匹配的数据源。"
+            },
+            "no-values-period": {
+                "title": "此时段内没有值"
+            },
+            "show-common": {
+                "label": "显示共同时段"
+            },
+            "values-from": {
+                "body": "{{name}} 在 {{from}} 至 {{to}} 期间有值。"
+            },
+            "all-values-from": {
+                "body": "所有数据源在 {{from}} 至 {{to}} 期间都有值。"
+            },
+            "cut-common": {
+                "hint": "仅显示共同的 {{duration}}"
+            },
+            "cut-all": {
+                "hint": "有值时段共 {{duration}}"
+            },
+            "ends-by": {
+                "hint": "截至 {{name}} 的最后时间 {{time}}"
+            },
+            "read-compare": {
+                "label": "读取并比较"
+            },
+            "compare": {
+                "error": "无法比较数据源"
+            },
+            "fine-sql": {
+                "title": "最大差值（基于 {{average}}）"
+            },
+            "no-shared": {
+                "title": "没有相同时间的值",
+                "body": "此时段内，没有任何{{interval}}间隔包含所有数据源的值。"
+            },
+            "auto-interval": {
+                "label": "自动选择间隔"
+            },
+            "most": {
+                "label": "最多 {{most}} 个"
+            },
+            "not-common": {
+                "label": "没有共同时间"
+            },
+            "last-value": {
+                "label": "最后的值 {{time}}"
+            },
+            "reading-times": {
+                "label": "正在读取时间…"
+            },
+            "not-comparable": {
+                "label": "无法比较"
+            },
+            "picked": {
+                "title": "已选择"
+            },
+            "tags": {
+                "error": "无法读取标签。"
+            },
+            "tags-reading": {
+                "message": "正在读取标签…"
+            },
+            "no-tag-table": {
+                "message": "没有可读取的标签表。"
+            },
+            "files-reading": {
+                "message": "正在读取文件…"
+            },
+            "tables-unread": {
+                "error": "部分表无法读取。{{reason}}"
+            },
+            "searching": {
+                "message": "正在搜索…"
+            },
+            "more-tags": {
+                "hint": "还有更多标签。请通过搜索查找。"
+            },
+            "more-files": {
+                "hint_other": "还有 {{countText}} 个文件。请通过搜索查找。"
+            },
+            "files-cut": {
+                "hint": "{{names}} 中的文件多于此处列出的文件。"
+            },
+            "stage-unread": {
+                "error": "无法列出 {{name}} 的文件。{{reason}}"
+            },
+            "search-tags": {
+                "placeholder": "搜索标签和表"
+            },
+            "source-count": {
+                "message": "最多 {{most}} 个数据源。当前 {{now}} 个。"
+            },
+            "add-count": {
+                "label": "添加 {{number}} 个"
+            },
+            "no-sources": {
+                "error": "其中没有数据源。"
+            },
+            "bad-source": {
+                "error": "其中有一个数据源既不是标签、表，也不是文件。"
+            },
+            "name-taken": {
+                "error": "{{name}} 已在我的工作区中。"
+            },
+            "saved-new": {
+                "success": "已将 {{name}} 保存到我的工作区。"
+            },
+            "show": {
+                "label": "查看"
+            },
+            "save-new": {
+                "title": "保存到我的工作区",
+                "hint": "仅保存数据源、时段、间隔、图表布局和差值设置，不保存值，也不保存图表上放大的部分。",
+                "error": "无法保存分析。"
+            },
+            "unsaved": {
+                "title": "有未保存的更改"
+            },
+            "unsaved-doc": {
+                "body": "对 {{name}} 的更改尚未保存。打开 {{next}} 将替换当前内容。"
+            },
+            "unsaved-new": {
+                "body": "此屏幕上的分析尚未保存。打开 {{next}} 将替换当前内容。"
+            },
+            "open-unsaved": {
+                "label": "不保存并打开"
+            },
+            "save-first": {
+                "label": "先保存"
+            },
+            "add-column": {
+                "label": "添加列"
+            },
+            "no-time-table": {
+                "message": "没有同时包含时间列和数值列的可读表。"
+            },
+            "missing-all": {
+                "label": "全部保留"
+            },
+            "layout": {
+                "aria-label": "图表布局"
+            },
+            "layout-single": {
+                "label": "叠加显示"
+            },
+            "layout-split": {
+                "label": "分开显示"
+            },
+            "diff-metric": {
+                "aria-label": "比较值"
+            },
+            "diff-units": {
+                "hint": "其他所有数据源的单位均与基准数据源不同，因此无法显示差值。请选择单位不冲突的基准数据源。"
+            },
+            "detail": {
+                "title": "区间详情"
+            },
+            "drill-load": {
+                "label": "查看原始行"
+            },
+            "drill-truncated": {
+                "message": "仅显示前 {{limit}} 行"
+            },
+            "cancelled": {
+                "message": "查询已取消"
+            },
+            "run-again": {
+                "label": "重新运行"
+            },
+            "span": {
+                "body": "数据时间范围为 {{from}} 至 {{to}}。"
+            },
+            "show-data": {
+                "label": "显示有数据的时段"
+            },
+            "max-interval": {
+                "label": "{{step}}最大值"
+            },
+            "save-uncertain": {
+                "error": "服务器未响应，无法确认 {{name}} 是否已保存。请另存为其他名称的副本或检查我的工作区。"
+            },
+            "name-uncertain": {
+                "error": "此名称可能已被使用。请输入其他名称。"
+            },
+            "open-partial": {
+                "message": "只能同时打开同一张表且同一数值列的标签。已包含：{{included}}。已跳过：{{skipped}}。"
+            },
+            "diff-base": {
+                "label": "基准",
+                "aria-label": "基准数据源"
+            },
+            "diff-baseline-preview": {
+                "label": "相对基准：{{name}}（{{metric}}）"
+            },
+            "diff-skipped-units": {
+                "hint": "因单位不同已排除：{{names}}"
+            },
+            "minimum": {
+                "label": "最小值"
+            },
+            "maximum": {
+                "label": "最大值"
+            },
+            "source": {
+                "label": "数据源"
+            },
+            "no-tag-table-allowed": {
+                "message": "没有可查询的表。请向表的所有者申请 SELECT 权限。"
+            },
+            "diff-units-two": {
+                "hint": "单位不同，因此无法显示差值。"
+            }
         }
     }
 }

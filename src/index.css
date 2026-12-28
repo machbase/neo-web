@@ -31,9 +31,21 @@
     src: url('@/assets/font/Pretendard-Regular.woff') format(woff), url('@/assets/font/Pretendard-Medium.woff') format(woff), url('@/assets/font/Pretendard-Bold.woff') format(woff),
         url('@/assets/font/Pretendard-SemiBold.woff') format(woff), url('@/assets/font/Pretendard-Bold.woff') format(woff);
 }
+/* The one above always draws its first file, whatever the weight. These two are the weights the new screens and
+   the frame are drawn in (#1610): see ui-font in design-system/tokens/_mixins.scss. */
+@font-face {
+    font-family: 'Pretendard UI';
+    font-weight: 400;
+    src: url('@/assets/font/Pretendard-Regular.woff') format('woff');
+}
+@font-face {
+    font-family: 'Pretendard UI';
+    font-weight: 500;
+    src: url('@/assets/font/Pretendard-Medium.woff') format('woff');
+}
 
 a {
-    font-weight: 500;
+    font-weight: var(--ui-control-weight, 500);
     color: var(--neo-accent-text, #4199ff);
     text-decoration: inherit;
 }
@@ -64,7 +76,7 @@ button {
     border: 1px inset solid transparent;
     /* padding: 0.6em 1.2em; */
     font-size: 1em;
-    font-weight: 500;
+    font-weight: var(--ui-control-weight, 500);
     font-family: inherit;
     background-color: var(--neo-bg-primary, #1e1e1e);
     cursor: pointer;

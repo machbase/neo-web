@@ -50,10 +50,10 @@ export const toEpochMs = (aTime: unknown): number => {
     return Date.parse(String(aTime));
 };
 
-export const buildPulseSeriesQuery = (aMetrics: ServerMetric[] = PULSE_METRICS) =>
-    `SELECT NAME, TIME, VALUE FROM ${STATZ_TABLE} WHERE NAME IN (${aMetrics.map((aMetric) => sqlString(aMetric.name)).join(', ')}) AND TIME > NOW - ${PULSE_WINDOW} ORDER BY TIME`;
+export const buildPulseSeriesQuery = (aMetrics: readonly Pick<ServerMetric, 'name'>[] = PULSE_METRICS, aWindow = PULSE_WINDOW) =>
+    `SELECT NAME, TIME, VALUE FROM ${STATZ_TABLE} WHERE NAME IN (${aMetrics.map((aMetric) => sqlString(aMetric.name)).join(', ')}) AND TIME > NOW - ${aWindow} ORDER BY TIME`;
 
-export const parsePulseRows = (aRows: unknown[][] = [], aMetrics: ServerMetric[] = PULSE_METRICS): Record<string, MetricPoint[]> => {
+export const parsePulseRows = (aRows: unknown[][] = [], aMetrics: readonly Pick<ServerMetric, 'name'>[] = PULSE_METRICS): Record<string, MetricPoint[]> => {
     const sSeries: Record<string, MetricPoint[]> = Object.fromEntries(aMetrics.map((aMetric) => [aMetric.name, []]));
     for (const [sName, sTime, sValue] of aRows) {
         const sPoints = sSeries[String(sName)];

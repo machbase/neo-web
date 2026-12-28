@@ -19,10 +19,11 @@ export const APP_CHART_LINE = 'color-mix(in srgb, var(--neo-text-primary, #32333
  * The app chart look under the current theme: ECharts' "white" under a light-scheme theme, "dark"
  * otherwise, on the editors' surface (bg-secondary) — so with no theme it is `DARK_APP_CHART`.
  * Resolved to colours: the server renders the chart and cannot read CSS variables. A chart a
- * user wrote (a TQL file, a dashboard panel) keeps its own theme.
+ * user wrote (a TQL file, a dashboard panel) keeps its own theme. A chart on the workspace's page
+ * passes `resolvePageColor`: it sits on the page's sheet.
  */
-export const appChartTheme = (): AppChartTheme => ({
+export const appChartTheme = (aResolve = resolveCssColor): AppChartTheme => ({
     theme: currentScheme() === 'light' ? 'white' : 'dark',
-    background: resolveCssColor('var(--neo-bg-secondary, #252525)', '#252525'),
+    background: aResolve('var(--neo-bg-secondary, #252525)', '#252525'),
     text: resolveCssColor('var(--neo-text-primary, #f1f1f1)', '#ffffff'),
 });

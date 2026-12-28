@@ -2,6 +2,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import Board from '../board/Board';
 import { Page, Toast } from '@/design-system/components';
+import { useDocTab } from '@/components/screens/library/useDocTab';
 import type { BoardInfo } from '../board/boardModel';
 import { localizeTagAnalyzerAppNotice, useTagAnalyzerAppState, type TagAnalyzerAppNotice } from './useTagAnalyzerAppState';
 
@@ -23,6 +24,8 @@ export default function TagAnalyzer({ info }: { info: BoardInfo }) {
         updateRuntimeBoard,
         getSaveBoards,
     } = useTagAnalyzerAppState(info, handleNotice);
+
+    const { save: saveDocument } = useDocTab();
 
     // The board is absent during the first metadata request. Keep one intent
     // for this active tab until its own save listener takes over.
@@ -58,6 +61,7 @@ export default function TagAnalyzer({ info }: { info: BoardInfo }) {
                     isActiveTab={sIsActiveTab}
                     rollupTableList={rollupTableList}
                     onSavedBoard={handleSavedBoard}
+                    onSaveDocument={saveDocument}
                     onRuntimeChange={updateRuntimeBoard}
                     getSaveBoards={getSaveBoards}
                     onFileSaved={handleFileSaved}

@@ -14,13 +14,14 @@ export enum SessionExitReason {
     RootErrorLogin = 'root_error_boundary',
 }
 
+// A session starts on the home screen, which stays (#1610; reducer isPinnedTab).
 export function createInitialTabsState(sessionRevision: number): TabsState {
     const id = allocateTabId(sessionRevision, 1);
     return {
         sessionRevision,
         order: [id],
         activeTabId: id,
-        tabById: { [id]: createTabRecord(id, { kind: 'new' }) },
+        tabById: { [id]: createTabRecord(id, { kind: 'home', page: {} }) },
     };
 }
 

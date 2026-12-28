@@ -45,11 +45,41 @@ export interface TabsListProps extends HTMLAttributes<HTMLDivElement> {
     children: ReactNode;
     className?: string;
     onWheel?: (e: React.WheelEvent<HTMLDivElement>) => void;
+    listRef?: React.Ref<HTMLDivElement>;
 }
 
-const TabsList = ({ children, className, onWheel, ...props }: TabsListProps) => {
+/**
+ * Left and right (Home, End) move between a tab list's tabs and pick the one reached, as the
+ * WAI-ARIA tabs pattern does with automatic activation: only the picked tab is in the Tab order.
+ */
+const moveBetweenTabs = (aEvent: React.KeyboardEvent<HTMLElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(aEvent.key)) return;
+    const sTabs = Array.from(aEvent.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const sAt = sTabs.findIndex((aTab) => aTab === document.activeElement || aTab.contains(document.activeElement));
+    if (sAt < 0) return;
+    aEvent.preventDefault();
+    const sLast = sTabs.length - 1;
+    const sNext = aEvent.key === 'Home' ? 0 : aEvent.key === 'End' ? sLast : aEvent.key === 'ArrowRight' ? (sAt === sLast ? 0 : sAt + 1) : sAt === 0 ? sLast : sAt - 1;
+    const sTab = sTabs[sNext];
+    if (!sTab || sTab === sTabs[sAt]) return;
+    sTab.focus();
+    sTab.click();
+    sTab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+};
+
+const TabsList = ({ children, className, onWheel, onKeyDown, listRef, ...props }: TabsListProps) => {
     return (
-        <div className={[styles.tabs__list, className].filter(Boolean).join(' ')} onWheel={onWheel} {...props}>
+        <div
+            ref={listRef}
+            role="tablist"
+            className={[styles.tabs__list, className].filter(Boolean).join(' ')}
+            onWheel={onWheel}
+            onKeyDown={(aEvent) => {
+                onKeyDown?.(aEvent);
+                if (!aEvent.defaultPrevented) moveBetweenTabs(aEvent);
+            }}
+            {...props}
+        >
             {children}
         </div>
     );
@@ -203,6 +233,9 @@ const TabsItem = ({ value, children, className, variant = 'default' }: TabsItemP
             {({ isSelected, onClick }) => (
                 <button
                     type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
                     className={[
                         styles.tabs__item,
                         variant === 'sub' ? styles['tabs__item--sub'] : '',

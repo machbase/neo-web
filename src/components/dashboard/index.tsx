@@ -33,6 +33,7 @@ import { useOverlapTimeout } from '@/hooks/useOverlapTimeout';
 import { useBoardTimeReader } from '@/components/dashboard/useDashboardTimeBounds';
 import { boardTimeSourceChanged } from '@/utils/dashboardTimeMinMax';
 import { blockBaseSource } from '@/utils/dashboardBaseMinMax';
+import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { Toast } from '@/design-system/components';
 import { Variable } from './variable';
 import { VariableHeader } from './variable/header';
@@ -291,6 +292,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                                 <AutoRefreshControl pValue={pInfo.dashboard.timeRange.refresh} pOnChange={changeAutoRefresh} pCycleId={sRingCycleId} />
                             </ErrorBoundary>
                             <span style={{ width: '1px', height: '18px', margin: '0 6px', background: 'var(--neo-border-color-default, rgba(255, 255, 255, 0.13))' }} />
+                            <DocumentVersion tabId={pInfo.id} />
                             <Button size="icon" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.save.label')} data-testid="save" icon={<Save size={16} />} onClick={pHandleSaveModalOpen} />
                             <Button size="icon" variant="ghost" isToolTip toolTipContent={t('dashboard-controls.save-as.label')} data-testid="save-as" icon={<SaveAs size={16} />} onClick={() => pSetIsSaveModal(true)} />
                             {pIsSave && sShareAvailable ? (
@@ -452,6 +454,7 @@ const Dashboard = ({ pDragStat, pInfo, pWidth, pHandleSaveModalOpen, pSetIsSaveM
                             onDistanceCommit={onDistanceCommit}
                             pOnSaveTimeRange={handleSaveTimeRange}
                             pSetIsSaveModal={pSetIsSaveModal}
+                            pHandleSave={pHandleSaveModalOpen}
                             pBoardTimeMinMax={sBoardTimeMinMax}
                             pChartVariableId={sChartVariableId}
                             pOnTimeSourceChange={handleTimeSourceChange}

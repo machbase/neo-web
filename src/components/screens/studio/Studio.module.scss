@@ -1,0 +1,984 @@
+@use '@/design-system/tokens' as t;
+
+// Analysis studio (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, src1.css .srs, pages2.js M.studio). The chart takes
+// the height that is left; on a low screen the pane scrolls instead. The screen root is the size container. Since 12/23 as
+// 큰숫자-구현/E-가져오기와스튜디오.md: no cards, a darker well for what is shown, the values large over their charts
+// (their heads are the data explorer's, catalog/Catalog.module.scss .chartHead).
+
+$edge: 16px;
+$head-line: t.alpha(t.$border-color-default, 0.62);
+
+@mixin well {
+    background: t.$bg-well;
+    border-radius: t.rounded(10px);
+}
+
+// ECharts resolves this exported token when the theme changes.
+:export {
+    differenceColor: #{t.$text-secondary};
+}
+
+// twice: over the size the frame gives its buttons' icons
+.screen.screen {
+    > header button svg {
+        width: 15px;
+        height: 15px;
+    }
+}
+
+.pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+
+    // under a band that says something of the document
+    [role='status'] + & {
+        padding-top: 12px;
+    }
+}
+
+// ---------- the sources ----------
+
+.sources {
+    display: grid;
+    flex: none;
+    // the head and every row stand on these
+    grid-template-columns: 10px minmax(100px, 1.2fr) minmax(110px, 1fr) 78px 78px minmax(160px, 1.6fr) minmax(72px, auto) minmax(72px, auto) minmax(104px, auto) 28px;
+    column-gap: 14px;
+    margin: 0 $edge 8px;
+    padding: 4px 8px 6px $edge;
+    overflow-x: auto;
+    @include well;
+
+    > * {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+
+    ul {
+        display: grid;
+        grid-template-columns: subgrid;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+}
+
+.sourceHead,
+.sources li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-height: 32px;
+
+    > * {
+        min-width: 0;
+    }
+}
+
+.sourceHead {
+    min-height: 26px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+.color {
+    width: 10px;
+    height: 10px;
+    border-radius: t.rounded(3px);
+}
+
+.name {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+
+    b {
+        overflow: hidden;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    small {
+        flex: none;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+.place,
+.link {
+    padding: 0;
+    overflow: hidden;
+    color: t.$text-primary;
+    font: inherit;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 1px;
+        border-radius: t.rounded(2px);
+    }
+}
+
+.place {
+    color: t.$text-secondary;
+    font-weight: 500;
+
+    &:hover {
+        color: t.$accent-text;
+    }
+}
+
+.link {
+    flex: none;
+    color: t.$accent-text;
+}
+
+.columns {
+    display: contents;
+}
+
+.column {
+    min-width: 0;
+
+    > small {
+        display: none;
+    }
+
+    code {
+        display: block;
+        // this font's letters stand higher in their line
+        padding-top: 2px;
+        overflow: hidden;
+        color: t.$text-secondary;
+        font-family: 'D2Coding', monospace;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// a column that can be another one: the name stays in line with the others
+.columnButton.columnButton {
+    width: 100%;
+    height: 24px;
+    min-height: 24px;
+    margin-left: -7px;
+    padding: 0 4px 0 6px;
+    color: t.$text-secondary;
+    font-family: 'D2Coding', monospace;
+    font-size: 12px;
+    background: t.$bg-well;
+    border-color: t.alpha(t.$border-color-default, 0.77);
+    border-radius: t.rounded(6px);
+
+    > span:first-child {
+        padding-top: 2px;
+        font-family: inherit;
+        font-size: 12px;
+    }
+}
+
+.columnMenu {
+    min-width: 160px;
+}
+
+.sources li .period {
+    color: t.$text-secondary;
+}
+
+.period {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.number {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+
+    // the unit, in as much room as the longest one of them takes: the numbers end on one line
+    small {
+        display: inline-grid;
+        max-width: 56px;
+        margin-left: 6px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18.5px;
+        text-align: left;
+        vertical-align: bottom;
+
+        &::before,
+        > span {
+            grid-area: 1 / 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        &::before {
+            max-width: 56px;
+            overflow: clip;
+            visibility: hidden;
+            content: attr(data-longest);
+        }
+    }
+
+    .sources li & {
+        color: t.$text-soft;
+    }
+}
+
+// over what a row's other parts are
+.sources li > .refused {
+    display: flex;
+    grid-column: 4 / -2;
+    gap: 10px;
+    // its length has no say in how wide the columns are
+    width: 0;
+    min-width: 100%;
+    margin: 0;
+    color: t.$error-text;
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.remove.remove {
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+    border-radius: t.rounded(6px);
+}
+
+.zone {
+    margin: 0;
+    padding: 4px 0 2px 24px;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.sourceActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+}
+
+.add.add {
+    height: 30px;
+    min-height: 30px;
+    margin-left: -10px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 400;
+    border-radius: t.rounded(6px);
+
+    svg:first-child {
+        width: 15px;
+        height: 15px;
+    }
+
+    &:not(:disabled) {
+        color: t.$text-soft;
+
+        &:hover {
+            background: t.$soft-hover-bg;
+        }
+    }
+}
+
+.columnAddMenu {
+    @include t.ui-font;
+    min-width: 180px;
+    max-height: 260px;
+    overflow-y: auto;
+
+    code {
+        font-family: 'D2Coding', monospace;
+        font-size: 12px;
+    }
+}
+
+.columnMenuGroup {
+    padding: 6px 10px 3px;
+    color: t.$text-tertiary;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+// the columns go under the name, and only where there is a choice
+@container (max-width: 1100px) {
+    .sources {
+        grid-template-columns: 10px minmax(100px, 1fr) minmax(110px, 1fr) minmax(150px, 1.3fr) minmax(60px, auto) minmax(60px, auto) minmax(84px, auto) 28px;
+    }
+
+    .wideOnly {
+        display: none;
+    }
+
+    .columns {
+        display: none;
+        grid-row: 2;
+        grid-column: 2 / -1;
+        gap: 6px 16px;
+        padding-bottom: 6px;
+
+        &:has([data-choices]) {
+            display: flex;
+        }
+    }
+
+    .column {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+
+        > small {
+            display: block;
+            color: t.$text-tertiary;
+            font-size: 12px;
+        }
+    }
+
+    // why it could not be read: under the name, with the row's whole width
+    .sources li > .refused {
+        grid-row: 2;
+        grid-column: 2 / -1;
+        padding-bottom: 6px;
+    }
+
+    .refused ~ .remove {
+        grid-column: -2 / -1;
+    }
+
+    // as wide as the name needs: there is room beside it here
+    .columnButton.columnButton {
+        width: max-content;
+        max-width: 240px;
+        margin-left: -7px;
+
+        > span:first-child {
+            flex: 1 0 auto;
+            max-width: 200px;
+        }
+    }
+}
+
+@container (max-width: 900px) {
+    .sources {
+        grid-template-columns: 10px minmax(88px, 1fr) minmax(96px, 1fr) minmax(min-content, auto) minmax(min-content, auto) minmax(min-content, auto) 28px;
+        column-gap: 10px;
+    }
+
+    .period {
+        display: none;
+    }
+}
+
+// ---------- the period and what it shows ----------
+
+.note {
+    color: t.$text-tertiary;
+    font-size: 13px;
+}
+
+.segments {
+    flex-wrap: wrap;
+    max-width: 100%;
+    font-size: 13px;
+
+    button {
+        max-width: min(100%, 220px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.drill,
+.drillActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    color: t.$text-secondary;
+    font-size: 12px;
+}
+
+// over the first chart, taking no room: nothing moves when a reading starts and ends
+.runPlace {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    height: 0;
+}
+
+.runStatus {
+    position: absolute;
+    top: 52px;
+    left: 50%;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    width: max-content;
+    max-width: calc(100% - 2 * $edge);
+    padding: 5px 5px 5px 12px;
+    color: t.$text-secondary;
+    font-size: 13px;
+    background: t.$bg-well;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    transform: translateX(-50%);
+    // most readings are over before there is anything to say
+    animation: run-status-shown 0s 0.4s both;
+}
+
+@keyframes run-status-shown {
+    from {
+        visibility: hidden;
+    }
+
+    to {
+        visibility: visible;
+    }
+}
+
+// as wide as its longest choice
+.pickMenu,
+.diffBaseMenu {
+    min-width: max-content;
+
+    [role='option'] > span {
+        max-width: min(480px, 60vw);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.result {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding: 0 $edge $edge;
+}
+
+.rows {
+    height: 0;
+    min-height: 220px;
+
+    tr[aria-selected] {
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+
+    tr[aria-selected='true'] td,
+    tr[aria-selected='true']:hover td {
+        background: t.$side-selected-bg;
+    }
+}
+
+.rowsBody {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.charts {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 24px;
+}
+
+// what each head has room for is decided by its own chart
+.values,
+.difference {
+    display: flex;
+    flex: 1 1 160px;
+    flex-direction: column;
+    min-width: 0;
+    container: chart / inline-size;
+}
+
+.difference {
+    flex: 0.45 1 120px;
+
+    &:has(.noDifference) {
+        flex: none;
+    }
+
+    .noDifference {
+        padding: 8px 0 0;
+        border-top: 0;
+    }
+
+    // the fields' focus rings
+    .chartHead {
+        overflow: visible;
+    }
+}
+
+// the values, then what they are the difference of: all from the left
+@container chart (min-width: 760px) {
+    .difference .chartHead ul {
+        flex: 0 1 auto;
+        margin-right: 12px;
+    }
+
+    // whole, on the one line: the names give way
+    .diffControls.diffControls {
+        flex: 1 0 auto;
+        flex-wrap: nowrap;
+    }
+}
+
+@container chart (max-width: 1000px) {
+    .diffBase.diffBase {
+        max-width: 130px;
+    }
+
+    // three numbers and the fields do not go on one line
+    .difference:has(li:nth-child(3)) .chartHead {
+        flex-wrap: wrap;
+
+        ul {
+            flex: 1 0 100%;
+            order: 1;
+            margin-right: 0;
+        }
+    }
+}
+
+@container chart (max-width: 759.98px) {
+    .diffControls.diffControls {
+        flex-basis: 0;
+    }
+}
+
+.diffControls {
+    display: flex;
+    flex: 1 1 240px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    align-items: center;
+    min-width: 0;
+    // the head is no higher for them than the other chart's
+    margin-block: -2px;
+}
+
+.diffBaseLabel {
+    flex: none;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+.diffBase,
+.diffMetric {
+    width: auto;
+
+    button {
+        height: 28px;
+        padding: 0 8px 0 10px;
+        font-size: 13px;
+        font-weight: 400;
+        background: t.$bg-well;
+        border-color: t.alpha(t.$border-color-default, 0.77);
+        border-radius: t.rounded(6px);
+    }
+}
+
+.diffBase {
+    min-width: 112px;
+    max-width: 220px;
+}
+
+.diffMetric {
+    min-width: 80px;
+    max-width: 136px;
+}
+
+.diffMetricMenu {
+    min-width: 96px;
+}
+
+.diffSkipped {
+    flex: none;
+    margin: 4px 0 0;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+// a unit only this one is in, after its number
+.chartHead b small {
+    color: t.$text-tertiary;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+}
+
+.plot {
+    position: relative;
+    flex: 1 0 120px;
+    // or the drawn chart keeps it from getting low again
+    min-height: 0;
+    margin-top: 8px;
+    @include well;
+}
+
+.emptyOverlay,
+.tableEmptyOverlay {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    pointer-events: none;
+}
+
+.emptyOverlay {
+    inset: 16px 16px 28px 48px;
+}
+
+.tableEmptyOverlay {
+    inset: 34px 0 0;
+}
+
+.noTimes {
+    margin: 0;
+    color: t.$text-tertiary;
+    font-size: 13px;
+    text-align: center;
+}
+
+.emptyCard {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    max-width: 420px;
+    padding: 12px 18px;
+    text-align: center;
+    background: t.$bg-well;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(10px);
+    pointer-events: auto;
+
+    strong {
+        color: t.$text-primary;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    p {
+        margin: 0;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 1.45;
+    }
+}
+
+.emptyActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 2px;
+
+    button {
+        height: 30px;
+        min-height: 30px;
+        padding: 0 12px;
+        font-size: 13px;
+        border-radius: t.rounded(6px);
+    }
+}
+
+// where the two are furthest apart; the line sits on the exact point while the label stays bounded within the plot
+.largestLine {
+    position: absolute;
+    // the plot's own room (catalog/SeriesChart.tsx, LOW_TOP; catalog/seriesOption.ts, GRID)
+    top: 22px;
+    bottom: 28px;
+    // the line is of its words' colour
+    color: t.$error-text;
+    border-left: 1.5px dashed;
+    pointer-events: none;
+}
+
+.largest {
+    position: absolute;
+    // above the plot: on a low one the line runs right under its top
+    top: 8px;
+    right: 0;
+    left: 0;
+    display: flex;
+    box-sizing: border-box;
+    padding: 0 8px;
+    pointer-events: none;
+
+    em {
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+        color: t.$error-text;
+        font-style: normal;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 16px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &[data-side='left'] {
+        justify-content: flex-end;
+    }
+}
+
+.noDifference {
+    flex: none;
+    margin: 0;
+    padding: 12px $edge;
+    color: t.$text-tertiary;
+    font-size: 13px;
+    line-height: 19.5px;
+    border-top: 1px solid $head-line;
+}
+
+.sql {
+    flex: 1 0 auto;
+    padding: $edge;
+
+    h3 {
+        margin: 20px 0 8px;
+        color: t.$text-secondary;
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+
+.code {
+    padding: 12px 0;
+    @include well;
+}
+
+// ---------- one interval and its original rows ----------
+
+.detail {
+    flex: none;
+    min-width: 0;
+    margin-top: 10px;
+    padding: 10px $edge 12px;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    @include well;
+
+    > header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: t.$text-secondary;
+
+        button {
+            flex: none;
+            margin-left: auto;
+        }
+    }
+
+    h3 {
+        margin: 0;
+        color: t.$text-primary;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    > p {
+        margin: 8px 0 0;
+        font-weight: 500;
+    }
+}
+
+.detailDiffs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0;
+    font-weight: 500;
+    list-style: none;
+
+    li {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+    }
+}
+
+.summaries {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 8px;
+    margin-top: 6px;
+
+    > div {
+        min-width: 0;
+        padding: 8px 10px;
+        background: t.$bg-secondary;
+        border-radius: t.rounded(5px);
+    }
+
+    .name {
+        align-items: center;
+
+        i {
+            flex: none;
+        }
+    }
+
+    dl {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 3px 8px;
+        margin: 5px 0 0;
+    }
+
+    dt {
+        color: t.$text-secondary;
+    }
+
+    dd {
+        margin: 0;
+        text-align: right;
+    }
+}
+
+.drill {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid $head-line;
+}
+
+.drillActions {
+    min-width: 0;
+}
+
+.rawRows {
+    flex: 1 0 100%;
+    min-width: 0;
+    max-height: 220px;
+    overflow: auto;
+
+    table {
+        width: 100%;
+        border-spacing: 0;
+    }
+
+    td,
+    th {
+        padding: 5px 10px;
+        text-align: left;
+        white-space: nowrap;
+        border-bottom: 1px solid var(--table-line, t.alpha(t.$border-color-default, 0.46));
+
+        &:last-child {
+            text-align: right;
+        }
+    }
+
+    th {
+        position: sticky;
+        top: 0;
+        color: t.$table-header-text;
+        font-weight: 500;
+        background: t.$bg-well;
+        border-bottom-color: $head-line;
+    }
+
+    td {
+        color: t.$text-primary;
+        font-family: 'D2Coding', monospace;
+    }
+}
+
+// ---------- in My workspace ----------
+
+// drawn as its other charts are (library/ChartCard): the name always on a line of its own over the values
+.preview,
+.previewOne {
+    display: flex;
+    flex-direction: column;
+
+    .charts {
+        gap: 12px;
+    }
+
+    .chartHead {
+        flex-wrap: wrap;
+        gap: 0 8px;
+        min-height: 56px;
+
+        p {
+            flex: 1 1 0;
+        }
+
+        ul {
+            flex: 1 0 100%;
+            order: 1;
+            margin-right: 0;
+        }
+    }
+
+    .values,
+    .difference {
+        min-height: 184px;
+    }
+
+    .noDifference {
+        padding: 0;
+        font-size: 12px;
+        border-top: 0;
+    }
+
+    // the charts are only shown here: nothing answers a drag
+    .plot {
+        pointer-events: none;
+    }
+}
+
+.preview {
+    flex: 1 0 auto;
+}
+
+.previewOne .charts {
+    height: clamp(240px, 38vh, 400px);
+}

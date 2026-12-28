@@ -1,0 +1,1015 @@
+@use '@/design-system/tokens' as t;
+
+// System status and collection health (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css and more.css:
+// .tb, .mxs, .mx, .g3, .gh, .cx, .col2, .evs, .flat, .cgd) and, since 12/23, 큰숫자-구현/B-홈과상태.md: no cards, a darker well for what
+// is shown. Weights stay at 500 or less. The screen root is the size container.
+
+// the edge of the page's text, and how far a row's background reaches past it
+$edge: 16px;
+$reach: 12px;
+// what is shown stands in a well of the page: a chart, a table
+$well: t.$bg-well;
+// a button's line, a field's, and a button's ground under the pointer, as My workspace's
+$button-line: t.alpha(t.$border-color-strong, 0.36);
+$field-line: t.alpha(t.$border-color-default, 0.77);
+$field-hover-line: t.alpha(t.$border-color-strong, 0.58);
+$button-hover: t.alpha(t.$list-hover-bg, 0.77);
+
+.button.button {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: t.rounded(6px);
+}
+
+.buttonQuiet.buttonQuiet {
+    color: t.$text-soft;
+    font-weight: 400;
+    border-color: $button-line;
+
+    svg {
+        width: 15px;
+        height: 15px;
+        color: t.$text-tertiary;
+    }
+
+    &:hover:not(:disabled) {
+        background: $button-hover;
+    }
+}
+
+.iconButton.iconButton {
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+    border-radius: t.rounded(6px);
+}
+
+.pickPeriod.pickPeriod {
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    margin-left: -4px;
+}
+
+.isReading svg {
+    animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .isReading svg {
+        animation: none;
+    }
+}
+
+.reading {
+    margin: 0;
+    padding: 12px $edge;
+    color: t.$text-tertiary;
+}
+
+.notice {
+    display: flex;
+    flex: none;
+    gap: 9px;
+    align-items: center;
+    margin: 12px $edge 0;
+    padding: 9px 12px;
+    background: t.alpha(t.$warning-main, 0.14);
+    border-radius: 6px;
+
+    > svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        color: t.$warning-text;
+    }
+
+    > span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+// ---------- the title row ----------
+
+// it takes the room up to the buttons, so on their own line they start at the page's edge
+.meta {
+    flex: 1 1 120px;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// With `aside` beside it, the time gives way: cut short down to 84px, then on a second line that is not seen. The row
+// asks only for the width of `aside`, which stays whole, so the buttons drop under it when that does not fit.
+.metaShared {
+    display: flex;
+    flex: 1 1 auto;
+    flex-flow: row-reverse wrap;
+    gap: 0 16px;
+    justify-content: flex-end;
+    height: 18px;
+
+    > :first-child {
+        flex: 1 1 84px;
+        order: 1;
+        width: 0;
+        max-width: max-content;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.zoomed {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    white-space: nowrap;
+    background: t.alpha(t.$accent-main, 0.14);
+    border-radius: 6px;
+
+    button {
+        padding: 0;
+        color: t.$accent-text;
+        font: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+    }
+
+    button:hover {
+        text-decoration: underline;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+}
+
+.segments {
+    display: inline-flex;
+    flex: none;
+    padding: 2px;
+    background: $well;
+    border: 1px solid $field-line;
+    border-radius: 7px;
+
+    button {
+        height: 24px;
+        padding: 0 10px;
+        color: t.$text-secondary;
+        font: inherit;
+        white-space: nowrap;
+        background: none;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-soft;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    button[aria-pressed='true'] {
+        color: t.$text-primary;
+        font-weight: 500;
+        background: var(--segment-on-bg, t.alpha(t.$neutral-main, 0.28));
+    }
+
+    small {
+        margin-left: 5px;
+        color: t.$text-secondary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+.tabs {
+    display: flex;
+    flex: none;
+    gap: 24px;
+    padding: 0 $edge;
+    border-bottom: 1px solid t.alpha(t.$border-color-default, 0.62);
+
+    button {
+        height: 36px;
+        padding: 0;
+        border-radius: 0;
+        color: t.$text-secondary;
+        font: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-soft;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+
+    button[aria-selected='true'] {
+        color: t.$text-primary;
+        font-weight: 500;
+        box-shadow: inset 0 -2px t.$accent-text;
+    }
+}
+
+.periodFields {
+    display: grid;
+    width: min(500px, 80vw);
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.periodNote,
+.periodProblem {
+    margin: 12px 0 0;
+    color: t.$text-tertiary;
+    font-size: 12.5px;
+}
+
+.periodProblem {
+    color: t.$error-text;
+}
+
+// ---------- the metrics ----------
+
+.page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 16px $edge;
+    overflow: auto;
+    scrollbar-width: thin;
+}
+
+.charts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    // the rows share the height there is: a head of 56px, 8px, and a plot of 120px at the least
+    grid-auto-rows: minmax(184px, 1fr);
+    flex: 1 0 auto;
+    gap: 24px;
+}
+
+// A chart: what it is called, where its lines stand now, and the plot in a well under them. Its own width sizes the numbers.
+.chart {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    container: chart / inline-size;
+
+    header {
+        display: flex;
+        flex: none;
+        gap: 16px;
+        align-items: flex-start;
+    }
+
+    header > :first-child {
+        flex: 1;
+        min-width: 0;
+    }
+
+    h4 {
+        margin: 0;
+        overflow: hidden;
+        color: t.$text-soft;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 20px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    h4 small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+}
+
+// one height at every size: the plots beside each other start on one line
+.values {
+    display: flex;
+    gap: 0 20px;
+    align-items: baseline;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+
+    li {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        min-width: 0;
+    }
+
+    i {
+        flex: none;
+        align-self: center;
+        width: 3px;
+        height: 18px;
+        // nearer its number than the number is to the name
+        margin-right: -1px;
+        border-radius: 2px;
+    }
+
+    b {
+        flex: none;
+        color: t.$text-primary;
+        font-size: 28px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.4px;
+        line-height: 36px;
+    }
+
+    span {
+        overflow: hidden;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// its buttons do not fit beside the title
+@container chart (max-width: 680px) {
+    .chart header {
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .chart header > :first-child {
+        width: 100%;
+    }
+}
+
+@container chart (max-width: 520px) {
+    .values b {
+        font-size: 24px;
+    }
+}
+
+@container chart (max-width: 340px) {
+    .values {
+        gap: 0 8px;
+
+        li {
+            gap: 4px;
+        }
+
+        b {
+            font-size: 18px;
+        }
+    }
+}
+
+.values .lesser b {
+    color: t.$text-secondary;
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
+}
+
+.plot {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 120px;
+    margin-top: 8px;
+    background: $well;
+    border-radius: t.rounded(10px);
+}
+
+.plotZoom {
+    cursor: crosshair;
+    touch-action: pan-y;
+
+    canvas {
+        cursor: crosshair;
+    }
+}
+
+.brush {
+    position: absolute;
+    // the plot's own room (chartOption.ts, GRID)
+    top: 16px;
+    bottom: 28px;
+    pointer-events: none;
+}
+
+// The values at the pointer: large where it is, small in the charts that move with it
+.tip {
+    padding: 6px 10px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    line-height: 18px;
+    background: $well;
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(6px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+
+    > div {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: t.$text-secondary;
+    }
+
+    i {
+        width: 8px;
+        height: 2px;
+        border-radius: 1px;
+    }
+
+    b {
+        color: t.$text-primary;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.tipSmall {
+    padding: 2px 7px;
+    box-shadow: none;
+}
+
+.flow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(248px, 1.35fr);
+    grid-auto-rows: minmax(184px, 1fr);
+    flex: 1 0 auto;
+    gap: 24px;
+
+    // the rows appended, over the rest
+    > :first-child {
+        grid-column: 1 / -1;
+    }
+}
+
+.flowTwo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.events {
+    flex: none;
+    margin-top: 24px;
+
+    h4 {
+        margin: 0 0 8px;
+        color: t.$text-primary;
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 22px;
+    }
+
+    h4 small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-weight: 400;
+    }
+
+    ol {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0 56px;
+        margin: 0;
+        padding: 4px 16px;
+        list-style: none;
+        background: $well;
+        border-radius: t.rounded(10px);
+    }
+
+    li {
+        display: flex;
+        gap: 12px;
+        padding: 8px 0;
+    }
+
+    li > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    time {
+        flex: none;
+        min-width: 40px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        line-height: 20px;
+    }
+
+    time span {
+        display: block;
+        white-space: nowrap;
+    }
+
+    p {
+        margin: 0;
+        color: t.$text-secondary;
+        font-size: 13px;
+    }
+}
+
+.eventError,
+.eventPause {
+    display: flex;
+    gap: 6px;
+    color: t.$text-soft;
+    line-height: 19.5px;
+
+    svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-top: 3px;
+    }
+}
+
+.eventError svg {
+    color: t.$error-text;
+}
+
+.eventPause svg {
+    color: t.$warning-text;
+}
+
+.events .eventsNote {
+    grid-column: 1 / -1;
+    color: t.$text-tertiary;
+}
+
+// ---------- a state: its mark and its word ----------
+
+.status {
+    display: inline-flex;
+    vertical-align: middle;
+    gap: 6px;
+    align-items: center;
+    white-space: nowrap;
+
+    svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.ok {
+    color: t.$text-tertiary;
+
+    // nothing to look at: quieter than the other two
+    svg {
+        color: t.alpha(t.$success-text, 0.68);
+    }
+}
+
+.late {
+    color: t.$warning-text;
+}
+
+.stopped {
+    color: t.$error-text;
+    font-weight: 500;
+}
+
+.age {
+    margin-left: 4px;
+    font-weight: 500;
+}
+
+// ---------- a tab that is one table: its well takes the height there is, whatever the number of rows ----------
+
+.sheet {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin: $edge $edge 8px;
+}
+
+.rows {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    background: $well;
+    border-radius: t.rounded(10px);
+}
+
+.table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+
+    th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        height: 32px;
+        padding: 0 $reach;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
+        text-align: left;
+        white-space: nowrap;
+        background: $well;
+        box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.62);
+    }
+
+    td {
+        height: 40px;
+        padding: 0 $reach;
+        overflow: hidden;
+        color: t.$text-soft;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        box-shadow: inset 0 -1px var(--table-line, t.alpha(t.$border-color-default, 0.46));
+    }
+
+    th:first-child,
+    td:first-child {
+        padding-left: 16px;
+    }
+
+    th:last-child,
+    td:last-child {
+        padding-right: 16px;
+    }
+
+    td small {
+        margin-left: 6px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+}
+
+.fixed {
+    table-layout: fixed;
+    min-width: 540px;
+}
+
+.number.number {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.quiet {
+    color: t.$text-tertiary;
+}
+
+.errorText {
+    color: t.$error-text;
+}
+
+.foot {
+    display: flex;
+    flex: none;
+    gap: 16px;
+    align-items: center;
+    min-height: 32px;
+    overflow: hidden;
+    color: t.$text-tertiary;
+    font-size: 12px;
+
+    > * {
+        flex: none;
+        white-space: nowrap;
+    }
+
+    > span {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    > :last-child:not(:only-child) {
+        margin-left: auto;
+    }
+}
+
+// ---------- the state of each tag ----------
+
+.filters {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px $edge 0;
+
+    > label {
+        color: t.$text-tertiary;
+        font-size: 13px;
+        white-space: nowrap;
+    }
+}
+
+.interval,
+.search {
+    :global(:root:not([data-neo-scheme])) & {
+        --neo-field-bg: #{$well};
+        --neo-field-border: #{$field-line};
+    }
+}
+
+.interval {
+    width: 64px;
+}
+
+.search {
+    width: 230px;
+}
+
+// the search is at the end of the line, or at the start of the next
+.segments:has(+ .search) {
+    margin-right: auto;
+}
+
+.stateColumn {
+    width: 130px;
+}
+
+.lastColumn {
+    width: 32%;
+}
+
+.totalColumn {
+    width: 150px;
+}
+
+.toggleColumn {
+    width: 48px;
+}
+
+.tagRow {
+    cursor: pointer;
+
+    &:hover td {
+        background: t.$soft-hover-bg;
+    }
+}
+
+.table .tagName {
+    color: t.$text-primary;
+}
+
+// an opened row and its hour are one, on the page's own ground
+.tagRowOpen.tagRowOpen td {
+    background: t.$bg-primary;
+    box-shadow: none;
+}
+
+.toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: t.$text-soft;
+    vertical-align: middle;
+    background: none;
+    border: 0;
+    border-radius: 5px;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.table .hourCell {
+    height: auto;
+    padding: 0;
+    white-space: normal;
+    background: t.$bg-primary;
+}
+
+.hour {
+    padding: 12px 20px 26px 28px;
+
+    .hourNote {
+        padding: 0;
+    }
+}
+
+.hourActions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 100%;
+}
+
+.hourHead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.hourNote {
+    margin: 0;
+    padding: 12px 28px 26px;
+    color: t.$text-tertiary;
+}
+
+// one line under the chart, as long as there is room
+.facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 40px;
+    margin: 16px 0 0;
+
+    dt {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    dd {
+        margin: 0;
+        color: t.$text-soft;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        line-height: 19.5px;
+    }
+}
+
+// ---------- narrow ----------
+
+@container (max-width: 900px) {
+    .charts,
+    .flow {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .events ol {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    // no wider than what they hold: the rest is the tag's name's
+    .stateColumn {
+        width: 80px;
+    }
+
+    // a day, a clock and how long ago that is
+    .lastColumn {
+        width: 224px;
+    }
+
+    .totalColumn {
+        width: 84px;
+    }
+
+    .toggleColumn {
+        width: 24px;
+    }
+}
+
+@container (max-width: 700px) {
+    .search {
+        margin-left: 0;
+    }
+}
+
+@container (max-width: 560px) {
+    .charts,
+    .flow {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+// ---------- over the parts these two screens share with others: the frame, the tabs, the design system's fields ----------
+
+.screen.screen {
+    background: t.$bg-primary;
+
+    // its icon buttons (the design system's ghost button)
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{$button-hover};
+
+    [data-screen-title] {
+        font-size: 20px;
+        letter-spacing: -0.2px;
+        // as high as its line, with the controls beside it or under it
+        line-height: 40px;
+    }
+
+    > header {
+        row-gap: 4px;
+    }
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+
+    // as wide as its words
+    .auto,
+    .tables,
+    .unit {
+        width: auto;
+
+        [aria-haspopup] {
+            height: 30px;
+            font-size: 13px;
+            font-weight: 400;
+            background: $well;
+            border-color: $field-line;
+            border-radius: t.rounded(6px);
+
+            &:hover:not(:disabled) {
+                border-color: $field-hover-line;
+            }
+        }
+    }
+
+    .interval,
+    .search {
+        div:has(> input) {
+            height: 30px;
+            border-radius: t.rounded(6px);
+        }
+
+        input,
+        input::placeholder {
+            font-size: 13px;
+        }
+    }
+}
+
+.storage {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+
+    b {
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    > i {
+        width: 72px;
+        height: 4px;
+        overflow: hidden;
+        background: t.$border-color-default;
+        border-radius: 2px;
+
+        > i {
+            display: block;
+            height: 100%;
+            background: t.$accent-main;
+        }
+    }
+}

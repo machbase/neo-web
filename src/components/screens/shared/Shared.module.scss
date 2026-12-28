@@ -1,0 +1,277 @@
+@use '@/design-system/tokens' as t;
+
+// Parts the data screens share (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, more.css: .flb, .stc, .dsb).
+
+.quiet {
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+.link {
+    padding: 0;
+    color: t.$accent-text;
+    font: inherit;
+    font-size: 12px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 2px;
+    }
+}
+
+$well: t.$bg-well;
+$row-line: var(--card-line, t.alpha(t.$border-color-default, 0.46));
+$field-line: t.alpha(t.$border-color-default, 0.77);
+
+// ---------- the filter row ----------
+
+.filter {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    // its fields'
+    --neo-field-bg: #{$well};
+    border-bottom: 1px solid $row-line;
+
+    // as wide as their words
+    .column,
+    .op {
+        width: auto;
+        max-width: 240px;
+    }
+
+    .value {
+        width: 160px;
+    }
+
+    [aria-haspopup],
+    .value div:has(> input) {
+        height: 28px;
+        font-size: 13px;
+        font-weight: 400;
+        border-radius: t.rounded(6px);
+
+        &:not(:focus, :focus-within, [aria-expanded='true']) {
+            border-color: $field-line;
+        }
+    }
+
+    // the size is this field's, not the drop-down's own
+    [aria-haspopup] span {
+        font-size: inherit;
+    }
+
+    input,
+    input::placeholder {
+        font-size: 13px;
+    }
+
+    .link {
+        font-weight: 500;
+    }
+}
+
+.add.add {
+    --ghost-icon: #{t.$text-tertiary};
+    --ghost-icon-hover: #{t.$text-soft};
+    --ghost-hover-bg: #{t.$soft-hover-bg};
+
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    border-radius: t.rounded(6px);
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 320px;
+    box-sizing: border-box;
+    height: 28px;
+    padding: 0 2px 0 10px;
+    gap: 4px;
+    color: t.$text-soft;
+    font-size: 13px;
+    background: $well;
+    border: 1px solid $field-line;
+    border-radius: t.rounded(6px);
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    button {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        color: t.$text-tertiary;
+        background: none;
+        border: 0;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        color: t.$text-primary;
+        background: t.$hover-bg;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+// ---------- what each column holds ----------
+
+.stats {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+
+    table {
+        width: 100%;
+        border-spacing: 0;
+    }
+
+    th {
+        height: 32px;
+        padding: 0 12px;
+        color: t.$text-muted;
+        font-size: 11px;
+        font-weight: 500;
+        text-align: left;
+        white-space: nowrap;
+        box-shadow: inset 0 -1px t.alpha(t.$border-color-default, 0.62);
+    }
+
+    &.sticky th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: t.$bg-secondary;
+    }
+
+    td {
+        height: 40px;
+        padding: 0 12px;
+        color: t.$text-soft;
+        white-space: nowrap;
+        box-shadow: inset 0 -1px $row-line;
+    }
+
+    :is(th, td):first-child {
+        padding-left: 16px;
+    }
+
+    :is(th, td):last-child {
+        padding-right: 16px;
+    }
+
+    small {
+        display: block;
+        color: t.$text-tertiary;
+        font-size: 11px;
+        line-height: 14px;
+    }
+
+    p {
+        margin: 0;
+        padding: 12px 16px;
+    }
+
+    .number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+// the table alone; what is said of it stands under, on the page
+.well {
+    overflow-x: auto;
+    background: $well;
+    border-radius: t.rounded(10px);
+}
+
+.bars {
+    display: flex;
+    align-items: flex-end;
+    height: 32px;
+    gap: 2px;
+
+    button {
+        display: flex;
+        align-items: flex-end;
+        width: 14px;
+        height: 32px;
+        padding: 0;
+        background: none;
+        border: 0;
+        border-radius: 2px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background: t.$soft-hover-bg;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: 1px;
+    }
+
+    i {
+        width: 100%;
+        border-radius: 2px 2px 0 0;
+        opacity: 0.75;
+    }
+
+    button:hover i {
+        opacity: 1;
+    }
+
+    small {
+        align-self: center;
+        margin-left: 8px;
+    }
+}
+
+// a screen whose title is the design's 20px (on Screen.Root)
+.titled {
+    [data-screen-title] {
+        font-size: 20px;
+        letter-spacing: -0.2px;
+        line-height: 28px;
+    }
+
+    // and its icons are drawn with the design's line
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+}
+
+.serverWords {
+    display: block;
+    margin-top: 6px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}

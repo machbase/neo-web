@@ -10,7 +10,7 @@ import { fromBoardDraft, toBoardList, toBoardView } from './boardProjection';
 import { revisions } from './boardTransaction';
 import type { GBoardListType } from './types';
 
-export { useTabOrder, useTabPanelIds, useActiveTabId as useSelectedTabId, useActiveTabKind,
+export { useTabOrder, usePinnedTabId, useTabPanelIds, useActiveTabId as useSelectedTabId, useActiveTabKind,
     useTabSelector, useTabShallowSelector } from '../store/selectors';
 
 export function useTabMetaById(tabId: string | undefined) {
@@ -74,6 +74,7 @@ export const useActiveBridge = () => useTabSelector(state => active(state).bridg
 export const useActiveSubr = () => useTabSelector(state => active(state).subscriber);
 export const useActiveKey = () => useTabSelector(state => active(state).key);
 export const useActiveToken = () => useTabSelector(state => active(state).token);
+export const useActiveShell = () => useTabSelector(state => active(state).shell);
 export const useActiveCamera = () => useTabSelector(state => {
     const { camera, event } = active(state);
     return camera ?? event;

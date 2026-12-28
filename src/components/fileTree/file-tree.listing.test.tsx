@@ -8,7 +8,7 @@ import {FileTree} from './file-tree';
 import {gFileTree, gDeleteFileList} from '@/recoil/fileTree';
 import {resetFileOperationsForTests} from '@/api/repository/fileWriteQueue';
 
-jest.mock('@/design-system/components', () => ({Toast:{error:jest.fn(),success:jest.fn()},Input:()=>null}));
+jest.mock('@/design-system/components', () => ({Side:jest.requireActual('@/design-system/components/Side').Side,Toast:{error:jest.fn(),success:jest.fn()},Input:()=>null}));
 const originalAdapter = request.defaults.adapter;
 afterEach(() => {request.defaults.adapter=originalAdapter; resetFileOperationsForTests();});
 

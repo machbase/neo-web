@@ -9,7 +9,7 @@
 //   - name: required, `TrimSpace !== ''` is the only server-side check. Any character, duplicates allowed.
 //   - notAfter: unix seconds; 0 = server default (now + 10y).
 // `token.delete(id)` takes the numeric management id, not the name (names are not unique).
-import { rpcCall, rpcFailure, RpcMethod } from './rpc';
+import { rpcCall, rpcFailure, rpcReadFailure, RpcMethod } from './rpc';
 
 export interface ApiTokenItemType {
     /** management id (auto-increment). This is what `token.delete` takes. */
@@ -68,7 +68,7 @@ const toItem = (it: any): ApiTokenItemType => {
 export const getApiTokens = async (): Promise<TokenListResType> => {
     try {
         const res = await rpcCall<any[]>(RpcMethod.token.list, []);
-        const err = rpcFailure(res, reason => ({ ...errCommon(reason), data: [] }));
+        const err = rpcReadFailure(res, reason => ({ ...errCommon(reason), data: [] }), 'Failed to load tokens');
         if (err) return err;
         const rows = (res?.result ?? []) as any[];
         return { ...okCommon(), data: rows.map(toItem) };

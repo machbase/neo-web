@@ -1,0 +1,187 @@
+@use '@/design-system/tokens' as t;
+
+// The workspace's tab bar (#1610): the strip of tabs with the new tab button after the first, and at its right end the count of open tabs with their list.
+
+.strip {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.strip .list {
+    max-width: 100%;
+    overflow: visible;
+}
+
+.scroller {
+    position: relative;
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    overflow: auto hidden;
+    scroll-padding: 0 28px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+.scroll,
+.openTabs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    border: 0;
+    font: inherit;
+    color: t.$tabbar-inactive-text;
+    cursor: pointer;
+}
+
+// Over the strip's end: opaque, so a tab cut by it does not show through
+.scroll {
+    position: absolute;
+    top: 0;
+    width: 28px;
+    height: 30px;
+    padding: 0;
+    border-radius: 0;
+    background: t.$tabbar-bg;
+
+    svg {
+        box-sizing: content-box;
+        padding: 5px;
+        border-radius: t.rounded(6px);
+    }
+
+    &:hover {
+        color: t.$tabbar-active-text;
+
+        svg {
+            background: t.$tabbar-hover-bg;
+        }
+    }
+}
+
+.right {
+    right: 0;
+}
+
+.openTabs {
+    gap: 4px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: t.rounded(8px);
+    background: transparent;
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+
+    svg[stroke-width='2'] {
+        stroke-width: 1.75;
+    }
+
+    &:hover,
+    &[aria-expanded='true'] {
+        background: t.$tabbar-hover-bg;
+        color: t.$tabbar-active-text;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.newTab {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: t.rounded(8px);
+    background: transparent;
+    color: t.$text-tertiary;
+    cursor: pointer;
+
+    svg {
+        stroke-width: 1.75;
+    }
+
+    &:hover,
+    &[aria-expanded='true'] {
+        background: t.$tabbar-hover-bg;
+        color: t.$tabbar-active-text;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.newTabTrigger.newTabTrigger:hover {
+    opacity: 1;
+}
+
+.newTabMenu.newTabMenu {
+    width: 216px;
+
+    button {
+        height: 32px;
+        padding: 0 12px;
+        font-size: 13px;
+    }
+
+    svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    button:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+.openTabsMenu.openTabsMenu {
+    @include t.ui-font;
+    width: 260px;
+    max-height: min(420px, 70vh);
+
+    button {
+        height: 30px;
+        font-size: 13px;
+    }
+
+    svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+    }
+}
+
+// the open tab, lighter than its mark on the bar: the menu's ground is (doubled: over the menu's hover)
+.openTabsMenu.openTabsMenu .current.current {
+    background: var(--open-tab-row-bg, t.alpha(t.$neutral-main, 0.19));
+    font-weight: 500;
+    color: t.$tabbar-active-text;
+}
+
+.openTabsMenu button:focus-visible {
+    outline: 2px solid t.$border-color-focus;
+    outline-offset: -2px;
+}
+
+.dot {
+    width: 7px;
+    height: 7px;
+    margin: 0 4px;
+    border-radius: 50%;
+    background: currentColor;
+}

@@ -723,6 +723,7 @@ const Switch = ({
     pBadgeL = false,
     pReadOnly = false,
     'data-testid': testId,
+    'aria-label': ariaLabel,
 }: {
     pState: boolean;
     pCallback: (aItem: any) => void;
@@ -731,6 +732,8 @@ const Switch = ({
     pReadOnly?: boolean;
     /** Set on the label, the switch's clickable part; `data-checked` mirrors its state. */
     'data-testid'?: string;
+    /** The switch's name, when no label beside it says what it turns on. */
+    'aria-label'?: string;
 }) => {
     const switchId = `switch-${React.useId().replace(/:/g, '')}`;
 
@@ -742,7 +745,7 @@ const Switch = ({
     return (
         <div className={styles['page-switch-wrapper']}>
             {!!pBadge && pBadgeL && <span className={[styles['page-badge'], pBadge && styles['page-badge-active']].filter(Boolean).join(' ')}>{pBadge}</span>}
-            <input type="checkbox" id={switchId} className={styles['page-switch-input']} readOnly checked={pState} />
+            <input type="checkbox" id={switchId} className={styles['page-switch-input']} aria-label={ariaLabel} readOnly checked={pState} />
             <label
                 htmlFor={switchId}
                 className={[styles['page-switch-label'], pReadOnly && styles['page-switch-readonly']].filter(Boolean).join(' ')}

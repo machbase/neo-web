@@ -1,7 +1,7 @@
 import { consoleMessage } from './connectionMessages';
 import { useTranslation } from 'react-i18next';
 import './index.scss';
-import { logLevelColor, logRepeatBadgeStyle } from './logLevelColor';
+import { logLevelColor, logRepeatBadgeStyle, worstLogMark, type LogMark } from './logLevelColor';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRecoilState } from 'recoil';
 import { gShellList } from '@/recoil/recoil';
@@ -16,6 +16,7 @@ import { Button } from '@/design-system/components/Button';
 import { Menu } from '@/design-system/components/Menu';
 import { gWsLog } from '@/recoil/websocket';
 import { ErrorBoundary, Page } from '@/design-system/components';
+import { CONSOLE_FOLDED_SIZE } from './consoleSize';
 
 const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => {
     const { t } = useTranslation();
@@ -37,15 +38,18 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
     }, [sSelectLine]);
     const consoleRef = useRef<any>(null);
     const [sShellList] = useRecoilState<any>(gShellList);
-    const [sNewLog, setNewLog] = useState(false);
+    // the worst level among the logs that came while the log lines were out of sight: null when there are none
+    const [sUnseenLevel, setUnseenLevel] = useState<LogMark | null>(null);
+    const sLastLogRef = useRef<any>(undefined);
+    const sIsFolded = pTerminalSizes[1] === CONSOLE_FOLDED_SIZE;
+    const sIsLogShown = !sIsFolded && (!sConsoleTab.length || sSelectedTab === sConsoleTab[0].id);
 
     const setColor = logLevelColor;
 
     useEffect(() => {
-        setNewLog(true);
-        setTimeout(() => {
-            setNewLog(false);
-        }, 2000);
+        const sNewLogs = sConsoleList.slice(sConsoleList.lastIndexOf(sLastLogRef.current) + 1);
+        sLastLogRef.current = sConsoleList[sConsoleList.length - 1];
+        if (!sIsLogShown && sNewLogs.length) setUnseenLevel((aPrev) => worstLogMark(aPrev, sNewLogs));
         sConsoleList[sConsoleList.length - 1] && sConsoleList[sConsoleList.length - 1].level === 'ERROR' && setSelectedTab(sConsoleTab[0]?.id);
         if (consoleRef.current) {
             consoleRef.current.scrollTo({
@@ -54,6 +58,13 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
             });
         }
     }, [sConsoleList]);
+
+    // The log lines come into sight: from the last one, with nothing left to point at.
+    useEffect(() => {
+        if (!sIsLogShown) return;
+        setUnseenLevel(null);
+        if (consoleRef.current) consoleRef.current.scrollTop = consoleRef.current.scrollHeight;
+    }, [sIsLogShown]);
 
     useEffect(() => {
         const defaultTabId = getId();
@@ -68,8 +79,12 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
         setSelectedTab(defaultTabId);
     }, []);
 
+    const unfold = () => pSetTerminalSizes(['72%', '28%']);
+
+    // a folded console opens, or the tab picked would stay out of sight
     const handleSelectedTab = (aValue: string) => {
         setSelectedTab(aValue);
+        if (sIsFolded) unfold();
     };
 
     const handleAddShell = (aItem: any) => {
@@ -84,6 +99,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
             },
         ]);
         setSelectedTab(sId);
+        if (sIsFolded) unfold();
     };
 
     const deleteConsoleTab = (aEvent: any, aValue: any) => {
@@ -121,7 +137,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
     return (
         <Page>
             <div className="console-form" data-testid="console-panel">
-                <div className="console-header">
+                <div className={`console-header${sIsFolded ? ' console-header--folded' : ''}`}>
                     <div className="console-form-tab">
                         {sConsoleTab.map((aItem: any, aIdx: number) => {
                             return (
@@ -137,8 +153,7 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                 <ConsoleTab
                                     pDeleteConsoleTab={deleteConsoleTab}
                                     pSelectedTab={sSelectedTab}
-                                    pNewLog={sNewLog}
-                                    pConsoleList={sConsoleList}
+                                    pUnseenLevel={sIsLogShown ? null : sUnseenLevel}
                                     pHandleSelectedTab={() => handleSelectedTab(aItem.id)}
                                     pTab={aItem}
                                 />
@@ -188,13 +203,13 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                             />
                         )}
                         <Button
-                            icon={pTerminalSizes[1] === 40 ? <VscChevronUp size={16} /> : <VscChevronDown size={16} />}
+                            icon={sIsFolded ? <VscChevronUp size={16} /> : <VscChevronDown size={16} />}
                             variant="ghost"
                             size="icon"
                             // isToolTip
-                            // toolTipContent={pTerminalSizes[1] === 40 ? 'Expand' : 'Collapse'}
+                            // toolTipContent={sIsFolded ? 'Expand' : 'Collapse'}
                             // toolTipPlace="top"
-                            onClick={pTerminalSizes[1] === 40 ? () => pSetTerminalSizes(['72%', '28%']) : () => pSetTerminalSizes(['', 40])}
+                            onClick={sIsFolded ? unfold : () => pSetTerminalSizes(['', CONSOLE_FOLDED_SIZE])}
                         />
                     </Button.Group>
                 </div>
@@ -207,8 +222,8 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                         if (aItem.id === sSelectedTab && aItem.type === 'console') consoleRef.current = el;
                                     }}
                                     className={aItem.type === 'console' ? 'is-console' : 'display-none'}
-                                    style={{ paddingTop: '4px' }}
                                 >
+                                    {aItem.type === 'console' && isEmpty(sConsoleList) && <p className="no-logs">{t('shell-ui.no-logs.message')}</p>}
                                     {!isEmpty(sConsoleList) &&
                                         sConsoleList.map((bItem: any, aIdx: number) => {
                                             return (
@@ -218,26 +233,18 @@ const Console = ({ pSetTerminalSizes, pExtentionList, pTerminalSizes }: any) => 
                                                     onClick={() => setSelectLine((aPrev: any) => (aPrev === bItem ? null : bItem))}
                                                     className="task"
                                                     data-selected={sSelectLine === bItem ? 'true' : undefined}
-                                                    style={{
-                                                        color: sSelectLine === bItem ? 'var(--neo-console-text, var(--neo-text-primary, #f1f1f1))' : 'var(--neo-console-text-muted, var(--neo-text-secondary, #c4c4c4))',
-                                                        // the selected line: a selection (console-selected-bg, falling back to the selection colour), not the bar's colour
-                                                        background: sSelectLine === bItem ? 'var(--neo-console-selected-bg, var(--neo-selected-bg, rgb(0, 83, 160)))' : '',
-                                                    }}
                                                 >
-                                                    <span className="nowrap">
-                                                        {changeUtcToText(bItem.timestamp < 10000000000000 ? Math.floor(bItem.timestamp) : Math.floor(bItem.timestamp / 1000000))}
-                                                    </span>
-                                                    {bItem.level && <span style={{ color: sSelectLine === bItem ? undefined : setColor(bItem.level), whiteSpace: 'nowrap', minWidth: '35px' }}>{bItem.level}</span>}
-                                                    {bItem.task && <span className="nowrap">{bItem.task}</span>}
-                                                    {bItem.repeat && (
-                                                        <div
-                                                            className="repeat"
-                                                            style={logRepeatBadgeStyle(bItem.level)}
-                                                        >
-                                                            {bItem.repeat}
-                                                        </div>
-                                                    )}
-                                                    <span>{consoleMessage(bItem, t)}</span>
+                                                    <span>{changeUtcToText(bItem.timestamp < 10000000000000 ? Math.floor(bItem.timestamp) : Math.floor(bItem.timestamp / 1000000))}</span>
+                                                    <span style={{ color: setColor(bItem.level) }}>{bItem.level}</span>
+                                                    <span>{bItem.task}</span>
+                                                    <p>
+                                                        {bItem.repeat && (
+                                                            <span className="repeat" style={logRepeatBadgeStyle(bItem.level)}>
+                                                                {bItem.repeat}
+                                                            </span>
+                                                        )}
+                                                        {consoleMessage(bItem, t)}
+                                                    </p>
                                                 </div>
                                                 </ErrorBoundary>
                                             );

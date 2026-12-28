@@ -24,6 +24,10 @@ import { AppView } from '../appView/AppView';
 import { DBTablePage } from '../side/DBExplorer/tablePage';
 import DataViewerPage from '../dataViewer/DataViewerPage';
 import { UnknownExtension } from '../unknownExtension';
+import { SCREEN_COMPONENTS } from '../screens';
+import { WithList } from '../workspaceNav/ListToggle';
+import { SCREEN_PANEL } from '../workspaceNav/menu';
+import { SCREEN_KINDS, type ScreenKind } from '@/features/tabs/core/screens';
 import { useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { boardKind } from '@/features/tabs/runtime/boardProjection';
 import type { TabKind } from '@/features/tabs/core/types';
@@ -60,7 +64,17 @@ const renderTextTab: TabContentRenderer = ({ board, isActiveTab, onSave, setIsSa
 
 const management = (board: GBoardListType) => ({ ownerTabId: board.id, mode: board.mode, pCode: board.code });
 
+// The workspace screens take no props from the tab yet.
+const screenTabs = Object.fromEntries(
+    SCREEN_KINDS.map((kind) => {
+        const Component = SCREEN_COMPONENTS[kind];
+        const sList = SCREEN_PANEL[kind];
+        return [kind, () => (sList ? <WithList panel={sList}><Component /></WithList> : <Component />)];
+    }),
+) as unknown as Record<ScreenKind, TabContentRenderer>;
+
 export const TabContentRendererMap: Record<TabKind, TabContentRenderer> = {
+    ...screenTabs,
     new: function NewTab({ board, pExtentionList, pGetInfo, setIsOpenModal, isActiveTab }) {
         const { getExperiment } = useExperiment();
         const props = { ownerTabId: board.id, pExtentionList, pGetInfo, setIsOpenModal };

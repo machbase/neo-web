@@ -4,6 +4,7 @@ import { showTranslatedToast } from '@/i18n/LiveText';
 import type { RangeState, ResolvedRangeState } from '../panel/rangeControl/rangeControlModel';
 import './Board.scss';
 import {
+    Fragment,
     type ReactNode,
     useCallback,
     useEffect,
@@ -22,6 +23,7 @@ import {
     MdOutlineStackedLineChart,
     LuTimerReset,
 } from '@/assets/icons/Icon';
+import { DocumentVersion } from '@/components/screens/library/DocumentTab';
 import { Button, ErrorBoundary, ErrorCard, Page, Toast } from '@/design-system/components';
 import { showFileSaveError } from '@/components/side/FileExplorer/fileSaveError';
 import RangeChips from '@/components/dashboard/RangeChips';
@@ -56,6 +58,7 @@ export default function Board({
     info,
     isActiveTab,
     onSavedBoard,
+    onSaveDocument,
     onFileSaved,
     onUnsavedChangesChange,
     onRuntimeChange,
@@ -169,6 +172,7 @@ export default function Board({
         pendingShortcut,
         applySaveResult,
         onSavedBoard,
+        onSaveDocument,
         onFileSaved,
         onSaveNotice: handleSaveNotice,
         getSaveBoards,
@@ -350,13 +354,15 @@ export default function Board({
                         />
                         </ErrorBoundary>
                         {sHeaderActions.map(({ key, ...buttonProps }) => (
-                            <Button
-                                key={key}
-                                size="icon"
-                                variant="ghost"
-                                isToolTip
-                                {...buttonProps}
-                            />
+                            <Fragment key={key}>
+                                {key === 'save' ? <DocumentVersion tabId={sBoardInfo.id} /> : null}
+                                <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    isToolTip
+                                    {...buttonProps}
+                                />
+                            </Fragment>
                         ))}
                     </Button.Group>
                 </Inline>
@@ -506,6 +512,8 @@ type BoardProps = {
     info: BoardInfo;
     isActiveTab: boolean;
     onSavedBoard: (savedBoard: BoardInfo, opts: SavedBoardOptions) => BoardInfo | void;
+    /** Saves the tab as its My workspace document's next version. */
+    onSaveDocument?: (tabId: string) => Promise<unknown>;
     onRuntimeChange?: (board: BoardInfo) => void;
     getSaveBoards?: () => BoardInfo[];
     onFileSaved: (directoryPath: string, fileName: string) => Promise<void>;

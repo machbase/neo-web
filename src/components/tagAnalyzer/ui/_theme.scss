@@ -22,7 +22,7 @@ $accent: var(--neo-accent-light, rgb(0, 108, 210));
 // the accent as text or an icon: made to read on the page
 $accent-text: var(--neo-accent-text, #4199ff);
 /** A field's focus line: the app's, as on every other field (tokens/_mixins interactive-field-active). */
-$focus: var(--neo-border-color-focus, rgb(0, 108, 210));
+$focus: var(--neo-border-color-focus, #4199ff);
 $warning: var(--neo-warning-main, #d67f00);
 // a warning as text (an unsaved board, a hint): the warning made to read on the page
 $warning-text: var(--neo-warning-text, #ff9800);

@@ -1,29 +1,42 @@
+import { useTranslation } from 'react-i18next';
 import { AppStoreSide } from './AppStore';
 import { BridgeSide } from './Bridge';
+import { CatalogSide } from './Catalog';
 import { DBExplorer } from './DBExplorer/DBExplorer';
 import { FileExplorer } from './FileExplorer';
+import { LibrarySide } from './Library';
 import { ReferenceSide } from './Reference';
 import { SecurityKeySide } from './SecurityKey';
+import { StagesSide } from './Stages';
 import { ErrorBoundary, Side } from '@/design-system/components';
 import { TimerSide } from './Timer';
 import { ShellSide } from './Shell';
-import type { NeoUpdateStatus } from '@/api/repository/neoUpdate';
+import { HideList } from '@/components/workspaceNav/ListToggle';
+import { NEW_PANELS, panelTitle, type PanelId } from '@/components/workspaceNav/menu';
 
 export const SidePanel = ({
-    pServer,
-    pNeoUpdateStatus,
     pGetInfo,
     pSavedPath,
     pSelectedExtension,
+    pOnClose,
 }: {
-    pServer: any;
-    pNeoUpdateStatus?: NeoUpdateStatus;
     pGetInfo: any;
     pSavedPath: any;
     pSelectedExtension: any;
+    /** Closes the side bar: the title row's close button. */
+    pOnClose?: (event?: React.MouseEvent) => void;
 }) => {
+    const { t } = useTranslation();
+    const sIsList = (NEW_PANELS as readonly string[]).includes(pSelectedExtension);
     return (
-        <Side.Root pServer={pServer} pNeoUpdateStatus={pNeoUpdateStatus}>
+        // Every panel under the same title row, named as the menu item that opens it (the server's version, once
+        // this panel's top line, is the menu's now).
+        <Side.Root
+            title={panelTitle(pSelectedExtension as PanelId, t)}
+            toggle={sIsList && pOnClose ? <HideList key={pSelectedExtension} onHide={() => pOnClose()} /> : undefined}
+            onClose={sIsList ? undefined : pOnClose}
+            thinIcons={sIsList}
+        >
             {/* The explorer stays mounted and hides itself while another panel is open; this wrapper hides
                 its error card the same way, or the card would sit on top of whichever panel is showing. */}
             <div style={{ display: pSelectedExtension === 'EXPLORER' ? 'contents' : 'none' }}>
@@ -40,6 +53,9 @@ export const SidePanel = ({
                 {pSelectedExtension === 'KEY' && <SecurityKeySide />}
                 {pSelectedExtension === 'APPSTORE' && <AppStoreSide />}
                 {pSelectedExtension === 'REFERENCE' && <ReferenceSide />}
+                {pSelectedExtension === 'LIBRARY' && <LibrarySide />}
+                {pSelectedExtension === 'CATALOG' && <CatalogSide />}
+                {pSelectedExtension === 'STAGES' && <StagesSide />}
             </ErrorBoundary>
         </Side.Root>
     );

@@ -69,12 +69,8 @@ export const CatalogStatusIcon = ({ pStatus, pEntryCount }: CatalogStatusIconPro
     const state = resolveCatalogState(pStatus, pEntryCount);
     if (state === 'online') return null;
 
-    // 12, not 14, and not by eye: the box is pinned to 16px so it lands in the
-    // chevron column that keeps PACKAGES aligned with CATALOG (see index.scss), so
-    // the only room left between the glyph and the title is whatever the glyph
-    // does NOT fill. At 14 these are wide, solid marks and they read as touching
-    // the P. Growing the box or padding the title would move the text off x=20 and
-    // break the alignment this sizing exists to protect.
+    // 12, not 14: the box is pinned to the 16px of the title row's left padding (see index.scss), so
+    // the only room between the glyph and the name is what the glyph does NOT fill.
     const icon = state === 'failed' ? <VscWarning size={12} /> : <MdCloudOff size={12} />;
     const label = t(`catalog-status.${state}.message`);
     const hubError = hubFailureText(pStatus, t);

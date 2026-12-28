@@ -2,7 +2,7 @@ import { checkRollupSession } from '@/dashboardRuntime/boardStartup';
 import { readRollupSnapshot, rollupSql } from '@/dashboardRuntime/rollupTables';
 import { getRequestSession } from '@/api/core/requestSession';
 import request from '@/api/core';
-import type { AxiosRequestConfig } from 'axios';
+import type { AxiosProgressEvent, AxiosRequestConfig } from 'axios';
 import { sqlContains, sqlIdentifier, sqlIdentifierPath, sqlQueryUrl, sqlString, tqlString } from '@/utils/queryText';
 import { ensureCurrentDatabase, requireCurrentDatabase } from '@/api/repository/currentDatabase';
 import { getCurrentDatabaseId, hasLogicalDatabases } from '@/utils/currentDatabaseState';
@@ -40,13 +40,32 @@ import { getBaseJsonRollupValue } from '@/utils/rollupColumnCandidates';
  * paths) must pass those values here rather than interpolate them into `aData` —
  * a `SCRIPT("js", {...})` body is a code context.
  */
-const getTqlChart = (aData: string, aType?: 'dsh' | 'pkg', signal?: AbortSignal, aParams?: Record<string, string>) => {
+/** When a response began to arrive, and when all of it was here (performance.now()). */
+export interface ResponseTimes {
+    begun?: number;
+    done?: number;
+}
+
+/** `aTimes` is filled in as the response comes. */
+const getTqlChart = (aData: string, aType?: 'dsh' | 'pkg', signal?: AbortSignal, aParams?: Record<string, string>, aTimes?: ResponseTimes) => {
     return request({
         method: 'POST',
         url: `/api/tql${aType ? '/' + aType : ''}`,
         data: aData,
         signal,
         params: aParams,
+        ...(aTimes && {
+            onDownloadProgress: ({ event }: AxiosProgressEvent) => {
+                // a refused login is answered first, and the request is sent again
+                const sStatus = (event?.target as XMLHttpRequest | undefined)?.status ?? 0;
+                if (sStatus < 400) aTimes.begun ??= performance.now();
+            },
+            // the first thing done with a whole response, before any of it is read; the text goes on as it is
+            transformResponse: (aText: unknown) => {
+                aTimes.done = performance.now();
+                return aText;
+            },
+        }),
     });
 };
 

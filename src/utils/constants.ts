@@ -1,5 +1,6 @@
 import { ChartTheme } from '@/type/eChart';
 import { DISPLAY_IMAGE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
+import { SCREEN_KINDS } from '@/features/tabs/core/screens';
 import { MAIN_FULL_TYPING_QUERY_PLACEHOLDER, MAIN_FULL_TYPING_QUERY_PLACEHOLDER_WITHOUT_VAR } from '@/utils/fullTypingDateBin';
 
 export const FORMAT_FULL_DATE = 'YYYY-MM-DD HH:mm:ss';
@@ -271,6 +272,7 @@ export const SIDE_EXTENSION_LIST = [
     'appView',
     'DBTable',
     'DataViewer',
+    ...SCREEN_KINDS,
 ];
 export const EXTENSION_SET = new Set([...IMAGE_EXTENSION_LIST, ...FILE_EXTENSION_LIST, ...SIDE_EXTENSION_LIST]);
 

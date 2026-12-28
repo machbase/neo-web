@@ -37,7 +37,7 @@ it('translates the selected version and sends its original tag and plan only aft
     const ref = 'v1.0.6-dev';
     const version = pkgVersionId(ref);
     const { card, onPick } = renderMenu([{ version, minServer: '8.5.0', origin: { from: 'local', ref } }]);
-    fireEvent.click(screen.getByRole('button', { name: /v1\.0\.6-dev/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^1\.0\.6-dev/ }));
     expect(onPick).not.toHaveBeenCalled();
     try {
         await act(async () => { await i18n.changeLanguage('ko'); });
@@ -58,7 +58,7 @@ it('translates the development badge without touching the version tag', async ()
         for (const [lang, badge] of Object.entries({ en: 'DEV', ko: '개발', ja: '開発', zh: '开发' })) {
             await act(async () => { await i18n.changeLanguage(lang); });
             expect(screen.getByText(badge)).toBeInTheDocument();
-            expect(screen.getByRole('button', { name: /^v1\.0\.0-dev/ })).toBeInTheDocument();
+            expect(document.querySelector('.pkg-version-menu-ver')).toHaveTextContent(/^1\.0\.0-dev$/);
         }
         expect(onPick).not.toHaveBeenCalled();
     } finally {
@@ -73,7 +73,7 @@ it('announces the version checks in the active language without changing the sel
         { version: '1.1.0', origin: { from: 'hub', ref: 'v1.1.0' }, minServer: '8.0.0', neoDependencies: { 'neo-pkg-missing': '^1.2.0' } },
         { version: '1.0.0', origin: { from: 'hub', ref: 'v1.0.0' }, minServer: '8.0.0' },
     ]);
-    const rows = [/^v1\.2\.0/, /^v1\.1\.0/, /^v1\.0\.0/].map(name => screen.getByRole('button', { name }));
+    const rows = [/^1\.2\.0/, /^1\.1\.0/, /^1\.0\.0/].map(name => screen.getByRole('button', { name }));
     try {
         for (const [lang, labels] of Object.entries({
             ko: ['설치 조건 미충족', '의존성 문제', '설치 조건 충족'],

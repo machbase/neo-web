@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // issue #1570 F-180 — a failed Refresh (network failure or HTTP 500) emptied the tree and said
 // nothing, so it read as an empty database. The tree the user had must stay, with a line under the
 // header that says it was not refreshed (Side.LoadError) — not a toast that fades.
@@ -503,4 +504,21 @@ test('a refresh that succeeds after a failure shows the new tree', async () => {
 
     expect(screen.getByTestId('db-node')).toHaveTextContent('MACHBASEDB:2');
     expect(screen.queryByTestId('db-explorer-load-error')).not.toBeInTheDocument();
+});
+
+// issue #1610 — the first read has its own look, and an empty list says so
+test('the first read shows it is loading, and a user with no database is told', async () => {
+    let finish!: (aRes: any) => void;
+    (getTableList as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await mount();
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+    expect(screen.queryByText('No databases')).not.toBeInTheDocument();
+
+    await act(async () => finish({ success: true, data: { columns: [], rows: [] } }));
+    expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
+    expect(screen.getByText('No databases')).toBeInTheDocument();
+    try {
+        await act(async () => { await i18n.changeLanguage('ko'); });
+        expect(screen.getByText('데이터베이스가 없습니다')).toBeInTheDocument();
+    } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

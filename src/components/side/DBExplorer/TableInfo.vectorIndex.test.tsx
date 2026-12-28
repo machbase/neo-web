@@ -85,12 +85,14 @@ test('expands each table and shows column and index types within their own rows'
     function expectIndex(tree: typeof docTree, name: string, column: string, type: string) {
         const row = tree.getByTestId(`index-${encodeURIComponent(name)}:${encodeURIComponent(column)}`);
         expect(within(row).getByTestId('index-type').textContent).toBe(`${type} (${column})`);
+        // the kind and the column do not fit beside most names, and hovering puts a button over them (#1610)
+        expect(row).toHaveAttribute('data-tooltip-content', `${name}\n${type} (${column})`);
     }
     await expectColumn(docTree, 'ID', 'integer');
     await expectColumn(docTree, 'V', 'vector[32]');
     await expectColumn(docTree, 'W', 'vector[1024]');
     await expectColumn(docTree, 'BODY', 'varchar (32)');
-    await expectColumn(largeTree, 'A B', 'integer[]');
+    await expectColumn(largeTree, 'A B', 'integer[32]');
     expectIndex(docTree, '__PK_IDX_DOCS_1', 'ID', 'BTREE');
     expectIndex(docTree, 'IDX_HNSW', 'V', 'HNSW');
     expectIndex(docTree, 'IDX_BM25', 'BODY', 'BM25');
@@ -119,7 +121,7 @@ test.each([
             ['V', 'vector[32]', '32', '128', ''],
             ['W', 'vector[1024]', '1024', '4096', ''],
             ['BODY', 'varchar', '32', '32', ''],
-            ['A', 'integer[]', '32', '32', ''],
+            ['A', 'integer[32]', '32', '128', ''],
         ],
         indexes: [
             ['__PK_IDX_DOCS_1', 'BTREE', 'ID', 'NULL'],
@@ -131,7 +133,7 @@ test.each([
     {
         table: large,
         desc: undefined,
-        columns: [['ID', 'integer', '4', '4', ''], ['V', 'vector[1024]', '1024', '4096', ''], ['A B', 'integer[]', '32', '32', ''], ['PART:A', 'integer', '4', '4', '']],
+        columns: [['ID', 'integer', '4', '4', ''], ['V', 'vector[1024]', '1024', '4096', ''], ['A B', 'integer[32]', '32', '128', ''], ['PART:A', 'integer', '4', '4', '']],
         indexes: [['IDX IVF', 'IVF', 'V', 'NULL'], ['IDX_REGULAR', 'BTREE', 'ID', 'NULL'], ['IDX:AB', 'BTREE', 'PART:A', 'NULL'], ['IDX:AB', 'BTREE', 'ID', 'NULL']],
     },
     {

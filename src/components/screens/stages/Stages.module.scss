@@ -1,0 +1,183 @@
+@use '@/design-system/tokens' as t;
+
+// Stages (#1610), drawn as the mockup (neo-web-1610-시안소스/v3, pages.css: .fct; frame.css: .tjb). The grid, its card
+// and the pane are the Data explorer's (catalog/Catalog.module.scss).
+
+$edge: 16px;
+
+.main.main:not(:disabled) {
+    color: t.$text-on-accent;
+}
+
+// what is left under the tabs, for one card
+.box {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 12px $edge $edge;
+    overflow: auto;
+}
+
+// where the rows will be
+.reading.reading {
+    padding: 25px $edge $edge;
+}
+
+// beside a column's type
+.stored {
+    margin-left: 8px;
+    color: t.$text-tertiary;
+}
+
+.quiet {
+    color: t.$text-tertiary;
+}
+
+.link {
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    color: t.$accent-text;
+    font: inherit;
+    font-weight: 500;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
+    }
+}
+
+// ---------- the latest load ----------
+
+.load {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+}
+
+.status {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    color: t.$text-tertiary;
+}
+
+// going well: the colour is the icon's alone
+.running svg {
+    color: t.$accent-text;
+    animation: turn 1.2s linear infinite;
+}
+
+.completed svg {
+    color: t.alpha(t.$success-text, 0.66);
+}
+
+.warning {
+    color: t.$warning-text;
+}
+
+.failed {
+    color: t.$error-text;
+    font-weight: 500;
+}
+
+@keyframes turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .running svg {
+        animation: none;
+    }
+}
+
+// What the header says of a file or a table, and of its latest load. What it says of it gives way, and goes when 84px
+// of it would not show: it is the line's only shrinking part, the lines are stacked upwards, and there is room for one.
+.fileLine {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    gap: 0 12px;
+    align-content: flex-end;
+    align-items: center;
+    height: 20px;
+    overflow: hidden;
+    line-height: 20px;
+
+    > .tableLoad {
+        height: 20px;
+    }
+
+    // with no load to tell of, this is what is left
+    &:has(> :only-child)::after {
+        height: 20px;
+        content: '';
+    }
+}
+
+.facts {
+    flex: 1 1 84px;
+    // it does not keep the buttons from standing beside the title
+    width: 0;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.noLoad {
+    flex: none;
+}
+
+.tableLoad {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+
+    .wide {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .narrow {
+        display: none;
+    }
+}
+
+@container pane (max-width: 1100px) {
+    .tableLoad {
+        .wide {
+            display: none;
+        }
+
+        .narrow {
+            display: inline-flex;
+        }
+
+        // with nowhere to stand its words end in dots, which only text of a line has
+        .link > .narrow {
+            display: inline;
+        }
+    }
+
+    .fileLine > .tableLoad {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+    }
+}

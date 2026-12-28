@@ -6,10 +6,9 @@ import Editor, { useMonaco } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import type { OnChange } from '@monaco-editor/react';
 import { PositionType, SelectionType } from '@/utils/sqlQueryParser';
-import scrollbar from '@/design-system/tokens/scrollbar.module.scss';
-import { currentScheme, resolveCssColor, useThemeVersion } from '@/design-system/theme';
 import { registerLspLanguages } from '@/lsp/languages';
 import { registerLspProviders } from '@/lsp/monacoProviders';
+import { EDITOR_THEME, useEditorTheme } from './useEditorTheme';
 export type EditorHandle = Pick<editor.IStandaloneCodeEditor, 'getValue' | 'getPosition' | 'getSelection'>;
 
 export interface MonacoEditorProps {
@@ -30,10 +29,12 @@ export interface MonacoEditorProps {
     onSelectLine: (aLocation: { position: PositionType; selection: SelectionType }) => void;
     onBlur?: () => void;
     setLineHeight?: Dispatch<SetStateAction<number>>;
+    /** Lines underlined as wrong, until the text changes. Another object underlines them again. */
+    errorLines?: Readonly<{ begin: number; end: number }>;
 }
 
 export const MonacoEditor = (props: MonacoEditorProps) => {
-    const { editorRef, pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight } = props;
+    const { editorRef, pIsActiveTab, pText, pLang, pIsReadOnly = false, onChange, onRunCode, onSelectLine, onBlur, setLineHeight, errorLines } = props;
     const { t } = useTranslation();
     const sMonaco = useMonaco();
     const [sEditor, setEditor] = useState<editor.IStandaloneCodeEditor | null>(null);
@@ -100,49 +101,7 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
         setCurrentLang(pLang);
     }, [sMonaco]);
 
-    // Monaco takes hex colours, not CSS variables: resolve the tokens against the theme in
-    // force, again whenever it changes. The editor theme is global to Monaco, so every editor
-    // defining it once per change is the same definition.
-    const sThemeVersion = useThemeVersion();
-    useEffect(() => {
-        if (!sMonaco) return;
-        const sMenuBorder = resolveCssColor('var(--neo-menu-border, var(--neo-border-color-default, rgba(255, 255, 255, 0.13)))', '#ffffff21');
-        sMonaco.editor.defineTheme('my-theme', {
-            base: currentScheme() === 'light' ? 'vs' : 'vs-dark',
-            inherit: true,
-            rules: [],
-            colors: {
-                'editor.background': resolveCssColor('var(--neo-bg-secondary, #252525)', '#252525'),
-                // the box around the current line: a small step from the editor's colour toward its text, faint under
-                // any theme (left to Monaco, a fixed #eeeeee showed as a white box on a gray editor); with no theme both
-                // sides fall back to the line the dark screen has
-                'editor.lineHighlightBorder': resolveCssColor('color-mix(in srgb, var(--neo-text-primary, #282828) 4%, var(--neo-bg-secondary, #282828))', '#282828'),
-                // the right-click menu is a menu: the app's menu colours (left to Monaco, white on every light theme)
-                'menu.background': resolveCssColor('var(--neo-menu-bg, #2d2d2d)', '#2d2d2d'),
-                'menu.foreground': resolveCssColor('var(--neo-text-primary, #f1f1f1)', '#f1f1f1'),
-                'menu.selectionBackground': resolveCssColor('var(--neo-menu-item-hover-bg, #3d3d3d)', '#3d3d3d'),
-                'menu.selectionForeground': resolveCssColor('var(--neo-text-primary, #f1f1f1)', '#f1f1f1'),
-                'menu.border': sMenuBorder,
-                'menu.separatorBackground': sMenuBorder,
-                'scrollbarSlider.background': resolveCssColor(scrollbar.thumb, '#5c5c5c'),
-                'scrollbarSlider.hoverBackground': resolveCssColor(scrollbar.thumbHover, '#868686'),
-                'scrollbarSlider.activeBackground': resolveCssColor(scrollbar.thumbHover, '#868686'),
-                // the command palette and the suggest list are menus: the menu's colours, a chosen row the selection's
-                // (left to Monaco, a light theme got Monaco's blue row under the app's dark text)
-                'quickInput.background': resolveCssColor('var(--neo-menu-bg, #2d2d2d)', '#2d2d2d'),
-                'quickInput.foreground': resolveCssColor('var(--neo-text-primary, #f1f1f1)', '#f1f1f1'),
-                'quickInputList.focusBackground': resolveCssColor('var(--neo-selected-bg, rgb(0, 83, 160))', '#0053a0'),
-                'quickInputList.focusForeground': resolveCssColor('var(--neo-selected-text, rgb(243, 243, 243))', '#f3f3f3'),
-                'list.activeSelectionBackground': resolveCssColor('var(--neo-selected-bg, rgb(0, 83, 160))', '#0053a0'),
-                'list.activeSelectionForeground': resolveCssColor('var(--neo-selected-text, rgb(243, 243, 243))', '#f3f3f3'),
-                'editorSuggestWidget.background': resolveCssColor('var(--neo-menu-bg, #2d2d2d)', '#2d2d2d'),
-                'editorSuggestWidget.foreground': resolveCssColor('var(--neo-text-primary, #f1f1f1)', '#f1f1f1'),
-                'editorSuggestWidget.selectedBackground': resolveCssColor('var(--neo-selected-bg, rgb(0, 83, 160))', '#0053a0'),
-                'editorSuggestWidget.selectedForeground': resolveCssColor('var(--neo-selected-text, rgb(243, 243, 243))', '#f3f3f3'),
-            },
-        });
-        sMonaco.editor.setTheme('my-theme');
-    }, [sMonaco, sThemeVersion]);
+    useEditorTheme(sMonaco);
 
     useEffect(() => {
         if (!sEditor) return;
@@ -174,6 +133,24 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
     }, [sEditor, sMonaco, pIsActiveTab, pIsReadOnly, t]);
 
     useEffect(() => {
+        if (!sEditor || !errorLines) return;
+        const model = sEditor.getModel();
+        if (!model || errorLines.end > model.getLineCount()) return;
+        const { begin, end } = errorLines;
+        const lines = sEditor.createDecorationsCollection([
+            {
+                range: { startLineNumber: begin, startColumn: model.getLineFirstNonWhitespaceColumn(begin) || 1, endLineNumber: end, endColumn: model.getLineMaxColumn(end) },
+                options: { className: 'squiggly-error' },
+            },
+        ]);
+        const change = sEditor.onDidChangeModelContent(() => lines.clear());
+        return () => {
+            change.dispose();
+            lines.clear();
+        };
+    }, [sEditor, errorLines]);
+
+    useEffect(() => {
         if (sEditor) {
             if (monacoRef.current && monacoRef.current.querySelector('.view-line')) {
                 const height = Number((monacoRef.current.querySelector('.view-line') as HTMLDivElement).style.height.replace(/[^0-9.]/g, ''));
@@ -195,7 +172,7 @@ export const MonacoEditor = (props: MonacoEditorProps) => {
 
     return (
         <div data-testid="monaco-editor" ref={monacoRef} onClick={notifySelection} style={{ width: '100%', height: '100%' }}>
-            <Editor height="100%" width="100%" language={sCurrentLang} value={pText} theme="my-theme" onChange={handleChange} onMount={handleMount} options={monacoOptions} />
+            <Editor height="100%" width="100%" language={sCurrentLang} value={pText} theme={EDITOR_THEME} onChange={handleChange} onMount={handleMount} options={monacoOptions} />
         </div>
     );
 };

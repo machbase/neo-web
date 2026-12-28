@@ -45,7 +45,7 @@ export const DBExplorerContextMenu = ({
         return (
             <ContextMenu isOpen={pContextInfo.open} position={{ x: pContextInfo.x, y: pContextInfo.y }} onClose={closeContextMenu}>
                 <ContextMenu.Item onClick={dropTable}>
-                    <Delete />
+                    <Delete size={16} />
                     <span>{t('database-ui.drop-table.label')}</span>
                 </ContextMenu.Item>
             </ContextMenu>

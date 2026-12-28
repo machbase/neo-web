@@ -16,9 +16,12 @@ it('translates credential controls and preserves token and certificate names', a
         render(<RecoilRoot><SecurityKeySide /></RecoilRoot>);
         expect(await screen.findByText('TOKEN_USER')).toBeInTheDocument();
         expect(screen.getByText('CERT_SQL')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: '토큰 새로고침' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: '토큰 새로고침' }));
+        expect(screen.getByTestId('security-new-token')).toHaveAccessibleName('새 토큰');
+        expect(screen.getByTestId('security-new-certificate')).toHaveAccessibleName('새 인증서');
+        expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '새로고침' }));
         await waitFor(() => expect(getApiTokens).toHaveBeenCalledTimes(2));
+        expect(getKeyList).toHaveBeenCalledTimes(2);
         expect(screen.getByText('nt_****')).toBeInTheDocument();
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });

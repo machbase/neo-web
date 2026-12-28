@@ -1,4 +1,4 @@
-import { APP_CHART_LINE, resolveEchartsColor } from '@/design-system/theme';
+import { APP_CHART_LINE, resolveEchartsColor, resolvePageColor } from '@/design-system/theme';
 
 /**
  * The Tag Analyzer chart's own colours under the app theme.
@@ -30,9 +30,12 @@ const TOKEN_FOR_LITERAL: Record<string, string> = {
     'rgba(245, 247, 250, 0.32)': 'color-mix(in srgb, var(--neo-bg-elevated, rgb(245, 247, 250)) 32%, transparent)',
 };
 
+/** The panel chart's ground: the page's, on the workspace's sheet. */
+const GROUND = '#252525';
+
 /** Each literal the options use → its colour under the current theme (itself with no theme). */
 export const resolveTagAnalyzerChartColors = (): Map<string, string> =>
-    new Map(Object.entries(TOKEN_FOR_LITERAL).map(([aLiteral, aToken]) => [aLiteral, resolveEchartsColor(aToken, aLiteral)]));
+    new Map(Object.entries(TOKEN_FOR_LITERAL).map(([aLiteral, aToken]) => [aLiteral, (aLiteral === GROUND ? resolvePageColor : resolveEchartsColor)(aToken, aLiteral)]));
 
 const swapInHtml = (aHtml: string, aColors: Map<string, string>) =>
     aHtml.replace(/color:\s*(#[0-9a-fA-F]{6})/g, (aMatch, aHex: string) => {

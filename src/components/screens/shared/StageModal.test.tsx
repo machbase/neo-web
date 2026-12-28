@@ -1,0 +1,27 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createStage, hasStage } from '@/api/repository/stages';
+import { StageModal } from './StageModal';
+
+jest.mock('@/api/repository/stages', () => ({ createStage: jest.fn(), hasStage: jest.fn() }));
+const mockCreate = createStage as jest.Mock;
+
+const register = async () => {
+    render(<StageModal pOnClose={jest.fn()} pOnDone={jest.fn()} />);
+    fireEvent.change(screen.getByTestId('stage-register-name'), { target: { value: 'nope' } });
+    fireEvent.change(screen.getByTestId('stage-register-folder'), { target: { value: '/data/nope' } });
+    await act(async () => void fireEvent.click(screen.getByTestId('stage-register-confirm')));
+};
+beforeEach(() => (hasStage as jest.Mock).mockResolvedValue({ ok: true, data: false }));
+
+it('tells what to check when a stage was refused, over what the server said', async () => {
+    mockCreate.mockResolvedValue({ ok: false, reason: 'MACHCLI-ERR-2848, ACCESS_DENIED' });
+    await register();
+    expect(screen.getByRole('alert')).toHaveTextContent(/The stage was not registered\.Check that the server has the \/data\/nope folder .*register stages\.MACHCLI-ERR-2848, ACCESS_DENIED$/);
+    expect(screen.getByText('MACHCLI-ERR-2848, ACCESS_DENIED').tagName).toBe('SMALL');
+});
+
+it('does not send anyone to the folder when the server did not answer', async () => {
+    mockCreate.mockResolvedValue({ ok: false, reason: 'The server did not answer.', unanswered: true });
+    await register();
+    expect(screen.getByRole('alert')).toHaveTextContent(/The stage was not registered\.The server is not answering\. Check the connection, then try again\.$/);
+});

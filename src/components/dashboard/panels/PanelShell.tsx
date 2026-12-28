@@ -48,7 +48,7 @@ export default function PanelShell({ contribution: { Body, chrome }, env, header
     const dark = !!facts.theme && DARK_CHART_THEMES.has(facts.theme);
     const background = facts.theme && ChartThemeBackgroundColor[facts.theme];
     return (
-        <div className={`panel-wrap${dark ? ' neo-dark-island' : ''}`} data-testid="wrap" style={{
+        <div className={`panel-wrap${dark ? ' neo-dark-island' : ''}`} data-testid="wrap" data-chart-theme={facts.theme} style={{
             backgroundColor: background || (env.surface === 'public' && !facts.extension ? 'transparent' : 'var(--neo-bg-secondary, #252525)'),
             color: facts.extension && facts.theme ? ChartThemeTextColor[facts.theme] : undefined,
         }}>

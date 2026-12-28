@@ -12,6 +12,7 @@ import { getRequestSession } from '@/api/core/requestSession';
 import { queueFileWrite, subscribeFileOperations } from '@/api/repository/fileWriteQueue';
 import { saveBoardFile } from '@/utils/boardFileSave';
 import { gActivePkgView, gOpenPkgViews } from '@/recoil/appStore';
+import { gLibraryTabDialog } from '@/recoil/library';
 import { TabsTestRoot } from '../testUtils';
 import { useTabCommands } from '../../store';
 import {
@@ -104,12 +105,14 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     const { result } = renderHook(() => ({
         read: useReadTabsTransaction(), commands: useTabRuntimeCommands(),
         openViews: useRecoilValue(gOpenPkgViews), activeView: useRecoilValue(gActivePkgView),
+        dialog: useRecoilValue(gLibraryTabDialog),
         active: [useActiveCamera(), useActiveKey(), useActiveToken(),
             useActiveTimer(), useActiveSubr(), useActiveBridge()],
     }), { wrapper: ({ children }) => (
         <TabsTestRoot initializeState={({ set }) => {
             set(gOpenPkgViews, ['old']);
             set(gActivePkgView, 'old');
+            set(gLibraryTabDialog, { kind: 'studio', tabId: 'old' });
         }}>{children}</TabsTestRoot>
     ) });
     const { commands, read } = result.current;
@@ -126,6 +129,7 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     });
     expect(result.current.openViews).toEqual(['old']);
     expect(result.current.activeView).toBe('old');
+    expect(result.current.dialog).toBeDefined();
     expect(result.current.active).toEqual(['::old', 0, 0, 0, 0, 'old']);
     const tickets = [controller.issue(['focus', 'sidePanel']), controller.issue(['focus', 'main']), controller.issue(['appView', 'old'])];
     const checkSave = pendingSave();
@@ -134,7 +138,7 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     expect(getTabSessionRevision()).toBe(before + 1);
     const id = `s${before + 1}-t1`;
     const state = read.getStateSnapshot();
-    expect(state.boards).toMatchObject([{ id, type: 'new', code: '' }]);
+    expect(state.boards).toMatchObject([{ id, type: 'home' }]);
     expect(state.selectedTabId).toBe(id);
     expect(state.meta.sessionRevision).toBe(before + 1);
     expect(state.meta.panelOrder).toEqual([id]);
@@ -145,6 +149,7 @@ test('종료 명령 한 번으로 이전 선택과 모든 요청, 강조 표시,
     expect(result.current.active).toEqual(Array(6).fill(undefined));
     expect(result.current.openViews).toEqual([]);
     expect(result.current.activeView).toBeNull();
+    expect(result.current.dialog).toBeUndefined();
     act(() => { expect(commands.allocateTabId()).toBe(`s${before + 1}-t2`); });
     await checkSave();
 });
@@ -172,7 +177,7 @@ test('실제 App에서 RecoilRoot가 사라져도 Go to Login은 이동 전에 �
         navigation.push([getTabSessionRevision(), getRequestSession()]);
         const id = `s${revision + 1}-t1`;
         expect(readCrashedStore.getStateSnapshot()).toMatchObject({
-            boards: [{ id, type: 'new' }], selectedTabId: id, meta: { sessionRevision: revision + 1, panelOrder: [id] },
+            boards: [{ id, type: 'home' }], selectedTabId: id, meta: { sessionRevision: revision + 1, panelOrder: [id] },
         });
     });
     render(<App />);
@@ -307,7 +312,7 @@ test('store.run 안에서 세션 종료 뒤 예외가 나도 이전 탭이 되�
     const nextRevision = before + 1;
     expect(getTabSessionRevision()).toBe(nextRevision);
     expect(result.current.read.getSessionRevision()).toBe(nextRevision);
-    expect(result.current.read.getBoards()).toMatchObject([{ id: `s${nextRevision}-t1`, type: 'new' }]);
+    expect(result.current.read.getBoards()).toMatchObject([{ id: `s${nextRevision}-t1`, type: 'home' }]);
     expect(result.current.commands.allocateTabId()).toBe(`s${nextRevision}-t2`);
 });
 
@@ -335,6 +340,6 @@ test('세션 종료의 파일 큐 알림 시점에는 이미 이전 탭이 사�
         });
     });
     act(() => exitTabSession(SessionExitReason.AuthExpired));
-    expect(seenBoardsDuringNotify).toEqual(['new']);
+    expect(seenBoardsDuringNotify).toEqual(['home']);
     await expect(saveOutcome).resolves.toBe(false);
 });

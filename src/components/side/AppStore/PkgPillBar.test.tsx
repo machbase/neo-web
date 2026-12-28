@@ -46,19 +46,11 @@ describe('PkgPillBar', () => {
         expect(container.querySelector('.pkg-pill-bar-catalog')).toBeInTheDocument();
     });
 
-    // Without it the bar reads as one row of chips that happens to be cut off at
-    // the left, rather than a fixed control beside a scrolling region.
-    test('a divider marks where the pinned region ends and the scrolling one begins', () => {
+    test('the bar is the pinned catalog button and the scroller, nothing between them', () => {
         const { container } = render(<PkgPillBar pOpen={['neo-pkg-a']} pActive={null} onSelect={jest.fn()} onClose={jest.fn()} />);
 
         const kids = [...(container.querySelector('.pkg-pill-bar') as HTMLElement).children].map((el) => el.className);
-        expect(kids).toEqual(['pkg-pill-bar-catalog pkg-pill-bar-catalog--active', 'pkg-pill-bar-divider', 'pkg-pill-bar-scroll']);
-    });
-
-    test('the divider is there even with no packages open, so the bar does not reflow on the first one', () => {
-        const { container } = render(<PkgPillBar pOpen={[]} pActive={null} onSelect={jest.fn()} onClose={jest.fn()} />);
-
-        expect(container.querySelector('.pkg-pill-bar-divider')).toBeInTheDocument();
+        expect(kids).toEqual(['pkg-pill-bar-catalog pkg-pill-bar-catalog--active', 'pkg-pill-bar-scroll']);
     });
 
     test('pills render in the order they were opened', () => {

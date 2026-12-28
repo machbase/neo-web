@@ -65,7 +65,7 @@ export const PkgPillBar = ({ pOpen, pActive, onSelect, onClose }: PkgPillBarProp
 
     return (
         <div
-            className={`pkg-pill-bar${sEdges.left ? ' pkg-pill-bar--fade-left' : ''}${sEdges.right ? ' pkg-pill-bar--fade-right' : ''}`}
+            className={`pkg-pill-bar${pActive !== null ? ' pkg-pill-bar--package' : ''}${sEdges.left ? ' pkg-pill-bar--fade-left' : ''}${sEdges.right ? ' pkg-pill-bar--fade-right' : ''}`}
             role="tablist"
             aria-label={t('pkg-version.open-packages.label')}
         >
@@ -82,16 +82,8 @@ export const PkgPillBar = ({ pOpen, pActive, onSelect, onClose }: PkgPillBarProp
                 title={t('pkg-version.catalog.label')}
                 onClick={() => onSelect(null)}
             >
-                <VscExtensions size={14} />
+                <VscExtensions size={16} />
             </button>
-
-            {/* THE PINNED / SCROLLING SEAM, MADE VISIBLE.
-                The chip does not move and everything to its right does, and with
-                nothing between them the bar read as one row of chips that had
-                simply been cut off at the left. This rule is where the fixed region
-                ends — it is the vertical counterpart of the bar's own bottom
-                border. Presentational only, hence aria-hidden. */}
-            <span className="pkg-pill-bar-divider" aria-hidden="true" />
 
             <div
                 className="pkg-pill-bar-scroll"
@@ -137,7 +129,7 @@ export const PkgPillBar = ({ pOpen, pActive, onSelect, onClose }: PkgPillBarProp
                                     onClose(name);
                                 }}
                             >
-                                <VscClose size={11} />
+                                <VscClose size={12} />
                             </button>
                         </span>
                     );

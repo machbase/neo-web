@@ -15,6 +15,14 @@
         margin: 0;
         padding: 0;
     }
+
+    // as narrow as the toast may be, whatever does not wrap in the message: the button after it stays in sight
+    > div,
+    .toast,
+    .toast__message,
+    .toast__message > * {
+        min-width: 0;
+    }
 }
 
 // Toast content
@@ -98,5 +106,28 @@
     100% {
         transform: translate3d(0, 0, 0) scale(1);
         opacity: 1;
+    }
+}
+
+// the button after a message (retry, undo)
+.toast__action {
+    flex: none;
+    padding: 4px 6px;
+    color: t.$accent-text;
+    font: inherit;
+    font-size: t.$font-size-base;
+    font-weight: 500;
+    background: none;
+    border: 0;
+    border-radius: t.$border-radius-sm;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -2px;
     }
 }

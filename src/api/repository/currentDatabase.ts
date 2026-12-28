@@ -47,6 +47,9 @@ export const ensureCurrentDatabase = observeCatalogue(sResolver.ensureCurrentDat
 /** Re-read `V$DATABASES` — the SQL editor's database chip calls this every time it opens. */
 export const refreshDatabases = observeCatalogue(sResolver.refreshDatabases);
 
+/** Require a successful, nonempty probe before a destructive write. */
+export const verifyDatabases = observeCatalogue(sResolver.verifyDatabases);
+
 /** Test seam. Not used by application code. */
 export const __resetCurrentDatabaseResolver = sResolver.reset;
 

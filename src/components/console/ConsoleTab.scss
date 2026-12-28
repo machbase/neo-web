@@ -1,14 +1,59 @@
+@use '@/design-system/tokens' as t;
+
 .console-tab-item {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
+    max-width: 200px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: t.rounded(7px);
+    box-sizing: border-box;
+    color: t.$console-tab-text;
+    font-size: 13px;
+    cursor: pointer;
 
-    .active-tab {
-        display: flex;
-        border-bottom: 2px inset var(--neo-console-marker, var(--neo-border-color-active, #005fb8));
+    &:hover {
+        background: t.$console-hover-bg;
+        color: t.$text-primary;
     }
-    .inactive-tab {
+
+    &[data-selected='true'] {
+        background: t.$console-selected-bg;
+        color: t.$text-primary;
+        font-weight: 500;
+    }
+
+    // none of it is in sight
+    .console-header--folded &[data-selected='true']:not(:hover) {
+        background: none;
+    }
+
+    .tab-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .tab_close {
         display: flex;
-        border-bottom: 2px inset transparent;
-        opacity: 0.4;
+        flex: none;
+        margin: 0 -4px 0 6px;
+        font-size: 14px;
+        opacity: 0;
+    }
+
+    &:hover .tab_close,
+    &[data-selected='true'] .tab_close {
+        opacity: 1;
+    }
+
+    // logs came while their lines were out of sight: 7px after the name, 8px from the tab's end
+    .tab-new {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        margin: 0 -2px 0 7px;
+        border-radius: 50%;
     }
 }

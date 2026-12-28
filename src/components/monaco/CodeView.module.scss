@@ -1,0 +1,79 @@
+@use '@/design-system/tokens' as t;
+
+.code {
+    // index.css gives every element the page's font
+    &,
+    * {
+        font-family: 'D2Coding', monospace;
+    }
+
+    font-size: 13px;
+    line-height: 20px;
+
+    > div {
+        display: flex;
+        min-height: 20px;
+        padding-right: 16px;
+        // a long document's lines off the screen are not laid out
+        content-visibility: auto;
+        contain-intrinsic-height: auto 20px;
+    }
+
+    i {
+        flex: none;
+        box-sizing: border-box;
+        width: 40px;
+        // with the numbers only: code without them starts where the words around it do
+        margin-left: 8px;
+        padding-right: 14px;
+        color: t.$text-muted;
+        font-style: normal;
+        text-align: right;
+        user-select: none;
+    }
+
+    span {
+        min-width: 0;
+        white-space: pre-wrap;
+        word-break: normal;
+        overflow-wrap: anywhere;
+    }
+
+    // the lines that stayed, behind it
+    button {
+        padding: 0;
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 20px;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover {
+            color: t.$text-primary;
+            text-decoration: underline;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: 1px;
+        }
+    }
+}
+
+.added {
+    background: t.alpha(t.$success-main, 0.14);
+
+    i {
+        color: t.$success-text;
+    }
+}
+
+.removed {
+    background: t.alpha(t.$error-main, 0.12);
+
+    i {
+        color: t.$error-text;
+    }
+}

@@ -177,7 +177,7 @@ describe('SQL editor: a run with nothing to run (#1606)', () => {
         expect(screen.getByTestId('sql-error').textContent).toBe('Network Error');
         expect(notice()).toBeNull();
         expect(screen.queryByText(WARNING)).toBeNull();
-        expect(mockChart.pQueryList).toEqual([]);
+        expect(mockChart.run).toBeUndefined();
         expect(screen.queryByText('Processing...')).toBeNull();
     });
 
@@ -257,14 +257,14 @@ describe('SQL editor: a run with nothing to run (#1606)', () => {
 
     test('from the CHART tab it moves to RESULT and keeps what the chart draws from', async () => {
         await runAt(2);
-        const before = mockChart.pQueryList;
+        const before = mockChart.run;
         fireEvent.click(screen.getByText('CHART'));
         expect(screen.queryByTestId('sql-result')).toBeNull();
         await runAt(1);
         expect(notice()).toBe(COMMENT);
         expect(rows()[0][0]).toBe('a0');
-        expect(mockChart.pQueryList).toBe(before);
-        expect(mockChart.pChartAixsList).toEqual(['N', 'I']);
+        expect(mockChart.run).toBe(before);
+        expect(mockChart.run.columns).toEqual(['N', 'I']);
     });
 
     test('a database that is gone replaces the notice with its error', async () => {

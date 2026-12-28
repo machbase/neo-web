@@ -43,6 +43,13 @@ export type OpenedFileResult =
           tazError?: TazDocumentErrorInfo;
       };
 
+export const boardContentError = (ext: string, parsed: unknown): Extract<OpenedFileResult, { ok: false }> | undefined => {
+    const error = validateBoardContent(ext, parsed);
+    if (!error) return;
+    if (ext === 'wrk') return { ok: false, error, code: 'worksheet-shape' };
+    return { ok: false, error, code: 'dashboard-shape', invalidPanels: isPlainObject(parsed) && isPlainObject(parsed.dashboard) };
+};
+
 const parseJson = (aText: string): { value: any } | { error: string | undefined } => {
     try {
         return { value: JSON.parse(aText) };
@@ -73,11 +80,8 @@ export const parseOpenedFile = (aExt: string, aText: string, aFileName: string, 
         }
     }
 
-    const sShapeError = validateBoardContent(aExt, sParsed.value);
-    if (sShapeError) {
-        if (aExt === 'wrk') return { ok: false, error: sShapeError, code: 'worksheet-shape' };
-        return { ok: false, error: sShapeError, code: 'dashboard-shape', invalidPanels: isPlainObject(sParsed.value?.dashboard) };
-    }
+    const sShapeError = boardContentError(aExt, sParsed.value);
+    if (sShapeError) return sShapeError;
 
     // Same repair the File Explorer applies (loadBoardFromFile) — opened raw, a board missing keys
     // such as `dashboard.timeRange` crashed on its first render (#1547). A panel it cannot repair is

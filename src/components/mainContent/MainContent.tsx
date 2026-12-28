@@ -4,11 +4,12 @@ import type { TabId } from '@/features/tabs/core';
 import { revisions } from '@/features/tabs/runtime/boardTransaction';
 import { EDITABLE_FILE_EXTENSIONS } from '@/features/tabs/core/fileCapabilities';
 import {
-    TabSplitLayoutProvider, TabTargetDatabaseProvider, type GBoardListType, useReadTabsTransaction,
+    TabSplitLayoutProvider, TabTargetDatabaseProvider, type GBoardListType, usePinnedTabId, useReadTabsTransaction,
     useSelectedTabId, useTabById, useTabMetaById, useTabOrder, useTabPanelIds, useTabRuntimeCommands, useTabShallowSelector,
 } from '@/features/tabs/runtime';
-import { Button, ErrorBoundary, Tabs } from '@/design-system/components';
+import { ErrorBoundary, Tabs } from '@/design-system/components';
 import Tab, { type TabDragState } from '@/design-system/components/Tabs/Tab';
+import { createPortal } from 'react-dom';
 import { Fragment, memo, useCallback, useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import useSaveCommand from '@/hooks/useSaveCommand';
 import { useAbortController } from '@/hooks/useAbortController';
@@ -17,9 +18,18 @@ import { saveBoardFile, type BoardFileSaveContext, type FileSaveErrorCode } from
 import { showFileSaveError } from '../side/FileExplorer/fileSaveError';
 import useMoveTab from '@/hooks/useMoveTab';
 import { extractionExtension } from '@/utils';
-import { Close, PlusCircle, VscMultipleWindows } from '@/assets/icons/Icon';
+import { Close, VscMultipleWindows } from '@/assets/icons/Icon';
 import { ContextMenu, Toast } from '@/design-system/components';
 import { TabContentRendererMap, tabContentKind, type TabContentRenderer } from './TabContentRendererMap';
+import { NewTabMenu } from './NewTabMenu';
+import { OpenTabsMenu } from './OpenTabsMenu';
+import { TabStrip } from './TabStrip';
+import { DocumentBand } from '@/components/screens/library/DocumentTab';
+import { DocumentTabDialogs } from '@/components/screens/library/DocumentTabDialogs';
+import { LibraryMenuItem } from '@/components/screens/library/LibraryMenuItem';
+import { docLinkOf } from '@/components/screens/library/docTab';
+import { useCloseTabs } from '@/components/screens/library/useCloseTabs';
+import { useDocTab } from '@/components/screens/library/useDocTab';
 import { SaveModal } from '../side/FileExplorer/SaveModal';
 import { useRevealPkgView } from '@/components/side/AppStore/pkgViews';
 
@@ -31,9 +41,9 @@ const DEFAULT_CONTEXT_MENU_STATE = {
 };
 
 // Keep each title's error boundary independent from its panel and other tabs.
-const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab> & { tabId: string }) {
+const TabHeader = memo(function TabHeader({ onCloseBroken, ...props }: React.ComponentProps<typeof Tab> & { tabId: string; onCloseBroken: (id: string) => void }) {
     const { t } = useTranslation();
-    const { tabId, pIdx, pOnCloseTab } = props;
+    const { tabId, pIdx, pIsPinned } = props;
     const resetKeys = useTabShallowSelector(({ tabById }) => {
         const meta = revisions(tabById[tabId as TabId]);
         return [meta?.remountRevision, meta?.fileLinkRevision, meta?.externalSyncRevision];
@@ -45,7 +55,7 @@ const TabHeader = memo(function TabHeader(props: React.ComponentProps<typeof Tab
                     name={`tab-title:${tabId}`}
                     variant="inline"
                     resetKeys={resetKeys}
-                    actions={[{ label: t('common.close.label'), testId: 'close-tab', onClick: () => pOnCloseTab(tabId) }]}
+                    actions={pIsPinned ? [] : [{ label: t('common.close.label'), testId: 'close-tab', onClick: () => onCloseBroken(tabId) }]}
                     fallbackStyle={{ width: 200, height: 40 }}
                 >
                     <Tab {...props} />
@@ -87,8 +97,9 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
                     name={`tab:${board.type}:${board.name || tabId}`}
                     variant="tab"
                     resetKeys={[tabMeta.remountRevision, tabMeta.selectedTableRevision, tabMeta.externalSyncRevision]}
-                    actions={[{ label: t('worksheet-result.close-tab.label'), testId: 'close-tab', onClick: () => onClose(tabId) }]}
+                    actions={board.type === 'home' ? [] : [{ label: t('worksheet-result.close-tab.label'), testId: 'close-tab', onClick: () => onClose(tabId) }]}
                 >
+                    <DocumentBand tabId={tabId} over />
                     <Renderer
                         {...props}
                         key={tabMeta.remountRevision}
@@ -105,19 +116,22 @@ const TabPanelContent = memo(function TabPanelContent({ tabId, onClose, onSave, 
 
 const isSaveCheck = (type: string) => type !== 'taz' && EDITABLE_FILE_EXTENSIONS.some(ext => ext === type);
 
-const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, pSetDragStat, pDragStat }: any) => {
+/** `pTabBarSlot`: where the tab bar is drawn — the row over the side panel and the page (Home). It is one part with
+ *  the pages, so it stays in this component; null while the row is not there yet, undefined to draw it in place. */
+const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, pSetDragStat, pDragStat, pTabBarSlot }: any) => {
     const { t } = useTranslation();
     const tabIds: readonly string[] = useTabOrder();
+    const sPinnedId = usePinnedTabId();
     const sSelectedTab = useSelectedTabId();
     const panelIds = useTabPanelIds();
     const [saveOwner, setSaveOwner] = useState<GBoardListType>();
     const [sIsOpenModal, setIsOpenModal] = useState<boolean>(false);
     const [sBodyWidth, setBodyWidth] = useState<number>(0);
     const sSaveRequests = useAbortController();
+    const { save: saveDocument } = useDocTab();
     const { createSignal, isCurrentLifetime, releaseSignal } = sSaveRequests;
     const { getBoards: getSaveBoards, getStateSnapshot } = useReadTabsTransaction();
-    const { updateBoards, selectTab, selectTabAt, addNewTab, closeTab, closeOtherTabs, reorderTabById } = useTabRuntimeCommands();
-    const sTabRef = useRef(null);
+    const { updateBoards, selectTab, selectTabAt, closeTab, reorderTabById } = useTabRuntimeCommands();
     const [sTabContextMenu, setTabContextMenu] = useState(DEFAULT_CONTEXT_MENU_STATE);
     const [sTabDragInfo, setTabDragInfo] = useState<TabDragState>({ draggedTabId: null, targetTabId: null, end: false });
     const sBodyRef = useRef<any>(null);
@@ -127,20 +141,13 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
     // answers it.
     const revealPkgView = useRevealPkgView();
 
-    const handleMouseWheel = (e: any) => {
-        const scrollable: any = sTabRef.current;
-
-        if (scrollable) {
-            scrollable.scrollLeft += e.deltaY;
-        }
-    };
-
     // Tag Analyzer buffers its own shortcut until the board is ready.
     const handleSaveModalOpen = useCallback(async (ownerId?: string, revision?: number) => {
         const { boards, selectedTabId, meta } = getStateSnapshot();
         if (ownerId && meta.tabById[ownerId]?.meta.remountRevision !== revision) return;
         const sFilterBoard = boards.find(board => board.id === (ownerId ?? selectedTabId));
         if (sFilterBoard && isSaveCheck(sFilterBoard.type)) {
+            if (docLinkOf(sFilterBoard)) return void saveDocument(sFilterBoard.id);
             const sIsAlreadySave = sFilterBoard.path !== '';
 
             if (sIsAlreadySave) {
@@ -181,7 +188,7 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                 setSaveOwner(current => current ?? sFilterBoard);
             }
         }
-    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal]);
+    }, [getStateSnapshot, getSaveBoards, updateBoards, createSignal, isCurrentLifetime, releaseSignal, saveDocument]);
 
     const closeFailedDialog = (aClose: (aOpen: boolean) => void, aError: Error) => {
         aClose(false);
@@ -204,11 +211,26 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         closeTabContextMenu();
     }, [closeTab, closeTabContextMenu]);
 
+    // as the user closes them: a document of My workspace that is not saved is asked about first
+    const { request: requestClose } = useCloseTabs();
+    const askToCloseTab = useCallback((tabId: string) => {
+        requestClose({ tabId });
+        closeTabContextMenu();
+    }, [requestClose, closeTabContextMenu]);
+    const closeFromMenu = (others: boolean) => {
+        // the dialog gives the focus back to what has it as it opens, and the menu is about to go
+        menuTabRef.current?.focus({ preventScroll: true });
+        requestClose({ tabId: sTabContextMenu.targetTabId, others });
+        closeTabContextMenu();
+    };
+
     const handleMoveTab = (keyNumber: number) => selectTabAt(keyNumber - 1);
 
+    const menuTabRef = useRef<HTMLElement | null>(null);
     const handleTabContextMenu = useCallback((event: React.MouseEvent<HTMLButtonElement>, tabId: string) => {
         event.preventDefault();
         event.stopPropagation();
+        menuTabRef.current = event.currentTarget;
         setTabContextMenu({
             open: true,
             x: event.clientX,
@@ -234,10 +256,10 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         if (appName) void revealPkgView(appName);
     }, [sSelectedTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const { draggedTabId, targetTabId, end } = sTabDragInfo;
+    const { draggedTabId, targetTabId, end, shift } = sTabDragInfo;
     const dragStart = draggedTabId === null ? -1 : tabIds.indexOf(draggedTabId);
     const dragOver = targetTabId === null ? -1 : tabIds.indexOf(targetTabId);
-    const dragInfo = useMemo(() => ({ start: dragStart, over: dragOver }), [dragStart, dragOver]);
+    const dragInfo = useMemo(() => ({ start: dragStart, over: dragOver, shift }), [dragStart, dragOver, shift]);
     useLayoutEffect(() => {
         if (!end && (!draggedTabId || dragStart >= 0)) return;
         if (end && draggedTabId && targetTabId) reorderTabById(draggedTabId, targetTabId);
@@ -259,61 +281,74 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
         };
     }, []);
 
+    const tabHeader = (tabId: string, index: number) => (
+        <TabHeader
+            key={tabId}
+            tabId={tabId}
+            pSetSelectedTab={selectTab}
+            pIdx={index}
+            pTabDragInfo={dragInfo}
+            pSetTabDragInfo={setTabDragInfo}
+            pOnCloseTab={askToCloseTab}
+            onCloseBroken={closeTabById}
+            pOnContextMenu={handleTabContextMenu}
+            pIsMenuOpen={sTabContextMenu.open && sTabContextMenu.targetTabId === tabId}
+            pIsPinned={tabId === sPinnedId}
+        />
+    );
+
+    const tabBar = (
+        // its own failure: the bar breaking leaves the open page, and a page breaking the bar
+        <ErrorBoundary name="region:tab-bar" variant="inline">
+            <Tabs.Header>
+                <TabStrip
+                    pinned={
+                        <>
+                            {sPinnedId ? tabHeader(sPinnedId, tabIds.indexOf(sPinnedId)) : null}
+                            <NewTabMenu />
+                        </>
+                    }
+                    activeTabId={sSelectedTab}
+                    count={tabIds.length}
+                    onScroll={closeTabContextMenu}
+                    onDragOver={(e: React.DragEvent) => {
+                        e.preventDefault();
+                        const listEl = e.currentTarget as HTMLElement;
+                        const tabs = Array.from(listEl.querySelectorAll('button'));
+                        if (tabs.length === 0) return;
+                        const relativeX = e.clientX - listEl.getBoundingClientRect().left + listEl.scrollLeft;
+                        let targetIdx = tabs.length - 1;
+                        for (let i = 0; i < tabs.length; i++) {
+                            const tab = tabs[i] as HTMLElement;
+                            const midX = tab.offsetLeft + tab.offsetWidth / 2;
+                            if (relativeX < midX) {
+                                targetIdx = i;
+                                break;
+                            }
+                        }
+                        const id = tabIds.filter((tabId) => tabId !== sPinnedId)[targetIdx];
+                        if (!id) return;
+                        setTabDragInfo(prev => !prev.draggedTabId || prev.targetTabId === id ? prev : { ...prev, targetTabId: id });
+                    }}
+                >
+                    {tabIds.map((tabId, index) => (tabId === sPinnedId ? null : tabHeader(tabId, index)))}
+                </TabStrip>
+                <Tabs.Actions>
+                    <OpenTabsMenu tabIds={tabIds} onSelect={selectTab} />
+                </Tabs.Actions>
+            </Tabs.Header>
+        </ErrorBoundary>
+    );
+
     return (
-        <div ref={sBodyRef} style={{ width: '100%', height: '100%', background: 'var(--neo-bg-elevated, #2c2c2c)' }}>
+        <div ref={sBodyRef} style={{ width: '100%', height: '100%' }}>
             <Tabs.Root
                 selectedTab={sSelectedTab}
                 onTabSelect={(tab) => selectTab(tab.id)}
                 onTabClose={() => {}}
                 className="tabs-wrapper"
             >
-                <Tabs.Header>
-                    <Tabs.List
-                        onWheel={handleMouseWheel}
-                        onDragOver={(e: React.DragEvent) => {
-                            e.preventDefault();
-                            const listEl = e.currentTarget as HTMLElement;
-                            const tabs = Array.from(listEl.querySelectorAll('button'));
-                            if (tabs.length === 0) return;
-                            const relativeX = e.clientX - listEl.getBoundingClientRect().left + listEl.scrollLeft;
-                            let targetIdx = tabs.length - 1;
-                            for (let i = 0; i < tabs.length; i++) {
-                                const tab = tabs[i] as HTMLElement;
-                                const midX = tab.offsetLeft + tab.offsetWidth / 2;
-                                if (relativeX < midX) {
-                                    targetIdx = i;
-                                    break;
-                                }
-                            }
-                            const id = tabIds[targetIdx];
-                            if (!id) return;
-                            setTabDragInfo(prev => !prev.draggedTabId || prev.targetTabId === id ? prev : { ...prev, targetTabId: id });
-                        }}
-                    >
-                        {tabIds.map((tabId, index) => (
-                            <TabHeader
-                                key={tabId}
-                                tabId={tabId}
-                                pSetSelectedTab={selectTab}
-                                pIdx={index}
-                                pTabDragInfo={dragInfo}
-                                pSetTabDragInfo={setTabDragInfo}
-                                pOnCloseTab={closeTabById}
-                                pOnContextMenu={handleTabContextMenu}
-                            />
-                        ))}
-                    </Tabs.List>
-                    <Tabs.Actions>
-                        <Button
-                            data-testid="new-tab-button"
-                            aria-label={t('worksheet-result.new-tab.label')}
-                            size="icon"
-                            variant="ghost"
-                            icon={<PlusCircle size={14} />}
-                            onClick={addNewTab}
-                        />
-                    </Tabs.Actions>
-                </Tabs.Header>
+                {pTabBarSlot === undefined ? tabBar : pTabBarSlot ? createPortal(tabBar, pTabBarSlot) : null}
                 <Tabs.Content>
                     {panelIds.map(tabId => (
                         <Tabs.Panel key={tabId} tabId={tabId}>
@@ -340,24 +375,32 @@ const MainContent = ({ pExtentionList, pSideSizes, pDraged, pGetInfo, pGetPath, 
                     position={{ x: sTabContextMenu.x, y: sTabContextMenu.y }}
                     onClose={closeTabContextMenu}
                 >
-                    <ContextMenu.Item onClick={() => closeTabById(sTabContextMenu.targetTabId)}>
-                        <Close size={12} />
+                    <ContextMenu.Item onClick={() => closeFromMenu(false)} disabled={sTabContextMenu.targetTabId === sPinnedId}>
+                        <Close size={16} />
                         <span>{t('common.close.label')}</span>
                     </ContextMenu.Item>
                     <ContextMenu.Item
-                        onClick={() => {
-                            closeOtherTabs(sTabContextMenu.targetTabId);
-                            closeTabContextMenu();
-                        }}
-                        disabled={tabIds.length <= 1}
+                        onClick={() => closeFromMenu(true)}
+                        disabled={!tabIds.some((tabId) => tabId !== sPinnedId && tabId !== sTabContextMenu.targetTabId)}
                     >
-                        <VscMultipleWindows size={12} />
+                        <VscMultipleWindows size={16} />
                         <span>{t('worksheet-result.close-other.label')}</span>
                     </ContextMenu.Item>
+                    <LibraryMenuItem
+                        tabId={sTabContextMenu.targetTabId}
+                        onDone={(isAsking) => {
+                            // the dialog gives the focus back to what has it as it opens, and the menu is about to go
+                            if (isAsking) menuTabRef.current?.focus({ preventScroll: true });
+                            closeTabContextMenu();
+                        }}
+                    />
                 </ContextMenu>
             </Tabs.Root>
             {/* These dialogs sit outside every tab, so without their own boundary a failure would reach
                 region:main and take the whole tab strip with it. Close the dialog and say so instead. */}
+            <ErrorBoundary name="dialog:document" variant="unit">
+                <DocumentTabDialogs />
+            </ErrorBoundary>
             {saveOwner ? (
                 <ErrorBoundary name="dialog:save" variant="unit" onError={(aError) => closeFailedDialog(() => setSaveOwner(undefined), aError)}>
                     <SaveModal owner={saveOwner} pIsSave setIsOpen={handleIsSaveModal} saveRequests={sSaveRequests} />

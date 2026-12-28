@@ -5,13 +5,11 @@ import { getBackupDBList, getConnectableDatabases, getTableList } from '@/api/re
 import { getDatabases, isDatabaseWritable } from '@/utils/currentDatabaseState';
 import { refreshDatabases } from '@/api/repository/currentDatabase';
 import { getRequestSession } from '@/api/core/requestSession';
-import { MdRefresh } from '@/assets/icons/Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackupTableInfo, TableInfo } from './TableInfo';
 import { isCurUserEqualAdmin } from '@/utils';
-import { TbDatabasePlus } from 'react-icons/tb';
 import { DBMountModal } from './DBMountModal';
-import { LuDatabaseBackup } from 'react-icons/lu';
+import { LuDatabaseBackup, LuPlug } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { gBackupList } from '@/recoil/recoil';
 import { useExplorerTabs } from './useExplorerTabs';
@@ -39,13 +37,12 @@ export const DBExplorer = () => {
     const [sTypeFilters, setTypeFilters] = useState<TypeFilterMap>(() => readTypeFilters());
     const [sIsNarrow, setIsNarrow] = useState<boolean>(false);
     const sPanelRef = useRef<HTMLDivElement | null>(null);
-    const [sCollapseTree, setCollapseTree] = useState(true);
     const [sRefresh, setRefresh] = useState<number>(0);
     const refreshAttempt = useRef(0);
     // a failed table-list read and when the tree on screen was last read (issue #1570 F-180)
     const [sLoadError, setLoadError] = useState<{ reason?: string }>();
     const [sLoadedAt, setLoadedAt] = useState<number | undefined>(undefined);
-    const [sLoading, setLoading] = useState<boolean>(false);
+    const [sLoading, setLoading] = useState<boolean>(true);
     const [mountModalOpen, setMountModalOpen] = useState<boolean>(false);
     const { openBackup } = useExplorerTabs();
     const [sBackupList, setBackupList] = useRecoilState<any[]>(gBackupList);
@@ -315,6 +312,18 @@ export const DBExplorer = () => {
         return () => sObserver.disconnect();
     }, []);
 
+    const sState = (
+        <Side.State
+            data-testid="db-explorer-load-error"
+            pLoading={sLoading}
+            pError={sLoadError && (sLoadError.reason ?? t('database-ui.table-list-failed.error'))}
+            pLoadedAt={sLoadedAt}
+            pIsEmpty={sDBList.length === 0}
+            pEmpty={t('workspace.controls.no-databases.message')}
+            pOnRetry={init}
+        />
+    );
+
     return (
         <>
             <div ref={sPanelRef} className={`db-explorer-search-wrap ${sIsNarrow ? 'is-narrow' : ''}`}>
@@ -331,15 +340,14 @@ export const DBExplorer = () => {
             </div>
             <Side.Container data-testid="db-explorer-side" splitSizes={sSideSizes} onSplitChange={setSideSizes}>
                 <Side.Section>
-                    <Side.Collapse pCallback={() => setCollapseTree(!sCollapseTree)} pCollapseState={sCollapseTree}>
-                        <span>{t('database-ui.db-explorer.label')}</span>
+                    <Side.HeaderActions>
                         <Button.Group>
                             {isCurUserEqualAdmin() && (
                                 <>
                                     <Button
                                         size="side"
                                         variant="ghost"
-                                        icon={<LuDatabaseBackup size={12} style={{ padding: 4 }} />}
+                                        icon={<LuDatabaseBackup size={16} />}
                                         isToolTip
                                         toolTipContent={t('database-ui.backup.label')}
                                         toolTipPlace="bottom-end"
@@ -349,7 +357,7 @@ export const DBExplorer = () => {
                                     <Button
                                         size="side"
                                         variant="ghost"
-                                        icon={<TbDatabasePlus size={14} style={{ padding: 4 }} />}
+                                        icon={<LuPlug size={16} />}
                                         isToolTip
                                         toolTipContent={t('database-ui.mount.label')}
                                         toolTipPlace="bottom-end"
@@ -358,30 +366,23 @@ export const DBExplorer = () => {
                                     />
                                 </>
                             )}
-                            <Button
-                                size="side"
-                                variant="ghost"
-                                icon={<MdRefresh size={16} />}
-                                isToolTip
-                                toolTipContent={t('database-ui.refresh.label')}
-                                onClick={(aEvent: any) => init(aEvent)}
-                                data-testid="db-explorer-refresh" aria-label={t('database-ui.refresh.label')}
-                            />
+                            <Side.Refresh aria-label={t('database-ui.refresh.label')} data-testid="db-explorer-refresh" pLoading={sLoading} onClick={init} />
                         </Button.Group>
-                    </Side.Collapse>
-                    {sLoadError && <Side.LoadError data-testid="db-explorer-load-error" pReason={sLoadError.reason ?? t('database-ui.table-list-failed.error')} pLastLoadedAt={sLoadedAt} pRetrying={sLoading} pOnRetry={init} />}
+                    </Side.HeaderActions>
+                    {/* a failure goes across the panel over the rows, the rest where the rows are */}
+                    {sLoadError && sState}
                     <Side.List>
+                        {!sLoadError && sState}
                         {/* DB LIST — a search that matches nothing takes the database rows with
                             it. Leaving them as a row of `0/14` chevrons over an empty tree looks
                             like the nodes failed to expand rather than like a search that found
                             nothing, and the count beside the input already says how many exist. */}
                         {sView.dbList.length !== 0 &&
-                            sCollapseTree &&
                             !(sView.hasQuery && sView.matchedTotal === 0) &&
                             sView.dbList.map((aDB: any, aIdx: number) => {
                                 return (
                                     // Each database, user and table row keeps its own failure (#1547).
-                                    <ErrorBoundary key={aIdx} name={`db-row:${aDB?.dbName ?? aIdx}`} variant="inline" resetKeys={[aDB]} fallbackStyle={{ height: 22 }}>
+                                    <ErrorBoundary key={aIdx} name={`db-row:${aDB?.dbName ?? aIdx}`} variant="inline" resetKeys={[aDB]} fallbackStyle={{ height: 27 }}>
                                     <TableInfo
                                         pShowHiddenObj={true}
                                         pValue={aDB}
@@ -398,9 +399,9 @@ export const DBExplorer = () => {
                                     </ErrorBoundary>
                                 );
                             })}
-                        {/* The section header stays, so the panel never looks dead — only the
+                        {/* The title row stays, so the panel never looks dead — only the
                             rows under it are gone, with the way back on the line below. */}
-                        {sCollapseTree && sView.hasQuery && sView.matchedTotal === 0 && sView.dbList.length !== 0 && (
+                        {sView.hasQuery && sView.matchedTotal === 0 && sView.dbList.length !== 0 && (
                             <div className="db-explorer-empty">
                                 <div className="db-explorer-empty-text">{t('database-ui.no-items.label')}</div>
                                 <button type="button" className="db-explorer-inline-link" onClick={() => setQuery('')}>

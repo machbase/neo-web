@@ -1,4 +1,4 @@
-import { APP_CHART_LINE, resolveEchartsColor } from '@/design-system/theme';
+import { APP_CHART_LINE, resolveEchartsColor, resolvePageColor } from '@/design-system/theme';
 import { DATA_VIEWER_CHART_PALETTE, type DataViewerChartPalette } from './dataViewerModel';
 
 /**
@@ -25,5 +25,9 @@ const TOKENS: Record<keyof DataViewerChartPalette, string> = {
 
 export const resolveDataViewerChartPalette = (): DataViewerChartPalette =>
     Object.fromEntries(
-        (Object.keys(TOKENS) as Array<keyof DataViewerChartPalette>).map((aKey) => [aKey, resolveEchartsColor(TOKENS[aKey], DATA_VIEWER_CHART_PALETTE[aKey])]),
+        (Object.keys(TOKENS) as Array<keyof DataViewerChartPalette>).map((aKey) => {
+            // the ground is the page's; the lines and texts keep their step from it
+            const sResolve = aKey === 'background' ? resolvePageColor : resolveEchartsColor;
+            return [aKey, sResolve(TOKENS[aKey], DATA_VIEWER_CHART_PALETTE[aKey])];
+        }),
     ) as DataViewerChartPalette;
