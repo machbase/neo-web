@@ -61,11 +61,6 @@ export const gTables = atom<any>({
     default: [],
 });
 
-export const gRollupTableList = atom<any>({
-    key: 'gRollupTableList',
-    default: [],
-});
-
 export const gKeyList = atom<any>({
     key: 'gKeyList',
     default: [] as any,

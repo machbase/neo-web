@@ -208,3 +208,30 @@ async function verifyUnknownMove(type:string,mode:string,status:number){
  await act(async()=>{expect(await saveBoardFile({board:current,target,saveAs:true,getSaveBoards:()=>view.result.current.state[0],onUncertain:jest.fn(),onSuccess:(submitted,context)=>view.result.current.state[1](boards=>applySaveAsResult(boards,{owner:current,target,fileType:type,submitted,sourceIsCurrent:context.isLatestAction,confirmed:false,isSaving:context.isSaving}))})).toBe(true);});
  expect(writes).toEqual(['/rescue.'+type]);expect(view.result.current.state[0].map(b=>b.id)).toEqual(['owner','sql']);expect(view.result.current.state[0][1]).toEqual(sql);expect(isBoardSaved(view.result.current.state[0][0])).toBe(true);view.unmount();
 }
+
+test.each([401, 403])('a failed HTTP %i readback stays protected after a rejected delete refreshes the disk copy', async status => {
+    const name = 'keep.dsh', source = { ...board('dsh', name, 'OLD'), ...doc('dsh', 'DRAFT') };
+    const path = '/src/' + name;
+    rememberFileIdentity(path, path);
+    const disk = doc('dsh', 'DISK');
+    let reads = 0;
+    jest.mocked(request).mockImplementation(async (config: any) => {
+        if (config.url === '/api/files/') return { data: { isDir: true, children: [{ name: 'src', isDir: true }] } };
+        if (config.url === '/api/files/src/') return { data: { isDir: true, children: [{ name }] } };
+        if (config.method === 'GET' && ++reads > 1) return JSON.stringify(disk);
+        return { status: config.method === 'POST' ? status : config.method === 'DELETE' ? 403 : 500, headers: {}, data: { success: false } };
+    });
+    const { result } = renderHook(() => ({ moves: useFileMoveTabs(), state: useBoardState() }), {
+        wrapper: ({ children }) => <TabsTestRoot initialBoards={[source] as any}>{children}</TabsTestRoot>,
+    });
+    const save = () => saveBoardFile({
+        board: result.current.state[0][0], onSuccess: () => fail('unexpected write'),
+        onUncertain: () => result.current.state[1](tabs => invalidateFileSaveResult(tabs, source)),
+    });
+    await act(async () => { expect(await save()).toBe(false); });
+    expect(result.current.state[0][0]).toMatchObject({ savedBaseline: { status: 'unconfirmed' } });
+    await act(async () => { await deleteFile('src', name, { handlers: result.current.moves(path) }); });
+    expect(result.current.state[0][0]).toMatchObject({ dashboard: doc('dsh', 'DRAFT').dashboard, savedCode: JSON.stringify(disk.dashboard), savedBaseline: { conflict: true } });
+    expect(await save()).toBe(false);
+    expect(jest.mocked(request).mock.calls.filter(([c]: any) => c.method === 'POST')).toHaveLength(1);
+});

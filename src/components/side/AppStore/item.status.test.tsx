@@ -158,3 +158,24 @@ test('a detail tab opened during recovery follows the current catalog when the j
     );
     expect(screen.getByRole('button', { name: 'Uninstall' })).toBeEnabled();
 });
+
+test('the published version stays protected while retry of a withdrawn version asks first', async () => {
+    const notes = { ...MEDIA, name: 'notes', installed_version: '3.3.2', installed_unpublished: true };
+    renderCards([notes, { ...MEDIA, installed_version: '3.3.2' }]);
+    expect(within(card(MEDIA.name)).queryByRole('button', { name: /Retry/ })).toBeNull();
+    fireEvent.click(within(card('notes')).getByRole('button', { name: /Retry/ }));
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    expect(document.querySelector('.pkg-plan-row')?.textContent).toContain('3.3.2');
+    expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled();
+});
+
+test('a different build of the installed version cannot be retried', () => {
+    renderCards([{ ...MEDIA, installed_version: '3.3.2+linux', installed_unpublished: true, versions: [hub('3.3.2+windows')] }]);
+    expect(within(card(MEDIA.name)).queryByRole('button', { name: /Retry/ })).toBeNull();
+});
+
+test('retry requires an actual source for the installed version', () => {
+    renderCards([{ ...MEDIA, installed_version: '3.3.2', installed_unpublished: true, versions: [] }]);
+    expect(within(card(MEDIA.name)).queryByRole('button', { name: /Retry/ })).toBeNull();
+    expect(within(card(MEDIA.name)).getByRole('button', { name: 'Uninstall' })).toBeEnabled();
+});

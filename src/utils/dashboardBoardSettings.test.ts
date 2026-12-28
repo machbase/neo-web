@@ -1,8 +1,7 @@
 // #1561: board settings a saved .dsh can carry but the dashboard used without checking.
 import { calcRefreshTime, isTimeRangeOutOfOrder } from './dashboardUtil';
 import { chartOptionNumber, liquidFillRatioCode } from './chartOptionNumber';
-import { DashboardChartOptionParser } from './DashboardChartOptionParser';
-import { DashboardChartOptionParser as PublicDashboardChartOptionParser } from '@/public-dashboard/utils/DashboardChartOptionParser';
+import { DashboardChartOptionParser } from '@/utils/DashboardChartOptionParser';
 import { unitFormatter } from './Chart/formatters';
 import { DefaultCommonOption, DefaultXAxisOption, DefaultYAxisOption, getDefaultSeriesOption } from './eChartHelper';
 
@@ -61,9 +60,9 @@ describe('numeric chart options', () => {
     });
 
     it.each([
-        ['editor', DashboardChartOptionParser],
-        ['public dashboard', PublicDashboardChartOptionParser],
-    ])('opens a Gauge whose Min or Max was cleared on the default (%s)', (_aName, aParse) => {
+        ['editor', undefined],
+        ['public dashboard', {}],
+    ] as const)('opens a Gauge whose Min or Max was cleared on the default (%s)', (_aName, policy) => {
         const sPanel = {
             type: 'Gauge',
             chartOptions: { ...getDefaultSeriesOption('gauge'), min: '', max: '' },
@@ -75,7 +74,7 @@ describe('numeric chart options', () => {
             version: '1.0.1',
         };
 
-        const sOption: any = aParse(sPanel, [], { startTime: 0, endTime: 1 });
+        const sOption: any = DashboardChartOptionParser(sPanel, [], { startTime: 0, endTime: 1 }, policy);
 
         expect(sOption.series[0].min).toBe(0);
         expect(sOption.series[0].max).toBe(100);

@@ -38,3 +38,9 @@ test('shiftTimeRangeBounds preserves sub-millisecond spans and round-trips clean
     });
     expect(shiftTimeRangeBounds(0, 1000, 'r')).toEqual({ start: 500, end: 1500 });
 });
+
+test('formatTimeValue throws for unrecognized range objects while preserving legacy Moment inputs', () => {
+    expect(() => formatTimeValue({ value: 1709287200000 } as unknown as string)).toThrow(TypeError);
+    expect(formatTimeValue({ year: 2026, month: 1 } as unknown as string)).toBe('2026-02-01 00:00:00');
+    expect(formatTimeValue([2026, 1, 1] as unknown as string)).toBe('2026-02-01 00:00:00');
+});

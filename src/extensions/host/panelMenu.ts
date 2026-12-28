@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, isValidElement, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ContextType, type ReactNode } from 'react';
 import type { ExtensionPanelMenuAnchor, ExtensionPanelMenuItem, ExtensionPanelMenuSurface } from '../types';
 import { ExtensionPanelContext } from './panelContext';
 import { runExtensionAction } from './extensionAction';
@@ -23,6 +23,7 @@ export interface PanelMenuEntry {
     id: string;
     label: string;
     icon?: ReactNode;
+    iconContext: ContextType<typeof ExtensionPanelContext>;
     position: Position;
     disabled: boolean;
     checked?: boolean;
@@ -54,7 +55,7 @@ function sameIcon(a: unknown, b: unknown, depth = 0): boolean {
 }
 
 function samePresentation(a: PanelMenuEntry, b: PanelMenuEntry) {
-    return a.id === b.id && a.label === b.label && sameIcon(a.icon, b.icon)
+    return a.id === b.id && a.label === b.label && a.iconContext === b.iconContext && sameIcon(a.icon, b.icon)
         && a.position === b.position && a.checked === b.checked && a.disabled === b.disabled;
 }
 
@@ -72,7 +73,7 @@ export class PanelMenuStore {
         return () => { this.listeners.delete(listener); };
     };
 
-    update(slot: Slot, items: readonly ExtensionPanelMenuItem[]) {
+    update(slot: Slot, items: readonly ExtensionPanelMenuItem[], panel: ContextType<typeof ExtensionPanelContext>) {
         const next: PanelMenuEntry[] = [];
         const callbacks = new Map<string, () => void>();
         for (const item of Array.isArray(items) ? items : []) {
@@ -84,11 +85,13 @@ export class PanelMenuStore {
             callbacks.set(id, item.onSelect);
             next.push({
                 id, label, icon: item.icon, position: position(item.placement), checked: typeof item.checked === 'boolean' ? item.checked : undefined,
+                // The popup is a sibling of the View that registered this icon.
+                iconContext: item.icon ? panel : null,
                 disabled: item.disabled === true,
                 owner: slot,
                 select: () => {
                     const action = slot.current.get(id);
-                    if (action) runExtensionAction(action, 'The panel menu action failed.');
+                    if (action && !panel?.isSuspended?.()) runExtensionAction(action, 'The panel menu action failed.');
                 },
             });
         }
@@ -128,7 +131,7 @@ export function usePanelMenu(items: readonly ExtensionPanelMenuItem[]): void {
     const store = useContext(PanelMenuContext);
     const active = panel?.timeEnabled && panel.info.surface === store?.surface ? store : null;
     const slot = useRef(new Map<string, () => void>());
-    useLayoutEffect(() => { active?.update(slot, items); });
+    useLayoutEffect(() => { active?.update(slot, items, panel); });
     useLayoutEffect(() => () => active?.remove(slot), [active]);
 }
 

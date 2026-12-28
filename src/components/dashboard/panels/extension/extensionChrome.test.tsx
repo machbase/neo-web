@@ -3,9 +3,8 @@ import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import MainPanel from '../Panel';
 import PublicPanel from '@/public-dashboard/components/panels/Panel';
 
-jest.mock('./ExtensionPanel', () => () => null);
-jest.mock('../chart/LineChart', () => () => null);
-jest.mock('@/public-dashboard/components/panels/chart/LineChart', () => () => null);
+jest.mock('@/components/dashboard/extensions/ExtensionPanelRenderer', () => () => null);
+jest.mock('@/components/dashboard/panelTypes/chartPipeline/PanelQueryController', () => () => null);
 
 test.each([['main', MainPanel], ['standalone', MainPanel], ['public', PublicPanel]] as const)(
     '%s extension chrome follows the host with no theme and keeps palette text readable', (surface, Panel) => {
@@ -46,3 +45,5 @@ test.each([['main', MainPanel], ['standalone', MainPanel], ['public', PublicPane
         }
     },
 );
+
+jest.mock('mermaid', () => ({ initialize: jest.fn(), run: jest.fn() }));

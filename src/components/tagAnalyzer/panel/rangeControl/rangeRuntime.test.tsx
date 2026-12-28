@@ -1488,3 +1488,39 @@ describe('panel range load failure', () => {
         expect(runtime.result.current.rangeLoadError).toBeUndefined();
     });
 });
+
+describe('time-axis interaction snapping', () => {
+    it('keeps ordinary multi-second time zoom transitions on integer milliseconds while preserving sub-ms data', () => {
+        const full = { start: 1709256800000, end: 1709309999000 };
+        const runtime = renderPanelRangeRuntime({
+            rangeState: {
+                range: { mainRange: full, navigatorRange: full },
+                fullRange: full,
+                navigatorRangeInput: { start: '', end: '' },
+            },
+        });
+        act(() => {
+            runtime.result.current.actions.applyRangeAction('zoom-in-large');
+            runtime.result.current.actions.applyRangeAction('zoom-in-large');
+        });
+        const main = runtime.result.current.rangeState!.range.mainRange;
+        expect(Number.isInteger(main.start)).toBe(true);
+        expect(Number.isInteger(main.end)).toBe(true);
+        expect(main).toEqual({ start: 1709281737031, end: 1709285061969 });
+        runtime.unmount();
+
+        const subMs = { start: 1796342400000.015625, end: 1796342402001.15625 };
+        const subRuntime = renderPanelRangeRuntime({
+            rangeState: {
+                range: { mainRange: subMs, navigatorRange: subMs },
+                fullRange: subMs,
+                navigatorRangeInput: { start: '', end: '' },
+            },
+        });
+        act(() => subRuntime.result.current.actions.applyRangeAction('zoom-in-large'));
+        const subMain = subRuntime.result.current.rangeState!.range.mainRange;
+        expect(Number.isInteger(subMain.start)).toBe(false);
+        expect(Number.isInteger(subMain.end)).toBe(false);
+        subRuntime.unmount();
+    });
+});

@@ -12,3 +12,16 @@ export const readViewPath = (aStored: string | null): string | null => {
         return null;
     }
 };
+
+export function consumeViewPath() {
+    let path: string | null = null;
+    for (const store of ['sessionStorage', 'localStorage'] as const) {
+        try {
+            path ??= readViewPath(window[store].getItem('view'));
+        } catch { /* The browser may block the storage getter itself. */ }
+        try {
+            window[store].removeItem('view');
+        } catch { /* Cleanup must not interrupt sign-in. */ }
+    }
+    return path;
+}

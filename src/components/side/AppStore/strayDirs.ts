@@ -60,9 +60,10 @@ export type InstalledDirVerdict = 'installed' | 'unclaimed' | 'strayArchive' | '
  * 1. THE CATALOG KNOWS THE NAME ⇒ `installed`, whatever its package.json says.
  *    This clause comes first on purpose and is not a shortcut: a directory named
  *    after a package the hub or the local archive publishes IS that package's
- *    install (both install paths produce exactly `/public/<package.json name>` —
- *    `pkg copy` copies the package's contents into it, and the archive install
- *    renames `{staging}/{root}` to it). The naming convention below only ever
+ *    install for display. ZIPs use the declared name. Hub packages go to the
+ *    catalog's install name, which may differ from the npm name. Before a
+ *    write, packageTarget checks that exception against the installed release.
+ *    The naming convention below only ever
  *    judges directories NOBODY has heard of — the same scoping the pre-existing
  *    `known` clause in `buildCatalog` already used for `isPkgDirName`.
  *

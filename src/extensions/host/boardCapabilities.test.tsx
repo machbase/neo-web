@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import toast, { useToasterStore } from 'react-hot-toast';
 import { openBoard, useBoardActive, useBoardRefresh } from '@machbase/neo-web';
@@ -125,4 +125,18 @@ describe('openBoard', () => {
         expect(readBoardFilePath(' 002.DSH', { trim: false })).toBe(' 002.DSH');
         expect(readBoardFilePath('   ', { trim: false })).toBeUndefined();
     });
+});
+
+test('an asynchronous refresh failure is reported and other listeners still run', async () => {
+    toast.remove();
+    const channel = new BoardRefreshChannel();
+    const next = jest.fn();
+    const failure = Promise.reject(Error('Async refresh failed'));
+    void failure.catch(() => {});
+    function Failing() { useBoardRefresh(() => failure); return null; }
+    render(<BoardRefreshContext.Provider value={channel}><Failing /></BoardRefreshContext.Provider>);
+    channel.subscribe(next);
+    await act(async () => { channel.emit(); });
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(renderHook(() => useToasterStore()).result.current.toasts.map(item => item.message)).toEqual(['Error: Async refresh failed']);
 });

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GBoardListType as Board } from './types';
-import { useTabTransaction } from './zustandTabStore';
+import { clearPanelDialog, isPanelDialogCurrent, markPanelDirty, registerPanelDialog } from './panelDialog';
+import { useTabsRuntimeStore, useTabTransaction } from './zustandTabStore';
 import { matchesOwnerSnapshot, type TabId, type TabsState } from '../core';
 import { toBoardView } from './boardProjection';
 import { getTabSessionRevision } from './sessionExit';
@@ -34,6 +35,16 @@ export function useTabOwner(ownerTabId: string, pinFile = false) {
             });
             return updated && read() ? updated : undefined;
         };
+        const tryCommit = (edit: (board: Board) => Board | undefined, activeOnly = false): CommitResult => run(tx => {
+            if (!matches(tx.getState()) || (activeOnly && tx.getSelectedTabId() !== owner.ownerTabId)) return { status: 'stale' };
+            const current = toBoardView(tx.getTab(owner.ownerTabId)!);
+            const next = edit(current);
+            if (!next) return { status: 'conflict' };
+            if (!matches(tx.getState()) || current !== toBoardView(tx.getTab(owner.ownerTabId)!)) return { status: 'stale' };
+            tx.updateTabs(boards => ({ boards: boards.map(board => board.id === owner.ownerTabId ? next : board) }));
+            const nextBoard = read(activeOnly);
+            return nextBoard ? { status: 'committed', nextBoard } : { status: 'stale' };
+        });
         const commitSave = (edit: (board: Board) => Board) => run(tx => {
             if (!matches(tx.getState())) return;
             tx.updateTabs(boards => ({
@@ -42,22 +53,34 @@ export function useTabOwner(ownerTabId: string, pinFile = false) {
             const updated = tx.getTab(owner.ownerTabId);
             return updated && toBoardView(updated);
         });
-        return { ...owner, matches, read, update, commitSave };
+        return { ...owner, matches, read, update, tryCommit, commitSave };
     }, [owner, run]);
 }
 
-export function useTabDialog(ownerTabId: string, pinFile = false) {
+type CommitResult = { status: 'committed'; nextBoard: Board } | { status: 'stale' } | { status: 'conflict' };
+
+export function useTabDialog(ownerTabId: string, pinFile = false, panelEditor = false) {
+    const store = useTabsRuntimeStore();
     const owner = useTabOwner(ownerTabId, pinFile);
     const [dialogInstanceId] = useState(() => Symbol('dialog'));
     const open = useRef<symbol | undefined>(dialogInstanceId);
     useLayoutEffect(() => {
         open.current = dialogInstanceId;
-        return () => { open.current = undefined; };
-    }, [dialogInstanceId]);
-    return useMemo(() => ({
-        ...owner, dialogInstanceId,
-        dismiss: () => { open.current = undefined; },
-        isOpen: () => open.current === dialogInstanceId,
-        current: () => open.current === dialogInstanceId ? owner.read() : undefined,
-    }), [owner, dialogInstanceId]);
+        const clear = panelEditor && registerPanelDialog(store, owner, dialogInstanceId);
+        return () => { open.current = undefined; if (clear) clear(); };
+    }, [dialogInstanceId, owner, panelEditor, store]);
+    return useMemo(() => {
+        const isOpen = () => open.current === dialogInstanceId && (!panelEditor || isPanelDialogCurrent(store, owner.ownerTabId, dialogInstanceId));
+        return {
+            ...owner, dialogInstanceId, isOpen,
+            dismiss: () => {
+                open.current = undefined;
+                if (panelEditor) clearPanelDialog(store, owner.ownerTabId, dialogInstanceId);
+            },
+            markDirty: () => { if (panelEditor && isOpen()) markPanelDirty(store, owner.ownerTabId, dialogInstanceId); },
+            tryCommit: (...args: Parameters<typeof owner.tryCommit>): CommitResult =>
+                isOpen() ? owner.tryCommit(...args) : { status: 'stale' },
+            current: () => isOpen() ? owner.read() : undefined,
+        };
+    }, [owner, dialogInstanceId, panelEditor, store]);
 }

@@ -1,13 +1,12 @@
-import { E_TQL_MAP } from '..';
+import { E_TQL_MAP } from '@/utils/TqlGenerator/MAP/types';
 import { literalReplacement } from '@/utils/dashboardVariableText';
-import { dashboardTqlPath } from '@/utils/dashboardTqlEndpoint';
+import { dashboardTqlPath, readDashboardStorage } from '@/utils/dashboardTqlEndpoint';
 
 export enum E_TQL_SCRIPT_LANGUAGE {
     JS = 'js',
 }
 enum E_TQL_SCRIPT_JS_UTILS {
     REQUEST_SAVE = 'REQUEST_SAVE',
-    REQUEST_DO = 'REQUEST_DO',
     REQUEST = 'REQUEST',
     DO = 'DO',
     YIELD = 'YIELD',
@@ -16,7 +15,6 @@ enum E_TQL_SCRIPT_JS_UTILS {
 /////////////////////// TEMPLATE ///////////////////////
 const template = {
     [E_TQL_SCRIPT_JS_UTILS.YIELD]: `$.yield(\${${E_TQL_SCRIPT_JS_UTILS.YIELD}});`,
-    [E_TQL_SCRIPT_JS_UTILS.REQUEST_DO]: `$.request(\${${E_TQL_SCRIPT_JS_UTILS.REQUEST}}).do(\${${E_TQL_SCRIPT_JS_UTILS.DO}});`,
     [E_TQL_SCRIPT_JS_UTILS.REQUEST]: `"\${URL}", {\nmethod: "\${METHOD}",\nheaders: {"Authorization": "Bearer \${TOKEN}" },\nbody: \${BODY}\n}`,
     [E_TQL_SCRIPT_JS_UTILS.REQUEST_SAVE]: `"\${URL}", {\nmethod: "\${METHOD}",\nbody: \${BODY}\n}`,
     [E_TQL_SCRIPT_JS_UTILS.DO]: `function (rsp) {\nif (rsp.error() !== undefined) return;\nrsp.\${METHOD}(\${CALLBACK})\n}`,
@@ -29,15 +27,13 @@ const RequestDo = (aReq: { method: 'POST'; url: string; body: string }, aDo: { m
     let doOpt = template[E_TQL_SCRIPT_JS_UTILS.DO];
     if (aReq.method) reqOpt = reqOpt.replace(`\${METHOD}`, aReq.method);
     if (aReq.url) reqOpt = reqOpt.replace(`\${URL}`, window.location.origin + aReq.url);
-    if (aReq.body) reqOpt = reqOpt.replace(`\${BODY}`, literalReplacement(aReq.body));
-    reqOpt = reqOpt.replace(`\${TOKEN}`, localStorage.getItem('accessToken') || '');
-    if (aDo) doOpt = doOpt.replace('${METHOD}', aDo.method).replace('${CALLBACK}', aDo.callback);
-    return template[E_TQL_SCRIPT_JS_UTILS.REQUEST_DO]
-        .replace(`\${${E_TQL_SCRIPT_JS_UTILS.REQUEST}}`, literalReplacement(reqOpt))
-        .replace(`\${${E_TQL_SCRIPT_JS_UTILS.DO}}`, literalReplacement(doOpt));
+    if (!opt?.isSave) reqOpt = reqOpt.replace('${TOKEN}', literalReplacement(readDashboardStorage('accessToken') || ''));
+    reqOpt = reqOpt.replace('${BODY}', literalReplacement(aReq.body));
+    doOpt = doOpt.replace('${METHOD}', aDo.method).replace('${CALLBACK}', literalReplacement(aDo.callback));
+    return `$.request(${reqOpt}).do(${doOpt});`;
 };
 const RequestDoQuick = (aBody: string, opt?: { isSave: boolean }) => {
-    const sURL = dashboardTqlPath(opt?.isSave);
+    const sURL = dashboardTqlPath(opt?.isSave, 'nestedScript');
     return RequestDo(
         {
             method: 'POST',

@@ -1,9 +1,10 @@
 import { parseRegistryResponse } from './registry';
-import { listenForRegistryChanges } from './registryChanges';
-import { requestRegistry } from './registryQuery';
+import { listenForRegistryChanges, type RegistryNotice } from './registryChanges';
 import { getRequestSession } from '@/api/core/requestSession';
 import { getUserName } from '@/utils';
-import type { ExtensionSurface, RegistryLoadResult } from './types';
+import type { RegistryLoadResult } from './base/types';
+
+export type RegistryQuery = () => Promise<unknown>;
 
 const empty = (): RegistryLoadResult => ({ status: 'idle', snapshot: { installs: new Map(), diagnostics: [] } });
 
@@ -11,16 +12,18 @@ const idle = empty();
 
 export class RegistryStore {
     private state = empty();
+    private displayed = this.state;
+    private readonly suspended = new Set<string>();
     private listeners = new Set<() => void>();
     private requestGen = 0;
     private owner?: string;
     private pending?: Promise<RegistryLoadResult>;
-    private importRecovery?: Promise<RegistryLoadResult>;
+    private importRecovery?: { promise: Promise<RegistryLoadResult>; finish: (result: RegistryLoadResult) => void };
     private disconnect?: () => void;
 
     constructor(
         private readonly surface: 'main' | 'standalone' | 'public',
-        private readonly read = () => requestRegistry(surface === 'public' ? 'public' : 'authenticated'),
+        private readonly read: RegistryQuery,
     ) {}
 
     private sessionKey() {
@@ -31,8 +34,14 @@ export class RegistryStore {
     private reset() {
         ++this.requestGen;
         this.pending = undefined;
+        this.suspended.clear();
+        this.displayed = this.state = empty();
+        this.finishImportRecovery();
+    }
+
+    private finishImportRecovery() {
+        this.importRecovery?.finish(this.displayed);
         this.importRecovery = undefined;
-        this.state = empty();
     }
 
     private syncOwner() {
@@ -46,7 +55,30 @@ export class RegistryStore {
 
     getOwnerKey = (): string => this.sessionKey();
 
-    getSnapshot = () => this.owner === this.sessionKey() ? this.state : idle;
+    getSnapshot = () => this.owner === this.sessionKey() ? this.displayed : idle;
+
+    isSuspended = (installName: string) => this.suspended.has(installName);
+
+    // Keep the last server snapshot intact. A failed read must never put a suspended
+    // installation back into the list used by panels, editor controls and the grid.
+    private displaySnapshot() {
+        if (!this.suspended.size) return this.state;
+        const installs = new Map(this.state.snapshot.installs);
+        for (const name of this.suspended) installs.delete(name);
+        return { ...this.state, snapshot: { ...this.state.snapshot, installs } };
+    }
+
+    private invalidate = ({ kind, installName }: RegistryNotice) => {
+        this.syncOwner();
+        const suspend = installName && (kind === 'unpublish' || kind === 'delete');
+        if (suspend) {
+            this.suspended.add(installName);
+            this.displayed = this.displaySnapshot();
+        }
+        // Advance the generation before subscribers can join a pre-notice read.
+        void this.reload();
+        if (suspend) for (const listener of this.listeners) listener();
+    };
 
     /** Callers opening panels together share an in-flight read. */
     refresh = (): Promise<RegistryLoadResult> => {
@@ -60,13 +92,14 @@ export class RegistryStore {
      */
     refreshForImport = (): Promise<RegistryLoadResult> => {
         this.syncOwner();
-        if (!this.importRecovery) {
-            const recovery = this.reload().finally(() => {
-                if (this.importRecovery === recovery) this.importRecovery = undefined;
-            });
-            this.importRecovery = recovery;
-        }
-        return this.importRecovery;
+        if (this.importRecovery) return this.importRecovery.promise;
+        // A later publication can supersede this read even while the network
+        // request is stuck. Release all waiting importers on the next snapshot.
+        let finish!: (result: RegistryLoadResult) => void;
+        const promise = new Promise<RegistryLoadResult>(resolve => { finish = resolve; });
+        this.importRecovery = { promise, finish };
+        void this.reload();
+        return promise;
     };
 
     /** A commit may arrive during an existing read. Only the newest generation may publish. */
@@ -78,14 +111,19 @@ export class RegistryStore {
             try {
                 next = { status: 'ready', snapshot: parseRegistryResponse(await this.read()) };
             } catch (error) {
-                next = { status: 'error', snapshot: this.state.snapshot, message: error instanceof Error ? error.message : String(error) };
+                // Even an empty successful read can identify withdrawn panels.
+                const initial = this.state.status === 'idle' || (this.state.status === 'error' && this.state.initial);
+                next = { status: 'error', initial, snapshot: this.state.snapshot, message: error instanceof Error ? error.message : String(error) };
             }
             if (this.syncOwner() && this.listeners.size && localStorage.getItem('accessToken')) return this.refresh();
-            if (generation !== this.requestGen) return this.pending ?? this.state;
+            if (generation !== this.requestGen) return this.pending ?? this.displayed;
+            if (next.status === 'ready') this.suspended.clear();
             this.state = next;
+            this.displayed = this.displaySnapshot();
+            this.finishImportRecovery();
             this.pending = undefined;
             for (const listener of this.listeners) listener();
-            return next;
+            return this.displayed;
         };
         this.pending = Promise.resolve().then(run);
         return this.pending;
@@ -94,7 +132,7 @@ export class RegistryStore {
     subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
         if (this.listeners.size === 1) {
-            const stopChanges = listenForRegistryChanges(this.reload);
+            const stopChanges = listenForRegistryChanges(this.invalidate);
             const onEnter = () => { if (document.visibilityState === 'visible') void this.refresh(); };
             const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) void this.refresh(); };
             const onLoginChange = (event: StorageEvent) => {
@@ -126,14 +164,4 @@ export class RegistryStore {
             }
         };
     };
-}
-
-const main = new RegistryStore('main');
-const standalone = new RegistryStore('standalone');
-const publicView = new RegistryStore('public');
-
-export function getRegistryStore(surface: ExtensionSurface): RegistryStore {
-    if (surface === 'public') return publicView;
-    if (surface === 'standalone') return standalone;
-    return main;
 }

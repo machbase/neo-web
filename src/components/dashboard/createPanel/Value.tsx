@@ -3,10 +3,42 @@ import { Close, PlusCircle } from '@/assets/icons/Icon';
 import { SEPARATE_DIFF } from '@/utils/dashboardUtil';
 import { DIFF_LIST } from '@/utils/aggregatorConstants';
 import { Page, Button, InputSelect, Input as DSInput } from '@/design-system/components';
-import { useEffect, useState } from 'react';
-import { displayJsonPathLabel, isJsonTypeColumn, normalizeJsonPath, parseJsonValueField } from '@/utils/dashboardJsonValue';
+import { useState } from 'react';
+import { displayJsonPathLabel, isJsonTypeColumn, parseJsonValueField } from '@/utils/dashboardJsonValue';
 import { FIELD_ALIGN_SPACER_STYLE, FIELD_ROW_STYLE, FIELD_STACK_STYLE, FIELD_STYLE, WIDE_FIELD_STYLE } from './layout';
 import fieldStyles from './fields.module.scss';
+
+export function JsonKeyInput({ savedKey, identity, options, onCommit, markDirty, available = true }: {
+    available?: boolean;
+    savedKey: string;
+    identity: unknown;
+    options: { label: string; value: string }[];
+    onCommit: (text: string) => void;
+    markDirty?: () => void;
+}) {
+    const { t } = useTranslation();
+    const [draft, setDraft] = useState<{ text: string; savedKey: string; identity: unknown }>();
+    const current = draft && draft.savedKey === savedKey && draft.identity === identity ? draft : undefined;
+    if (draft && !current) setDraft(undefined);
+    if (!available && !current) return null;
+    const commit = (text?: string) => {
+        setDraft(undefined);
+        if (text !== undefined) onCommit(text);
+    };
+    const label = displayJsonPathLabel(savedKey);
+    return <InputSelect
+        label={t('panel-block.json-key.label')}
+        labelPosition="left" labelAlign="right" type="text"
+        options={options} value={current?.text ?? label} selectValue={savedKey}
+        onChange={event => {
+            const text = event.target.value;
+            if (text !== label) markDirty?.();
+            setDraft({ text, savedKey, identity });
+        }}
+        onBlur={() => commit(current?.text)} onSelectChange={commit}
+        size="md" style={FIELD_STYLE} data-testid="json-key" menuTestId="dashboard-panel-editor-select-menu"
+    />;
+}
 
 const Value = ({
     pValue,
@@ -18,8 +50,7 @@ const Value = ({
     pPanelOption,
     pAddValue,
     pRemoveValue,
-    pJsonPathOptions,
-    pChangeJsonKeyOption,
+    pJsonKeyInput,
     /**
      * Whether the table has no column this field could plot. Decided by Block, not here: an empty
      * `pColumnList` alone cannot tell a table with nothing to plot from one whose columns are
@@ -33,19 +64,6 @@ const Value = ({
     const sParsedJsonValue = parseJsonValueField(pValue.value);
     const sValueField = sParsedJsonValue?.column ?? pValue.value;
     const sJsonColumn = sJsonColumnList.some((aItem: any) => aItem[0] === sValueField) ? sValueField : '';
-    const sJsonKey = normalizeJsonPath(pValue.jsonKey || sParsedJsonValue?.path || '');
-    const [sJsonKeyInputDraft, setJsonKeyInputDraft] = useState<string | undefined>(undefined);
-
-    useEffect(() => {
-        setJsonKeyInputDraft(undefined);
-    }, [pValue.id, sJsonColumn, sJsonKey]);
-
-    const commitJsonKeyInput = () => {
-        if (sJsonKeyInputDraft === undefined) return;
-        pChangeJsonKeyOption(sJsonKeyInputDraft, pValue.id);
-        setJsonKeyInputDraft(undefined);
-    };
-
     return (
         <div className={fieldStyles['field-stack']} style={FIELD_STACK_STYLE} data-testid={`value-row-${encodeURIComponent(pValue.id)}`}>
             {!pHideValueFieldRow && (
@@ -85,26 +103,7 @@ const Value = ({
                         size="md"
                         style={sJsonColumn ? FIELD_STYLE : WIDE_FIELD_STYLE}
                     />
-                    {sJsonColumn ? (
-                        <InputSelect
-                            label={t('panel-block.json-key.label')}
-                            labelPosition="left"
-                            labelAlign="right"
-                            type="text"
-                            options={(pJsonPathOptions?.[sJsonColumn] ?? []).map((aPath: string) => ({ label: displayJsonPathLabel(aPath), value: aPath }))}
-                            value={sJsonKeyInputDraft ?? displayJsonPathLabel(sJsonKey)}
-                            onChange={(aEvent: any) => setJsonKeyInputDraft(aEvent.target.value)}
-                            onBlur={commitJsonKeyInput}
-                            selectValue={sJsonKey}
-                            onSelectChange={(value: string) => {
-                                setJsonKeyInputDraft(undefined);
-                                pChangeJsonKeyOption(value, pValue.id);
-                            }}
-                            size="md"
-                            style={FIELD_STYLE}
-                            data-testid="json-key" menuTestId="dashboard-panel-editor-select-menu"
-                        />
-                    ) : null}
+                    {pJsonKeyInput}
                 </Page.DpRow>
             )}
             <Page.DpRow style={FIELD_ROW_STYLE}>

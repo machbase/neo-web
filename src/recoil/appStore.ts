@@ -1,4 +1,5 @@
-import type { APP_INFO, PkgHubIssue } from '@/api/repository/appStore';
+import type { APP_INFO, CatalogMode } from '@/extensions/jobTypes';
+import type { PkgHubIssue } from '@/api/repository/appStore';
 import type { LocalArchiveScanError } from '@/api/repository/onpremCatalog';
 import { searchPkgs } from '@/components/side/AppStore/catalogSearch';
 import { atom, selector } from 'recoil';
@@ -21,7 +22,7 @@ import { atom, selector } from 'recoil';
  * the switch has nothing left to avoid. Consumers that ask "is a hub download ruled
  * out?" test for `offline`; not having heard yet rules nothing out.
  */
-export type CatalogMode = 'waiting' | 'online' | 'offline';
+export type { CatalogMode } from '@/extensions/jobTypes';
 
 export interface CatalogStatus {
     mode: CatalogMode;

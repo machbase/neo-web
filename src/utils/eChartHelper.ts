@@ -1,6 +1,6 @@
-import { generateUUID } from '@/utils';
+import { generateUUID } from '@/utils/generateUUID';
 import { ChartTheme, ChartType, E_CUSTOM_CHART_TYPE, CustomChartType } from '@/type/eChart';
-import { ChartTypeList } from './constants';
+import { ChartTypeList } from './dashboardTypes/panelSpecs';
 import { getDefaultColor } from './helpers/tags';
 import { DEFAULT_FILTER_OPERATOR } from '@/utils/dashboardFilterOperators';
 import { NEWEST_VERSION } from './version/constants';
@@ -440,103 +440,4 @@ export const CheckPlgChart = (aChartType: ChartType) => {
         default:
             return null;
     }
-};
-
-export const StructureOfLineSeriesOption = {
-    areaStyle: null as any,
-    smooth: false as boolean,
-    step: false as boolean | string,
-    stack: null as null | string,
-    connectNulls: true as boolean,
-    fillOpacity: 0.3 as number,
-    // use lineStyle for markline option
-    lineStyle: null as null | object,
-    // if you markline option required visualMap option
-    markLine: {
-        symbol: ['none', 'none'],
-        label: {
-            show: false as boolean,
-        },
-        data: [] as any[],
-    },
-};
-
-export const StructureOfBarSeriesOption = {
-    coordinateSystem: 'cartesian2d' as string,
-    large: false as boolean,
-    stack: false as boolean,
-};
-
-export const StructureOfBarPolarOption = {
-    polar: {
-        radius: [30, '80%'],
-    },
-    angleAxis: {
-        max: 4,
-        startAngle: 90,
-    },
-    radiusAxis: {
-        type: 'time',
-        // data: [] as any[],
-    },
-};
-
-export const StructureOfScatterSeriesOption = {
-    large: false as boolean,
-    symbolSize: 4 as number,
-};
-
-export const StructureOfPieSeriesOption = {
-    datasetIndex: 0 as number,
-    roseType: false as boolean | string,
-    radius: [0, '70%'] as (number | string)[],
-    emphasis: {
-        itemStyle: {
-            shadowBlur: 10,
-            shadowOffsetX: 0,
-            shadowColor: 'rgba(0, 0, 0, 0.5)',
-        },
-    },
-};
-
-export const StructureOfGaugeSeriesOption = {
-    min: 0,
-    max: 100,
-    progress: {
-        show: true,
-    },
-    axisTick: {
-        show: false,
-    },
-    axisLabel: {
-        // only number
-        distance: 25,
-        color: '#999',
-        fontSize: 16,
-    },
-    splitLine: {
-        length: 10,
-        distance: -10,
-        lineStyle: {
-            width: 2,
-            color: '#fff',
-        },
-    },
-    anchor: {
-        show: true,
-        showAbove: true,
-        size: 25,
-        itemStyle: {
-            borderWidth: 10,
-        },
-    },
-    detail: {
-        fontSize: 22,
-        valueAnimation: false,
-        formatter: '{value}',
-        offsetCenter: [0, '30%'],
-    },
-    itemStyle: {
-        color: '#5470C6',
-    },
 };

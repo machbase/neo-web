@@ -1,3 +1,4 @@
+import type { EditorDraftSession } from '../editorSession';
 import { useChartUnits } from './useChartUnits';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, Input, Page, Button, ColorPicker, BadgeSelect, type BadgeSelectItem, HierarchicalCombobox } from '@/design-system/components';
@@ -12,6 +13,7 @@ import { findUnitById } from '@/utils/Chart/AxisConstants';
 interface ChartOptionProps {
     pPanelOption: any;
     pSetPanelOption: any;
+    session?: EditorDraftSession;
 }
 
 export const TextOptions = (props: ChartOptionProps) => {
@@ -19,29 +21,30 @@ export const TextOptions = (props: ChartOptionProps) => {
     const units = useChartUnits();
     const { pPanelOption, pSetPanelOption } = props;
 
+    const sync = props.session?.sync ?? pSetPanelOption;
     // Apply theme color to text option and chart option when theme changes or panel type changes to text
     useEffect(() => {
         if (pPanelOption.type === 'Text') {
-            const sThemeColor = ChartThemeTextColor[pPanelOption.theme as keyof typeof ChartThemeTextColor] || '#333333';
-            pSetPanelOption((aPrev: any) => {
+            const sThemeColor = ChartThemeTextColor[pPanelOption.theme as keyof typeof ChartThemeTextColor] || ChartThemeTextColor.white;
+            sync((aPrev: any) => {
                 return {
                     ...aPrev,
                     chartOptions: {
                         ...aPrev.chartOptions,
-                        color: [[pPanelOption.chartOptions?.color?.[0]?.[0] ?? 0, sThemeColor]],
+                        color: [[aPrev.chartOptions?.color?.[0]?.[0] ?? 0, sThemeColor]],
                         chartColor: sThemeColor,
                     },
                 };
             });
         }
-    }, [pPanelOption.theme]);
+    }, [pPanelOption.theme, pPanelOption.type, sync]);
 
     const getBlockList = useMemo((): any[] => {
         const sTmpBlockList = JSON.parse(JSON.stringify(pPanelOption?.blockList));
         const sTmpTrxBlockList = JSON.parse(JSON.stringify(pPanelOption?.transformBlockList ?? []));
 
         const sBlockResult =
-            sTmpBlockList?.map((block: any, idx: number) => {
+            sTmpBlockList?.slice(0, 100).map((block: any, idx: number) => {
                 return {
                     name: block.customFullTyping.use
                         ? t('panel-block.custom.label')
@@ -79,7 +82,7 @@ export const TextOptions = (props: ChartOptionProps) => {
                 ...aPrev,
                 chartOptions: {
                     ...aPrev.chartOptions,
-                    [aKey]: [sTargetItem],
+                    [aKey]: sTargetItem === undefined ? [] : [sTargetItem],
                 },
             };
         });

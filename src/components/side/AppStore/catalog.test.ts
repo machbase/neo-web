@@ -1101,3 +1101,95 @@ test('a pending installed extension survives both catalog passes and a search hi
     expect(mockManifest).toHaveBeenCalledTimes(1);
     expect(mockLocal).toHaveBeenCalledTimes(1);
 });
+
+test('a withdrawn registration offers recovery on its installed card after reset', async () => {
+    const name = 'neo-pkg-notes';
+    const managed = Object.assign(new Map([[name, null]]), { unpublished: new Set([name]) });
+    jest.mocked(discoverManagedPackages).mockResolvedValueOnce(managed);
+    mockHub.mockResolvedValue([hubCard(name)]);
+    mockGetFiles.mockResolvedValue(publicListing([name]));
+    mockManifest.mockResolvedValue({ version: '1.0.0' });
+    const { all } = await buildCatalog();
+    expect(all.find(c => c.name === name)).toMatchObject({ installed_version: '1.0.0', installed_unpublished: true });
+});
+
+test('only a verified missing registration permits retry of an installed extension after a first install reset', async () => {
+    const name = 'notes';
+    mockHub.mockResolvedValue([hubCard(name)]);
+    mockGetFiles.mockResolvedValue(publicListing([name]));
+    mockManifest.mockResolvedValue({ version: '1.0.0', neoExtensions: { apiVersion: 1, features: {} } });
+    const discover = jest.mocked(discoverManagedPackages);
+    const retry = async () => !!(await buildCatalog()).all.find(c => c.name === name)?.installed_unpublished;
+    discover.mockResolvedValueOnce(Object.assign(new Map(), { registryNames: new Set<string>() }));
+    expect(await retry()).toBe(true);
+    discover.mockRejectedValueOnce(new Error('registry unavailable'));
+    expect(await retry()).toBe(false);
+    discover.mockResolvedValueOnce(Object.assign(new Map(), { registryNames: new Set([name]) }));
+    expect(await retry()).toBe(false);
+    mockManifest.mockResolvedValue({ version: '1.0.0' });
+    discover.mockResolvedValueOnce(Object.assign(new Map(), { registryNames: new Set<string>() }));
+    expect(await retry()).toBe(false);
+});
+
+test('an installed version alone is not a downloadable release even when the Hub is online', async () => {
+    const name = 'neo-pkg-installed';
+    mockHub.mockResolvedValue([]);
+    mockGetFiles.mockResolvedValue(publicListing([name]));
+    mockManifest.mockResolvedValue({ version: '1.0.0' });
+    jest.mocked(discoverManagedPackages).mockResolvedValueOnce(Object.assign(new Map([[name, null]]), { unpublished: new Set([name]) }));
+    const { all: pkgs } = await buildCatalog();
+    expect(pkgs[0]).toMatchObject({ name, installed_version: '1.0.0', installed_unpublished: true, versions: [] });
+});
+
+test.each(['exception', 'error response'])('a failed public listing is distinct from a confirmed empty directory (%s)', async failure => {
+    if (failure === 'exception') mockGetFiles.mockRejectedValueOnce(Error('offline'));
+    else mockGetFiles.mockResolvedValueOnce({ data: { success: false } });
+    expect(await buildCatalog()).toMatchObject({ installedScanFailed: true });
+    mockGetFiles.mockResolvedValueOnce({ data: { isDir: true, children: [] } });
+    expect((await buildCatalog()).installedScanFailed).toBeFalsy();
+});
+
+test('a successful empty public listing can omit children and still confirm removal', async () => {
+    mockGetFiles.mockResolvedValueOnce({ success: true, data: { isDir: true, name: 'public', gitClone: false } });
+    expect((await buildCatalog()).installedScanFailed).toBeFalsy();
+    for (const response of [{ success: false, data: { isDir: true } }, { data: { isDir: false } }, { data: { isDir: true, children: {} } }]) {
+        mockGetFiles.mockResolvedValueOnce(response);
+        expect((await buildCatalog()).installedScanFailed).toBe(true);
+    }
+});
+
+test.each([true, false])('a stale registration cannot turn a foreign folder into an installation (scan metadata: %s)', async scanned => {
+    mockGetFiles.mockResolvedValue(publicListing(['stage']));
+    const manifest = { name: 'neo-pkg-other', version: '1.0.0' };
+    if (scanned) mockInstalledDirs.mockReturnValue({ stage: { ...manifest, git: false } });
+    mockManifest.mockResolvedValue(manifest);
+    jest.mocked(discoverManagedPackages).mockResolvedValueOnce(new Map([['stage', null]]));
+    const onLocal = jest.fn();
+    const result = await buildCatalog({ onLocal });
+    for (const pass of [onLocal.mock.calls[0][0], result]) expect(pass.all).toEqual([]);
+});
+
+test('a stale registration and an unnamed project do not authorize package actions', async () => {
+    mockGetFiles.mockResolvedValue(publicListing(['stage']));
+    mockManifest.mockResolvedValue({ version: '1.0.0' });
+    jest.mocked(discoverManagedPackages).mockResolvedValueOnce(Object.assign(new Map([['stage', null]]), { unpublished: new Set(['stage']) }));
+    const result = await buildCatalog();
+    expect(result.all.some(card => card.installed_frontend || card.installed_unpublished)).toBe(false);
+});
+
+test.each(['missing directory', 'other name', 'changed declaration', 'no registration', 'no evidence', 'name only'])(
+    'a scan cannot authorize a non-prefixed installation with %s', async kind => {
+        mockHub.mockRejectedValue(Error('offline'));
+        const name = 'notes';
+        mockGetFiles.mockResolvedValue(publicListing(kind === 'missing directory' ? [] : [name]));
+        mockInstalledIcons.mockReturnValue({});
+        mockInstalledDirs.mockReturnValue(kind === 'no evidence' ? {} : {
+            notes: { name: kind === 'other name' ? 'other' : name, version: kind === 'name only' ? undefined : '1.0.0', git: false },
+        });
+        if (kind === 'changed declaration') mockManifest.mockResolvedValue({ name: 'other', version: '1.0.0' });
+        else mockManifest.mockRejectedValue(Error('temporary failure'));
+        if (kind !== 'no registration') jest.mocked(discoverManagedPackages).mockResolvedValueOnce(new Map([[name, null]]));
+        const result = await buildCatalog();
+        expect(result.all.some(card => card.installed_frontend || card.installed_unpublished || card.stray?.removable)).toBe(false);
+    }
+);

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { readSyncGroups, type DashboardSyncGroup } from '@/utils/dashboardSyncGroups';
-import { BoardRangeContext, BoardTimeContext, TimeGroup, type TimeGroupBinding } from '@/extensions/host/boardTime';
+import { BoardRangeContext, BoardTimeContext, TimeGroup, type TimeGroupBinding } from '@/dashboardRuntime/boardContext';
 
 const emptyGroups: DashboardSyncGroup[] = [];
 

@@ -1,11 +1,13 @@
 import i18n from '@/i18n';
+import { ChartThemeBackgroundColor } from '@/utils/constants';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useTabBoards, useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { sqlOriginDataDownloader } from '@/utils/sqlOriginDataDownloader';
 import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
-import PanelHeader from './PanelHeader';
+import PanelHeader from './EditorPanelHeader';
+import RuntimePanel from './RuntimePanel';
 import { createTagAnalyzerBoardFromDashboard } from '@/components/tagAnalyzer/application/adapters';
 
 // The hand-off is stubbed at its own boundary: asserting on this mock is the difference between
@@ -23,13 +25,14 @@ jest.mock('@/utils/sqlOriginDataDownloader', () => ({
 }));
 jest.mock('@/utils/DashboardQueryParser', () => ({
     ...jest.requireActual('@/utils/DashboardQueryParser'),
-    DashboardQueryParser: (...args: any[]) => args[6]?.exactMilliseconds ? jest.requireActual('@/utils/DashboardQueryParser').DashboardQueryParser(...args) : [[{ sql: 'SELECT * FROM EXAMPLE' }], [{ name: 'sensor-1', useQuery: true }], ''],
+    parseDashboardSeries: (...args: any[]) => args[6]?.exactMilliseconds ? jest.requireActual('@/utils/DashboardQueryParser').parseDashboardSeries(...args) : ({ slots: [{ origin: { kind: 'block', index: 0 }, visible: true, query: { sql: 'SELECT * FROM EXAMPLE' }, alias: { name: 'sensor-1', useQuery: true } }], injection: '' } as any),
 }));
 jest.mock('@/api/repository/machiot', () => ({ fetchBlockTimeMinMax: jest.fn(async () => []) }));
 
 // The panel's time-range tooltip positions itself after mount, which is state this test never reads
 // and jsdom cannot measure — it only turns the run's output into act() warnings.
 jest.mock('react-tooltip', () => ({ Tooltip: () => null }));
+jest.mock('@/plugin/echartsRuntime', () => ({ ...jest.requireActual('@/plugin/echartsRuntime'), loadEcharts: async () => undefined }));
 
 const openTagAnalyzerBoard = createTagAnalyzerBoardFromDashboard as jest.Mock;
 
@@ -126,6 +129,29 @@ const openPanelMenu = (container: HTMLElement) => {
     fireEvent.click(trigger);
 };
 
+test.each([['Tql chart', false], ['Line', true]] as const)('%s editor portal follows the shell dark flag', (type, dark) => {
+    const panel = createPanel([], { type, theme: 'dark' });
+    const board = createBoard(panel);
+    const { container } = render(<TabsTestRoot initialBoards={[board] as any}>
+        <RuntimePanel env={{ surface: 'main' }} EditorHeader={PanelHeader} pPanelInfo={panel}
+            pBoardInfo={board} pIsActiveTab={false} pChartVariableId="board" />
+    </TabsTestRoot>);
+    openPanelMenu(container);
+    expect(screen.getByTestId('wrap').classList.contains('neo-dark-island')).toBe(dark);
+    expect(screen.getByTestId('dashboard-panel-menu').classList.contains('neo-dark-island')).toBe(dark);
+});
+
+test('the editor passes distance edges without a time precision switch', () => {
+    const panel = createPanel([createBlock({ time: 'ODOMETER', timeType: 20, timeBaseTime: true })]);
+    const board = createBoard(panel);
+    const { container } = render(<TabsTestRoot initialBoards={[board] as any}>
+        <PanelHeader pPanelInfo={panel} pBoardInfo={board} queryRange={{ start: 1, end: 300 }} />
+    </TabsTestRoot>);
+    openPanelMenu(container);
+    fireEvent.click(screen.getByTestId('save-to-tql'));
+    expect(JSON.parse(screen.getByTestId('tql-range').textContent!)).toEqual({ axis: 'distance', start: 1, end: 300 });
+});
+
 beforeAll(() => {
     (global as any).ResizeObserver = (global as any).ResizeObserver ?? ResizeObserverStub;
 });
@@ -168,7 +194,16 @@ describe('PanelHeader Tag Analyzer entry', () => {
     });
 });
 
-test('duplicating makes a fresh ID and deleting the source drops only its membership', () => {
+test.each(['Extension', 'Tql chart'])('a %s menu ignores non-array legacy blocks', type => {
+    const panel = { id: 'p', type, blockList: { length: 3 }, transformBlockList: {} };
+    const { container } = renderHeader(panel);
+    openPanelMenu(container);
+    expect(screen.getByTestId('setting')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show Taganalyzer' })).toBeNull();
+    expect(panel.blockList).toEqual({ length: 3 });
+});
+
+test('duplicating makes a fresh ID and deleting the source drops its empty group', () => {
     const panel = { id: 'p', type: 'Extension', title: 'Source', extension: { installName: 'notes', typeId: 'note', settings: { count: 2 } } };
     const board = { ...createBoard(panel), path: '', dashboard: { ...createBoard(panel).dashboard, panels: [panel], syncGroups: [{ id: 'A', name: 'First', panelIds: ['p'] }] } };
     function Contents() {
@@ -188,7 +223,7 @@ test('duplicating makes a fresh ID and deleting the source drops only its member
     openPanelMenu(container);
     fireEvent.click(screen.getByTestId('delete'));
     fireEvent.click(screen.getByTestId('confirm'));
-    expect(data().syncGroups[0].panelIds).toEqual([]);
+    expect(data().syncGroups).toEqual([]);
     expect(data().panels).toEqual([copy]);
 });
 
@@ -342,4 +377,56 @@ test('translates an extension panel menu while preserving its settings', async (
     } finally {
         await act(async () => { await i18n.changeLanguage('en'); });
     }
+});
+
+test('a direct Pie CSV only downloads B and T1 with NAME and VALUE', async () => {
+    const blocks = ['A', 'B'].map((tag, i) => ({ ...DefaultTagTableOption, ...createBlock(), id: tag, tag, alias: tag, isVisible: !!i }));
+    renderGroupedPanel(createPanel(blocks, { w: 4, type: 'Pie', xAxisOptions: [], transformBlockList: [
+        { alias: 'bad', value: 'C', valid: true, selectedBlockIdxList: [2], isVisible: true },
+        { alias: 'T1', value: 'A - A', valid: true, selectedBlockIdxList: [0], isVisible: true },
+    ] }));
+    fireEvent.click(screen.getByTestId('download-data'));
+    await waitFor(() => expect(sqlOriginDataDownloader).toHaveBeenCalledTimes(1));
+    const wrapper = new URL(jest.mocked(sqlOriginDataDownloader).mock.calls[0][0]).searchParams.get('$')!;
+    expect(wrapper).toContain("$.yield('NAME', 'VALUE')");
+    const requests = Array.from(wrapper.matchAll(/\$\.request\("([^"]+)"/g), match => new URL(match[1]).searchParams.get('$')!);
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toContain('PUSHVALUE(0, "B"');
+    expect(requests[1]).toContain('PUSHVALUE(0, "T1"');
+    expect(requests[1]).toContain('$.values[0].value');
+    expect(requests.join('')).not.toContain('round(value');
+});
+
+test.each(['main', 'standalone', 'public'])('%s follows the actual TQL theme through the shell, header and chart', async surface => {
+    const panel = createPanel([], { type: 'Tql chart', theme: 'dark', tqlInfo: { path: 'chart.tql', params: [] } });
+    const board = createBoard(panel);
+    const themes = ['dark', undefined, 'vintage', 'dark'] as const;
+    let step = 0;
+    const getTqlScripts = jest.fn(async () => {
+        const index = step++;
+        return { status: 200, headers: { 'x-chart-type': 'echarts' },
+            data: { chartID: 'chart' + index, theme: themes[index], jsCodeAssets: [] } };
+    });
+    const scene = (index: number) => <TabsTestRoot initialBoards={[board] as any}>
+        <RuntimePanel env={{ surface, getTqlScripts }} EditorHeader={surface === 'main' ? PanelHeader : undefined} pPanelInfo={panel}
+            pBoardInfo={board} pIsActiveTab pIsHeader pChartVariableId={'board' + index} pParentWidth={600} pBoardTimeMinMax={{ min: 1000, max: 2000 }} />
+    </TabsTestRoot>;
+    const view = render(scene(0));
+    const shell = screen.getByTestId('wrap');
+    for (const [index, theme] of themes.entries()) {
+        if (index) view.rerender(scene(index));
+        await act(async () => {});
+        const backgroundColor = ChartThemeBackgroundColor[theme ?? 'white'];
+        const dark = theme === 'dark';
+        expect(screen.getByTestId('wrap')).toBe(shell);
+        expect(shell.classList.contains('neo-dark-island')).toBe(dark);
+        expect(shell).toHaveStyle({ backgroundColor });
+        expect(screen.getByTestId('header').classList.contains('panel-theme-white')).toBe(!dark);
+        expect(screen.getByTestId('chart-host').firstElementChild).toHaveStyle({ backgroundColor });
+        if (surface === 'main') {
+            if (!screen.queryByTestId('dashboard-panel-menu')) openPanelMenu(view.container);
+            expect(screen.getByTestId('dashboard-panel-menu').classList.contains('neo-dark-island')).toBe(dark);
+        }
+    }
+    expect(getTqlScripts).toHaveBeenCalledTimes(themes.length);
 });

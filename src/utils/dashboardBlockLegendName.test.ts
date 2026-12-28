@@ -1,4 +1,4 @@
-import { DashboardQueryParser, getBlockLegendName } from './DashboardQueryParser';
+import { parseDashboardSeries, getBlockLegendName } from './DashboardQueryParser';
 import { DefaultTagTableOption } from './eChartHelper';
 
 // #1566 (F-116): the Transform Series list names each block as the legend does.
@@ -23,8 +23,8 @@ const block = (aId: string, aTag: string, aOverrides: Record<string, any> = {}) 
 });
 
 const legendNames = (aBlocks: any[]) => {
-    const [, sAliasList]: any = DashboardQueryParser('line', 'TIME_VALUE' as any, aBlocks, [], [], [], { interval: { IntervalType: 'min', IntervalValue: 1 }, start: 1, end: 2 } as any);
-    return sAliasList.map((aAlias: any) => aAlias.name);
+    const { slots } = parseDashboardSeries('line', 'TIME_VALUE' as any, aBlocks, [], [], [], { interval: { IntervalType: 'min', IntervalValue: 1 }, start: 1, end: 2 } as any);
+    return slots.map(slot => slot.alias.name);
 };
 
 test('two blocks on one table and column are told apart by their tags, as in the legend', () => {

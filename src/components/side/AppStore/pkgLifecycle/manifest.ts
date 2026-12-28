@@ -1,5 +1,7 @@
 import { SERVER_FS } from '@/extensions/serverFs';
-import { isJsonObject, isPackageName } from '@/extensions/types';
+import { PACKAGE_IDENTITY } from '@/extensions/packageIdentity';
+import type { ManagedPackages } from '@/extensions/discovery';
+import { isExtensionDeclaration, isInstallName, isJsonObject, isPackageName } from '@/extensions/types';
 import { runScript } from './script';
 // Reads /public/{appName}/package.json via the same api the file explorer uses.
 // axios auto-parses JSON responses based on content-type, so the payload can
@@ -13,16 +15,13 @@ import { readNeoTypes } from '../pkgTypes';
 import { answerWithin, NoAnswerError, READ_TIMEOUT_MS } from './answerWithin';
 import type { PkgManifest } from './types';
 
-/**
- * issue #1587 — the installed copy's server range and dependencies, in the card's
- * `installed_*` fields. The one reader for both places that refresh a card from
- * `/public/{name}/package.json` (the catalog build and the post-command refresh), so
- * the list and the open detail tab cannot disagree about what is installed.
- */
 export type ManifestResult =
     | { status: 'ok'; manifest: PkgManifest }
     | { status: 'missing' }
-    | { status: 'error'; reason: string };
+    | { status: 'error'; reason: string; legacyHub?: { version: string; digest: string } & (
+        | { kind: 'ordinary' }
+        | { kind: 'extension'; declaration: unknown }
+    ) };
 
 /**
  * issue #1587 — the installed copy's server range and dependencies, in the card's
@@ -51,26 +50,23 @@ export function manifestReadReason(error: unknown): ManifestReadReason {
     return message ? String(message) : { kind: 'no-answer' };
 }
 
-/**
- * The installed copy's package.json — `null` when there is none, or it is not JSON.
- *
- * THROWS WHEN IT COULD NOT BE READ (the server refused, the network dropped; issue
- * #1587). That is not the same answer: taken for "no package.json", an uninstall skips
- * the package's own uninstall script and nobody is told which packages need the one
- * being removed.
- */
-export async function readManifestResult(appName: string, session?: string): Promise<ManifestResult> {
+/** Distinguish a missing file from a failed read. Normal operations verify the
+ * target on the server. A publication retry applies its own stricter checks. */
+export async function readManifestResult(appName: string, session?: string, target?: { checkTarget: true; repo?: string }): Promise<ManifestResult> {
     if (!isPackageName(appName)) return { status: 'error', reason: 'Invalid package name.' };
     const path = `/work/public/${appName}/package.json`;
     try {
-        const response = await runScript(SERVER_FS + `
+        const response = await runScript(SERVER_FS + PACKAGE_IDENTITY + `
             const path = String($.params.path);
             let result;
             try {
-                result = statPath(path) ? { status: "ok", manifest: fileJson(path) } : { status: "missing" };
-            } catch (error) { result = { status: "error", reason: String(error) }; }
+                const manifest = String($.params.checkTarget) === "1"
+                    ? packageTarget(basename(parent(path)), $.params.updateRepo == null ? undefined : String($.params.updateRepo))
+                    : statPath(path) ? fileJson(path) : undefined;
+                result = manifest !== undefined ? { status: "ok", manifest } : { status: "missing" };
+            } catch (error) { result = { status: "error", reason: String(error), legacyHub: error.legacyHub }; }
             $.yield(JSON.stringify({ path, result }));
-        `, { path }, session);
+        `, { path, ...(target?.checkTarget && { checkTarget: '1' }), ...(target?.repo !== undefined && { updateRepo: target.repo }) }, session);
         if (!response.ok) throw new Error(response.reason);
         const record = JSON.parse(response.log);
         if (record.path !== path) throw new Error('Incomplete manifest read.');
@@ -123,4 +119,27 @@ export function isPackageManaged(manifest?: PkgManifest | null): boolean {
     if (!manifest) return true;
     if (manifest.packageService === undefined) return true;
     return manifest.packageService.managed !== false;
+}
+
+// Older packages may omit the name. An explicit name must identify the
+// directory that the administrator is retrying.
+export function matchesInstallName(name: string, manifest: PkgManifest): boolean {
+    return manifest.name === undefined || manifest.name === name;
+}
+
+export function matchesRetryTarget(name: string, manifest?: PkgManifest | null): manifest is PkgManifest {
+    return !!manifest && matchesInstallName(name, manifest) &&
+        (!Object.prototype.hasOwnProperty.call(manifest, 'neoExtensions') || isExtensionDeclaration(manifest.neoExtensions));
+}
+
+// Reset can leave a first install on disk before it created any registration.
+export function canRetryPublication(name: string, manifest: PkgManifest | null, managed: ManagedPackages): boolean {
+    if (managed.get(name) || !isPackageName(name) || !matchesRetryTarget(name, manifest)) return false;
+    if (isInstallName(name) && managed.unpublished?.has(name)) return true;
+    if (managed.registryNames?.has(name.toLowerCase()) !== false) return false;
+    const retry = managed.retryVersions?.get(name);
+    if (Object.prototype.hasOwnProperty.call(manifest, 'neoExtensions')) {
+        return !retry && isInstallName(name);
+    }
+    return !!retry && manifest.name === (retry.unnamed ? undefined : name) && manifest.version === retry.version && hasScript(manifest, 'install');
 }

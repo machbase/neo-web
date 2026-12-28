@@ -18,10 +18,10 @@ import { pkgLogText } from '../pkgPlanText';
 import { useRecoilValue, useSetRecoilState } from 'recoil';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { ReactNode } from 'react';
-import { usePkgPlanRunner } from './usePkgCommand';
+import { usePkgCommand, usePkgPlanRunner } from './usePkgCommand';
 import { stillAsPlanned } from './stillAsPlanned';
 import { buildCatalog } from '../catalog';
-import { checkPkgHealth, runInstall, runUninstall, runUpdate } from '.';
+import { readManifest, checkPkgHealth, runInstall, runStart, runUninstall, runUpdate } from '.';
 import { gCatalogAll, gPkgHealth, gCatalogStatus, gPkgBusy, type CatalogMode } from '@/recoil/appStore';
 import { Toast } from '@/design-system/components';
 import { segmentsOf, type StepProgress } from './runProgress';
@@ -82,6 +82,13 @@ beforeEach(() => {
     mockInstalled = { 'neo-pkg-media': '3.2.0', 'neo-pkg-old': '1.0.0' };
 });
 
+test('the run switch supplies the installed build and repository shown on the card', async () => {
+    const { result } = renderHook(() => usePkgCommand(), { wrapper });
+    const app = { name: 'service', installed_version: '1.0.0+local', github: { full_name: 'org/repo' } } as APP_INFO;
+    await act(async () => { await result.current(app, 'start'); });
+    expect(runStart).toHaveBeenCalledWith(expect.objectContaining({ appName: app.name, expectedVersion: '1.0.0+local', fullName: 'org/repo' }));
+});
+
 test('runs the steps in plan order, asking each source for the version by the name IT uses, then rebuilds the panel once', async () => {
     const calls: string[] = [];
     mockUpdate.mockImplementation(async (ctx) => {
@@ -100,6 +107,8 @@ test('runs the steps in plan order, asking each source for the version by the na
     });
 
     expect(calls).toEqual(['update neo-pkg-media@3.3.2 local', 'install neo-pkg-dashboard-video@v1.2.0 hub']);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ dependency: true, expectedVersion: '3.2.0' }));
+    expect(mockInstall).toHaveBeenCalledWith(expect.objectContaining({ dependency: false }));
     expect(outcome).toMatchObject({ ok: true, completed: 2 });
     expect(outcome.log).toContain('media log');
     await settle();
@@ -383,6 +392,29 @@ describe('the server is asked once more right before the first step', () => {
         nothingRan();
     });
 
+    test.each([
+        ['2.0.0', '2.0.0'],
+        ['v2.0.0', 'v2.0.0'],
+        ['2.0.0+other', '1.0.0'],
+        ['1.5.0', '1.0.0'],
+        ['1.0.0', '1.0.0'],
+    ])('an explicit update Retry with %s on disk expects only the original or exact target build', async (there, expectedVersion) => {
+        const name = 'demo', version = '2.0.0';
+        const plan: Plan = {
+            request: { kind: 'update', name, version }, target: { name, version }, keeps: [], dependents: [],
+            steps: [{ name, kind: 'update', from: '1.0.0', to: version, origin: { from: 'hub', ref: 'v2.0.0' },
+                repo: 'owner/repo', reason: 'requested', neededBy: [] }],
+        };
+        (stillAsPlanned as jest.Mock).mockResolvedValueOnce({ now: 'yes', there });
+        mockUpdate.mockResolvedValue({ ok: true, log: '' });
+        const { result } = renderRunner();
+        await act(async () => void (await result.current.run(plan, undefined, { redo: { name, before: { version: '1.0.0' } } })));
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        expect(mockUpdate.mock.calls[0][0]).toMatchObject({ appName: name, expectedVersion, source: 'hub', tag: 'v2.0.0', fullName: 'owner/repo' });
+        expect(mockUpdate.mock.calls[0][0].retryPublication).toBeFalsy();
+        expect(plan.steps[0].from).toBe('1.0.0');
+    });
+
     test('a Retry copies over what the failed attempt left there', async () => {
         (stillAsPlanned as jest.Mock).mockResolvedValueOnce({ now: 'yes', there: '1.2.0' });
         mockUpdate.mockResolvedValue({ ok: true, log: '' });
@@ -510,6 +542,18 @@ test('a package named constructor is not a busy lock inherited from Object.proto
     expect(mockInstall).toHaveBeenCalledTimes(1);
 });
 
+test('a failed uninstall hook reports that file removal already completed', async () => {
+    const name = PLAN.request.name;
+    const reason = 'Uninstall hook exited with 1. Package files were removed.';
+    jest.mocked(runUninstall).mockResolvedValueOnce({ ok: false, gone: true, reason, log: '' });
+    const { result } = renderRunner();
+    await act(async () => {
+        const outcome = await result.current.run({ ...PLAN, request: { kind: 'uninstall', name },
+            steps: [{ name, kind: 'uninstall', from: '1.0.0', reason: 'requested', neededBy: [] }] });
+        expect(outcome).toMatchObject({ ok: false, failed: { name, reason, gone: true } });
+    });
+});
+
 test('failed removal retains a live service status and passes the health probe into the managed command', async () => {
     const name = PLAN.request.name;
     mockInstalled = { [name]: '1.0.0' };
@@ -556,4 +600,54 @@ test('an unreadable job listing fails before any mutation and releases the reser
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockInstall).not.toHaveBeenCalled();
     expect(result.current.busy).toEqual({ 'neo-pkg-media': null, 'neo-pkg-dashboard-video': null });
+});
+
+test('a stale publication retry checks the withdrawal again before any write', async () => {
+    const name = 'neo-pkg-media';
+    const retry: Plan = {
+        request: { kind: 'update', name, version: '3.3.2', retryPublication: true },
+        steps: [{ ...PLAN.steps[0], kind: 'update', origin: { from: 'local', ref: '3.3.2' }, to: '3.3.2', from: '3.3.2', reason: 'requested' }], keeps: [], dependents: [],
+    };
+    const { result } = renderRunner();
+    jest.mocked(readManifest).mockResolvedValueOnce({ version: '3.3.2' });
+    await act(async () => {
+        expect(await result.current.run(retry)).toMatchObject({ completed: 0, failed: { name } });
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    jest.mocked(readManifest).mockResolvedValueOnce({ version: '3.3.2' });
+    jest.mocked(discoverManagedPackages).mockResolvedValueOnce(Object.assign(new Map([[name, null]]), { unpublished: new Set([name]) }));
+    await act(async () => {
+        expect(await result.current.run(retry)).toMatchObject({ ok: true });
+    });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+test('a reset first install rechecks the extension and exact release before executing any dependency', async () => {
+    const name = 'notes', version = '1.0.0';
+    const retry: Plan = {
+        request: { kind: 'update', name, version, retryPublication: true },
+        steps: [PLAN.steps[0], { ...PLAN.steps[1], kind: 'update', origin: { from: 'local', ref: version }, name, from: version, to: version }], keeps: [], dependents: [],
+    };
+    const { result } = renderRunner();
+    const neoExtensions = { apiVersion: 1, features: {} };
+    const check = async (manifest: Awaited<ReturnType<typeof readManifest>>) => {
+        jest.mocked(discoverManagedPackages).mockResolvedValueOnce(Object.assign(new Map(), { registryNames: new Set<string>() }));
+        jest.mocked(readManifest).mockResolvedValueOnce(manifest);
+        await act(async () => {
+            expect(await result.current.run(retry)).toMatchObject({ ok: false, completed: 0 });
+        });
+    };
+    await check({ version });
+    await check({ version: '2.0.0', neoExtensions });
+    await check({ version: '1.0.0+other', neoExtensions });
+    await check(null);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    jest.mocked(discoverManagedPackages).mockResolvedValueOnce(Object.assign(new Map(), { registryNames: new Set<string>() }));
+    jest.mocked(readManifest).mockResolvedValueOnce({ version, neoExtensions });
+    mockUpdate.mockResolvedValue({ ok: true, log: 'updated' });
+    await act(async () => {
+        expect(await result.current.run(retry)).toMatchObject({ ok: true, completed: 2 });
+    });
+    expect(mockUpdate.mock.calls[0][0].retryPublication).toBeFalsy();
+    expect(mockUpdate.mock.calls[1][0]).toMatchObject({ appName: name, retryPublication: true });
 });

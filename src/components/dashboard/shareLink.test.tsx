@@ -4,7 +4,11 @@
 // real file name; old extension-less links keep working.
 
 jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn(() => Promise.resolve({ success: false })) }));
-jest.mock('@/components/dashboard/panels/Panel', () => () => <MockBoardPanel />);
+jest.mock('@/api/repository/machiot', () => ({
+    fetchRollupVersion: async () => 'RECENT',
+    getRollupTableList: async () => ({ tables: [], version: 'RECENT', db: 'MACHBASEDB' }),
+}));
+jest.mock('@/components/dashboard/panels/StandalonePanel', () => () => <MockBoardPanel />);
 jest.mock('@/public-dashboard/components/panels/Panel', () => () => <MockBoardPanel />);
 jest.mock('@/public-dashboard/api/repository/machiot', () => ({
     executeQuery: jest.fn(() => Promise.resolve({})),
@@ -94,6 +98,8 @@ describe('toDshPath', () => {
 describe('main DashboardView (/view/*) opens the file the link names', () => {
     beforeEach(() => (getFiles as jest.Mock).mockClear());
     it.each([
+        ['/view/x%252Fy.dsh', '/x%2Fy.dsh'],
+        ['/view/%25ZZ', '/%ZZ.dsh'],
         ['/view/d/X.DSH', '/d/X.DSH'],
         ['/view/v1.2.dsh', '/v1.2.dsh'],
         ['/view/d/old', '/d/old.dsh'],
@@ -118,6 +124,8 @@ describe('public DashboardView (/board/*, the share link target) fetches the fil
         (global as any).fetch = sFetch;
     });
     it.each([
+        ['/board/team/board/a.DSH', '/db/tql/team/board/a.DSH'],
+        ['/board/x%252Fy.dsh', '/db/tql/x%252Fy.dsh'],
         ['/board/d/X.DSH', '/db/tql/d/X.DSH'],
         ['/board/v1.2.dsh', '/db/tql/v1.2.dsh'],
         ['/board/d/old', '/db/tql/d/old.dsh'],

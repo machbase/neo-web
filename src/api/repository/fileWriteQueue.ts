@@ -19,13 +19,20 @@ const ownerActions = new Map<string, OwnerAction>();
 const actions = new Set<OwnerAction>();
 const operations = new Set<Operation>();
 const reads = new Set<FileRead>();
+// This clock covers this browser window only. It is not a cross-client file version.
 const fileChanges = new Map<string, {number: number; scope: FileMutationScope}>();
+export function notifyExternalFolderChange(path: string) {
+    const scope = captureFileMutationPaths([path]);
+    fileChanges.set(encodeFilePath(path), { number: ++nextNumber, scope });
+    for (const reader of reads) if (scope(reader.path) !== undefined) reader.changed = true;
+    changed();
+}
 export const getFileObservationVersion = (path: string) => Math.max(0, ...[...fileChanges.values()]
     .filter(change => change.scope(path) !== undefined).map(change => change.number));
 // A snapshot observes a point in the shared operation clock. Later identity
 // refinement may change which old writes match a path, but cannot change when it was read.
 export const getFileObservationClock = () => nextNumber;
-export type FileObservation = Readonly<{ token: string; observedAt: number }>;
+export type FileObservation = Readonly<{ token: string; observedAt: number; writerId?: string; conflict?: true }>;
 let nextObservationId = 0;
 export const captureFileObservation = (): FileObservation => ({
     token: String(++nextObservationId), observedAt: getFileObservationClock(),
@@ -41,12 +48,13 @@ function hasFileSnapshot(board: FileSnapshot, path: string): board is FileSnapsh
 }
 
 export const stampFileSnapshot = <T extends FileSnapshot>(board: T, path: string, observation = captureFileObservation()): T & ConfirmedSnapshot => {
-    const { token, observedAt } = observation;
-    if (hasFileSnapshot(board, path) && board.savedBaseline.token === token && board.savedBaseline.observedAt === observedAt) return board;
+    const { token, observedAt, conflict } = observation;
+    if (hasFileSnapshot(board, path) && board.savedBaseline.token === token && board.savedBaseline.observedAt === observedAt && board.savedBaseline.conflict === conflict) return board;
 
     const separator = path.lastIndexOf('/') + 1;
     const fileRef = { path: path.slice(0, separator), name: path.slice(separator) };
-    return { ...board, savedBaseline: createConfirmedBaseline(board.savedCode, token, fileRef, observedAt) };
+    const baseline = createConfirmedBaseline(board.savedCode, token, fileRef, observedAt);
+    return { ...board, savedBaseline: conflict ? { ...baseline, conflict } : baseline };
 };
 
 // A discarded read never updates an editor. Keep the read time even when
@@ -57,7 +65,14 @@ export const publishLoadedBoard = <T extends FileSnapshot & { path: string; name
 
 // Only an observation for this exact binding and saved value can invalidate it.
 export const isFileSnapshotCurrent = (board: FileSnapshot, path: string) =>
-    !hasFileSnapshot(board, path) || board.savedBaseline.observedAt >= getFileObservationVersion(path);
+    !hasFileSnapshot(board, path) || (!board.savedBaseline.conflict && board.savedBaseline.observedAt >= getFileObservationVersion(path));
+
+export function dashboardConflict(board: FileSnapshot & { type?: string }, path: string, version = getFileObservationVersion(path)) {
+    if (board.type !== 'dsh') return false;
+    const baseline = board.savedBaseline;
+    return baseline?.status === 'unconfirmed' || (baseline?.status === 'confirmed' &&
+        (!!baseline.conflict || !hasFileSnapshot(board, path) || baseline.observedAt < version));
+}
 
 const listeners = new Set<() => void>();
 let nextNumber = 0, version = 0;
@@ -167,7 +182,7 @@ export const isUncertainFileResult = (value: any): boolean => {
     return body?.success !== false;
 };
 
-export type FileWriteContext = {hasPendingWrite: (path?: string) => boolean; isCurrent: () => boolean; canRetry: () => boolean; read: ConsistentFileReader};
+export type FileWriteContext = {interveningChange?: boolean; hasPendingWrite: (path?: string) => boolean; isCurrent: () => boolean; canRetry: () => boolean; read: ConsistentFileReader};
 export type FileWriteOptions = {
     onBlocked?: (reason: string) => void;
     /** Non-interactive identity lookup belongs to the reservation too. */
@@ -179,7 +194,7 @@ export type FileWriteOptions = {
     onUncertain?: (context: FileWriteContext) => void | Promise<void>;
     onCancelled?: (path: string, isAffected?: (path: string) => boolean) => void;
     /** A terminal rejection may have partially changed the file. */
-    onRejected?: (context: FileWriteContext) => void | Promise<void>;
+    onRejected?: (context: FileWriteContext, status?: number) => void | Promise<void>;
 };
 export class UncertainFileWriteError extends Error {
     constructor(error: unknown) {super(error instanceof Error ? error.message : 'Could not confirm whether the file was saved.'); this.name = 'UncertainFileWriteError';}
@@ -190,7 +205,13 @@ export const queueFileWrite = async (path: string, write: (context: FileWriteCon
     // Retain encountered mutations while identity lookups wait. They may finish
     // before this write is ready; that must not replay an old-path write later.
     const preceding = [...operations].filter(other => other !== operation);
+    let changedDuringPost = false;
+    let acknowledgedAt: number | undefined;
     const context: FileWriteContext = {
+        // Include changes during rejection readback, excluding our own notification.
+        get interveningChange() {
+            return changedDuringPost || (acknowledgedAt !== undefined && getFileObservationVersion(path) > acknowledgedAt);
+        },
         read: (path, read) => readFileConsistently(path, read, operation),
         isCurrent: () => operation.session === getRequestSession() && operation.phase !== 'cancelled',
         canRetry: () => context.isCurrent() && (options?.canRetry?.(context) ?? true),
@@ -221,6 +242,7 @@ export const queueFileWrite = async (path: string, write: (context: FileWriteCon
         changed();
         if (!context.canRetry()) return cancelledResult();
         operation.phase = 'sent';
+        const sentAt = getFileObservationClock();
         let value: any;
         try {value = await write(context);}
         catch (error) {
@@ -230,7 +252,11 @@ export const queueFileWrite = async (path: string, write: (context: FileWriteCon
             if (!context.isCurrent()) return cancelledResult();
             throw error;
         }
+        // A package operation can finish outside this queue during the POST.
+        // Record it before publishing this request's own counter.
+        changedDuringPost = getFileObservationClock() > sentAt && getFileObservationVersion(path) > sentAt;
         notifyReads(operation, value);
+        acknowledgedAt = getFileObservationClock();
         if (isUncertainFileResult(value)) {
             operation.phase = 'unknown'; changed();
             if (context.isCurrent()) await options?.onUncertain?.(context);
@@ -238,7 +264,7 @@ export const queueFileWrite = async (path: string, write: (context: FileWriteCon
         } else {
             operation.phase = 'acknowledging'; changed();
             if (context.isCurrent()) {
-                if (getFileRequestFailure(value)) await options?.onRejected?.(context);
+                if (getFileRequestFailure(value)) await options?.onRejected?.(context, value?.status);
                 await options?.onResult?.(value, context);
             }
         }
@@ -254,23 +280,32 @@ export const readFileConsistently = async <T>(path: string, read: () => Promise<
     if (blocked()) return blockedResult();
     const state: FileRead = {path, session, changed: false, cancelled: false}; reads.add(state);
     try {
-        do {
+        for (;;) {
             state.changed = false;
             const result = await read();
             if (state.cancelled || session !== getRequestSession()) return cancelledResult();
             if (blocked()) return blockedResult();
             if (!state.changed) return result;
-        } while (true);
+        }
     } finally {reads.delete(state);}
 };
 
 export type FileMutationContext = {
+    versionBeforeMutation?: (path: string) => number;
     scope: FileMutationScope; read: ConsistentFileReader; isCurrent: () => boolean; commit: () => void; unchanged: () => void;
 };
 export const runFileMutation = async <T>(paths: string[], mutate: (isCurrent: () => boolean, context: FileMutationContext) => Promise<T>, prepare?: (context: FileMutationContext) => Promise<void>, onResult?: (result: T, context: FileMutationContext) => Promise<void>): Promise<T | ReturnType<typeof cancelledResult>> => {
     const operation = createOperation('mutation', paths);
     const isCurrent = () => operation.session === getRequestSession() && operation.phase !== 'cancelled';
-    const context: FileMutationContext = {scope: operation.scope, isCurrent, commit: () => notifyReads(operation), unchanged: () => {operation.observed = true;}, read: (path, read) => readFileConsistently(path, read, operation)};
+    // Capture immediately before the move publishes its own change. The old file may
+    // share a map key with this operation, so checking the live map afterward is too late.
+    let before: Array<{number: number; scope: FileMutationScope}> = [];
+    const commit = (result?: unknown) => {
+        if (!operation.observed) before = [...fileChanges.values()];
+        notifyReads(operation, result);
+    };
+    const context: FileMutationContext = {scope: operation.scope, isCurrent, commit,
+        versionBeforeMutation: path => Math.max(0, ...before.filter(change => change.scope(path) !== undefined).map(change => change.number)), unchanged: () => {operation.observed = true;}, read: (path, read) => readFileConsistently(path, read, operation)};
     try {
         for (const other of operations) if (other !== operation && other.number < operation.number && other.kind === 'write' && other.phase === 'queued' &&
             paths.some(path => other.paths.some(target => operation.scope.relation(target, path) === 'same'))) cancelQueued(other);
@@ -295,7 +330,7 @@ export const runFileMutation = async <T>(paths: string[], mutate: (isCurrent: ()
         catch (error) {operation.phase = 'unknown'; notifyReads(operation); if (!isCurrent()) return cancelledResult(); throw error;}
         if (isUncertainFileResult(result)) operation.phase = 'unknown';
         else operation.phase = 'acknowledging';
-        notifyReads(operation, result);
+        commit(result);
         // The wire result is final before readback/UI work. A stale GET 401
         // cannot turn a completed PUT into an unknown physical request.
         if (isCurrent() && onResult) {

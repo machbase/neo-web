@@ -1,20 +1,14 @@
 import { runScript } from '@/components/side/AppStore/pkgLifecycle/script';
-import { JOB_COMPLETION, type JobRecord } from './jobs';
+import { SERVER_MODULE_PATH, SERVER_REGISTRATION } from './assets';
+import { INSTALL_RETRY, JOB_COMPLETION } from './jobs';
 import { packageSession, assertPackageSession } from './packageSession';
+import { PACKAGE_IDENTITY } from './packageIdentity';
 import { SERVER_FS } from './serverFs';
 import { SHA256_SCRIPT } from './sha256';
 import { isPackageName } from './types';
 
-export interface CorruptJob {
-    installName: string;
-    corrupt: true;
-    reason: string;
-    fingerprint?: string;
-    blocked?: true;
-    session?: string;
-}
-
-export type DiscoveredJob = JobRecord | CorruptJob;
+import type { DiscoveredJob } from './jobTypes';
+export type { CorruptJob, DiscoveredJob } from './jobTypes';
 
 export const INSPECT_JOB = SHA256_SCRIPT + JOB_COMPLETION + `
 function inspectJob(name, path) {
@@ -52,32 +46,80 @@ function inspectJob(name, path) {
 }
 `;
 
-export async function discoverManagedPackages(): Promise<Map<string, DiscoveredJob | null>> {
+export type ManagedPackages = Map<string, DiscoveredJob | null> & {
+    hubInstalls?: Map<string, { name: string; version?: string }>;
+    unpublished?: Set<string>;
+    retryVersions?: Map<string, { version: string; unnamed: boolean }>;
+    // Includes unreadable entries, directories and case variants. Absent on a failed scan.
+    registryNames?: Set<string>;
+};
+
+export async function discoverManagedPackages(): Promise<ManagedPackages> {
     const session = packageSession();
-    const response = await runScript(SERVER_FS + INSPECT_JOB + `
-        const records = [];
+    const response = await runScript(SERVER_FS + INSPECT_JOB + INSTALL_RETRY + PACKAGE_IDENTITY + SERVER_MODULE_PATH + SERVER_REGISTRATION + `
+        const records = [], registryNames = [], retries = [], hubInstalls = [];
+        const hubDir = jobsDir + "/.hub";
+        if (statPath(hubDir)) for (const file of children(hubDir)) {
+            if (!file.endsWith(".json") || file.startsWith(".")) continue;
+            const name = file.slice(0, -5);
+            try {
+                const record = hubInstall(name);
+                const manifest = record && packageTarget(name, undefined, record);
+                if (manifest) hubInstalls.push({ installName: name, name: manifest.name, version: manifest.version });
+            } catch { /* An unreadable or replaced tree cannot claim a Hub name. */ }
+        }
         for (const dir of [registryDir, jobsDir]) {
             if (!statPath(dir)) continue;
             for (const filename of children(dir)) {
+                if (dir === registryDir && filename.toLowerCase().endsWith(".json")) registryNames.push(filename.slice(0, -5).toLowerCase());
                 if (!filename.endsWith(".json") || filename.startsWith(".")) continue;
                 const name = filename.slice(0, -5), path = dir + "/" + filename;
                 try {
                     if (dir === jobsDir) records.push({ name, job: inspectJob(name, path) });
-                    else if (fs.lstatSync(path).isFile()) records.push({ name, job: null });
+                    else if (fs.lstatSync(path).isFile()) {
+                        let unpublished = false;
+                        try { unpublished = isWithdrawnRegistration(fileJson(path), assetBase + "/" + name); }
+                        catch { /* An unreadable registration cannot authorize a same-version retry. */ }
+                        records.push({ name, job: null, unpublished });
+                    }
                 } catch (error) {
-                    if (error.code !== "ENOENT" || children(dir).includes(filename)) throw error;
+                    if (error.code === "ENOENT" && !children(dir).includes(filename)) continue;
+                    // Isolate a bad entry. A directory listing failure still fails the entire probe.
+                    records.push({ name, job: { installName: name, corrupt: true, blocked: true, reason: path + ": " + String(error) } });
                 }
             }
         }
-        $.yield(JSON.stringify({ marker: "managed-packages.v1", records }));
+        const retryDir = jobsDir + "/.retry";
+        let files = [];
+        try { if (statPath(retryDir)) files = children(retryDir); } catch { /* No confirmed retries. */ }
+        for (const file of files) {
+            if (!file.endsWith(".json")) continue;
+            const name = file.slice(0, -5);
+            try {
+                const retry = retryRecord(name);
+                if (retry) retries.push({ name, version: retry.version, unnamed: retry.unnamed === true });
+            } catch { /* An ambiguous entry never authorizes a retry. */ }
+        }
+        $.yield(JSON.stringify({ marker: "managed-packages.v1", records, registryNames, retries, hubInstalls }));
     `);
     assertPackageSession(session);
     if (!response.ok) throw Error(response.reason);
     const result = JSON.parse(response.log);
-    if (result.marker !== 'managed-packages.v1' || !Array.isArray(result.records)) throw Error('Incomplete package discovery.');
-    const packages = new Map<string, DiscoveredJob | null>();
-    for (const { name, job } of result.records) {
-        if (isPackageName(name)) packages.set(name, job ? { ...job, session } : packages.get(name) ?? null);
+    if (result.marker !== 'managed-packages.v1' || !Array.isArray(result.records) || !Array.isArray(result.registryNames)) throw Error('Incomplete package discovery.');
+    const packages: ManagedPackages = new Map();
+    packages.registryNames = new Set(result.registryNames);
+    for (const { installName, name, version } of result.hubInstalls ?? []) {
+        if (!isPackageName(installName) || typeof name !== 'string' || !name) continue;
+        (packages.hubInstalls ??= new Map()).set(installName, { name, version });
+        packages.set(installName, null);
+    }
+    for (const { name, version, unnamed } of result.retries ?? []) {
+        if (isPackageName(name) && typeof version === 'string' && version) (packages.retryVersions ??= new Map()).set(name, { version, unnamed: unnamed === true });
+    }
+    for (const { name, job, unpublished } of result.records) {
+        if (!isPackageName(name)) continue;
+        if (unpublished) (packages.unpublished ??= new Set()).add(name);
+        packages.set(name, job ? { ...job, session } : packages.get(name) ?? null);
     }
     return packages;
 }

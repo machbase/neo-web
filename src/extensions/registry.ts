@@ -1,6 +1,6 @@
 import { extensionPoints } from './extensionPoints';
-import { isPublishedAsset } from './assets';
-import { featureValue, isInstallName, isJsonObject, type ExtensionLookupItem, type ExtensionPoint, type PerInstallRegistryRecord, type RegistryDiagnostic, type RegistrySnapshot } from './types';
+import { isPublishedAsset } from './base/assets';
+import { featureValue, isInstallName, isJsonObject, type ExtensionLookupItem, type ExtensionPoint, type PerInstallRegistryRecord, type RegistryDiagnostic, type RegistrySnapshot } from './base/types';
 
 export const REGISTRY_COMPLETION = 'neo.extensions.registry.v1';
 

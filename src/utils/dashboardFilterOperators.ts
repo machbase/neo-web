@@ -18,14 +18,16 @@ import { sqlString } from './queryText';
 export const FILTER_OPERATORS = ['=', '<>', '>', '>=', '<', '<=', 'in', 'like'] as const;
 
 /**
- * `=` rather than `in`, because it is what the rest of the screen already uses: `addFilter()` seeds
- * a second Filter row with `=`, as does `tagTableValue()`. `in` stays the operator the collapsed
- * (per-tag) path writes, where multi-value is the whole point.
+ * Match the `=` that `addFilter()` uses for new rows. The collapsed per-tag path
+ * uses `in` to match multiple values.
  */
 export const DEFAULT_FILTER_OPERATOR = '=';
 
 /** A stored operator, or the default for one a saved board (or an old default) left empty. */
 export const normalizeFilterOperator = (aOperator: unknown): string => String(aOperator ?? '').trim() || DEFAULT_FILTER_OPERATOR;
+
+/** The chart's tag column. Older blocks without a selection used NAME. */
+export const tagNameColumn = (block: { name?: string }) => block.name || 'NAME';
 
 /**
  * A Filter row's value as SQL: one row is one value, quoted for a varchar column. A comma is part of
@@ -33,3 +35,9 @@ export const normalizeFilterOperator = (aOperator: unknown): string => String(aO
  * query builder joins into one `in (...)` (#1566). The typed-SQL conversions use the same rule.
  */
 export const filterValueSql = (aValue: unknown, aQuote: boolean): string => (aQuote ? sqlString(aValue) : String(aValue ?? ''));
+
+/** SQL shown when switching a form filter to typing mode. */
+export function typedFilterSql(column: string, operator: string, value: unknown, quote: boolean) {
+    const literal = filterValueSql(value, quote);
+    return operator === 'in' ? `${column} in (${literal})` : `${column} ${operator} ${literal}`;
+}

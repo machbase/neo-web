@@ -1,16 +1,16 @@
 import { useTranslation } from 'react-i18next';
-import React, { ChangeEvent, useState, useEffect, useRef } from 'react';
+import React, { ChangeEvent, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import LoginLogo from '@/assets/image/logo_machbaseNeo_general_a.png?inline';
 
 import './Login.scss';
-import { postLogin } from '../../api/repository/login';
+import { postLogin, startAuthenticatedSession } from '../../api/repository/login';
 import { useNavigate } from 'react-router-dom';
 import LOGIN_BG_IMG from '@/assets/image/neow_img_login_bg.webp?inline';
 import { useExperiment } from '@/hooks/useExperiment';
 import { Input } from '@/design-system/components/Input';
 import { Alert } from '@/design-system/components/Alert';
 import { Button, Page, PasswordInput, Checkbox } from '@/design-system/components';
-import { readViewPath } from './loginRedirect';
+import { consumeViewPath } from './loginRedirect';
 import { applyThemeState, readThemePicture, themeLoginPicture } from '@/design-system/theme';
 
 const Login = () => {
@@ -41,6 +41,8 @@ const Login = () => {
     const [sRememberId, setRememberId] = useState(false);
     const sIdRef = useRef<HTMLInputElement>(null);
     const sPasswordRef = useRef<HTMLInputElement>(null);
+    const submittingRef = useRef(false);
+    const mountedRef = useRef(false);
     const [sIsLogin, setIsLogin] = useState<any>(undefined);
     const { setExperiment, rmExperiment } = useExperiment();
 
@@ -67,15 +69,24 @@ const Login = () => {
         }
     }, []);
 
+    useLayoutEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
+
     const login = async () => {
-        const sParams = {
-            loginName: sLoginId,
-            password: sPassword,
-        };
-
-        const sReturn: any = await postLogin(sParams);
-
-        if (sReturn && sReturn.success) {
+        // Both Enter and click can arrive before the next render. A successful
+        // submission owns this form until navigation removes it.
+        if (submittingRef.current || !mountedRef.current) return;
+        submittingRef.current = true;
+        let navigated = false;
+        try {
+            const sReturn = await postLogin({ loginName: sLoginId, password: sPassword });
+            if (!mountedRef.current) return;
+            if (!sReturn?.success) {
+                setIsLogin(sReturn?.data?.reason || { connectionError: true });
+                return;
+            }
             setIsLogin(undefined);
             if (sRememberId) {
                 localStorage.setItem('rememberId', sLoginId);
@@ -84,32 +95,31 @@ const Login = () => {
             }
             // PKG URL REDIRECTION
             const sPkg = localStorage.getItem('package');
-            const sIsView = localStorage.getItem('view');
-            localStorage.setItem('accessToken', sReturn.accessToken);
-            localStorage.setItem('refreshToken', sReturn.refreshToken);
+            startAuthenticatedSession(sReturn);
             sReturn.option && sReturn.option.experimentMode ? setExperiment(sReturn.option.experimentMode) : rmExperiment();
             // Themes are an experiment: the server has just said whether it is on (the browser's theme, or the dark defaults).
             applyThemeState();
-            const sViewPath = readViewPath(sIsView);
-            // A broken value is dropped too, or every later sign-in would trip over it again.
-            if (sIsView !== null && !sViewPath) localStorage.removeItem('view');
+            const sViewPath = consumeViewPath();
             if (sViewPath) {
                 sNavigate(sViewPath);
-                localStorage.removeItem('view');
             } else if (sPkg) {
                 window.location.replace(sPkg);
                 localStorage.removeItem('package');
             } else {
                 sNavigate('/');
             }
-        } else {
-            if (sReturn?.data && sReturn?.data.reason) setIsLogin(sReturn?.data.reason);
-            else setIsLogin({ connectionError: true });
+            navigated = true;
+        } catch {
+            if (mountedRef.current) setIsLogin({ connectionError: true });
+        } finally {
+            if (!navigated) submittingRef.current = false;
         }
     };
 
     const keyDownLogin = (aEvent: React.KeyboardEvent) => {
+        if (aEvent.nativeEvent.isComposing || aEvent.keyCode === 229) return;
         if (aEvent.key === 'Enter') {
+            aEvent.preventDefault();
             login();
         }
     };

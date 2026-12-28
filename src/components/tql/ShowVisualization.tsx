@@ -5,14 +5,16 @@ import { CheckObjectKey, E_VISUAL_LOAD_ID, PanelIdParser } from '@/utils/dashboa
 import { ChartThemeBackgroundColor } from '@/utils/constants';
 import { ChartTheme } from '@/type/eChart';
 
-import { useVisualizationAssets, type ExecuteVisualCode } from '@/components/dashboard/useVisualizationAssets';
-import { useVisualizationChart } from '@/components/dashboard/useVisualizationChart';
-import { useVisualizationMap } from '@/components/dashboard/useVisualizationMap';
+import { publicChartCode, useVisualizationAssets, type ExecuteVisualCode, type PreparedCode } from '@/components/dashboard/panelTypes/chartPipeline/useVisualizationAssets';
+import { useVisualizationChart } from '@/components/dashboard/panelTypes/chartPipeline/useVisualizationChart';
+import { useVisualizationMap } from '@/components/dashboard/panelTypes/chartPipeline/useVisualizationMap';
 
 import { VisualizationResult } from '@/components/dashboard/VisualizationResult';
 
 interface ShowChartProps {
     pData: any;
+    pSeriesHost?: boolean;
+    inline?: boolean;
     pLoopMode: boolean;
     pIsCenter?: boolean;
     pPanelType?: string;
@@ -24,6 +26,7 @@ interface ShowChartProps {
     pTitle?: any;
     pOnChartReady?: () => void;
     pChartRequest?: number;
+    pPreparedCode?: PreparedCode;
     pOnAssetsSettled?: () => void;
     pOnAssetsError?: (error: Error) => void;
 }
@@ -61,9 +64,9 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
                 : 'white';
     const wrapRef = useRef<HTMLDivElement>(null);
     const isMap = CheckObjectKey(pData, E_VISUAL_LOAD_ID.MAP);
-    const drawMap = useVisualizationMap(isMap);
+    const drawMap = useVisualizationMap(isMap, pLoopMode && (pPanelType === 'Tql chart' || pPanelType === 'Geomap'), pPanelId, props.pChartRequest);
     const isTqlChart = !!pData?.chartID && (pPanelType === undefined || pPanelType === 'Tql chart');
-    const drawChart = useVisualizationChart(isTqlChart ? 'tql' : pData?.chartID ? 'builtIn' : undefined);
+    const drawChart = useVisualizationChart(isTqlChart ? 'tql' : props.pSeriesHost || pData?.chartID ? 'builtIn' : undefined, pLoopMode, pPanelRef, wrapRef, pPanelId, props.pSeriesHost ? props.pChartRequest : undefined);
 
     const GetVisualID = () =>
         CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART)
@@ -79,14 +82,14 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
 
     const GetIsTqlType = () => pPanelType && pPanelType === 'Tql chart';
     const CreateElement = (): HTMLDivElement => {
-        const Element = document.createElement('div');
+        const Element = props.pPreparedCode?.takeElement?.() ?? document.createElement('div');
         const sSize = GetPanelSize();
         Element.id = pData[GetVisualID()];
         Element.style.width = sSize.w;
         Element.style.height = sSize.h;
         Element.style.margin = pIsCenter ? 'auto' : 'initial';
         Element.style.backgroundColor =
-            ChartThemeBackgroundColor[sTheme as ChartTheme] ?? '#252525';
+            ChartThemeBackgroundColor[sTheme as ChartTheme] ?? ChartThemeBackgroundColor.dark;
 
         GetIsTqlType() &&
             Element.setAttribute('name', PanelIdParser(pPanelId) ?? pData[GetVisualID()]);
@@ -125,19 +128,29 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
         }
     };
     const paint = async (executeCode: ExecuteVisualCode, isCurrent: () => boolean) => {
+        if (props.pPreparedCode?.mounted) {
+            AddRenderCompleteAttr();
+            props.pOnChartReady?.();
+            return;
+        }
         if (isMap && wrapRef.current) {
             const builtIn = pPanelType === 'Geomap';
-            await drawMap(wrapRef.current, CreateElement, pData.geomapID, builtIn, builtIn ? pChartOpt?.useZoomControl : undefined, executeCode, isCurrent, panel());
-            if (isCurrent()) AddRenderCompleteAttr();
+            await drawMap(wrapRef.current, CreateElement, pData.geomapID, builtIn, builtIn ? pChartOpt?.useZoomControl : undefined, executeCode, isCurrent, panel(), props.pPreparedCode?.mapOptions);
+            if (isCurrent()) {
+                props.pPreparedCode?.release?.();
+                AddRenderCompleteAttr();
+            }
             return;
         }
 
         if (pData?.chartID && wrapRef.current) {
             await drawChart(wrapRef.current, CreateElement(), !!pPanelRef && props.pChartRequest !== undefined, pPanelId, (element, reused) => {
-                if (isTqlChart) return;
+                if (isTqlChart || props.pPreparedCode?.takeElement) return;
                 if (reused) EchartInstance(element);
                 OverrideChartTheme(element);
-            }, executeCode, isCurrent, panel());
+            }, executeCode, isCurrent, panel(), props.pPreparedCode,
+                !isTqlChart && pData.jsCodeAssets?.length ? props.pChartRequest : undefined);
+            if (isCurrent()) props.pPreparedCode?.release?.();
         } else {
             await executeCode();
         }
@@ -147,10 +160,10 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
         if (pData?.chartID) props.pOnChartReady?.();
     };
 
-    useVisualizationAssets(pData, pPanelType, pPanelRef, props.pChartRequest, paint, props.pOnAssetsSettled, undefined, props.onError);
+    useVisualizationAssets(props, paint, props.inline ? publicChartCode : undefined);
 
     return (
-        <div className="tql-form">
+        <div className="tql-form" hidden={props.pSeriesHost && !pData}>
             {pPanelType === 'Text' && (
                 <div className={'text-panel-value'} id={`${PanelIdParser(pPanelId)}-text`} data-testid="text-value" />
             )}
@@ -176,7 +189,7 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
                         />
                     );
                 })}
-            {pData && CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART) && (
+            {(props.pSeriesHost || CheckObjectKey(pData, E_VISUAL_LOAD_ID.CHART)) && (
                 <div className="chart_container" ref={wrapRef} data-testid="chart-host" />
             )}
             {pData && CheckObjectKey(pData, E_VISUAL_LOAD_ID.MAP) && (

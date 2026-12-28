@@ -2832,38 +2832,8 @@
         }
     },
     "panel-download": {
-        "header": {
-            "title": "下载面板数据（CSV）"
-        },
-        "filename": {
-            "label": "文件名"
-        },
-        "block": {
-            "label": "数据块"
-        },
-        "all": {
-            "label": "全部"
-        },
-        "all-count": {
-            "label": "全部（{{count}}）"
-        },
-        "block-not-found": {
-            "error": "索引 {{index}} 处未找到数据块"
-        },
-        "block-failed": {
-            "error": "无法下载数据块 {{index}}"
-        },
         "failed": {
             "error": "下载失败，请重试。"
-        },
-        "downloading": {
-            "label": "正在下载…"
-        },
-        "download": {
-            "label": "下载"
-        },
-        "cancel": {
-            "label": "取消"
         }
     },
     "select-ui": {
@@ -6470,6 +6440,9 @@
         "invalid-time": {
             "error": "请检查输入的时间。"
         },
+        "sync-conflict": {
+            "error": "编辑期间面板连接发生了变化，未能保存。请检查连接后重新保存。"
+        },
         "alias-required": {
             "error": "转换别名不能为空。请为所有转换块输入别名。"
         },
@@ -7087,33 +7060,6 @@
         "default": {
             "label": "默认"
         },
-        "cursor": {
-            "label": "光标颜色"
-        },
-        "group-cursor": {
-            "label": "{{name}} 的光标颜色"
-        },
-        "invalid-color": {
-            "label": "请输入有效颜色。"
-        },
-        "groups": {
-            "label": "时间组"
-        },
-        "group-name": {
-            "label": "组名"
-        },
-        "add-group": {
-            "label": "添加时间组"
-        },
-        "new-group": {
-            "label": "新组"
-        },
-        "no-group": {
-            "label": "无组"
-        },
-        "remove-group": {
-            "label": "删除 {{name}}"
-        },
         "loading": {
             "label": "正在加载扩展…"
         },
@@ -7125,6 +7071,9 @@
         },
         "reset": {
             "label": "重置任务"
+        },
+        "continue-update": {
+            "label": "继续更新"
         },
         "uninstall": {
             "label": "完成卸载"

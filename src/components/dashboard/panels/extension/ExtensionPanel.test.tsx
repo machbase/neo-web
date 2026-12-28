@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
-import * as registryStore from '@/extensions/registryStore';
-import ExtensionPanel from './ExtensionPanel';
+import * as registryStore from '@/dashboardRuntime/registryStores';
+import ExtensionPanel from '@/components/dashboard/extensions/ExtensionPanelRenderer';
 import { requestRegistry } from '@/extensions/registryQuery';
 import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { loadExtensionModule } from '@/extensions/moduleLoader';
@@ -198,4 +198,37 @@ test('a View throwing an empty string stays confined to its own panel without af
         expect(await screen.findByText('Unexpected render error.')).toBeVisible();
         expect(screen.getByText('Sibling panel stays visible')).toBeVisible();
     } finally { log.mockRestore(); }
+});
+
+test('a new publication replaces a stalled import recovery before the old registry read finishes', async () => {
+    const { createModuleLoader } = jest.requireActual<typeof import('@/extensions/moduleLoader')>('@/extensions/moduleLoader');
+    const replacement = url.replace('a'.repeat(64), 'b'.repeat(64));
+    const published = registry(true);
+    published.data.rows[0] = published.data.rows[0].replace(url, replacement);
+    let release!: (result: unknown) => void;
+    read.mockResolvedValueOnce(registry(true)).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+        .mockResolvedValueOnce(published);
+    const importer = jest.fn().mockRejectedValueOnce(Error('old asset')).mockResolvedValue({ default: { View: () => <div>New view</div> } });
+    load.mockImplementation(createModuleLoader(importer));
+    await act(async () => { render(<ExtensionPanel panel={panel} board={board} surface="main" />); });
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async () => { notifyRegistryChange('publish'); });
+    expect(screen.getByText('New view')).toBeVisible();
+    await act(async () => { release(registry(true)); });
+    expect(screen.getByText('New view')).toBeVisible();
+    expect(importer.mock.calls).toEqual([[url], [replacement]]);
+});
+
+test('a temporary registry file read failure offers Retry without changing settings', async () => {
+    const partial = registry(false);
+    partial.data.rows[0] = JSON.stringify({ marker: REGISTRY_COMPLETION, ok: true, entries: [],
+        diagnostics: [{ installName: 'notes', message: 'EACCES' }] });
+    read.mockResolvedValueOnce(partial).mockResolvedValueOnce(registry(true));
+    load.mockResolvedValue({ status: 'loaded', url, definition: { View: () => <div>Recovered panel</div> } });
+    render(<ExtensionPanel panel={panel} board={board} surface="main" />);
+    expect(await screen.findByText('EACCES')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Recovered panel')).toBeVisible();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(panel.extension.settings.text).toBe('saved');
 });

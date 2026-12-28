@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
 import { generateUUID } from '@/utils';
-import type { VARIABLE_TYPE } from '.';
+import type { VARIABLE_TYPE } from '@/utils/dashboardTypes/variableTypes';
 
 /**
  * The variable CSV that Export writes and Import reads: `LABEL,VARIABLE NAME,VALUES`, one variable per

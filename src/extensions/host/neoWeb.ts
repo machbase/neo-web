@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import toast from 'react-hot-toast';
+import { PanelTimeIdContext } from '@/dashboardRuntime/boardContext';
 import { ExtensionPanelContext } from './panelContext';
 import { BoardRangeContext, useBoardPanelTime } from './boardTime';
 import type { ExtensionPanelTime, ExtensionTimeRange, ExtensionPanelContext as PanelInfo } from '../types';
@@ -7,6 +8,7 @@ import type { ExtensionPanelTime, ExtensionTimeRange, ExtensionPanelContext as P
 export { useBoardActive, useBoardRefresh } from './boardActivity';
 export { Dialog, type ExtensionDialogProps } from './Dialog';
 export { usePanelMenu } from './panelMenu';
+export { usePanelSync } from './panelSync';
 export { getLanguage, onLanguageChange, useLanguage } from './language';
 export { openBoard } from './openBoard';
 
@@ -23,7 +25,7 @@ export function usePanel(): PanelInfo {
 export type {
     ExtensionLanguageListener, ExtensionPanelMenuAnchor, ExtensionPanelMenuItem, ExtensionPanelMenuPlacement, ExtensionPanelMenuSurface,
     ExtensionEditorProps, ExtensionPanelContext, ExtensionPanelDefinition, ExtensionPanelProps, ExtensionPanelTime,
-    ExtensionSeekOptions, ExtensionSettings, ExtensionSettingValidator, ExtensionSurface, ExtensionTimeRange,
+    ExtensionPanelSync, ExtensionSyncPanel, ExtensionSeekOptions, ExtensionSettings, ExtensionSettingValidator, ExtensionSurface, ExtensionTimeRange,
 } from '../types';
 
 export function useBoardTime(): ExtensionTimeRange | null {
@@ -31,6 +33,5 @@ export function useBoardTime(): ExtensionTimeRange | null {
 }
 
 export function usePanelTime(): ExtensionPanelTime | null {
-    const binding = useContext(ExtensionPanelContext);
-    return useBoardPanelTime(binding?.timeEnabled ? binding.info.panel.id : undefined);
+    return useBoardPanelTime(useContext(PanelTimeIdContext));
 }

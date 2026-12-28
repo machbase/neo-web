@@ -2,10 +2,14 @@
 // statements when the server could not be reached — the SQL editor then ran nothing and showed nothing.
 import { AxiosError } from 'axios';
 
-jest.mock('@/api/repository/rpc', () => ({ rpcCall: jest.fn(), RpcMethod: { sql: { split: 'sql.split' } } }));
-jest.mock('@/api/core', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('@/api/repository/rpc', () => {
+    const actual = jest.requireActual('@/api/repository/rpc');
+    return { ...actual, rpcCall: jest.fn() };
+});
+jest.mock('@/api/core', () => ({ __esModule: true, default: Object.assign(jest.fn(), { post: jest.fn() }) }));
 
-import { rpcCall } from '@/api/repository/rpc';
+import request from '@/api/core';
+import { callHttpRpc, rpcCall } from '@/api/repository/rpc';
 import { postSplitter } from './api';
 
 describe('postSplitter', () => {
@@ -39,5 +43,29 @@ describe('postSplitter', () => {
     it('an RPC error keeps its message', async () => {
         (rpcCall as jest.Mock).mockResolvedValue({ jsonrpc: '2.0', id: 1, error: { code: -1, message: 'boom' } });
         expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'boom' });
+    });
+    it('strips the internal [rpc:sql.split] prefix and preserves fallbackUsed when callHttpRpc throws', async () => {
+        (rpcCall as jest.Mock).mockImplementation((method: string, params: any[], signal?: AbortSignal) =>
+            callHttpRpc(method, params, signal),
+        );
+        jest.mocked(request.post)
+            .mockResolvedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK') as any)
+            .mockResolvedValueOnce({ status: 503, statusText: '', headers: {}, data: '' } as any)
+            .mockResolvedValueOnce({ status: 503, statusText: '', headers: {}, data: { reason: 'Request failed.' } } as any);
+        expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'Network Error', fallbackUsed: false });
+        expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'Request failed.', fallbackUsed: true });
+        expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'Request failed.', fallbackUsed: false });
+
+        jest.mocked(request.post)
+            .mockRejectedValueOnce(new AxiosError('Request failed with status code 503', 'ERR_BAD_RESPONSE', undefined, undefined, {
+                status: 503, statusText: '', headers: {}, config: {} as any, data: { reason: 'server says stop' },
+            }))
+            .mockRejectedValueOnce(new AxiosError('Request failed with status code 503', 'ERR_BAD_RESPONSE', undefined, undefined, {
+                status: 503, statusText: '', headers: {}, config: {} as any, data: '',
+            }))
+            .mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+        expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'server says stop', fallbackUsed: false });
+        expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'Request failed.', fallbackUsed: true });
+        expect(await postSplitter('select 1')).toMatchObject({ success: false, reason: 'Network Error', fallbackUsed: false });
     });
 });

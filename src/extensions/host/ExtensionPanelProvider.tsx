@@ -1,13 +1,18 @@
 import { useMemo, type ReactNode } from 'react';
+import { PanelTimeIdContext } from '@/dashboardRuntime/boardContext';
 import type { ExtensionPanelContext as PanelInfo } from '../types';
 import { BoardRefreshContext } from './boardActivity';
 import { ExtensionPanelContext } from './panelContext';
 
-export function ExtensionPanelProvider({ board, panel, surface, timeEnabled = false, children }: PanelInfo & {
+export function ExtensionPanelProvider({ board, panel, surface, timeEnabled = false, isSuspended, children }: PanelInfo & {
     timeEnabled?: boolean;
+    isSuspended?: () => boolean;
     children: ReactNode;
 }) {
-    const { id, name, path } = board;
+    const { name, path } = board;
+    // The viewers also need a stable runtime ID for charts in files without a saved ID.
+    const boardId = (surface === 'standalone' || surface === 'public') && 'savedBoardId' in board ? board.savedBoardId : board.id;
+    const id = typeof boardId === 'string' ? boardId : undefined;
     const { id: panelId } = panel;
     const title = typeof panel.title === 'string' ? panel.title : undefined;
     const theme = typeof panel.theme === 'string' ? panel.theme : undefined;
@@ -21,9 +26,11 @@ export function ExtensionPanelProvider({ board, panel, surface, timeEnabled = fa
                 ...(typeof childBoard === 'string' && { childBoard }),
             }),
         }),
-        timeEnabled,
-    }), [surface, id, name, path, panelId, title, theme, childBoard, timeEnabled]);
+        timeEnabled, isSuspended,
+    }), [surface, id, name, path, panelId, title, theme, childBoard, timeEnabled, isSuspended]);
     return <ExtensionPanelContext.Provider value={value}>
-        {timeEnabled ? children : <BoardRefreshContext.Provider value={null}>{children}</BoardRefreshContext.Provider>}
+        <PanelTimeIdContext.Provider value={timeEnabled ? panelId : undefined}>
+            {timeEnabled ? children : <BoardRefreshContext.Provider value={null}>{children}</BoardRefreshContext.Provider>}
+        </PanelTimeIdContext.Provider>
     </ExtensionPanelContext.Provider>;
 }

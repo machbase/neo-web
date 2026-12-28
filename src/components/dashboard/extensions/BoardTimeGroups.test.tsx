@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import type { ExtensionPanelTime } from '@/extensions/types';
 import { BoardTimeGroups } from './BoardTimeGroups';
 import { usePanelTime } from './usePanelTime';
-import { assignSyncGroup, readSyncGroups } from '@/utils/dashboardSyncGroups';
+import { readSyncGroups } from '@/utils/dashboardSyncGroups';
 
 jest.mock('react-hot-toast', () => ({ __esModule: true, default: jest.fn() }));
 
@@ -49,7 +49,7 @@ test('range belongs to the group, seek commands reach only siblings, and remappi
     time('d').seek(55);
     expect(listeners.map(listener => listener.mock.calls.flat())).toEqual([[], [0, 20, 20], [55], []]);
 
-    rerender(view(assignSyncGroup(groups, 'a', 'B')));
+    rerender(view([{ ...groups[0], panelIds: ['b'] }, { ...groups[1], panelIds: ['c', 'd', 'a'] }]));
     expect(time('a').range).toEqual({ start: 50, end: 60 });
     original.seek(10);
     original.setRange({ start: 1, end: 2 });

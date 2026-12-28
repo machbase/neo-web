@@ -1,3 +1,4 @@
+import { detachFile, hasDirtyPanel } from './panelDialog';
 import { useMemo } from 'react';
 import type { GBoardListType as Board } from './types';
 import type { TabId, TabsState } from '../core';
@@ -64,7 +65,8 @@ export function useReadTabsTransaction() {
 type CloseEffects = { closePkgView?: (appName: string) => void };
 
 export function useTabRuntimeCommands() {
-    const { commands, latestRequests } = useTabStoreApi();
+    const store = useTabStoreApi();
+    const { commands, latestRequests } = store;
     const run = useTabTransaction();
     return useMemo(() => {
         const updateTabs = (updater: TabUpdater, options?: { intent?: 'edit' | 'save'; userAction?: boolean }) =>
@@ -77,7 +79,17 @@ export function useTabRuntimeCommands() {
             return tx.getStateSnapshot();
         });
         const close = (command: 'closeTab' | 'closeOtherTabs' | 'closePkgSession') => (id: string, effects?: CloseEffects) => {
-            const apps = commands[command](id as TabId);
+            const apps = run(tx => {
+                const { order, tabById } = tx.getState();
+                if (command === 'closePkgSession' || !tabById[id as TabId]) return commands[command](id as TabId);
+                const targets = order.filter(tab => command === 'closeTab' ? tab === id : tab !== id);
+                const keep = new Set(targets.filter(tab => hasDirtyPanel(store, tab)));
+                if (!keep.size) return commands[command](id as TabId);
+                tx.updateTabs(boards => ({ boards: boards.map(board => keep.has(board.id as TabId) ? detachFile(board) : board) }));
+                const closed = targets.flatMap(tab => keep.has(tab) ? [] : [...tx.closeTab(tab)]);
+                if (command === 'closeOtherTabs') selectTab(id);
+                return closed;
+            });
             for (const name of apps) effects?.closePkgView?.(name);
         };
         return {
@@ -103,5 +115,5 @@ export function useTabRuntimeCommands() {
             allocateTabId: commands.allocateTabId,
             getLatestRequestController: () => latestRequests,
         };
-    }, [commands, latestRequests, run]);
+    }, [commands, latestRequests, run, store]);
 }

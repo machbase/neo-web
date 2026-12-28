@@ -1,8 +1,8 @@
 import request from '@/api/core';
-import { rpcCall, rpcFailure, RpcMethod } from '@/api/repository/rpc';
+import { getRequestSession } from '@/api/core/requestSession';
+import { getRpcTransportFailure, rpcCall, rpcFailure, RpcMethod } from '@/api/repository/rpc';
 import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
-import { fetchQuery } from '@/api/repository/database';
 import { findDatabaseByName, LEGACY_DATABASE } from '@/utils/currentDatabaseState';
 import { DATABASE_PERMISSION } from '@/components/side/DBExplorer/utils';
 import type { BackupRequest } from '@/components/database/backup/backupPayload';
@@ -88,6 +88,14 @@ export const getBackupDBList = async () => {
         url: '/api/backup/archives',
     });
 };
+// Resolving the database can trigger a second probe after a transient failure.
+// Keep the original login on both follow-up queries for the Axios session check.
+type CatalogueResponse = { success?: boolean; status?: number; data?: { columns?: string[]; rows?: unknown[][] } };
+const queryCatalogue = async (sql: string, session: number) => {
+    const result = await request<unknown, CatalogueResponse>({ method: 'GET', url: sqlQueryUrl(sql), loginSession: session });
+    return session === getRequestSession() ? result : undefined;
+};
+
 /**
  * The databases this user may connect to, by name.
  *
@@ -102,24 +110,27 @@ export const getBackupDBList = async () => {
  * Returns `undefined` for an administrator: SYS has zero rows in this table (verified), so an
  * empty result there means "unrestricted", not "nothing". Callers must not confuse the two.
  */
-export const getConnectableDatabases = async (): Promise<string[] | undefined> => {
-    if (isCurUserEqualAdmin()) return undefined;
+export const getConnectableDatabases = async (session = getRequestSession()): Promise<string[] | undefined> => {
+    if (session !== getRequestSession() || isCurUserEqualAdmin()) return undefined;
+    const sUser = getUserName()?.toUpperCase();
     const sDb = await ensureCurrentDatabase();
     // Pre-v8.7 servers have one database and no database-level grants to read.
-    if (sDb.id === LEGACY_DATABASE.id) return undefined;
-    const sUser = getUserName()?.toUpperCase();
+    if (session !== getRequestSession() || sDb.id === LEGACY_DATABASE.id) return undefined;
     const sSql = `select DB_NAME from M$SYS_USER_ACCESS where USER_NAME = ${sqlString(sUser)} and TABLE_NAME is NULL and BITAND(PRIV, ${DATABASE_PERMISSION.CONNECT}) = ${DATABASE_PERMISSION.CONNECT}`;
-    const { svrState, svrData } = await fetchQuery(sSql);
-    if (!svrState) return undefined;
-    return (svrData?.rows ?? []).map((aRow: any[]) => String(aRow[0] ?? '')).filter(Boolean);
+    const result = await queryCatalogue(sSql, session);
+    if (result?.success !== true || (result.status ?? 0) >= 400) return undefined;
+    return (result.data?.rows ?? []).map(row => String(row[0] ?? '')).filter(Boolean);
 };
-const getTableList = async () => {
+const getTableList = async (session = getRequestSession()) => {
+    if (session !== getRequestSession()) return;
     const U_NAME = getUserName();
+    const isAdmin = isCurUserEqualAdmin();
     // v8.7 renamed nothing here — it added a column. `M$SYS_TABLES.DATABASE_NAME` carries the
     // database name directly, which is why the old `V$STORAGE_MOUNT_DATABASES` join disappears
     // below: that join only ever produced a name for mounted backups, and on v8.7 it returns
     // NULL for every ordinary table, which is what left the tree's DB column empty.
     const sDb = await ensureCurrentDatabase();
+    if (session !== getRequestSession()) return;
     const sHasLogicalDb = sDb.id !== LEGACY_DATABASE.id;
     // `a.DATABASE_ID` reaches the statements below as `DBID`, and every database id the explorer
     // later writes back into SQL comes from there. It used to be wrapped in `TO_CHAR`: on v8.7 a
@@ -134,7 +145,7 @@ const getTableList = async () => {
     const sMountJoin = sHasLogicalDb ? '' : ' left join V$STORAGE_MOUNT_DATABASES d on a.DATABASE_ID = d.BACKUP_TBSID';
     const sUserName = sqlString(U_NAME?.toUpperCase());
     let sSql;
-    if (!isCurUserEqualAdmin())
+    if (!isAdmin)
     {
         // Four separate v8.7 changes meet in this one statement, and fixing fewer than all of
         // them just moves the failure: the union throws ERR-2156 until `priv` types match, and
@@ -155,10 +166,7 @@ const getTableList = async () => {
         // Admins take the same DB_NAME source; the mount join left this column NULL for all 58
         // rows on v8.7, which is what the tree rendered as an empty database name.
         sSql = `SELECT j.DB_NAME as DB_NAME, u.NAME as USER_NAME, j.ID as TABLE_ID, j.NAME as TABLE_NAME, j.TYPE as TABLE_TYPE, j.FLAG as TABLE_FLAG, j.DBID as DBID, '' as priv from M$SYS_USERS u, (select a.NAME as NAME, a.ID as ID, a.USER_ID as USER_ID, a.TYPE as TYPE, a.FLAG as FLAG, a.DATABASE_ID as DBID, ${sDbNameExpr} as DB_NAME from M$SYS_TABLES a${sMountJoin}) as j where u.USER_ID = j.USER_ID order by j.NAME`;
-    return await request({
-        method: 'GET',
-        url: sqlQueryUrl(sSql),
-    });
+    return queryCatalogue(sSql, session);
 };
 const getTableInfo = async (aDataBaseId: string, aTableId: string) => {
     const queryString = sqlQueryUrl(`select name, type, length, id, flag from M$SYS_COLUMNS where table_id = ${aTableId} and database_id = ${aDataBaseId} order by id`);
@@ -300,15 +308,19 @@ export const getAllowBackupTable = async (aDatabase?: string | null) => {
     // LOOKUP(4) and TRANSACTION(8) can be backed up; VOLATILE(3) cannot, being memory-resident.
     // TRANSACTION matters most here — it is what a bare `CREATE TABLE` produces on v8.7, so
     // leaving it out would quietly hide most newly created tables from the backup picker.
+    const session = getRequestSession();
     const sSession = await ensureCurrentDatabase();
+    if (session !== getRequestSession()) return;
     const sDb = findDatabaseByName(aDatabase) ?? sSession;
-    return request({
+    const response = await request({
+        loginSession: session,
         method: 'POST',
         url: '/api/query',
         data: {
             q: `SELECT u.USER_ID, u.NAME as USER_NAME, m.ID as TABLE_ID, decode(u.name, 'SYS', m.NAME, u.name || '.' || m.NAME) as TABLE_NAME, m.TYPE as TABLE_TYPE, decode(u.name, 'SYS',  ' ', u.name) as un from M$SYS_USERS u, (select * from M$SYS_TABLES where database_id = ${sDb.id} and flag = 0 and type in (0,4,6,8)) as m where u.USER_ID = m.USER_ID order by un, m.NAME`,
         },
     });
+    return session === getRequestSession() ? response : undefined;
 };
 /** POST SPLITTER — migrated to the `sql.split` RPC (HTTP) (#1334). The return shape
  *  {success, data:{statements}} is kept so call sites (sql/index.tsx, WorkSheetEditor.tsx)
@@ -331,7 +343,14 @@ export const postSplitter = async (txt: string, signal?: AbortSignal) => {
         }
         return { success: true, reason: 'success', elapse: '', data: { statements: res?.result ?? [] } };
     } catch (e) {
-        return { success: false, reason: e instanceof Error ? e.message : String(e), elapse: '', data: { statements: undefined } };
+        const failure = getRpcTransportFailure(e);
+        return {
+            success: false,
+            reason: failure.reason,
+            ...(failure.fallbackUsed !== undefined && { fallbackUsed: failure.fallbackUsed }),
+            elapse: '',
+            data: { statements: undefined },
+        };
     }
 };
 

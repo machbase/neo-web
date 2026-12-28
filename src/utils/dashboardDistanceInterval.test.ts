@@ -1,4 +1,4 @@
-import { DashboardQueryParser } from './DashboardQueryParser';
+import { parseDashboardSeries } from './DashboardQueryParser';
 import { DefaultTagTableOption } from './eChartHelper';
 
 /**
@@ -42,12 +42,12 @@ const timeBlock = () =>
     });
 
 const buildSql = (aBlock: any, aInterval: any, aRange = { start: 400000, end: 600000 }) => {
-    const [sQueries]: any = DashboardQueryParser('line', 'TIME_VALUE' as any, [aBlock], [], [], [{ useBlockList: [0] }], {
+    const { slots } = parseDashboardSeries('line', 'TIME_VALUE' as any, [aBlock], [], [], [{ useBlockList: [0] }], {
         interval: aInterval,
         start: aRange.start,
         end: aRange.end,
     } as any);
-    return sQueries[0].sql as string;
+    return slots[0].query.sql;
 };
 
 describe('distance panels bucket by their axis interval', () => {

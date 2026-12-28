@@ -1,40 +1,15 @@
-import { createContext, useContext, useInsertionEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
-import { reportExtensionError } from './extensionAction';
+import { useContext, useEffect, useInsertionEffect, useMemo, useSyncExternalStore } from 'react';
+import { runExtensionAction } from './extensionAction';
 import toast from 'react-hot-toast';
 import { readCursorColor } from '@/utils/dashboardSyncGroups';
 import { isJsonObject, type ExtensionSeekOptions, type ExtensionPanelTime } from '@/extensions/types';
+import { BoardTimeContext, type TimeGroup } from '@/dashboardRuntime/boardContext';
+import type { BoardRange as Range, SeekListener as Listener } from '@/dashboardRuntime/boardHost';
+export { BoardRangeContext, BoardTimeContext, TimeGroup } from '@/dashboardRuntime/boardContext';
 
-type Range = NonNullable<ExtensionPanelTime['range']>;
-export const BoardRangeContext = createContext<Range | null>(null);
-
-type Listener = Parameters<ExtensionPanelTime['onSeek']>[0];
 const noop = () => {};
 const noSubscription = () => noop;
 const noRange = () => null;
-
-export class TimeGroup {
-    range: Range | null = null;
-    private rangeListeners = new Set<() => void>();
-    readonly seekListeners = new Map<Listener, string>();
-
-    subscribe = (listener: () => void) => {
-        this.rangeListeners.add(listener);
-        return () => { this.rangeListeners.delete(listener); };
-    };
-    snapshot = () => this.range;
-    setRange({ start, end }: Range) {
-        if (this.range?.start === start && this.range.end === end) return;
-        this.range = Object.freeze({ start, end });
-        this.rangeListeners.forEach(listener => listener());
-    }
-}
-
-export interface TimeGroupBinding {
-    readonly channel: TimeGroup;
-    readonly color?: string;
-}
-
-export const BoardTimeContext = createContext<ReadonlyMap<string, TimeGroupBinding>>(new Map());
 
 function seekArguments(options: unknown): [] | [ExtensionSeekOptions] {
     if (options === undefined) return [];
@@ -54,6 +29,10 @@ function connect(group: TimeGroup, panelId: string) {
         return active;
     }
 
+    const clearListeners = () => {
+        subscriptions.forEach(listener => group.seekListeners.delete(listener));
+        subscriptions.clear();
+    };
     const commands = {
         setRange(value: Range) {
             if (!attached()) return;
@@ -78,11 +57,7 @@ function connect(group: TimeGroup, panelId: string) {
             }
             for (const [listener, recipient] of Array.from(group.seekListeners)) {
                 if (recipient !== panelId && group.seekListeners.has(listener)) {
-                    try {
-                        listener(ms, ...args);
-                    } catch (error) {
-                        reportExtensionError(error, 'A seek listener failed.');
-                    }
+                    runExtensionAction(() => listener(ms, ...args), 'A seek listener failed.');
                 }
             }
         },
@@ -99,12 +74,12 @@ function connect(group: TimeGroup, panelId: string) {
         commands,
         attach() {
             active = true;
-            return () => { active = false; };
+            return () => {
+                active = false;
+                clearListeners();
+            };
         },
-        clearListeners() {
-            subscriptions.forEach(listener => group.seekListeners.delete(listener));
-            subscriptions.clear();
-        },
+        clearListeners,
     };
 }
 
@@ -116,6 +91,8 @@ export function useBoardPanelTime(panelId: string | undefined, preview = false):
     // Commit the handle before descendant layout effects can subscribe through a parent.
     // Strict Mode replays layout effects child-first, without removing the committed tree.
     useInsertionEffect(() => endpoint?.attach(), [endpoint]);
-    useLayoutEffect(() => endpoint?.clearListeners, [endpoint]);
+    // Suspense disconnects layout effects while retaining passive subscriptions.
+    // Match their lifetime, including Strict Mode's cleanup and resubscription.
+    useEffect(() => endpoint?.clearListeners, [endpoint]);
     return useMemo(() => endpoint ? { ...endpoint.commands, range } : null, [endpoint, range]);
 }

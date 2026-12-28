@@ -1,5 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
-import { StrictMode, useEffect, useLayoutEffect } from 'react';
+import toast, { useToasterStore } from 'react-hot-toast';
+import { act, render, renderHook, screen } from '@testing-library/react';
+import { StrictMode, Suspense, useEffect, useLayoutEffect } from 'react';
 import { useBoardTime, usePanel, usePanelTime } from '@machbase/neo-web';
 import { BoardTimeGroups } from '@/components/dashboard/extensions/BoardTimeGroups';
 import { ErrorBoundary } from '@/design-system/components/ErrorBoundary';
@@ -110,4 +111,63 @@ test('board snapshots are scoped to their mounted board and only change with val
         expect(first).toHaveBeenLastCalledWith(null);
     }
     expect(second).toHaveBeenCalledTimes(otherCalls);
+});
+
+test('a rejected seek listener reports its error and leaves subsequent listeners active', async () => {
+    toast.remove();
+    const failure = Promise.reject(Error('Seek failed'));
+    void failure.catch(() => {});
+    const next = jest.fn();
+    let sender!: ExtensionPanelTime;
+    function Sender() {
+        sender = usePanelTime()!;
+        return null;
+    }
+    function Receiver() {
+        const { onSeek } = usePanelTime()!;
+        useEffect(() => onSeek(() => failure), [onSeek]);
+        useEffect(() => onSeek(next), [onSeek]);
+        return null;
+    }
+    render(<BoardTimeGroups groups={[{ id: 'g', name: 'Group', panelIds: ['A', 'B'] }]}>
+        <ExtensionPanelProvider surface="main" board={{}} panel={{ id: 'A' }} timeEnabled><Sender /></ExtensionPanelProvider>
+        <ExtensionPanelProvider surface="main" board={{}} panel={{ id: 'B' }} timeEnabled><Receiver /></ExtensionPanelProvider>
+    </BoardTimeGroups>);
+    await act(async () => { sender.seek(null); });
+    expect(next.mock.calls).toEqual([[null]]);
+    expect(renderHook(() => useToasterStore()).result.current.toasts.map(item => item.message)).toEqual(['Error: Seek failed']);
+});
+
+test('seek subscriptions survive a Suspense fallback and detach on actual unmount', () => {
+    const received = jest.fn();
+    const loading = new Promise<void>(() => {});
+    let sender!: ExtensionPanelTime;
+    function Sender() {
+        sender = usePanelTime()!;
+        return null;
+    }
+    function Receiver({ pending }: { pending: boolean }) {
+        const { onSeek } = usePanelTime()!;
+        useEffect(() => onSeek(received), [onSeek]);
+        if (pending) throw loading;
+        return <p>Ready</p>;
+    }
+    const groups = [{ id: 'g', name: 'G', panelIds: ['A', 'B'] }];
+    const tree = (pending: boolean, show = true) => <StrictMode><BoardTimeGroups groups={groups}>
+        <ExtensionPanelProvider surface="main" board={{}} panel={{ id: 'A' }} timeEnabled><Sender /></ExtensionPanelProvider>
+        <ExtensionPanelProvider surface="main" board={{}} panel={{ id: 'B' }} timeEnabled>
+            {show && <Suspense fallback={<p>Loading</p>}><Receiver pending={pending} /></Suspense>}
+        </ExtensionPanelProvider>
+    </BoardTimeGroups></StrictMode>;
+    const view = render(tree(false));
+    act(() => sender.setRange({ start: 0, end: 10 }));
+    sender.seek(1);
+    view.rerender(tree(true));
+    expect(screen.getByText('Loading')).toBeVisible();
+    view.rerender(tree(false));
+    expect(screen.getByText('Ready')).toBeVisible();
+    sender.seek(2);
+    view.rerender(tree(false, false));
+    sender.seek(3);
+    expect(received.mock.calls).toEqual([[1], [2]]);
 });

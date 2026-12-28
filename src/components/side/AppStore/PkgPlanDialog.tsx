@@ -369,7 +369,12 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
      * a step that failed half way (files copied, install script failed) leaves the
      * package's directory behind, and a fresh plan would read it as installed and skip it.
      */
-    const canRetry = !!outcome?.failed && !outcome.failed.gone && !outcome.failed.needsRecovery;
+    // A manual recovery is authorized by the current catalog. Its install receipt
+    // can consume that permission even when a later start fails. Only a new
+    // catalog action may request it again. Unfinished dependencies still resume.
+    const recoveryAttempted = plan.request.kind === 'update' && plan.request.retryPublication &&
+        outcome?.failed?.name === plan.request.name;
+    const canRetry = !!outcome?.failed && !outcome.failed.gone && !outcome.failed.needsRecovery && !recoveryAttempted;
     const retry = () => {
         if (!canRetry) return;
         const failedAt = progress.findIndex((p) => p.state === 'failed');
@@ -498,7 +503,9 @@ export const PkgPlanDialog = ({ request, card, onClose, onFinished }: Props) => 
                                         <div>{outcome.failed.name}: {stepFailureText(outcome.failed, t)}</div>
                                         <div className="pkg-plan-blocked-hint">
                                             {outcome.completed > 0 && `${t('pkg-plan.completed.hint')} `}
-                                            {t(outcome.failed.gone ? 'pkg-plan.gone.hint' : outcome.failed.needsRecovery ? 'extension-ui.recover.label' : 'pkg-plan.retry.hint')}
+                                            {outcome.failed.gone && t('pkg-plan.gone.hint')}
+                                            {outcome.failed.needsRecovery && t('extension-ui.recover.label')}
+                                            {canRetry && t('pkg-plan.retry.hint')}
                                         </div>
                                     </div>
                                 )}

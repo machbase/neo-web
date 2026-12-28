@@ -58,11 +58,10 @@ import { SCRIPT_ERROR_SENTINEL } from './types';
  *     which yields {@link SCRIPT_ERROR_SENTINEL} and then throws. See
  *     `script.ts:runScript` for the measurement.
  */
-export const ARCHIVE_SCRIPT_PRELUDE = `
+export const ARCHIVE_HELPERS = `
 ${SOURCE_NAMES}
 ${ARCHIVE_LINKS}
 var zip = require("archive/zip");
-var fs = require("fs");
 
 // ---------------------------------------------------------------------------
 // HOW A SCRIPT REPORTS ITS OWN FAILURE — YIELD FIRST, THROW SECOND
@@ -693,3 +692,6 @@ function archiveNames(records) {
     return out.join(", ");
 }
 `;
+
+// Managed jobs already provide fs through SERVER_FS.
+export const ARCHIVE_SCRIPT_PRELUDE = 'var fs = require("fs");\n' + ARCHIVE_HELPERS;

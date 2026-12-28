@@ -1,4 +1,4 @@
-import { dashboardPanels, isSafeModulePath } from '@/components/dashboard/extensions/dashboardPanels';
+import { dashboardPanels, isSafeModulePath } from '@/extensions/points/dashboardPanels';
 import { getExtensions, getExtensionsForPoint, parseRegistryResponse, REGISTRY_COMPLETION } from './registry';
 import { requestRegistry, REGISTRY_TQL } from './registryQuery';
 import { getTqlChart } from '@/api/repository/machiot';

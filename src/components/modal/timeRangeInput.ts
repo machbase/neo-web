@@ -1,6 +1,6 @@
 import moment from 'moment';
 import { formatTimeValue, isSpecialTimeValue } from '@/utils/dashboardUtil';
-import { parseEpochMilliseconds } from '@/components/tagAnalyzer/rangeExpression/expressionSyntax';
+import { parseEpochMilliseconds } from '@/utils/epochMilliseconds';
 
 type TimeInput = string | { literal: string | number; milliseconds: number };
 

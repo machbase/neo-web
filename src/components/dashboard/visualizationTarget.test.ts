@@ -1,4 +1,4 @@
-import type { VisualizationTarget } from './visualizationTarget';
+import type { VisualizationTarget } from './panelTypes/chartPipeline/visualizationTarget';
 
 test('a queued cleanup for an old owner cannot release its replacement, even during a draw', () => {
     const descriptor = Object.getOwnPropertyDescriptor(global, 'FinalizationRegistry');
@@ -13,7 +13,7 @@ test('a queued cleanup for an old owner cannot release its replacement, even dur
     document.body.append(slot);
     try {
         jest.isolateModules(() => {
-            const { VisualizationTarget: Target } = jest.requireActual<typeof import('./visualizationTarget')>('./visualizationTarget');
+            const { VisualizationTarget: Target } = jest.requireActual<typeof import('./panelTypes/chartPipeline/visualizationTarget')>('./panelTypes/chartPipeline/visualizationTarget');
             const id = 'gcOwner';
             const external = () => {
                 const element = document.createElement('label');

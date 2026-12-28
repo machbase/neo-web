@@ -1,10 +1,10 @@
 import { isSafeModulePath } from './assets';
 import { extensionPoints } from './extensionPoints';
-import { featureValue, isInstallName, isJsonObject, type ExtensionPoint, type InstallValidationContext } from './types';
+import { featureValue, isInstallName, isExtensionDeclaration, type ExtensionPoint, type InstallValidationContext } from './types';
 
 export async function validateExtensions(declaration: unknown, ctx: InstallValidationContext) {
     if (!isInstallName(ctx.installName)) throw new Error('Invalid extension install name.');
-    if (!isJsonObject(declaration) || declaration.apiVersion !== 1 || !isJsonObject(declaration.features)) {
+    if (!isExtensionDeclaration(declaration)) {
         throw new Error('Expected neoExtensions.apiVersion 1 and a features object.');
     }
     const paths = new Set<string>();

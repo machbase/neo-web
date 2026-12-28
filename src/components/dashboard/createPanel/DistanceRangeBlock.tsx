@@ -1,14 +1,16 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Dropdown, Page } from '@/design-system/components';
 import { useRefreshTimeOptions } from '@/i18n/refreshOptions';
-import { fetchBlockBaseMinMax } from '@/utils/dashboardBaseMinMax';
+import { fetchBlockBaseMinMax } from '@/dashboardRuntime/dashboardBaseMinMax';
+import { boardDistanceSource, type DashboardVariables } from '@/utils/dashboardExport';
 import { isDistanceEdgeSet } from '@/utils/distanceRange';
 import DistanceRangeTab, { DistanceQuickWindows } from '@/components/modal/DistanceRangeTab';
 
 interface DistanceRangeBlockProps {
     pPanelOption: any;
     pSetPanelOption: any;
+    pVariables?: DashboardVariables;
 }
 
 /**
@@ -25,28 +27,25 @@ interface DistanceRangeBlockProps {
  * window and a time expression cannot share one field without something downstream reading metres
  * as milliseconds.
  */
-export const DistanceRangeBlock = ({ pPanelOption, pSetPanelOption }: DistanceRangeBlockProps) => {
+export const DistanceRangeBlock = ({ pPanelOption, pSetPanelOption, pVariables }: DistanceRangeBlockProps) => {
     const { t } = useTranslation();
     const refreshTimeOptions = useRefreshTimeOptions();
-    const sBlock = pPanelOption.blockList?.[0];
-    const [sBounds, setBounds] = useState<{ min: number; max: number }>({ min: 0, max: 0 });
-    // What actually identifies the extent: change the table, the tag or the base column and the
-    // slider is measuring something else. Every other edit to the block leaves it where it is.
-    const sBlockKey = `${sBlock?.table ?? ''}|${sBlock?.tag ?? ''}|${sBlock?.time ?? ''}`;
+    const block = pPanelOption?.blockList?.[0];
+    const source = useMemo(() => boardDistanceSource({ variables: pVariables }, block), [block, pVariables]);
+    const [measurement, setMeasurement] = useState<{ source: typeof source; bounds: { min: number; max: number } }>();
+    const sBounds = measurement && measurement.source === source ? measurement.bounds : { min: 0, max: 0 };
 
     // The panel's own extent, not the board's first distance panel: this editor edits this panel.
     useEffect(() => {
+        if (!source) return;
         let sCancelled = false;
-        (async () => {
-            const sFetched = await fetchBlockBaseMinMax(sBlock);
-            if (sCancelled || !sFetched) return;
-            setBounds(sFetched);
-        })();
+        fetchBlockBaseMinMax(source.block, source.keys).then(bounds => {
+            if (!sCancelled && bounds) setMeasurement({ source, bounds });
+        }).catch(() => undefined);
         return () => {
             sCancelled = true;
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sBlockKey]);
+    }, [source]);
 
     const sRange = pPanelOption.distanceRange ?? { start: '', end: '' };
     const sHasStart = isDistanceEdgeSet(sRange.start);

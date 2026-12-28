@@ -1,7 +1,7 @@
 import { CheckDataCompatibility as CheckEditor, getPanelLoadError as getEditorPanelLoadError } from '@/utils/CheckDataCompatibility';
 import { CheckDataCompatibility as CheckPublic, getPanelLoadError as getPublicPanelLoadError } from './CheckDataCompatibility';
-import { setUnitTime } from './dashboardUtil';
-import { getAggregatorSqlFunction, getDiffSqlFunction } from './aggregatorConstants';
+import { setUnitTime } from '@/utils/dashboardUtil';
+import { getAggregatorSqlFunction, getDiffSqlFunction } from '@/utils/aggregatorConstants';
 
 // #1558 (F-16): a shared link (/board) reads the same .dsh as the editor. These are the three
 // differences measured on 2026-10-20 before the public copies were replaced by the editor's code.

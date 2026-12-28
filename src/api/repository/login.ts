@@ -1,4 +1,5 @@
 import request from '../core';
+import { invalidateRequestSession, storeLoginTokens, type LoginTokens } from '../core/requestSession';
 import type { AxiosRequestConfig } from 'axios';
 import { cancelAllPendingFileWrites } from './fileWriteQueue';
 
@@ -10,14 +11,25 @@ export const getLogin = (options?: Pick<AxiosRequestConfig, 'signal' | 'canRetry
     });
 };
 
+type LoginResult =
+    | (LoginTokens & { success: true; option?: { experimentMode?: boolean } })
+    | { success?: false; status?: number; data?: { reason?: string } };
+
 export const postLogin = (params: { loginName: string; password: string }) => {
     cancelAllPendingFileWrites();
-    return request({
+    return request<unknown, LoginResult>({
         method: 'POST',
         url: '/api/login',
         data: params,
     });
 };
+
+// End requests issued while /login was pending. A late 401 from that
+// window must not retry or expire the new login. Token refresh stays in-session.
+export function startAuthenticatedSession(tokens: LoginTokens) {
+    storeLoginTokens(tokens);
+    invalidateRequestSession();
+}
 
 export const reLogin = async () => {
     return await request({

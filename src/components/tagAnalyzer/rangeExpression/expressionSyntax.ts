@@ -1,4 +1,5 @@
 import moment from 'moment';
+import { parseEpochMilliseconds } from '@/utils/epochMilliseconds';
 import { parseDistanceAnchor, parseDistanceValue } from '@/utils/distanceRange';
 import { formatNumericValue, formatTimeUnitShortCode } from './expressionFormat';
 import { TimeUnit } from './intervalResolver';
@@ -56,17 +57,21 @@ function formatNumericOffset(offset: number): string {
     return `${offset < 0 ? '-' : '+'}${formatNumericValue(Math.abs(offset))}`;
 }
 
-/** A dashboard time window carries epoch milliseconds, including sub-millisecond precision. */
-export function parseEpochMilliseconds(input: unknown): number | undefined {
-    if (typeof input !== 'string') return undefined;
-    const text = input.trim();
-    if (!text.endsWith('ms')) return undefined;
-    const value = parseDistanceValue(text.slice(0, -2));
-    return value !== null && Math.abs(value) <= Number.MAX_SAFE_INTEGER ? value : undefined;
+const MILLISECOND_TIMESTAMP_PATTERN = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
+
+// Apply the same bounds when loading text from a saved panel or typing it.
+export function parseTimestampLiteral(text: string): number | undefined {
+    if (!MILLISECOND_TIMESTAMP_PATTERN.test(text)) return undefined;
+    const time = Number(text);
+    return Math.abs(time) <= Number.MAX_SAFE_INTEGER ? time : undefined;
 }
 
 export function parseAbsoluteTime(value: string): number | undefined {
-    const milliseconds = parseEpochMilliseconds(value.trim());
+    const text = value.trim();
+    // Unsigned digits may be a calendar year. An explicit sign or a decimal
+    // point distinguishes a millisecond input from a calendar date.
+    if (!/^\d+$/.test(text) && MILLISECOND_TIMESTAMP_PATTERN.test(text)) return parseTimestampLiteral(text);
+    const milliseconds = parseEpochMilliseconds(text);
     if (milliseconds !== undefined) return milliseconds;
     const parsed = moment(
         value.trim(),

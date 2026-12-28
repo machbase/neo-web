@@ -1,4 +1,5 @@
-import { generateUUID } from '@/utils';
+import { STORED_PANEL_TYPES } from '../dashboardTypes/panelSpecs';
+import { generateUUID } from '@/utils/generateUUID';
 import { DefaultCommonOption, DefaultXAxisOption, DefaultYAxisOption, getDefaultSeriesOption } from '@/utils/eChartHelper';
 import { ChartType } from '@/type/eChart';
 import { RequiredKeyDef } from './types';
@@ -9,13 +10,8 @@ export const TYPE_ALIASES: Record<string, string> = {
     Tql: 'Tql chart',
 };
 
-export const VALID_TYPES = ['Line', 'Bar', 'Scatter', 'Adv scatter', 'Gauge', 'Pie', 'Liquid fill', 'Text', 'Geomap', 'Tql chart', 'Extension'];
-
-// Chart types that require blockList processing in CheckDataCompatibility
-export const BLOCK_CHART_TYPES = new Set(['Line', 'Bar', 'Scatter', 'Adv scatter', 'Gauge', 'Pie', 'Liquid fill', 'Text', 'Geomap']);
-
-// Chart types that require xAxisOptions/yAxisOptions processing in CheckDataCompatibility
-export const AXIS_CHART_TYPES = new Set(['Line', 'Bar', 'Scatter', 'Adv scatter', 'Gauge', 'Pie', 'Liquid fill', 'Text', 'Geomap']);
+export { AXIS_CHART_TYPES, BLOCK_CHART_TYPES } from '../dashboardTypes/panelSpecs';
+export const VALID_TYPES: readonly string[] = STORED_PANEL_TYPES;
 
 // Keys required by ALL dashboard panel types
 export const BASE_REQUIRED: RequiredKeyDef[] = [

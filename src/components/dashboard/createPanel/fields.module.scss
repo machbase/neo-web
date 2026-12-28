@@ -1,3 +1,23 @@
+@use '@/design-system/tokens' as t;
+
+.series-card {
+    border: 1px solid t.$border-color-default;
+    border-radius: t.rounded(4px);
+}
+
+.formula-popup {
+    background-color: t.$menu-bg;
+    border: 1px solid t.$menu-border;
+    border-radius: t.rounded(4px);
+    box-shadow: t.$menu-shadow;
+}
+
+.marker-card {
+    border: 1px solid t.$border-color-strong;
+    border-radius: t.rounded(5px);
+    width: 100%;
+}
+
 /**
  * The series editor's field grid.
  *

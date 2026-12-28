@@ -3,7 +3,6 @@ export {
     VscChevronRight,
     VscChevronLeft,
     VscWarning,
-    VscRecord,
 } from 'react-icons/vsc';
 
 export {

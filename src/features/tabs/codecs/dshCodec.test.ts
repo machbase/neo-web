@@ -127,3 +127,32 @@ it('keeps the raw panel baseline and distinguishes missing empty editor defaults
     expect(equal({ ...hydrated, title: 'real change' })).toBe(false);
     expect(JSON.stringify({ ...createEmptyDshDocument(), panels: [panel] })).toBe(baseline);
 });
+
+it('keeps extension data opaque when another panel is edited and saved', () => {
+    const panel = { id: 'e', type: 'Extension', extension: { installName: 'notes', typeId: 'note',
+        settings: { nested: [{ id: 'bytes_SI', outFormat: 'package format', text: 'keep' }] } } };
+    const dashboard = { ...createEmptyDshDocument(), panels: [panel, { id: 'other', type: 'future' }] };
+    const { document, rawDashboardJson } = decodeDsh({ dashboard });
+    expect(isDshContentEqual(document, rawDashboardJson)).toBe(true);
+    const saved = encodeDsh({ ...document, panels: [document.panels[0], { ...dashboard.panels[1], title: 'edited' }] });
+    expect(decodeDsh(saved).document.panels[0]).toStrictEqual(panel);
+});
+
+it('preserves legacy Video settings when another part of the board is saved', () => {
+    const video = { id: 'v', type: 'Video', title: 'Bridge', x: 1, y: 3, w: 7, h: 7,
+        chartOptions: { source: { camera: 'west' }, event: { offset: 3 }, sync: true }, useCustomTime: true,
+        timeRange: { start: 'last-1h', end: 'last', refresh: 'Off' } };
+    const { document } = decodeDsh({ dashboard: { ...createEmptyDshDocument(), panels: [video] } });
+    const saved = encodeDsh({ ...document, title: 'Another title' });
+    expect(decodeDsh(saved).document.panels).toEqual([video]);
+});
+
+it('keeps every non-null extension id and settings, generating ids only when missing', () => {
+    const panels = [{ x: 1 }, [1], 0, 7, false, '', null, undefined].map(id => ({ type: 'Extension', id, extension: { settings: { original: id } } }));
+    const { document } = decodeDsh({ dashboard: { panels } });
+    const saved = JSON.parse(encodeDsh(document)).dashboard.panels;
+    expect(saved.slice(0, 6)).toEqual(panels.slice(0, 6));
+    expect(saved[6].id).toEqual(expect.any(String));
+    expect(saved[7].id).toEqual(expect.any(String));
+    expect(saved[6].id).not.toBe(saved[7].id);
+});

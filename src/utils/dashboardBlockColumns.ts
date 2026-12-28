@@ -1,6 +1,7 @@
-import { isNumberTypeColumn } from './dashboardUtil';
+import { isNumberTypeColumn } from './dashboardTypes/columnTypes';
 import { isTaglessTableType } from './dashboardTableKind';
-import { normalizeFilterOperator } from './dashboardFilterOperators';
+import { expandedTagFilters } from './dashboardConditions';
+import { normalizeFilterOperator, tagNameColumn } from './dashboardFilterOperators';
 import { isJsonTypeColumn, normalizeJsonPath, parseJsonValueField } from './dashboardJsonValue';
 import { DATETIME_COLUMN_TYPE, getDefaultTimeFieldColumn, isBaseTimeColumn, isNumericBaseTimeBlock, isTimeFieldColumn } from './timeFieldColumns';
 
@@ -42,11 +43,14 @@ const repairValue = (aValue: string, aJsonKey: string | undefined, aColumns: any
     };
 };
 
-export const repairDashboardBlockForTableColumns = (aBlock: any, aColumns: any[] = [], aTableType: string) => {
-    const sDefaultName = getDefaultNameColumn(aColumns);
+export const repairDashboardBlockForTableColumns = (
+    aBlock: any, aColumns: any[] = [], aTableType: string, tagColumn?: string, migrateFirstFilter = false
+) => {
+    const sameTag = aTableType === 'tag' && aBlock?.type === 'tag';
+    const sDefaultName = tagColumn ?? (sameTag ? tagNameColumn(aBlock) : getDefaultNameColumn(aColumns));
     const sDefaultTime = getDefaultTimeFieldColumn(aColumns);
     const sDefaultValue = getDefaultValueColumn(aColumns);
-    const sName = findColumn(aColumns, aBlock?.name) ? aBlock.name : sDefaultName;
+    const sName = tagColumn ?? (findColumn(aColumns, aBlock?.name) ? aBlock.name : sDefaultName);
     const sTimeColumn = findColumn(aColumns, aBlock?.time);
     const sTime = sTimeColumn && isTimeFieldColumn(sTimeColumn) ? aBlock.time : sDefaultTime;
     // Persist the base column's type/flag so its kind (time vs. distance) can be judged on reload
@@ -83,14 +87,23 @@ export const repairDashboardBlockForTableColumns = (aBlock: any, aColumns: any[]
         tableInfo: aColumns,
         values: sValueList.map((aValue: any) => {
             const sRepairedValue = repairValue(aValue?.value, aValue?.jsonKey, aColumns, sDefaultValue);
+            // Rows without a unique ID use object identity to keep an in-progress JSON key.
+            if (sRepairedValue.value === aValue?.value && sRepairedValue.jsonKey === aValue?.jsonKey) return aValue;
             return {
                 ...aValue,
                 value: sRepairedValue.value,
                 jsonKey: sRepairedValue.jsonKey,
             };
         }),
-        filter: (aBlock?.filter?.length ? aBlock.filter : [{}]).map((aFilter: any) => {
-            const sColumn = findColumn(aColumns, aFilter?.column) ? aFilter.column : sDefaultName;
+        filter: (aBlock?.filter?.length ? aBlock.filter : [{}]).map((aFilter: any, index: number) => {
+            if (index === 0 && migrateFirstFilter && tagColumn) {
+                const [row] = expandedTagFilters({ ...aBlock, name: tagColumn, tag: aFilter.value });
+                return { ...row, useTyping: aFilter.useTyping };
+            }
+            // A catalog refresh cannot infer what a hand-written condition meant.
+            const column = findColumn(aColumns, aFilter?.column);
+            if (sameTag && !column && (aFilter?.useTyping || aFilter?.useFilter || aFilter?.value || aFilter?.typingValue)) return aFilter;
+            const sColumn = column ? aFilter.column : sDefaultName;
             const sShouldClear = sShouldClearInheritedFilter || sColumn !== aFilter?.column;
             return {
                 ...aFilter,
@@ -108,9 +121,11 @@ export const repairDashboardBlockForTableColumns = (aBlock: any, aColumns: any[]
     };
 };
 
-export const convertDashboardMinMaxRows = (aRows: any[], aBlock: any): { min: number; max: number } | undefined => {
-    const sMin = Number(aRows?.[0]?.[0]);
-    const sMax = Number(aRows?.[0]?.[1]);
+export const convertDashboardMinMaxRows = (aRows: any[] | undefined, aBlock: any): { min: number; max: number } | undefined => {
+    // A SQL aggregate over no rows returns NULL. Number(null) would make it a real zero.
+    if (aRows?.[0]?.[0] == null || aRows[0][1] == null) return;
+    const sMin = Number(aRows[0][0]);
+    const sMax = Number(aRows[0][1]);
     if (!Number.isFinite(sMin) || !Number.isFinite(sMax)) return undefined;
 
     const sUseNumericBaseTime = isNumericBaseTimeBlock(aBlock);

@@ -139,14 +139,38 @@ describe('runUpdate — fetch step selection', () => {
         expect(order).toEqual(['readManifest', 'run stop', 'archiveExtract', 'readManifest', 'run start']);
     });
 
-    test.each(['declaration', 'registration'])('removing the prior %s skips an absent start and withdraws assets', async prior => {
-        withManifests({ scripts: { stop: 'stop.sh' }, ...(prior === 'declaration' && { neoExtensions: {} }) }, {});
-        (unpublish as jest.Mock).mockResolvedValue(prior === 'registration');
+    test.each(['local', 'hub'] as const)('a regular %s update runs only the declared install command', async source => {
+        withManifests({ version: '1.0.0' }, { version: '2.0.0', scripts: { install: 'setup.sh' } });
+        failing.add('start');
+        expect(await runUpdate(makeCtx({ source, tag: '2.0.0' }))).toMatchObject({ ok: true });
+        expect(mockScript.mock.calls.map(([, key]) => key)).toEqual(['install']);
+    });
+
+    test.each(['install', 'start'])('a declared %s failure still fails the update', async hook => {
+        withManifests({}, { scripts: { install: 'setup.sh', start: 'start.sh' } });
+        failing.add(hook);
+        expect(await runUpdate(makeCtx())).toMatchObject({ ok: false, reason: `its ${hook} script failed` });
+        expect(mockScript.mock.calls.map(([, key]) => key)).toEqual(hook === 'install' ? ['install'] : ['install', 'start']);
+    });
+
+    test.each(['declared', 'registration only'])('removing an owned extension (%s) skips an absent start and withdraws assets', async prior => {
+        withManifests({ scripts: { stop: 'stop.sh' }, ...(prior === 'declared' && { neoExtensions: { apiVersion: 1, features: {} } }) }, {});
+        jest.mocked(unpublish).mockResolvedValueOnce(true);
+        // Both cases describe an owned registration. Only its successful removal permits cleanup.
+        jest.mocked(deleteRegistration).mockResolvedValueOnce(true);
         const ctx = makeCtx({ source: 'local', tag: '2.0.0' });
         expect((await runUpdate(ctx)).ok).toBe(true);
         expect(order).not.toContain('run start');
         expect(deleteRegistration).toHaveBeenCalledWith(ctx);
         expect(deleteAssets).toHaveBeenCalledWith(ctx);
+    });
+
+    test('no registration means no authority to clean a directory left at the asset path', async () => {
+        withManifests({ neoExtensions: { apiVersion: 1, features: {} } }, {});
+        jest.mocked(unpublish).mockResolvedValueOnce(false);
+        jest.mocked(deleteRegistration).mockResolvedValueOnce(false);
+        expect(await runUpdate(makeCtx())).toMatchObject({ ok: true });
+        expect(deleteAssets).not.toHaveBeenCalled();
     });
 
     test('a UI-only release with no start hook skips restart', async () => {

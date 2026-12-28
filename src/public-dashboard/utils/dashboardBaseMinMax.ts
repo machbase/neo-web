@@ -1,5 +1,5 @@
 import { fetchBlockTimeMinMax } from '../api/repository/machiot';
-import { createBlockBaseMinMaxFetcher } from '@/utils/dashboardBaseMinMax';
+import { createBlockBaseMinMaxFetcher, createBoardTimeMinMaxFetcher } from '@/utils/dashboardBaseMinMax';
 
 /**
  * The public view's reader for a block's base-column extent.
@@ -10,3 +10,4 @@ import { createBlockBaseMinMaxFetcher } from '@/utils/dashboardBaseMinMax';
  * fetcher here answered 401, which on a distance axis leaves `first`/`last` unresolvable.
  */
 export const fetchBlockBaseMinMax = createBlockBaseMinMaxFetcher(fetchBlockTimeMinMax);
+export const fetchBoardTimeMinMax = createBoardTimeMinMaxFetcher(fetchBlockTimeMinMax);

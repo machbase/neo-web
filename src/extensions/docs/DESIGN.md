@@ -82,7 +82,7 @@ export interface ExtensionPoint<Entry> {
 
 Each feature defines its extension point in its own directory and registers it in `extensionPoints`. Each point owns a unique path under `neoExtensions.features` (for example, `dashboard.panels` reads `['dashboard', 'panels']`). Module path checks delegate to the shared [`isSafeModulePath`](../assets.ts) helper (enforcing ASCII segments ≤ 255 chars, stem ≤ 186 chars, no leading/trailing `.`, no `..`, no Windows reserved device names, no lowercase `cgi-bin/`, and lowercase `.js`/`.mjs`). [Dashboard panel example](api/dashboard.md#declaring-dashboard-panels) · [Other extension point example](API.md#declaring-other-extension-points)
 
-Reference [src/components/dashboard/extensions/dashboardPanels.ts](../../components/dashboard/extensions/dashboardPanels.ts):
+Reference [src/extensions/points/dashboardPanels.ts](../points/dashboardPanels.ts):
 
 ```ts
 import { isJsonObject, type ExtensionPoint } from '@/extensions/types';
@@ -124,7 +124,7 @@ export const dashboardPanels = {
 Reference [src/extensions/extensionPoints.ts](../extensionPoints.ts):
 
 ```ts
-import { dashboardPanels } from '../components/dashboard/extensions/dashboardPanels';
+import { dashboardPanels } from './points/dashboardPanels';
 
 export const extensionPoints = {
     [dashboardPanels.id]: dashboardPanels,
@@ -141,7 +141,7 @@ Adding new extension points keeps `apiVersion: 1` as long as the common envelope
 
 ## Browser Module Loading and React Sharing
 
-At `apiVersion: 1`, `@machbase/neo-web` exposes 12 named exports (`Dialog`, `getLanguage`, `notify`, `onLanguageChange`, `openBoard`, `useBoardActive`, `useBoardRefresh`, `useBoardTime`, `useLanguage`, `usePanel`, `usePanelMenu`, `usePanelTime`).
+At `apiVersion: 1`, `@machbase/neo-web` exposes 13 named exports (`Dialog`, `getLanguage`, `notify`, `onLanguageChange`, `openBoard`, `useBoardActive`, `useBoardRefresh`, `useBoardTime`, `useLanguage`, `usePanel`, `usePanelMenu`, `usePanelSync`, `usePanelTime`).
 
 The app calls the internal `syncHostLanguage` after `i18n.init` and on each `languageChanged` event, including a switch from another tab. `host/language.ts` keeps the current code (initially `en`) and subscriptions. The app binds the translated `Modal` before rendering so the SDK can load independently of `i18next` and `en.json`.
 
@@ -235,11 +235,13 @@ To prevent overlapping install/update/uninstall operations for the **same `insta
 - **No automatic re-execution on passive views (protect live jobs)**:
   - A slow in-flight operation (such as extracting a 100 MiB archive) and a tab-closed crash can look identical on disk. Opening App Store or hitting a timeout **only reads and displays current state**—it never auto-retries, overwrites, or deletes another executor's job record.
   - Only the owning executor clears its job record on completion. Jobs with unverifiable completion enter a per-install **pending verification** state.
-- **Three manual recovery actions for pending verification** ([recovery.ts](../recovery.ts)):
+- **Four manual recovery actions for pending verification** ([recovery.ts](../recovery.ts)):
   - Every manual recovery action that mutates state or inspects an active/corrupt job acquires the per-install guard and verifies matching `jobId` and generation before acting (reading an already-completed job result does not acquire the next job's guard; corrupt job files verify the file's content fingerprint instead). Package files and user data remain preserved while the administrator chooses:
     1. **Re-check status**: Triggered directly by the administrator without an extra confirmation dialog. Re-reads the job record, completion markers, and disk paths (`<installName>.json`, package dir, asset dir). If publication was already committed (`publishing`/`registry-committed`), it verifies hashes and completes pending old-asset pruning; if an extension-removal update was interrupted (`pending-asset-cleanup`/`registration-removed`), it verifies the withdrawn hash and finishes deleting the registry file and asset directory. For other stages, it finalizes only when completion or failure is recorded (never inferring success from process disappearance alone).
     2. **Reset job/registration state (preserve user files)**: Requires administrator confirmation that the prior executor and any child install process have stopped; clears the pending (or corrupt) job record so the administrator can retry while preserving user `conf/` and `logs/`.
+       For a regular package with an unverified `install` hook, reset records the installation name and version in the private job directory under `.retry/`. The same rule applies before the hook starts if the job recorded a completed release copy from the Hub or a local archive and the installed manifest still matches the package name, version and build and declares `install`. The administrator must explicitly retry the same version and build. Successful installation, update or confirmed removal clears this record.
     3. **Complete uninstall / resume remaining uninstall steps**: Requires administrator confirmation that child processes and services have stopped, completing all 4 uninstall steps (`<installName>.json` → `uninstall` → package dir → asset dir). When interrupted around step ② (`scripts.uninstall`) with unknown outcome, `uninstall` is not automatically re-run; after the administrator verifies or cleans up side effects, recovery proceeds directly to step ③ (package dir) and step ④ (asset dir).
+    4. **Continue update (`continue-update`)**. Confirm that the previous executor and its children have stopped. An unfinished update can resume at `merge-copied`, or after `completed-dependencies` or `completed-cgi-dependencies` with previous release data and an integer exit code. Recovery rechecks the copied release and ownership, skips completed dependency targets and activates the release without repeating stop or copy.
 
 ## Extension Consumption and Dashboard Data Preservation
 
@@ -252,9 +254,13 @@ To prevent overlapping install/update/uninstall operations for the **same `insta
   - Each mounted panel owns a menu store. Each `usePanelMenu` call registers one slot and keeps its latest committed callbacks. The open menu subscribes to the list. A standalone or public trigger subscribes only to whether there are matching items. Menu registration never writes to the board file.
   - The host editor stores `title`, `theme` and `childBoard` separately from extension settings. The header action and SDK `openBoard` share the same file path validation and URL builder.
   - Charts choose the seek color, saved group color or default amber (`#f59e0b`) in that order. Editing the group color updates an existing cursor while preserving the chart query range.
-  - **Board time**: Each mounted dashboard exposes its resolved top time picker through `useBoardTime()`. React compares a frozen snapshot by reference. Only changed numeric bounds publish a new value. The group context and its subscriptions stay independent. Preview, Editor and Options can read board time while group commands stay disabled. The SDK and host import the same context from the SDK's host layer.
+  - **Board time**: Each mounted dashboard exposes its resolved top time picker through `useBoardTime()`. React compares a frozen snapshot by reference. Only changed numeric bounds publish a new value. The group context and its subscriptions stay independent. Preview, Editor and Options can read board time while group commands stay disabled. The SDK and host share the context from `dashboardRuntime/boardContext.ts`.
   - **Cursor clearing**: An attached endpoint sends `seek(null)` even before a group range exists. Each call reaches every sibling subscription, skipping all children of the sending panel. The chart hides its marker immediately and keeps its query range.
-  - **Time-group schema**: Stored at `dashboard.syncGroups: [{ id, name, panelIds, color? }]` (at most one group per panel; `range` and `seek` are runtime-only and never persisted). Main and public dashboards share a common `ExtensionPanel` and per-board time-group runtime adapter.
+  - **Panel links** use `usePanelSync()`. `BoardSyncContext` carries eligible peers, membership and cursor color. Peer title changes leave time subscribers alone. Range changes and seeks leave sync subscribers alone.
+  - Only a loaded module with `syncController: true` enables link editing in `Editor`, `Options` and their nested `Dialog` components. The default is `false`. `View` reads the live board and preview reads the draft. Save records `panel.extension.syncController: true` only for controllers.
+  - Board rendering and deletion use the stored role. Built-in panels are passive members. Linking merges groups. Controllers have equal rights to remove peers, including other controllers, or leave. Both links and time channels require at least two valid members, including at least one controller.
+  - Save applies changes by group ID together with the panel on the latest board. Concurrent changes to an edited group's name, color or members, or a new peer claimed elsewhere, block Save and keep the draft open. Saving as a built-in panel discards the link draft. Returning to the same extension before saving restores it. Discarding the edit drops the link draft. If the same module temporarily loses controller rights, the editor hides the draft and blocks Save. When those rights return, the editor restores settings and links and issues new commands. Earlier commands remain invalid. Replacing the module with one that has no controller role discards the link draft. Save rechecks the previous group when the panel loses its controller role.
+  - **Time-group schema**: Stored at `dashboard.syncGroups: [{ id, name, panelIds, color? }]` (at most one group per panel; runtime `range` and `seek` commands are never written, and any legacy `range`/`seek` fields already stored in a group record are stripped when that group is edited and saved). Main and public dashboards share a common `ExtensionPanelRenderer` and per-board time-group runtime adapter.
   - **Stable panel IDs**: Editing and saving a panel ([CreatePanel.tsx](../../components/dashboard/createPanel/CreatePanel.tsx)) **preserves the existing `id` for both extension panels and built-in panels belonging to a time group** (new IDs only on create/duplicate; deleting a panel removes it from `syncGroups`).
   - **Opaque settings preservation**: Recursive unit-snapshot normalization ([CheckDataCompatibility.ts](../../utils/CheckDataCompatibility.ts)) skips `extension.settings` so arbitrary user keys (`id`, `outFormat`, etc.) round-trip untouched.
   - **Per-surface mutation scope**: Only the logged-in main dashboard saves panel/group edits to board files; `time.setRange`, `time.seek` (via `usePanelTime()`), and transient settings changes in standalone and public views apply in memory only.

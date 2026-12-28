@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { IoArrowBackOutline } from '@/assets/icons/Icon';
 import { SplitPane, Pane, Page, Button, ErrorBoundary } from '@/design-system/components';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { commitPanel, useEditorDraftSession, type Ticket } from './editorSession';
+import { editorFor } from './editorDefinition';
 import CreatePanelBody from './CreatePanelBody';
 import CreatePanelFooter from './CreatePanelFooter';
 import CreatePanelRight from './CreatePanelRight';
@@ -13,14 +15,13 @@ import { getTableList } from '@/api/repository/api';
 import { useBoardFileSave } from '@/hooks/useBoardFileSave';
 import { decodeJwt, generateUUID, isValidJSON, parseDashboardTables } from '@/utils';
 import { DefaultChartOption, getDefaultSeriesOption } from '@/utils/eChartHelper';
-import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
-import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
+import { fetchBlockBaseMinMax } from '@/dashboardRuntime/dashboardBaseMinMax';
+import { isRelativeRangeEdge, timeMinMaxConverter, usesDataTimeRange } from '@/utils/bgnEndTimeRange';
 import moment from 'moment';
-import { VARIABLE_REGEX } from '@/utils/CheckDataCompatibility';
-import { isBoardQueryPanel, getPanelTimeMinMaxTarget, pickBoardTimeMinMaxPanel, isTableScanTimeMinMaxTarget, pickBlockNameFilterValue, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
+import { boardTimeSourceChanged, isBoardQueryPanel, getPanelTimeMinMaxTarget, pickBoardTimeMinMaxPanel } from '@/utils/dashboardTimeMinMax';
 import { isDashboardSelectableTable } from '@/utils/dashboardTableKind';
-import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
-import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
+import { panelSpec } from '@/utils/dashboardTypes/panelSpecs';
+import { panelDistanceBlock } from '@/utils/dashboardExport';
 import { Toast } from '@/design-system/components';
 import { upgradeDashboardPanel } from '@/utils/version/utils';
 import { useExtensionPanelDraft } from '../extensions/useExtensionPanelDraft';
@@ -30,6 +31,7 @@ import TimeRangeModal from '@/components/modal/TimeRangeModal';
 import { useLatest } from '../useLatest';
 import RangeChips from '../RangeChips';
 import { BoardRangeProvider } from '../extensions/BoardTimeGroups';
+import { BoardSyncContext } from '@/dashboardRuntime/boardContext';
 
 type EditorSection = 'panel-block' | 'panel-editor-ui' | 'range-editor';
 type EditorKey = { [S in EditorSection]: `${S}.${keyof (typeof en)[S] & string}.error` }[EditorSection];
@@ -39,6 +41,10 @@ const issueKeys = {
     'missing-value': 'panel-editor-ui.missing-value.error',
     'start-before-end': 'range-editor.start-before-end.error',
 } satisfies Record<PanelEditorIssue['code'], EditorKey>;
+
+// A Date truncates fractional milliseconds that the saved TQL query uses.
+const tqlPreviewTime = (value: string | number) =>
+    typeof value === 'number' && Number.isFinite(value) ? value : moment(value).valueOf();
 
 const CreatePanel = ({
     pLoopMode,
@@ -52,10 +58,11 @@ const CreatePanel = ({
     pOnSaveTimeRange,
     pMoveTimeRange,
     pMoveDistanceRange,
+    onDistanceCommit,
     pSetIsSaveModal,
     pBoardTimeMinMax,
     pChartVariableId,
-    pOnAddTimeSource,
+    pOnTimeSourceChange,
     onPanelEdited,
 }: {
     onPanelEdited(id: string): void;
@@ -68,21 +75,31 @@ const CreatePanel = ({
     pModifyState: { id: string; state: boolean };
     pSetModifyState: any;
     pMoveTimeRange: any;
-    pMoveDistanceRange: any;
+    pMoveDistanceRange: (dir: 'l' | 'r', readDraft?: () => any) => void;
+    onDistanceCommit?: () => void;
     pOnSaveTimeRange: (start: number | string, end: number | string) => void;
     pSetIsSaveModal: any;
     pBoardTimeMinMax: any;
     pChartVariableId: string;
-    pOnAddTimeSource: (panels: any[]) => Promise<boolean>;
+    pOnTimeSourceChange: (panels: any[]) => Promise<boolean>;
 }) => {
     const { t } = useTranslation();
+    const variableKeys = pBoardInfo?.dashboard?.variables?.map((item: any) => item.key);
     const [sSideSizes, setSideSizes] = useState<any>(['75%', '25%']);
     const [sBottomSizes, setBottomSizes] = useState<any>(['50%', '50%']);
     const [sInsetDraging, setInsetDraging] = useState(false);
-    const [sPanelOption, setPanelOption] = useState<any>({});
     const [sAppliedPanelOption, setAppliedPanelOption] = useState<any>({});
-    const [sTableList, setTableList] = useState<any>([]);
-    const dialog = useTabDialog(pBoardInfo.id);
+    const [catalog, setCatalog] = useState<Parameters<typeof useEditorDraftSession>[1]>({ status: 'loading', tables: [] });
+    const tableRequest = useRef(0);
+    const sTableList = catalog.tables;
+    const dialog = useTabDialog(pBoardInfo.id, false, true);
+    const session = useEditorDraftSession(dialog, catalog);
+    const { panel: sPanelOption, keys } = session.rows;
+    const setPanelOption = session.edit;
+    const blockSubmit = !session.ready() && !keys.some(key => key.conversion === 'editing');
+    const editor = editorFor(sPanelOption.type);
+    const retryTables = editor.validateBlocks && (catalog.status === 'failed' ||
+        keys.some(key => key.conversion === 'failed' || (!sTableList.length && key.columns === null)));
     const isActiveTab = useSelectedTabId() === dialog.ownerTabId;
     const saveBoard = useBoardFileSave({ onSaveFailed: () => showTranslatedToast(Toast.error, t => t('markdown-copy.save-failed.error')) });
     const [sCreateModeTimeMinMax, setCreateModeTimeMinMax] = useState<any>(undefined);
@@ -90,44 +107,44 @@ const CreatePanel = ({
     const [sBoardTimeRange, setBoardTimeRange] = useState<any>(undefined);
     const [sMissingTagBlockId, setMissingTagBlockId] = useState<string | number | null>(null);
     const [sRangeModal, setRangeModal] = useState(false);
-    const savingRef = useRef(false);
 
-    const savedPanel = pType === 'edit' ? pBoardInfo.dashboard.panels.find((item: any) => item?.id === pPanelId) : undefined;
-    const extension = useExtensionPanelDraft(sPanelOption, pBoardInfo, savedPanel, setPanelOption);
-    const isExtension = sPanelOption.type === 'Extension';
+    const savedPanel = pType === 'edit' && Array.isArray(pBoardInfo.dashboard.panels) ? pBoardInfo.dashboard.panels.find((item: any) => item?.id === pPanelId) : undefined;
+    const extension = useExtensionPanelDraft(sPanelOption, pBoardInfo, savedPanel, session, pType === 'edit');
+    const isExtension = editor.editor === 'module';
 
     // Show newly selected extension defaults immediately in preview when they pass validation; later settings edits still go through Apply/Save validation.
     const initialPreview = isExtension && extension.canPreview && (
-        sAppliedPanelOption.type !== 'Extension' ||
+        editorFor(sAppliedPanelOption.type).editor !== 'module' ||
         sAppliedPanelOption.extension?.installName !== sPanelOption.extension?.installName ||
         sAppliedPanelOption.extension?.typeId !== sPanelOption.extension?.typeId
     ) ? extension.panel : null;
     useLayoutEffect(() => {
-        if (initialPreview) setAppliedPanelOption(initialPreview);
-    }, [initialPreview]);
+        if (initialPreview) { session.cancelRequests(); setAppliedPanelOption(initialPreview); }
+    }, [initialPreview, session]);
 
     function validateDraft() {
-        return dialog.isOpen() && !!dialog.read(true) && (isExtension ? extension.validate() : validatePanel(sPanelOption));
+        if (!dialog.isOpen() || !dialog.read(true)) return false;
+        if (!session.ready()) {
+            keys.filter(key => key.conversion === 'editing').forEach(session.commitTable);
+            return false;
+        }
+        return isExtension ? extension.validate() : validatePanel(sPanelOption);
     }
 
     function savePanel(panel: any) {
         const current = dialog.current();
         if (!current) return;
-        const editing = pType === 'edit';
-        const id = editing ? pPanelId : panel.id;
-        if (current.dashboard.panels.some((item: any) => item?.id === id) !== editing) return;
-        const target = dialog.update(board => {
-            const panels = editing
-                ? board.dashboard.panels.map((item: any) => item?.id === id ? { ...panel, id } : item)
-                : [...board.dashboard.panels, panel];
-            return { ...board, dashboard: { ...board.dashboard, panels } };
-        }, true);
-        if (target?.path && dialog.current()) void saveBoard(target);
-        return target && current;
+        const result = commitPanel(dialog, panel, pType === 'edit' ? pPanelId : undefined, extension.commitSyncGroups);
+        if (result.status === 'sync-conflict') {
+            showTranslatedToast(Toast.error, t => t('panel-editor-ui.sync-conflict.error'), { testId: 'dashboard-panel-editor-toast' });
+            return;
+        }
+        if (result.status !== 'committed') return;
+        if (result.nextBoard.path && dialog.current()) void saveBoard(result.nextBoard);
+        return { previous: current.dashboard.panels, panels: result.nextBoard.dashboard.panels };
     }
 
-    const addPanel = async () => {
-        if (savingRef.current) return;
+    const addPanel = () => {
         if (!validateDraft()) return;
         if (isExtension) {
             if (savePanel(extension.panel)) handleClose();
@@ -156,28 +173,25 @@ const CreatePanel = ({
                 }
             }
         }
-        savingRef.current = true;
-        try {
-            const width = getChartDefaultWidthSize(sPanelOption.type, !!sPanelOption.chartOptions?.isPolar);
-            const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval({ ...sPanelOption, w: width }));
-            const current = savePanel(sTmpPanelInfo);
-            if (!current) return;
+        const width = getChartDefaultWidthSize(sPanelOption.type, !!sPanelOption.chartOptions?.isPolar);
+        const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval({ ...sPanelOption, w: width }));
+        const saved = savePanel(sTmpPanelInfo);
+        if (!saved) return;
 
-            // Only a new board time source can change the top picker. A panel's custom
-            // or preview range stays with the panel that requested it.
-            const panels = [...current.dashboard.panels, sTmpPanelInfo];
-            if (pickBoardTimeMinMaxPanel(panels) === sTmpPanelInfo) await pOnAddTimeSource(panels);
-            if (!dialog.current()) return;
-            pSetModifyState({ id: PanelIdParser(pChartVariableId + '-' + sTmpPanelInfo.id), state: true });
-            handleClose();
-        } finally {
-            savingRef.current = false;
-        }
+        if (pickBoardTimeMinMaxPanel(saved.panels, variableKeys)?.id === sTmpPanelInfo.id) void pOnTimeSourceChange(saved.panels);
+        pSetModifyState({ id: PanelIdParser(pChartVariableId + '-' + sTmpPanelInfo.id), state: true });
+        handleClose();
     };
     // Edit
     const editPanel = () => {
         if (!validateDraft()) return;
-        if (!savePanel(isExtension ? extension.panel : upgradeDashboardPanel(checkXAxisInterval(sPanelOption)))) return;
+        const saved = savePanel(isExtension ? extension.panel : upgradeDashboardPanel(checkXAxisInterval(sPanelOption)));
+        if (!saved) return;
+        // The board owns the new time lookup. Dismiss the committed draft
+        // synchronously so the user cannot keep editing a discarded copy.
+        if (boardTimeSourceChanged(saved.previous, saved.panels, pBoardInfo.dashboard.timeRange, variableKeys)) {
+            void pOnTimeSourceChange(saved.panels);
+        }
         pSetModifyState({ id: '', state: false });
         onPanelEdited(pPanelId);
         handleClose();
@@ -188,7 +202,7 @@ const CreatePanel = ({
         else return { ...aPanelInfo, isAxisInterval: true };
     };
     const validateTransformAliases = (aPanelInfo: any) => {
-        if (aPanelInfo?.transformBlockList && aPanelInfo.transformBlockList.length > 0) {
+        if (panelSpec(aPanelInfo.type)?.blocks === true && Array.isArray(aPanelInfo.transformBlockList)) {
             for (const transformBlock of aPanelInfo.transformBlockList) {
                 if (!transformBlock.alias || transformBlock.alias.trim() === '') {
                     showTranslatedToast(Toast.error, t => t('panel-editor-ui.alias-required.error'), { testId: 'dashboard-panel-editor-toast' });
@@ -200,7 +214,7 @@ const CreatePanel = ({
     };
     const validatePanel = (aPanelInfo: any) => {
         if (!validateTransformAliases(aPanelInfo)) return false;
-        const issue = getPanelEditorIssue(aPanelInfo);
+        const issue = getPanelEditorIssue(aPanelInfo, keys);
         setMissingTagBlockId(issue?.code === 'tag-required' ? issue.params.blockId : null);
         if (!issue) return true;
         showTranslatedToast(Toast.error, t => t(issueKeys[issue.code]), { testId: 'dashboard-panel-editor-toast' });
@@ -209,10 +223,10 @@ const CreatePanel = ({
 
     useEffect(() => {
         if (sMissingTagBlockId == null) return;
-        if (getFirstMissingTagSelectionBlockId(sPanelOption) !== sMissingTagBlockId) {
+        if (getFirstMissingTagSelectionBlockId(sPanelOption, keys) !== sMissingTagBlockId) {
             setMissingTagBlockId(null);
         }
-    }, [sMissingTagBlockId, sPanelOption]);
+    }, [sMissingTagBlockId, sPanelOption, keys]);
     // Preview
     const applyPanel = async (aTime?: any) => {
         if (!validateDraft()) return;
@@ -223,23 +237,24 @@ const CreatePanel = ({
 
         const sTmpPanelOption = upgradeDashboardPanel(checkXAxisInterval(sPanelOption));
 
-        if (sPanelOption.type === 'Tql chart') {
+        const ticket = session.ticket();
+        if (editor.editor === 'query') {
             if (sTmpPanelOption.useCustomTime) {
                 let sStart: any;
                 let sEnd: any;
-                if (typeof sTmpPanelOption.timeRange.start === 'string' && sTmpPanelOption.timeRange.start.includes('now')) {
+                if (isRelativeRangeEdge(sTmpPanelOption.timeRange.start)) {
                     sStart = sTmpPanelOption.timeRange.start;
                 } else {
-                    sStart = moment(sTmpPanelOption.timeRange.start).unix() * 1000;
+                    sStart = tqlPreviewTime(sTmpPanelOption.timeRange.start);
                     if (sStart < 0 || isNaN(sStart)) {
                         showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                         return;
                     }
                 }
-                if (typeof sTmpPanelOption.timeRange.end === 'string' && sTmpPanelOption.timeRange.end.includes('now')) {
+                if (isRelativeRangeEdge(sTmpPanelOption.timeRange.end)) {
                     sEnd = sTmpPanelOption.timeRange.end;
                 } else {
-                    sEnd = moment(sTmpPanelOption.timeRange.end).unix() * 1000;
+                    sEnd = tqlPreviewTime(sTmpPanelOption.timeRange.end);
                     if (sEnd < 0 || isNaN(sEnd)) {
                         showTranslatedToast(Toast.error, t => t('panel-editor-ui.invalid-time.error'), { testId: 'dashboard-panel-editor-toast' });
                         return;
@@ -287,21 +302,21 @@ const CreatePanel = ({
                 }
             } else {
                 const sChartPanelList = pBoardInfo.dashboard.panels.filter(isBoardQueryPanel);
-                if (isValidJSON(JSON.stringify(sTmpPanelOption))) {
-                    setAppliedPanelOption(sTmpPanelOption);
-                }
                 if (pType === 'create' && (!pBoardTimeMinMax || sChartPanelList.length === 0)) {
-                    const sTime = await getTimeMinMax(aTime ?? pBoardInfo.dashboard.timeRange, sTmpPanelOption);
-                    if (!dialog.current()) return;
+                    const sTime = await getTimeMinMax(aTime ?? pBoardInfo.dashboard.timeRange, sTmpPanelOption, ticket);
+                    if (!session.current(ticket)) return;
                     if (sChartPanelList.length === 0) {
                         setCreateModeTimeMinMax(sTime);
                         setIsPreview(() => true);
                     }
                 } else if (pType === 'edit') {
-                    const bounds = await getTimeMinMax(pBoardInfo.dashboard.timeRange, sTmpPanelOption);
-                    if (!dialog.current()) return;
+                    const bounds = await getTimeMinMax(pBoardInfo.dashboard.timeRange, sTmpPanelOption, ticket);
+                    if (!session.current(ticket)) return;
                     setCreateModeTimeMinMax(bounds);
                     setIsPreview(() => true);
+                }
+                if (isValidJSON(JSON.stringify(sTmpPanelOption))) {
+                    setAppliedPanelOption(sTmpPanelOption);
                 }
                 pSetModifyState({ id: PanelIdParser('undefined-' + sTmpPanelOption.id), state: true });
             }
@@ -310,44 +325,40 @@ const CreatePanel = ({
     const defaultMinMax = () => {
         const sNowTime = moment().unix() * 1000;
         const sNowTimeMinMax = { min: moment(sNowTime).subtract(1, 'h').unix() * 1000, max: sNowTime };
-        setCreateModeTimeMinMax(() => sNowTimeMinMax);
         return sNowTimeMinMax;
     };
-    const getTimeMinMax = async (aTimeRange: any, aTargetPanel?: any) => {
-        const sTargetPanel = getPanelTimeMinMaxTarget(aTargetPanel ?? sPanelOption, pBoardInfo?.dashboard?.panels ?? [], pPanelId);
-        const sTargetTag = sTargetPanel?.blockList?.length > 0 ? sTargetPanel.blockList[0] : { tag: '', table: '', filter: [], useCustom: false };
-        const sIsTagName = sTargetTag.tag && sTargetTag.tag !== '';
-        const sIsCreateModeFirstPanel =
-            pType === 'create' &&
-            pBoardInfo.dashboard.panels.filter(isBoardQueryPanel).length === pBoardInfo?.dashboard?.panels?.length &&
-            pBoardInfo.dashboard.panels.filter(isBoardQueryPanel).length <= 0;
-        const sCustomTag = sIsTagName && pickBlockNameFilterValue(sTargetTag);
-        if (shouldFetchBlockTimeMinMax(sTargetTag, sCustomTag) || sIsCreateModeFirstPanel) {
-            const sIsTableScanTimeMinMax = isTableScanTimeMinMaxTarget(sTargetTag);
-            if (sTargetTag?.customTable || (!sIsTableScanTimeMinMax && (sTargetTag?.tag?.match(VARIABLE_REGEX) || !sTargetTag?.tag))) return pBoardTimeMinMax ? pBoardTimeMinMax : defaultMinMax();
-            const sSvrResult = await fetchBlockTimeMinMax(sTargetTag, sCustomTag);
-            if (!dialog.current()) return;
-            if (sSvrResult?.[0]?.[0] == null) return pBoardTimeMinMax ? pBoardTimeMinMax : defaultMinMax();
-            const sSvrMinMax = convertDashboardMinMaxRows(sSvrResult, sTargetTag);
-            if (!sSvrMinMax) return pBoardTimeMinMax ? pBoardTimeMinMax : defaultMinMax();
-            const sTimeMinMax = timeMinMaxConverter(aTimeRange.start, aTimeRange.end, sSvrMinMax);
-            setCreateModeTimeMinMax(() => sTimeMinMax);
-            return sTimeMinMax;
-        } else {
-            return pBoardTimeMinMax ? pBoardTimeMinMax : defaultMinMax();
-        }
+    const getTimeMinMax = async (aTimeRange: any, aTargetPanel: any, ticket: Ticket) => {
+        const draft = aTargetPanel ?? sPanelOption;
+        const sTargetPanel = getPanelTimeMinMaxTarget(draft, pBoardInfo?.dashboard?.panels ?? [], pPanelId, variableKeys);
+        const fallback = () => {
+            // When the draft dropped its old source, the stored board bounds still
+            // describe that source. Match the board's wall-clock fallback instead.
+            if (draft.blockList?.length && sTargetPanel !== draft) {
+                const now = defaultMinMax();
+                return timeMinMaxConverter(aTimeRange.start, aTimeRange.end, now) ?? pBoardTimeMinMax ?? now;
+            }
+            return pBoardTimeMinMax ?? defaultMinMax();
+        };
+        if (!usesDataTimeRange(aTimeRange)) return timeMinMaxConverter(aTimeRange.start, aTimeRange.end) ?? fallback();
+        const bounds = await fetchBlockBaseMinMax(sTargetPanel?.blockList?.[0], variableKeys);
+        if (!session.current(ticket)) return;
+        if (!bounds) return fallback();
+        const preview = timeMinMaxConverter(aTimeRange.start, aTimeRange.end, bounds);
+        return preview;
     };
     const getTables = async (aStatus: boolean) => {
         if (!dialog.current()) return;
+        const request = ++tableRequest.current;
         const sResult: any = await getTableList().catch(() => undefined);
-        if (!dialog.current()) return;
+        if (!dialog.current() || request !== tableRequest.current) return;
         let tables: any[] = [];
-        if (sResult?.success) {
+        if (sResult?.success && !(sResult.status >= 400) && Array.isArray(sResult.data?.rows)) {
             // Filter bare names before parseDashboardTables qualifies them.
             tables = sResult.data.rows.filter((row: any) => isDashboardSelectableTable(getTableType(row[4]), row[3]));
-            setTableList(parseDashboardTables({ columns: sResult.data.columns, rows: tables }));
-        }
-        if (!aStatus || pType !== 'create') return;
+            setCatalog({ status: 'ready', tables: parseDashboardTables({ columns: sResult.data.columns, rows: tables }) });
+            if (!aStatus) session.dispatch({ type: 'retry' });
+        } else setCatalog(previous => ({ ...previous, status: 'failed' }));
+        if (!aStatus || pType !== 'create' || session.rows.panel.id) return;
         const sorted = [...tables].sort((a, b) =>
             TableTypeOrderList.indexOf(getTableType(a[4])) - TableTypeOrderList.indexOf(getTableType(b[4])));
         const first = sorted[0];
@@ -360,12 +371,13 @@ const CreatePanel = ({
             blockList: createDefaultTagTableOption(user, first, first ? getTableType(first[4]) : 'none', ''),
             chartOptions: structuredClone(getDefaultSeriesOption(DefaultChartOption.type)),
         };
-        setPanelOption(option);
-        setAppliedPanelOption(structuredClone(option));
+        session.sync(option);
+        setAppliedPanelOption({ ...structuredClone(option), blockList: [] });
     };
     const handleClose = () => {
         const current = dialog.current();
         if (!current) return;
+        session.advance();
         dialog.dismiss();
         pSetType(undefined);
         pSetCreateModal(false);
@@ -373,6 +385,7 @@ const CreatePanel = ({
     };
     const handleDiscard = () => {
         if (!dialog.current()) return;
+        session.advance();
         dialog.dismiss();
         pSetType(undefined);
         pSetCreateModal(false);
@@ -382,9 +395,10 @@ const CreatePanel = ({
     };
     const init = useLatest(async () => {
         if (savedPanel) {
-            setPanelOption(JSON.parse(JSON.stringify(savedPanel)));
+            // The initial preview already uses the board bounds. Apply resolves
+            // the draft's own bounds when it switches to preview mode.
+            session.sync(JSON.parse(JSON.stringify(savedPanel)));
             setAppliedPanelOption(JSON.parse(JSON.stringify(savedPanel)));
-            if (savedPanel.type !== 'Extension') setCreateModeTimeMinMax(await getTimeMinMax(pBoardInfo.dashboard.timeRange, savedPanel));
         }
         await getTables(pType === 'create');
     });
@@ -397,7 +411,8 @@ const CreatePanel = ({
         void init.current();
     }, [init]);
     const applyBoardTime = useLatest(() => {
-        if (sTableList.length > 0 && JSON.stringify(sBoardTimeRange) !== JSON.stringify(pBoardInfo?.dashboard?.timeRange)) {
+        // Extension previews receive time through BoardRangeProvider, independently of draft settings.
+        if (!isExtension && session.ready() && sTableList.length > 0 && JSON.stringify(sBoardTimeRange) !== JSON.stringify(pBoardInfo?.dashboard?.timeRange)) {
             setBoardTimeRange(() => pBoardInfo?.dashboard?.timeRange);
             void applyPanel(pBoardInfo?.dashboard?.timeRange);
         }
@@ -407,13 +422,13 @@ const CreatePanel = ({
     }, [pBoardInfo?.dashboard?.timeRange, applyBoardTime]);
 
     // Settings keep their Apply/validation cycle; host panel metadata reflects live in extension preview.
-    const previewPanel = isExtension && sAppliedPanelOption.type === 'Extension'
+    const previewPanel = isExtension && editorFor(sAppliedPanelOption.type).editor === 'module'
         ? { ...sAppliedPanelOption, title: sPanelOption.title, theme: sPanelOption.theme, childBoard: sPanelOption.childBoard }
         : sAppliedPanelOption;
 
     // The edited panel has a single base x-axis: distance (numeric) or time. The header range chip
     // and the range modal both follow that kind, so a distance panel shows/edits the distance range.
-    const sIsDistancePanel = isNumericBaseTimeBlock(sPanelOption?.blockList?.[0]);
+    const sIsDistancePanel = !!panelDistanceBlock(sPanelOption, pBoardInfo?.dashboard?.variables);
 
     return (
         <BoardRangeProvider boardRange={pBoardTimeMinMax}>
@@ -424,19 +439,30 @@ const CreatePanel = ({
                     {t(pType === 'edit' ? 'panel-editor.header.title' : 'panel-editor-ui.create-panel.label')}
                 </Page.DpRow>
                 <Page.DpRow>
+                    {retryTables && (
+                        <Page.DpRow>
+                            <span role="alert">{t(catalog.status === 'failed' ? 'series-editor.table-list-failed.error' : 'db-tree.load-columns-error.error')}</span>
+                            <Button size="side" variant="ghost" onClick={() => void getTables(false)} data-testid="retry-table-conversion">
+                                {t('extension-ui.retry.label')}
+                            </Button>
+                        </Page.DpRow>
+                    )}
                     <RangeChips
                         pBoardInfo={pBoardInfo}
                         pOnlyAxis={sIsDistancePanel ? 'DIST' : 'TIME'}
                         pOnShiftTime={pMoveTimeRange}
-                        pOnShiftDist={pMoveDistanceRange}
+                        pOnShiftDist={dir => {
+                            const epoch = session.epoch;
+                            return pMoveDistanceRange(dir, () => session.alive(epoch) ? session.rows.panel.blockList?.[0] : undefined);
+                        }}
                         pOnEditTime={handleTimeRange}
                         pOnEditDist={handleTimeRange}
                     />
                     <Page.Divi direction={'vertical'} />
                     <Page.DpRow>
                         <Page.TextButton pText={t('panel-editor-ui.discard.label')} pType="DELETE" pCallback={handleDiscard} pWidth="75px" mb="0px" mr="4px" data-testid="discard" />
-                        <Page.TextButton pText={handlePreviewText()} pType="STATUS" pCallback={() => applyPanel()} pWidth="75px" mb="0px" mr="4px" data-testid="apply" />
-                        <Page.TextButton pText={t('panel-editor-ui.save.label')} pType="CREATE" pCallback={pType === 'create' ? () => addPanel() : () => editPanel()} pWidth="65px" mb="0px" mr="4px" data-testid="save" />
+                        <Page.TextButton pText={handlePreviewText()} pType="STATUS" pIsDisable={blockSubmit} pCallback={() => applyPanel()} pWidth="75px" mb="0px" mr="4px" data-testid="apply" />
+                        <Page.TextButton pText={t('panel-editor-ui.save.label')} pType="CREATE" pIsDisable={blockSubmit} pCallback={pType === 'create' ? () => addPanel() : () => editPanel()} pWidth="65px" mb="0px" mr="4px" data-testid="save" />
                     </Page.DpRow>
                 </Page.DpRow>
             </Page.Header>
@@ -464,17 +490,19 @@ const CreatePanel = ({
                                     // to render fails here too. Kept apart from the settings below it, which are how
                                     // that panel gets fixed; the next Apply tries the preview again.
                                     <ErrorBoundary name={`dsh-panel-preview:${sAppliedPanelOption.id}`} variant="unit" resetKeys={[sAppliedPanelOption]}>
-                                        <CreatePanelBody
-                                            isActiveTab={isActiveTab}
-                                            pLoopMode={pLoopMode}
-                                            pBoardInfo={pBoardInfo}
-                                            pType={pType}
-                                            pInsetDraging={sInsetDraging}
-                                            pPanelInfo={previewPanel}
-                                            pModifyState={pModifyState}
-                                            pSetModifyState={pSetModifyState}
-                                            pBoardTimeMinMax={(pType === 'create' && !pBoardTimeMinMax) || sIsPreview ? sCreateModeTimeMinMax : pBoardTimeMinMax}
-                                        />
+                                        <BoardSyncContext.Provider value={extension.previewSync}>
+                                            <CreatePanelBody
+                                                isActiveTab={isActiveTab}
+                                                pLoopMode={pLoopMode}
+                                                pBoardInfo={pBoardInfo}
+                                                pType={pType}
+                                                pInsetDraging={sInsetDraging}
+                                                pPanelInfo={previewPanel}
+                                                pModifyState={pModifyState}
+                                                pSetModifyState={pSetModifyState}
+                                                pBoardTimeMinMax={(pType === 'create' && !pBoardTimeMinMax) || sIsPreview ? sCreateModeTimeMinMax : pBoardTimeMinMax}
+                                            />
+                                        </BoardSyncContext.Provider>
                                     </ErrorBoundary>
                                 )}
                             </Pane>
@@ -487,13 +515,14 @@ const CreatePanel = ({
                                         pTableList={sTableList}
                                         pPanelOption={sPanelOption}
                                         pSetPanelOption={setPanelOption}
+                                        session={session}
                                         pMissingTagBlockId={sMissingTagBlockId}
                                     />
                                 )}
                             </Pane>
                         </SplitPane>
                     </Pane>
-                    <Pane boundaryName="panel-editor:options">{sPanelOption.id && <CreatePanelRight pType={pType} pPanelOption={sPanelOption} pSetPanelOption={setPanelOption} onSelectExtension={extension.select} extensionOptions={isExtension && extension.render('Options')} />}</Pane>
+                    <Pane boundaryName="panel-editor:options">{sPanelOption.id && <CreatePanelRight session={session} pType={pType} pPanelOption={sPanelOption} pSetPanelOption={setPanelOption} onSelectExtension={extension.select} extensionOptions={isExtension && extension.render('Options')} />}</Pane>
                 </SplitPane>
             </Page.Body>
         </Page>
@@ -503,10 +532,10 @@ const CreatePanel = ({
                 pUseRecoil={true}
                 pType={'dashboard'}
                 pLockTab={sIsDistancePanel ? 'distance' : 'time'}
-                // The panel being edited is the extent the slider has to span — it may not be the
-                // board's first distance panel, and a panel being created is not on the board yet.
                 pSaveCallback={pOnSaveTimeRange}
-                pBoundsBlock={sPanelOption?.blockList?.[0]}
+                onDistanceCommit={onDistanceCommit}
+                // The modal resolves the draft itself. Passing an expanded block would expand it twice.
+                pBoundsBlock={sPanelOption.blockList?.[0]}
                 pSetTimeRangeModal={setRangeModal}
             />
         )}

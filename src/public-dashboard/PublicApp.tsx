@@ -1,6 +1,7 @@
+import { BoardStartup, useBoardStartup } from '@/dashboardRuntime/boardStartup';
 import { RecoilRoot, useSetRecoilState } from 'recoil';
 import { PublicRoutes } from './PublicRoutes';
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchRollupVersion, getRollupTableList } from './api/repository/machiot';
 import { gRollupTableList } from './recoil/recoil';
@@ -11,20 +12,7 @@ const PublicAppContent = () => {
     const { t } = useTranslation();
     const setRollupTabls = useSetRecoilState(gRollupTableList);
 
-    const init = useCallback(async () => {
-        // RECENT = true, OLD = false
-        const sResRollupVer: any = await fetchRollupVersion();
-        if (sResRollupVer.svrState) localStorage.setItem('V$ROLLUP_VER', 'RECENT');
-        else localStorage.setItem('V$ROLLUP_VER', 'OLD');
-
-        // Get rollup table list and set it to recoil state
-        const sRollupResult = await getRollupTableList();
-        setRollupTabls(sRollupResult);
-    }, [setRollupTabls]);
-
-    useEffect(() => {
-        void init();
-    }, [init]);
+    const startup = useBoardStartup(fetchRollupVersion, getRollupTableList, true, setRollupTabls, null);
 
     useEffect(() => {
         const originalTitle = document.title;
@@ -40,7 +28,7 @@ const PublicAppContent = () => {
                 means nothing to someone opening a shared link and signs out a viewer who is logged in.
                 The card gets the viewport: the root here only takes its content's width. */}
             <ErrorBoundary name="region:public-board" variant="region" fallbackStyle={{ width: '100vw', height: '100vh' }}>
-                <PublicRoutes />
+                <BoardStartup.Provider value={startup}><PublicRoutes /></BoardStartup.Provider>
             </ErrorBoundary>
         </div>
     );

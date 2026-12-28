@@ -1,11 +1,50 @@
 import i18n from '@/i18n';
 import { getTimer } from '@/api/repository/timer';
 import { getApiTokens } from '@/api/repository/token';
-import { clearResourceCache, listResources } from './groupResources';
+import { invalidateRequestSession } from '@/api/core/requestSession';
+import { startAuthenticatedSession } from '@/api/repository/login';
+import { getTableList } from '@/api/repository/api';
+import { getFiles } from '@/api/repository/fileTree';
+import { clearResourceCache, listDirectory, listResources } from './groupResources';
 import { resourceDetail } from './resourceDetail';
 
 jest.mock('@/api/repository/timer', () => ({ getTimer: jest.fn() }));
 jest.mock('@/api/repository/token', () => ({ getApiTokens: jest.fn() }));
+jest.mock('@/api/repository/api', () => ({ getTableList: jest.fn() }));
+jest.mock('@/api/repository/fileTree', () => ({ getFiles: jest.fn() }));
+
+test('a fresh SYS login does not share cancelled table reads or cached directories with the previous SYS login', async () => {
+    const login = () => startAuthenticatedSession({ accessToken: 'test.' + btoa(JSON.stringify({ sub: 'SYS' })) + '.test', refreshToken: 'refresh' });
+    let cancel!: () => void;
+    const table = ['MACHBASEDB', 'SYS', 7, 'SENSOR', 6, 0, 1, ''];
+    jest.mocked(getTableList)
+        .mockImplementationOnce(() => new Promise(resolve => { cancel = () => resolve(undefined); }))
+        .mockResolvedValue({ success: true, data: { rows: [table] } });
+    const directory = (name: string) => ({ success: true, data: { isDir: true, children: [{ name, isDir: false }] } });
+    (getFiles as jest.Mock).mockResolvedValueOnce(directory('old.sql')).mockResolvedValue(directory('new.sql'));
+    try {
+        login();
+        const old = listResources('table');
+        expect(listResources('table')).toBe(old);
+        expect(await listDirectory('/')).toEqual([{ name: 'old.sql', isDir: false }]);
+        invalidateRequestSession();
+        localStorage.clear();
+        login();
+        const current = listResources('table');
+        cancel();
+        expect(await old).toEqual([]);
+        expect(await current).toMatchObject([{ ref: 'MACHBASEDB.SYS.SENSOR', raw: table }]);
+        expect(listResources('table')).toBe(current);
+        expect(await listDirectory('/')).toEqual([{ name: 'new.sql', isDir: false }]);
+        await listResources('table', true);
+        await listDirectory('/', true);
+        expect(getTableList).toHaveBeenCalledTimes(3);
+        expect(getFiles).toHaveBeenCalledTimes(3);
+    } finally {
+        localStorage.clear();
+        clearResourceCache();
+    }
+});
 
 test('retains server timer and token values while translating local statuses', async () => {
     const timer = { id: 42, name: 'Plant A', schedule: '0 * * * *', state: 'RUNNING', task: 'task.tql', type: 'TQL', autoStart: false };

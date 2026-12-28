@@ -1,34 +1,25 @@
-import { useRef, useState } from 'react';
-import { timeMinMaxConverter } from '@/utils/bgnEndTimeRange';
-import { setUnitTime } from '@/utils/dashboardUtil';
+import { useState, useSyncExternalStore } from 'react';
+import { usesDataTimeRange } from '@/utils/bgnEndTimeRange';
+import { boardTimeSourceKey } from '@/utils/dashboardTimeMinMax';
+import { createBoardClockStore, type ClockAction } from '@/dashboardRuntime/boardClockStore';
+import type { BoardRead, Edge } from '@/dashboardRuntime/boardClock';
 
-type Bounds = { min: number; max: number; refresh?: boolean; autoRefresh?: boolean };
-
-/** All three board surfaces resolve the picker against data bounds. A slow older query
- * must never replace a newer user selection, while periodic auto-refresh yields only
- * while the latest active request is still pending (never blocked by a superseded request
- * and never cancelling a manual Refresh). */
 export function useDashboardTimeBounds() {
-    const [bounds, setBounds] = useState<Bounds>();
-    const request = useRef(0);
-    const pendingVersion = useRef<number | null>(null);
+    const [store] = useState(createBoardClockStore);
+    const clock = useSyncExternalStore(store.subscribe, store.read);
+    const { frame } = clock;
+    const selection = frame.kind === 'ready' ? frame.shown : frame.pick?.seed;
+    return [frame.shown, store.resolve, frame.kind === 'blocked', selection, clock, store.read] as const;
+}
 
-    async function resolve(start: string | number, end: string | number, data: Promise<Bounds>, flag?: 'refresh' | 'autoRefresh') {
-        if (flag === 'autoRefresh' && pendingVersion.current === request.current) {
-            void data.catch(() => {});
-            return false;
-        }
-        const version = flag === 'autoRefresh' ? request.current : ++request.current;
-        pendingVersion.current = version;
-        try {
-            const extent = await data;
-            if (request.current !== version) return false;
-            const result = timeMinMaxConverter(start, end, extent) ?? { min: setUnitTime(start), max: setUnitTime(end) };
-            setBounds(flag ? { ...result, [flag]: true } : result);
-            return true;
-        } finally {
-            if (pendingVersion.current === version) pendingVersion.current = null;
-        }
+export function useBoardTimeReader(fetchExtent: (panels: any[], mode: 'reportEmpty', keys?: readonly string[]) => Promise<BoardRead>,
+    current?: () => boolean, variables?: { key: string }[]) {
+    const [bounds, resolve, pending, selection, clock, readClock] = useDashboardTimeBounds();
+    function read(start: Edge, end: Edge, panels: any[], kind?: ClockAction, onRefresh?: () => void, active = variables) {
+        const keys = active?.map(variable => variable.key).filter(Boolean) ?? [];
+        const snapshot = panels.slice();
+        const source = usesDataTimeRange({ start, end }) ? boardTimeSourceKey(snapshot, undefined, keys) ?? null : null;
+        return resolve(start, end, () => fetchExtent(snapshot, 'reportEmpty', keys), kind, onRefresh, source, current);
     }
-    return [bounds, resolve] as const;
+    return [bounds, read, pending, selection, clock, readClock] as const;
 }

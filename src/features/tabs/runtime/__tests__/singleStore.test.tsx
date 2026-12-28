@@ -1,4 +1,4 @@
-import { act, render, renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import App from '@/App';
 import { useBeginOpen } from '@/components/side/FileExplorer/useOpenFileTab';
@@ -17,7 +17,8 @@ import { detailFields, useManagementTabs, useTabById, useTabListItem, useTabOrde
 
 jest.mock('@/plugin/monaco', () => ({ setMonacoConfig: jest.fn() }));
 jest.mock('@/plugin/mermaid', () => ({ initMermaid: jest.fn() }));
-jest.mock('@/Routes', () => ({ Routes: () => <MockRoutes /> }));
+jest.mock('@/view/Home/Home', () => () => <MockRoutes />);
+jest.mock('@/components/rpcProbe/RpcProbe', () => () => null);
 
 const board = (id: string, type = 'new', path = ''): GBoardListType => ({
     id, type, name: 'x.' + type, path, code: '', savedCode: false, panels: [], range_bgn: '', range_end: '',
@@ -36,7 +37,7 @@ function useWorkspace() {
 let app: ReturnType<typeof useWorkspace>;
 function MockRoutes() {
     app = useWorkspace();
-    return null;
+    return <span>workspace</span>;
 }
 
 function setup(boards: GBoardListType[] = [board('a')]) {
@@ -44,9 +45,14 @@ function setup(boards: GBoardListType[] = [board('a')]) {
     return renderHook(useWorkspace, { wrapper }).result;
 }
 
-it('실제 App의 기본 저장소 하나로 두 방향에서 본문과 선택을 갱신한다', () => {
+it('실제 App의 기본 저장소 하나로 두 방향에서 본문과 선택을 갱신한다', async () => {
+    localStorage.setItem('accessToken', 'token');
+    localStorage.setItem('refreshToken', `test.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 }))}.test`);
     window.history.replaceState({}, '', '/web/ui/');
     render(<App />);
+    await screen.findByText('workspace');
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
     expect(app.runtime).toBe(defaultTabStore);
     expect(app.store).toBe(app.runtime);
     const { commands } = app.store;

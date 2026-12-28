@@ -2832,38 +2832,8 @@
         }
     },
     "panel-download": {
-        "header": {
-            "title": "パネルデータをダウンロード（CSV）"
-        },
-        "filename": {
-            "label": "ファイル名"
-        },
-        "block": {
-            "label": "ブロック"
-        },
-        "all": {
-            "label": "すべて"
-        },
-        "all-count": {
-            "label": "すべて（{{count}}）"
-        },
-        "block-not-found": {
-            "error": "インデックス {{index}} にブロックがありません"
-        },
-        "block-failed": {
-            "error": "ブロック {{index}} をダウンロードできませんでした"
-        },
         "failed": {
             "error": "ダウンロードできませんでした。もう一度お試しください。"
-        },
-        "downloading": {
-            "label": "ダウンロード中…"
-        },
-        "download": {
-            "label": "ダウンロード"
-        },
-        "cancel": {
-            "label": "キャンセル"
         }
     },
     "select-ui": {
@@ -6470,6 +6440,9 @@
         "invalid-time": {
             "error": "入力した時刻を確認してください。"
         },
+        "sync-conflict": {
+            "error": "編集中にパネルのリンクが変更されたため、保存できませんでした。リンクを確認してから、もう一度保存してください。"
+        },
         "alias-required": {
             "error": "変換の別名は空にできません。すべての変換ブロックに別名を入力してください。"
         },
@@ -7087,33 +7060,6 @@
         "default": {
             "label": "既定"
         },
-        "cursor": {
-            "label": "カーソルの色"
-        },
-        "group-cursor": {
-            "label": "{{name}} のカーソルの色"
-        },
-        "invalid-color": {
-            "label": "有効な色を入力してください。"
-        },
-        "groups": {
-            "label": "時間グループ"
-        },
-        "group-name": {
-            "label": "グループ名"
-        },
-        "add-group": {
-            "label": "時間グループを追加"
-        },
-        "new-group": {
-            "label": "新しいグループ"
-        },
-        "no-group": {
-            "label": "グループなし"
-        },
-        "remove-group": {
-            "label": "{{name}} を削除"
-        },
         "loading": {
             "label": "拡張機能を読み込み中…"
         },
@@ -7125,6 +7071,9 @@
         },
         "reset": {
             "label": "ジョブをリセット"
+        },
+        "continue-update": {
+            "label": "アップデートを続行"
         },
         "uninstall": {
             "label": "アンインストールを完了"

@@ -2,14 +2,18 @@ import { useTranslation } from 'react-i18next';
 import { Dropdown, Input, Checkbox, Page } from '@/design-system/components';
 import { useEffect, useState } from 'react';
 
+import type { EditorDraftSession } from '../editorSession';
+import fieldStyles from '../fields.module.scss';
+
 interface LiquidfillOptionProps {
+    session?: EditorDraftSession;
     pPanelOption: any;
     pSetPanelOption: any;
 }
 
 export const GeomapOptions = (props: LiquidfillOptionProps) => {
     const { t } = useTranslation();
-    const { pPanelOption, pSetPanelOption } = props;
+    const { session, pPanelOption, pSetPanelOption } = props;
     const [sValueList, setValueList] = useState<any>(undefined);
     const sIntervalTypeList = ['none', 'sec', 'min', 'hour'];
     const sMarkerShapeList = ['marker', 'circleMarker', 'circle'];
@@ -19,19 +23,17 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
         if (Object.prototype.hasOwnProperty.call(aEvent.target, 'checked')) sApplyValue = aEvent.target.checked;
         else sApplyValue = aEvent.target.value;
 
-        if (aKey === 'coorLat' || aKey === 'coorLon') {
-            const sTmpCoor = JSON.parse(JSON.stringify(pPanelOption.chartOptions[aKey]));
-            sTmpCoor.splice(idx, 1, aEvent?.target.idx);
-            sApplyValue = sTmpCoor;
-        }
-        if (aKey === 'marker') {
-            const sTmpMarker = JSON.parse(JSON.stringify(pPanelOption.chartOptions[aKey]));
-            if (aEvent.target?.name === 'customSelect') sTmpMarker[idx as number] = { ...sTmpMarker[idx as number], shape: sApplyValue };
-            else sTmpMarker[idx as number] = { ...sTmpMarker[idx as number], radius: sApplyValue };
-            sApplyValue = sTmpMarker;
-        }
-
+        const key = idx === undefined ? undefined : session?.rows.keys[idx]?.rowKey;
         pSetPanelOption((prev: any) => {
+            const position = key && session ? session.rowIndex(key) : idx;
+            if (position !== undefined) {
+                if (position < 0 || position >= prev.blockList.length) return prev;
+                const list = [...prev.chartOptions[aKey]];
+                list[position] = aKey === 'marker'
+                    ? { ...list[position], [aEvent.target?.name === 'customSelect' ? 'shape' : 'radius']: sApplyValue }
+                    : aEvent.target.idx;
+                return { ...prev, chartOptions: { ...prev.chartOptions, [aKey]: list } };
+            }
             return {
                 ...prev,
                 chartOptions: {
@@ -115,7 +117,7 @@ export const GeomapOptions = (props: LiquidfillOptionProps) => {
                         <Page.ContentBlock pHoverNone style={{ display: 'flex', padding: 0, gap: '4px', flexFlow: 'wrap' }}>
                             {pPanelOption.blockList.map((block: any, idx: number) => {
                                 return (
-                                    <div key={block.id + 'opt-coor'} style={{ border: 'solid 1px var(--neo-border-color-strong, #767676)', borderRadius: 'calc(5px * var(--neo-radius-scale, 1))', width: '100%' }} data-testid={`marker-${encodeURIComponent(block.id)}`}>
+                                    <div key={session?.rows.keys[idx].rowKey ?? block.id + 'opt-coor'} className={fieldStyles['marker-card']} data-testid={`marker-${encodeURIComponent(block.id)}`}>
                                         <Page.ContentBlock pHoverNone style={{ padding: 0 }}>
                                             <Dropdown.Root
                                                 label={t('dashboard-chart-options.latitude.label')}

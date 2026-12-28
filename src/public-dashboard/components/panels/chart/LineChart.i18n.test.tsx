@@ -1,16 +1,16 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import i18n from '@/i18n';
-import { DashboardQueryParser } from '@/public-dashboard/utils/DashboardQueryParser';
-import { DashboardChartOptionParser } from '@/public-dashboard/utils/DashboardChartOptionParser';
-import LineChart from './LineChart';
+import { parseDashboardSeries } from '@/utils/DashboardQueryParser';
+import { DashboardChartOptionParser } from '@/utils/DashboardChartOptionParser';
+import LineChart from '../Panel';
 import { getTqlChart, getTqlScripts } from '@/public-dashboard/api/repository/machiot';
 
-jest.mock('@/public-dashboard/utils/DashboardQueryParser', () => ({ ...jest.requireActual('@/public-dashboard/utils/DashboardQueryParser'), DashboardQueryParser: jest.fn() }));
-jest.mock('@/public-dashboard/utils/DashboardChartOptionParser', () => ({ DashboardChartOptionParser: jest.fn() }));
+jest.mock('@/utils/DashboardQueryParser', () => ({ ...jest.requireActual('@/utils/DashboardQueryParser'), parseDashboardSeries: jest.fn() }));
+jest.mock('@/utils/DashboardChartOptionParser', () => ({ DashboardChartOptionParser: jest.fn() }));
 jest.mock('@/public-dashboard/api/repository/machiot', () => ({ getTqlScripts: jest.fn(), getTqlChart: jest.fn(), fetchBlockTimeMinMax: jest.fn() }));
 jest.mock('recoil', () => { const actual = jest.requireActual('recoil'); return { ...actual, useRecoilValue: () => [] }; });
 jest.mock('@/public-dashboard/components/worksheet/Markdown', () => ({ Markdown: () => null }));
-jest.mock('@/public-dashboard/components/tql/ShowVisualization', () => ({ ShowVisualization: () => <span data-testid="map" /> }));
+jest.mock('@/components/tql/ShowVisualization', () => ({ ShowVisualization: () => <span data-testid="map" /> }));
 
 const props = { pIsActiveTab: false, pLoopMode: false, pChartVariableId: 'id', pPanelInfo: { id: 'p', type: 'Tql chart', w: 6, h: 6, blockList: [], timeRange: { refresh: 'Off' }, tqlInfo: { path: 'x.tql', params: [] }, chartOptions: {} }, pParentWidth: 1000, pIsHeader: true, pBoardTimeMinMax: { min: 1000, max: 2000 }, pBoardInfo: { dashboard: { variables: [] } } };
 
@@ -42,17 +42,17 @@ it.each([
 ])('translates the %s failure in place and retains the exact reason', async (stage, en, ko) => {
     const reason = 'SQL {{name}} / No data available';
     const fail = () => { throw new Error(reason); };
-    (DashboardQueryParser as jest.Mock).mockImplementation(stage === 'query' ? fail : () => [[], [], '']);
+    (parseDashboardSeries as jest.Mock).mockImplementation(stage === 'query' ? fail : () => ({ slots: [], injection: '' }));
     (DashboardChartOptionParser as jest.Mock).mockImplementation(fail);
     render(<LineChart {...props} pIsActiveTab pPanelInfo={{ ...props.pPanelInfo, type: 'Line' }} />);
     try {
         const notice = await screen.findByText(en + ': ' + reason);
-        const runs = (DashboardQueryParser as jest.Mock).mock.calls.length;
+        const runs = (parseDashboardSeries as jest.Mock).mock.calls.length;
         for (const language of ['ko', 'en']) {
             await act(async () => { await i18n.changeLanguage(language); });
             expect(notice).toHaveTextContent((language === 'ko' ? ko : en) + ': ' + reason);
         }
-        expect(DashboardQueryParser).toHaveBeenCalledTimes(runs);
+        expect(parseDashboardSeries).toHaveBeenCalledTimes(runs);
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
 
@@ -85,7 +85,7 @@ it.each(['request', 'network'])('translates only the local public TQL %s prefix 
 });
 
 it('keeps public dashboard map and chart TQL strictly English-invariant across language changes', async () => {
-    (DashboardQueryParser as jest.Mock).mockReturnValue([[], [], '']);
+    (parseDashboardSeries as jest.Mock).mockReturnValue(({ slots: [], injection: '' }));
     (DashboardChartOptionParser as jest.Mock).mockReturnValue({});
     const request = (getTqlChart as jest.Mock).mockClear().mockResolvedValue({ status: 200, headers: {}, data: { geomapID: 'map' } });
     const panel = { ...props.pPanelInfo, type: 'Geomap', chartOptions: { marker: [] } };
@@ -107,7 +107,7 @@ it('keeps public dashboard map and chart TQL strictly English-invariant across l
         expect(second).not.toBe(first);
         const expected = before.replaceAll(prefix + first, prefix + second);
         expect(after).toBe(expected);
-        expect(DashboardChartOptionParser).toHaveBeenLastCalledWith(panel, [], expect.any(Object));
+        expect(DashboardChartOptionParser).toHaveBeenLastCalledWith(panel, [], expect.any(Object), expect.objectContaining({ surface: 'public' }));
     } finally { await act(async () => { await i18n.changeLanguage('en'); }); }
 });
 
@@ -118,7 +118,7 @@ it('translates an offline chart without issuing a second request or translating 
     const english = 'Network error: ' + detail;
     global.fetch = jest.fn().mockRejectedValueOnce(new TypeError('offline {{tag}}'))
         .mockResolvedValueOnce({ ok: false, status: 503, headers: new Map(), text: async () => JSON.stringify({ reason: english }) });
-    (DashboardQueryParser as jest.Mock).mockReturnValue([[], [], '']);
+    (parseDashboardSeries as jest.Mock).mockReturnValue(({ slots: [], injection: '' }));
     (DashboardChartOptionParser as jest.Mock).mockReturnValue({});
     const panel = { ...props.pPanelInfo, type: 'Line' };
     try {

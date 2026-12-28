@@ -26,7 +26,7 @@ const extensionImportMap = (): Plugin => ({
     handleHotUpdate({ file, modules, server }) {
         // Published native ESM is outside Vite's module graph and keeps its original SDK bindings.
         const hostDir = normalizePath(path.resolve(__dirname, 'src/extensions/host'));
-        if (modules.length && normalizePath(file).startsWith(hostDir + '/')) {
+        if (modules.length && (normalizePath(file).startsWith(hostDir + '/') || normalizePath(file) === normalizePath(path.resolve(__dirname, 'src/dashboardRuntime/boardContext.ts')))) {
             server.ws.send({ type: 'full-reload' });
             return [];
         }

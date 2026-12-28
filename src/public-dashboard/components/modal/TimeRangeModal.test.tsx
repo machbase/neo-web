@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import TimeRangeModal from './TimeRangeModal';
+import TimeRangeModal from '@/components/dashboard/controls/TimeRangeModal';
 
 describe('public TimeRangeModal', () => {
     it('has no Recoil imports', () => {
-        const source = readFileSync(join(__dirname, 'TimeRangeModal.tsx'), 'utf8');
+        const source = readFileSync(join(__dirname, '../../../components/dashboard/controls/TimeRangeModal.tsx'), 'utf8');
         expect(source).not.toMatch(/['"](?:@\/recoil\/recoil|recoil)['"]/);
     });
 
@@ -121,20 +121,14 @@ describe('public-dashboard TimeRangeModal millisecond preservation', () => {
         expect(save).toHaveBeenCalledWith(start, Date.parse(editedEnd));
     });
 
-    test('normalizes ms-suffixed board timestamps to numeric milliseconds on Apply', () => {
+    test('preserves untouched ms-suffixed board timestamps on Apply', () => {
         const save = jest.fn();
-        render(
-
-                <TimeRangeModal
-                    pStartTime="1789992001163ms"
-                    pEndTime="1789992001839ms"
-                    pSetTime={() => undefined}
-                    pSetTimeRangeModal={() => undefined}
-                    pSaveCallback={save}
-                />
-            ,
-        );
+        const setTime = jest.fn();
+        const start = '1789992001163ms';
+        const end = '1789992001839ms';
+        render(<TimeRangeModal pStartTime={start} pEndTime={end} pSetTime={setTime} pSetTimeRangeModal={jest.fn()} pSaveCallback={save} />);
         fireEvent.click(screen.getByText('Apply'));
-        expect(save).toHaveBeenCalledWith(1789992001163, 1789992001839);
+        expect(save).toHaveBeenCalledWith(start, end);
+        expect(setTime.mock.calls[0][0]({ dashboard: {} }).dashboard.timeRange).toMatchObject({ start, end });
     });
 });

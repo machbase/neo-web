@@ -1,3 +1,4 @@
+import { getRequestSession } from '@/api/core/requestSession';
 import { getUserName } from '@/utils';
 import { getCurrentDatabaseName } from '@/utils/currentDatabaseState';
 import { isArrayTypeColumn } from '@/utils/arrayValue';
@@ -15,7 +16,7 @@ export async function validateSeriesSchema(table: string, source: PanelSeriesSou
     // New ARRAY selections carry an index (and optionally a known type marker); their schema
     // is always revalidated, including boards restored without going through the editor.
     if (columns.arrayIndex === undefined && columns.arrayType === undefined) return columns;
-    const key = `${getUserName()}\u0000${getCurrentDatabaseName()}\u0000${table}`;
+    const key = `${getRequestSession()}\u0000${getUserName()}\u0000${getCurrentDatabaseName()}\u0000${table}`;
     let request = pending.get(key);
     if (!request) {
         request = tableMetadataApi.fetchTableColumns(table);

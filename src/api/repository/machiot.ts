@@ -1,21 +1,21 @@
+import { checkRollupSession } from '@/dashboardRuntime/boardStartup';
+import { readRollupSnapshot, rollupSql } from '@/dashboardRuntime/rollupTables';
+import { getRequestSession } from '@/api/core/requestSession';
 import request from '@/api/core';
 import type { AxiosRequestConfig } from 'axios';
 import { sqlContains, sqlIdentifier, sqlIdentifierPath, sqlQueryUrl, sqlString, tqlString } from '@/utils/queryText';
-import { qualifyTableName, qualifySiblingObject } from '@/utils/qualifiedTableName';
-import { ensureCurrentDatabase } from '@/api/repository/currentDatabase';
+import { ensureCurrentDatabase, requireCurrentDatabase } from '@/api/repository/currentDatabase';
 import { getCurrentDatabaseId, hasLogicalDatabases } from '@/utils/currentDatabaseState';
 import { Toast } from '@/design-system/components/Toast';
 import { getRollupMatch, getUserName, isCurUserEqualAdmin } from '@/utils';
 import { ADMIN_ID } from '@/utils/constants';
 import { getInterval } from '@/utils/DashboardQueryParser';
 import { toSqlValueExpressionForAggregator, jsonValueFieldToNumericSql } from '@/utils/dashboardJsonValue';
-import { createBlockTimeMinMaxFetcher, createLogTimeMinMaxQuery, createTableScanTimeMinMaxQuery, isTableScanTimeMinMaxTarget } from '@/utils/dashboardTimeMinMax';
-import { removeV$Table } from '@/utils/dbUtils';
+import { readDashboardExtent } from '@/utils/dashboardExtentQuery';
+import { createBlockTimeMinMaxFetcher, type EmptyExtent } from '@/utils/dashboardTimeMinMax';
 import { canUseTagAnalyzerRollup } from '@/utils/tagAnalyzerFields';
-import { DATETIME_COLUMN_TYPE, isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
-import { buildTagStatExtentSelect, isMissingStatColumnError, otherTagStatBaseKind, type TagStatBaseKind } from '@/utils/tagStatColumns';
+import { DATETIME_COLUMN_TYPE } from '@/utils/timeFieldColumns';
 import { TagzCsvParser } from '@/utils/tqlCsvParser';
-import moment from 'moment';
 import {
     buildRawTimeExpression,
     buildRollupAwareAggregationSql,
@@ -23,7 +23,7 @@ import {
     createJsonRollupAggregationMetric,
     createRollupAggregationMetric,
 } from '@/utils/rollupQueryBuilder';
-import { getBaseJsonRollupValue, ROLLUP_EXT_TYPE_BY_COLUMN } from '@/utils/rollupColumnCandidates';
+import { getBaseJsonRollupValue } from '@/utils/rollupColumnCandidates';
 // import { getTimeZoneValue } from '@/utils/utils';
 
 /**
@@ -50,11 +50,12 @@ const getTqlChart = (aData: string, aType?: 'dsh' | 'pkg', signal?: AbortSignal,
     });
 };
 
-export const getTqlScripts = (aFullPath: string) => {
+export const getTqlScripts = (aFullPath: string, signal?: AbortSignal) => {
     const sTargetPath = aFullPath.split('/').filter((aPath: string) => aPath !== '');
     return request({
         method: 'GET',
         url: `/api/tql/${sTargetPath.join('/')}`,
+        signal,
         headers: { 'X-Tql-Output': 'json' },
     });
 };
@@ -96,7 +97,9 @@ const fetchTableName = async (aTable: string) => {
     // A name with no database part means the database this session is in — which is -1 only on
     // pre-v8.7 servers. A three-part name names a logical database on v8.7 (V$DATABASES) and a
     // mounted backup on older ones, which is the only multi-database concept they had.
+    const session = getRequestSession();
     await ensureCurrentDatabase();
+    if (session !== getRequestSession()) return { success: false };
     if (aTable.indexOf('.') === -1 || sTableInfos.length < 3) {
         DBName = String(getCurrentDatabaseId());
         if (sTableInfos.length === 2) {
@@ -113,11 +116,12 @@ const fetchTableName = async (aTable: string) => {
     const sSql = `SELECT MC.NAME AS NM, MC.TYPE AS TP, MC.FLAG AS FLAG FROM M$SYS_TABLES MT, M$SYS_COLUMNS MC, M$SYS_USERS MU WHERE MT.DATABASE_ID = MC.DATABASE_ID AND MT.ID = MC.TABLE_ID AND MT.USER_ID = MU.USER_ID AND MU.NAME = UPPER(${sqlString(sUserName)}) AND MC.DATABASE_ID = ${DBName} AND MT.NAME = ${sqlString(sTableName)} AND MC.NAME <> '_RID' ORDER BY MC.ID`;
 
     const sData = await request({
+        loginSession: session,
         method: 'GET',
         url: sqlQueryUrl(sSql),
     });
 
-    return sData;
+    return session === getRequestSession() ? sData : { success: false };
 };
 
 const fetchCalculationData = async (params: any) => {
@@ -346,135 +350,16 @@ const fetchRawData = async (params: any) => {
     return sConvertData;
 };
 
-export const fetchMountTimeMinMax = async (aTargetInfo: any) => {
-    const sTime = aTargetInfo.time || aTargetInfo.tableInfo[1][0];
-    const sQuery = `select min(${sqlIdentifier(sTime)}), max(${sqlIdentifier(sTime)}) from ${sqlIdentifierPath(aTargetInfo.table)}`;
-    const sData = await request({
-        method: 'GET',
-        url: sqlQueryUrl(sQuery),
-    });
-
-    if (sData.status >= 400) {
-        if (typeof sData.data === 'object') {
-            Toast.error(sData.data.reason);
-        } else {
-            Toast.error(sData.data);
-        }
-    }
-
-    if (!sData?.data || !sData.data?.rows || sData.data.rows.length === 0) {
-        const sNowTime = moment().unix() * 1000000;
-        const sNowTimeMinMax = [moment(sNowTime).subtract(1, 'h').unix() * 1000000, sNowTime];
-        return [sNowTimeMinMax];
-    }
-
-    return sData.data.rows;
+// Keep the same login for the view and any scan that follows a failed view.
+const requestMinMaxQuery = (session: number) => async (sql: string) => {
+    if (session !== getRequestSession()) return;
+    const response = await request({ method: 'GET', url: sqlQueryUrl(sql), loginSession: session });
+    return session === getRequestSession() ? response : undefined;
 };
-
-
-const requestMinMaxQuery = async (aQuery: string) =>
-    request({
-        method: 'GET',
-        url: sqlQueryUrl(aQuery),
-    });
-
-const isFailedMinMaxResponse = (aData: any) => (aData?.status ?? 0) >= 400 || aData?.data?.success === false;
-const minMaxFailureReason = (aData: any) => (typeof aData?.data === 'object' ? aData?.data?.reason ?? '' : aData?.data ?? '');
-const hasMinMaxRow = (aData: any) => Boolean(aData?.data?.rows?.length) && aData.data.rows[0]?.[0] != null;
-
-/**
- * A tag block's base extent, from the stat view when that view can answer and from the column when
- * it cannot.
- *
- * Which axis columns to ask for is the block's own base kind — a distance block's view publishes
- * MIN_DISTANCE / MAX_DISTANCE and no MIN_TIME at all, and vice versa. Two things can make that guess
- * wrong, and one retry covers both: a Gauge / Pie panel stores the *stat view* as its table, whose
- * columns carry no BASETIME flag to read a kind off, and a server older than the base-distance stat
- * columns publishes the time names for a distance table. Either way the answer is ERR-2056 and the
- * other set is the right one.
- *
- * A query that still fails reads the source column instead — correct on any table and any server,
- * just slower (measured on a 10-tag distance table: 216µs through the view, 106ms over the column).
- */
-const fetchTagTimeMinMaxResponse = async (aTargetInfo: any) => {
-    const sIsVirtualTable = aTargetInfo.table.includes('V$');
-    const sTime = aTargetInfo.time || 'TIME';
-    const sName = aTargetInfo.name || 'NAME';
-    const sBaseKind: TagStatBaseKind = isNumericBaseTimeBlock(aTargetInfo) ? 'distance' : 'time';
-
-    // The block names either the stat view (a Gauge / Pie panel stores that) or the
-    // source table, and either way the name keeps the database it came with. Reducing
-    // it to the bare table and re-attaching only the owner built `SYS.V$ATABLE_STAT`,
-    // which resolves in whichever database the session is in — so a panel on FACTORY_A
-    // read MACHBASEDB's empty copy of the view, got no extent, and fell back to a
-    // `now - 1h` window. The data query is correctly qualified, so the panel asked the
-    // right table for the wrong hour and drew a blank chart with no error. Measured:
-    // FACTORY_A.SYS.V$ATABLE_STAT answers a real range where SYS.V$ATABLE_STAT is empty.
-    const sStatView = sIsVirtualTable
-        ? qualifyTableName(aTargetInfo.userName, aTargetInfo.table)
-        : qualifySiblingObject(aTargetInfo.userName, aTargetInfo.table, (n) => `V$${n}_STAT`);
-    // Undoing the decoration on the last segment alone, for the same reason.
-    const sSourceTable = sIsVirtualTable
-        ? qualifySiblingObject(aTargetInfo.userName, aTargetInfo.table, (n) => removeV$Table(n))
-        : qualifyTableName(aTargetInfo.userName, aTargetInfo.table);
-    const sScanQuery = `select min(${sqlIdentifier(sTime)}), max(${sqlIdentifier(sTime)}) from ${sqlIdentifierPath(sSourceTable)} where ${sqlIdentifier(sName)} in (${sqlString(aTargetInfo.tag)})`;
-
-    // A time base has to be on the default TIME column: MIN_TIME describes BASETIME, and for any
-    // other datetime column the view would answer a question nobody asked — successfully. A distance
-    // base has no such caveat, since MIN_DISTANCE can only be about the one BASE DISTANCE column.
-    // The block's own tag column does not matter either way: the view keys its rows by `NAME`
-    // whatever the source table calls that column, which is why the filter below is not `sName`.
-    const sCanUseStatView = sBaseKind === 'distance' || sTime.toUpperCase() === 'TIME';
-    if (!sCanUseStatView) return requestMinMaxQuery(sScanQuery);
-
-    // Aggregated because the view answers one row per tag, and one row per warehouse per tag on a
-    // cluster; the aggregate is the extent either way and always a single row.
-    const sStatQuery = (aBaseKind: TagStatBaseKind) => `select ${buildTagStatExtentSelect(aBaseKind, 'mn', 'mx')} from ${sqlIdentifierPath(sStatView)} where name in (${sqlString(aTargetInfo.tag)})`;
-    const sStatData = await requestMinMaxQuery(sStatQuery(sBaseKind));
-    if (!isFailedMinMaxResponse(sStatData)) return sStatData;
-
-    if (isMissingStatColumnError(minMaxFailureReason(sStatData))) {
-        const sRetryData = await requestMinMaxQuery(sStatQuery(otherTagStatBaseKind(sBaseKind)));
-        if (!isFailedMinMaxResponse(sRetryData)) return sRetryData;
-    }
-
-    return requestMinMaxQuery(sScanQuery);
-};
-
-export const fetchTimeMinMax = async (aTargetInfo: any) => {
-    let sData: any;
-    if (aTargetInfo.type === 'tag') {
-        sData = await fetchTagTimeMinMaxResponse(aTargetInfo);
-    } else {
-        let sQuery: string | undefined = undefined;
-        // Query log table
-        if (aTargetInfo.type === 'log') sQuery = createLogTimeMinMaxQuery(aTargetInfo);
-        // Query view / transaction table. Neither has a V$<TABLE>_STAT to read an extent from,
-        // so both scan their own time column — see createTableScanTimeMinMaxQuery.
-        if (isTableScanTimeMinMaxTarget(aTargetInfo)) sQuery = createTableScanTimeMinMaxQuery(aTargetInfo);
-        if (!sQuery) return;
-        sData = await requestMinMaxQuery(sQuery);
-    }
-
-    if (sData.status >= 400) {
-        if (typeof sData.data === 'object') {
-            Toast.error(sData.data.reason);
-        } else {
-            Toast.error(sData.data);
-        }
-    }
-
-    // An aggregate always answers a row, so a tag with no data arrives as `[[null, null]]` where an
-    // unaggregated read answered no rows at all. Both say the same thing — no extent — and every
-    // caller reads `rows[0][0]`, where `Number(null)` is a perfectly finite 0.
-    if (!hasMinMaxRow(sData)) {
-        const sNowTime = moment().unix() * 1000000;
-        const sNowTimeMinMax = [moment(sNowTime).subtract(1, 'h').unix() * 1000000, sNowTime];
-        return [sNowTimeMinMax];
-    }
-
-    return sData.data.rows;
-};
+export const fetchMountTimeMinMax = (target: any, empty?: EmptyExtent, session = getRequestSession()) =>
+    readDashboardExtent(target, true, requestMinMaxQuery(session), Toast.error, empty);
+export const fetchTimeMinMax = (target: any, empty?: EmptyExtent, session = getRequestSession()) =>
+    readDashboardExtent(target, false, requestMinMaxQuery(session), Toast.error, empty);
 
 export const fetchDashboardJsonColumnSamples = async (aTable: string, aColumn: string) => {
     const sQuery = `select ${sqlIdentifier(aColumn)} from ${sqlIdentifierPath(aTable)} where ${sqlIdentifier(aColumn)} is not null limit 50`;
@@ -562,83 +447,14 @@ const fetchOnRollupTable = async (table: string) => {
     }
     return sData;
 };
-const getRollupTableList = async () => {
-    const sRollupVersion = localStorage.getItem('V$ROLLUP_VER');
-    // v8.7 gave v$rollup a DATABASE_NAME column. The old shape reached into
-    // V$STORAGE_MOUNT_DATABASES, which names only mounted backups — on v8.7 that join matches
-    // nothing for an ordinary table and every root_table came back NULL.
-    await ensureCurrentDatabase();
-    let sUrl = hasLogicalDatabases()
-        ? `select t1.user_name as user_name, 
-  t1.database_name || '.' || t1.root_table as root_table, 
-  t1.interval_time as interval_time, t1.column_name as column_name, t1.ext_type as ext_type 
-from (
-  select v.database_name, u.name as user_name, root_table, interval_time, column_name, ext_type 
-  from v$rollup as v, m$sys_users as u 
-  where v.user_id = u.user_id 
-  group by v.database_name, root_table, interval_time, user_name, column_name, ext_type 
-) as t1 
-order by user_name, root_table asc, interval_time desc`
-        : `select t1.user_name as user_name, 
-  case when t1.database_id = -1 then 'MACHBASEDB' else t2.MOUNTDB end || '.' || t1.root_table as root_table, 
-  t1.interval_time as interval_time, t1.column_name as column_name, t1.ext_type as ext_type 
-from (
-  select v.database_id, u.name as user_name, root_table, interval_time, column_name, ext_type 
-  from v$rollup as v, m$sys_users as u 
-  where v.user_id = u.user_id 
-  group by v.database_id, root_table, interval_time, user_name, column_name, ext_type 
-) as t1 LEFT OUTER JOIN V$STORAGE_MOUNT_DATABASES as t2 ON (t1.database_id = t2.BACKUP_TBSID) 
-order by user_name, root_table asc, interval_time desc`;
-
-    if (sRollupVersion === 'OLD')
-        sUrl = `select u.name as user_name, root_table, interval_time, column_name, ext_type 
-from v$rollup as v, m$sys_users as u 
-where v.user_id = u.user_id 
-group by root_table, interval_time, user_name, column_name, ext_type 
-order by user_name, root_table asc, interval_time desc`;
-
-    const sData = await request({
-        method: 'GET',
-        url: sqlQueryUrl(sUrl),
-    });
-    if (sData.status >= 400) {
-        if (typeof sData.data === 'object') {
-            Toast.error(sData.data.reason);
-        } else {
-            Toast.error(sData.data);
-        }
-    }
-    const sConvertArray: any = {};
-    if (sData?.data && sData.data.rows && sData.data.rows.length > 0) {
-        for (const [user, table, value, column, ext_type] of sData.data.rows) {
-            if (!sConvertArray[user]) {
-                sConvertArray[user] = {};
-            }
-            if (!sConvertArray[user][table]) {
-                sConvertArray[user][table] = [];
-            }
-            if (!sConvertArray[user][table][column]) {
-                sConvertArray[user][table][column] = [];
-            }
-            if (!sConvertArray[user][table]['EXT_TYPE']) {
-                sConvertArray[user][table]['EXT_TYPE'] = [];
-            }
-            if (!sConvertArray[user][table][ROLLUP_EXT_TYPE_BY_COLUMN]) {
-                sConvertArray[user][table][ROLLUP_EXT_TYPE_BY_COLUMN] = {};
-            }
-            if (!sConvertArray[user][table][ROLLUP_EXT_TYPE_BY_COLUMN][column]) {
-                sConvertArray[user][table][ROLLUP_EXT_TYPE_BY_COLUMN][column] = [];
-            }
-            // exist ext_type = 1
-            // noExist ext_type = 0
-            sConvertArray[user][table]['EXT_TYPE'].push(ext_type);
-            sConvertArray[user][table][ROLLUP_EXT_TYPE_BY_COLUMN][column].push(ext_type);
-            sConvertArray[user][table][column].push(value);
-        }
-        return sConvertArray;
-    } else {
-        return [];
-    }
+const getRollupTableList = async (version: string) => {
+    const session = getRequestSession();
+    const db = await requireCurrentDatabase();
+    checkRollupSession(session, getRequestSession());
+    const sql = rollupSql(version, db.id !== '-1');
+    const response = await request({ method: 'GET', url: sqlQueryUrl(sql), loginSession: session });
+    checkRollupSession(session, getRequestSession());
+    return readRollupSnapshot(response, version, db);
 };
 
 /**
@@ -700,7 +516,14 @@ export const getTagTotal = async (aTable: string, aFilter: string, aColName: str
  * database catalogue to have been fetched first, and this is where that await lives. See
  * `createBlockTimeMinMaxFetcher`.
  */
-export const fetchBlockTimeMinMax = createBlockTimeMinMaxFetcher({ ensureCurrentDatabase, fetchTimeMinMax, fetchMountTimeMinMax });
+export const fetchBlockTimeMinMax = (...args: Parameters<ReturnType<typeof createBlockTimeMinMaxFetcher>>) => {
+    const session = getRequestSession();
+    return createBlockTimeMinMaxFetcher({
+        ensureCurrentDatabase,
+        fetchTimeMinMax: (target, empty) => fetchTimeMinMax(target, empty, session),
+        fetchMountTimeMinMax: (target, empty) => fetchMountTimeMinMax(target, empty, session),
+    })(...args);
+};
 
 export {
     fetchCalculationData,
@@ -718,3 +541,5 @@ export {
     getTqlChart,
     getRollupTableList,
 };
+
+export { fetchRollupVersion } from './database';

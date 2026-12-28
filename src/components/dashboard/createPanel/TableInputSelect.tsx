@@ -59,6 +59,7 @@ interface TableInputSelectProps {
     /** Free-typed text. Stored verbatim, which is how `{{variable}}` tables are entered. */
     onInputChange: (aValue: string) => void;
     onSelectChange: (aValue: string) => void;
+    onCommit?: () => void;
     style?: React.CSSProperties;
     'data-testid'?: string;
     /** Test ID of the portaled table list. */
@@ -77,7 +78,7 @@ interface TableInputSelectProps {
  * What the collapse drops — the database and owner — reappears under the label, which has room for
  * a second line without making the field taller than the ones below it.
  */
-export const TableInputSelect = ({ label, options, value, onInputChange, onSelectChange, style, 'data-testid': testId, menuTestId }: TableInputSelectProps) => {
+export const TableInputSelect = ({ label, options, value, onInputChange, onSelectChange, onCommit, style, 'data-testid': testId, menuTestId }: TableInputSelectProps) => {
     const { t } = useTranslation();
     const [sIsEditing, setIsEditing] = useState(false);
 
@@ -104,10 +105,13 @@ export const TableInputSelect = ({ label, options, value, onInputChange, onSelec
             value={sIsEditing || !sMatched ? value : sMatched.label}
             title={value}
             onFocus={() => setIsEditing(true)}
-            onBlur={() => setIsEditing(false)}
+            onBlur={() => { setIsEditing(false); onCommit?.(); }}
+            onKeyDown={event => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) onCommit?.();
+            }}
             onChange={(aEvent) => onInputChange(aEvent.target.value)}
             selectValue={value}
-            onSelectChange={onSelectChange}
+            onSelectChange={selected => { onSelectChange(selected); onCommit?.(); }}
             menuWidth="auto"
             // The list runs to every table on the server across every database, which is well past
             // what a 300px menu shows at once. Typing the field itself cannot narrow it — that text

@@ -1,5 +1,4 @@
-import { DashboardQueryParser } from './DashboardQueryParser';
-import { DashboardQueryParser as PublicDashboardQueryParser } from '../public-dashboard/utils/DashboardQueryParser';
+import { parseDashboardSeries } from './DashboardQueryParser';
 import { isRollup, isRollupExt } from './index';
 import {
     buildRawTimeExpression,
@@ -84,9 +83,9 @@ const createNumericTime = (intervalType: string, intervalValue: number) => ({
     end: 2000,
 });
 
-const getSqlFromParser = (parser: typeof DashboardQueryParser, block: Record<string, any>, intervalType: string, intervalValue: number, rollupList = {}) => {
-    const [queries] = parser('line', 'TIME_VALUE' as any, [block], [], rollupList, [], createTime(intervalType, intervalValue));
-    return queries[0].sql;
+const getSqlFromParser = (block: Record<string, any>, intervalType: string, intervalValue: number, rollupList = {}) => {
+    const { slots } = parseDashboardSeries('line', 'TIME_VALUE', [block], [], rollupList, [], createTime(intervalType, intervalValue));
+    return slots[0].query.sql;
 };
 
 describe('DATE_BIN SQL generation', () => {
@@ -140,14 +139,14 @@ describe('DATE_BIN SQL generation', () => {
     });
 
     test('dashboard parser emits 3-argument DATE_BIN for raw aggregation', () => {
-        const sql = getSqlFromParser(DashboardQueryParser, createBlock(), 'min', 7);
+        const sql = getSqlFromParser(createBlock(), 'min', 7);
 
         expect(sql).toContain("DATE_BIN('minute', 7, TIME)");
         expectNoLegacyBucketSql(sql);
     });
 
     test('dashboard parser keeps non-datetime basetime range in the original unit', () => {
-        const [queries] = DashboardQueryParser(
+        const { slots } = parseDashboardSeries(
             'line',
             'TIME_VALUE' as any,
             [
@@ -165,7 +164,7 @@ describe('DATE_BIN SQL generation', () => {
             [],
             createNumericTime('min', 7)
         );
-        const sql = queries[0].sql;
+        const sql = slots[0].query.sql;
 
         expect(sql).toContain('ODOMETER_M BETWEEN 1000 AND 2000');
         expect(sql).not.toContain('ODOMETER_M BETWEEN 1000000000 AND 2000000000');
@@ -175,7 +174,6 @@ describe('DATE_BIN SQL generation', () => {
 
     test('dashboard parser converts JSON value before avg aggregation', () => {
         const sql = getSqlFromParser(
-            DashboardQueryParser,
             createBlock({
                 value: 'PAYLOAD',
                 jsonKey: 'metrics.temperature',
@@ -204,7 +202,7 @@ describe('DATE_BIN SQL generation', () => {
             },
         };
 
-        const sql = getSqlFromParser(DashboardQueryParser, createBlock(), 'min', 7, rollupList);
+        const sql = getSqlFromParser(createBlock(), 'min', 7, rollupList);
 
         expect(sql).toContain("ROLLUP('MIN', 7, TIME)");
         expect(sql).not.toContain('UNION ALL');
@@ -223,7 +221,6 @@ describe('DATE_BIN SQL generation', () => {
         };
 
         const sql = getSqlFromParser(
-            DashboardQueryParser,
             createBlock({
                 table: 'SENSOR_JSON_RAW',
                 value: 'PAYLOAD',
@@ -255,7 +252,6 @@ describe('DATE_BIN SQL generation', () => {
         };
 
         const sql = getSqlFromParser(
-            DashboardQueryParser,
             createBlock({
                 table: 'SENSOR_JSON_RAW',
                 value: 'PAYLOAD',
@@ -291,7 +287,6 @@ describe('DATE_BIN SQL generation', () => {
         };
 
         const sql = getSqlFromParser(
-            DashboardQueryParser,
             createBlock({
                 table: 'SENSOR_JSON_RAW',
                 value: 'PAYLOAD',
@@ -323,7 +318,6 @@ describe('DATE_BIN SQL generation', () => {
         };
 
         const sql = getSqlFromParser(
-            DashboardQueryParser,
             createBlock({
                 table: 'SENSOR_JSON_RAW',
                 value: 'PAYLOAD',
@@ -356,7 +350,6 @@ describe('DATE_BIN SQL generation', () => {
         };
 
         const sql = getSqlFromParser(
-            DashboardQueryParser,
             createBlock({
                 table: 'SENSOR_JSON_RAW',
                 value: 'PAYLOAD',
@@ -410,21 +403,30 @@ describe('DATE_BIN SQL generation', () => {
             },
         };
 
-        const sql = getSqlFromParser(DashboardQueryParser, block, 'min', 7, rollupList);
+        const sql = getSqlFromParser(block, 'min', 7, rollupList);
 
         expect(sql).toContain("DATE_BIN('minute', 7, TIME)");
         expectNoLegacyBucketSql(sql);
     });
+});
+
+describe('DATE_BIN SQL on a shared board', () => {
+    const previous = window.location.href;
+    beforeEach(() => {
+        localStorage.clear();
+        window.history.replaceState(null, '', '/web/ui/board/A.dsh');
+    });
+    afterEach(() => window.history.replaceState(null, '', previous));
 
     test('public dashboard parser emits 3-argument DATE_BIN for raw aggregation', () => {
-        const sql = getSqlFromParser(PublicDashboardQueryParser, createBlock(), 'hour', 5);
+        const sql = getSqlFromParser(createBlock(), 'hour', 5);
 
         expect(sql).toContain("DATE_BIN('hour', 5, TIME)");
         expectNoLegacyBucketSql(sql);
     });
 
     test('public dashboard parser keeps non-datetime basetime range in the original unit', () => {
-        const [queries] = PublicDashboardQueryParser(
+        const { slots } = parseDashboardSeries(
             'line',
             'TIME_VALUE' as any,
             [
@@ -442,7 +444,7 @@ describe('DATE_BIN SQL generation', () => {
             [],
             createNumericTime('min', 7)
         );
-        const sql = queries[0].sql;
+        const sql = slots[0].query.sql;
 
         expect(sql).toContain('ODOMETER_M BETWEEN 1000 AND 2000');
         expect(sql).not.toContain('ODOMETER_M BETWEEN 1000000000 AND 2000000000');
@@ -460,7 +462,7 @@ describe('DATE_BIN SQL generation', () => {
             },
         };
 
-        const sql = getSqlFromParser(PublicDashboardQueryParser, createBlock(), 'min', 7, rollupList);
+        const sql = getSqlFromParser(createBlock(), 'min', 7, rollupList);
 
         expect(sql).toContain("ROLLUP('MIN', 7, TIME)");
         expect(sql).not.toContain('UNION ALL');
@@ -469,7 +471,6 @@ describe('DATE_BIN SQL generation', () => {
 
     test('public dashboard parser converts JSON value before avg aggregation', () => {
         const sql = getSqlFromParser(
-            PublicDashboardQueryParser,
             createBlock({
                 value: 'PAYLOAD',
                 jsonKey: 'metrics.temperature',
@@ -500,7 +501,6 @@ describe('DATE_BIN SQL generation', () => {
         };
 
         const sql = getSqlFromParser(
-            PublicDashboardQueryParser,
             createBlock({
                 table: 'SENSOR_JSON_RAW',
                 value: 'PAYLOAD',
@@ -531,7 +531,6 @@ describe('DATE_BIN SQL generation', () => {
         };
 
         const sql = getSqlFromParser(
-            PublicDashboardQueryParser,
             createBlock({
                 table: 'SENSOR_JSON_RAW',
                 value: 'PAYLOAD',

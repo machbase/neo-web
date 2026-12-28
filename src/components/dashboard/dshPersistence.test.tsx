@@ -13,7 +13,8 @@ import Dashboard from './index';
 
 jest.mock('@/api/core', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('@/api/repository/machiot', () => ({
-    getRollupTableList: async () => [],
+    fetchRollupVersion: async () => 'RECENT',
+    getRollupTableList: async () => ({ tables: [], version: 'RECENT', db: 'MACHBASEDB' }),
     getTqlScripts: async () => ({ status: 200, headers: { 'content-type': 'text/plain' }, data: 'ok' }),
 }));
 jest.mock('@/hooks/useShareAvailability', () => ({ useShareAvailability: () => false }));

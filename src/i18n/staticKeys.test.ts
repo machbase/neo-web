@@ -61,7 +61,7 @@ const nonUiFiles = new Set([
     'components/worksheet/worksheetCell.ts',
     'utils/CheckDataCompatibility.ts', 'public-dashboard/utils/CheckDataCompatibility.ts',
     'utils/DashboardChartCodeParser.ts', 'utils/DashboardChartOptionParser.ts',
-    'public-dashboard/utils/DashboardChartCodeParser.ts', 'public-dashboard/utils/DashboardChartOptionParser.ts',
+    'public-dashboard/utils/DashboardChartOptionParser.ts',
     'utils/TqlVariableReplacer.ts',
     'utils/SaveLocal.ts',
     'utils/sqlQueryParser.ts',

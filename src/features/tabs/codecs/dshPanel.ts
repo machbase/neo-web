@@ -1,3 +1,4 @@
+import { generateUUID } from '@/utils';
 import { isPlainObject } from '@/components/tagAnalyzer/objectGuards';
 import {
     DIFF_LIST, GEOMAP_AGGREGATOR_LIST, LOG_AGGREGATOR_LIST, NAME_VALUE_AGGREGATOR_LIST,
@@ -68,6 +69,11 @@ function repairBlock(block: ValidatedBlock, chart: string) {
 }
 
 export function repairDshPanel(original: unknown): unknown {
+    // Extension settings belong to the package, even when they resemble chart units.
+    if (isPlainObject(original) && original.type === 'Extension') {
+        if (original.id != null) return original;
+        return { ...original, id: generateUUID() };
+    }
     try {
         const panel = requireDashboardPanel(structuredClone(original));
         refreshUnits(panel);

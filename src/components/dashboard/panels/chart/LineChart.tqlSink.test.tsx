@@ -13,7 +13,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { cloneElement } from 'react';
 import i18n from '@/i18n';
-import LineChart from './LineChart';
+import RuntimePanel from '../RuntimePanel';
+import { authenticatedPanel } from '../authenticatedPanel';
+import { PanelTimer } from '../PanelShell';
+import { TqlPanelBody } from '../../panelTypes/TqlPanelBody';
 import { getTqlChart } from '@/api/repository/machiot';
 
 const mockGetTqlScripts = jest.fn();
@@ -44,10 +47,10 @@ jest.mock('@/components/worksheet/Markdown', () => {
 });
 
 jest.mock('@/components/tql/ShowVisualization', () => ({
-    ShowVisualization: ({ pOnAssetsSettled }: { pOnAssetsSettled: () => void }) => {
+    ShowVisualization: ({ pOnAssetsSettled, pData }: { pOnAssetsSettled?: () => void; pData?: unknown }) => {
         const { useEffect } = jest.requireActual('react');
-        useEffect(pOnAssetsSettled, [pOnAssetsSettled]);
-        return <div data-testid="visual" />;
+        useEffect(() => { pOnAssetsSettled?.(); }, [pOnAssetsSettled]);
+        return pData ? <div data-testid="visual" /> : null;
     },
 }));
 
@@ -79,7 +82,9 @@ const PANEL = {
 const BOARD_INFO = { id: 'board-1', dashboard: { variables: [] } };
 
 const chart = (aChartVariableId: string, aBoardTimeMinMax: any) => (
-    <LineChart
+    <RuntimePanel
+        {...authenticatedPanel('main')}
+        EditorHeader={() => null}
         pIsActiveTab
         pLoopMode={false}
         pChartVariableId={aChartVariableId}
@@ -187,7 +192,7 @@ it('preserves an identical message when it comes from the server', async () => {
 });
 
 it.each([false, true])('translates empty-reason chart load fallback while preserving identical server reason (server=%s)', async (server) => {
-    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'DashboardQueryParser').mockReturnValue([[], [], '']);
+    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'parseDashboardSeries').mockReturnValue({ slots: [], injection: '' });
     const options = jest.spyOn(await import('@/utils/DashboardChartOptionParser'), 'DashboardChartOptionParser').mockReturnValue({});
     const code = jest.spyOn(await import('@/utils/DashboardChartCodeParser'), 'DashboardChartCodeParser').mockReturnValue('');
     (getTqlChart as jest.Mock).mockClear().mockResolvedValue({
@@ -213,7 +218,7 @@ it.each([false, true])('translates empty-reason chart load fallback while preser
 });
 
 it('changes the chart option error prefix in place, preserving the parser reason', async () => {
-    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'DashboardQueryParser').mockReturnValue([[], [], '']);
+    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'parseDashboardSeries').mockReturnValue({ slots: [], injection: '' });
     const options = jest.spyOn(await import('@/utils/DashboardChartOptionParser'), 'DashboardChartOptionParser').mockImplementation(() => {
         throw new Error('SQL {{name}}');
     });
@@ -248,9 +253,9 @@ it('clears a previous TQL error and shows the query-required prompt when switchi
 });
 
 it('keeps dashboard chart TQL strictly English-invariant across language changes and refreshes', async () => {
-    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'DashboardQueryParser').mockReturnValue([[], [], '']);
+    const parser = jest.spyOn(await import('@/utils/DashboardQueryParser'), 'parseDashboardSeries').mockReturnValue({ slots: [], injection: '' });
     const options = jest.spyOn(await import('@/utils/DashboardChartOptionParser'), 'DashboardChartOptionParser').mockReturnValue({});
-    const request = (getTqlChart as jest.Mock).mockClear().mockResolvedValue(VISUAL_RES);
+    const request = (getTqlChart as jest.Mock).mockClear().mockResolvedValue({ ...VISUAL_RES, data: { ...VISUAL_RES.data, jsCodeAssets: ['/chart-1.js'] } });
     const panel = { ...PANEL, type: 'Line', blockList: [{}] };
     const range = { min: 1000, max: 2000 };
     const renderPanel = (id: string) => cloneElement(chart(id, range), { pPanelInfo: panel });
@@ -276,10 +281,46 @@ it('keeps dashboard chart TQL strictly English-invariant across language changes
             .replaceAll(`dataset.chartSeriesPending = "${first}"`, `dataset.chartSeriesPending = "${second}"`)
             .replaceAll(`dataset.chartSeriesPending === "${first}"`, `dataset.chartSeriesPending === "${second}"`);
         expect(after).toBe(expected);
-        expect(options).toHaveBeenLastCalledWith(panel, [], expect.any(Object));
+        expect(options).toHaveBeenLastCalledWith(panel, [], expect.any(Object), expect.objectContaining({ surface: 'main', barMaxWidth: 50 }));
     } finally {
         parser.mockRestore();
         options.mockRestore();
         await act(async () => { await i18n.changeLanguage('en'); });
     }
+});
+
+test.each([
+    [1789992001163, 1789992001839],
+    [3123, 6456],
+    [3123.125, 3456.5],
+])('an ungrouped TQL chart keeps the resolved board window %s to %s', async (min, max) => {
+    const tqlInfo = { path: 'exact.tql', params: [
+        { name: '$from_ms', value: 'start' }, { name: '$to_ms', value: 'end' },
+        { name: '$from_s', value: 'sec' },
+    ] };
+    mockGetTqlScripts.mockReset().mockResolvedValue(MARKDOWN_RES);
+    render(cloneElement(chart('view', { min, max }), { pPanelInfo: { ...PANEL, tqlInfo } }));
+    await screen.findByTestId('mrk');
+    expect(mockGetTqlScripts.mock.calls[0][0]).toBe(`exact.tql?start=${min}&end=${max}&sec=${Math.floor(min / 1000)}`);
+});
+
+test.each([MARKDOWN_RES, { status: 200, headers: { 'content-type': 'text/csv' }, data: 'NAME,VALUE\nA,1' },
+    { status: 200, headers: { 'content-type': 'application/json' }, data: { success: true } },
+    { status: 500, headers: {}, data: { reason: 'error' } }])('TQL resets the previous theme for non-visual response %#', async last => {
+    const resolve = jest.fn();
+    const scene = (id: number) => (
+        <PanelTimer>
+            <TqlPanelBody {...chart('theme-' + id, { min: 1000, max: 2000 }).props} pOnResolveTheme={resolve} />
+        </PanelTimer>
+    );
+    const visual = (theme?: string) => ({ ...VISUAL_RES, data: { ...VISUAL_RES.data, theme } });
+    mockGetTqlScripts.mockReset().mockResolvedValueOnce(visual('dark')).mockResolvedValueOnce(visual())
+        .mockResolvedValueOnce(visual('vintage')).mockResolvedValueOnce(visual('dark')).mockResolvedValueOnce(last);
+    const view = render(scene(1));
+    await act(async () => {});
+    for (let i = 2; i <= 5; i++) {
+        view.rerender(scene(i));
+        await act(async () => {});
+    }
+    expect(resolve.mock.calls.map(([value]) => value)).toEqual(['dark', 'white', 'vintage', 'dark', undefined]);
 });

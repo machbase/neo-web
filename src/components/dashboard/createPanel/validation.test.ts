@@ -1,10 +1,23 @@
 import {
     TAG_INDEPENDENT_PANEL_TYPES,
+    tableInputsReady,
     getPanelEditorIssue,
     getFirstMissingTagSelectionBlockId,
     getFirstMissingTimeFieldBlockId,
     getFirstMissingValueFieldBlockId,
 } from './validation';
+
+test('an invalidated column source blocks every row until confirmed, independently of stat conversion', () => {
+    const key = { rowKey: 'row', tableRevision: 1 };
+    for (const conversion of [undefined, 'ready'] as const) {
+        const ready = { ...key, conversion, columns: { source: 'table' } };
+        expect(tableInputsReady([key, ready])).toBe(true);
+        expect(tableInputsReady([ready, { ...key, conversion, columns: null }])).toBe(false);
+    }
+    for (const conversion of ['editing', 'awaiting-tables', 'awaiting-columns', 'failed'] as const) {
+        expect(tableInputsReady([{ ...key, conversion, columns: { source: 'table' } }])).toBe(false);
+    }
+});
 
 const createTagBlock = (overrides: Record<string, any> = {}) => ({
     id: 'b1',

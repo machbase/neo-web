@@ -13,11 +13,10 @@
 // made display and install two separate lookups.
 
 import { currentJob, jobRequest, managedJob } from '@/extensions/jobs';
-import { MERGE_RELEASE } from '../releaseSource';
-import type { PkgManifest } from '../types';
-import { ARCHIVE_SCRIPT_PRELUDE } from '../archiveScript';
+import { MERGE_RELEASE, mergeStagedRelease } from '../releaseSource';
+import { ARCHIVE_HELPERS, ARCHIVE_SCRIPT_PRELUDE } from '../archiveScript';
 import { ARCHIVE_PROBE_ATTEMPTS, ARCHIVE_PROBE_DELAY_MS, waitForPkgInstalled } from '../fsProbe';
-import type { LifecycleContext, PkgIssue, StepResult } from '../types';
+import type { LifecycleContext, PkgIssue, PkgManifest, ReleaseOptions, StepResult } from '../types';
 import { addLocalLog } from '../runProgress';
 
 /**
@@ -163,7 +162,7 @@ export const ARCHIVE_STAGING_PREFIX = '/work/public/.pkg-staging-';
  * `fs` / `archive/zip` / `archive/tar` / `zlib`; the structural gate is the whole
  * value of this step.
  */
-export const EXTRACT_SCRIPT = `${ARCHIVE_SCRIPT_PRELUDE}
+const EXTRACT_BODY = `
 var appName = param("name");
 var version = param("version");
 // This run's own directory (issue #1587). It used to be one per package, so two windows
@@ -429,9 +428,11 @@ try {
     abort("failed to install into " + dest + ": " + (e && e.message ? e.message : e));
 }
 
-if (typeof preserveRelease !== "function" || !Object.prototype.hasOwnProperty.call(pkg, "neoExtensions")) purgeStaging();
+if (typeof preserveRelease !== "function" || (param("deferMerge") !== "1" && !Object.prototype.hasOwnProperty.call(pkg, "neoExtensions"))) purgeStaging();
 $.yield("installed " + dest);
 `;
+
+export const EXTRACT_SCRIPT = ARCHIVE_SCRIPT_PRELUDE + EXTRACT_BODY;
 
 /**
  * @param opts.force Update semantics, mirroring `stepPkgCopy(ctx, { force: true })`:
@@ -439,7 +440,7 @@ $.yield("installed " + dest);
  *   replaced. Without it the step installs, and refuses a destination that
  *   already exists.
  */
-export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?: boolean }): Promise<StepResult> {
+export async function stepArchiveExtract(ctx: LifecycleContext, opts?: ReleaseOptions): Promise<StepResult> {
     const force = opts?.force === true;
     ctx.onProgress?.(force ? 'extract archive -f' : 'extract archive');
 
@@ -474,25 +475,34 @@ export async function stepArchiveExtract(ctx: LifecycleContext, opts?: { force?:
         dest,
     };
     if (force) params.force = '1';
+    if (force && (opts?.beforeMerge || ctx.retryPublication)) params.deferMerge = '1';
 
     ctx.releaseManifest = await jobRequest<PkgManifest>(currentJob(ctx), 'archive-release', `
         ${MERGE_RELEASE}
         if (String($.params.staging) !== staging || String($.params.dest) !== destination) throw Error("Archive job path mismatch");
         if (statPath(staging)) throw Error("Staging already exists");
         statPath(destination);
-        job.stage = "extracting"; saveJob(job);
+        beginRelease("extracting");
         function preserveRelease(root, manifest, force) {
             const extension = keepReleaseDeclaration(root, manifest, job);
-            job.stage = "merging"; saveJob(job);
-            if (!extension && !force) return false;
-            mergeRelease(root, destination, force);
+            if (!extension && !force) {
+                beginRelease("merging");
+                return false;
+            }
+            mergeRelease(root, destination, force, false, "", String($.params.deferMerge) === "1");
             return true;
         }
         return (function() {
-            ${EXTRACT_SCRIPT}
+            ${ARCHIVE_HELPERS}
+            ${EXTRACT_BODY}
+            if (String($.params.deferMerge) !== "1") recordReleaseCopy(pkg);
             return pkg;
         })();
     `, params);
+    if (params.deferMerge) {
+        const merged = await mergeStagedRelease(ctx, opts?.beforeMerge);
+        if (!merged.ok) return merged;
+    }
     const log = 'installed ' + dest;
     ctx.logs.push(log);
 

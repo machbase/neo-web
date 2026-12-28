@@ -12,8 +12,9 @@ export type QueryResponse = {
     columns: unknown[] | undefined;
 };
 
-export function requestSqlQuery(sql: string, signal?: AbortSignal): Promise<unknown> {
+export function requestSqlQuery(sql: string, signal?: AbortSignal, loginSession?: number): Promise<unknown> {
     return request({
+        loginSession,
         method: 'GET',
         url: sqlQueryUrl(sql),
         ...(signal ? { signal } : {}),

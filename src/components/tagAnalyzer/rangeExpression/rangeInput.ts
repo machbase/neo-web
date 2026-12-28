@@ -4,7 +4,8 @@ import {
     resolveDistanceEdge,
 } from '@/utils/distanceRange';
 import { fitRangeWithinBounds } from './rangeArithmetic';
-import { parseEpochMilliseconds } from './expressionSyntax';
+import { parseEpochMilliseconds } from '@/utils/epochMilliseconds';
+import { parseTimestampLiteral } from './expressionSyntax';
 import { formatRangeInputValue } from './expressionFormat';
 import {
     isRangeExpressionEmpty,
@@ -21,10 +22,11 @@ export function normalizeTagAnalyzerRangeValue(value: unknown, numericAxis: bool
 /** A chart edge copied into an editable range must resolve to the same instant on Apply. */
 export function formatChartRangeEdge(value: number, numericAxis: boolean, previous?: string): string {
     if (numericAxis) return formatRangeInputValue(value, true);
-    if (previous !== undefined && parseEpochMilliseconds(previous) === value) return previous;
+    if (!Number.isFinite(value)) return '';
     const date = formatRangeInputValue(value, false);
-    if (date && parseRangeInputValue(date, 'time') !== value) return normalizeTagAnalyzerRangeValue(value, false);
-    return date;
+    if (date && parseRangeInputValue(date, 'time') === value) return date;
+    if (previous !== undefined && parseEpochMilliseconds(previous) === value) return previous;
+    return normalizeTagAnalyzerRangeValue(value, false);
 }
 
 export function resolveRangeInput(
@@ -136,10 +138,8 @@ export function parseRangeInputValue(
         return undefined;
     }
 
-    if (MILLISECOND_TIMESTAMP_PATTERN.test(text)) {
-        const timestamp = Number(text);
-        return Math.abs(timestamp) <= Number.MAX_SAFE_INTEGER ? timestamp : undefined;
-    }
+    const literal = parseTimestampLiteral(text);
+    if (literal !== undefined) return literal;
 
     const timestamp = moment(text, moment.ISO_8601, true);
     return timestamp.isValid() ? timestamp.valueOf() : undefined;
@@ -149,8 +149,6 @@ export function parseRangeInputValue(
 
 const LOCAL_DATE_TIME_PATTERN =
     /^(\d{4})(?:-(\d{0,2})(?:-(\d{0,2})(?:[ T](\d{0,2})(?::(\d{0,2})(?::(\d{0,2})(?:\.(\d{0,3}))?)?)?)?)?)?$/;
-const MILLISECOND_TIMESTAMP_PATTERN = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
-
 const TIME_EXPRESSION_PATTERN =
     /^([A-Za-z]+)(?:([+-])(\d+)(ms|s|m|h|d|w|M|y))?$/;
 const TIME_UNIT_BY_SHORT_CODE = {

@@ -187,7 +187,7 @@ export function usePanelRangeRuntime(
                 resizeRangeMachine(current, areaWidth, navigatorWidth),
             ),
             applyRangeAction: (action: RangeButtonAction) => updateActive((current) =>
-                applyRangeButton(current, action),
+                applyRangeButton(current, action, inputs.config.axisKind),
             ),
             setMainRange: (range: AxisRange) => updateActive((current) =>
                 applyDirectRangeChange(current, { type: 'main', range }),
@@ -408,13 +408,18 @@ function resizeRangeMachine(
 function applyRangeButton(
     state: RangeMachineState,
     action: RangeButtonAction,
+    axisKind?: AxisKind,
 ): RangeMachineState {
     if (!state.rangeState) return state;
     return commitMachineRange(
         state,
         {
             ...state.rangeState,
-            range: resolveButtonPress(state.rangeState.range, action),
+            range: resolveButtonPress(
+                state.rangeState.range,
+                action,
+                axisKind ?? state.rangeReloadRequest.config.axisKind,
+            ),
         },
         action === 'shift-navigator-left' ||
             action === 'shift-navigator-right'
@@ -536,6 +541,7 @@ function commitMachineRange(
               nextRangeState.range,
               state.navigatorTrackWidth,
               fixedRange,
+              state.rangeReloadRequest.config.axisKind,
           );
     const adjustedState = adjustedRange === nextRangeState.range
         ? nextRangeState
@@ -1030,7 +1036,7 @@ function createDefaultRangeState(
 
     return getRangeWidth(fullRange) <= minimumWidth
         ? fullRangeState
-        : resolveButtonPress(fullRangeState, 'zoom-in-large');
+        : resolveButtonPress(fullRangeState, 'zoom-in-large', axisKind);
 }
 
 function createResolvedRangeState(

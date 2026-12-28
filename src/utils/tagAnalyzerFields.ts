@@ -98,7 +98,7 @@ export const isTagAnalyzerEligibleBlock = (aBlock: any): boolean =>
  * The panel menu's show condition, and the same predicate the hand-off itself filters by — a menu
  * entry that only ever answers with an error toast is worse than no entry.
  */
-export const hasTagAnalyzerEligibleBlock = (aBlockList: any[] = []): boolean => (aBlockList ?? []).some(isTagAnalyzerEligibleBlock);
+export const hasTagAnalyzerEligibleBlock = (aBlockList?: unknown): boolean => Array.isArray(aBlockList) && aBlockList.some(isTagAnalyzerEligibleBlock);
 
 export const isTagAnalyzerArrayValue = (columns: any[] = [], value: string) =>
     columns.some((column) => columnName(column) === value && isArrayTypeColumn(columnType(column)));

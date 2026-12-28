@@ -1,8 +1,9 @@
 import { CheckPlgChart, DefaultCommonOption, chartTypeConverter, getDefaultSeriesOption } from '@/utils/eChartHelper';
 import { requireDashboardPanel } from '@/utils/panelValidator';
 import { geomapAggregatorList } from '@/utils/dashboardUtil';
+import { expandedTagFilters } from './dashboardConditions';
 import { VARIABLE_REGEX } from '@/utils/CheckDataCompatibility';
-import { CalcBlockTotal, CalcBlockTotalType } from '@/utils/helpers/Dashboard/BlockHelper';
+import { afterSeriesDelete, CalcBlockTotal, CalcBlockTotalType } from '@/utils/helpers/Dashboard/BlockHelper';
 import { TrxParsedBlockType } from '@/utils/Chart/TransformDataParser';
 import { deactivateFullTyping } from '@/utils/fullTypingDateBin';
 import { ChartType, E_CHART_TYPE } from '@/type/eChart';
@@ -56,7 +57,10 @@ export const buildPanelOptionForType = (aPrev: any, aTypeKey: string, aPanelMode
     if (sIsPlgChart) sResVal.plg = sIsPlgChart.plg;
     else sResVal.plg = undefined;
 
-    if (sIsGeomap) sResVal.transformBlockList = [];
+    if (sIsGeomap) {
+        Object.assign(sResVal, afterSeriesDelete(sResVal, 'all-transforms'));
+        sResVal.transformBlockList = [];
+    }
 
     // Normalize the panel for the NEW type BEFORE any block manipulation, using the same repair the
     // loader runs when opening a .dsh. Backfills blockList (to [] if a TQL/legacy panel never had one),
@@ -120,7 +124,8 @@ export const buildPanelOptionForType = (aPrev: any, aTypeKey: string, aPanelMode
                     if (geomapAggregatorList.includes(value.aggregator) || value.aggregator?.match(VARIABLE_REGEX)) return value;
                     else return { ...value, aggregator: geomapAggregatorList[0] };
                 });
-                return { ...block, values: sTmpValues, useCustom: true, customFullTyping: deactivateFullTyping(block) };
+                const filter = block.useCustom ? block.filter : expandedTagFilters(block);
+                return { ...block, filter, values: sTmpValues, useCustom: true, customFullTyping: deactivateFullTyping(block) };
             });
         }
     }

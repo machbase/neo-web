@@ -4,15 +4,14 @@ import { useToasterStore } from 'react-hot-toast';
 import * as sdk from '@machbase/neo-web';
 import { Dialog, getLanguage, onLanguageChange, useLanguage, usePanel } from '@machbase/neo-web';
 import { ExtensionSlot } from '@/components/dashboard/extensions/ExtensionSlot';
-import { usePanelModule } from '@/components/dashboard/extensions/usePanelModule';
-import ExtensionPanel from '@/components/dashboard/panels/extension/ExtensionPanel';
-import i18n, { installLanguagePack } from '@/i18n';
+import { usePanelModule } from '@/dashboardRuntime/usePanelModule';
+import ExtensionPanel from '@/components/dashboard/extensions/ExtensionPanelRenderer';
+import i18n from '@/i18n';
 import { LANGUAGE_KEY } from '@/i18n/languages';
-import ko from '@/i18n/locales/ko.json';
 import { ExtensionPanelProvider } from './ExtensionPanelProvider';
 
-jest.mock('@/components/dashboard/extensions/usePanelModule', () => ({
-    ...jest.requireActual('@/components/dashboard/extensions/usePanelModule'),
+jest.mock('@/dashboardRuntime/usePanelModule', () => ({
+    ...jest.requireActual('@/dashboardRuntime/usePanelModule'),
     usePanelModule: jest.fn(),
 }));
 
@@ -23,10 +22,10 @@ afterEach(async () => {
     localStorage.clear();
 });
 
-test('the SDK exposes exactly twelve read-only or existing APIs and starts in English', () => {
+test('the SDK exposes exactly thirteen APIs and starts in English', () => {
     expect(Object.keys(sdk).sort()).toEqual([
         'Dialog', 'getLanguage', 'notify', 'onLanguageChange', 'openBoard', 'useBoardActive',
-        'useBoardRefresh', 'useBoardTime', 'useLanguage', 'usePanel', 'usePanelMenu', 'usePanelTime',
+        'useBoardRefresh', 'useBoardTime', 'useLanguage', 'usePanel', 'usePanelMenu', 'usePanelSync', 'usePanelTime',
     ]);
     expect(getLanguage()).toBe('en');
 });
@@ -88,8 +87,7 @@ function Read() {
     return <output>{useLanguage()}</output>;
 }
 
-test('a storage event for an installed pack updates the SDK, a detached React component and a dialog without writing back', async () => {
-    await installLanguagePack('ko', async () => ko);
+test('a storage event for a bundled language updates the SDK, a detached React component and a dialog without writing back', async () => {
     render(<StrictMode><Read /><Dialog open onClose={jest.fn()}><Read /></Dialog></StrictMode>);
     const seen = jest.fn();
     const stop = onLanguageChange(seen);
@@ -156,8 +154,7 @@ test.each(['Editor', 'Options'])('%s observes switches without writing draft set
     expect(settings.note).toBe('unchanged');
 });
 
-test('a fresh host reads the installed startup preference without a change event', async () => {
-    await installLanguagePack('ko', async () => ko);
+test('a fresh host reads the saved startup preference without a change event', async () => {
     localStorage.setItem(LANGUAGE_KEY, 'ko');
     jest.isolateModules(() => {
         const host = jest.requireActual<typeof import('./language')>('./language');

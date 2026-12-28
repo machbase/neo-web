@@ -44,6 +44,15 @@ export const toDshPath = (aNameOrPath: string): string => {
  */
 export const toDshUrlPath = (aNameOrPath: string): string => encodeFilePath(toDshPath(aNameOrPath));
 
+// Legacy links may be padded text or omit the extension. Only a complete
+// filename can have a literal leading space. Anchor it before openBoard trims
+// the input, without changing what is stored in the dashboard.
+export function exactBoardLink(path: string): string {
+    const link = readBoardFilePath(path);
+    if (!link || link === path) return path;
+    return toDshPath(path) === path && !link.startsWith('/') ? '/' + path : link;
+}
+
 /** Validate a logical dashboard filename before passing it to a router or the file API. */
 export function readBoardFilePath(input: unknown, options?: { trim?: boolean }): string | undefined {
     if (typeof input !== 'string') return undefined;

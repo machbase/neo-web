@@ -1,5 +1,4 @@
-import { discoverManagedPackages } from '@/extensions/discovery';
-import type { DiscoveredJob } from '@/extensions/discovery';
+import { discoverManagedPackages, type ManagedPackages } from '@/extensions/discovery';
 import { MANAGED_SCAN_SUBJECT } from './archiveWarningState';
 import { assertPackageSession, packageSession } from '@/extensions/packageSession';
 // issue #1452 — App Store catalog assembly for online AND air-gapped servers.
@@ -41,7 +40,7 @@ import { assertPackageSession, packageSession } from '@/extensions/packageSessio
 // the merge is how the panel silently reverted to online-only behaviour after
 // every install/uninstall.
 
-import { declaresTheme } from '@/design-system/theme';
+import { installedFields, installedIconOf, readInstalled, type InstalledRead } from './installedState';
 import { fetchPkgHubList, mapHubEntry, PkgHubError, type APP_GITHUB, type APP_INFO, type PkgHubEntry } from '@/api/repository/appStore';
 import {
     emptyGithub,
@@ -51,10 +50,13 @@ import {
 } from '@/api/repository/onpremCatalog';
 import { comparePkgVersions, type PkgVersionInfo } from '@/utils/version/utils';
 import type { CatalogMode, CatalogStatus } from '@/recoil/appStore';
-import { readManifest, type PkgManifest } from './pkgLifecycle';
+import type { PkgManifest } from './pkgLifecycle';
 import { listPublicDirs } from './pkgLifecycle/fsProbe';
-import { installedMeta, installedVersionOf, manifestReadReason } from './pkgLifecycle/manifest';
+import { isExtensionDeclaration } from '@/extensions/types';
+import { canRetryPublication, installedVersionOf } from './pkgLifecycle/manifest';
 import { classifyInstalledDir, isStrayRemovable, isStrayVerdict } from './strayDirs';
+
+export { installedIconOf };
 
 /** What the hub said, and which of its two lists said it (`fetchPkgHubList`). */
 export interface HubAnswer {
@@ -91,6 +93,7 @@ export interface LocalCatalogResult {
 }
 
 export interface CatalogResult {
+    installedScanFailed?: boolean;
     /** Every card: installed, archived here, hub-only, strays last. */
     all: APP_INFO[];
     /** What the hub said, for the next build's `lastHub`. Absent when it did not answer. */
@@ -171,7 +174,7 @@ export const isPkgDirName = (name: string): boolean => name.startsWith(PKG_NAME_
 
 // Last time the hub actually answered. Module-scoped so an offline build can
 // still report "synced 20 minutes ago" instead of nothing at all.
-let lastManaged: { session: string; sequence: number; packages: Map<string, DiscoveredJob | null> } | undefined;
+let lastManaged: { session: string; sequence: number; packages: ManagedPackages } | undefined;
 let discoverySequence = 0;
 let lastHubSyncAt: number | undefined;
 
@@ -312,63 +315,6 @@ export const mergeCards = (hub?: APP_INFO, local?: APP_INFO): APP_INFO => {
     };
 };
 
-/** An installed package's package.json, or why it cannot be used. */
-interface InstalledRead {
-    manifest: PkgManifest | null;
-    problem?: PkgVersionInfo['invalid'];
-}
-
-const readInstalled = (name: string): Promise<InstalledRead> =>
-    readManifest(name).then(
-        (manifest) => (manifest ? { manifest } : { manifest, problem: { field: 'manifest' as const } }),
-        (e) => ({ manifest: null, problem: { field: 'manifest' as const, reason: manifestReadReason(e) } })
-    );
-
-/**
- * Installed-state fields, derived from `/public/{name}/package.json` alone —
- * plus the icon file name, which comes from the directory listing instead.
- *
- * `installedIcons` IS THE WHOLE MAP, NOT THIS PACKAGE'S ENTRY, on purpose: the
- * three-valued answer this field has to produce cannot be expressed by a lookup
- * done at the call site.
- *
- *   map given, key present  → 'icon.svg'   fetch exactly that
- *   map given, key ABSENT   → ''           the scan looked; there is no icon
- *   map `undefined`         → undefined    nothing is known; guess `icon.png`
- *
- * Passing `installedIcons?.[name]` in from outside would fold rows 2 and 3 into
- * one `undefined` and either resurrect the 404 or blank every icon. See
- * `getInstalledIcons` (onpremCatalog.ts) and `pkgIconSources`.
- */
-const installedFields = ({ manifest, problem }: InstalledRead, name: string, installedIcons?: Record<string, string>): Partial<APP_INFO> => ({
-    installed_frontend: true,
-    // Empty string matches the historical `getInstalledVersion` fallback for a
-    // missing/invalid manifest; `installed_packageService` stays undefined for
-    // legacy manifests with no packageService block (read as managed=true).
-    installed_version: installedVersionOf(manifest),
-    installed_packageService: manifest?.packageService,
-    installed_theme: declaresTheme(name, manifest),
-    installed_icon: installedIconOf(name, installedIcons),
-    // issue #1587: the installed copy's server range and dependencies.
-    ...installedMeta(manifest),
-    ...(problem ? { installed_invalid: problem, installed_needsUnread: true } : {}),
-});
-
-/**
- * `APP_INFO.installed_icon` for one installed package — the three-valued rule in
- * one place (issue #1452).
- *
- *   map given, key present → the file name  ('icon.svg')
- *   map given, key absent  → `''`           the scan looked; there is no icon
- *   no map                 → `undefined`    unknown; the icon chain guesses
- *
- * Exported because `usePkgCommand` has to apply the SAME rule when it refreshes
- * the open detail tab after an install: two spellings of it would let the list row
- * and the detail pane disagree about the very package that just changed.
- */
-export const installedIconOf = (name: string, installedIcons?: Record<string, string>): string | undefined =>
-    installedIcons ? (Object.prototype.hasOwnProperty.call(installedIcons, name) ? installedIcons[name] : '') : undefined;
-
 /**
  * What one pass of {@link buildCatalog} merges. The hub list is the whole difference
  * between the two: its last answer on the first pass, this build's on the second.
@@ -377,7 +323,7 @@ interface CatalogLegs {
     hubPkgs: APP_INFO[];
     localPkgs: APP_INFO[];
     installedNames: Set<string>;
-    managed: Map<string, DiscoveredJob | null>;
+    managed: ManagedPackages;
     installedDirs: Record<string, InstalledDirInfo>;
     installedIcons: Record<string, string> | undefined;
     /** Memoised per build, so the two passes read each file once. */
@@ -415,85 +361,56 @@ const assembleCatalog = async ({ hubPkgs, localPkgs, installedNames, managed, in
     await Promise.all(
         [...new Set([...installedNames, ...managed.keys()])].map(async (name) => {
             const known = cards.get(name);
-            // WHAT IS THIS DIRECTORY? (issue #1452) One rule, in `strayDirs.ts`.
-            // `!!known` is its first and strongest clause: a name the hub or the
-            // local archive publishes is that package's install, whatever its
-            // package.json says, so nothing below can reclassify it.
-            let info: InstalledDirInfo | undefined = Object.prototype.hasOwnProperty.call(installedDirs, name) ? installedDirs[name] : undefined;
-            // The scan did not say what this is, and no catalog lists it: its own
-            // package.json does. Without it a clone counted as an install when the scan
-            // failed, and Uninstall deleted it (issue #1587).
-            if (!info && !known && !managed.has(name) && isPkgDirName(name)) {
-                const { manifest } = await manifestOf(name);
-                if (typeof manifest?.name === 'string') info = { name: manifest.name, version: installedVersionOf(manifest) };
-            }
-            const verdict = classifyInstalledDir(name, info, !!known || managed.has(name));
-            if (verdict === 'foreign') {
-                // `stage/` — a backend work directory that happens to contain a
-                // package copy. IGNORED ENTIRELY: no card, and no warning either.
-                //
-                // It used to file a warning line. It does not any more, by user
-                // decision, and the reasoning is worth keeping because the line
-                // looks harmless: the directory is not the App Store's (we can
-                // neither act on it nor say what deleting it would break), and the
-                // only evidence against it is that its NAME does not start with the
-                // package name inside it — which is exactly as true of a deliberate
-                // work directory as of a mistake. An unactionable guess re-reported
-                // on every catalog build is what teaches users to stop reading the
-                // list that also carries the real archive problems.
-                return;
-            }
-            if (isStrayVerdict(verdict)) {
-                // An archive unpacked by hand, or a developer's clone. It gets a card
-                // — `/public/` is served, so this tree's cgi-bin answers requests —
-                // but NOT an installed one: `scripts.install` never ran, so there is
-                // no service to start and nothing an uninstall script could undo.
-                // `duplicate` is read off the SAME `/public/` listing: when the
-                // package's proper directory is here too, both cards are rendered,
-                // because both trees exist and both are served.
-                const stray = info as InstalledDirInfo;
-                strays.push(strayCard(name, stray, isStrayRemovable(verdict), installedNames.has(stray.name), installedIcons));
-                return;
-            }
-            // THE ONLY PLACE THE NAMING CONVENTION IS CONSULTED. A directory that
-            // no catalog has ever heard of only becomes a card when it is named
-            // like a package — otherwise a server work directory such as `stage`
-            // renders as an App Store card offering uninstall/stop controls for
-            // something that is not a package.
-            //
-            // Scope is synthesis ONLY, never installed-state detection: `known`
-            // is short-circuited above, so a package the hub or the local archive
-            // knows about is annotated exactly as before even if it is one day
-            // published under a name that does not start with `neo-pkg`.
-            if (!known && !managed.has(name) && !isPkgDirName(name)) return;
-            const installed = installedNames.has(name);
-            const read = installed ? await manifestOf(name) : { manifest: null };
+            const present = installedNames.has(name);
+            const tracked = managed.has(name);
             const pendingJob = managed.get(name);
+            const prefixed = isPkgDirName(name);
+            const hubInstall = managed.hubInstalls?.get(name);
+            const scan = present && Object.prototype.hasOwnProperty.call(installedDirs, name) ? installedDirs[name] : undefined;
+
+            // A plain web directory is never probed just because it exists. A scan
+            // already identifying an unmanaged copy is enough for its stray card.
+            const candidate = !!known || tracked || prefixed;
+            const read = present && candidate && (known || tracked || !scan || scan.name === name)
+                ? await manifestOf(name) : { manifest: null };
+            const manifest = read.manifest;
+            // Prefer a current declaration over a cached scan. Never borrow a
+            // version, git status or removal permission from a different tree.
+            const info = typeof manifest?.name === 'string' && manifest.name !== scan?.name
+                ? { name: manifest.name, version: installedVersionOf(manifest) } : scan;
+            const verifiedHub = !!hubInstall && (!manifest ||
+                (manifest.name === hubInstall.name && manifest.version === hubInstall.version));
+            const verdict = classifyInstalledDir(name, info, !!known || verifiedHub);
+            if (verdict === 'foreign' || isStrayVerdict(verdict)) {
+                if (pendingJob) {
+                    orphans.push({ ...cardFromEntry(name, null), versions: [], pendingJob, installed_frontend: false });
+                } else if (!tracked && info && isStrayVerdict(verdict)) {
+                    strays.push(strayCard(name, info, isStrayRemovable(verdict), installedNames.has(info.name), installedIcons));
+                }
+                return;
+            }
+            if (!candidate) return;
+
+            // A registration is a discovery hint. Outside the catalog and the
+            // legacy namespace require evidence from the installed tree itself.
+            // A scan can supply display fields, never scripts or retry permission.
+            const fallback = verifiedHub ? hubInstall : scan?.name === name && scan.version ? scan : undefined;
+            const display = manifest ?? fallback ?? null;
+            const retry = present && canRetryPublication(name, manifest, managed);
+            const identified = verifiedHub || display?.name === name ||
+                (manifest?.name === undefined && (isExtensionDeclaration(manifest?.neoExtensions) ||
+                    (retry && managed.retryVersions?.get(name)?.unnamed === true)));
+            const installed = present && (!!known || prefixed || (tracked && identified));
             const fields = {
-                ...(installed ? installedFields(read, name, installedIcons) : { installed_frontend: false }),
+                ...(installed ? installedFields(name, read, installedIcons, fallback?.version) : { installed_frontend: false }),
                 ...(pendingJob && { pendingJob }),
+                ...(installed && retry && { installed_unpublished: true }),
             };
             if (known) {
                 Object.assign(known, fields);
                 return;
             }
-            // THE CORE OF THIS ISSUE: installed, but neither the hub (offline)
-            // nor the archive directory (never had the zip, or it was cleaned up) can
-            // describe it. Synthesize a card from `/public/{name}/package.json`
-            // alone — an absent card means no uninstall and no stop control for a
-            // package that is installed and possibly running.
-            //
-            // NO SECOND GATE ON the manifest. Requiring a readable package.json
-            // here looks like cheap defence in depth and is not:
-            //   * one failed request would drop the card of a running package, which is
-            //     exactly the #1452 regression this file exists to prevent (the card
-            //     says that its package.json could not be read instead).
-            //   * uninstall does not need one: `scripts.uninstall` is best-effort
-            //     and `rm -rf /work/public/{name}` always runs (uninstallFlow.ts).
-            // So a `neo-pkg-*` directory with no manifest — a `pkg copy` that was
-            // interrupted — is precisely the case that most needs a card to clean
-            // itself up with. The prefix above already removes the real offender.
-            const card = cardFromEntry(name, read.manifest);
+            const card = cardFromEntry(name, display);
             // A version row is an offer to install, and nobody offers this package:
             // no catalog lists it (as `strayCard`).
             card.versions = [];
@@ -551,13 +468,14 @@ export const buildCatalog = async ({ lastHub, onLocal }: BuildCatalogOptions = {
     const installedPromise = listPublicDirs();
     if (lastManaged?.session !== session) lastManaged = undefined;
     let discoveryWarning: LocalArchiveScanError | undefined;
-    const managedPromise = discoverManagedPackages().then(packages => {
-        if (packageSession() !== session) return new Map<string, DiscoveredJob | null>();
+    const managedPromise = discoverManagedPackages().then((packages): ManagedPackages => {
+        if (packageSession() !== session) return new Map();
         if (!lastManaged || sequence > lastManaged.sequence) lastManaged = { session, sequence, packages };
         return lastManaged.packages;
     }).catch(error => {
         discoveryWarning = { archive: MANAGED_SCAN_SUBJECT, error: String(error?.message || error) };
-        return packageSession() === session && lastManaged?.session === session ? lastManaged.packages : new Map<string, DiscoveredJob | null>();
+        // Cached jobs still block writes, but cached publication state cannot authorize a retry.
+        return new Map(packageSession() === session && lastManaged?.session === session ? lastManaged.packages : undefined);
     });
     let hubUrl: string | undefined;
     let sourceKnown: () => void = () => {};
@@ -594,7 +512,8 @@ export const buildCatalog = async ({ lastHub, onLocal }: BuildCatalogOptions = {
     }
     // The listing, or — when that one request failed — the directories the scan found a
     // package.json in. (`installedIcons` is what a scan that answered always has.)
-    const installedRead = (await installedPromise.catch(() => undefined)) ?? (installedIcons ? new Set(Object.keys(installedDirs)) : undefined);
+    const listing = await installedPromise.catch(() => undefined);
+    const installedRead = listing ?? (installedIcons ? new Set(Object.keys(installedDirs)) : undefined);
     const serverError = installedRead ? undefined : 'what is installed on this server could not be read';
     const installedNames = installedRead ?? new Set<string>();
 
@@ -638,5 +557,5 @@ export const buildCatalog = async ({ lastHub, onLocal }: BuildCatalogOptions = {
     // verdict branch in `assembleCatalog`).
     assertPackageSession(session);
     if (hub.pkgs) lastHubSyncAt = Date.now();
-    return { all, hub: hub.pkgs && { url: hubUrl, pkgs: hub.pkgs }, mode, hubError: hub.hubError, ...(hub.hubIssue && { hubIssue: hub.hubIssue }), lastSyncAt: lastHubSyncAt, scanWarnings, serverError };
+    return { ...(!listing && { installedScanFailed: true }), all, hub: hub.pkgs && { url: hubUrl, pkgs: hub.pkgs }, mode, hubError: hub.hubError, ...(hub.hubIssue && { hubIssue: hub.hubIssue }), lastSyncAt: lastHubSyncAt, scanWarnings, serverError };
 };

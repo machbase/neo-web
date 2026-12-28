@@ -5,7 +5,7 @@ import { Calendar } from '@/assets/icons/Icon';
 import { Modal, Toast } from '@/design-system/components';
 import DistanceRangeTab, { distanceValidityMessage, type DistanceValidityIssue } from '@/components/modal/DistanceRangeTab';
 import { fetchBlockBaseMinMax } from '../../utils/dashboardBaseMinMax';
-import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
+import { boardDistanceSource } from '@/utils/dashboardExport';
 import { isDistanceEdgeSet } from '@/utils/distanceRange';
 
 interface DistanceRangeModalProps {
@@ -24,30 +24,33 @@ interface DistanceRangeModalProps {
  */
 const DistanceRangeModal = ({ pBoardInfo, pOnApply, pOnClose }: DistanceRangeModalProps) => {
     const { t } = useTranslation();
-    const sRange = pBoardInfo?.dashboard?.distanceRange ?? {};
-    // The board's first distance panel is the reference extent, the same rule the dashboard header uses.
-    const sDistancePanel = pBoardInfo?.dashboard?.panels?.find((aPanel: any) => aPanel.type !== 'Tql chart' && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
+    // Measure the board that opened this dialog, even if it refreshes during an edit.
+    const [initial] = useState(() => ({
+        range: pBoardInfo?.dashboard?.distanceRange ?? {},
+        source: boardDistanceSource(pBoardInfo?.dashboard),
+    }));
 
     const [sBounds, setBounds] = useState<{ min: number; max: number }>({ min: 0, max: 0 });
-    const [sFrom, setFrom] = useState<number | string>(isDistanceEdgeSet(sRange.start) ? sRange.start : 0);
-    const [sTo, setTo] = useState<number | string>(isDistanceEdgeSet(sRange.end) ? sRange.end : 0);
+    const [sFrom, setFrom] = useState<number | string>(isDistanceEdgeSet(initial.range.start) ? initial.range.start : 0);
+    const [sTo, setTo] = useState<number | string>(isDistanceEdgeSet(initial.range.end) ? initial.range.end : 0);
     const [issue, setIssue] = useState<DistanceValidityIssue>('');
 
     useEffect(() => {
-        if (!sDistancePanel) return;
+        const { source, range } = initial;
+        if (!source) return;
         let sCancelled = false;
         (async () => {
-            const sFetched = await fetchBlockBaseMinMax(sDistancePanel.blockList?.[0]);
+            const sFetched = await fetchBlockBaseMinMax(source.block, source.keys);
             if (sCancelled || !sFetched) return;
             setBounds(sFetched);
             // Unset edges open on the extent, which is what the panels are already showing.
-            if (!isDistanceEdgeSet(sRange.start)) setFrom(sFetched.min);
-            if (!isDistanceEdgeSet(sRange.end)) setTo(sFetched.max);
+            if (!isDistanceEdgeSet(range.start)) setFrom(sFetched.min);
+            if (!isDistanceEdgeSet(range.end)) setTo(sFetched.max);
         })();
         return () => {
             sCancelled = true;
         };
-    }, []);
+    }, [initial]);
 
     const handleApply = () => {
         if (issue) {

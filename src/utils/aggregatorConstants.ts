@@ -22,26 +22,8 @@ export enum AGGREGATOR_TYPE {
     VARIANCE_POP = 'variance (pop)',
 }
 
-// Aggregator display names
-export const AGGREGATOR_DISPLAY_NAMES = {
-    [AGGREGATOR_TYPE.FIRST]: 'First Value',
-    [AGGREGATOR_TYPE.LAST]: 'Last Value',
-    [AGGREGATOR_TYPE.VALUE]: 'Value',
-    [AGGREGATOR_TYPE.NONE]: 'None',
-    [AGGREGATOR_TYPE.COUNT]: 'Count',
-    [AGGREGATOR_TYPE.COUNT_ALL]: 'Count(*)',
-    [AGGREGATOR_TYPE.SUM]: 'Sum',
-    [AGGREGATOR_TYPE.MIN]: 'Min',
-    [AGGREGATOR_TYPE.MAX]: 'Max',
-    [AGGREGATOR_TYPE.AVG]: 'Average',
-    [AGGREGATOR_TYPE.SUMSQ]: 'Sum of Squares',
-    [AGGREGATOR_TYPE.STDDEV]: 'Standard Deviation',
-    [AGGREGATOR_TYPE.STDDEV_POP]: 'Standard Deviation (Population)',
-    [AGGREGATOR_TYPE.VARIANCE]: 'Variance',
-    [AGGREGATOR_TYPE.VARIANCE_POP]: 'Variance (Population)',
-};
-
 // Time value aggregator lists
+export const SEPARATE_DIFF: boolean = false;
 export const TAG_AGGREGATOR_LIST = [
     AGGREGATOR_TYPE.FIRST,
     AGGREGATOR_TYPE.LAST,
@@ -118,94 +100,6 @@ export const DIFF_SQL_MAP = {
     'diff (no-negative)': 'NONEGDIFF',
 };
 
-// Default aggregators by context
-export const DEFAULT_AGGREGATORS = {
-    TIME_VALUE: AGGREGATOR_TYPE.COUNT,
-    NAME_VALUE: AGGREGATOR_TYPE.LAST,
-    VIRTUAL_TABLE: AGGREGATOR_TYPE.SUM,
-    GEOMAP: AGGREGATOR_TYPE.VALUE,
-    ADV_SCATTER: AGGREGATOR_TYPE.AVG,
-} as const;
-
-// Aggregator validation rules
-export const AGGREGATOR_VALIDATION_RULES = {
-    [AGGREGATOR_TYPE.FIRST]: {
-        requiresTimeColumn: true,
-        supportsRollup: false,
-        supportsExtType: true,
-    },
-    [AGGREGATOR_TYPE.LAST]: {
-        requiresTimeColumn: true,
-        supportsRollup: false,
-        supportsExtType: true,
-    },
-    [AGGREGATOR_TYPE.VALUE]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.NONE]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.COUNT]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.COUNT_ALL]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.SUM]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.MIN]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.MAX]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.AVG]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.SUMSQ]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.STDDEV]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.STDDEV_POP]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.VARIANCE]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-    [AGGREGATOR_TYPE.VARIANCE_POP]: {
-        requiresTimeColumn: false,
-        supportsRollup: true,
-        supportsExtType: false,
-    },
-};
-
 // Helper functions
 export const isFirstOrLastAggregator = (aggregator: string): boolean => {
     return aggregator?.toUpperCase() === AGGREGATOR_TYPE.FIRST?.toUpperCase() || aggregator?.toUpperCase() === AGGREGATOR_TYPE.LAST?.toUpperCase();
@@ -219,22 +113,10 @@ export const isCountAllAggregator = (aggregator: string): boolean => {
     return aggregator?.toUpperCase() === AGGREGATOR_TYPE.COUNT_ALL?.toUpperCase();
 };
 
-export const getAggregatorDisplayName = (aggregator: string): string => {
-    return AGGREGATOR_DISPLAY_NAMES[aggregator as AGGREGATOR_TYPE] || aggregator;
-};
-
 export const getAggregatorSqlFunction = (aggregator: string): string => {
     return AGGREGATOR_SQL_MAP[aggregator?.toLowerCase() as AGGREGATOR_TYPE] || aggregator;
 };
 
 export const getDiffSqlFunction = (diff: string): string => {
     return DIFF_SQL_MAP[diff?.toLowerCase() as keyof typeof DIFF_SQL_MAP] || 'DIFF';
-};
-
-export const getDefaultAggregator = (context: keyof typeof DEFAULT_AGGREGATORS): string => {
-    return DEFAULT_AGGREGATORS[context];
-};
-
-export const getAggregatorValidationRule = (aggregator: string) => {
-    return AGGREGATOR_VALIDATION_RULES[aggregator?.toLowerCase() as AGGREGATOR_TYPE];
 };

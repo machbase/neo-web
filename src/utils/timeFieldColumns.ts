@@ -42,10 +42,9 @@ export const isNonDateTimeBaseTimeColumn = (aColumns: any[] = [], aColumnName: s
  */
 export const isNumericBaseTimeBlock = (aBlock: any): boolean => {
     if (aBlock?.customFullTyping?.use || aBlock?.useFullTyping) return false;
-    return (
-        isNonDateTimeBaseTimeColumn(aBlock?.tableInfo, aBlock?.time) ||
-        (Boolean(aBlock?.timeBaseTime) && Number(aBlock?.timeType) !== DATETIME_COLUMN_TYPE)
-    );
+    const column = findColumnByName(aBlock?.tableInfo, aBlock?.time);
+    if (column) return isBaseTimeColumn(column) && !isDateTimeColumn(column);
+    return Boolean(aBlock?.timeBaseTime) && Number(aBlock?.timeType) !== DATETIME_COLUMN_TYPE;
 };
 
 export const getTimeFieldColumns = (aColumns: any[] = [], aFlagIndex = 4): [string, number][] => {

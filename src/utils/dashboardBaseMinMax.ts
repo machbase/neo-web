@@ -1,9 +1,33 @@
-import { fetchBlockTimeMinMax } from '@/api/repository/machiot';
 import { convertDashboardMinMaxRows } from './dashboardBlockColumns';
-import { shouldFetchBlockTimeMinMax, pickBlockNameFilterValue } from './dashboardTimeMinMax';
+import { blockTimeSource, boardTimeSources, type BlockNameFilter, type BlockTimeSource, type ExtentRows } from './dashboardTimeMinMax';
 
 /** Reads a block's raw time extent, mounted or not. See `createBlockTimeMinMaxFetcher`. */
-type BlockTimeMinMaxFetcher = (aBlock: any, aCustomTag?: string) => Promise<any>;
+type BlockTimeMinMaxFetcher = (aBlock: any, aCustomTag?: BlockNameFilter, mode?: 'board') => Promise<ExtentRows>;
+
+export const blockBaseSource = (block: any, keys: readonly string[]) =>
+    block?.table ? blockTimeSource(block, keys, true) : undefined;
+
+async function readBlockExtent(source: BlockTimeSource | undefined, fetchRows: BlockTimeMinMaxFetcher) {
+    if (!source) return;
+    const { block, names } = source;
+    const rows = await fetchRows(block, names);
+    return Array.isArray(rows) ? convertDashboardMinMaxRows(rows, block) : undefined;
+}
+
+/** The board follows its first usable time source. Numeric axes resolve separately. */
+export const createBoardTimeMinMaxFetcher = (fetchRows: BlockTimeMinMaxFetcher) =>
+    async (panels: readonly any[], reportEmpty?: 'reportEmpty', keys: readonly string[] = []) => {
+        for (const { source } of boardTimeSources(panels, keys)) {
+            if (!source) break;
+            const { block, names } = source;
+            const rows = await fetchRows(block, names, 'board');
+            if (rows === 'distance') continue;
+            if (rows === 'empty') break;
+            return convertDashboardMinMaxRows(rows, block);
+        }
+        // Measurement-only callers must never receive a synthetic extent.
+        return reportEmpty ? 'empty' as const : undefined;
+    };
 
 /**
  * Builds the "full data extent of a block's base column" reader over a given transport.
@@ -19,30 +43,4 @@ type BlockTimeMinMaxFetcher = (aBlock: any, aCustomTag?: string) => Promise<any>
  */
 export const createBlockBaseMinMaxFetcher =
     (aFetchBlockTimeMinMax: BlockTimeMinMaxFetcher) =>
-    async (aBlock: any): Promise<{ min: number; max: number } | undefined> => {
-        if (!aBlock?.table) return undefined;
-
-        const sCustomTag = aBlock.tag && pickBlockNameFilterValue(aBlock);
-
-        if (!shouldFetchBlockTimeMinMax(aBlock, sCustomTag)) return undefined;
-
-        const sSvrResult = await aFetchBlockTimeMinMax(aBlock, sCustomTag);
-        if (sSvrResult?.[0]?.[0] == null) return undefined;
-
-        const sResult = convertDashboardMinMaxRows(sSvrResult, aBlock);
-        if (!sResult || !Number.isFinite(sResult.min) || !Number.isFinite(sResult.max)) return undefined;
-        return sResult;
-    };
-
-/**
- * Fetches the full data extent (MIN/MAX) of a dashboard block's base column.
- * For a distance (numeric base) block this is [first, last] in the column's own unit;
- * for a datetime block it is the time min/max in ms. Returns undefined when unavailable.
- *
- * Mirrors the fetch performed inline by the dashboard header, extracted so the range modal
- * can obtain the distance slider bounds without depending on the board component.
- *
- * The editor's transport. The public dashboard has its own — see
- * `src/public-dashboard/utils/dashboardBaseMinMax.ts`.
- */
-export const fetchBlockBaseMinMax = createBlockBaseMinMaxFetcher(fetchBlockTimeMinMax);
+    async (aBlock: any, keys: readonly string[] = []) => readBlockExtent(blockBaseSource(aBlock, keys), aFetchBlockTimeMinMax);

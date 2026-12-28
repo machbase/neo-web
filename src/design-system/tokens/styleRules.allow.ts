@@ -34,7 +34,6 @@ export const STYLE_RULE_EXCEPTIONS: readonly StyleRuleException[] = [
 
     { file: /shell\/(appTerminalTheme\.ts|Shell\.scss)/, match: /#000\b|#000000|#add6ff/, why: "a terminal's own black and its selection (the xterm palette), whatever the page around it" },
 
-    { file: /panels\/chart\/LineChart\.tsx/, match: /ChartThemeTextColor/, why: "a dashboard panel's TQL output follows the panel's chart theme with no theme set (a white chart theme: dark text)" },
 
     // states drawn on purpose another way
     { file: /dataViewer\/DataViewerPage\.scss/, match: /--color-surface-hover-(block|light)\)/, why: 'a picked row in a checklist: the checkbox says it, the row only tints (a selection would stripe the list)' },

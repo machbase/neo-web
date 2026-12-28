@@ -60,6 +60,16 @@ export const sqlString = (aValue: unknown): string => {
     return `(${sParts.join(' || ')})`;
 };
 
+// A hand-written predicate may spell a tag differently from sqlString.
+// Accept exactly one literal. Decode escapes only once, leaving unknown
+// escapes intact as Neo does. Expressions such as RTRIM(...) are not literals.
+const sqlEscapes: Record<string, string> = { '\\': '\\', "'": "'", '"': '"', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
+
+export function parseSqlStringLiteral(text: string): string | undefined {
+    const token = /^'((?:[^'\\]|\\[\s\S]|'')*)'$/.exec(text);
+    return token?.[1].replace(/''|""|\\[\s\S]/g, part => part[0] === '\\' ? sqlEscapes[part[1]] ?? part : part[0]);
+}
+
 /** `LIKE` operand matching names that contain the text as typed — `%` and `_` included. */
 export const sqlContains = (aValue: unknown): string => sqlString(`%${String(aValue ?? '').replace(/[\\%_]/g, '\\$&')}%`);
 

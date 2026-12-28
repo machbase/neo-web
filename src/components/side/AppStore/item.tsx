@@ -19,7 +19,7 @@ import { useStrayRemove } from './pkgLifecycle/useStrayRemove';
 import { strayDisplayPath } from './pkgLifecycle/strayRemove';
 import { ConfirmCommandModal, type ConfirmableCommand } from './ConfirmCommandModal';
 import { PkgVersionMenu } from './PkgVersionMenu';
-import { defaultTarget, packageStatus, statusRequest, type PkgStatus, type PlanRequest } from './pkgPlan';
+import { sameRelease, obtainable, defaultTarget, packageStatus, statusRequest, unreadManifest, type PkgStatus, type PlanRequest } from './pkgPlan';
 import { statusText } from './pkgPlanText';
 import { usePlanState } from './usePlanState';
 import { ServiceSummaryChip } from './ServiceSummaryChip';
@@ -128,7 +128,9 @@ export const AppItem = ({ pItem, refresh, onPlan }: { refresh?: (removed?: strin
         [pItem?.versions, sServerVersion, installedVersion, isHubUsable]
     );
 
-    const hasUpdate = isInstalled && !!eligibility.defaultUpdate;
+    const canRetry = installedVersion && pItem.installed_unpublished &&
+        pItem.versions?.some(v => sameRelease(v.version, installedVersion) && obtainable(v, sCatalogStatus.mode));
+    const hasUpdate = isInstalled && !unreadManifest(pItem.installed_invalid) && !!eligibility.defaultUpdate;
     const canInstall = !!eligibility.defaultInstall; // false when every version is ineligible
 
     // In experiment mode the version menu carries a free-form "Other version…"
@@ -491,6 +493,14 @@ export const AppItem = ({ pItem, refresh, onPlan }: { refresh?: (removed?: strin
                     confirmation modal. The run switch and the version caret already
                     stop propagation individually; this covers the group. */}
                 <div className="app-store-item-actions" onClick={(e) => e.stopPropagation()}>
+                    {canChange && canRetry && (
+                        <TextAction
+                            label={t('extension-ui.retry.label') + ' v' + stripVPrefix(installedVersion)}
+                            onClick={() => onPlan({ kind: 'update', name: pItem.name, version: installedVersion, retryPublication: true })}
+                            disabled={isBusy}
+                            variant="primary"
+                        />
+                    )}
                     {showInstall && canInstall && (
                         <SplitAction
                             label={t('app-card.install.label')}

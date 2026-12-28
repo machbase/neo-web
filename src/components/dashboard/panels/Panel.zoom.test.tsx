@@ -13,7 +13,7 @@ jest.mock('@/components/worksheet/Markdown', () => ({ Markdown: () => null }));
 jest.mock('react-tooltip', () => ({ Tooltip: () => null }));
 jest.mock('@/utils/DashboardQueryParser', () => ({
     ...jest.requireActual('@/utils/DashboardQueryParser'),
-    DashboardQueryParser: () => [[{ sql: 'SELECT lat,lon FROM map', useQuery: true }], [{ useQuery: true }], ''],
+    parseDashboardSeries: () => ({ slots: [{ origin: { kind: 'block', index: 0 }, visible: true, query: { sql: 'SELECT lat,lon FROM map' }, alias: { name: 'map', useQuery: true } }], injection: '' } as any),
 }));
 jest.mock('@/utils/DashboardChartCodeParser', () => ({ DashboardChartCodeParser: () => '' }));
 jest.mock('@/utils/DashboardChartOptionParser', () => ({ DashboardChartOptionParser: () => ({}) }));

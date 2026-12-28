@@ -1,3 +1,5 @@
+import { detachFile, hasDirtyPanel } from './panelDialog';
+import { createBoardTransaction } from './boardTransaction';
 import { captureFileObservation } from '@/api/repository/fileWriteQueue';
 import { isTabOnFile, tabFromWrittenContent, writtenBaseline } from '@/utils/boardAfterOverwrite';
 import { isSameFilePath } from '@/utils/fileIdentity';
@@ -35,6 +37,10 @@ export function useExternalOverwrite() {
             const actions = planExternalOverwrite(tabs, unchanged, text);
             const { token, observedAt } = captureFileObservation();
             for (const [id, action] of actions) {
+                if (hasDirtyPanel(store, id)) {
+                    createBoardTransaction(store).updateTabs(boards => ({ boards: boards.map(board => board.id === id ? detachFile(board) : board) }));
+                    continue;
+                }
                 if (action === 'close') {
                     tx.closeTab(id, false);
                     continue;
@@ -42,7 +48,8 @@ export function useExternalOverwrite() {
                 const board = toBoardView(tx.getTab(id)!);
                 const file = action === 'syncText' ? target : { path: board.path, name: board.name };
                 const baseline = createConfirmedBaseline(written?.savedCode ?? writtenBaseline(content, name), token, file, observedAt);
-                tx.applyExternalSync(id, unchanged.get(id), action === 'syncText' ? text : null, baseline,
+                tx.applyExternalSync(id, unchanged.get(id), action === 'syncText' ? text : null,
+                    board.type === 'dsh' ? { ...baseline, conflict: true } : baseline,
                     (current, destination) => isSameFilePath(current, destination, false));
             }
         });

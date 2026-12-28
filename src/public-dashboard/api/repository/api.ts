@@ -1,3 +1,5 @@
+import { getFileRequestFailure } from '@/utils/fileRequestResult';
+import { resolvePublicRequest } from '@/dashboardRuntime/boardEnv';
 import request from '../core';
 
 // markdown.render(markdown, darkMode, referer) over HTTP JSON-RPC — mirrors src/api/repository/markdown.ts.
@@ -14,12 +16,17 @@ const rpcMarkdownRender = async (markdown: string, darkMode: boolean, referer: s
         params: [markdown, darkMode, referer],
     };
     // The response interceptor unwraps to response.data (the JSON-RPC body itself).
-    const res = (await request({ method: 'POST', url: '/api/rpc', data: rpcRequest })) as unknown as {
+    const plan = resolvePublicRequest({ target: 'publicMarkdown' });
+    const raw = await request({ method: plan.method, url: plan.endpoint.slice('/web'.length), data: rpcRequest });
+    const failure = getFileRequestFailure(raw);
+    if (failure) throw new Error(failure.reason);
+    const res = raw as unknown as {
         result?: string;
         error?: { code: number; message: string };
     };
     if (res?.error) throw new Error(res.error.message || `JSON-RPC error ${res.error.code}`);
-    return res?.result ?? '';
+    if (typeof res?.result !== 'string' || !res.result.trim()) throw new Error('Invalid markdown.render result');
+    return res.result;
 };
 
 export { rpcMarkdownRender };

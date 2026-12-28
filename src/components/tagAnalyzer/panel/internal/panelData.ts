@@ -17,6 +17,7 @@ import {
     isRangeWithin,
 } from '../../rangeExpression/rangeArithmetic';
 import type {
+    AxisKind,
     AxisRange,
 } from '../../rangeExpression/rangeModel';
 import { enforceNavigatorTrackWidth } from '../rangeControl/rangeTransitions';
@@ -93,8 +94,9 @@ export function usePanelData(params: UsePanelDataParams): PanelDataState {
                 params.navigatorTrackWidth,
                 isRaw,
                 main.state.result,
+                axisKind,
             ),
-        [params.navigatorTrackWidth, isRaw, main.state.result, params.rangeState?.range],
+        [axisKind, params.navigatorTrackWidth, isRaw, main.state.result, params.rangeState?.range],
     );
     const renderRange = rawLimitRange ?? params.rangeState?.range;
     const navigator = usePanelDataLane(
@@ -313,6 +315,7 @@ function resolveRawRangeConstraint(
     navigatorTrackWidth: number | undefined,
     isRaw: boolean,
     result: PanelDataFetchResult | undefined,
+    axisKind?: AxisKind,
 ): RangeState | undefined {
     if (!requestedRange || !isRaw || navigatorTrackWidth === undefined) {
         return undefined;
@@ -337,6 +340,7 @@ function resolveRawRangeConstraint(
         },
         navigatorTrackWidth,
         'main',
+        axisKind,
     );
     return {
         ...narrowed,

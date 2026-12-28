@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useReadTabsTransaction, useTabRuntimeCommands } from '@/features/tabs/runtime';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { VariableHeader } from './header';
-import { VariableHeader as PublicVariableHeader } from '@/public-dashboard/components/variable/VariableHeader';
+import { VariableChoices } from '@/components/dashboard/controls/VariableChoices';
 
 const variable = (id: string, label: string, key: string, values: string[]) => ({
     id,
@@ -21,16 +21,14 @@ const board = {
     },
 };
 
-// By visible text: the public copy carries no test ids. The trigger shows the current value.
 const pick = (aCurrent: string, aValue: string) => {
     fireEvent.click(screen.getByText(aCurrent));
-    const sOptions = screen.getAllByText(aValue);
-    fireEvent.click(sOptions[sOptions.length - 1]);
+    fireEvent.click(screen.getByRole('option', { name: aValue }));
 };
 
 describe.each([
     ['editor', (cb: jest.Mock) => <VariableHeader pBoardInfo={board} pSelectVariable="ALL" pViewMode callback={cb} />],
-    ['public', (cb: jest.Mock) => <PublicVariableHeader pBoardInfo={board} pSelectVariable="ALL" callback={cb} />],
+    ['public', (cb: jest.Mock) => <VariableChoices pBoardInfo={board} pSelectVariable="ALL" callback={cb} />],
 ])('%s Variables window', (_, renderHeader) => {
     it('keeps an earlier pick when a second variable is changed', () => {
         const sCallback = jest.fn();

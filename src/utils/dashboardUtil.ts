@@ -1,39 +1,18 @@
-import { getId } from '.';
-import { tqlString } from '@/utils/queryText';
-import { parseEpochMilliseconds } from '@/components/tagAnalyzer/rangeExpression/expressionSyntax';
+import { absoluteTimeMilliseconds, isRelativeRangeEdge, resolveDashboardTime } from './bgnEndTimeRange';
 import {
-    DefaultBarChartOption,
-    DefaultLineChartOption,
-    DefaultPieChartOption,
-    DefaultScatterChartOption,
     DefaultTagTableOption,
-    DefaultGaugeChartOption,
-    StructureOfBarSeriesOption,
-    StructureOfBarPolarOption,
-    StructureOfGaugeSeriesOption,
-    StructureOfLineSeriesOption,
-    StructureOfPieSeriesOption,
-    StructureOfScatterSeriesOption,
     DefaultLogTableOption,
-    chartTypeConverter,
     DefaultVariableTableOption,
     DefaultViewTableOption,
     DefaultTransactionTableOption,
 } from '@/utils/eChartHelper';
-import { TABLE_COLUMN_TYPE, DB_NUMBER_TYPE, ChartSeriesColorList, DB_STRING_TYPE } from '@/utils/constants';
+import { TABLE_COLUMN_TYPE, DB_STRING_TYPE } from '@/utils/constants';
 import { ChartType } from '@/type/eChart';
 import moment from 'moment';
-import { SqlResDataType } from './DashboardQueryParser';
-import { TAG_AGGREGATOR_LIST, LOG_AGGREGATOR_LIST, GEOMAP_AGGREGATOR_LIST, NAME_VALUE_AGGREGATOR_LIST, NAME_VALUE_VIRTUAL_AGG_LIST } from './aggregatorConstants';
+export { getChartSeriesName } from '@/utils/dashboardTypes/sqlTypes';
+import { GEOMAP_AGGREGATOR_LIST } from './aggregatorConstants';
 
-/**
- * Safely check if a time value is a special time string (now or last)
- * @param timeValue - The time value to check (can be string, number, or undefined)
- * @returns true if the value is a string containing 'now' or 'last', false otherwise
- */
-export const isSpecialTimeValue = (timeValue: string | number | undefined | null): boolean => {
-    return typeof timeValue === 'string' && (timeValue.includes('now') || timeValue.includes('last'));
-};
+export const isSpecialTimeValue = isRelativeRangeEdge;
 
 /**
  * Safely format a time value for display
@@ -44,13 +23,9 @@ export const isSpecialTimeValue = (timeValue: string | number | undefined | null
 export const formatTimeValue = (timeValue: string | number | undefined | null, format: string = 'yyyy-MM-DD HH:mm:ss'): string => {
     if (!timeValue && timeValue !== 0) return '';
     if (isSpecialTimeValue(timeValue)) return timeValue as string;
-    if (typeof timeValue === 'number') return moment(timeValue).format(format);
-    const epochMs = parseEpochMilliseconds(timeValue);
-    if (epochMs !== undefined) return moment(epochMs).format(format);
-    const numericTimeValue = Number(timeValue);
-    if (timeValue.trim() !== '' && Number.isFinite(numericTimeValue)) {
-        return moment(numericTimeValue).format(format);
-    }
+    const milliseconds = absoluteTimeMilliseconds(timeValue);
+    if (milliseconds !== undefined) return moment(milliseconds).format(format);
+    if (typeof timeValue !== 'string' && typeof timeValue !== 'number') throw new TypeError('Unreadable time range value');
     // Try to parse as date string
     try {
         return moment(timeValue).format(format);
@@ -63,10 +38,7 @@ export enum E_VISUAL_LOAD_ID {
     CHART = 'chartID',
     MAP = 'geomapID',
 }
-export const CheckObjectKey = (data: object, key: string): boolean => {
-    if (!data) return false;
-    return Object.prototype.hasOwnProperty?.call(data, key);
-};
+export { CheckObjectKey } from './dashboardTypes/objectKey';
 export const PanelIdParser = (id: string | undefined) => {
     return `$${id?.replaceAll('-', '_')}`;
 };
@@ -101,63 +73,9 @@ export const checkValueBracket = (value: string) => {
     }
 };
 
-export const setUnitTime = (aTime: any) => {
-    // Handle undefined, null, or empty values
-    if (aTime === undefined || aTime === null || aTime === '') {
-        return new Date().getTime(); // Default to current time
-    }
-
-    const sMomentValid = ['YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD HH:mm', 'YYYY-MM-DD HH', 'YYYY-MM-DD', 'YYYY-MM', 'YYYY'];
-
-    // Convert 'last' to 'now' for backward compatibility
-    if (typeof aTime === 'string' && aTime.toLowerCase().includes('last')) {
-        aTime = aTime.toLowerCase().replace('last', 'now');
-    }
-
-    if (aTime === 'now') return new Date().getTime();
-    else if (typeof aTime === 'string' && parseEpochMilliseconds(aTime) !== undefined) return parseEpochMilliseconds(aTime) as number;
-    else if (!isNaN(Number(aTime))) return Number(aTime);
-    else if (moment(aTime, sMomentValid, true).isValid()) return moment(aTime).unix() * 1000;
-    else if (typeof aTime === 'string') {
-        let sAggrPlus = true;
-
-        if (aTime.includes('-')) sAggrPlus = false;
-
-        const sCalcTime = aTime.slice(0, -1).split(sAggrPlus ? '+' : '-')[1];
-        const sCalcTimeNum = parseFloat(sCalcTime);
-
-        // Add validation for invalid number
-        if (isNaN(sCalcTimeNum)) {
-            return new Date().getTime();
-        }
-
-        let sSecTime = -1;
-        switch (aTime.slice(-1)) {
-            case 's':
-                sSecTime = sCalcTimeNum * 1000;
-                break;
-            case 'm':
-                sSecTime = sCalcTimeNum * 1000 * 60;
-                break;
-            case 'h':
-                sSecTime = sCalcTimeNum * 1000 * 3600;
-                break;
-            case 'd':
-                sSecTime = sCalcTimeNum * 1000 * 24 * 3600;
-                break;
-            case 'M':
-                sSecTime = sCalcTimeNum * 1000 * 24 * 3600 * 30;
-                break;
-            case 'y':
-                sSecTime = sCalcTimeNum * 1000 * 24 * 3600 * 365;
-                break;
-        }
-
-        return new Date().getTime() - sSecTime;
-    } else {
-        // Fallback: return current time for unexpected types
-        return new Date().getTime();
-    }
+export const setUnitTime = (aTime: unknown) => {
+    const now = Date.now();
+    return resolveDashboardTime(aTime, now) ?? now;
 };
 
 /**
@@ -165,55 +83,47 @@ export const setUnitTime = (aTime: any) => {
  * are compared — epoch ms, or 'now' with an optional offset back (now-1h). 'last…' depends on the data and
  * '' on whatever fills it, so a pair with either is left alone. A reversed range was applied as typed
  * and every panel then reported "No data available" for data that was there (#1561).
- * 'now+N' is left alone too: setUnitTime reads it as now-N, so a range ending at now+1h was refused as
- * reversed although it was applied before the check existed (#1563).
+ * Keep accepting 'now+N' and other legacy inputs outside the original order check (#1563).
  * `allowEqual` accepts a range whose two edges are the same instant, as the Data Viewer always has (#1565).
  */
 export const isTimeRangeOutOfOrder = (aStart: unknown, aEnd: unknown, { allowEqual = false }: { allowEqual?: boolean } = {}): boolean => {
     const sIsComparable = (aEdge: unknown) => (typeof aEdge === 'number' && Number.isFinite(aEdge)) || (typeof aEdge === 'string' && /^now(-\d+(\.\d+)?[smhdMy])?$/.test(aEdge));
     if (!sIsComparable(aStart) || !sIsComparable(aEnd)) return false;
-    return allowEqual ? setUnitTime(aStart) > setUnitTime(aEnd) : setUnitTime(aStart) >= setUnitTime(aEnd);
+    const now = Date.now();
+    const start = resolveDashboardTime(aStart, now);
+    const end = resolveDashboardTime(aEnd, now);
+    return start !== undefined && end !== undefined && (allowEqual ? start > end : start >= end);
 };
 
+type BoardTime = { start?: unknown; end?: unknown };
+type ResolvedTime = { start: number; end: number };
+
+// A fixed selection is known as soon as it is made, even while the board is
+// still loading. Relative expressions must use the window actually resolved
+// for this chart. Re-evaluating them here would lose the data clock.
+export function selectedBoardTime<T extends ResolvedTime | null | undefined>(time: BoardTime | undefined, resolved: T): ResolvedTime | T {
+    const start = absoluteTimeMilliseconds(time?.start);
+    const end = absoluteTimeMilliseconds(time?.end);
+    return start !== undefined && end !== undefined ? { start, end } : resolved;
+}
+
+export function shiftBoardTime(time: BoardTime, bounds: { min: number; max: number }, direction: string) {
+    const selected = selectedBoardTime(time, { start: bounds.min, end: bounds.max });
+    return shiftTimeRangeBounds(selected.start, selected.end, direction);
+}
+
 export const shiftTimeRangeBounds = (aStart: unknown, aEnd: unknown, aDirection: string): { start: number; end: number } => {
-    const sStartNum = typeof aStart === 'number' ? aStart : setUnitTime(aStart);
-    const sEndNum = typeof aEnd === 'number' ? aEnd : setUnitTime(aEnd);
+    const now = Date.now();
+    const sStartNum = resolveDashboardTime(aStart, now) ?? now;
+    const sEndNum = resolveDashboardTime(aEnd, now) ?? now;
     const sHalfSpan = (sEndNum - sStartNum) / 2;
     return aDirection === 'l'
         ? { start: sStartNum - sHalfSpan, end: sEndNum - sHalfSpan }
         : { start: sStartNum + sHalfSpan, end: sEndNum + sHalfSpan };
 };
 
-export const tagTableValue = () => {
-    return {
-        id: getId(),
-        table: '',
-        color: '#73BF69',
-        userName: '',
-        tableInfo: [],
-        type: 'tag',
-        filter: [{ id: getId(), column: '', operator: '=', value: '', useFilter: true }],
-        values: [{ id: getId(), alias: '', value: '', jsonKey: '', aggregator: 'avg' }],
-        useRollup: false,
-        name: '',
-        time: '',
-        useCustom: true,
-        aggregator: 'avg',
-        tag: '',
-        value: '',
-        jsonKey: '',
-    };
-};
-
-// Time value agg list
-export const tagAggregatorList = TAG_AGGREGATOR_LIST;
-export const logAggregatorList = LOG_AGGREGATOR_LIST;
 export const geomapAggregatorList = GEOMAP_AGGREGATOR_LIST;
-export const SEPARATE_DIFF: boolean = false;
-// Name value agg list
-export const nameValueAggregatorList = NAME_VALUE_AGGREGATOR_LIST;
-// Name value agg + Virtual table
-export const nameValueVirtualAggList = NAME_VALUE_VIRTUAL_AGG_LIST;
+export { SEPARATE_DIFF } from './aggregatorConstants';
 
 export const refreshTimeList = ['Off', '3 seconds', '5 seconds', '10 seconds', '30 seconds', '1 minute', '5 minutes', '10 minutes', '1 hour'];
 
@@ -237,209 +147,9 @@ export const createDefaultTagTableOption = (aUser: string, aTable: any, aTableTy
     return sOption;
 };
 
-export const createLineSeriesOption = (aLineOption: any, aXAxis: any[], aYAxis: any[], aIndex: number) => {
-    let sLineOption = JSON.parse(JSON.stringify(StructureOfLineSeriesOption));
-    sLineOption.areaStyle = aLineOption.areaStyle ? { opacity: 0.2 } : null;
-    sLineOption.smooth = aLineOption.smooth;
-    sLineOption.step = aLineOption.isStep ? 'start' : false;
-    sLineOption.stack = aLineOption.isStack ? 'total' : null;
-    sLineOption.lineStyle = aLineOption.markLine ? { color: ChartSeriesColorList[aIndex], width: 2 } : null;
-    sLineOption.markLine = aIndex === 0 ? aLineOption.markLine : {};
-    sLineOption.connectNulls = aLineOption.connectNulls;
-
-    // multi xaxis option add xAxisIndex
-    if (aXAxis.length > 1 && aIndex !== 0) {
-        sLineOption = {
-            ...sLineOption,
-            xAxisIndex: aIndex,
-        };
-    }
-    // multi yaxis option add yAxisIndex
-    if (aYAxis.length > 1 && aIndex !== 0) {
-        sLineOption = {
-            ...sLineOption,
-            yAxisIndex: aIndex,
-        };
-    }
-
-    return sLineOption;
-};
-
-export const createBarSeriesOption = (aBarOption: any) => {
-    const sBarOption = JSON.parse(JSON.stringify(StructureOfBarSeriesOption));
-    sBarOption.coordinateSystem = aBarOption.isPolar ? 'polar' : 'cartesian2d';
-    sBarOption.large = aBarOption.isLarge;
-    sBarOption.stack = aBarOption.isStack ? 'total' : null;
-
-    return sBarOption;
-};
-
-export const createBarPolarOption = (aBarOption: any) => {
-    const sBarPolarOption = JSON.parse(JSON.stringify(StructureOfBarPolarOption));
-    sBarPolarOption.angleAxis.max = aBarOption.maxValue;
-    sBarPolarOption.angleAxis.startAngle = aBarOption.startAngle;
-    return sBarPolarOption;
-};
-
-export const createScatterSeriesOption = (aScatterOption: any) => {
-    const sScatterOption = JSON.parse(JSON.stringify(StructureOfScatterSeriesOption));
-    sScatterOption.large = aScatterOption.isLarge;
-    sScatterOption.symbolSize = aScatterOption.symbolSize;
-
-    return sScatterOption;
-};
-
-export const createGaugeSeriesOption = (aGaugeOption: any) => {
-    const sGaugeOption = JSON.parse(JSON.stringify(StructureOfGaugeSeriesOption));
-    sGaugeOption.min = aGaugeOption.min;
-    sGaugeOption.max = aGaugeOption.max;
-    sGaugeOption.axisTick.show = aGaugeOption.isAxisTick;
-    sGaugeOption.axisLabel.distance = Number(aGaugeOption.axisLabelDistance);
-    sGaugeOption.anchor.show = aGaugeOption.isAnchor;
-    sGaugeOption.anchor.size = aGaugeOption.anchorSize;
-    sGaugeOption.detail.fontSize = aGaugeOption.valueFontSize;
-    sGaugeOption.detail.valueAnimation = aGaugeOption.valueAnimation;
-    sGaugeOption.detail.offsetCenter[1] = aGaugeOption.alignCenter + '%';
-    // TODO change you need gauge option
-    return sGaugeOption;
-};
-
-export const createPieSeriesOption = (aPieOption: any) => {
-    const sPieOption = JSON.parse(JSON.stringify(StructureOfPieSeriesOption));
-    sPieOption.radius[0] = aPieOption.doughnutRatio;
-    sPieOption.roseType = aPieOption.roseType ? 'area' : false;
-
-    return sPieOption;
-};
-
-export const setLineSeries = (aOptionInfo: any, aTagList: any) => {
-    const sSeries = [] as any[];
-    // const sIsStack = aOptionInfo.chartOptions?.isStack;
-    for (let i = 0; i < aTagList.length; i++) {
-        // const sColumnIndex = sIsStack ? i + 1 : i;
-        const sTempObject = {
-            ...createLineSeriesOption(aOptionInfo.chartOptions ?? DefaultLineChartOption, aOptionInfo.xAxisOptions, aOptionInfo.yAxisOptions, i),
-            type: aOptionInfo.type,
-            data: [],
-            name: aTagList[i],
-        };
-        sSeries.push(sTempObject);
-    }
-    return sSeries;
-};
-
-export const setBarSeries = (aOptionInfo: any, aTagList: any) => {
-    const sSeries = [];
-    // const sIsStack = aOptionInfo.chartOptions?.isStack;
-    for (let i = 0; i < aTagList.length; i++) {
-        // const sColumnIndex = sIsStack ? i + 1 : i;
-        const sTempObject = {
-            ...createBarSeriesOption(aOptionInfo.chartOptions ?? DefaultBarChartOption),
-            type: aOptionInfo.type,
-            data: [],
-            name: aTagList[i],
-        };
-        sSeries.push(sTempObject);
-    }
-    return sSeries;
-};
-
-export const setScatterSeries = (aOptionInfo: any, aTagList: any) => {
-    const sSeries = [];
-    for (let i = 0; i < aTagList.length; i++) {
-        const sTempObject = {
-            ...createScatterSeriesOption(aOptionInfo.chartOptions ?? DefaultScatterChartOption),
-            type: aOptionInfo.type,
-            data: [],
-            name: aTagList[i],
-        };
-        sSeries.push(sTempObject);
-    }
-    return sSeries;
-};
-
-export const setPieSeries = (aOptionInfo: any) => {
-    const sSeries = [] as any[];
-    // TODO multi pie series
-    const sTempObject = {
-        ...createPieSeriesOption(aOptionInfo.chartOptions ?? DefaultPieChartOption),
-        type: aOptionInfo.type,
-    };
-    sSeries.push(sTempObject);
-
-    return sSeries;
-};
-
-export const setGaugeSeries = (aOptionInfo: any, aTagList: any) => {
-    const sSeries = [] as any[];
-    for (let i = 0; i < aTagList.length; i++) {
-        const sTempObject = {
-            ...createGaugeSeriesOption(aOptionInfo.chartOptions ?? DefaultGaugeChartOption),
-            type: aOptionInfo.type,
-            data: 'column(' + i + ')',
-            name: aTagList[i],
-        };
-        sSeries.push(sTempObject);
-    }
-
-    return sSeries;
-};
-
-export const changeXAxisType = (aSeries: any, aType: 'category' | 'time') => {
-    return {
-        ...aSeries,
-        xAxis: {
-            ...aSeries.xAxis,
-            type: aType,
-        },
-    };
-};
-
-export const removeColumnQuotes = (aStr: string) => {
-    return aStr.replace(/"column\((\d+)\)"/g, 'column($1)');
-};
-
 export const decodeFormatterFunction = (aStr: string) => {
-    return aStr.replace(/"(function \((params)(, api)?\) \{.*?\})"/g, (aMatch) => {
-        if (aMatch.startsWith('"') && aMatch.endsWith('"')) {
-            return aMatch.slice(1, -1);
-        }
-        return aMatch;
-    });
-};
-
-export const createMapValueForTag = (aTags: any, aIsStack: boolean) => {
-    let sResultString = '';
-    let sMapValueString = '';
-    let sPopValueString = '0';
-    const sTagNum = aTags.length;
-    for (let i = 0; i < sTagNum; i++) {
-        // when select name, time, value
-        // time, name , value
-        sMapValueString += `MAPVALUE(${i + 3}, value(1) == ${tqlString(aTags[i])} ? value(2) : NULL)\n`;
-    }
-    sResultString = sMapValueString + `POPVALUE(1, 2)\n`;
-    if (aIsStack) {
-        const sGroupValueString = 'GROUP(by(value(0)), {replace})\n';
-        let sReplaceValueString = '';
-        for (let i = 0; i < sTagNum; i++) {
-            sReplaceValueString += `max(value(${i + 1}) == NULL ? -999999 : value(${i + 1}))`;
-            if (i !== sTagNum - 1) sReplaceValueString += ', ';
-        }
-        sResultString += sGroupValueString.replace('{replace}', sReplaceValueString);
-    } else {
-        sMapValueString = '';
-        for (let i = 0; i < sTagNum; i++) {
-            sMapValueString += `MAPVALUE(${sTagNum + (i + 1)}, list(value(0), value(${i + 1}) == NULL ? NULL : value(${i + 1})))\n`;
-            sPopValueString += ', ' + (i + 1);
-        }
-        sResultString += sMapValueString + `POPVALUE(${sPopValueString})\n`;
-    }
-    return sResultString;
-};
-
-export const createMapValueForPie = () => {
-    return 'MAPVALUE(0, list(value(1), value(2)))\n';
+    return aStr.replace(/("formatter"\s*:\s*)"(function \(params(?:, api)?\) \{(?:[^"\\]|\\.)*\})"/g, (_, key, source) =>
+        key + JSON.parse('"' + source + '"'));
 };
 
 /** Shortest refresh period a board or panel timer runs at. */
@@ -593,14 +303,7 @@ export const getColumnType = (columnId: number) => {
     else return 'unknown ' + `(${columnId})`;
 };
 
-export const isNumberTypeColumn = (aType: number) => {
-    const colType = TABLE_COLUMN_TYPE.find((item) => item.key === aType);
-    if (colType && DB_NUMBER_TYPE.some((item) => item === colType.value)) {
-        return true;
-    } else {
-        return false;
-    }
-};
+export { isNumberTypeColumn } from './dashboardTypes/columnTypes';
 
 export const isStringTypeColumn = (aType: number) => {
     const colType = TABLE_COLUMN_TYPE.find((item) => item.key === aType);
@@ -631,13 +334,4 @@ export const useYAxis = (aType?: ChartType) => {
     }
 };
 
-export const getChartDefaultWidthSize = (aType: string, isPolar: any): number => {
-    const sChartDataType = SqlResDataType(chartTypeConverter(aType));
-    if (sChartDataType === 'TIME_VALUE' && !isPolar) return 17;
-    return 7;
-};
-
-export const getChartSeriesName = ({ alias, table, column, aggregator }: { alias: string; table: string; column: string; aggregator: string }) => {
-    if (alias) return alias;
-    else return `${table}_${column}(${aggregator})`;
-};
+export { createWidth as getChartDefaultWidthSize } from '@/utils/dashboardTypes/panelSpecs';

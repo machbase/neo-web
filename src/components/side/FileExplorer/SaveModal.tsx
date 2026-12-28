@@ -12,7 +12,9 @@ import { recordRecentFile } from '@/utils/recentFiles';
 import { getFileList, postFileList } from '@/api/repository/api';
 import { gFileTree, gRecentModalPath } from '@/recoil/fileTree';
 import { useRecoilState } from 'recoil';
-import { useSelectedBoard, type GBoardListType, useReadTabsTransaction, useTabRuntimeCommands, useTabDialog, type TabAdapterMeta } from '@/features/tabs/runtime';
+import { useLatest } from '@/hooks/useLatest';
+import { hasDirtyPanel } from '@/features/tabs/runtime/panelDialog';
+import { useTabsRuntimeStore, useSelectedBoard, type GBoardListType, useReadTabsTransaction, useTabRuntimeCommands, useTabDialog, type TabAdapterMeta } from '@/features/tabs/runtime';
 import { extractionExtension, elapsedTime, elapsedSize } from '@/utils';
 import { FileType, FileTreeType, fileTreeParser } from '@/utils/fileTreeParser';
 import { getFiles as getFilesTree, deleteFile as deleteContextFile } from '@/api/repository/fileTree';
@@ -53,6 +55,7 @@ export const SaveModal = (props: SaveModalProps) => {
     const [sFileList, setFileList] = useState<any[]>([]);
     const [sFilterFileList, setFilterFileList] = useState<any[]>([]);
     const [sSaveFileName, setSaveFileName] = useState<string>('');
+    const store = useTabsRuntimeStore();
     const { updateTabs } = useTabRuntimeCommands();
     const openFileTab = useOpenFileTab();
     const [sMenuX, setMenuX] = useState<number>(0);
@@ -67,7 +70,7 @@ export const SaveModal = (props: SaveModalProps) => {
     // File name, format, content and result updates belong to the tab that
     // opened this dialog, even if a tab shortcut changes the active tab.
     const sSaveOwner = useRef(props.owner ?? sSelectedBoard).current;
-    const { getBoards: getCurrentBoards } = useReadTabsTransaction();
+    const { getBoards: getCurrentBoards, getTabMeta } = useReadTabsTransaction();
     const isSaveOwner = (board: GBoardListType) => board.id === sSaveOwner?.id &&
         board.path === sSaveOwner.path && board.name === sSaveOwner.name && board.type === sSaveOwner.type;
     const dialog = useTabDialog(sSaveOwner?.id ?? '', true);
@@ -92,7 +95,7 @@ export const SaveModal = (props: SaveModalProps) => {
 
     const sCheckType = (aValue: string) => EDITABLE_FILE_EXTENSIONS.some(ext => ext === aValue);
 
-    useEffect(() => {
+    const initialize = useLatest(() => {
         sSaveOwner && sSaveOwner.type ? setFileType(sSaveOwner.type) : setFileType('');
         setSaveFileName(
             sSaveOwner ? (sCheckType(extractionExtension(sSaveOwner.name)) ? sSaveOwner.name : sSaveOwner.name + `.${sSaveOwner.type}`) : `new.${sFileType}`
@@ -103,7 +106,8 @@ export const SaveModal = (props: SaveModalProps) => {
             sSaveOwner?.type ?? '',
             sInitPath.split('/').filter((aPath: string) => !!aPath)
         );
-    }, []);
+    });
+    useEffect(() => { initialize.current(); }, [initialize]);
 
     const handleClose = () => {
         // A dismissed dialog may finish saving, but cannot close its successor.
@@ -236,12 +240,14 @@ export const SaveModal = (props: SaveModalProps) => {
                     owner: sTab, target: {path: sPath, name: sFileName}, fileType: sFileType,
                     submitted, sourceIsCurrent, observation: context.observation,
                     confirmed: sDecision.status === 'confirmed', previousBoards: sOverwriteBoards,
+                    hasDirtyPanel: id => hasDirtyPanel(store, id),
                     isSaving: board => context.isSaving(board) || sSaveRequests.hasPendingRequest(board.id),
                 });
             }, sTab.id);
             const success = await saveBoardFile({
                 board: sTab, target: {path: sPath, name: sFileName}, fileType: sFileType, saveAs: true,
                 sessionRevision: dialog.sessionRevision,
+                getRemountRevision: id => getTabMeta(id)?.remountRevision,
                 beforeWrite: async () => {
                     if (!canSave()) return false;
                     sDecision = await checkSaveTarget(sPath, sFileName, canSave);

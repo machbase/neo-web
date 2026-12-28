@@ -1,11 +1,9 @@
-import { DashboardQueryParser } from './DashboardQueryParser';
-import { DashboardQueryParser as PublicDashboardQueryParser } from '../public-dashboard/utils/DashboardQueryParser';
+import { readPanelSeries } from './dashboardExport';
+import { parseDashboardSeries } from './DashboardQueryParser';
 import { buildFullTypingQuery } from './fullTypingDateBin';
 import { createLogTimeMinMaxQuery, createTableScanTimeMinMaxQuery } from './dashboardTimeMinMax';
 import { buildRollupAwareAggregationSql, createJsonRollupAggregationMetric, createRollupAggregationMetric } from './rollupQueryBuilder';
 import { jsonValueFieldToNumericSql, jsonValueFieldToSql } from './dashboardJsonValue';
-import { createMapValueForTag } from './dashboardUtil';
-import { createMapValueForTag as createPublicMapValueForTag } from '../public-dashboard/utils/dashboardUtil';
 import { toSqlColumnName, toSqlTableName } from './dashboardSqlName';
 
 /**
@@ -49,10 +47,11 @@ const createBlock = (overrides: Record<string, any> = {}) => ({
 
 const time = { interval: { IntervalType: 'min', IntervalValue: 1 }, start: 1700000000000, end: 1900000000000 };
 
-const parse = (parser: typeof DashboardQueryParser, block: Record<string, any>, chart = 'line', dataType = 'TIME_VALUE') => {
-    const [queries] = parser(chart, dataType as any, [block], [], {}, [], time as any);
-    return queries[0] as { sql: string; query: string };
-};
+function parse(surface: string, block: Record<string, any>, chart = 'line', dataType: 'TIME_VALUE' | 'NAME_VALUE' = 'TIME_VALUE') {
+    if (surface === 'editor') return parseDashboardSeries(chart, dataType, [block], [], {}, [], time).slots[0].query;
+    const panel = { type: chart === 'pie' ? 'Pie' : 'Line', blockList: [block], transformBlockList: [], xAxisOptions: [] };
+    return readPanelSeries(panel, {}, time, [], 'shared').slots[0].query;
+}
 
 // One Filter row per value: a comma belongs to the value (#1566), several values are several rows.
 const expandFilter = (...values: string[]) => ({
@@ -60,12 +59,9 @@ const expandFilter = (...values: string[]) => ({
     filter: values.map((value, idx) => ({ id: `filter-${idx + 1}`, column: 'NAME', operator: 'in', value, useFilter: true, useTyping: false, typingValue: '' })),
 });
 
-describe.each([
-    ['editor', DashboardQueryParser],
-    ['public', PublicDashboardQueryParser],
-])('%s DashboardQueryParser', (_, parser) => {
+describe.each(['editor', 'public'])('%s DashboardQueryParser', surface => {
     test('ordinary input keeps its SQL and only the wrapper quote is a double quote', () => {
-        const { sql, query } = parse(parser, createBlock());
+        const { sql, query } = parse(surface, createBlock());
         expect(sql).toBe('SELECT TO_TIMESTAMP(TIME) / 1000000 as TIME, VALUE as VALUE FROM SYS.Q1545 WHERE TIME BETWEEN 1700000000000000000 AND 1900000000000000000 AND NAME in (\'p50\')  ORDER BY TIME');
         expect(query.startsWith(`SQL("${sql}")\n`)).toBe(true);
     });
@@ -76,41 +72,41 @@ describe.each([
         ['q"t', `NAME in ('q"t')`],
         ['100%', "NAME in ('100%')"],
     ])('a collapsed tag %s is written as a SQL value', (tag, expected) => {
-        expect(parse(parser, createBlock({ tag })).sql).toContain(expected);
+        expect(parse(surface, createBlock({ tag })).sql).toContain(expected);
     });
 
     test('an expanded in-list quotes each value', () => {
-        expect(parse(parser, createBlock(expandFilter("o'brien", 'p_0'))).sql).toContain("NAME in ('o''brien','p_0')");
+        expect(parse(surface, createBlock(expandFilter("o'brien", 'p_0'))).sql).toContain("NAME in ('o''brien','p_0')");
     });
 
     test('a comma in an expanded in value is part of one tag name (#1566)', () => {
-        expect(parse(parser, createBlock(expandFilter('a,b'))).sql).toContain("NAME in ('a,b')");
-        expect(parse(parser, createBlock(expandFilter('a,b', 'c'))).sql).toContain("NAME in ('a,b','c')");
+        expect(parse(surface, createBlock(expandFilter('a,b'))).sql).toContain("NAME in ('a,b')");
+        expect(parse(surface, createBlock(expandFilter('a,b', 'c'))).sql).toContain("NAME in ('a,b','c')");
     });
 
     test('the TQL wrapper escapes what the SQL carries', () => {
-        const { query } = parse(parser, createBlock({ table: 'Q-1545', tag: 'q"t' }));
+        const { query } = parse(surface, createBlock({ table: 'Q-1545', tag: 'q"t' }));
         expect(query.split('\n')[0]).toBe(
             String.raw`SQL("SELECT TO_TIMESTAMP(TIME) / 1000000 as TIME, VALUE as VALUE FROM SYS.\"Q-1545\" WHERE TIME BETWEEN 1700000000000000000 AND 1900000000000000000 AND NAME in ('q\"t')  ORDER BY TIME")`
         );
     });
 
     test('an aggregated block quotes its table inside the rollup-aware builder', () => {
-        expect(parse(parser, createBlock({ table: 'Q-1545', aggregator: 'avg' })).sql).toContain('from SYS."Q-1545" where TIME BETWEEN');
+        expect(parse(surface, createBlock({ table: 'Q-1545', aggregator: 'avg' })).sql).toContain('from SYS."Q-1545" where TIME BETWEEN');
     });
 
     test('a board variable table is left for the variable replacer', () => {
-        expect(parse(parser, createBlock({ table: '{{table}}', customTable: true, aggregator: 'avg' })).sql).toContain('from {{table}} where');
-        expect(parse(parser, createBlock({ table: '{{table}}', customTable: true })).sql).toContain('FROM {{table}} WHERE');
+        expect(parse(surface, createBlock({ table: '{{table}}', customTable: true, aggregator: 'avg' })).sql).toContain('from {{table}} where');
+        expect(parse(surface, createBlock({ table: '{{table}}', customTable: true })).sql).toContain('FROM {{table}} WHERE');
     });
 
     test('a pie series name is a TQL string literal', () => {
-        expect(parse(parser, createBlock({ alias: 'a"b', aggregator: 'count' }), 'pie', 'NAME_VALUE').query).toContain(String.raw`dict("name", "a\"b", "value", value(0))`);
+        expect(parse(surface, createBlock({ alias: 'a"b', aggregator: 'count' }), 'pie', 'NAME_VALUE').query).toContain(String.raw`dict("name", "a\"b", "value", value(0))`);
     });
 
     test('a full-typing statement is wrapped as a TQL string', () => {
         const text = "SELECT TIME, VALUE FROM Q1545\nWHERE NAME = 'q\"t'";
-        expect(parse(parser, createBlock({ customFullTyping: { use: true, text } })).query.split('\n')[0]).toBe(String.raw`SQL("SELECT TIME, VALUE FROM Q1545\nWHERE NAME = 'q\"t'")`);
+        expect(parse(surface, createBlock({ customFullTyping: { use: true, text } })).query.split('\n')[0]).toBe(String.raw`SQL("SELECT TIME, VALUE FROM Q1545\nWHERE NAME = 'q\"t'")`);
     });
 });
 
@@ -224,10 +220,7 @@ describe('dashboard name emitters', () => {
     });
 });
 
-describe.each([
-    ['editor', DashboardQueryParser],
-    ['public', PublicDashboardQueryParser],
-])('%s Value field expression (#1558)', (_, parser) => {
+describe.each(['editor', 'public'])('%s Value field expression (#1558)', surface => {
     const withValue = (value: string, aggregator: string) => createBlock({ value, aggregator, values: [{ id: 'value-1', alias: '', value, jsonKey: '', aggregator }] });
 
     test.each([
@@ -235,7 +228,7 @@ describe.each([
         ['abs(VALUE)', 'none', 'abs(VALUE) as VALUE'],
         ['VALUE*2', 'sum', 'sum(VALUE*2)'],
     ])('%s with %s is written as typed', (value, aggregator, expected) => {
-        const { sql } = parse(parser, withValue(value, aggregator));
+        const { sql } = parse(surface, withValue(value, aggregator));
         expect(sql).toContain(expected);
         expect(sql).not.toContain('"VALUE*2"');
     });
@@ -245,18 +238,18 @@ describe.each([
         ['variable table', '{{tbl}}'],
     ])('a %s (no column list) writes it as typed too (#1566)', (_name, table) => {
         const block = { ...withValue('VALUE*2', 'sum'), table, customTable: true, tableInfo: [] };
-        const { sql } = parse(parser, block);
+        const { sql } = parse(surface, block);
         expect(sql).toContain('sum(VALUE*2)');
         expect(sql).not.toContain('"VALUE*2"');
         const abs = { ...withValue('abs(VALUE)', 'avg'), table, customTable: true, tableInfo: [] };
-        expect(parse(parser, abs).sql).toContain('sum(abs(VALUE))');
-        expect(parse(parser, abs).sql).not.toContain('"abs(VALUE)"');
+        expect(parse(surface, abs).sql).toContain('sum(abs(VALUE))');
+        expect(parse(surface, abs).sql).not.toContain('"abs(VALUE)"');
     });
 
     test('a column the table really has is still quoted', () => {
         const block = withValue('T-1', 'none');
         block.tableInfo = [...TAG_COLUMNS, ['T-1', 20, 0, 3, 0]];
-        expect(parse(parser, block).sql).toContain('"T-1" as VALUE');
+        expect(parse(surface, block).sql).toContain('"T-1" as VALUE');
     });
 });
 
@@ -264,14 +257,4 @@ test('full typing template writes a typed Value field expression as typed (#1558
     const sql = buildFullTypingQuery(createBlock({ value: 'VALUE*2', aggregator: 'avg' }));
     expect(sql).toContain('VALUE*2 AS VALUE');
     expect(sql).not.toContain('"VALUE*2"');
-});
-
-describe.each([
-    ['editor', createMapValueForTag],
-    ['public', createPublicMapValueForTag],
-])('%s createMapValueForTag', (_, create) => {
-    test('a tag name is a TQL string literal', () => {
-        expect(create(["o'brien", 'q"t'], true)).toContain(String.raw`MAPVALUE(3, value(1) == "o'brien" ? value(2) : NULL)
-MAPVALUE(4, value(1) == "q\"t" ? value(2) : NULL)`);
-    });
 });

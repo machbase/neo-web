@@ -141,6 +141,44 @@ describe('install', () => {
         expect(packageStatus(state([ai, bi]), 'neo-pkg-a')).toEqual({ level: 'ok' });
     });
 
+    test('when two versions point back to each other, prefer a compatible upgrade over a repeating installed pair', () => {
+        const one = '1.0.0', two = '2.0.0';
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { D: '<=2.0.0' } })] },
+            { name: 'B', installed: { version: one, neoDependencies: { D: two } }, versions: [v('3.0.0', { neoDependencies: { D: one } }), v(two)] },
+            { name: 'D', versions: [v(two, { neoDependencies: { B: '>=2.0.0' } }), v(one, { neoDependencies: { B: '<=2.0.0' } })] },
+        ]);
+        const plan = planPackageChange(input, { kind: 'install', name: 'app', version: one });
+        expect(plan.blocked).toBeUndefined();
+        expect(plan.steps.map(s => [s.name, s.to])).toEqual([['B', two], ['D', two], ['app', one]]);
+    });
+
+    test('a still usable candidate can return when the final dependency path needs it again', () => {
+        const one = '1.0.0', two = '2.0.0';
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { D: '*' } })] },
+            { name: 'C', installed: { version: one }, versions: [v('3.0.0', { neoDependencies: { E: one } }), v(two, { neoDependencies: { D: '<=2.0.0' } })] },
+            { name: 'D', versions: [v('3.0.0', { neoDependencies: { C: two } }), v(two, { neoDependencies: { E: two } })] },
+            { name: 'E', installed: { version: one }, versions: [v(two, { neoDependencies: { C: '>=2.0.0' } })] },
+        ]);
+        const plan = planPackageChange(input, { kind: 'install', name: 'app', version: one });
+        expect(plan.blocked).toBeUndefined();
+        // There is no topological order within the C/D/E cycle. All three
+        // must be compatible and must precede the requested package.
+        expect(plan.steps.map(s => [s.name, s.to])).toEqual([['E', two], ['D', two], ['C', two], ['app', one]]);
+    });
+
+    test('a cycle with no compatible pair cannot leave a partially checked plan', () => {
+        const one = '1.0.0', two = '2.0.0';
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { B: '*', C: '*' } })] },
+            { name: 'B', versions: [v(two, { neoDependencies: { C: one } }), v(one, { neoDependencies: { C: two } })] },
+            { name: 'C', versions: [v(two, { neoDependencies: { B: two } }), v(one, { neoDependencies: { B: one } })] },
+        ]);
+        const plan = planPackageChange(input, { kind: 'install', name: 'app', version: one });
+        expect(plan).toMatchObject({ steps: [], blocked: { code: 'conflict' } });
+    });
+
     test('a dependency nobody publishes is refused with who needs it', () => {
         const x: PlanPackage = { name: 'neo-pkg-x', versions: [v('1.0.0', { neoDependencies: { 'neo-pkg-ghost': '^1.0.0' } })] };
         expect(planPackageChange(state([x]), { kind: 'install', name: 'neo-pkg-x' }).blocked).toEqual({
@@ -344,6 +382,37 @@ describe('packageStatus — what the card says', () => {
         expect(plan.steps.find((s) => s.name === 'neo-pkg-b')?.to).toBe('1.0.0');
     });
 
+    test('dropping a candidate also drops the upgrade only that candidate needed', () => {
+        const one = '1.0.0', two = '2.0.0';
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { player: '*', media: '*', theme: one } })] },
+            { name: 'player', versions: [v(two, { neoDependencies: { media: two } }), v(one)] },
+            { name: 'media', installed: { version: one, neoDependencies: { codec: one } }, versions: [v(two)] },
+            { name: 'theme', versions: [v(one, { neoDependencies: { player: one } })] },
+            { name: 'codec', installed: { version: one }, versions: [] },
+        ]);
+        const request = { kind: 'install' as const, name: 'app', version: one };
+        const plan = planPackageChange(input, request);
+        expect(plan.steps.map(s => [s.name, s.to])).toEqual([['player', one], ['theme', one], ['app', one]]);
+        expect(plan.keeps.map(k => k.name)).toEqual(['media', 'codec']);
+
+        // Keeping media also keeps its original dependency on codec.
+        input.packages.codec.pendingJob = true;
+        expect(planPackageChange(input, request).blocked).toEqual({ code: 'pendingJob', name: 'codec' });
+    });
+
+    test('keeps a necessary upgrade when the installed copy would reintroduce a conflict', () => {
+        const one = '1.0.0', two = '2.0.0';
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { player: '*', theme: two } })] },
+            { name: 'player', installed: { version: one, neoDependencies: { media: two } }, versions: [v(two)] },
+            { name: 'theme', installed: { version: one, neoDependencies: { player: two } }, versions: [v(two, { neoDependencies: { media: one } })] },
+            { name: 'media', versions: [v(one), v(two)] },
+        ]);
+        const plan = planPackageChange(input, { kind: 'install', name: 'app', version: one });
+        expect(plan.steps.map(s => [s.name, s.to])).toEqual([['player', two], ['media', one], ['theme', two], ['app', one]]);
+    });
+
     test('an installed package that is already broken over a dependency does not refuse an unrelated install', () => {
         // X needs B ^1 but B 2.0.0 is installed (X already broken); A needs B ^2, which B 2.0.0 already is
         const x: PlanPackage = { name: 'neo-pkg-x', versions: [v('1.0.0')], installed: { version: '1.0.0', neoDependencies: { 'neo-pkg-b': '^1.0.0' } } };
@@ -445,6 +514,144 @@ describe('packageStatus — what the card says', () => {
 
     test('a healthy package has nothing to say', () => {
         expect(packageStatus(WORLD, 'neo-pkg-player')).toEqual({ level: 'ok' });
+    });
+});
+
+describe('trying to keep an installed dependency', () => {
+    const one = '1.0.0', two = '2.0.0';
+    const request = { kind: 'install', name: 'app', version: one } as const;
+    const catalog = (deps: Record<string, string> = { player: '*', media: '*', theme: one }) => state([
+        { name: 'app', versions: [v(one, { neoDependencies: deps })] },
+        { name: 'player', versions: [v(two, { neoDependencies: { media: two } }), v(one)] },
+        { name: 'media', installed: { version: one, neoDependencies: { codec: one } }, versions: [v(two)] },
+        { name: 'theme', versions: [v(one, { neoDependencies: { player: one } })] },
+    ]);
+
+    test.each([
+        { deps: { player: '*', media: '*', theme: one }, order: ['player', 'media', 'theme', 'app'] },
+        { deps: { theme: one, media: '*', player: '*' }, order: ['player', 'theme', 'media', 'app'] },
+    ])('a missing installed dependency cannot veto a working upgrade ($order)', ({ deps, order }) => {
+        const input = catalog(deps);
+        const before = structuredClone(input);
+        const plan = planPackageChange(input, request);
+        expect(plan.blocked).toBeUndefined();
+        expect(plan.steps.map(s => [s.name, s.to])).toEqual(order.map(name => [name, name === 'media' ? two : one]));
+        expect(plan.steps.find(s => s.name === 'media')).toMatchObject({
+            kind: 'update', from: one, neededBy: [{ by: 'app', range: '*' }],
+        });
+        expect(plan.keeps).toEqual([]);
+        expect(plan.dependents).toEqual([]);
+        expect(input).toEqual(before);
+    });
+
+    test('a temporary dependency cycle can be resolved by keeping the installed player and skin', () => {
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { media: one, player: '*' } })] },
+            { name: 'media', versions: [v(one, { neoDependencies: { codec: '*' } })] },
+            { name: 'codec', versions: [v(one, { neoDependencies: { engine: '*' } })] },
+            { name: 'engine', versions: [v('3.0.0', { neoDependencies: { player: two } }), v(two, { neoDependencies: { skin: '*' } })] },
+            { name: 'player', installed: { version: one }, versions: [v(two, { neoDependencies: { skin: two } }), v(one)] },
+            { name: 'skin', installed: { version: one }, versions: [v(two, { neoDependencies: { media: two, engine: two } }), v(one)] },
+        ]);
+        const plan = planPackageChange(input, request);
+        expect(plan.blocked).toBeUndefined();
+        expect(plan.steps.map(s => s.name)).toEqual(['engine', 'codec', 'media', 'app']);
+        expect(plan.steps[0].to).toBe(two);
+    });
+
+    test('restore a now optional upgrade before trying to replace another installed dependent', () => {
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { base: '*', media: '*', player: '*' } })] },
+            { name: 'base', installed: { version: one, neoDependencies: { theme: '*' } }, versions: [v(two, { neoDependencies: { media: two } })] },
+            { name: 'media', installed: { version: one }, versions: [v(two, { neoDependencies: { player: two, theme: one } })] },
+            { name: 'player', versions: [v('3.0.0', { neoDependencies: { media: two } }), v(two)] },
+            { name: 'theme', versions: [v(two)] },
+        ]);
+        const plan = planPackageChange(input, request);
+        expect(plan.blocked).toBeUndefined();
+        expect(plan.steps.map(s => [s.name, s.to])).toEqual([['theme', two], ['player', two], ['app', one]]);
+    });
+
+    test('a rejected keep leaves no transitive changes or requirements behind', () => {
+        const input = catalog();
+        input.packages.media.versions = [v(two, { neoDependencies: { engine: '*' } })];
+        input.packages.engine = { name: 'engine', installed: { version: one }, versions: [v(two)] };
+        input.packages.codec = { name: 'codec', versions: [v(one, { neoDependencies: { engine: two, missing: '*' } })] };
+        const plan = planPackageChange(input, request);
+        expect(plan.blocked).toBeUndefined();
+        expect(plan.steps.map(s => s.name)).toEqual(['player', 'media', 'theme', 'app']);
+        expect(plan.keeps).toEqual([{ name: 'engine', version: one, neededBy: [{ by: 'media', range: '*' }] }]);
+        expect(plan.dependents).toEqual([]);
+    });
+
+    test('a failed keep does not prevent another installed copy from being kept', () => {
+        const input = catalog({ player: '*', media: '*', audio: '*', theme: one });
+        input.packages.player.versions[0] = v(two, { neoDependencies: { media: two, audio: two } });
+        input.packages.audio = { name: 'audio', installed: { version: one }, versions: [v(two)] };
+        input.packages.codec = { name: 'codec', installed: { version: '', needsUnread: true }, versions: [v(one)] };
+        const plan = planPackageChange(input, request);
+        expect(plan.steps.map(s => [s.name, s.to])).toEqual([['player', one], ['media', two], ['theme', one], ['app', one]]);
+        expect(plan.keeps).toEqual([{ name: 'audio', version: one, neededBy: [{ by: 'app', range: '*' }] }]);
+        expect(plan.unread).toEqual(['codec']);
+    });
+
+    test('keeping a version must also pass the reverse check on the requested package', () => {
+        const input = catalog();
+        input.packages.media.installed = { version: one, neoDependencies: { app: two } };
+        const plan = planPackageChange(input, request);
+        expect(plan.blocked).toBeUndefined();
+        expect(plan.steps.find(s => s.name === 'media')?.to).toBe(two);
+    });
+
+    test('a working installed user can rule out the only upgrade', () => {
+        const input = catalog();
+        input.packages.viewer = { name: 'viewer', installed: { version: one, neoDependencies: { media: one } }, versions: [] };
+        expect(planPackageChange(input, request)).toMatchObject({
+            steps: [], keeps: [], dependents: [], blocked: { code: 'unknown', name: 'codec', neededBy: [{ by: 'media', range: one }] },
+        });
+    });
+
+    test('unrelated broken users do not set constraints, but users helped by the upgrade are reported', () => {
+        const input = catalog();
+        input.packages.old = { name: 'old', installed: { version: one, neoDependencies: { media: '3.0.0' } }, versions: [] };
+        input.packages.viewer = { name: 'viewer', installed: { version: one, neoDependencies: { media: two } }, versions: [] };
+        const plan = planPackageChange(input, request);
+        expect(plan.steps.find(s => s.name === 'media')?.neededBy).toEqual([{ by: 'app', range: '*' }]);
+        expect(plan.dependents).toEqual([{ name: 'viewer', version: one, uses: 'media', range: two, ok: true }]);
+    });
+
+    test('offline only a local upgrade can replace the installed dependency', () => {
+        const input = catalog({ media: '*' });
+        input.hub = 'offline';
+        const origin = { from: 'local', ref: two } as const;
+        input.packages.app.versions[0].origin = { from: 'local', ref: one };
+        expect(planPackageChange(input, request)).toMatchObject({
+            steps: [], blocked: { code: 'unknown', name: 'codec', hubDown: true },
+        });
+        input.packages.media.versions = [v(two, { origin, minServer: '9.0.0' })];
+        expect(planPackageChange(input, request).steps).toEqual([]);
+        input.packages.media.versions = [v(two, { origin })];
+        expect(planPackageChange(input, request).steps).toMatchObject([
+            { name: 'media', from: one, to: two, origin }, { name: 'app', to: one, origin: { from: 'local', ref: one } },
+        ]);
+    });
+
+    test('repair cannot install a dependency that needs a different version of the repaired package', () => {
+        const input = state([
+            { name: 'app', installed: { version: one, neoDependencies: { media: two } }, versions: [v(two)] },
+            { name: 'media', versions: [v(two, { neoDependencies: { app: two } })] },
+        ]);
+        expect(planPackageChange(input, { kind: 'repair', name: 'app' })).toMatchObject({
+            steps: [], keeps: [], blocked: { code: 'conflict', name: 'app', requirements: [{ by: 'media', range: two }] },
+        });
+    });
+
+    test('a failed alternative cannot replace the original failure with its own missing dependency', () => {
+        const input = catalog({ media: '*' });
+        input.packages.media.versions = [v(two, { neoDependencies: { other: '*' } })];
+        expect(planPackageChange(input, request)).toMatchObject({
+            steps: [], keeps: [], blocked: { code: 'unknown', name: 'codec', neededBy: [{ by: 'media', range: one }] },
+        });
     });
 });
 
@@ -635,6 +842,44 @@ test('two archives of one version hide it: the refusal names them', () => {
 });
 
 describe('job recovery takes precedence over version checks', () => {
+    test('checks the last dependency even when the chain needs more than 64 selections', () => {
+        const chain = Array.from({ length: 66 }, (_, i) => ({
+            name: `lib${i}`, versions: [v('1.0.0', { neoDependencies: { [`lib${i + 1}`]: '*' } })],
+        }));
+        const input = state([...chain, { name: 'lib66', versions: [], pendingJob: true }]);
+        const plan = planPackageChange(input, { kind: 'install', name: 'lib0', version: '1.0.0' });
+        expect(plan).toMatchObject({ steps: [], blocked: { code: 'pendingJob', name: 'lib66' } });
+    });
+
+    test('a pending dependency cannot force the upgrades that would remove it', () => {
+        const one = '1.0.0', two = '2.0.0';
+        const input = state([
+            { name: 'app', versions: [v(one, { neoDependencies: { player: '*', media: '*' } })] },
+            { name: 'player', installed: { version: one, neoDependencies: { codec: one } }, versions: [v(two)] },
+            { name: 'media', installed: { version: one }, versions: [v(two, { neoDependencies: { player: two } })] },
+            { name: 'codec', installed: { version: one, neoDependencies: { media: two } }, pendingJob: true, versions: [] },
+        ]);
+        const plan = planPackageChange(input, { kind: 'install', name: 'app', version: one });
+        expect(plan).toMatchObject({ steps: [], blocked: { code: 'pendingJob', name: 'codec' } });
+    });
+
+    test.each(['B first', 'C first'])('ignores a pending job dropped by the final upgrade plan (%s)', order => {
+        const deps = order === 'B first' ? { B: '>=1.0.0', C: '1.0.0' } : { C: '1.0.0', B: '>=1.0.0' };
+        const packages: PlanPackage[] = [
+            { name: 'A', versions: [v('1.0.0', { neoDependencies: deps })] },
+            { name: 'B', installed: { version: '1.0.0', neoDependencies: { D: '1.0.0' } }, versions: [v('2.0.0')] },
+            { name: 'C', versions: [v('1.0.0', { neoDependencies: { B: '2.0.0' } })] },
+            { name: 'D', installed: { version: '1.0.0' }, pendingJob: true, versions: [] },
+        ];
+        const request = { kind: 'install' as const, name: 'A' };
+        const plan = planPackageChange(state(packages), request);
+        expect(plan.blocked).toBeUndefined();
+        expect(plan.steps.map(s => s.name)).toEqual(['B', 'C', 'A']);
+        expect(plan.keeps).toEqual([]);
+        packages[1].versions = [v('2.0.0', { neoDependencies: { D: '1.0.0' } })];
+        expect(planPackageChange(state(packages), request).blocked).toEqual({ code: 'pendingJob', name: 'D' });
+    });
+
     const pending = { installName: MEDIA.name, corrupt: true, reason: 'incomplete' };
     const cards = (version?: string) => [
         { name: MEDIA.name, versions: MEDIA.versions, installed_frontend: !!version, installed_version: version, pendingJob: pending },
@@ -651,4 +896,34 @@ describe('job recovery takes precedence over version checks', () => {
         const plan = planPackageChange(planStateWith(input, stale), { kind, name: MEDIA.name });
         expect(plan).toMatchObject({ steps: [], blocked: { code: 'pendingJob', name: MEDIA.name } });
     });
+});
+
+test('retry selects the installed build even when a different build with equal SemVer precedence comes first', () => {
+    const name = 'notes', version = '2.0.0+linux';
+    const versions = [v('2.0.0+windows', { origin: { from: 'local', ref: '2.0.0+windows' } })];
+    const input = state([{ name, installed: { version }, unpublished: true, versions }]);
+    const retry = { kind: 'update' as const, name, version, retryPublication: true };
+    expect(planPackageChange(input, retry).steps).toEqual([]);
+    expect(planPackageChange(input, { ...retry, version: versions[0].version }).steps).toEqual([]);
+    versions.push(v(version, { origin: { from: 'hub', ref: 'v' + version } }));
+    expect(planPackageChange(input, retry).steps).toMatchObject([{ to: version, origin: { from: 'hub', ref: 'v' + version } }]);
+    versions[1] = v(version, { origin: { from: 'local', ref: version } });
+    expect(planPackageChange({ ...input, hub: 'offline' }, retry).steps).toMatchObject([{ to: version, origin: { from: 'local' } }]);
+    expect(planPackageChange(input, { ...retry, retryPublication: false }).blocked?.code).toBe('notNewer');
+});
+
+test('only an explicit retry of a withdrawn, available release may update in place', () => {
+    const name = 'notes';
+    const versions = [v('2.0.0', { neoDependencies: { helper: '^1.0.0' } }), v('1.0.0')];
+    const notes = { name, versions, installed_frontend: true, installed_version: '2.0.0', installed_unpublished: true };
+    const state = planStateFromCatalog([notes, { name: 'helper', versions: [v('1.0.0')] }] as APP_INFO[], '8.9.0', 'online');
+    const retry = { kind: 'update' as const, name, version: '2.0.0', retryPublication: true };
+    expect(planPackageChange(state, retry).steps).toMatchObject([
+        { kind: 'install', name: 'helper' }, { kind: 'update', name, from: '2.0.0', to: '2.0.0', origin: { from: 'hub' } },
+    ]);
+    expect(planPackageChange(state, { ...retry, retryPublication: false }).blocked?.code).toBe('notNewer');
+    expect(planPackageChange(state, { ...retry, version: '1.0.0' }).blocked?.code).toBe('notNewer');
+    expect(planPackageChange({ ...state, hub: 'offline' }, retry).blocked).toBeDefined();
+    state.packages.notes.unpublished = false;
+    expect(planPackageChange(state, retry).blocked?.code).toBe('notNewer');
 });

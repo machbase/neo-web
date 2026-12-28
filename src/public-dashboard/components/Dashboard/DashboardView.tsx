@@ -1,3 +1,8 @@
+import { resolvePublicRequest } from '@/dashboardRuntime/boardEnv';
+import { readBoardFile, type BoardFileError } from '@/dashboardRuntime/boardFile';
+import { BoardError, BoardPath } from '@/components/dashboard/controls/BoardPath';
+import { boardNeedsRollup, useHostedBoardStartup } from '@/dashboardRuntime/boardStartup';
+import { BoardClockContext } from '@/dashboardRuntime/boardClockStore';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { localizePanelLoadError } from '@/utils/localizePanelLoadError';
 import { useTranslation } from 'react-i18next';
@@ -6,30 +11,26 @@ import { BoardRefreshChannel } from '@/extensions/host/boardActivity';
 import { BoardProviders } from '@/components/dashboard/extensions/BoardProviders';
 import Panel from '../panels/Panel';
 import { useEffect, useRef, useState } from 'react';
-import GridLayout from 'react-grid-layout';
-import { useParams } from 'react-router-dom';
-import moment from 'moment';
+import GridLayout from '@/components/dashboard/controls/GridLayout';
 import { MdRefresh } from '../../assets/icons/Icon';
-import { calcRefreshTime, setUnitTime, shiftTimeRangeBounds } from '../../utils/dashboardUtil';
+import { calcRefreshTime, shiftBoardTime } from '@/utils/dashboardUtil';
 import { GRID_LAYOUT_COLS, GRID_LAYOUT_ROW_HEIGHT } from '../../utils/constants';
 import { generateUUID, getId, isMobile } from '../../utils';
-import TimeRangeModal from '../../components/modal/TimeRangeModal';
+import TimeRangeModal from '@/components/dashboard/controls/TimeRangeModal';
 import AutoRefreshControl from '@/components/dashboard/AutoRefreshControl';
 import RangeChips from '@/components/dashboard/RangeChips';
 import DistanceRangeModal from '../modal/DistanceRangeModal';
-import { fetchBlockBaseMinMax } from '../../utils/dashboardBaseMinMax';
-import { isNumericBaseTimeBlock } from '@/utils/timeFieldColumns';
+import { fetchBlockBaseMinMax, fetchBoardTimeMinMax } from '../../utils/dashboardBaseMinMax';
+import { boardDistanceSource } from '@/utils/dashboardExport';
 import { isDistanceAnchorEdge, isDistanceEdgeSet, resolveDistanceEdge } from '@/utils/distanceRange';
-import { useDashboardTimeBounds } from '@/components/dashboard/useDashboardTimeBounds';
-import { executeQuery, fetchBlockTimeMinMax } from '../../api/repository/machiot';
-import { isBoardQueryPanel, pickBlockNameFilterValue, pickBoardTimeMinMaxPanel, shouldFetchBlockTimeMinMax } from '@/utils/dashboardTimeMinMax';
-import { convertDashboardMinMaxRows } from '@/utils/dashboardBlockColumns';
-import { CheckDataCompatibility, getPanelLoadError } from '../../utils/CheckDataCompatibility';
+import { useBoardTimeReader } from '@/components/dashboard/useDashboardTimeBounds';
+import { executeQuery } from '../../api/repository/machiot';
+import { getPanelLoadError } from '../../utils/CheckDataCompatibility';
 import { toDshPath, toDshUrlPath } from '@/utils/filePath';
-import { VariableHeader } from '../variable/VariableHeader';
-import { VARIABLE_TYPE } from '../variable';
+import { VariableChoices as VariableHeader } from '@/components/dashboard/controls/VariableChoices';
+import type { VARIABLE_TYPE } from '@/utils/dashboardTypes/variableTypes';
 import { IoMdOptions } from 'react-icons/io';
-import { VariablePreview } from '../variable/VariablePreview';
+import { VariablePreview } from '@/components/dashboard/variable/preview';
 import Footer from '../Footer/Footer';
 import { Button } from '../../../design-system/components/Button';
 import { Page } from '../../../design-system/components/Page';
@@ -37,24 +38,21 @@ import { Drawer } from '../../../design-system/components/Drawer';
 import { Share } from '../../assets/icons/Icon';
 import ShareModal from '../../components/modal/ShareModal';
 import { ErrorBoundary, ErrorCard, Toast } from '@/design-system/components';
-import { getGridPanels, toGridLayout, toGridPosition } from '@/utils/dashboardGridPosition';
+import { displayGridPanels, displayGridLayout, toGridPosition } from '@/utils/dashboardGridPosition';
 
-const DashboardView = () => {
-    const path = useParams()['*'];
-    return <BoardView key={path} path={path} />;
-};
+const DashboardView = () => <BoardPath View={BoardView} />;
 
 const BoardView = ({ path }: { path?: string }) => {
     const { t } = useTranslation();
     const sBodyRef = useRef<HTMLDivElement>(null);
-    const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; panelHeader: boolean; ownerBasePath: string }>();
-    const [sNotfound, setNotFound] = useState<boolean>(false);
-    // The file exists but is not a board that can be read — told apart from a missing one (#1561).
-    const [sUnreadable, setUnreadable] = useState<boolean>(false);
+    const [sBoardInformation, setBoardInformation] = useState<{ dashboard: any; name: string; id: string; savedBoardId?: string; panelHeader: boolean; ownerBasePath: string }>();
+    const [fileError, setFileError] = useState<BoardFileError>();
     const [sIsTimeRangeModal, setIsTimeRangeModal] = useState<boolean>(false);
     const sIsMobile = isMobile();
     const [refreshChannel] = useState(() => new BoardRefreshChannel());
-    const [sBoardTimeMinMax, resolveBoardTime] = useDashboardTimeBounds();
+    const rollupRequired = !!sBoardInformation && boardNeedsRollup(sBoardInformation.dashboard.panels, sBoardInformation.dashboard.variables);
+    const startup = useHostedBoardStartup(rollupRequired);
+    const [sBoardTimeMinMax, resolveBoardTime, sourcePending, selectedTime, clock, readClock] = useBoardTimeReader(fetchBoardTimeMinMax, undefined, sBoardInformation?.dashboard.variables);
     const sBoardRef = useRef<any>(undefined);
     // Bumped on every refresh tick so the countdown ring restarts with the fetch rather than free-running.
     const [sRingCycleId, setRingCycleId] = useState<number>(0);
@@ -68,29 +66,11 @@ const BoardView = ({ path }: { path?: string }) => {
 
     const getDshFile = useLatest(async (aFileName: string | undefined) => {
         if (!aFileName) return;
-        try {
-            const cleanFileName = aFileName.replace('board/', '');
-            // share links (/web/ui/board/...) land here: real file name now, old extension-less links still work
-            const response = await fetch(`/db/tql${toDshUrlPath(cleanFileName)}`);
-            if (response.ok) {
-                const sResult = await response.text();
-                let sParsedRes: any;
-                try {
-                    sParsedRes = CheckDataCompatibility(sResult, 'dsh');
-                } catch {
-                    setUnreadable(true);
-                    return;
-                }
-                await handleDashboardTimeRange(sParsedRes.dashboard.timeRange.start, sParsedRes.dashboard.timeRange.end, sParsedRes);
-
-                setBoardInformation({ ...sParsedRes, id: sParsedRes.id ?? generateUUID(), ownerBasePath: toDshPath(cleanFileName) });
-                setNotFound(false);
-            } else {
-                setNotFound(true);
-            }
-        } catch (error) {
-            setNotFound(true);
-        }
+        const result = await readBoardFile(() => fetch(resolvePublicRequest({ target: 'boardFile' }).endpoint + toDshUrlPath(aFileName)));
+        if (result.error) return setFileError(result.error);
+        const board = result.board;
+        void handleDashboardTimeRange(board.dashboard.timeRange.start, board.dashboard.timeRange.end, board);
+        setBoardInformation({ ...board, savedBoardId: board.id, id: board.id ?? generateUUID(), ownerBasePath: toDshPath(aFileName) });
     });
 
     const variableButtonRef = useRef<HTMLDivElement>(null);
@@ -100,32 +80,12 @@ const BoardView = ({ path }: { path?: string }) => {
             dashboard: { ...sBoardInformation?.dashboard, variables: updateVarList },
         };
         setBoardInformation(updateBoardInfo as any);
-        handleRefresh();
+        const { start, end } = updateBoardInfo.dashboard.timeRange;
+        void resolveBoardTime(start, end, updateBoardInfo.dashboard.panels, 'variables', GenChartVariableId, updateVarList);
         setVariableCollapse(false);
     };
     const handleDashboardTimeRange = (start: any, end: any, board = sBoardInformation, autoRefresh = false) =>
-        resolveBoardTime(start, end, fetchTableTimeMinMax(board), autoRefresh ? 'autoRefresh' : undefined);
-    const defaultMinMax = () => {
-        const sNowTime = moment().unix() * 1000;
-        const sNowTimeMinMax = { min: moment(sNowTime).subtract(1, 'h').unix() * 1000, max: sNowTime };
-        return sNowTimeMinMax;
-    };
-    const fetchTableTimeMinMax = async (aBoardInfo: any): Promise<{ min: number; max: number }> => {
-        // Source the board time min/max from a TIME (non-distance) panel — distance panels self-resolve.
-        const sTargetPanel = pickBoardTimeMinMaxPanel(aBoardInfo.dashboard.panels);
-        // No usable candidate (e.g. a TQL-only board). Without this guard the TypeError below
-        // stops handleRefresh before GenChartVariableId(), leaving Refresh silently dead.
-        if (!sTargetPanel?.blockList?.length) return defaultMinMax();
-        const sTargetTag = sTargetPanel.blockList[0];
-        const sCustomTag = pickBlockNameFilterValue(sTargetTag);
-        if (shouldFetchBlockTimeMinMax(sTargetTag, sCustomTag)) {
-            if (sTargetTag.customTable) return defaultMinMax();
-            const sSvrResult = await fetchBlockTimeMinMax(sTargetTag, sCustomTag);
-            const sResult = convertDashboardMinMaxRows(sSvrResult, sTargetTag);
-            if (!sResult) return defaultMinMax();
-            return sResult;
-        } else return defaultMinMax();
-    };
+        resolveBoardTime(start, end, board?.dashboard.panels, autoRefresh ? 'autoRefresh' : undefined, undefined, board?.dashboard.variables);
     // A panel's own refresh interval, changed from the panel itself. Local to this view — there is
     // nothing to save here — but it drives the same per-panel timer the editor's setting does.
     const changePanelRefresh = (aPanelId: string, aRefresh: string) => {
@@ -151,13 +111,15 @@ const BoardView = ({ path }: { path?: string }) => {
     // same resolution rule: an anchored edge is measured first, then written out as coordinates.
     const moveDistanceRange = async (aDir: 'l' | 'r') => {
         const sDR = sBoardInformation?.dashboard?.distanceRange ?? {};
-        const sDistancePanel = sBoardInformation?.dashboard?.panels?.find((aPanel: any) => isBoardQueryPanel(aPanel) && isNumericBaseTimeBlock(aPanel.blockList?.[0]));
         const sAnchored = isDistanceAnchorEdge(sDR.start) || isDistanceAnchorEdge(sDR.end);
         let sFrom = Number(sDR.start);
         let sTo = Number(sDR.end);
         if (sAnchored || !isDistanceEdgeSet(sDR.start) || !isDistanceEdgeSet(sDR.end) || !Number.isFinite(sFrom) || !Number.isFinite(sTo)) {
-            const sBounds = await fetchBlockBaseMinMax(sDistancePanel?.blockList?.[0]);
-            if (!sBounds) return;
+            const key = readClock().key;
+            const source = boardDistanceSource(sBoardInformation?.dashboard);
+            if (!source) return;
+            const sBounds = await fetchBlockBaseMinMax(source.block, source.keys);
+            if (!sBounds || key !== readClock().key) return;
             sFrom = resolveDistanceEdge(sDR.start, sBounds) ?? sBounds.min;
             sTo = resolveDistanceEdge(sDR.end, sBounds) ?? sBounds.max;
         }
@@ -165,24 +127,8 @@ const BoardView = ({ path }: { path?: string }) => {
         applyDistanceRange({ start: Math.round(sFrom + sShift), end: Math.round(sTo + sShift) });
     };
     const moveTimeRange = (aItem: string) => {
-        if (!sBoardInformation || !sBoardTimeMinMax) return;
-        let sStartTimeBeforeStart = sBoardInformation?.dashboard.timeRange.start;
-        let sStartTimeBeforeEnd = sBoardInformation?.dashboard.timeRange.end;
-
-        if (String(sStartTimeBeforeStart).includes('now') || String(sStartTimeBeforeEnd).includes('now')) {
-            sStartTimeBeforeStart = setUnitTime(sStartTimeBeforeStart);
-            sStartTimeBeforeEnd = setUnitTime(sStartTimeBeforeEnd);
-        }
-        if (String(sStartTimeBeforeStart).includes('last') || String(sStartTimeBeforeEnd).includes('last')) {
-            sStartTimeBeforeStart = setUnitTime(sBoardTimeMinMax.min);
-            sStartTimeBeforeEnd = setUnitTime(sBoardTimeMinMax.max);
-        }
-        if (String(sStartTimeBeforeStart) === '' || String(sStartTimeBeforeEnd) === '') {
-            sStartTimeBeforeStart = sBoardTimeMinMax.min;
-            sStartTimeBeforeEnd = sBoardTimeMinMax.max;
-        }
-
-        const { start: sStartTime, end: sEndTime } = shiftTimeRangeBounds(sStartTimeBeforeStart, sStartTimeBeforeEnd, aItem);
+        if (!sBoardInformation || !selectedTime) return;
+        const { start: sStartTime, end: sEndTime } = shiftBoardTime(sBoardInformation.dashboard.timeRange, selectedTime, aItem);
 
         setBoardInformation((aPrev: any) => {
             return {
@@ -203,7 +149,9 @@ const BoardView = ({ path }: { path?: string }) => {
     const handleRefresh = async () => {
         if (!sBoardInformation) return;
         const { start, end } = sBoardInformation.dashboard.timeRange;
-        if (await resolveBoardTime(start, end, fetchTableTimeMinMax(sBoardInformation), 'refresh')) GenChartVariableId();
+        const refresh = resolveBoardTime(start, end, sBoardInformation.dashboard.panels, 'refresh', GenChartVariableId);
+        if (rollupRequired) void startup?.load();
+        await refresh;
     };
     // Board-wide auto refresh — updating timeRange.refresh re-runs the interval effect below ([sBoardInformation]).
     const changeAutoRefresh = (aRefresh: string) => {
@@ -324,8 +272,6 @@ const BoardView = ({ path }: { path?: string }) => {
     }, []);
 
     useEffect(() => {
-        const sIsLogin = localStorage.getItem('accessToken');
-        if (!sIsLogin) localStorage.setItem('view', JSON.stringify({ path: '/view/' + path }));
         void getDshFile.current(path);
         GenChartVariableId();
     }, [path, getDshFile]);
@@ -337,15 +283,8 @@ const BoardView = ({ path }: { path?: string }) => {
         aClose(false);
         showTranslatedToast(Toast.error, t => t('dashboard-errors.dialog-failed.error', { reason: aError?.message ?? String(aError) }));
     };
-    return sNotfound || sUnreadable ? (
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', position: 'fixed', inset: '16px' }}>
-            {sUnreadable ? (
-                <span data-testid="dashboard-unreadable">{t('dashboard-view.damaged-file.error')}</span>
-            ) : (
-                <span data-testid="dashboard-not-found">{t('dashboard-errors.not-found.error')}</span>
-            )}
-        </div>
-    ) : (
+    if (fileError) return <BoardError error={fileError} />;
+    return (
         <>
             <Page style={{ width: '100vw', height: '100vh' }} data-testid="public-dashboard-board">
                 <Page.Header>
@@ -373,7 +312,7 @@ const BoardView = ({ path }: { path?: string }) => {
                                 the time one. */}
                             <RangeChips
                                 pBoardInfo={sBoardInformation}
-                                pOnShiftTime={moveTimeRange}
+                                pOnShiftTime={sourcePending ? undefined : moveTimeRange}
                                 pOnShiftDist={moveDistanceRange}
                                 pOnEditTime={() => setIsTimeRangeModal(true)}
                                 pOnEditDist={() => setIsDistanceModal(true)}
@@ -385,11 +324,12 @@ const BoardView = ({ path }: { path?: string }) => {
                 </Page.Header>
                 <Page.Body ref={sBodyRef} footer>
                     <ErrorBoundary name="view:board" variant="region">
-                        <BoardProviders refresh={refreshChannel} boardRange={sBoardTimeMinMax} groups={sBoardInformation?.dashboard.syncGroups}>
+                        <BoardClockContext.Provider value={clock}>
+                        <BoardProviders panels={sBoardInformation?.dashboard.panels} refresh={refreshChannel} sourcePending={sourcePending} boardRange={clock.frame.kind === 'ready' ? sBoardTimeMinMax : null} groups={sBoardInformation?.dashboard.syncGroups}>
                         <GridLayout
                             className="layout"
                             useCSSTransforms={false}
-                            layout={sBoardInformation && toGridLayout(sBoardInformation.dashboard.panels)}
+                            layout={sBoardInformation && displayGridLayout(sBoardInformation.dashboard.panels)}
                             cols={GRID_LAYOUT_COLS}
                             autoSize={true}
                             rowHeight={GRID_LAYOUT_ROW_HEIGHT}
@@ -399,14 +339,14 @@ const BoardView = ({ path }: { path?: string }) => {
                         >
                             {sBoardInformation &&
                                 sBoardInformation.dashboard &&
-                                getGridPanels(sBoardInformation.dashboard.panels).map((aItem: any) => {
+                                displayGridPanels(sBoardInformation.dashboard.panels).map(({ panel: aItem, i, readOnly }) => {
                                     // A panel the loader could not repair is kept as saved; it shows as its own error card.
                                     const sLoadError = getPanelLoadError(aItem);
                                     const sPosition = toGridPosition(aItem);
                                     return (
                                         <div
-                                            key={aItem.id}
-                                            data-testid={`panel-${encodeURIComponent(aItem.id)}`}
+                                            key={i} aria-readonly={readOnly}
+                                            data-testid={`panel-${encodeURIComponent(i)}`}
                                             data-grid={{
                                                 x: sIsMobile ? 0 : sPosition.x,
                                                 y: sPosition.y,
@@ -416,24 +356,24 @@ const BoardView = ({ path }: { path?: string }) => {
                                         >
                                             {sLoadError ? (
                                                 <ErrorCard
-                                                    name={`dsh-panel:${aItem.id}`}
+                                                    name={`dsh-panel:${i}`}
                                                     variant="unit"
                                                     title={t('taz-board.unreadable.title')}
                                                     message={t('dashboard-errors.unreadable-message.error', { reason: localizePanelLoadError(sLoadError, t) })}
                                                 />
                                             ) : (
-                                                <ErrorBoundary name={`dsh-panel:${aItem.id}`} variant="unit" resetKeys={[aItem]}>
+                                                <ErrorBoundary name={`dsh-panel:${i}`} variant="unit" resetKeys={[aItem]}>
                                                     <Panel
                                                         ownerBasePath={sBoardInformation.ownerBasePath}
                                                         pBoardInfo={sBoardInformation}
-                                                        pPanelInfo={aItem}
+                                                        pPanelInfo={readOnly ? { ...aItem, id: i } : aItem}
                                                         pParentWidth={!sIsMobile && sBodyRef?.current?.clientWidth ? sBodyRef.current.clientWidth : aItem.w}
                                                         pChartVariableId={sChartVariableId}
                                                         pIsHeader={false}
                                                         pLoopMode={sBoardInformation?.dashboard.timeRange.refresh !== 'Off' || aItem?.timeRange?.refresh !== 'Off' ? true : false}
                                                         pBoardTimeMinMax={sBoardTimeMinMax}
                                                         pIsActiveTab={true}
-                                                        pOnChangePanelRefresh={changePanelRefresh}
+                                                        pOnChangePanelRefresh={readOnly ? undefined : changePanelRefresh}
                                                     />
                                                 </ErrorBoundary>
                                             )}
@@ -442,6 +382,7 @@ const BoardView = ({ path }: { path?: string }) => {
                                 })}
                         </GridLayout>
                         </BoardProviders>
+                        </BoardClockContext.Provider>
                     </ErrorBoundary>
 
                     <Drawer.Root isOpen={sVariableCollapse} onClose={() => setVariableCollapse(false)} position="left" width={300} overlay={false} usePortal={false}>

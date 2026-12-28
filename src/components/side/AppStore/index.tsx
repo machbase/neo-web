@@ -1,3 +1,4 @@
+import { useRecoveredUninstall } from './pkgLifecycle/usePkgCommand';
 import { useTranslation } from 'react-i18next';
 import './index.scss';
 import { MdRefresh } from 'react-icons/md';
@@ -136,6 +137,19 @@ export const AppStoreSide = () => {
                 rebuildCatalog(set).done,
         []
     );
+    const refreshRemoved = useRecoveredUninstall();
+    const refreshJob = async (removed?: string) => {
+        if (!removed) return pkgsSearch();
+        // The uninstall rebuild publishes its own catalog. Retire both passes
+        // of a search that may still hold the removed job in its local snapshot.
+        const token = ++buildTokenRef.current;
+        setCatalogLoading(true);
+        try {
+            await refreshRemoved(removed, () => buildTokenRef.current === token);
+        } finally {
+            if (buildTokenRef.current === token) setCatalogLoading(false);
+        }
+    };
     const pkgsSearch = async () => {
         setSearchPkgName(sSearchTxt.trim());
         const token = ++buildTokenRef.current;
@@ -168,7 +182,7 @@ export const AppStoreSide = () => {
     // button visibility AND the running/stopped toggle in the catalog.
     useEffect(() => {
         const installed = sPossiblePkgList
-            .filter((p: any) => !!p?.installed_frontend)
+            .filter((p: any) => p?.installed_frontend && !p.pendingJob)
             .map((p: any) => p.name as string);
         const installedSet = new Set(installed);
 
@@ -337,7 +351,7 @@ export const AppStoreSide = () => {
                                 pOnRetry={handleRefresh}
                             />
                         )}
-                        <AppList pList={sShownPkgList} pStatus="POSSIBLE" refresh={pkgsSearch} onPlan={(request, card) => setPlanWindow({ request, card, key: Date.now() })} />
+                        <AppList pList={sShownPkgList} pStatus="POSSIBLE" refresh={refreshJob} onPlan={(request, card) => setPlanWindow({ request, card, key: Date.now() })} />
                         {/* the search matched nothing: an empty panel would read as an empty store */}
                         {sSearchName && (sPossiblePkgList ?? []).length === 0 && !sCatalogLoading && !sCatalogStatus.serverError && (
                             <div className="pkg-type-filter-empty" data-testid="packages-search-empty">

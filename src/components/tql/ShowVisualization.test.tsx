@@ -1,10 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
-import { ShowVisualization as Main } from './ShowVisualization';
-import { ShowVisualization as Public } from '@/public-dashboard/components/tql/ShowVisualization';
+import { ShowVisualization as Main } from '@/components/tql/ShowVisualization';
 import { appendScriptAlways, appendScriptOnce } from '@/assets/ts/ScriptRegister';
 import * as echarts from 'echarts';
 import { createRef } from 'react';
-import { geomapRequestId } from '@/components/dashboard/extensions/useChartRequest';
+import { geomapRequestId } from '@/components/dashboard/panelTypes/chartPipeline/chartRender';
 
 jest.mock('@/plugin/echartsRuntime', () => ({ ...jest.requireActual('@/plugin/echartsRuntime'), loadEcharts: async () => undefined }));
 jest.mock('@/assets/ts/ScriptRegister', () => ({
@@ -12,6 +11,7 @@ jest.mock('@/assets/ts/ScriptRegister', () => ({
     appendScriptOnce: jest.fn(),
     appendScriptAlways: jest.fn(),
 }));
+const Public = (props: React.ComponentProps<typeof Main>) => <Main {...props} inline />;
 const surfaces = [['main', Main], ['public', Public]] as const;
 const style = { width: '200px', height: '100px' };
 const originalFetch = global.fetch;
@@ -170,6 +170,40 @@ describe.each(surfaces)('%s TQL response', (surface, Visual) => {
         expect(Reflect.get(window, id).map.tile).toBe('second.png');
         view.unmount();
         expect(Reflect.get(window, id)).toBeUndefined();
+    });
+
+    test('TQL refresh follows new data until the user moves the map, then keeps that view across fresh tiles', async () => {
+        let latitude = 35;
+        function makeMap(element: HTMLElement, tile: string) {
+            let center = { lat: latitude++, lng: 128 };
+            let zoom = 8;
+            return { ...createTestMap(element, tile), getCenter: () => center, getZoom: () => zoom,
+                setView: (next: typeof center, level: number) => { center = next; zoom = level; } };
+        }
+        const create = jest.fn(makeMap);
+        const mapAt = (n: number) => create.mock.results[n].value as ReturnType<typeof makeMap>;
+        Reflect.set(window, 'createTestMap', create);
+        // An automatic tick changes the request and the generated map ID.
+        // Only an explicit refresh or variable selection changes the panel key.
+        const panel = createRef<HTMLDivElement>();
+        const scene = (n: number) => <div ref={panel} data-chart-request={n}>
+            <Visual pLoopMode pPanelType="Tql chart" pPanelId="tour-panel" pPanelRef={panel} pChartRequest={n}
+                pData={mapResponse('Tour_' + surface + n, n + '.png')} />
+        </div>;
+        const view = render(scene(0));
+        await act(async () => {});
+        view.rerender(scene(1));
+        await act(async () => {});
+        expect(mapAt(1).getCenter().lat).toBe(36);
+        const moved = { lat: 37.51, lng: 127.02 };
+        mapAt(1).setView(moved, 15);
+        for (const n of [2, 3]) {
+            view.rerender(scene(n));
+            await act(async () => {});
+            expect(mapAt(n).tile).toBe(n + '.png');
+            expect(mapAt(n).getCenter()).toEqual(moved);
+            expect(mapAt(n).getZoom()).toBe(15);
+        }
     });
 
     test('only a built-in map reuses the view and applies the explicit zoom toggle', async () => {
@@ -497,7 +531,345 @@ test.each(surfaces)('%s fits a chart first painted in a hidden panel without dow
     } finally { global.ResizeObserver = original; panel.remove(); }
 });
 
+describe.each(surfaces)('%s zoom across a TQL refresh', (_, Visual) => {
+    test.each([false, true])('disabling inside zoom resets only its axis (linked slider: %s)', async linked => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'zoomControls';
+        let disabled = false;
+        let value = 2;
+        const config = () => ({
+            animation: false, xAxis: { type: 'value', min: 0, max: 100 }, yAxis: { min: 0, max: 10 },
+            dataZoom: [
+                { type: 'inside', xAxisIndex: 0, disabled, start: 0, end: 100 },
+                { type: 'inside', yAxisIndex: 0, start: 0, end: 100 },
+                ...(linked ? [{ type: 'slider', xAxisIndex: 0 }] : []),
+            ],
+            series: [{ type: 'line', data: [[10, 1], [45, value], [85, 3]] }],
+        });
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `
+            echarts.init(document.getElementById('${id}'), null, {renderer:'svg',width:360,height:200})
+                .setOption(${JSON.stringify(config())})` })) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="same" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/line.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const refresh = async () => { view.rerender(scene()); await act(async () => {}); };
+        const check = (start: number, end: number, count: number) => {
+            const model = (chart() as any).getModel();
+            expect(model.getComponent('dataZoom', 0).option).toMatchObject({ disabled, start, end });
+            expect(model.getComponent('dataZoom', 1).option).toMatchObject({ start: 5, end: 90 });
+            expect(model.getSeriesByIndex(0).getData().count()).toBe(count);
+            expect(model.getSeriesByIndex(0).option.data[1]).toEqual([45, value]);
+        };
+        chart().dispatchAction({ type: 'dataZoom', dataZoomIndex: 0, start: 20, end: 60 });
+        chart().dispatchAction({ type: 'dataZoom', dataZoomIndex: 1, start: 5, end: 90 });
+        check(20, 60, 1);
+        value = 4;
+        await refresh();
+        check(20, 60, 1);
+        disabled = true;
+        await refresh();
+        check(0, 100, 3);
+        disabled = false;
+        await refresh();
+        check(0, 100, 3);
+    });
+
+    test.each(['axis bounds', 'value window'])('new %s take precedence even with identical default percentages', async mode => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'movingWindow';
+        let min = 0;
+        const config = () => ({
+            animation: false,
+            xAxis: { type: 'value', ...(mode === 'axis bounds' ? { min, max: min + 100 } : { scale: true }) },
+            yAxis: {},
+            dataZoom: [{ type: 'inside', ...(mode === 'axis bounds' ? { start: 20, end: 80 } : { startValue: min + 20, endValue: min + 80 }) }],
+            series: [{ type: 'line', data: [[min, 1], [min + 40, 2], [min + 100, 3]] }],
+        });
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `
+            echarts.init(document.getElementById('${id}'), null, {renderer:'svg',width:360,height:200})
+                .setOption(${JSON.stringify(config())})` })) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="same" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/line.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const zoomRange = () => (chart().getOption().dataZoom as { startValue: number; endValue: number }[])[0];
+        chart().dispatchAction({ type: 'dataZoom', start: 30, end: 50 });
+        view.rerender(scene());
+        await act(async () => {});
+        expect(zoomRange()).toMatchObject({ startValue: 30, endValue: 50 });
+        min = 100;
+        view.rerender(scene());
+        await act(async () => {});
+        expect(zoomRange()).toMatchObject({ startValue: 120, endValue: 180 });
+    });
+
+    test.each(['geo', 'map'])('%s preserves a user pan and zoom only for the same map and defaults', async kind => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'geoCycle';
+        const square = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'demo' },
+            geometry: { type: 'Polygon', coordinates: [[[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]]] } }] } as const;
+        for (const name of ['square', 'other']) echarts.registerMap(name, JSON.parse(JSON.stringify(square)));
+        let map = 'square';
+        let zoom = 1;
+        global.fetch = jest.fn(async () => {
+            const control = { roam: true, map, zoom };
+            const options = kind === 'geo' ? { geo: control } : { series: [{ type: 'map', ...control, data: [{ name: 'demo', value: 5 }] }] };
+            return { ok: true, text: async () => `echarts.init(document.getElementById('${id}'), null, { renderer: 'svg', width: 200, height: 100 })
+                .setOption(${JSON.stringify({ animation: false, ...options })})` };
+        }) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="area" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/area.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const area = () => (chart().getOption()[kind === 'geo' ? 'geo' : 'series'] as { zoom: number; center: number[] }[])[0];
+        const roam = () => chart().dispatchAction({ type: 'geoRoam', componentType: kind === 'geo' ? 'geo' : 'series',
+            geoIndex: 0, seriesIndex: 0, zoom: 1.5, originX: 64, originY: 29 });
+        const update = async () => { view.rerender(scene()); await act(async () => {}); };
+        roam();
+        const center = area().center;
+        expect(area().zoom).toBe(1.5);
+        await update();
+        expect(area()).toMatchObject({ zoom: 1.5, center });
+        map = 'other';
+        await update();
+        expect(area().zoom).toBe(1);
+        roam();
+        zoom = 2;
+        await update();
+        expect(area().zoom).toBe(2);
+    });
+
+    test('timeline restores the selected frame with fresh data and respects a changed timeline', async () => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'timeCycle';
+        let frames = ['first', 'second'];
+        let revision = 1;
+        let initial = 0;
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `
+            echarts.init(document.getElementById('${id}'), null, { renderer:'svg', width:200, height:100 })
+                .setOption({ baseOption:{ animation:false, timeline:{ axisType:'category', currentIndex:${initial}, data:${JSON.stringify(frames)} } },
+                    options:${JSON.stringify(frames.map(name => ({ title: { text: name + revision } })))} })` })) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="clock" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/clock.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const title = () => (chart().getOption().title as { text: string }[])[0].text;
+        const update = async () => { view.rerender(scene()); await act(async () => {}); };
+        chart().dispatchAction({ type: 'timelineChange', currentIndex: 1 });
+        expect(title()).toBe('second1');
+        revision++;
+        await update();
+        expect(title()).toBe('second2');
+        frames = ['a', 'b'];
+        await update();
+        expect(title()).toBe('a2');
+        initial = 1;
+        await update();
+        expect(title()).toBe('b2');
+    });
+
+    test('a graph keeps its zoom and center across generated chart IDs until the panel or defaults change', async () => {
+        Reflect.set(window, 'echarts', echarts);
+        let id = 'graphCycle';
+        let zoom = 1;
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `(() => {
+            const chart = echarts.init(document.getElementById('${id}'), null, { renderer: 'svg', width: 200, height: 100 });
+            chart.setOption({ animation: false, series: [{type:'graph', roam:true, zoom:${zoom},
+                data:[{name:'a',x:0,y:0},{name:'b',x:100,y:100}],links:[{source:0,target:1}]}] });
+        })()` })) as jest.Mock;
+        const scene = (panel: string) => <Visual pLoopMode pPanelId={panel} pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/graph.js'] }} />;
+        const view = render(scene('a'));
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const graph = () => (chart().getOption().series as { zoom: number; center: number[] }[])[0];
+        const roam = () => chart().dispatchAction({ type: 'graphRoam', seriesIndex: 0, zoom: 1.5, originX: 64, originY: 29 });
+        const update = async (panel: string) => { view.rerender(scene(panel)); await act(async () => {}); };
+        roam();
+        const center = graph().center;
+        expect(graph().zoom).toBe(1.5);
+        id = 'graphAgain';
+        await update('a');
+        expect(graph()).toMatchObject({ zoom: 1.5, center });
+        await update('b');
+        expect(graph().zoom).toBe(1);
+        roam();
+        zoom = 2;
+        await update('b');
+        expect(graph().zoom).toBe(2);
+    });
+
+    test.each(['inside', 'slider'])('%s zoom follows the same live panel and respects new defaults', async type => {
+        Reflect.set(window, 'echarts', echarts);
+        let id = 'zoomCycle';
+        let start = 0;
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `(() => {
+            const chart = echarts.init(document.getElementById('${id}'), null, { renderer: 'svg', width: 200, height: 100 });
+            chart.setOption({ animation: false, xAxis: {type: 'value'}, yAxis: {type: 'value'},
+                dataZoom: [{type: '${type}', xAxisIndex: 0, start: ${start}}], series: [{type:'line', data:[[0,1],[2,3],[10,1]]}] });
+        })()` })) as jest.Mock;
+        const scene = (key: string, loop = true) => <Visual pLoopMode={loop} pPanelId={key} pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/line.js'] }} />;
+        const view = render(scene('p1'));
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const zoom = () => chart().dispatchAction({ type: 'dataZoom', start: 20, end: 60 });
+        const range = () => {
+            const { start, end } = (chart().getOption().dataZoom as { start: number; end: number }[])[0];
+            return [start, end];
+        };
+        const update = async (key: string, loop = true) => { view.rerender(scene(key, loop)); await act(async () => {}); };
+        const before = chart();
+        zoom();
+        expect(range()).toEqual([20, 60]);
+        await update('p1');
+        expect(before.isDisposed()).toBe(true);
+        expect(range()).toEqual([20, 60]);
+        // Without chartID() Neo assigns a fresh identifier on every TQL execution.
+        id = 'nextZoomCycle';
+        await update('p1');
+        expect(range()).toEqual([20, 60]);
+        await update('p2');
+        expect(range()).toEqual([0, 100]);
+        zoom();
+        start = 10;
+        await update('p2');
+        expect(range()).toEqual([10, 100]);
+        zoom();
+        await update('p2', false);
+        expect(range()).toEqual([10, 100]);
+        zoom();
+        await update('p2', true);
+        expect(range()).toEqual([20, 60]);
+    });
+});
+
 describe.each(surfaces)('%s legend across a board refresh', (_, Visual) => {
+    test('continuous range and selected bar follow fresh values only for the same panel, items and defaults', async () => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'barRefresh';
+        let value = 30;
+        let names = ['a', 'b'];
+        let range = [0, 100];
+        let selected = '';
+        global.fetch = jest.fn(async () => {
+            const data = names.map(name => ({ name, value, selected: name === selected }));
+            return { ok: true, text: async () => `
+                echarts.init(document.getElementById('${id}'), null, { renderer: 'svg', width: 360, height: 200 })
+                    .setOption({ animation:false, xAxis:{type:'category'}, yAxis:{},
+                        visualMap:{type:'continuous', min:0, max:100, calculable:true, range:${JSON.stringify(range)}},
+                        series:[{type:'bar', selectedMode:'multiple', data:${JSON.stringify(data)}}] })` };
+        }) as jest.Mock;
+        const scene = (panel: string) => <Visual pLoopMode pPanelId={panel} pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/bar.js'] }} />;
+        const view = render(scene('a'));
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const update = async (panel = 'a') => { view.rerender(scene(panel)); await act(async () => {}); };
+        const state = () => {
+            const option = chart().getOption() as any;
+            const series = option.series[0];
+            return [option.visualMap[0].range.slice(), !!series.selectedMap?.a, !!series.selectedMap?.b, series.data[1].value];
+        };
+        const choose = () => {
+            chart().dispatchAction({ type: 'selectDataRange', visualMapIndex: 0, selected: [25, 70] });
+            chart().dispatchAction({ type: 'select', seriesIndex: 0, dataIndex: 1 });
+        };
+        choose();
+        expect(state()).toEqual([[25, 70], false, true, 30]);
+        value = 45;
+        await update();
+        expect(state()).toEqual([[25, 70], false, true, 45]);
+        await update();
+        expect(state()).toEqual([[25, 70], false, true, 45]);
+        await update('other');
+        expect(state()).toEqual([[0, 100], false, false, 45]);
+        choose();
+        names = ['new', 'b'];
+        await update('other');
+        expect(state()).toEqual([[0, 100], false, false, 45]);
+        choose();
+        range = [10, 90];
+        selected = 'new';
+        await update('other');
+        expect(state()).toEqual([[10, 90], false, false, 45]);
+        expect((chart().getOption() as any).series[0].selectedMap.new).toBe(true);
+    });
+
+    test('scroll and pie selection stay with the same panel, including deselection and fresh values', async () => {
+        Reflect.set(window, 'echarts', echarts);
+        let id = 'pieOne';
+        let value = 1;
+        let names = Array.from({ length: 18 }, (_, i) => 'slice' + i);
+        let selected = '';
+        global.fetch = jest.fn(async () => {
+            const data = names.map(name => ({ name, value, selected: name === selected }));
+            return { ok: true, text: async () => `
+                echarts.init(document.getElementById('${id}'), null, { renderer: 'svg', width: 360, height: 200 })
+                    .setOption({ animation:false, legend:{type:'scroll',width:120},
+                        series:[{type:'pie', selectedMode:'multiple', data:${JSON.stringify(data)}}] })` };
+        }) as jest.Mock;
+        const scene = (panel: string) => <Visual pLoopMode pPanelId={panel} pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/pie.js'] }} />;
+        const view = render(scene('a'));
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const update = async (panel = 'a') => { view.rerender(scene(panel)); await act(async () => {}); };
+        const state = () => {
+            const option = chart().getOption() as any;
+            const series = option.series[0];
+            return [option.legend[0].scrollDataIndex, !!series.selectedMap?.slice3, !!series.selectedMap?.slice5, series.data[0].value];
+        };
+        const choose = () => {
+            chart().dispatchAction({ type: 'legendScroll', legendIndex: 0, scrollDataIndex: 6 });
+            chart().dispatchAction({ type: 'select', seriesIndex: 0, dataIndex: 3 });
+        };
+        choose();
+        expect(state()).toEqual([6, true, false, 1]);
+        id = 'pieTwo';
+        value++;
+        await update();
+        expect(state()).toEqual([6, true, false, 2]);
+        chart().dispatchAction({ type: 'unselect', seriesIndex: 0, dataIndex: 3 });
+        await update();
+        expect(state()).toEqual([6, false, false, 2]);
+        choose();
+        await update('b');
+        expect(state()).toEqual([0, false, false, 2]);
+        choose();
+        selected = 'slice5';
+        await update('b');
+        expect(state()).toEqual([6, false, true, 2]);
+        names = ['other', 'new'];
+        await update('b');
+        expect(state()).toEqual([0, false, false, 2]);
+    });
+
+    test.each([false, true])('TQL server selections can change independently of a user toggle (batch %s)', async batch => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'serverLegend';
+        let showA = false;
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `(() => {
+            const chart = echarts.init(document.getElementById('${id}'), null, {renderer:'svg',width:360,height:200});
+            chart.setOption({ animation:false, legend:{selected:{A:${showA},B:true}},
+                series:[{type:'pie', data:[{name:'A',value:2},{name:'B',value:8},{name:'C',value:4}]}] });
+        })()` })) as jest.Mock;
+        const scene = () => <Visual pPanelType="Tql chart" pPanelId="same" pLoopMode pData={{ chartID:id, style, jsCodeAssets:['/pie.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const selected = () => (chart().getOption().legend as { selected: Record<string, boolean> }[])[0].selected;
+        expect(selected()).toEqual({ A: false, B: true });
+        showA = true;
+        view.rerender(scene());
+        await act(async () => {});
+        expect(selected()).toEqual({ A: true, B: true });
+        chart().dispatchAction({ type: 'legendToggleSelect', ...(batch ? { batch: [{ name: 'B' }, { name: 'C' }] } : { name: 'B' }) });
+        const choices = batch ? { B: false, C: false } : { B: false };
+        expect(selected()).toMatchObject(choices);
+        showA = false;
+        view.rerender(scene());
+        await act(async () => {});
+        expect(selected()).toEqual({ A: false, ...choices });
+    });
+
     test.each([false, true])('one reset, then another toggle survives panel ticks (loop %s)', async loop => {
         Reflect.set(window, 'echarts', { ...echarts, init: (element: HTMLElement, theme?: string) => echarts.init(element, theme, { renderer: 'svg' }) });
         const id = 'legendCycle';
@@ -698,4 +1070,199 @@ test('a chart does not restore a detached external ID after another element clai
         expect(firstOwner.id).toBe('');
         expect([...document.querySelectorAll('#' + id)]).toEqual([secondOwner]);
     } finally { first.unmount(); firstOwner.remove(); secondOwner.remove(); }
+});
+
+test.each(surfaces)('%s disables built-in map controls when the saved zoom flag is absent', async (_, Visual) => {
+    Reflect.set(window, 'createTestMap', createTestMap);
+    const id = 'mapNoFlag';
+    render(<Visual pLoopMode pPanelType="Geomap" pChartOpt={{}} pData={mapResponse(id, 'tile')} />);
+    await act(async () => {});
+    const map = Reflect.get(window, id).map;
+    expect(map.dragging.disable).toHaveBeenCalled();
+    expect(map.scrollWheelZoom.disable).toHaveBeenCalled();
+    expect(map.element.querySelector('.leaflet-control-zoom').style.visibility).toBe('hidden');
+});
+
+describe.each(surfaces)('%s TQL view identity', (_, Visual) => {
+    test.each([100, 50])('zooming out reveals the selected bar after a refresh (initial zoom ends at %s)', async end => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'zoomSelection';
+        const items = ['A', 'B', 'C', 'D'];
+        let value = 30;
+        const config = () => ({
+            animation: false, xAxis: { type: 'category', data: items }, yAxis: {}, dataZoom: [{ type: 'inside', start: 0, end }],
+            series: [{ type: 'bar', selectedMode: 'single', selectedMap: { A: true }, data: items.map((name, i) => ({ name, value: value + i })) }],
+        });
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `
+            echarts.init(document.getElementById('${id}'), null, {renderer:'svg',width:360,height:200})
+                .setOption(${JSON.stringify(config())})` })) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="first" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/zoom.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const series = () => (chart() as any).getModel().getSeriesByIndex(0);
+        chart().dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
+        chart().dispatchAction({ type: 'select', seriesIndex: 0, dataIndex: 3 });
+        chart().dispatchAction({ type: 'dataZoom', start: 0, end: 50 });
+        expect(series().option.selectedMap).toEqual({ D: true });
+        value = 45;
+        view.rerender(scene());
+        await act(async () => {});
+        expect((chart().getOption().dataZoom as any)[0].end).toBe(50);
+        chart().dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
+        expect(series().getSelectedDataIndices()).toEqual([3]);
+        expect(series().isSelected(3)).toBe(true);
+        expect(series().option.data[3].value).toBe(48);
+    });
+
+    test.each(['time', 'value', 'log'])('a selected bar follows its %s coordinate across refreshes', async axis => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'timeSelection';
+        let time = axis === 'time' ? 1796342400000 : 100;
+        let value = 60;
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `
+            echarts.init(document.getElementById('${id}'), null, {renderer:'svg',width:360,height:200})
+                .setOption({animation:false,xAxis:{type:'${axis}'},yAxis:{},series:[{type:'bar',selectedMode:'multiple',
+                    data:[[${time},10],[${time + 100},${value}]]}]})` })) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="first" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/bar.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const selected = () => (chart() as any).getModel().getSeriesByIndex(0).getSelectedDataIndices();
+        chart().dispatchAction({ type: 'select', seriesIndex: 0, dataIndex: 1 });
+        expect(selected()).toEqual([1]);
+        value = 45;
+        view.rerender(scene());
+        await act(async () => {});
+        expect(selected()).toEqual([1]);
+        time += 200;
+        view.rerender(scene());
+        await act(async () => {});
+        expect(selected()).toEqual([]);
+    });
+
+    test.each(['categories', 'timeline', 'frame defaults'])('controls respect a change of %s', async mode => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'viewBounds';
+        let items = ['a', 'b', 'c', 'd', 'e'];
+        let frames = ['A', 'B'];
+        let secondRange = [25, 70];
+        let value = 30;
+        const config = () => {
+            const base = { animation: false, xAxis: { type: 'category', data: items }, yAxis: {},
+                series: [{ type: 'bar', data: [15, 40, 12, value, 45] }], dataZoom: [{ type: 'inside', start: 0, end: 100 }] };
+            return mode === 'categories' ? base : {
+                baseOption: { ...base, timeline: { axisType: 'category', currentIndex: 0, data: frames },
+                    visualMap: [{ type: 'continuous', calculable: true, min: 0, max: 100, range: [0, 100] }] },
+                options: frames.map((name, i) => ({ title: { text: name }, dataZoom: [{ start: i ? 70 : 0, end: 100 }],
+                    visualMap: [{ range: i ? secondRange : [0, 100] }] })),
+            };
+        };
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `
+            echarts.init(document.getElementById('${id}'), null, { renderer:'svg', width:360, height:200 }).setOption(${JSON.stringify(config())})` })) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="first" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/bar.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const start = () => (chart().getOption().dataZoom as { start: number }[])[0].start;
+        const update = async () => { view.rerender(scene()); await act(async () => {}); };
+        if (mode !== 'categories') {
+            chart().dispatchAction({ type: 'timelineChange', currentIndex: 1 });
+            expect(start()).toBe(70);
+            expect((chart().getOption().visualMap as any[])[0].range).toEqual([25, 70]);
+            if (mode === 'frame defaults') {
+                secondRange = [30, 80];
+                await update();
+                expect(start()).toBe(70);
+                expect((chart().getOption().visualMap as any[])[0].range).toEqual(secondRange);
+                return;
+            }
+            frames = ['C', 'D'];
+        } else {
+            chart().dispatchAction({ type: 'dataZoom', start: 30, end: 80 });
+            value = 45;
+            await update();
+            expect(start()).toBe(30);
+            items = ['Toronto', 'Tokyo', 'Seoul', 'Oslo', 'Lima'];
+        }
+        await update();
+        expect(start()).toBe(0);
+        if (mode === 'timeline') expect((chart().getOption().visualMap as any[])[0].range).toEqual([0, 100]);
+    });
+
+    test.each(['restore', 'legendUnSelect', 'legendSelect'])('legend follows %s on the next refresh', async action => {
+        Reflect.set(window, 'echarts', echarts);
+        const id = 'legendRestore';
+        global.fetch = jest.fn(async () => ({ ok: true, text: async () => `
+            echarts.init(document.getElementById('${id}'), null, { renderer:'svg', width:360, height:200 })
+                .setOption({ animation:false, toolbox:{feature:{restore:{}}}, legend:{selected:{Tokyo:true,Seoul:true}},
+                    series:[{type:'pie',data:[{name:'Tokyo',value:1},{name:'Seoul',value:2}]}] })` })) as jest.Mock;
+        const scene = () => <Visual pLoopMode pPanelId="first" pPanelType="Tql chart" pData={{ chartID: id, style, jsCodeAssets: ['/legend.js'] }} />;
+        const view = render(scene());
+        await act(async () => {});
+        const chart = () => echarts.getInstanceByDom(document.getElementById(id)!)!;
+        const selected = () => (chart().getOption().legend as { selected: Record<string, boolean> }[])[0].selected.Tokyo;
+        if (action !== 'legendUnSelect') {
+            chart().dispatchAction({ type: 'legendToggleSelect', name: 'Tokyo' });
+            expect(selected()).toBe(false);
+        }
+        chart().dispatchAction({ type: action, name: 'Tokyo' });
+        expect(selected()).toBe(action !== 'legendUnSelect');
+        view.rerender(scene());
+        await act(async () => {});
+        expect(selected()).toBe(action !== 'legendUnSelect');
+    });
+
+    test('a new preview in the same panel starts on its own map', async () => {
+        const cities = [{ lat: 37.56, lng: 126.99 }, { lat: 35.16, lng: 129.06 }];
+        const create = jest.fn((element: HTMLElement, tile: string) => {
+            let center = cities.shift()!;
+            let zoom = 8;
+            return { ...createTestMap(element, tile), getCenter: () => center, getZoom: () => zoom,
+                setView: (next: typeof center, level: number) => { center = next; zoom = level; } };
+        });
+        Reflect.set(window, 'createTestMap', create);
+        const scene = (city: string) => <Visual pLoopMode={false} pPanelType="Tql chart" pPanelId="same" pData={mapResponse(city, city + '.png')} />;
+        const view = render(scene('seoul'));
+        await act(async () => {});
+        create.mock.results[0].value.setView({ lat: 37.51, lng: 127.1 }, 15);
+        view.rerender(scene('busan'));
+        await act(async () => {});
+        const map = create.mock.results[1].value;
+        expect([map.tile, map.getCenter(), map.getZoom()]).toEqual(['busan.png', { lat: 35.16, lng: 129.06 }, 8]);
+    });
+});
+
+describe.each(surfaces)('%s live TQL map ownership', (_, Visual) => {
+    test.each(['panel', 'defaults', 'both'])('uses the next live map defaults when changing %s', async change => {
+        const cities = { seoul: { lat: 37.56, lng: 126.99 }, busan: { lat: 35.16, lng: 129.06 } };
+        const create = jest.fn((element: HTMLElement, tile: keyof typeof cities) => {
+            let center = cities[tile];
+            let zoom = 8;
+            return { ...createTestMap(element, tile), getCenter: () => center, getZoom: () => zoom,
+                setView: (next: typeof center, level: number) => { center = next; zoom = level; } };
+        });
+        Reflect.set(window, 'createTestMap', create);
+        const scene = (panel: number, city: string) => <Visual pLoopMode pPanelType="Tql chart" pPanelId={'city' + panel + '-same'}
+            pData={mapResponse('Map' + panel, city)} />;
+        const view = render(scene(1, 'seoul'));
+        await act(async () => {});
+        create.mock.results[0].value.setView({ lat: 37.51, lng: 127.1 }, 15);
+        const city = change === 'panel' ? 'seoul' : 'busan';
+        view.rerender(scene(change === 'defaults' ? 1 : 2, city));
+        await act(async () => {});
+        const map = create.mock.results[1].value;
+        expect([map.tile, map.getCenter(), map.getZoom()]).toEqual([city, cities[city], 8]);
+    });
+});
+
+describe.each(surfaces)('%s Geomap title colour', (_, Visual) => {
+    test('uses black by default over map tiles and honours an explicit title colour', () => {
+        const view = render(<Visual pLoopMode pData={null} pPanelType="Geomap" pPanelId="geo-title" pTitle={{ title: 'Seoul Sensors', color: '' }} />);
+        const title = view.getByTestId('geomap-title');
+        expect(title).toHaveTextContent('Seoul Sensors');
+        expect(title.style.color).toBe('rgb(0, 0, 0)');
+        view.rerender(<Visual pLoopMode pData={null} pPanelType="Geomap" pPanelId="geo-title" pTitle={{ title: 'Seoul Sensors', color: '#123456' }} />);
+        expect(title.style.color).toBe('rgb(18, 52, 86)');
+    });
 });

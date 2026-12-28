@@ -14,6 +14,8 @@
  * for non-React call sites (e.g. monaco editor provider callbacks).
  */
 
+import axios from 'axios';
+import { getFileRequestFailureDetails } from '@/utils/fileRequestResult';
 import request from '@/api/core';
 
 export interface JsonRpcError {
@@ -108,10 +110,30 @@ export const setJsonRpcWebSocketCaller = (caller: JsonRpcWebSocketCaller | null)
  * Named wrappers SHOULD still be the public API (stack-frame traceability), but this
  * guarantees the method is recoverable from the error object alone.
  */
+type RpcTaggedError = Error & {
+    rpcMethod?: string;
+    rpcRawMessage?: string;
+    fallbackUsed?: boolean;
+};
+
+/** Extract the user-facing transport failure reason without the internal `[rpc:<method>]` diagnostic prefix. */
+export const getRpcTransportFailure = (error: unknown): { reason: string; fallbackUsed?: boolean } => {
+    if (error instanceof Error) {
+        const tagged = error as RpcTaggedError;
+        return {
+            reason: tagged.rpcRawMessage ?? error.message,
+            ...(tagged.fallbackUsed !== undefined && { fallbackUsed: tagged.fallbackUsed }),
+        };
+    }
+    return { reason: String(error) };
+};
+
 const tagRpcError = (error: unknown, method: string): never => {
     if (error instanceof Error) {
-        (error as Error & { rpcMethod?: string }).rpcMethod = method;
+        const tagged = error as RpcTaggedError;
+        tagged.rpcMethod = method;
         if (!error.message.startsWith('[rpc:')) {
+            tagged.rpcRawMessage ??= error.message;
             error.message = `[rpc:${method}] ${error.message}`;
         }
     }
@@ -172,8 +194,21 @@ export const callHttpRpc = async <T>(
     // to the JSON-RPC body itself — do NOT read `.data` again (that yields undefined).
     try {
         const response = await request.post('/api/rpc', rpcRequest, { signal });
+        const failure = getFileRequestFailureDetails(response);
+        if (failure) {
+            throw Object.assign(new Error(failure.reason), { fallbackUsed: failure.fallbackUsed });
+        }
         return response as unknown as JsonRpcResponse<T>;
     } catch (e) {
+        if (!axios.isCancel(e) && axios.isAxiosError(e) && e.code !== 'ERR_CANCELED') {
+            const failure = getFileRequestFailureDetails(e.response ?? e);
+            if (failure) {
+                const tagged = e as RpcTaggedError;
+                tagged.rpcRawMessage = failure.reason;
+                tagged.fallbackUsed = failure.fallbackUsed;
+                e.message = failure.reason;
+            }
+        }
         return tagRpcError(e, method);
     }
 };

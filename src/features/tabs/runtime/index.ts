@@ -31,7 +31,6 @@ export {
 } from './TabTargetDatabaseContext';
 export { TabSessionExitBridge } from './TabSessionExitBridge';
 export { exitTabSession, getTabSessionRevision, registerTabSessionExit, SessionExitReason } from './sessionExit';
-export { useAuthExpired } from './useAuthExpired';
 export { useTabOwner, useTabDialog } from './useTabOwner';
 export { useManagementTabs, useManagementWrite, useManagementForm, detailFields, type ManagementProps } from './managementTabs';
 export { TabSplitLayoutProvider, useTabSplitLayout } from './TabSplitLayoutContext';

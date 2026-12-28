@@ -1,4 +1,5 @@
-import { currentJob, jobRequest, UnverifiedJob } from './jobs';
+import { ASSET_SNAPSHOT, currentJob, INSTALL_EXTENSION_STATE, jobRequest, REGISTERED_ASSETS, REMOVE_UNINSTALL_DIRECTORY, UnverifiedJob } from './jobs';
+import { PACKAGE_IDENTITY } from './packageIdentity';
 import { validateExtensions } from './publish';
 import { SHA256_SCRIPT } from './sha256';
 import { assertPackageSession } from './packageSession';
@@ -8,9 +9,9 @@ import type { LifecycleContext } from '@/components/side/AppStore/pkgLifecycle/t
 // A login can change after jobRequest checks the response and before this
 // caller resumes. Only the original session can publish a UI notification.
 function notifyChange(ctx: LifecycleContext, change: Parameters<typeof notifyRegistryChange>[0]) {
-    const { session } = currentJob(ctx);
+    const { session, installName } = currentJob(ctx);
     if (session !== undefined) assertPackageSession(session);
-    notifyRegistryChange(change);
+    notifyRegistryChange(change, installName);
 }
 
 const SOURCE_FILE = `
@@ -38,57 +39,26 @@ export async function preparePublication(ctx: LifecycleContext) {
     });
 }
 
-const ASSET_PATHS = `
-function assetIdentity(url) {
-    const prefix = assetDir.slice(5) + "/";
-    if (typeof url !== "string" || !url.startsWith(prefix)) return null;
-    const match = /^(.+)\\.([a-f0-9]{64})\\.mjs$/.exec(url.slice(prefix.length));
-    return match && safeModulePath("./" + match[1] + ".js") ? { stem: match[1], hash: match[2] } : null;
-}
-`;
-
-const PRUNE_ASSETS = ASSET_PATHS + `
-function verifyAsset(url) {
-    const identity = assetIdentity(url);
-    if (!identity) throw Error("Invalid registered asset URL");
-    const path = "/work" + url, st = statPath(path);
-    if (!st || !st.isFile() || !st.size || sha256(new Uint8Array(fs.readFileSync(path, "buffer"))) !== identity.hash)
-        throw Error("Committed asset could not be verified: " + path);
-}
+const PRUNE_ASSETS = `
 function pruneAssets(assets, previousAssets) {
     const keep = new Set(Object.values(assets).concat(previousAssets));
-    function prune(dir) {
-        let removed = false;
-        for (const name of children(dir)) {
-            const file = dir + "/" + name, st = fs.lstatSync(file), url = file.slice(5);
-            if (st.isSymbolicLink()) continue;
-            if (st.isDirectory()) {
-                if (prune(file) && !children(file).length) { fs.rmdirSync(file); removed = true; }
-            } else if (st.isFile() && !keep.has(url)) {
-                const identity = assetIdentity(url);
-                if (identity && sha256(new Uint8Array(fs.readFileSync(file, "buffer"))) === identity.hash) {
-                    fs.unlinkSync(file); removed = true;
-                }
-            }
-        }
-        return removed;
+    for (const url of job.pruneAssets || []) {
+        if (keep.has(url) || !assetIdentity(url, assetDir)) continue;
+        const file = "/work" + url;
+        if (!statPath(file)) continue;
+        verifyAsset(url);
+        fs.unlinkSync(file);
+        for (let dir = parent(file); dir !== assetDir && !children(dir).length; dir = parent(dir)) fs.rmdirSync(dir);
     }
-    if (statPath(assetDir)) prune(assetDir);
 }
 `;
 
-export const RESUME_PUBLICATION = SHA256_SCRIPT + PRUNE_ASSETS + `
+export const RESUME_PUBLICATION = SHA256_SCRIPT + REGISTERED_ASSETS + PRUNE_ASSETS + `
 function resumePublication() {
     const record = fileJson(registry);
-    const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
-    if (!object(record) || record.apiVersion !== 1 || record.published !== true || !object(record.features) ||
-        !object(record.assets) || !Array.isArray(record.previousAssets)) throw Error("Invalid committed registry");
+    if (!isRegistration(record, assetDir) || !record.published) throw Error("Invalid committed registry");
     if ((job.stage === "publishing" || job.registryHash !== undefined) && sha256(new Uint8Array(fs.readFileSync(registry, "buffer"))) !== job.registryHash)
         throw Error("Committed registry changed");
-    for (const [path, url] of Object.entries(record.assets)) {
-        const identity = assetIdentity(url);
-        if (!safeModulePath(path) || !identity || identity.stem !== path.slice(2).replace(/\\.m?js$/, "")) throw Error("Invalid registered asset: " + path);
-    }
     for (const url of new Set(Object.values(record.assets).concat(record.previousAssets))) {
         verifyAsset(url);
     }
@@ -97,19 +67,29 @@ function resumePublication() {
 }
 `;
 
-export const PUBLISH = SHA256_SCRIPT + SOURCE_FILE + PRUNE_ASSETS + `
+export const PUBLISH = INSTALL_EXTENSION_STATE + SOURCE_FILE + PRUNE_ASSETS + `
 const paths = JSON.parse(String($.params.paths));
-const previous = statPath(registry) ? fileJson(registry) : null;
+const verifiedState = checkedExtensionState(job);
+if (!verifiedState && statPath(registry)) throw Error("Extension registration could not be verified.");
+const previous = verifiedState ? fileJson(registry) : null;
+const oldUrls = new Set(previous ? registeredUrls(previous) : []);
 const previousAssets = previous ? [...new Set(Object.values(previous.assets))] : [];
-for (const url of previousAssets) verifyAsset(url);
 const features = fileJson(jobDir + "/declaration.json").features;
 const assets = Object.create(null);
 const created = [];
 let swapped = false;
 try {
     if (!Array.isArray(paths) || !paths.every(safeModulePath)) throw Error("Unsafe module path");
-    // Record all possible temp locations before the first asset write.
-    job.assetModules = paths; saveJob(job);
+    // Only a withdrawn v1 record can be repaired from a fresh release. Verify
+    // retained modules outside this release before touching any files.
+    const replacements = [];
+    const stems = new Set(paths.map(path => path.slice(2).replace(/\\.m?js$/, "")));
+    for (const url of previousAssets) {
+        if (!previous.published && stems.has(assetIdentity(url, assetDir)?.stem)) replacements.push(url);
+        else verifyAsset(url);
+    }
+    // Preflight every destination before writing even the first module.
+    const writes = new Map();
     for (const path of paths) {
         const source = sourceFile(path);
         if (!source) throw Error("Missing release module: " + path);
@@ -117,15 +97,30 @@ try {
         if (!bytes.length) throw Error("Empty module: " + path);
         const stem = path.slice(2).replace(/\\.m?js$/, "");
         const target = assetDir + "/" + stem + "." + sha256(bytes) + ".mjs";
+        const url = target.slice("/work".length);
         const existed = statPath(target);
-        // Rewrite identical content atomically, also repairing a damaged old asset.
+        if (existed && (!existed.isFile() || !oldUrls.has(url))) throw Error("Unowned asset file: " + target);
+        writes.set(target, { source, existed: !!existed });
+        assets[path] = url;
+    }
+    const keep = new Set(Object.values(assets).concat(previousAssets));
+    job.pruneAssets = [...oldUrls].filter(url => !keep.has(url));
+    job.assetModules = paths;
+    saveJob(job);
+    for (const [target, { source, existed }] of writes) {
+        const bytes = new Uint8Array(fs.readFileSync(source, "buffer"));
+        if (sha256(bytes) !== assetIdentity(target.slice(5), assetDir).hash || !!statPath(target) !== existed)
+            throw Error("Module changed during publication: " + target);
         atomicWrite(target, parent(target) + "/." + jobId + ".tmp", bytes);
         if (!existed) created.push(target);
-        assets[path] = target.slice("/work".length);
     }
+    // A changed hash writes a different target. The previous URL must still
+    // verify, whether it was restored by this release or retained as-is.
+    for (const url of replacements) verifyAsset(url);
     const payload = JSON.stringify({ apiVersion: 1, published: true, assets, previousAssets, features });
     job.registryHash = sha256(require("buffer").Buffer.from(payload, "utf8"));
     job.stage = "publishing"; saveJob(job);
+    checkRegistration(verifiedState?.registration);
     atomicWrite(registry, registryTemp, payload);
     swapped = true;
     // The rename is the publication commit. Persist that fact separately so a
@@ -156,45 +151,117 @@ export async function publishAssets(ctx: LifecycleContext, paths: string[]) {
 }
 
 export async function unpublish(ctx: LifecycleContext) {
-    const status = await jobRequest<'missing' | 'unpublished' | 'changed'>(currentJob(ctx), 'unpublish', `
-        if (!statPath(registry)) return "missing";
+    const id = currentJob(ctx);
+    if (id.registered === false) return false;
+    const status = await jobRequest<'missing' | 'unpublished' | 'changed'>(id, 'unpublish', PACKAGE_IDENTITY + INSTALL_EXTENSION_STATE + `
+        packageTarget(installName);
+        if (!checkedExtensionState(job)) return "missing";
         const record = fileJson(registry);
         if (record.published === false) return "unpublished";
         record.published = false;
-        atomicWrite(registry, registryTemp, JSON.stringify(record));
+        const withdrawn = JSON.stringify(record);
+        atomicWrite(registry, registryTemp, withdrawn);
+        job.priorExtension.registration = sha256(require("buffer").Buffer.from(withdrawn, "utf8"));
         job.stage = "unpublished"; saveJob(job);
         return "changed";
-    `);
+    `).catch(error => {
+        // A lost reply can follow a committed withdrawal. Never infer a successful publish.
+        notifyChange(ctx, 'unpublish');
+        throw error;
+    });
     if (status === 'changed') notifyChange(ctx, 'unpublish');
     return status !== 'missing';
 }
 
 export async function deleteRegistration(ctx: LifecycleContext) {
-    const changed = await jobRequest<boolean>(currentJob(ctx), 'delete-registration', SHA256_SCRIPT + `
-        if (job.action === "update") {
-            const st = statPath(registry);
-            if (st && !st.isFile()) throw Error("Expected regular file: " + registry);
-            job.withdrawnHash = st && sha256(new Uint8Array(fs.readFileSync(registry, "buffer")));
+    const changed = await jobRequest<boolean>(currentJob(ctx), 'delete-registration', PACKAGE_IDENTITY + INSTALL_EXTENSION_STATE + `
+        if (job.action === "update" || job.action === "install") {
+            const verifiedState = checkedExtensionState(job);
+            if (!verifiedState) return false;
+            job.withdrawnHash = verifiedState.registration;
+            job.assetSnapshot = verifiedState.assets;
             job.stage = "pending-asset-cleanup"; job.outcome = "pending_verification"; saveJob(job);
+            // Mark only the original directory. Removal takes this job's temp file
+            // with it, even if the following journal write is interrupted.
+            const assets = statPath(assetDir);
+            if (assets) {
+                if (!assets.isDirectory()) throw Error("Unexpected file type: " + assetDir);
+                fs.closeSync(fs.openSync(assetCleanupMarker, "wx", 0o600));
+            }
+            checkRegistration(verifiedState.registration);
             return removePath(registry, false);
         }
-        const changed = removePath(registry, false);
+        // Bind both the absence of a tree and the exact contents of a present
+        // tree before removing the only record identifying its files.
+        const verifiedState = checkedExtensionState(job);
+        const urls = verifiedState ? registeredUrls(fileJson(registry)) : [];
+        verifyAssetTree(urls);
+        job.assetSnapshot = { exists: !!statPath(assetDir), digest: assetSnapshot(), urls };
+        prepareRemoval(job);
+        job.stage = "removing-registration"; saveJob(job);
+        checkRegistration(verifiedState?.registration);
+        const changed = verifiedState ? removePath(registry, false) : false;
         job.stage = "registration-removed"; saveJob(job);
         return changed;
-    `);
+    `).catch(error => {
+        // A lost reply can follow a committed withdrawal. Never infer a successful publish.
+        notifyChange(ctx, 'delete');
+        throw error;
+    });
     if (changed) notifyChange(ctx, 'delete');
+    return changed;
 }
 
-export const REMOVE_ASSETS = `
+export const CHECK_UPDATE_ASSETS = `
+    const assets = statPath(assetDir);
+    const marker = assets && assets.isDirectory() && statPath(assetCleanupMarker);
+    if (assets && (!marker || !marker.isFile() || marker.size !== 0 || job.assetSnapshot !== assetSnapshot())) {
+        throw Error("Extension assets changed. Check the directory before continuing: " + assetDir);
+    }
+`;
+
+export const REMOVE_ASSETS = REMOVE_UNINSTALL_DIRECTORY + `
     if (statPath(registry)) throw Error("Package is still registered");
-    removePath(assetDir, true);
-    job.stage = "assets-removed";
-    if (job.action === "update") job.outcome = "succeeded";
-    saveJob(job);
+    if (job.action === "uninstall") {
+        if (statPath(destination)) throw Error("Uninstall has remaining files");
+        if (statPath(hubInstallPath(installName))) throw Error("Hub installation changed during uninstall.");
+        if (job.assetSnapshot === undefined || job.stage === "removing-assets") {
+            // Old journals lack a snapshot. An interrupted delete can only be
+            // acknowledged if its directory is already absent.
+            removeUninstallDirectory(job, assetDir, "assets");
+        } else {
+            const snapshot = job.assetSnapshot;
+            function checkSnapshot() {
+                if (snapshot.exists !== !!statPath(assetDir) || snapshot.digest !== assetSnapshot())
+                    throw Error("Extension assets changed during uninstall.");
+            }
+            checkSnapshot();
+            verifyAssetTree(snapshot.urls);
+            job.stage = "removing-assets"; saveJob(job);
+            // The journal sync can take time. Do not unlink even the first
+            // file if the directory changed while that write was pending.
+            checkSnapshot();
+            if (snapshot.exists) {
+                for (const url of snapshot.urls) {
+                    verifyAsset(url);
+                    removePath("/work" + url, false);
+                    for (let dir = parent("/work" + url); dir !== assetDir && !children(dir).length; dir = parent(dir)) fs.rmdirSync(dir);
+                }
+                fs.rmdirSync(assetDir);
+            }
+            job.stage = "assets-removed"; saveJob(job);
+        }
+    } else {
+        ${CHECK_UPDATE_ASSETS}
+        removePath(assetDir, true);
+        job.stage = "assets-removed";
+        if (job.action === "update" || job.action === "install") job.outcome = "succeeded";
+        saveJob(job);
+    }
 `;
 
 export async function deleteAssets(ctx: LifecycleContext) {
-    await jobRequest(currentJob(ctx), 'delete-assets', REMOVE_ASSETS, {}, {
+    await jobRequest(currentJob(ctx), 'delete-assets', SHA256_SCRIPT + REGISTERED_ASSETS + ASSET_SNAPSHOT + REMOVE_ASSETS, {}, {
         completed: 'if (done.stage !== "assets-removed" || done.outcome !== "succeeded") throw Error("Unexpected asset cleanup outcome"); return;',
     });
 }

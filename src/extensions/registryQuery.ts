@@ -1,3 +1,4 @@
+import { resolvePublicRequest } from '@/dashboardRuntime/boardEnv';
 import { getTqlChart } from '@/api/repository/machiot';
 import { checkShareAvailable } from '@/utils/shareAvailability';
 import { SERVER_PATHS } from './serverFs';
@@ -34,7 +35,8 @@ JSON(rowsFlatten(true))`;
 export async function requestRegistry(access: 'public' | 'authenticated'): Promise<unknown> {
     if (access === 'public') {
         if (!(await checkShareAvailable())) throw new Error('Shared links are not available on this server.');
-        const response = await fetch('/db/tql', { method: 'POST', body: REGISTRY_TQL, credentials: 'omit' });
+        const plan = resolvePublicRequest({ target: 'registry' });
+        const response = await fetch(plan.endpoint, { method: plan.method, body: REGISTRY_TQL, credentials: plan.credentials });
         if (response.status !== 200) throw new Error(`Extension registry request failed (HTTP ${response.status}).`);
         return response.json();
     }

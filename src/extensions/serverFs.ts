@@ -37,6 +37,7 @@ function statPath(path, allowLeafLink = false) {
 `;
 
 export const SERVER_FS = SERVER_PATHS + `
+function hubInstallPath(name) { return jobsDir + "/.hub/" + name + ".json"; }
 function ensureDir(path) {
     const stat = statPath(path);
     if (stat) {

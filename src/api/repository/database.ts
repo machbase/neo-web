@@ -1,3 +1,5 @@
+import { checkRollupSession, createVersionProbe } from '@/dashboardRuntime/boardStartup';
+import { getRequestSession } from '../core/requestSession';
 import { SQL_BASE_LIMIT } from '@/utils/sqlFormatter';
 import request from '../core';
 import { tqlString } from '@/utils/queryText';
@@ -61,7 +63,7 @@ export const fetchQuery = async (query: string, preserveArrayNumbers = false) =>
         url: `/api/query?q=` + encodeURIComponent(query),
         ...(preserveArrayNumbers ? { preserveArrayNumbers: true } : {}),
     } as any);
-    return { svrState: sData?.success ?? false, svrData: sData?.data, svrReason: sData?.data?.reason ?? sData?.reason ?? sData?.toString() };
+    return { ...(sData?.status != null ? { status: sData.status } : {}), svrState: sData?.success === true && !(sData?.status >= 400), svrData: sData?.data, svrReason: getReasonText(sData) };
 };
 /**
  * Run SQL through TQL over POST.
@@ -107,3 +109,18 @@ export const fetchTqlQuery = async (aSql: string, aPage: number, aTake: number |
 
     return { svrState: sData?.data?.success ?? false, svrData: sData?.data?.data, svrReason: getReasonText(sData) };
 };
+
+const probeRollupVersion = createVersionProbe(() => fetchQuery('SELECT count(DATABASE_ID) FROM V$ROLLUP'), getRequestSession);
+
+export async function fetchRollupVersion() {
+    const session = getRequestSession();
+    const version = await probeRollupVersion();
+    checkRollupSession(session, getRequestSession());
+    // Home calls this again after logout has cleared DB Explorer's compatibility hint.
+    try {
+        localStorage.setItem('V$ROLLUP_VER', version);
+    } catch {
+        // Dashboard queries still have the proven version when storage is unavailable.
+    }
+    return version;
+}

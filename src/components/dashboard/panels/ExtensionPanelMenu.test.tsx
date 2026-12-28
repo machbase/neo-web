@@ -5,16 +5,15 @@ import { createNewBoardTab } from '@/components/mainContent/tabCloseUtils';
 import { TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { useToasterStore } from 'react-hot-toast';
 import { Dialog, usePanel, usePanelMenu, type ExtensionPanelMenuItem, type ExtensionPanelMenuPlacement } from '@machbase/neo-web';
-import { usePanelModule } from '../extensions/usePanelModule';
+import { usePanelModule } from '@/dashboardRuntime/usePanelModule';
 import Panel from './Panel';
 import { PanelMenuContext, PanelMenuStore } from '@/extensions/host/panelMenu';
 import { ExtensionPanelProvider } from '@/extensions/host/ExtensionPanelProvider';
 import { ReadOnlyPanelMenu } from './PanelMenuItems';
 import PublicPanel from '@/public-dashboard/components/panels/Panel';
 
-jest.mock('../extensions/usePanelModule', () => ({ ...jest.requireActual('../extensions/usePanelModule'), usePanelModule: jest.fn() }));
-jest.mock('./chart/LineChart', () => () => null);
-jest.mock('@/public-dashboard/components/panels/chart/LineChart', () => () => null);
+jest.mock('@/dashboardRuntime/usePanelModule', () => ({ ...jest.requireActual('@/dashboardRuntime/usePanelModule'), usePanelModule: jest.fn() }));
+jest.mock('@/components/dashboard/panelTypes/chartPipeline/PanelQueryController', () => () => null);
 jest.mock('react-tooltip', () => ({ Tooltip: () => null }));
 const panels = ['A', 'B'].map(id => ({ id, type: 'Extension', childBoard: '', extension: { installName: 'note', typeId: 'note', settings: { value: 1 } } }));
 const board = { ...createNewBoardTab('board'), type: 'dashboard', dashboard: { panels } };
@@ -25,6 +24,28 @@ const modeItems: ExtensionPanelMenuItem[] = all.map(surface => ({ id: surface, l
 function install(View: () => JSX.Element | null) {
     jest.mocked(usePanelModule).mockReturnValue({ state: { status: 'loaded', definition: { View }, url: '/test.mjs' }, ownerKey: 'test' } as ReturnType<typeof usePanelModule>);
 }
+
+test.each(all)('%s renders a menu icon with the live context of its own panel', surface => {
+    function Icon() {
+        const context = usePanel();
+        return <span data-testid="panel-icon">{context.surface}/{context.panel.id}/{context.panel.title}</span>;
+    }
+    install(function View() {
+        usePanelMenu([{ id: 'inspect', label: 'Inspect', icon: <Icon />, onSelect: jest.fn(), surfaces: all }]);
+        return <span>Still visible</span>;
+    });
+    const tree = (title: string) => {
+        const props = { pPanelInfo: { ...panels[1], title }, pBoardInfo: board };
+        return surface === 'main' ? <TabsTestRoot initialBoards={[board]}><Panel {...props} /></TabsTestRoot>
+            : <RecoilRoot>{surface === 'public' ? <PublicPanel {...props} /> : <Panel {...props} pIsView />}</RecoilRoot>;
+    };
+    const view = render(tree('Before'));
+    fireEvent.click(screen.getByTestId('menu-trigger'));
+    expect(screen.getByTestId('panel-icon')).toHaveTextContent(surface + '/B/Before');
+    view.rerender(tree('After'));
+    expect(screen.getByTestId('panel-icon')).toHaveTextContent(surface + '/B/After');
+    expect(screen.getByText('Still visible')).toBeVisible();
+});
 
 test.each(all)('%s preserves all anchor positions including missing ones, renders icons, filters per item and leaves settings intact', surface => {
     const original = JSON.stringify(panels);
@@ -61,6 +82,19 @@ test.each(all)('%s preserves all anchor positions including missing ones, render
     view.rerender(tree('linked.dsh'));
     verify(true);
     expect(JSON.stringify(panels)).toBe(original);
+});
+
+test.each(['standalone', 'public'] as const)('%s opens the exact saved filename including its first space', surface => {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    try {
+        const menu = (path: string) => <ReadOnlyPanelMenu surface={surface} childBoard={path} />;
+        const view = render(menu(' 002.DSH'));
+        fireEvent.click(screen.getByTestId('child-board'));
+        expect(open.mock.calls[0][0]).toEqual(expect.stringMatching(/\/%20002\.DSH$/));
+        view.rerender(menu('002.DSH'));
+        fireEvent.click(screen.getByTestId('child-board'));
+        expect(open.mock.calls[1][0]).toEqual(expect.stringMatching(/\/002\.DSH$/));
+    } finally { open.mockRestore(); }
 });
 
 test.each(['standalone', 'public'] as const)('%s restores the old link-only or empty toolbar when the last matching slot leaves', surface => {
@@ -210,5 +244,23 @@ test.each(['standalone', 'public'] as const)('%s restores focus to a remounted r
         await waitFor(() => expect(remountedTrigger).toHaveFocus());
     } finally {
         getRects.mockRestore();
+    }
+});
+
+jest.mock('mermaid', () => ({ initialize: jest.fn(), run: jest.fn() }));
+
+test.each(all)('%s keeps the portal in the panel theme and excludes light charts', async surface => {
+    install(function View() {
+        usePanelMenu([{ id: 'inspect', label: 'Inspect', onSelect: jest.fn(), surfaces: all }]);
+        return <span>Visible</span>;
+    });
+    for (const theme of ['dark', 'white']) {
+        const props = { pPanelInfo: { ...panels[0], theme }, pBoardInfo: board };
+        const view = render(surface === 'main' ? <TabsTestRoot initialBoards={[board]}><Panel {...props} /></TabsTestRoot>
+            : <RecoilRoot>{surface === 'public' ? <PublicPanel {...props} /> : <Panel {...props} pIsView />}</RecoilRoot>);
+        fireEvent.click(screen.getByTestId('menu-trigger'));
+        const menu = await screen.findByTestId('dashboard-panel-menu');
+        expect(menu.classList.contains('neo-dark-island')).toBe(theme === 'dark');
+        view.unmount();
     }
 });

@@ -1,6 +1,9 @@
 import { createCurrentDatabaseResolver, type CurrentDatabaseQuery } from './currentDatabaseResolver';
 import { getCurrentDatabaseName, getDatabases, isDatabaseWritable, resetCurrentDatabase } from './currentDatabaseState';
 
+// The public markdown renderer imports the ESM-only Mermaid package.
+jest.mock('mermaid', () => ({ initialize: jest.fn(), run: jest.fn() }));
+
 /**
  * The resolver's caching contract, which the DB Explorer's refresh now depends on.
  *
@@ -28,6 +31,41 @@ const scripted = (aReplies: (() => ReturnType<CurrentDatabaseQuery>)[]) => {
 };
 
 beforeEach(() => resetCurrentDatabase());
+
+test('Routes and PublicApp can load when the browser blocks local storage', () => {
+    const storage = jest.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+        throw new DOMException('storage policy', 'SecurityError');
+    });
+    try {
+        jest.isolateModules(() => {
+            jest.requireActual('@/Routes');
+            jest.requireActual('@/public-dashboard/PublicApp');
+        });
+    } finally {
+        storage.mockRestore();
+    }
+});
+
+test('the resolver reads the session only when a query starts', async () => {
+    const getSession = jest.fn(() => 1);
+    const resolver = createCurrentDatabaseResolver(async () => ok(ACTIVE_ONLY), getSession);
+    expect(getSession).not.toHaveBeenCalled();
+    await resolver.requireCurrentDatabase();
+    expect(getSession).toHaveBeenCalled();
+});
+
+test('an editor catalogue read falls back safely when storage access is denied', async () => {
+    const catalogue = jest.requireActual<typeof import('@/api/repository/currentDatabase')>('@/api/repository/currentDatabase');
+    const storage = jest.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+        throw new DOMException('storage policy', 'SecurityError');
+    });
+    try {
+        await expect(catalogue.ensureCurrentDatabase()).resolves.toEqual({ id: '-1', name: 'MACHBASEDB' });
+        await expect(catalogue.requireCurrentDatabase()).rejects.toMatchObject({ name: 'SecurityError' });
+    } finally {
+        storage.mockRestore();
+    }
+});
 
 describe('ensureCurrentDatabase', () => {
     test('asks once and shares the answer, so concurrent callers cannot race', async () => {
@@ -133,4 +171,60 @@ describe('refreshDatabases', () => {
 
         expect(getDatabases().map((aDb) => aDb.name)).toEqual(['MACHBASEDB', 'FACTORY_A']);
     });
+});
+
+test.each([
+    { svrState: false, status: 500, svrReason: 'Internal Server Error' },
+    { svrState: false, svrReason: 'Network error' },
+    { svrState: false },
+    ok([]), ok([ACTIVE_ONLY[1]]), ok([[null, 'bad', 'ACTIVE', '', 1, 1]]),
+])('an unproven database result is never memoised (%#)', async failure => {
+    const probe = scripted([async () => failure, async () => ok(WITH_MOUNT)]);
+    const resolver = createCurrentDatabaseResolver(probe.query);
+    await resolver.ensureCurrentDatabase();
+    expect(getDatabases()).toEqual([]);
+    await resolver.ensureCurrentDatabase();
+    expect(probe.calls()).toBe(2);
+    expect(getDatabases()).toHaveLength(3);
+});
+
+test('late ensure(A) cannot overwrite refresh(B)', async () => {
+    let finish!: (value: ReturnType<typeof ok>) => void;
+    const probe = scripted([() => new Promise(resolve => { finish = resolve; }), async () => ok([[2, 'B', 'ACTIVE', 'READ_WRITE', 1, 1]])]);
+    const resolver = createCurrentDatabaseResolver(probe.query);
+    const late = resolver.ensureCurrentDatabase();
+    await resolver.refreshDatabases();
+    finish(ok(ACTIVE_ONLY));
+    expect((await late).name).toBe('B');
+    expect(getCurrentDatabaseName()).toBe('B');
+    expect(getDatabases()).toHaveLength(1);
+});
+
+test.each(['ensureCurrentDatabase', 'refreshDatabases'] as const)('%s never hands a late caller the next login’s database', async read => {
+    let session = 1;
+    let finish!: (value: ReturnType<typeof ok>) => void;
+    const probe = scripted([
+        () => new Promise(resolve => { finish = resolve; }),
+        async () => ok([[2, 'B', 'ACTIVE', 'READ_WRITE', 1, 1]]),
+    ]);
+    const resolver = createCurrentDatabaseResolver(probe.query, () => session);
+    const late = resolver[read]();
+    session++;
+    await expect(resolver.requireCurrentDatabase()).resolves.toEqual({ id: '2', name: 'B' });
+    finish(ok(ACTIVE_ONLY));
+    await expect(late).resolves.toEqual({ id: '-1', name: 'MACHBASEDB' });
+    expect(getCurrentDatabaseName()).toBe('B');
+    expect(probe.calls()).toBe(2);
+});
+
+test('only a confirmed missing V$DATABASES table proves a legacy database', async () => {
+    const probe = scripted([
+        async () => ({ status: 500, svrState: false, svrReason: 'MACHCLI-ERR-2025, Table OTHER does not exist.' }),
+        async () => ({ status: 500, svrState: false, svrReason: 'MACHCLI-ERR-2025, Table V$DATABASES does not exist.' }),
+    ]);
+    const resolver = createCurrentDatabaseResolver(probe.query);
+    await expect(resolver.requireCurrentDatabase()).rejects.toThrow('Table OTHER');
+    await expect(resolver.requireCurrentDatabase()).resolves.toEqual({ id: '-1', name: 'MACHBASEDB' });
+    await resolver.ensureCurrentDatabase();
+    expect(probe.calls()).toBe(2);
 });

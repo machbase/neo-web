@@ -1,7 +1,12 @@
+import { createBlockBaseMinMaxFetcher } from '@/utils/dashboardBaseMinMax';
+import { pickBlockNameFilterValue, getTimeMinMaxFetchTarget } from '@/utils/dashboardTimeMinMax';
 import request from '@/api/core';
-import { fetchTimeMinMax } from './machiot';
+import { fetchMountTimeMinMax, fetchTimeMinMax } from './machiot';
+import { fetchTimeMinMax as publicTime, fetchMountTimeMinMax as publicMountTime } from '@/public-dashboard/api/repository/machiot';
+import { executeQuery } from '@/public-dashboard/api/repository/publicQuery';
 import { resetCurrentDatabase, setCurrentDatabase, setDatabases } from '@/utils/currentDatabaseState';
 
+jest.mock('@/public-dashboard/api/repository/publicQuery', () => ({ executeQuery: jest.fn() }));
 jest.mock('@/api/core', () => jest.fn());
 
 const mockedRequest = request as unknown as jest.Mock;
@@ -38,10 +43,43 @@ describe('fetchTimeMinMax keeps the database the block name carries', () => {
         ]);
         setCurrentDatabase({ id: '1', name: 'MACHBASEDB' });
         mockedRequest.mockReset();
-        mockedRequest.mockResolvedValue({ status: 200, data: { data: { rows: [[1, 2]] } } });
+        mockedRequest.mockResolvedValue({ success: true, data: { rows: [[1, 2]] } });
     });
 
     afterEach(() => resetCurrentDatabase());
+
+    test.each([fetchMountTimeMinMax, publicMountTime])('an empty mounted ULONG distance column has no range (transport %#)', async fetch => {
+        const block = { ...tagBlock, time: 'ODOMETER_M', timeType: 112, timeBaseTime: true };
+        const read = createBlockBaseMinMaxFetcher(target => fetch(target, 'none'));
+        for (const rows of [[[null, null]], [[0, 42]]]) {
+            const result = { success: true, data: { rows } };
+            mockedRequest.mockResolvedValue(result);
+            (executeQuery as jest.Mock).mockResolvedValue(result);
+            expect(await read(block)).toEqual(rows[0][0] == null ? undefined : { min: 0, max: 42 });
+        }
+    });
+
+    test.each([fetchTimeMinMax, fetchMountTimeMinMax, publicTime, publicMountTime])('empty time extent uses the last hour in nanoseconds (transport %#)', async fetch => {
+        const empty = { success: true, data: { rows: [[null, null]] } };
+        mockedRequest.mockResolvedValue(empty);
+        (executeQuery as jest.Mock).mockResolvedValue(empty);
+        const now = 1796342400000;
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            expect(await fetch({ ...tagBlock, time: 'TIME' })).toEqual([[(now - 3600000) * 1e6, now * 1e6]]);
+        } finally { clock.mockRestore(); }
+    });
+
+    test.each([[false, 'TIME'], [true, 'TIME'], [false, 'TS'], [true, 'TS']] as const)('a multi-tag range probes every active name as its own literal (public %s, %s)', async (isPublic, time) => {
+        const block = { ...tagBlock, time, tag: '', useCustom: true, tableInfo: [['NAME', 5]],
+            filter: ['A', 'B', "x,y''z", 'off'].map(value => ({ column: 'NAME', operator: 'in', value, useFilter: value !== 'off' })) };
+        const target = getTimeMinMaxFetchTarget(block, pickBlockNameFilterValue(block));
+        const rows = { success: true, data: { rows: [[0, 14 * 3600e9]] } };
+        mockedRequest.mockResolvedValue(rows);
+        (executeQuery as jest.Mock).mockClear().mockResolvedValue(rows);
+        await (isPublic ? publicTime : fetchTimeMinMax)(target);
+        expect(isPublic ? (executeQuery as jest.Mock).mock.calls[0][0] : sentQuery()).toContain("in ('A','B','x,y''''z')");
+    });
 
     test('the statistics view is read in the block table’s own database', async () => {
         await fetchTimeMinMax(tagBlock);
@@ -178,14 +216,17 @@ describe('fetchTimeMinMax reads a base distance block through the distance colum
     });
 
     // An aggregate always answers a row, so a tag with no data arrives as [[null, null]] where the
-    // unaggregated read used to answer no rows at all. Both have to mean "no extent" — `Number(null)`
-    // is a perfectly finite 0, which would draw a panel spanning 1970.
-    test('an empty aggregate is treated as no extent, not as zero', async () => {
+    // unaggregated read used to answer no rows at all. Only a time axis can
+    // use the last hour. A positive timestamp is also an invalid distance here.
+    test('an empty aggregate has no distance extent and keeps the positive time fallback', async () => {
         mockedRequest.mockReset();
         mockedRequest.mockResolvedValue(rows([[null, null]]));
 
-        const result = await fetchTimeMinMax(distanceBlock);
+        await expect(fetchTimeMinMax(distanceBlock)).resolves.toBeUndefined();
+        expect(queryAt(0)).toContain('min(MIN_DISTANCE)');
+        const result = await fetchTimeMinMax({ ...distanceBlock, time: 'TIME', timeType: 6 });
 
+        expect(queryAt(1)).toContain('min(MIN_TIME)');
         expect(result?.[0]?.[0]).not.toBeNull();
         expect(Number(result?.[0]?.[0])).toBeGreaterThan(0);
     });

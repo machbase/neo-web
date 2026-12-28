@@ -2835,38 +2835,8 @@
         }
     },
     "panel-download": {
-        "header": {
-            "title": "Download Panel Data (CSV)"
-        },
-        "filename": {
-            "label": "File Name"
-        },
-        "block": {
-            "label": "Block"
-        },
-        "all": {
-            "label": "All"
-        },
-        "all-count": {
-            "label": "All ({{count}})"
-        },
-        "block-not-found": {
-            "error": "Block not found at index {{index}}"
-        },
-        "block-failed": {
-            "error": "Failed to download block {{index}}"
-        },
         "failed": {
             "error": "Download failed. Please try again."
-        },
-        "downloading": {
-            "label": "Downloading..."
-        },
-        "download": {
-            "label": "Download"
-        },
-        "cancel": {
-            "label": "Cancel"
         }
     },
     "select-ui": {
@@ -6474,6 +6444,9 @@
         "invalid-time": {
             "error": "Please check the entered time."
         },
+        "sync-conflict": {
+            "error": "Panel links changed while you were editing. The panel was not saved. Review the links and try again."
+        },
         "alias-required": {
             "error": "Transform alias cannot be empty. Please enter an alias for all transform blocks."
         },
@@ -7091,33 +7064,6 @@
         "default": {
             "label": "Default"
         },
-        "cursor": {
-            "label": "Cursor color"
-        },
-        "group-cursor": {
-            "label": "Cursor color for {{name}}"
-        },
-        "invalid-color": {
-            "label": "Enter a valid color."
-        },
-        "groups": {
-            "label": "Time groups"
-        },
-        "group-name": {
-            "label": "Group name"
-        },
-        "add-group": {
-            "label": "Add time group"
-        },
-        "new-group": {
-            "label": "New group"
-        },
-        "no-group": {
-            "label": "No group"
-        },
-        "remove-group": {
-            "label": "Delete {{name}}"
-        },
         "loading": {
             "label": "Loading extension…"
         },
@@ -7129,6 +7075,9 @@
         },
         "reset": {
             "label": "Reset job"
+        },
+        "continue-update": {
+            "label": "Continue Update"
         },
         "uninstall": {
             "label": "Complete uninstall"
