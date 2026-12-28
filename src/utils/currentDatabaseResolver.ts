@@ -146,10 +146,13 @@ export const createCurrentDatabaseResolver = (aQuery: CurrentDatabaseQuery, getS
         requireCurrentDatabase: () => start(),
         ensureCurrentDatabase: () => readCatalogue(),
         refreshDatabases: () => readCatalogue(true),
-        /** A cached answer cannot authorize clearing a table. */
-        verifyDatabases: () => start(true, true).catch(() => {
-            throw new Error('current database probe failed');
-        }),
+        /** A newer catalogue refresh may supply fresh rows, but never a legacy fallback. */
+        verifyDatabases: async () => {
+            const started = getSession?.();
+            const current = await start(true, true).catch(() => undefined);
+            if (!current || current.id === LEGACY_DATABASE.id || started !== getSession?.()) throw new Error('current database probe failed');
+            return current;
+        },
         reset: () => { sequence++; pending = undefined; },
     };
 };

@@ -3,6 +3,8 @@ import { ShowVisualization as Main } from '@/components/tql/ShowVisualization';
 import { appendScriptAlways, appendScriptOnce } from '@/assets/ts/ScriptRegister';
 import * as echarts from 'echarts';
 import { createRef } from 'react';
+import { ChartThemeBackgroundColor } from '@/utils/constants';
+import * as colors from '@/design-system/theme/resolveColor';
 import { geomapRequestId } from '@/components/dashboard/panelTypes/chartPipeline/chartRender';
 
 jest.mock('@/plugin/echartsRuntime', () => ({ ...jest.requireActual('@/plugin/echartsRuntime'), loadEcharts: async () => undefined }));
@@ -30,6 +32,41 @@ afterEach(() => {
     Reflect.deleteProperty(window, 'echarts');
     Reflect.deleteProperty(window, 'createTestMap');
     Reflect.deleteProperty(window, 'finishOldChart');
+});
+
+describe.each(surfaces)('%s chart handoff', (_, Visual) => {
+    test.each(['dark', 'vintage'] as const)('applies the %s ground to a mounted chart without replacing its data', async theme => {
+        const ready = jest.fn();
+        const onChart = jest.fn();
+        const init = jest.fn();
+        Reflect.set(window, 'echarts', { ...echarts, init });
+        const view = render(<Visual pSeriesHost pLoopMode={false} pData={undefined} />);
+        const host = screen.getByTestId('chart-host');
+        const element = document.createElement('div');
+        element.id = 'prepared';
+        const chart = echarts.init(element, theme, { renderer: 'svg', width: 200, height: 100 });
+        chart.setOption({ animation: false, series: [{ type: 'pie', data: [3, 5] }] });
+        const clear = jest.spyOn(chart, 'clear');
+        const ground = jest.spyOn(colors, 'resolveCssColor').mockReturnValue(ChartThemeBackgroundColor.chalk);
+        try {
+            host.replaceChildren(element);
+            view.rerender(<Visual pSeriesHost pLoopMode={false} pPanelType="Line" pTheme={theme}
+                pData={{ chartID: element.id, style }} pPreparedCode={{ mounted: true, scripts: [] }}
+                pOnChart={onChart} pOnChartReady={ready} />);
+            await act(async () => {});
+            expect(ready).toHaveBeenCalledTimes(1);
+            expect(onChart.mock.calls).toEqual([[chart]]);
+            expect(init).not.toHaveBeenCalled();
+            expect(clear).not.toHaveBeenCalled();
+            expect(chart.getOption().series).toMatchObject([{ data: [3, 5] }]);
+            expect(host.firstElementChild).toBe(element);
+            if (theme === 'dark') expect(ground).toHaveBeenCalledWith(expect.any(String), ChartThemeBackgroundColor.dark, host);
+            expect(element).toHaveStyle({ backgroundColor: ChartThemeBackgroundColor[theme === 'dark' ? 'chalk' : theme] });
+        } finally {
+            ground.mockRestore();
+            chart.dispose();
+        }
+    });
 });
 
 test.each(surfaces)('%s ignores an older theme that finishes after the next chart', async (_, Visual) => {

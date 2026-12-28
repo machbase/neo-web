@@ -99,6 +99,51 @@ describe('ensureCurrentDatabase', () => {
 });
 
 describe('verifyDatabases', () => {
+    const missingTable = { status: 500, svrState: false, svrReason: 'MACHCLI-ERR-2025, Table V$DATABASES does not exist.' };
+
+    test.each([true, false])('a superseding legacy refresh cannot prove write access (refresh finishes first: %s)', async refreshFirst => {
+        let finishProbe!: (value: typeof missingTable) => void;
+        let finishRefresh!: (value: typeof missingTable) => void;
+        const query = scripted([
+            () => new Promise(resolve => { finishProbe = resolve; }),
+            () => new Promise(resolve => { finishRefresh = resolve; }),
+        ]);
+        const resolver = createCurrentDatabaseResolver(query.query, () => 1);
+        const verify = resolver.verifyDatabases();
+        const refresh = resolver.refreshDatabases();
+        if (refreshFirst) {
+            finishRefresh(missingTable);
+            await refresh;
+        }
+        finishProbe(missingTable);
+        if (!refreshFirst) {
+            await Promise.resolve();
+            finishRefresh(missingTable);
+        }
+        await expect(verify).rejects.toThrow('current database probe failed');
+        await expect(refresh).resolves.toEqual({ id: '-1', name: 'MACHBASEDB' });
+        await expect(resolver.ensureCurrentDatabase()).resolves.toEqual({ id: '-1', name: 'MACHBASEDB' });
+        expect(query.calls()).toBe(2);
+    });
+
+    test.each([true, false])('only accepts newer database rows from the same login (same: %s)', async same => {
+        let session = 1;
+        let finish!: (value: ReturnType<typeof ok>) => void;
+        const query = scripted([
+            () => new Promise(resolve => { finish = resolve; }),
+            async () => ok([[2, 'B', 'ACTIVE', 'READ_ONLY', 1, 1]]),
+        ]);
+        const resolver = createCurrentDatabaseResolver(query.query, () => session);
+        const verify = resolver.verifyDatabases();
+        if (!same) session++;
+        const fresh = await resolver.refreshDatabases();
+        finish(ok(ACTIVE_ONLY));
+        if (same) await expect(verify).resolves.toEqual(fresh);
+        else await expect(verify).rejects.toThrow('current database probe failed');
+        expect(fresh).toEqual({ id: '2', name: 'B' });
+        expect(isDatabaseWritable('2')).toBe(false);
+    });
+
     test.each([
         ['unreachable endpoint', async () => Promise.reject(new Error('unreachable'))],
         ['unsuccessful response', async () => ({ ...ok(WITH_MOUNT), svrState: false })],

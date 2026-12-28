@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { IoArrowBackOutline } from '@/assets/icons/Icon';
 import { SplitPane, Pane, Page, Button, ErrorBoundary } from '@/design-system/components';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { commitPanel, useEditorDraftSession, type Ticket } from './editorSession';
+import { commitPanel, preserveHostClears, useEditorDraftSession, type Ticket } from './editorSession';
 import { editorFor } from './editorDefinition';
 import CreatePanelBody from './CreatePanelBody';
 import CreatePanelFooter from './CreatePanelFooter';
@@ -135,9 +135,12 @@ const CreatePanel = ({
         return isExtension ? extension.validate() : validatePanel(sPanelOption);
     }
 
-    function savePanel(panel: any) {
+    function savePanel(draft = sPanelOption) {
         const current = dialog.current();
         if (!current) return;
+        const panel = isExtension
+            ? extension.panel
+            : preserveHostClears(draft, upgradeDashboardPanel(checkXAxisInterval(draft)));
         const result = commitPanel(dialog, panel, pType === 'edit' ? pPanelId : undefined, extension.commitSyncGroups);
         if (result.status === 'sync-conflict') {
             showTranslatedToast(Toast.error, t => t('panel-editor-ui.sync-conflict.error'), { testId: 'dashboard-panel-editor-toast' });
@@ -153,7 +156,7 @@ const CreatePanel = ({
     const addPanel = () => {
         if (!validateDraft()) return;
         if (isExtension) {
-            if (savePanel(extension.panel)) handleClose();
+            if (savePanel()) handleClose();
             return;
         }
 
@@ -180,18 +183,17 @@ const CreatePanel = ({
             }
         }
         const width = getChartDefaultWidthSize(sPanelOption.type, !!sPanelOption.chartOptions?.isPolar);
-        const sTmpPanelInfo = upgradeDashboardPanel(checkXAxisInterval({ ...sPanelOption, w: width }));
-        const saved = savePanel(sTmpPanelInfo);
+        const saved = savePanel({ ...sPanelOption, w: width });
         if (!saved) return;
 
-        if (pickBoardTimeMinMaxPanel(saved.panels, variableKeys)?.id === sTmpPanelInfo.id) void pOnTimeSourceChange(saved.panels);
-        pSetModifyState({ id: PanelIdParser(pChartVariableId + '-' + sTmpPanelInfo.id), state: true });
+        if (pickBoardTimeMinMaxPanel(saved.panels, variableKeys)?.id === sPanelOption.id) void pOnTimeSourceChange(saved.panels);
+        pSetModifyState({ id: PanelIdParser(pChartVariableId + '-' + sPanelOption.id), state: true });
         handleClose();
     };
     // Edit
     const editPanel = () => {
         if (!validateDraft()) return;
-        const saved = savePanel(isExtension ? extension.panel : upgradeDashboardPanel(checkXAxisInterval(sPanelOption)));
+        const saved = savePanel();
         if (!saved) return;
         // The board owns the new time lookup. Dismiss the committed draft
         // synchronously so the user cannot keep editing a discarded copy.

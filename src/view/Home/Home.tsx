@@ -6,6 +6,7 @@ import Console from '@/components/console/index';
 import { ErrorBoundary, SplitPane, Pane, Toast } from '@/design-system/components';
 import { useEffect, useRef, useState } from 'react';
 import { getLogin } from '@/api/repository/login';
+import { getRequestSession } from '@/api/core/requestSession';
 import MainContent from '@/components/mainContent/MainContent';
 import { useRecoilState, useSetRecoilState } from 'recoil';
 import { gLicense, gSelectedExtension, gShellList } from '@/recoil/recoil';
@@ -84,9 +85,10 @@ const HomeContent = () => {
             handleCloseSideBar();
         }
         const revision = getTabSessionRevision();
+        const session = getRequestSession();
         const applyExperiment = beginExperimentCheck();
-        const sResult: any = await getLogin();
-        if (revision !== getTabSessionRevision()) return;
+        const sResult: any = await getLogin().catch(() => undefined);
+        if (revision !== getTabSessionRevision() || session !== getRequestSession()) return;
         if (sResult?.reason === 'success') {
             applyExperiment(sResult.experimentMode === true);
             setLoginChecked(true);
@@ -111,8 +113,11 @@ const HomeContent = () => {
     };
 
     const getInfo = async () => {
+        const revision = getTabSessionRevision();
+        const session = getRequestSession();
         const applyExperiment = beginExperimentCheck();
         const sResult: any = await getLogin().catch(() => undefined);
+        if (revision !== getTabSessionRevision() || session !== getRequestSession()) return;
         if (sResult?.success === true) {
             if (typeof sResult.experimentMode === 'boolean') applyExperiment(sResult.experimentMode);
             setLicense({ eulaRequired: sResult.eulaRequired, licenseStatus: sResult.licenseStatus?.toUpperCase() });

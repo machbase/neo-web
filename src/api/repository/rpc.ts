@@ -142,6 +142,11 @@ export const getRpcTransportFailure = (error: unknown): { reason: string; fallba
     return { reason: String(error) };
 };
 
+/** List reads keep the transport message and its origin for the localized side panel. */
+export const rpcCatchFailure = (error: unknown) => ({
+    success: false, ...getRpcTransportFailure(error), elapse: '', data: [],
+});
+
 const tagRpcError = (error: unknown, method: string): never => {
     if (error instanceof Error) {
         const tagged = error as RpcTaggedError;

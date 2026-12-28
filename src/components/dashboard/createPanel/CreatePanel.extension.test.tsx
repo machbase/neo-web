@@ -28,6 +28,13 @@ import { REGISTRY_COMPLETION } from '@/extensions/registry';
 import { loadExtensionModule } from '@/extensions/moduleLoader';
 import { CheckDataCompatibility } from '@/utils/CheckDataCompatibility';
 import { getBoardSaveData } from '@/utils/boardSaveResult';
+import { isBoardSaved } from '@/utils/boardSaveStatus';
+import { loadBoardFromFile } from '@/components/side/FileExplorer/loadBoardFromFile';
+import { publishLoadedBoard } from '@/api/repository/fileWriteQueue';
+import { compareVersions } from '@/components/screens/library/compareVersions';
+import { linkToDoc } from '@/components/screens/library/docTab';
+import { tabContent } from '@/components/screens/library/documentKinds';
+import { settingChanges } from '@/components/screens/library/settingChanges';
 import { Dialog, openBoard, useBoardTime, usePanel, usePanelMenu, usePanelSync, usePanelTime, type ExtensionPanelSync } from '@machbase/neo-web';
 import { BoardTimeGroups } from '../extensions/BoardTimeGroups';
 import type { ExtensionEditorProps, ExtensionPanelProps } from '@/extensions/types';
@@ -100,8 +107,9 @@ function editor(id?: string, chart?: object, childBoard?: string, range?: { star
 }
 function renderEditor(id: string | undefined, board: any, strict = false) {
     const edited = jest.fn();
+    const saveDocument = jest.fn(() => tabContent(read.getBoards()[0]));
     const props: any = { pBoardInfo: board, pBoardTimeMinMax: { min: 150, max: 350 }, pPanelId: id, pType: id ? 'edit' : 'create', pModifyState: { state: false },
-        pSetModifyState: jest.fn(), pOnTimeSourceChange: jest.fn(), pSetType: jest.fn(), pSetCreateModal: jest.fn(), onPanelEdited: edited };
+        pSetModifyState: jest.fn(), pOnTimeSourceChange: jest.fn(), pSetType: jest.fn(), pSetCreateModal: jest.fn(), onPanelEdited: edited, pHandleSave: saveDocument };
     let commands!: ReturnType<typeof useTabRuntimeCommands>;
     let read!: ReturnType<typeof useReadTabsTransaction>;
     let store!: ReturnType<typeof useTabsRuntimeStore>;
@@ -117,7 +125,7 @@ function renderEditor(id: string | undefined, board: any, strict = false) {
             pBoardTimeMinMax={shifted ? { min: timeRange.start, max: timeRange.end } : props.pBoardTimeMinMax} /></BoardTimeGroups>;
     }
     const view = render(<TabsTestRoot initialBoards={[board]}>{strict ? <StrictMode><Draft /></StrictMode> : <Draft />}</TabsTestRoot>);
-    return { ...view, edited, commands, read, store };
+    return { ...view, edited, commands, read, store, saveDocument };
 }
 function savedBoard() {
     expect(mockSave).toHaveBeenCalledTimes(1);
@@ -522,6 +530,206 @@ test('switching from an extension panel to Tql chart keeps the editor and Save u
     fireEvent.change(path, { target: { value: 'converted.tql' } });
     fireEvent.click(screen.getByTestId('save'));
     expect(savedBoard().panels[1]).toMatchObject({ id: 'note', type: 'Tql chart', tqlInfo: { path: 'converted.tql' } });
+});
+
+describe('linked board edits', () => {
+    const first = 'dir/First.dsh';
+    const published = 'Published note (notes/note)';
+    const layout = { x: 2, y: 4, w: 7, h: 8 };
+
+    function linkedNoteBoard() {
+        const source = JSON.parse(raw);
+        source.dashboard.panels[1] = { ...note, ...layout, theme: 'chalk', childBoard: first };
+        return CheckDataCompatibility(JSON.stringify(source), 'dsh');
+    }
+
+    async function reopen(content: string) {
+        const get = jest.spyOn(fileTree, 'getFiles').mockResolvedValue(content as any);
+        try {
+            const loaded = await loadBoardFromFile({ name: 'Board.DSH', path: '/test/' }, 'reopened');
+            expect(get).toHaveBeenCalledWith('/test/Board.DSH', { rawText: true });
+            if (loaded.error !== undefined) throw Error(loaded.error);
+            const board = publishLoadedBoard(loaded);
+            expect(isBoardSaved(board)).toBe(true);
+            return board;
+        } finally { get.mockRestore(); }
+    }
+
+    function changes(before: string, after: string) {
+        return compareVersions('dsh', before, after)?.parts?.flatMap(({ was, part }) =>
+            was ? settingChanges(was, part, i18n.t.bind(i18n)) : []);
+    }
+
+    function changeLink(value: string) {
+        const input = screen.getByTestId('child-board-path');
+        expect(input).toHaveValue(first);
+        fireEvent.change(input, { target: { value } });
+        fireEvent.blur(input);
+        expect(input).toHaveValue(value);
+    }
+
+    async function clearOptions(clear: string) {
+        await screen.findByLabelText('Note text');
+        if (clear === 'all' || clear === 'childBoard') changeLink('');
+        if (clear === 'all' || clear === 'title') fireEvent.change(screen.getByTestId('title'), { target: { value: '' } });
+        if (clear === 'all' || clear === 'theme') {
+            fireEvent.click(screen.getByTestId('theme'));
+            fireEvent.click(await screen.findByText('Default'));
+        }
+    }
+
+    describe.each(['Line', 'Tql chart'])('saving an extension as %s', type => {
+        test.each([
+            { clear: 'none', title: 'Note', theme: 'chalk', link: first },
+            { clear: 'childBoard', title: 'Note', theme: 'chalk', link: '' },
+            { clear: 'title', title: 'New chart', theme: 'chalk', link: first },
+            { clear: 'theme', title: 'Note', theme: 'dark', link: first },
+            { clear: 'all', title: 'New chart', theme: 'dark', link: '' },
+        ])('reopens as saved after clearing $clear', async ({ clear, title, theme, link }) => {
+            const { read } = renderEditor('note', linkedNoteBoard());
+            const original = read.getBoards()[0];
+            const before = tabContent(original);
+            await clearOptions(clear);
+            await chooseType(type);
+            if (type === 'Tql chart') fireEvent.change(await screen.findByTestId('tql-path'), { target: { value: 'ready.tql' } });
+            fireEvent.click(screen.getByTestId('save'));
+
+            const live = read.getBoards()[0];
+            expect(mockSave).toHaveBeenCalledTimes(1);
+            const content = JSON.stringify(getBoardSaveData(mockSave.mock.calls[0][0]));
+            expect(content).toBe(tabContent(live));
+            expect(tabContent(original)).toBe(before);
+            const reopened = await reopen(content);
+            for (const panel of [live.dashboard.panels[1], JSON.parse(content).dashboard.panels[1], reopened.dashboard.panels[1]]) {
+                expect(panel).toMatchObject({ id: 'note', ...layout, type, title, theme, commonOptions: { title } });
+                if (link) expect(panel.childBoard).toBe(link);
+                else expect(panel).not.toHaveProperty('childBoard');
+            }
+            expect(changes(before, content)).toEqual([
+                ...(title === 'Note' ? [] : [{ name: 'Title', from: 'Note', to: title }]),
+                { name: 'Chart type', from: 'Extension', to: type },
+                ...(theme === 'chalk' ? [] : [{ name: 'Theme', from: 'chalk', to: theme }]),
+                ...(link ? [] : [{ name: 'Linked board', from: first, to: '' }]),
+                ...(type === 'Tql chart' ? [{ name: 'Tql path', from: '', to: 'ready.tql' }] : []),
+            ]);
+        });
+
+        test.each([['clear', ''], ['replace', 'dir/Second.dsh'], ['keep', first]])('%s the link before switching', async (_, path) => {
+            const { read } = editor('note', undefined, first);
+            const original = read.getBoards()[0];
+            const before = tabContent(original);
+            await screen.findByLabelText('Note text');
+            if (path !== first) changeLink(path);
+            await chooseType(type);
+            if (type === 'Tql chart') fireEvent.change(await screen.findByTestId('tql-path'), { target: { value: 'converted.tql' } });
+            fireEvent.click(screen.getByTestId('save'));
+
+            const live = read.getBoards()[0];
+            const after = tabContent(live);
+            for (const panel of [live.dashboard.panels[1], savedBoard().panels[1], JSON.parse(after).dashboard.panels[1]]) {
+                expect(panel).toMatchObject({ id: 'note', type });
+                if (path) expect(panel.childBoard).toBe(path);
+                else expect(panel).not.toHaveProperty('childBoard');
+            }
+            expect(tabContent(original)).toBe(before);
+            expect(changes(before, after)).toEqual([
+                { name: 'Chart type', from: 'Extension', to: type },
+                ...(path === first ? [] : [{ name: 'Linked board', from: first, to: path }]),
+                ...(type === 'Tql chart' ? [{ name: 'Tql path', from: '', to: 'converted.tql' }] : []),
+            ]);
+        });
+    });
+
+    test.each([
+        { from: 'Line', to: 'Line', viaExtension: false },
+        { from: 'Line', to: 'Tql chart', viaExtension: false },
+        { from: 'Tql chart', to: 'Tql chart', viaExtension: false },
+        { from: 'Line', to: 'Line', viaExtension: true },
+    ])('a cleared $from draft stays unlinked as $to (via extension: $viaExtension)', async ({ from, to, viaExtension }) => {
+        // Only extensions show the link input. Exercise the built-in editor's draft setter directly.
+        const options = jest.spyOn(panelOptions, 'default');
+        try {
+            const { read } = editor('chart', { id: 'chart', type: from, childBoard: first });
+            await screen.findByTestId(from === 'Line' ? 'title' : 'tql-path');
+            const { pSetPanelOption } = options.mock.calls.at(-1)![0];
+            act(() => pSetPanelOption((panel: any) => ({ ...panel, childBoard: undefined })));
+            if (viaExtension) {
+                await chooseType(published);
+                expect(await screen.findByTestId('child-board-path')).toHaveValue('');
+            }
+            if (from !== to || viaExtension) await chooseType(to);
+            if (to === 'Tql chart') fireEvent.change(await screen.findByTestId('tql-path'), { target: { value: 'converted.tql' } });
+            fireEvent.click(screen.getByTestId('save'));
+            const panel = savedBoard().panels[2];
+            expect(panel).toMatchObject({ id: 'chart', type: to });
+            expect(panel).not.toHaveProperty('childBoard');
+            expect(read.getBoards()[0].dashboard.panels[2]).not.toHaveProperty('childBoard');
+        } finally { options.mockRestore(); }
+    });
+
+    test('clearing a saved Line link in the extension editor survives returning to Line', async () => {
+        const { read } = editor('chart', { id: 'chart', type: 'Line', childBoard: first });
+        await chooseType(published);
+        await screen.findByLabelText('Note text');
+        changeLink('');
+        await chooseType('Line');
+        fireEvent.click(screen.getByTestId('save'));
+        expect(savedBoard().panels[2]).not.toHaveProperty('childBoard');
+        expect(read.getBoards()[0].dashboard.panels[2]).not.toHaveProperty('childBoard');
+    });
+
+    test('creating a Tql chart after clearing extension options also saves the required defaults', async () => {
+        editor();
+        await chooseType(published);
+        await screen.findByLabelText('Note text');
+        fireEvent.change(screen.getByTestId('child-board-path'), { target: { value: first } });
+        await clearOptions('all');
+        await chooseType('Tql chart');
+        fireEvent.change(await screen.findByTestId('tql-path'), { target: { value: 'ready.tql' } });
+        fireEvent.click(screen.getByTestId('save'));
+        expect(mockSave).toHaveBeenCalledTimes(1);
+        const submitted = getBoardSaveData(mockSave.mock.calls[0][0]);
+        const panel = submitted.dashboard.panels[3];
+        expect(panel).toMatchObject({ type: 'Tql chart', title: 'New chart', theme: 'dark', commonOptions: { title: 'New chart' } });
+        expect(panel).not.toHaveProperty('childBoard');
+        const reopened = await reopen(JSON.stringify(submitted));
+        expect(reopened.dashboard.panels[3]).toEqual(panel);
+    });
+
+    test.each(['Line', 'Extension'])('a workspace document keeps cleared host options when saved as %s', async type => {
+        const board = linkToDoc(linkedNoteBoard(), { id: 'doc', name: 'Notes', version: 2 });
+        const before = tabContent(board);
+        const { read, saveDocument } = renderEditor('note', board);
+        await clearOptions('all');
+        await chooseType('Line');
+        if (type === 'Extension') {
+            await chooseType('Tql chart');
+            await chooseType(published);
+            await screen.findByLabelText('Note text');
+            expect(screen.getByTestId('child-board-path')).toHaveValue('');
+        }
+        fireEvent.click(screen.getByTestId('save'));
+        const live = read.getBoards()[0];
+        expect(saveDocument).toHaveBeenCalledTimes(1);
+        const content = saveDocument.mock.results[0].value;
+        expect(content).toBe(tabContent(live));
+        const reopened = await reopen(content);
+        for (const panel of [live.dashboard.panels[1], JSON.parse(content).dashboard.panels[1], reopened.dashboard.panels[1]]) {
+            expect(panel).toMatchObject({ id: 'note', ...layout, type });
+            expect(panel).not.toHaveProperty('childBoard');
+            if (type === 'Extension') {
+                expect(panel).not.toHaveProperty('title');
+                expect(panel).not.toHaveProperty('theme');
+                expect(panel.extension).toEqual(note.extension);
+            } else expect(panel).toMatchObject({ title: 'New chart', theme: 'dark', commonOptions: { title: 'New chart' } });
+        }
+        if (type === 'Extension') expect(changes(before, content)).toEqual([
+            { name: 'Title', from: 'Note', to: '' },
+            { name: 'Theme', from: 'chalk', to: '' },
+            { name: 'Linked board', from: first, to: '' },
+        ]);
+        expect(mockSave).not.toHaveBeenCalled();
+    });
 });
 
 test('throwing an empty string during Editor render stays confined inside the slot ErrorBoundary', async () => {

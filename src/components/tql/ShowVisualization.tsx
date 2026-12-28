@@ -92,6 +92,10 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
             ChartThemeBackgroundColor['dark'],
             wrapRef.current,
         );
+    const applyGround = (element: HTMLElement) => {
+        element.style.backgroundColor =
+            sTheme === 'dark' ? GetDarkGround() : (ChartThemeBackgroundColor[sTheme as ChartTheme] ?? ChartThemeBackgroundColor.dark);
+    };
     const CreateElement = (): HTMLDivElement => {
         const Element = props.pPreparedCode?.takeElement?.() ?? document.createElement('div');
         const sSize = GetPanelSize();
@@ -99,8 +103,7 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
         Element.style.width = sSize.w;
         Element.style.height = sSize.h;
         Element.style.margin = pIsCenter ? 'auto' : 'initial';
-        Element.style.backgroundColor =
-            sTheme === 'dark' ? GetDarkGround() : (ChartThemeBackgroundColor[sTheme as ChartTheme] ?? ChartThemeBackgroundColor.dark);
+        applyGround(Element);
 
         GetIsTqlType() &&
             Element.setAttribute('name', PanelIdParser(pPanelId) ?? pData[GetVisualID()]);
@@ -146,6 +149,8 @@ const Visualization = (props: ShowChartProps & { onError: (error: Error) => void
     };
     const paint = async (executeCode: ExecuteVisualCode, isCurrent: () => boolean) => {
         if (props.pPreparedCode?.mounted) {
+            const element = wrapRef.current?.firstElementChild;
+            if (element instanceof HTMLElement) applyGround(element);
             AddRenderCompleteAttr();
             props.pOnChartReady?.();
             notifyChart();

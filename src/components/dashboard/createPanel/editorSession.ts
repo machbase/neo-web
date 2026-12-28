@@ -18,6 +18,35 @@ type Dialog = ReturnType<typeof useTabDialog>;
 export type Ticket = { dialog: symbol; targetEpoch: number; request: number };
 type Catalog = { status: 'loading' | 'ready' | 'failed'; tables: any[] };
 
+const hostFields = ['title', 'theme', 'childBoard'] as const;
+
+function clearedHostFields(draft: any) {
+    return hostFields.filter(key => Object.prototype.hasOwnProperty.call(draft, key) && draft[key] === undefined);
+}
+
+// Type repair can supply defaults and JSON migration drops undefined. Keep an
+// explicit clear in the draft until it can override the saved panel's value.
+export function preserveHostClears(draft: any, next: any) {
+    for (const key of clearedHostFields(draft)) next[key] = undefined;
+    return next;
+}
+
+function applyPanelDraft(draft: any, retained?: any) {
+    const next = { ...retained, ...draft };
+    const isExtension = editorFor(draft.type).editor === 'module';
+    // Resolve clears only at commit. Built-in charts require a title and theme
+    // on reopen, while an extension can omit all three host fields.
+    for (const key of clearedHostFields(draft)) {
+        if (isExtension || key === 'childBoard') {
+            delete next[key];
+        } else {
+            next[key] = DefaultChartOption[key];
+            if (key === 'title' && next.commonOptions) next.commonOptions = { ...next.commonOptions, title: next.title };
+        }
+    }
+    return next;
+}
+
 export function mergeEditedPanel(current: any, draft: any) {
     const retained = { ...current };
     if (editorFor(draft.type).editor === 'module') {
@@ -25,7 +54,8 @@ export function mergeEditedPanel(current: any, draft: any) {
             if (key !== 'title' && key !== 'theme') delete retained[key];
         }
     } else delete retained.extension;
-    const next = { ...retained, ...draft, id: current.id };
+    const next = applyPanelDraft(draft, retained);
+    next.id = current.id;
     for (const field of ['x', 'y', 'w', 'h']) {
         if (Object.prototype.hasOwnProperty.call(current, field)) next[field] = current[field];
         else delete next[field];
@@ -43,7 +73,7 @@ export function commitPanel(dialog: Dialog, panel: any, editId?: string, commitS
         if (editId !== undefined ? !target : previous.some((item: any) => item?.id === panel.id)) return;
         const isExtension = editorFor(panel.type).editor === 'module';
         if (isExtension && getRegistryStore('main').isSuspended(panel.extension?.installName)) return;
-        const nextPanel = target ? mergeEditedPanel(target, panel) : panel;
+        const nextPanel = target ? mergeEditedPanel(target, panel) : applyPanelDraft(panel);
         const panels = target ? previous.map((item: any) => item === target ? nextPanel : item) : [...previous, nextPanel];
         // Check the live definition before treating a missing role as a deliberate downgrade.
         let syncGroups = isExtension ? commitSyncGroups?.(board.dashboard.syncGroups, panels) : undefined;
@@ -170,11 +200,11 @@ function createEditorDraftSession(dialog: Dialog, publish: (state: DraftRows) =>
             : source ?? { ...structuredClone(DefaultChartOption), id: active.id };
         const next = source?.type === type ? { ...source } : buildPanelOptionForType(base, type, mode);
         if (fromModule) {
-            for (const key of ['title', 'theme', 'childBoard', 'x', 'y', 'w', 'h']) {
+            for (const key of [...hostFields, 'x', 'y', 'w', 'h']) {
                 if (Object.prototype.hasOwnProperty.call(active, key)) next[key] = active[key];
             }
             if (next.commonOptions) next.commonOptions = { ...next.commonOptions, title: next.title };
-        }
+        } else preserveHostClears(active, next);
         // The type builder preserves row order. This is the only point where we
         // can identify generated filters even when IDs are missing or repeated.
         if (source?.type === type) return edit(next);

@@ -12,7 +12,7 @@
 // {name}_cert.pem and {name}_key.pem — there is no token file. When store=false the server returns id 0
 // with no serverKey and no zip, so genKey falls back to `server.certificate.get` to keep the mTLS
 // serverKey display.
-import { rpcCall, rpcFailure, rpcReadFailure, RpcMethod } from './rpc';
+import { rpcCall, rpcCatchFailure, rpcFailure, rpcReadFailure, RpcMethod } from './rpc';
 import { rpcServerCertificateGet } from './server';
 
 export interface KeyItemType {
@@ -83,7 +83,7 @@ export const getKeyList = async (): Promise<KeyListResType> => {
         }));
         return { success: true, reason: 'success', elapse: '', data };
     } catch (e) {
-        return { success: false, reason: e instanceof Error ? e.message : String(e), elapse: '', data: [] };
+        return rpcCatchFailure(e);
     }
 };
 

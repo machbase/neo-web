@@ -5,9 +5,11 @@ import { compareVersions, describeChange, describeDiff, markOf, versionChanges, 
 import { partName } from './documentParts';
 import { diffLines, foldRuns } from './diffLines';
 import { settingChanges } from './settingChanges';
+import { mergeEditedPanel } from '@/components/dashboard/createPanel/editorSession';
 import { repairDshPanel } from '@/features/tabs/codecs/dshPanel';
+import { getBoardSaveData } from '@/utils/boardSaveResult';
 import { buildPanelOptionForType } from '@/utils/dashboardPanelTypeChange';
-import { DefaultLineChartOption } from '@/utils/eChartHelper';
+import { DefaultChartOption, DefaultLineChartOption } from '@/utils/eChartHelper';
 import { upgradeDashboardPanel } from '@/utils/version/utils';
 
 const panel = (aId: string, aOver: object = {}) => ({
@@ -97,6 +99,130 @@ it('says how the axes of a panel are set', () => {
         'yAxis · Thresholds:  > 80 #f00',
     ]);
     expect(set('dsh', of(sAxis), of(sAxis, { ...sAxis, position: 'right' }))).toEqual(['yAxis: yAxis 2 added']);
+});
+
+describe('extension settings belong to the package', () => {
+    const extension = (settings: unknown, title = 'Panel 1') => dsh([panel('1', {
+        type: 'Extension', title, extension: { installName: 'test', typeId: 'gauge', settings },
+    })]);
+
+    it.each([
+        [{ id: 'A' }, { id: 'B' }],
+        [{ nested: [{ dirty: true }] }, { nested: [{ dirty: false }] }],
+        [{ value: 1 }, { value: '1' }],
+        [{ value: [] }, { value: {} }],
+        [{ text: '' }, {}],
+        [{ 'a.b': true }, { a: { b: true } }],
+        [{ value: [1, 2] }, { value: [2, 1] }],
+        [{}, undefined],
+    ])('detects JSON changes in both the summary and details (%#)', (before, after) => {
+        const oldFile = extension(before);
+        const newFile = extension(after);
+        expect(told('dsh', oldFile, newFile)).toEqual([['changed', 'Panel 1']]);
+        expect(set('dsh', oldFile, newFile)).toEqual(['Other settings']);
+    });
+
+    it('ignores only the order of object keys, including objects in arrays', () => {
+        const oldFile = extension({ id: 'A', entries: [{ dirty: true, value: [1, '2'] }] });
+        const newFile = extension({ entries: [{ value: [1, '2'], dirty: true }], id: 'A' });
+        expect(compareVersions('dsh', oldFile, newFile)).toBeUndefined();
+    });
+
+    it('shows the package change alongside another named change in the details', () => {
+        expect(set('dsh', extension({ id: 'A' }), extension({ id: 'B' }, 'New'))).toEqual(['Title: Panel 1 > New', 'Other settings']);
+    });
+});
+
+describe('changing the type of the same dashboard panel', () => {
+    const note = {
+        id: 'chart', type: 'Extension', title: 'Pump', theme: 'vintage',
+        extension: { installName: 'notes', typeId: 'note', settings: { text: 'initial' } },
+    };
+    const line = panel('chart', { title: 'Flow', theme: 'dark' });
+    const tql = (type: string) => ({ id: 'chart', type, title: 'New chart', tqlInfo: { path: 'before.tql', params: [] } });
+    const saved = (aPanel: object) => JSON.stringify(getBoardSaveData({ type: 'dsh', dashboard: { panels: [aPanel] } }));
+    const edited = (before: object, draft: object) => set('dsh', saved(before), saved(mergeEditedPanel(before, draft)));
+
+    it('keeps the saved distance window when only the chart type changes to an extension', () => {
+        const distance = { useCustomDistance: true, distanceRange: { start: 10, end: 80 } };
+        const before = repairDshPanel({
+            ...line, ...distance,
+            blockList: [{ table: 'SYS.ROUTE', tag: 'car', time: 'ODOMETER', timeType: 20, timeBaseTime: true }],
+        }) as object;
+        const after = mergeEditedPanel(before, { ...note, title: 'Flow', theme: 'dark' });
+        expect(after).toMatchObject(distance);
+        expect(set('dsh', saved(before), saved(after))).toEqual(['Chart type: Line > Extension', 'Other settings']);
+        expect(set('dsh', saved(before), saved({ ...after, useCustomDistance: false, distanceRange: { start: 20, end: 90 } }))).toEqual([
+            'Chart type: Line > Extension', 'Custom distance range: On > Off', 'Distance range: 10 to 80 > 20 to 90', 'Other settings',
+        ]);
+    });
+
+    it('omits the default axes when a saved extension becomes a TQL chart and reports explicit edits', () => {
+        const before = { ...note, childBoard: 'dir/First.dsh' };
+        const chart = buildPanelOptionForType(structuredClone(DefaultChartOption), 'Tql chart', 'edit');
+        const draft = {
+            ...chart, title: before.title, theme: before.theme, childBoard: before.childBoard,
+            tqlInfo: { ...chart.tqlInfo, path: 'converted.tql' },
+        };
+        expect(edited(before, draft)).toEqual(['Chart type: Extension > Tql chart', 'Tql path:  > converted.tql']);
+        expect(edited(before, { ...draft, title: 'Flow', theme: 'dark' })).toEqual([
+            'Title: Pump > Flow', 'Chart type: Extension > Tql chart', 'Theme: vintage > dark', 'Tql path:  > converted.tql',
+        ]);
+    });
+
+    it.each(['Line', 'Tql', 'Tql chart'])('shows the linked board separately when %s becomes an extension', (type) => {
+        const before = repairDshPanel(type === 'Line' ? line : tql(type)) as object;
+        expect(edited(before, { ...note, childBoard: 'dir/Child.DSH' })).toEqual([
+            type === 'Line' ? 'Title: Flow > Pump' : 'Title: New chart > Pump',
+            type === 'Line' ? 'Chart type: Line > Extension' : 'Chart type: Tql chart > Extension',
+            'Theme: dark > vintage', 'Linked board:  > dir/Child.DSH', 'Other settings',
+        ]);
+    });
+
+    it.each([
+        [undefined, 'dir/Child.DSH'],
+        ['dir/First.dsh', 'dir/Child.DSH'],
+        ['dir/First.dsh', undefined],
+    ])('shows just the linked board when the path changes from %s to %s', (from, to) => {
+        expect(edited({ ...note, childBoard: from }, { ...note, childBoard: to })).toEqual([`Linked board: ${from ?? ''} > ${to ?? ''}`]);
+    });
+
+    it('omits an unchanged linked board even when a package setting named childBoard changes', () => {
+        const linked = { ...note, childBoard: 'dir/Child.DSH' };
+        expect(edited(linked, linked)).toBeUndefined();
+        const extension = { ...note.extension, settings: { ...note.extension.settings, childBoard: 'other.dsh' } };
+        expect(edited(linked, { ...linked, extension })).toEqual(['Other settings']);
+    });
+
+    it('keeps the legacy Video link separate from a panel link', () => {
+        const video = (childBoard: string) => dsh([panel('1', { type: 'Video', chartOptions: { childBoard } })]);
+        expect(set('dsh', video('first.dsh'), video('second.dsh'))).toEqual(['Child dashboard: first.dsh > second.dsh']);
+    });
+
+    it.each(['Tql', 'Tql chart'])('shows the type and title when %s becomes an extension', (type) => {
+        expect(set('dsh', dsh([tql(type)]), dsh([note]))).toEqual([
+            'Title: New chart > Pump', 'Chart type: Tql chart > Extension', 'Theme: dark > vintage', 'Other settings',
+        ]);
+    });
+
+    it('shows the title, type and theme when a line chart becomes an extension', () => {
+        expect(set('dsh', dsh([line]), dsh([note]))).toEqual(['Title: Flow > Pump', 'Chart type: Line > Extension', 'Theme: dark > vintage', 'Other settings']);
+    });
+
+    it('shows the same fields when an extension becomes a line chart', () => {
+        expect(set('dsh', dsh([note]), dsh([line]))).toEqual(expect.arrayContaining(['Title: Pump > Flow', 'Chart type: Extension > Line', 'Theme: vintage > dark']));
+    });
+
+    it('detects a change of extension type even with the same settings', () => {
+        const alternate = { ...note, extension: { ...note.extension, typeId: 'alt' } };
+        expect(set('dsh', dsh([note]), dsh([alternate]))).toEqual(['Other settings']);
+    });
+
+    it('still omits generated options when a TQL chart becomes a line chart', () => {
+        const before = repairDshPanel(tql('Tql chart')) as object;
+        const after = buildPanelOptionForType(before, 'Line', 'edit');
+        expect(set('dsh', dsh([before]), dsh([after]))).toEqual(['Chart type: Tql chart > Line']);
+    });
 });
 
 describe('what the editor writes by itself is not told', () => {

@@ -1,8 +1,12 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { AxiosError } from 'axios';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { useRecoilValue } from 'recoil';
 import { gSelectedExtension } from '@/recoil/recoil';
+import request, { getUserInitiatedLogout, setUserInitiatedLogout } from '@/api/core';
+import { getRequestSession } from '@/api/core/requestSession';
+import { postLogin, startAuthenticatedSession } from '@/api/repository/login';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import type { GBoardListType } from '@/features/tabs/runtime';
 import i18n from '@/i18n';
@@ -17,7 +21,7 @@ import WorkspaceNav from './WorkspaceNav';
 import type { ServerEntry } from './useNavActions';
 
 jest.mock('@/context/WebSocketContext', () => ({ useWebSocket: () => ({ disconnectWebSocket: jest.fn() }) }));
-jest.mock('@/api/repository/login', () => ({ logOut: jest.fn(async () => undefined) }));
+jest.mock('@/api/repository/login', () => ({ ...jest.requireActual('@/api/repository/login'), logOut: jest.fn(async () => undefined) }));
 jest.mock('../modal/LicenseModal', () => ({ LicenseModal: () => null }));
 jest.mock('../modal/StatzTableModal', () => ({ StatzTableModal: () => null }));
 jest.mock('../password', () => ({ PasswordModal: () => null }));
@@ -317,6 +321,77 @@ it('keeps the second click of a double click from the item the list scrolled und
     expect(panel()).toBe('');
     await act(async () => void fireEvent.click(screen.getByTestId('nav-item-collect'), { detail: 1 }));
     expect(screen.getByTestId('nav-item-collect')).toHaveAttribute('aria-current', 'page');
+});
+
+describe('logout notification timeout', () => {
+    const originalAdapter = request.defaults.adapter;
+    const logout = () => {
+        fireEvent.click(screen.getByTestId('gnb-item-SETTINGS'));
+        fireEvent.click(screen.getByText(i18n.t('settings.logout.label')));
+    };
+    const advance = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+
+    beforeEach(() => { jest.useFakeTimers(); });
+    afterEach(() => {
+        request.defaults.adapter = originalAdapter;
+        setUserInitiatedLogout(false);
+        jest.useRealTimers();
+    });
+
+    it.each(['HTTP 404', 'network error'])('resets five seconds after logout even if signing in fails with %s', async (failure) => {
+        const view = setup();
+        logout();
+        expect(getUserInitiatedLogout()).toBe(true);
+        view.unmount();
+        advance(1000);
+        const session = getRequestSession();
+        request.defaults.adapter = async config => {
+            if (failure === 'network error') throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
+            throw new AxiosError('Not Found', AxiosError.ERR_BAD_REQUEST, config, undefined, {
+                config, status: 404, statusText: 'Not Found', headers: {}, data: { success: false, reason: 'wrong password' },
+            });
+        };
+        const result = await postLogin({ loginName: 'test', password: 'wrong' });
+        expect(result).toMatchObject(failure === 'network error' ? { code: AxiosError.ERR_NETWORK } : { status: 404 });
+        expect(getRequestSession()).toBe(session + 1);
+        advance(3999);
+        expect(getUserInitiatedLogout()).toBe(true);
+        advance(1);
+        const atFiveSeconds = getUserInitiatedLogout();
+        advance(55000);
+        expect([atFiveSeconds, getUserInitiatedLogout()]).toEqual([false, false]);
+    });
+
+    it('leaves a successful new login active when the timer expires', () => {
+        const view = setup();
+        logout();
+        view.unmount();
+        advance(1000);
+        startAuthenticatedSession({ accessToken: 'new', refreshToken: 'new-refresh' });
+        expect(getUserInitiatedLogout()).toBe(false);
+        advance(4000);
+        expect(getUserInitiatedLogout()).toBe(false);
+        expect(localStorage.getItem('accessToken')).toBe('new');
+        expect(localStorage.getItem('refreshToken')).toBe('new-refresh');
+    });
+
+    it.each([false, true])('each logout stays silent for its own five seconds (signed in again: %s)', (signIn) => {
+        const view = setup();
+        logout();
+        expect(getUserInitiatedLogout()).toBe(true);
+        advance(1000);
+        if (signIn) {
+            view.unmount();
+            startAuthenticatedSession({ accessToken: 'new', refreshToken: 'new-refresh' });
+            expect(getUserInitiatedLogout()).toBe(false);
+            setup();
+        }
+        logout();
+        advance(4000);
+        expect(getUserInitiatedLogout()).toBe(true);
+        advance(1000);
+        expect(getUserInitiatedLogout()).toBe(false);
+    });
 });
 
 it('puts the screen in light and back from the account menu', () => {

@@ -1,4 +1,4 @@
-import request from '../core';
+import request, { setUserInitiatedLogout } from '../core';
 import { invalidateRequestSession, storeLoginTokens, type LoginTokens } from '../core/requestSession';
 import type { AxiosRequestConfig } from 'axios';
 import { cancelAllPendingFileWrites } from './fileWriteQueue';
@@ -29,6 +29,7 @@ export const postLogin = (params: { loginName: string; password: string }) => {
 export function startAuthenticatedSession(tokens: LoginTokens) {
     storeLoginTokens(tokens);
     invalidateRequestSession();
+    setUserInitiatedLogout(false);
 }
 
 export const reLogin = async () => {

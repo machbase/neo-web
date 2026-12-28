@@ -9,7 +9,7 @@
 // now addressed by numeric `id` instead of name — a name string answers `-32602`.
 // The external signatures and return envelopes ({ data, success, reason, elapse }) are kept as-is so
 // the bridge components render unchanged; only the internals are swapped to RPC + adapters.
-import { rpcCall, rpcFailure, rpcReadFailure, RpcMethod } from './rpc';
+import { rpcCall, rpcCatchFailure, rpcFailure, rpcReadFailure, RpcMethod } from './rpc';
 
 export type BridgeType = 'SQLite' | 'PostgreSQL' | 'MySQL' | 'MSSQL' | 'MQTT' | 'NATS';
 interface SubrItemType {
@@ -103,7 +103,7 @@ export const getBridge = async (): Promise<BridgeListResType> => {
         }));
         return { success: true, reason: 'success', elapse: '', data };
     } catch (e) {
-        return { success: false, reason: e instanceof Error ? e.message : String(e), elapse: '', data: [] };
+        return rpcCatchFailure(e);
     }
 };
 
@@ -284,7 +284,7 @@ export const getSubr = async (): Promise<SUBR_RES_TYPE> => {
         const rows = (res?.result ?? []) as any[];
         return { success: true, reason: 'success', elapse: '', data: rows.map(toSubrItem) };
     } catch (e) {
-        return { success: false, reason: e instanceof Error ? e.message : String(e), elapse: '', data: [] };
+        return rpcCatchFailure(e);
     }
 };
 /**

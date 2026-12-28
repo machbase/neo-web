@@ -1,4 +1,6 @@
 import type { TFunction } from 'i18next';
+import { mergeEditedPanel } from '@/components/dashboard/createPanel/editorSession';
+import { isPlainObject } from '@/components/tagAnalyzer/objectGuards';
 import { getPanelSeriesDisplayName, type PanelSeriesDefinition } from '@/components/tagAnalyzer/seriesModel';
 import type { PanelInfo } from '@/components/tagAnalyzer/panel/panelModel';
 import { refreshTimeLabel } from '@/i18n/refreshOptions';
@@ -6,6 +8,7 @@ import { getBlockLegendName } from '@/utils/DashboardQueryParser';
 import { buildPanelOptionForType } from '@/utils/dashboardPanelTypeChange';
 import { ChartThemeTextColor } from '@/utils/constants';
 import { formatDistanceEdgeLabel } from '@/utils/distanceRange';
+import { DefaultChartOption } from '@/utils/eChartHelper';
 import { upgradeDashboardPanel } from '@/utils/version/utils';
 import { formatDateTime, formatStep, presetLabel, spokenRange, type Preset } from '../catalog/catalogModel';
 
@@ -118,6 +121,7 @@ const PANEL_FIELDS: readonly Field[] = [
     ['titleColor', ['dashboard-chart-options.header.title', o('color')], color],
     ['type', 'create-chart.type.label', choice('chart-type-choice')],
     ['theme', o('theme'), choice('chart-choice.theme')],
+    ['childBoard', 'extension-ui.linked.label'],
     ['useCustomTime', 'range-editor.custom-time.label', onOff],
     ['timeRange', 'workspace.library.part.time-range.label', range],
     ['timeRange.refresh', 'public-time-range.refresh.label', (aValue, t) => (aValue ? refreshTimeLabel(aValue, t) : '')],
@@ -215,8 +219,19 @@ const axisFields = (aPath: string): readonly Field[] => [
 const UNSET =
     /^(version|x|y|w|h|chartInfo|plg|isAxisInterval|commonOptions\.(title|isInsideTitle))(\.|$)|(^|\.)(id|tableInfo|isValidMath|dirty|useMinMax|timeType|timeBaseTime|valid)(\.|$)/;
 
+// The package owns every key and JSON type under settings. Compare it as one
+// value so the editor's input normalization and UNSET never reach inside it.
+const comparablePanel = (aPanel: any) => {
+    const panel = upgradeDashboardPanel(aPanel);
+    if (panel.type !== 'Extension' || panel.extension?.settings === undefined) return panel;
+    const settings = JSON.stringify(panel.extension.settings, (_, value: unknown) =>
+        isPlainObject(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value,
+    );
+    return { ...panel, extension: { ...panel.extension, settings } };
+};
+
 /** All that is set in a panel, wherever it stands. One of an earlier release is read as the editor writes it when it is next saved. */
-export const panelText = (aPanel: any) => leavesText(upgradeDashboardPanel(aPanel), UNSET);
+export const panelText = (aPanel: any) => leavesText(comparablePanel(aPanel), UNSET);
 
 /** What a panel draws; empty when nothing was picked yet. */
 export const seriesText = ({ blockList, tqlInfo }: any) =>
@@ -380,9 +395,21 @@ const axisChanges = (aWas: any, aNow: any, aKey: 'xAxisOptions' | 'yAxisOptions'
     return { rows: sRows, rest: sRest };
 };
 
+const builtInBaseline = (aWas: any, aType: string) => {
+    if (aWas.type !== 'Extension') return buildPanelOptionForType(structuredClone(aWas), aType, 'edit');
+    // Reopening an extension leaves no built-in draft. Start with the editor's defaults, including both axes for TQL.
+    const sDraft = buildPanelOptionForType({ ...structuredClone(DefaultChartOption), id: aWas.id }, aType, 'edit');
+    // Only title and theme would be overwritten by defaults. The merge already retains the board link and layout.
+    for (const key of ['title', 'theme']) if (Object.prototype.hasOwnProperty.call(aWas, key)) sDraft[key] = aWas[key];
+    return mergeEditedPanel(aWas, sDraft);
+};
+
 /** The panel as the editor makes it of its new type, still under the old one's name: only what was set besides is told. */
-const asType = (aWas: any, { type, theme, chartOptions: aSet }: any) => {
-    const sPanel = buildPanelOptionForType(structuredClone(aWas), type, 'edit');
+const panelBaseline = (aWas: any, { type, theme, chartOptions: aSet }: any) => {
+    if (aWas.type === type) return aWas;
+    // Saving the extension draft keeps fields such as the distance range from the existing panel.
+    if (type === 'Extension') return { ...mergeEditedPanel(aWas, { type }), type: aWas.type };
+    const sPanel = builtInBaseline(aWas, type);
     const sBegan = { ...sPanel.chartOptions };
     // a text is given the ink of its theme
     const sInk = type === 'Text' && ChartThemeTextColor[theme as keyof typeof ChartThemeTextColor];
@@ -393,9 +420,8 @@ const asType = (aWas: any, { type, theme, chartOptions: aSet }: any) => {
 };
 
 const panelChanges = (aOld: any, aNew: any, t: TFunction): SettingChange[] => {
-    const aNow = upgradeDashboardPanel(aNew);
-    const sOld = upgradeDashboardPanel(aOld);
-    const aWas = sOld.type === aNow.type ? sOld : asType(sOld, aNow);
+    const aNow = comparablePanel(aNew);
+    const aWas = panelBaseline(comparablePanel(aOld), aNow);
     const sPaths = changedPaths(aWas, aNow).filter((aPath) => !UNSET.test(aPath) && !/^(blockList|transformBlockList)\./.test(aPath));
     const { rows, rest } = fieldChanges(aWas, aNow, PANEL_FIELDS, sPaths, t);
     const sX = axisChanges(aWas, aNow, 'xAxisOptions', rest, t);

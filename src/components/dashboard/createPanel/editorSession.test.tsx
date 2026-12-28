@@ -9,7 +9,7 @@ import { expandedTagFilters } from '@/utils/dashboardConditions';
 import { parseDashboardSeries } from '@/utils/DashboardQueryParser';
 import { setDatabases, resetCurrentDatabase } from '@/utils/currentDatabaseState';
 import { deleteQueryRow } from '@/utils/helpers/Dashboard/BlockHelper';
-import { commitPanel, useEditorDraftSession } from './editorSession';
+import { commitPanel, mergeEditedPanel, useEditorDraftSession } from './editorSession';
 import { baseTable, columnRequest, columnSource, emptyRows, reduceRows, validTableColumns } from './Block/model';
 import type { Conversion } from './Block/types';
 import { getPanelEditorIssue } from './validation';
@@ -31,6 +31,39 @@ function setup(tables = [table]) {
     }, { wrapper, initialProps: { status: 'loading' as 'loading' | 'ready' | 'failed' } });
 }
 afterEach(() => { jest.restoreAllMocks(); jest.clearAllMocks(); resetCurrentDatabase(); });
+
+test.each(['Line', 'Extension'])('merging %s distinguishes an omitted board link from an explicit clear', type => {
+    expect(mergeEditedPanel(original, { type })).toStrictEqual({ ...original, type });
+    const draft = { type, childBoard: undefined };
+    const merged = mergeEditedPanel(original, draft);
+    expect(merged).not.toHaveProperty('childBoard');
+    expect(merged).toStrictEqual({ id: 'p', type, future: 7, y: 0 });
+    expect(original.childBoard).toBe('child');
+    expect(draft).toHaveProperty('childBoard', undefined);
+});
+
+test.each(['Line', 'Tql chart'])('merging a %s draft resets only explicitly cleared required fields', type => {
+    const current = { ...original, type: 'Extension', title: 'Note', theme: 'chalk' };
+    const commonOptions = Object.freeze({ title: 'Note', isLegend: false });
+    const draft = { type, title: undefined, theme: undefined, commonOptions };
+    expect(mergeEditedPanel(current, draft)).toStrictEqual({
+        ...original, type, title: 'New chart', theme: 'dark', commonOptions: { title: 'New chart', isLegend: false },
+    });
+    expect(mergeEditedPanel(current, { type, title: '' })).toStrictEqual({ ...current, type, title: '' });
+    expect(draft).toHaveProperty('title', undefined);
+    expect(draft).toHaveProperty('theme', undefined);
+    expect(current).toMatchObject({ title: 'Note', theme: 'chalk' });
+});
+
+test('creating an extension omits cleared host options without changing the draft or package settings', () => {
+    const { result } = setup();
+    const { dialog } = result.current;
+    const extension = { installName: 'note', typeId: 'note', settings: { childBoard: 'package.dsh' } };
+    const draft = { id: 'new', type: 'Extension', extension, title: undefined, theme: undefined, childBoard: undefined };
+    act(() => { expect(commitPanel(dialog, draft).status).toBe('committed'); });
+    expect(dialog.current()?.dashboard.panels[1]).toStrictEqual({ id: 'new', type: 'Extension', extension });
+    for (const key of ['title', 'theme', 'childBoard']) expect(draft).toHaveProperty(key, undefined);
+});
 
 test('tryCommit reads the live row, retains unknown settings and stops on suspension, duplicate, disappearance and dismissal', () => {
     const { result } = setup();
