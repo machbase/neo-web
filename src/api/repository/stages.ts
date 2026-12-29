@@ -8,7 +8,7 @@ import { NoAnswerError, readData, readRows, runStatement, StatementError } from 
 const LISTED_FILES = 500;
 
 /** Every stage visible to this account, ordered consistently. */
-const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT, LOCATION FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
+const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT, LOCATION, CREATED_TIME FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
 
 /** What READ tells apart by the file's name. A compressed text is read as it is. */
 const FORMATS: readonly (readonly [RegExp, string])[] = [
@@ -57,23 +57,34 @@ export const formatOfFile = (aPath: string) => FORMATS.find(([aPattern]) => aPat
 export interface Stage {
     /** OWNER.NAME, as SQL takes it. */
     stage: string;
+    owner: string;
     name: string;
     canRead: boolean;
+    /** This account may write new files now: nobody may while the stage is read only. */
     canWrite: boolean;
+    /** Its mode, for every account: read only, or read and write. */
+    isWritable: boolean;
     comment: string;
     /** The server's folder. Empty for an account it is not told to: neither SYS nor the stage's owner. */
     folder: string;
+    /** When it was registered, in milliseconds. */
+    createdAt: number;
 }
+
+const millisOf = (aNanos: unknown) => Math.floor(Number(aNanos) / 1e6);
 
 /** Every stage this account sees, with the ones it may not read. */
 const readStages = async (): Promise<Stage[]> =>
-    (await readRows(STAGES_SQL)).map(([aOwner, name, , , aCanRead, aCanWrite, aComment, aFolder]) => ({
-        stage: `${aOwner}.${name}`,
+    (await readRows(STAGES_SQL)).map(([owner, name, , aMode, aCanRead, aCanWrite, aComment, aFolder, aCreated]) => ({
+        stage: `${owner}.${name}`,
+        owner,
         name,
         canRead: Number(aCanRead) === 1,
         canWrite: Number(aCanWrite) === 1,
+        isWritable: aMode === 'READ WRITE',
         comment: aComment ?? '',
         folder: aFolder ?? '',
+        createdAt: millisOf(aCreated),
     }));
 export const listStages = () => answer(readStages);
 
@@ -86,7 +97,7 @@ const entryOf = (stage: string, [path, aSize, aModified]: any[]): StageEntry => 
     stage,
     path,
     size: Number(aSize),
-    modified: Math.floor(Number(aModified) / 1e6),
+    modified: millisOf(aModified),
     format: formatOfFile(path),
 });
 
@@ -105,6 +116,64 @@ const readEntries = async (aStage: string) => {
 };
 /** Every file of a stage, those READ cannot read too; `isCut` when there are more than are listed. */
 export const listStageEntries = (aStage: string) => answer(() => readEntries(aStage));
+
+export interface StageLevel {
+    /** Paths from the stage's folder, each with a slash at its end. */
+    folders: string[];
+    files: StageEntry[];
+    /** There is more in it than is listed. */
+    isCut: boolean;
+    /** The stage is read, and has no such folder. */
+    isMissing?: true;
+}
+
+const levelSql = (aStage: string, aFolder: string) => `SELECT RELATIVE_PATH, ENTRY_TYPE, SIZE_BYTES, LAST_MODIFIED FROM READ(${sqlString(`@${aStage}/${aFolder}`)}, 'stage.recursive=false')`;
+
+/** What is right in a folder of a stage: `''` is the stage's own, any other ends with a slash. */
+export const listStageLevel = (aStage: string, aFolder: string) =>
+    answer(async (): Promise<StageLevel> => {
+        let sRows: any[][];
+        try {
+            sRows = await readRows(`${levelSql(aStage, aFolder)} ORDER BY ENTRY_TYPE, RELATIVE_PATH LIMIT ${LISTED_FILES + 1}`);
+        } catch (aError) {
+            if (!aFolder || !(aError instanceof StatementError) || aError instanceof NoAnswerError) throw aError;
+            // the refusal is the same for a folder that is gone and one that cannot be read: the folder over it tells them apart
+            const sParent = aFolder.slice(0, aFolder.lastIndexOf('/', aFolder.length - 2) + 1);
+            const sSame = await readRows(`${levelSql(aStage, sParent)} WHERE RELATIVE_PATH = ${sqlString(aFolder)}`).catch(() => undefined);
+            if (sSame?.length !== 0) throw aError;
+            return { folders: [], files: [], isCut: false, isMissing: true };
+        }
+        const sListed = sRows.slice(0, LISTED_FILES);
+        const isFolder = ([, aType]: any[]) => aType === 'DIRECTORY';
+        return {
+            folders: sListed.filter(isFolder).map(([aPath]) => aPath),
+            files: sListed.filter((aRow) => !isFolder(aRow)).map(([aPath, , aSize, aModified]) => entryOf(aStage, [aPath, aSize, aModified])),
+            isCut: sRows.length > LISTED_FILES,
+        };
+    });
+
+export type StagePermission = 'READ' | 'WRITE';
+export interface StageGrant {
+    grantor: string;
+    grantee: string;
+    permission: StagePermission;
+    /** In milliseconds. */
+    at: number;
+}
+
+/** Who was given what on a stage. SYS and the stage's owner are told all of it, another account what it was given itself. */
+export const listStageGrants = (aStage: string) =>
+    answer(async (): Promise<StageGrant[]> => {
+        const [sOwner, sName] = aStage.split('.');
+        const sRows = await readRows(
+            'SELECT GRANTOR_NAME, GRANTEE_NAME, PRIVILEGE, GRANTED_TIME FROM M$SYS_STAGE_GRANTS' +
+                ` WHERE OWNER_NAME = ${sqlString(sOwner)} AND STAGE_NAME = ${sqlString(sName)} ORDER BY GRANTEE_NAME, PRIVILEGE`,
+        );
+        return sRows.map(([grantor, grantee, permission, aAt]) => ({ grantor, grantee, permission, at: millisOf(aAt) }));
+    });
+
+/** Every account of the server. */
+export const listAccounts = () => answer(async () => (await readRows('SELECT NAME FROM M$SYS_USERS ORDER BY NAME')).map(([aName]) => String(aName)));
 
 /** The files READ can read, or those `aFormatOf` has a format for, of every stage this account reads. */
 export const listStageFiles = (aFormatOf: (aPath: string) => string | undefined = formatOfFile) =>
@@ -168,11 +237,35 @@ export const hasStage = (aName: string, aOwner: string) =>
     answer(async () => (await readRows(STAGES_SQL)).some(([aStageOwner, aStage]) => aStage === aName.toUpperCase() && aStageOwner === aOwner.toUpperCase()));
 
 /** Registers a folder of the server. `aName` is a plain identifier; the folder and its files stay as they are. */
-export const createStage = (aName: string, aFolder: string, aCanWrite: boolean) =>
-    answer(() => runStatement(`CREATE STAGE ${aName} LOCATION ${sqlString(aFolder)} ${aCanWrite ? 'READ WRITE' : 'READ ONLY'}`));
+export const createStage = (aName: string, aFolder: string, aCanWrite: boolean, aComment = '') =>
+    answer(() =>
+        runStatement(`CREATE STAGE ${aName} LOCATION ${sqlString(aFolder)} ${aCanWrite ? 'READ WRITE' : 'READ ONLY'}${aComment ? ` COMMENT ${sqlString(aComment)}` : ''}`),
+    );
 
 /** The server's code for a stage a query is reading, or a view is made of. It does not tell the two apart. */
 const IN_USE = /\bERR-2031\b/;
+
+export type StageChange = { ok: true } | { ok: false; cause: 'in-use' | 'refused' | 'no-response'; reason: string };
+
+const change = async (aSql: string): Promise<StageChange> => {
+    try {
+        await runStatement(aSql);
+        return { ok: true };
+    } catch (aError) {
+        // a request cancelled with its session is the caller's to drop
+        if (!(aError instanceof StatementError)) throw aError;
+        const cause = aError instanceof NoAnswerError || !aError.reason ? 'no-response' : IN_USE.test(aError.message) ? 'in-use' : 'refused';
+        return { ok: false, cause, reason: aError.message };
+    }
+};
+
+/** Gives a stage (OWNER.NAME) another name; its owner, its permissions and its files stay. `aName` is a plain identifier. */
+export const renameStage = (aStage: string, aName: string) => change(`ALTER STAGE ${aStage} RENAME TO ${aName}`);
+/** SYS alone may. The permissions to write that were given stay, and hold again once it is written again. */
+export const setStageMode = (aStage: string, aIsWritable: boolean) => change(`ALTER STAGE ${aStage} SET ${aIsWritable ? 'READ WRITE' : 'READ ONLY'}`);
+export const giveStage = (aStage: string, aAccount: string, aPermissions: readonly StagePermission[]) =>
+    change(`GRANT ${aPermissions.join(', ')} ON STAGE ${aStage} TO ${aAccount}`);
+export const revokeStage = (aStage: string, aAccount: string, aPermission: StagePermission) => change(`REVOKE ${aPermission} ON STAGE ${aStage} FROM ${aAccount}`);
 
 /** `unsure`: neither the statement nor the list after it was answered. */
 export interface DropFailure {

@@ -1,13 +1,13 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LuBoxes, LuFileText, LuFolder, LuPlus, LuRefreshCw, LuTriangleAlert } from 'react-icons/lu';
 import { useRecoilValue } from 'recoil';
 import { stageFileQuery } from '@/api/repository/stages';
 import { chooseFromList } from '@/components/workspaceNav/useNavActions';
 import { Button, Screen } from '@/design-system/components';
 import { localizeScreenTitle } from '@/i18n/tabTitle';
-import { gStageTarget } from '@/recoil/stages';
+import { gStageTarget, isStageFolder } from '@/recoil/stages';
 import { useShortTime } from '@/utils/shortTime';
 import { formatCount } from './catalog/catalogModel';
 import { DataGrid } from './catalog/DataGrid';
@@ -20,6 +20,7 @@ import { FileGate, type KnownFile } from './stages/FileGate';
 import { FileButtons, FileColumns, FileUnread } from './stages/FileParts';
 import { FileLoadLine } from './stages/LoadRecord';
 import { StageUnreadText } from './stages/StageUnreadText';
+import { StageView } from './stages/StageView';
 import { extensionOf, stageLabel, typeText } from './stages/stageModel';
 import { useFileHead, versionOf } from './stages/useFileRows';
 import { firstFile, useStages, useStagesOnce } from './stages/useStages';
@@ -28,7 +29,7 @@ import shared from './shared/Shared.module.scss';
 import styles from './stages/Stages.module.scss';
 
 // Stages (#1610): the file picked in the side panel (side/Stages) — what it is, its latest load and its first rows,
-// read where it is. Drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.stages).
+// read where it is; or a stage itself (stages/StageView). Drawn as the mockup (neo-web-1610-시안소스/v3, pages.js M.stages).
 
 const ROWS = 200;
 
@@ -41,8 +42,13 @@ export const StagesScreen = () => {
     const { folders, error, unanswered, loading, reading, loadedAt, reload } = stages;
     const sFile = sTarget ?? firstFile(folders);
     useTitleFocusAfterDrop('screen-stages');
+    useTitleFocusAfterMove(sFile && `${sFile.stage}/${sFile.path}`);
 
-    if (sFile)
+    // one asked for before the stages are listed waits below
+    const sAsked = sFile && isStageFolder(sFile) ? sFile : undefined;
+    const sStage = sAsked && stages.folderOf(sAsked);
+    if (sAsked && sStage) return <StageView key={sAsked.stage} stage={sStage} path={sAsked.path} />;
+    if (sFile && !sAsked)
         return (
             <FileGate file={sFile} stages={stages} onChoose={() => chooseFromList('STAGES')} className={shared.titled} data-testid="screen-stages">
                 {(aFile) => <FileScreen key={versionOf(aFile)} file={aFile} />}
@@ -58,7 +64,7 @@ export const StagesScreen = () => {
     // the one stage there is, with nothing in it
     const sEmpty = folders.length === 1 && sFirst.files?.length === 0 ? sFirst : undefined;
     // the stage the state below is about
-    const sNamed = reading ? undefined : (sUnread ?? sEmpty);
+    const sNamed = reading || sAsked ? undefined : (sUnread ?? sEmpty);
     const state = () => {
         if (loadedAt === undefined)
             return error ? (
@@ -76,6 +82,18 @@ export const StagesScreen = () => {
                 </Screen.State>
             ) : (
                 sWaiting
+            );
+        if (sAsked && loading) return sWaiting;
+        if (sAsked && folders.length)
+            return (
+                <Screen.State
+                    variant="empty"
+                    icon={<LuBoxes size={22} />}
+                    title={t('workspace.stages.gone.title')}
+                    actions={<Button onClick={() => chooseFromList('STAGES')}>{t('workspace.stages.choose.label')}</Button>}
+                >
+                    {t('workspace.stages.gone.body', { stage: stageLabel(sAsked.stage) })}
+                </Screen.State>
             );
         if (!folders.length)
             return (
@@ -104,7 +122,7 @@ export const StagesScreen = () => {
                             <Button icon={<LuRefreshCw size={15} />} onClick={() => void reload()}>
                                 {t('new-board.try-again.label')}
                             </Button>
-                            <DropStageButton onClick={() => setDropping(sUnread)} />
+                            <DropStageButton stage={sUnread.stage} onClick={() => setDropping(sUnread)} />
                         </>
                     }
                 >
@@ -127,7 +145,7 @@ export const StagesScreen = () => {
                         <Button icon={<LuRefreshCw size={15} />} onClick={() => void reload()}>
                             {t('dashboard-controls.refresh.label')}
                         </Button>
-                        {sEmpty ? <DropStageButton onClick={() => setDropping(sEmpty)} /> : null}
+                        {sEmpty ? <DropStageButton stage={sEmpty.stage} onClick={() => setDropping(sEmpty)} /> : null}
                     </>
                 }
             >
@@ -156,6 +174,20 @@ export const StagesScreen = () => {
     );
 };
 
+/** What was pressed to go to another file or folder went with the one before: the focus goes to the title of the new one. */
+const useTitleFocusAfterMove = (aShown: string | undefined) => {
+    const sBefore = useRef(aShown);
+    useEffect(() => {
+        const sIsMove = sBefore.current !== undefined && aShown !== undefined && sBefore.current !== aShown;
+        sBefore.current = aShown;
+        if (!sIsMove) return;
+        const sFrame = requestAnimationFrame(() => {
+            if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="screen-stages"] [data-screen-title]')?.focus();
+        });
+        return () => cancelAnimationFrame(sFrame);
+    }, [aShown]);
+};
+
 type Tab = 'data' | 'cols';
 const tabsOf = (t: TFunction): { value: Tab; label: string }[] => [
     { value: 'data', label: t('workspace.stages.file.data-tab.label') },
@@ -168,7 +200,7 @@ const FileScreen = ({ file }: { file: KnownFile }) => {
     const { stage, path, format, size, modified } = file;
     const [sTab, setTab] = useState<Tab>('data');
     const rows = useFileHead(format ? versionOf(file) : null, file, ROWS);
-    const sIsReadOnly = useStages().folderOf(file)?.canWrite === false;
+    const sIsReadOnly = useStages().folderOf(file)?.isWritable === false;
     const sName = `@${stage}/${path}`;
     // what each one is, is in the line's tooltip
     const sFacts = [

@@ -1,0 +1,119 @@
+@use '@/design-system/tokens' as t;
+
+// The dialogs of a stage (#1610), as the mockup's (neo-web-1610-시안소스/v3, stg.css: .sgo .sgks).
+
+.field {
+    gap: 4px;
+
+    label {
+        font-weight: 400;
+    }
+
+    div:has(> input),
+    [aria-haspopup] {
+        height: 30px;
+        padding: 0 10px;
+        font-size: 13px;
+        border-radius: t.rounded(6px);
+    }
+}
+
+.choices {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.choice {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid t.alpha(t.$border-color-default, 0.77);
+    border-radius: t.rounded(6px);
+    cursor: pointer;
+
+    &:hover:not(:has(:disabled)) {
+        background: t.$hover-bg;
+    }
+
+    &:has(:focus-visible) {
+        outline: 2px solid t.$border-color-focus;
+        outline-offset: -1px;
+    }
+
+    > input {
+        flex: none;
+        box-sizing: border-box;
+        width: 16px;
+        height: 16px;
+        margin: 2px 0 0;
+        background: none;
+        border: 1px solid t.$field-border;
+        border-radius: 50%;
+        outline: none;
+        appearance: none;
+        cursor: pointer;
+
+        &:checked {
+            // its dot is the glyph
+            color: t.$text-on-accent;
+            background: radial-gradient(currentColor 3px, t.$accent-main 3.5px) border-box;
+            border-color: t.$accent-main;
+        }
+    }
+
+    b,
+    em {
+        display: block;
+    }
+
+    b {
+        color: t.$text-soft;
+        font-weight: 500;
+        line-height: 20px;
+    }
+
+    em {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        font-style: normal;
+        line-height: 18px;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+    }
+
+    small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-weight: 400;
+        font-size: 12px;
+    }
+}
+
+// the whole card is the box's label
+.check.check {
+    padding: 0;
+
+    &:has(:disabled) {
+        cursor: default;
+    }
+
+    > label {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 10px 12px;
+
+        > span:first-of-type {
+            margin-top: 2px;
+        }
+    }
+
+    // the box shows it has the focus itself
+    &:has(:focus-visible) {
+        outline: none;
+    }
+}

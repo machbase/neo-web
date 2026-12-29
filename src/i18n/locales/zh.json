@@ -13426,7 +13426,7 @@
                     "label": "服务器文件夹"
                 },
                 "access": {
-                    "label": "访问权限"
+                    "label": "模式"
                 },
                 "read": {
                     "label": "只读"
@@ -13453,6 +13453,13 @@
                 },
                 "refused": {
                     "hint": "请确认服务器上存在 {{folder}} 文件夹且服务器可以读取，并确认此账户有权注册暂存区。"
+                },
+                "comment": {
+                    "label": "说明（可选）",
+                    "placeholder": "例如：A 线电机振动原始数据"
+                },
+                "fixed": {
+                    "hint": "注册后无法更改文件夹和说明。"
                 }
             }
         },
@@ -13700,6 +13707,224 @@
             },
             "no-answer": {
                 "hint": "服务器未响应。请检查连接后重试。"
+            },
+            "info": {
+                "aria-label": "暂存区信息",
+                "none": {
+                    "message": "无说明"
+                },
+                "owner": {
+                    "label": "所有者"
+                },
+                "permissions": {
+                    "label": "我的权限"
+                },
+                "mode": {
+                    "label": "模式"
+                },
+                "registered": {
+                    "label": "注册时间"
+                },
+                "folder": {
+                    "label": "服务器文件夹"
+                },
+                "sys": {
+                    "label": "SYS 账户"
+                },
+                "given": {
+                    "label": "由 {{account}} 授予 · {{time}}"
+                },
+                "not-now": {
+                    "label": "暂存区为只读，目前无法写入"
+                }
+            },
+            "permission": {
+                "read": {
+                    "label": "读取"
+                },
+                "write": {
+                    "label": "写入"
+                }
+            },
+            "menu": {
+                "aria-label": "{{stage}} 菜单"
+            },
+            "tab": {
+                "aria-label": "暂存区",
+                "files": {
+                    "label": "文件"
+                },
+                "accounts": {
+                    "label": "已授权账户"
+                }
+            },
+            "level": {
+                "aria-label": "文件夹位置",
+                "modified": {
+                    "label": "修改时间"
+                },
+                "folder": {
+                    "label": "文件夹"
+                },
+                "folders": {
+                    "label_other": "{{count}} 个文件夹"
+                },
+                "files": {
+                    "label_other": "{{count}} 个文件"
+                },
+                "more": {
+                    "message": "还有更多，仅显示前 500 个。"
+                },
+                "write-only": {
+                    "title": "无法查看文件列表",
+                    "body": "您只有写入权限，无法查看列表和文件内容。请向所有者 {{owner}} 或 SYS 申请读取权限。"
+                },
+                "write-only-sys": {
+                    "body": "您只有写入权限，无法查看列表和文件内容。请向 SYS 申请读取权限。"
+                },
+                "unread": {
+                    "title": "无法读取文件列表"
+                },
+                "empty": {
+                    "body": "添加文件后会显示在这里。"
+                },
+                "missing": {
+                    "title": "找不到文件夹",
+                    "body": "{{folder}} 文件夹不存在。可能已被删除，或地址有误。"
+                },
+                "back": {
+                    "label": "返回暂存区"
+                }
+            },
+            "gone": {
+                "title": "找不到暂存区",
+                "body": "{{stage}} 暂存区不存在，或您无权查看。请在列表中选择其他暂存区。"
+            },
+            "grants": {
+                "account": {
+                    "label": "账户"
+                },
+                "permission": {
+                    "label": "权限"
+                },
+                "grantor": {
+                    "label": "授予者"
+                },
+                "at": {
+                    "label": "授予时间"
+                },
+                "scope": {
+                    "message": "权限适用于暂存区中的所有文件。"
+                },
+                "empty": {
+                    "title": "没有已授权的账户",
+                    "body": "目前只有所有者 {{owner}} 和 SYS 可以查看此暂存区。"
+                },
+                "empty-sys": {
+                    "body": "目前只有 SYS 可以查看此暂存区。"
+                },
+                "error": "无法加载已授权账户"
+            },
+            "give": {
+                "label": "授予权限",
+                "scope": {
+                    "body": "适用于 <name>{{stage}}</name> 暂存区中的所有文件。"
+                },
+                "account": {
+                    "placeholder": "选择账户"
+                },
+                "group": {
+                    "aria-label": "要授予的权限"
+                },
+                "already": {
+                    "label": "已授予"
+                },
+                "read": {
+                    "hint": "可查看文件列表和内容。"
+                },
+                "write": {
+                    "hint": "可写入新文件。查看列表和内容需要读取权限。"
+                },
+                "read-only": {
+                    "hint": "无法对只读暂存区授予写入权限。"
+                },
+                "accounts": {
+                    "error": "无法加载账户列表。"
+                },
+                "error": "未能授予权限。",
+                "success": "已授予 {{account}} {{permissions}}权限"
+            },
+            "revoke": {
+                "label": "撤销",
+                "read": {
+                    "title": "撤销读取权限",
+                    "aria-label": "撤销 {{account}} 的读取权限",
+                    "body": "将撤销 <account>{{account}}</account> 对 <name>{{stage}}</name> 暂存区的读取权限。"
+                },
+                "write": {
+                    "title": "撤销写入权限",
+                    "aria-label": "撤销 {{account}} 的写入权限",
+                    "body": "将撤销 <account>{{account}}</account> 对 <name>{{stage}}</name> 暂存区的写入权限。"
+                },
+                "read-effect": {
+                    "body": "该账户读取此暂存区文件的 SQL 和分析将无法运行。"
+                },
+                "write-effect": {
+                    "body": "该账户将无法写入新文件。已写入的文件会保留。"
+                },
+                "read-stays": {
+                    "body": "读取权限保持不变。"
+                },
+                "write-stays": {
+                    "body": "写入权限保持不变。"
+                },
+                "none-left": {
+                    "body": "该暂存区将从此账户的列表中消失。"
+                },
+                "error": "未能撤销权限。",
+                "success": "已撤销 {{account}} 的{{permission}}权限"
+            },
+            "rename": {
+                "label": "重命名",
+                "title": "重命名暂存区",
+                "new-name": {
+                    "placeholder": "新名称"
+                },
+                "address": {
+                    "body": "SQL 使用的地址将从 <old>{{old}}</old> 变为 <new>{{new}}</new>。<b>使用旧名称的 SQL 和分析将无法运行</b>，需要自行修改。"
+                },
+                "stays": {
+                    "body": "授予其他账户的权限和服务器上的文件保持不变。"
+                },
+                "error": "未能重命名。",
+                "success": "已重命名暂存区：{{name}}"
+            },
+            "mode": {
+                "change": {
+                    "label": "更改"
+                },
+                "label": "更改模式",
+                "title": "更改暂存区模式",
+                "current": {
+                    "label": "当前模式"
+                },
+                "read": {
+                    "hint": "包括 SYS 和所有者在内，任何人都无法写入新文件。"
+                },
+                "write": {
+                    "hint": "SYS、所有者和拥有写入权限的账户可以写入新文件。"
+                },
+                "kept": {
+                    "body_other": "授予 {{count}} 个账户的写入权限会保留。改回读写后即可再次写入。"
+                },
+                "back": {
+                    "body_other": "之前获得写入权限的 {{count}} 个账户也可以立即写入。"
+                },
+                "error": "未能更改模式。",
+                "success": "已更改模式：{{mode}}"
+            },
+            "busy": {
+                "message": "服务器正在处理此暂存区的其他操作。请稍后重试。"
             }
         },
         "studio": {

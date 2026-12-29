@@ -26,6 +26,8 @@ interface StagesState {
     loadedAt?: number;
     /** The stage dropped last; a new one for each. */
     dropped?: { stage: string };
+    /** The stage whose permissions were changed last; a new one for each. */
+    granted?: { stage: string; at: number };
 }
 
 /** The stages this account sees and their files: the side panels' lists (Stages, Data explorer) and the screens'. */
@@ -72,9 +74,10 @@ export const useStages = () => {
         if (sRequest !== sLatest || sSession !== getRequestSession()) return;
         if (!sResult?.ok) return setState((aState) => ({ ...aState, loading: false, error: sResult }));
         // the files on screen stay until the new list of them comes
-        setState(({ folders, dropped }) => ({
+        setState(({ folders, dropped, granted }) => ({
             loading: false,
             dropped,
+            granted,
             loadedAt: Date.now(),
             folders: sResult.data.map((aStage) => ({
                 // what an account may read no longer is not kept either
@@ -101,6 +104,26 @@ export const useStages = () => {
         [setState, setTarget, reload],
     );
 
+    /** A stage goes by another name (api/repository/stages renameStage), and what was shown of it is still shown. */
+    const rename = useCallback(
+        (aStage: string, aNew: string) => {
+            setState((aState) => ({
+                ...aState,
+                folders: aState.folders.map((aOne) =>
+                    aOne.stage === aStage
+                        ? { ...aOne, stage: aNew, name: aNew.slice(aNew.indexOf('.') + 1), files: aOne.files?.map((aFile) => ({ ...aFile, stage: aNew })) }
+                        : aOne,
+                ),
+            }));
+            setTarget((aTarget) => (aTarget?.stage === aStage ? { ...aTarget, stage: aNew } : aTarget));
+            void reload();
+        },
+        [setState, setTarget, reload],
+    );
+
+    /** Permissions of a stage were given or taken. */
+    const regrant = useCallback((aStage: string) => setState((aState) => ({ ...aState, granted: { stage: aStage, at: Date.now() } })), [setState]);
+
     const reloadFolder = useCallback((aStage: string) => void readFiles(aStage, sLatest), [readFiles]);
 
     const { folders, loading } = sState;
@@ -115,6 +138,8 @@ export const useStages = () => {
         entryOf: (aFile: StageFileRef) => folders.find(({ stage }) => stage === aFile.stage)?.files?.find(({ path }) => path === aFile.path),
         reload,
         reloadFolder,
+        rename,
+        regrant,
         forget,
     };
 };

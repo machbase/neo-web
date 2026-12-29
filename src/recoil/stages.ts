@@ -6,7 +6,10 @@ export interface StageFileRef {
     path: string;
 }
 
-/** What Stages (#1610) shows: picked in its side panel, or asked for by another screen before it opens the tab. */
+/** A folder of a stage has a slash at the end of its path; the stage's own has none at all. */
+export const isStageFolder = ({ path }: Pick<StageFileRef, 'path'>) => !path || path.endsWith('/');
+
+/** What Stages (#1610) shows, a file or a folder: picked in its side panel, or asked for by another screen before it opens the tab. */
 export const gStageTarget = atom<StageFileRef | null>({ key: 'gStageTarget', default: null });
 /** Files of one stage another screen hands to Import data before it opens the tab. Import data takes them and empties the list. */
 export const gImportStageFiles = atom<readonly StageFileRef[]>({ key: 'gImportStageFiles', default: [] });

@@ -3,7 +3,7 @@ import { isInstant, isLocalTime, type StageColumn } from '@/api/repository/stage
 import type { CatalogRows } from '@/api/repository/catalog';
 import { isNumericType } from '@/design-system/components/Table/CommonTable';
 import type { StageFileRef } from '@/recoil/stages';
-import { getUserName } from '@/utils';
+import { getUserName, isCurUserEqualAdmin } from '@/utils';
 import { formatNanos } from '../catalog/catalogModel';
 
 // The words for a stage's files (#1610), and their rows as they are shown.
@@ -13,6 +13,9 @@ export const stageLabel = (aStage: string) => {
     const sAt = aStage.indexOf('.');
     return aStage.slice(0, sAt).toUpperCase() === String(getUserName() ?? '').toUpperCase() ? aStage.slice(sAt + 1) : aStage;
 };
+
+/** SYS and the stage's owner rename it, give permissions on it and drop it. */
+export const canManageStage = (aStage: string) => isCurUserEqualAdmin() || stageLabel(aStage) !== aStage;
 
 /** Why a stage could not be read, in the reader's words where the server said nothing. */
 export const failureText = ({ reason, unanswered }: { reason: string; unanswered?: boolean }, t: TFunction) => (unanswered ? t('workspace.no-response.error') : reason);

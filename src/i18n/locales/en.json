@@ -13492,7 +13492,7 @@
                     "label": "Server folder"
                 },
                 "access": {
-                    "label": "Access"
+                    "label": "Mode"
                 },
                 "read": {
                     "label": "Read only"
@@ -13519,6 +13519,13 @@
                 },
                 "refused": {
                     "hint": "Check that the server has the {{folder}} folder and can read it, and that this account may register stages."
+                },
+                "comment": {
+                    "label": "Description (optional)",
+                    "placeholder": "Example: raw vibration of line A motors"
+                },
+                "fixed": {
+                    "hint": "The folder and the description cannot be changed after registering."
                 }
             }
         },
@@ -13768,6 +13775,228 @@
             },
             "no-answer": {
                 "hint": "The server is not answering. Check the connection, then try again."
+            },
+            "info": {
+                "aria-label": "Stage details",
+                "none": {
+                    "message": "No description"
+                },
+                "owner": {
+                    "label": "Owner"
+                },
+                "permissions": {
+                    "label": "My permissions"
+                },
+                "mode": {
+                    "label": "Mode"
+                },
+                "registered": {
+                    "label": "Registered"
+                },
+                "folder": {
+                    "label": "Server folder"
+                },
+                "sys": {
+                    "label": "SYS account"
+                },
+                "given": {
+                    "label": "Given by {{account}} · {{time}}"
+                },
+                "not-now": {
+                    "label": "Cannot write now: the stage is read only"
+                }
+            },
+            "permission": {
+                "read": {
+                    "label": "Read"
+                },
+                "write": {
+                    "label": "Write"
+                }
+            },
+            "menu": {
+                "aria-label": "Menu of {{stage}}"
+            },
+            "tab": {
+                "aria-label": "Stage",
+                "files": {
+                    "label": "Files"
+                },
+                "accounts": {
+                    "label": "Accounts with permission"
+                }
+            },
+            "level": {
+                "aria-label": "Folder location",
+                "modified": {
+                    "label": "Modified"
+                },
+                "folder": {
+                    "label": "Folder"
+                },
+                "folders": {
+                    "label_one": "{{count}} folder",
+                    "label_other": "{{count}} folders"
+                },
+                "files": {
+                    "label_one": "{{count}} file",
+                    "label_other": "{{count}} files"
+                },
+                "more": {
+                    "message": "There is more. Only the first 500 are listed."
+                },
+                "write-only": {
+                    "title": "The files cannot be listed",
+                    "body": "You can only write to this stage. To see its files, ask {{owner}} (the owner) or SYS for the read permission."
+                },
+                "write-only-sys": {
+                    "body": "You can only write to this stage. To see its files, ask SYS for the read permission."
+                },
+                "unread": {
+                    "title": "The files could not be listed"
+                },
+                "empty": {
+                    "body": "Files appear here when they are added."
+                },
+                "missing": {
+                    "title": "Folder not found",
+                    "body": "There is no {{folder}} folder. It was deleted, or the address is wrong."
+                },
+                "back": {
+                    "label": "Back to the stage"
+                }
+            },
+            "gone": {
+                "title": "Stage not found",
+                "body": "There is no {{stage}} stage, or you have no permission to see it. Choose another in the list."
+            },
+            "grants": {
+                "account": {
+                    "label": "Account"
+                },
+                "permission": {
+                    "label": "Permission"
+                },
+                "grantor": {
+                    "label": "Given by"
+                },
+                "at": {
+                    "label": "Given at"
+                },
+                "scope": {
+                    "message": "A permission applies to every file of the stage."
+                },
+                "empty": {
+                    "title": "No account has permission",
+                    "body": "Only {{owner}} (the owner) and SYS can see this stage."
+                },
+                "empty-sys": {
+                    "body": "Only SYS can see this stage."
+                },
+                "error": "Could not load the accounts with permission"
+            },
+            "give": {
+                "label": "Give permission",
+                "scope": {
+                    "body": "Applies to every file of <name>{{stage}}</name>."
+                },
+                "account": {
+                    "placeholder": "Choose an account"
+                },
+                "group": {
+                    "aria-label": "Permissions to give"
+                },
+                "already": {
+                    "label": "Already given"
+                },
+                "read": {
+                    "hint": "See the files and what is in them."
+                },
+                "write": {
+                    "hint": "Write new files. Seeing the files takes the read permission."
+                },
+                "read-only": {
+                    "hint": "The write permission cannot be given on a read-only stage."
+                },
+                "accounts": {
+                    "error": "Could not load the accounts."
+                },
+                "error": "The permission was not given.",
+                "success": "Gave {{account}}: {{permissions}}"
+            },
+            "revoke": {
+                "label": "Revoke",
+                "read": {
+                    "title": "Revoke read permission",
+                    "aria-label": "Revoke the read permission of {{account}}",
+                    "body": "This revokes the read permission on <name>{{stage}}</name> from <account>{{account}}</account>."
+                },
+                "write": {
+                    "title": "Revoke write permission",
+                    "aria-label": "Revoke the write permission of {{account}}",
+                    "body": "This revokes the write permission on <name>{{stage}}</name> from <account>{{account}}</account>."
+                },
+                "read-effect": {
+                    "body": "This account's SQL and analyses that read files of this stage will no longer run."
+                },
+                "write-effect": {
+                    "body": "This account can no longer write new files. The files it wrote stay."
+                },
+                "read-stays": {
+                    "body": "The read permission stays."
+                },
+                "write-stays": {
+                    "body": "The write permission stays."
+                },
+                "none-left": {
+                    "body": "The stage goes from this account's list."
+                },
+                "error": "The permission was not revoked.",
+                "success": "Revoked from {{account}}: {{permission}}"
+            },
+            "rename": {
+                "label": "Rename",
+                "title": "Rename stage",
+                "new-name": {
+                    "placeholder": "NEW_NAME"
+                },
+                "address": {
+                    "body": "The address SQL uses changes from <old>{{old}}</old> to <new>{{new}}</new>. <b>SQL and analyses with the old name will no longer run</b> until you change them."
+                },
+                "stays": {
+                    "body": "Permissions given to other accounts and the server's files stay as they are."
+                },
+                "error": "The stage was not renamed.",
+                "success": "Renamed the stage: {{name}}"
+            },
+            "mode": {
+                "change": {
+                    "label": "Change"
+                },
+                "label": "Change mode",
+                "title": "Change stage mode",
+                "current": {
+                    "label": "Current mode"
+                },
+                "read": {
+                    "hint": "No one can write new files, not even SYS and the owner."
+                },
+                "write": {
+                    "hint": "SYS, the owner and accounts with the write permission can write new files."
+                },
+                "kept": {
+                    "body_one": "The write permission given to {{count}} account is kept. It can write again when the mode is back to read and write.",
+                    "body_other": "The write permission given to {{count}} accounts is kept. They can write again when the mode is back to read and write."
+                },
+                "back": {
+                    "body_one": "The {{count}} account given the write permission before can write at once.",
+                    "body_other": "The {{count}} accounts given the write permission before can write at once."
+                },
+                "error": "The mode was not changed.",
+                "success": "Mode changed: {{mode}}"
+            },
+            "busy": {
+                "message": "The server is busy with something else on this stage. Try again in a moment."
             }
         },
         "studio": {

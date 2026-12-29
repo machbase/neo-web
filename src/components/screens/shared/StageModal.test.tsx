@@ -39,7 +39,8 @@ it('asks for a name no stage of the account has, and registers it in capitals, r
     await press();
     expect(screen.getByText('There is a stage with this name.')).toBeInTheDocument();
     expect(mockCreate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId('stage-register-comment'), { target: { value: ' Lab runs ' } });
     await press();
-    expect(mockCreate).toHaveBeenCalledWith('LAB', '/data/lab', false);
+    expect(mockCreate).toHaveBeenCalledWith('LAB', '/data/lab', false, 'Lab runs');
     expect(onDone).toHaveBeenCalled();
 });

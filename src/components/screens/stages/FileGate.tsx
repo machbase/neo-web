@@ -67,7 +67,7 @@ export const FileGate = ({ file, stages, onChoose, children, className, 'data-te
                             <Button loading={sFolder.loading} icon={<LuRefreshCw size={15} />} onClick={() => reloadFolder(file.stage)}>
                                 {t('new-board.try-again.label')}
                             </Button>
-                            <DropStageButton onClick={() => setDropping(sFolder)} />
+                            <DropStageButton stage={file.stage} onClick={() => setDropping(sFolder)} />
                         </>
                     }
                 >

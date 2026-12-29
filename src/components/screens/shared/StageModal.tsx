@@ -19,6 +19,7 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
     const sId = useId();
     const [sName, setName] = useState('');
     const [sFolder, setFolder] = useState('');
+    const [sComment, setComment] = useState('');
     const [sAccess, setAccess] = useState('read');
     /** The keys of what is wrong. */
     const [sErrors, setErrors] = useState<{ name?: string; folder?: string }>({});
@@ -46,7 +47,7 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
             const sTaken = await hasStage(sStage, String(getUserName()));
             if (!sTaken.ok) return setFailure({ ...sTaken, folder: sPath });
             if (sTaken.data) return setErrors({ name: 'workspace.shared.stage.name-taken.error' });
-            const sResult = await createStage(sStage, sPath, sAccess === 'write');
+            const sResult = await createStage(sStage, sPath, sAccess === 'write', sComment.trim());
             if (!sResult.ok) return setFailure({ ...sResult, folder: sPath });
             showTranslatedToast(Toast.success, (t) => t('workspace.shared.stage.success', { name: sStage }), { id: 'stage-register' });
             pOnDone();
@@ -97,6 +98,18 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
                     onChange={(aEvent) => setFolder(aEvent.target.value)}
                     data-testid="stage-register-folder"
                 />
+                <Input
+                    id={`${sId}-comment`}
+                    label={t('workspace.shared.stage.comment.label')}
+                    fullWidth
+                    autoComplete="off"
+                    // the server takes 1,024 bytes
+                    maxLength={300}
+                    placeholder={t('workspace.shared.stage.comment.placeholder')}
+                    value={sComment}
+                    onChange={(aEvent) => setComment(aEvent.target.value)}
+                    data-testid="stage-register-comment"
+                />
                 <Dropdown.Root
                     label={t('workspace.shared.stage.access.label')}
                     fullWidth
@@ -109,6 +122,7 @@ export const StageModal = ({ pOnClose, pOnDone }: { pOnClose: () => void; pOnDon
                         <Dropdown.List />
                     </Dropdown.Menu>
                 </Dropdown.Root>
+                <p className={styles.note}>{t('workspace.shared.stage.fixed.hint')}</p>
                 {sFailure ? (
                     <div role="alert">
                         <Alert

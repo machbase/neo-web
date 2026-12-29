@@ -1,24 +1,25 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
-import { LuPlus, LuTrash2 } from 'react-icons/lu';
+import { LuEllipsis, LuPlus, LuSlidersHorizontal, LuTextCursorInput, LuTrash2, LuUserPlus } from 'react-icons/lu';
 import { useRecoilState } from 'recoil';
 import { formatSize } from '@/components/screens/history/historyModel';
 import { StageModal } from '@/components/screens/shared/StageModal';
-import { canDropStages, DropStageModal, type DroppedStage } from '@/components/screens/stages/DropStageModal';
-import { extensionOf, failureText, isSameFile, stageLabel } from '@/components/screens/stages/stageModel';
+import { StageDialog, type StageAsk } from '@/components/screens/stages/StageDialogs';
+import { canManageStage, extensionOf, failureText, isSameFile, stageLabel } from '@/components/screens/stages/stageModel';
 import { firstFile, useStages, type StageFolder } from '@/components/screens/stages/useStages';
 import { Button, ContextMenu, Side } from '@/design-system/components';
 import { SCREEN_TITLES } from '@/features/tabs/core/screens';
 import { useActiveTabKind, useManagementTabs } from '@/features/tabs/runtime';
-import { gStageTarget, type StageFileRef } from '@/recoil/stages';
+import { gStageTarget, isStageFolder, type StageFileRef } from '@/recoil/stages';
+import { isCurUserEqualAdmin } from '@/utils';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
 import { ListSearch } from '../Catalog/ListSearch';
 import { useFolds } from '../Catalog/useFolds';
 import styles from '../Catalog/index.module.scss';
 
-/** The stages this account sees, each with its files (#1610). The picked file opens in the screen. */
+/** The stages this account sees, each with its files (#1610). The picked stage or file opens in the screen; the arrow folds a stage. */
 export const StagesSide = () => {
     const { t } = useTranslation();
     const shortTime = useShortTime();
@@ -28,9 +29,8 @@ export const StagesSide = () => {
     const sIsScreenOpen = useActiveTabKind() === 'stages';
     const [sQuery, setQuery] = useState('');
     const [sIsRegistering, setIsRegistering] = useState(false);
-    const [sMenu, setMenu] = useState<{ stage: DroppedStage; row: HTMLElement; x: number; y: number }>();
-    const [sDropping, setDropping] = useState<DroppedStage>();
-    const sCanDrop = canDropStages();
+    const [sMenu, setMenu] = useState<{ stage: StageFolder; from: HTMLElement; x: number; y: number }>();
+    const [sAsk, setAsk] = useState<StageAsk>();
 
     useEffect(() => {
         void reload();
@@ -41,7 +41,7 @@ export const StagesSide = () => {
     const sCurrent = sTarget ?? firstFile(folders);
     // a file another screen asked for may be in a folded stage, or far down the list
     const sList = useRef<HTMLDivElement>(null);
-    const sIsListed = !!sTarget && folders.some(({ files }) => files?.some((aFile) => isSameFile(aFile, sTarget)));
+    const sIsListed = !!sTarget && folders.some(({ stage, files }) => (isStageFolder(sTarget) ? stage === sTarget.stage : files?.some((aFile) => isSameFile(aFile, sTarget))));
     useEffect(() => {
         if (sTarget) unfold(sTarget.stage);
     }, [sTarget, unfold]);
@@ -68,6 +68,14 @@ export const StagesSide = () => {
     const handlePick = ({ stage, path }: StageFileRef) => {
         setTarget({ stage, path });
         open('stages', { name: SCREEN_TITLES.stages, code: undefined, savedCode: false });
+    };
+
+    const ask = (aKind: 'give' | 'rename' | 'mode' | 'drop') => () => {
+        if (!sMenu) return;
+        // the item goes with its menu: the dialog gives the focus back to what opened it
+        sMenu.from.focus();
+        setMenu(undefined);
+        setAsk({ kind: aKind, stage: sMenu.stage });
     };
 
     return (
@@ -113,50 +121,57 @@ export const StagesSide = () => {
                     <Side.List>
                         <div ref={sList}>
                             {sFound.map(({ folder, files }) => {
-                                const { stage, canRead, canWrite } = folder;
+                                const { stage, canRead, isWritable } = folder;
+                                const sCanManage = canManageStage(stage);
                                 const sIsOpen = !isFolded(stage);
                                 return (
                                     <div key={stage} role="group" aria-label={t('workspace.stages.folder.aria-label', { stage })}>
                                         <Side.Item
                                             data-testid={`stages-folder-${stage}`}
-                                            className={sCanDrop ? styles.droppable : undefined}
-                                            onClick={() => toggle(stage)}
+                                            className={sCanManage ? styles.managed : undefined}
+                                            active={sIsScreenOpen && !!sCurrent && isStageFolder(sCurrent) && sCurrent.stage === stage}
+                                            onClick={() => {
+                                                unfold(stage);
+                                                handlePick({ stage, path: '' });
+                                            }}
                                             onContextMenu={(aEvent) => {
-                                                if (!sCanDrop) return;
+                                                if (!sCanManage) return;
                                                 aEvent.preventDefault();
-                                                setMenu({ stage: folder, row: aEvent.currentTarget, x: aEvent.clientX, y: aEvent.clientY });
+                                                setMenu({ stage: folder, from: aEvent.currentTarget, x: aEvent.clientX, y: aEvent.clientY });
                                             }}
                                         >
                                             <Side.ItemContent>
                                                 <Side.ItemIcon>{icons(sIsOpen ? 'openDirectory' : 'closedDirectory')}</Side.ItemIcon>
-                                                <Side.ItemText description={canRead && !canWrite ? t('workspace.shared.stage.read.label') : undefined}>
+                                                <Side.ItemText description={canRead && !isWritable ? t('workspace.shared.stage.read.label') : undefined}>
                                                     {stageLabel(stage)}
                                                 </Side.ItemText>
                                             </Side.ItemContent>
                                             <Side.ItemMeta className={styles.count}>{canRead && folder.files ? countOf(folder, t) : ''}</Side.ItemMeta>
-                                            {sCanDrop ? (
-                                                <Side.ItemAction tooltip={t('workspace.stages.drop.label')}>
+                                            {sCanManage ? (
+                                                <Side.ItemAction tooltip={sMenu ? undefined : t('workspace.stages.menu.aria-label', { stage: stageLabel(stage) })}>
                                                     <Button
                                                         size="side"
                                                         variant="ghost"
-                                                        className={styles.drop}
-                                                        icon={<LuTrash2 size={16} />}
-                                                        aria-label={t('workspace.stages.drop.label')}
-                                                        data-testid={`stages-drop-${stage}`}
+                                                        className={styles.menu}
+                                                        icon={<LuEllipsis size={16} />}
+                                                        aria-label={t('workspace.stages.menu.aria-label', { stage: stageLabel(stage) })}
+                                                        aria-haspopup="menu"
+                                                        data-testid={`stages-menu-${stage}`}
                                                         onClick={(aEvent) => {
                                                             aEvent.stopPropagation();
-                                                            setDropping(folder);
+                                                            const { left, bottom } = aEvent.currentTarget.getBoundingClientRect();
+                                                            setMenu({ stage: folder, from: aEvent.currentTarget, x: left, y: bottom + 2 });
                                                         }}
                                                     />
                                                 </Side.ItemAction>
                                             ) : null}
-                                            <Side.ItemArrow isOpen={sIsOpen} />
+                                            <Side.ItemArrow isOpen={sIsOpen} onToggle={() => toggle(stage)} />
                                         </Side.Item>
                                         {!sIsOpen ? null : !canRead ? (
                                             <p className={`${styles.note} ${styles.inside}`}>{t('workspace.stages.folder.denied.message')}</p>
                                         ) : (
                                             <>
-                                                <FolderNote folder={folder} onRetry={() => reloadFolder(stage)} onDrop={sCanDrop ? () => setDropping(folder) : undefined} />
+                                                <FolderNote folder={folder} onRetry={() => reloadFolder(stage)} onDrop={sCanManage ? () => setAsk({ kind: 'drop', stage: folder }) : undefined} />
                                                 {files.map((aFile) => (
                                                     <Side.Item
                                                         key={aFile.path}
@@ -188,21 +203,28 @@ export const StagesSide = () => {
             </Side.Container>
             {sMenu ? (
                 <ContextMenu isOpen position={{ x: sMenu.x, y: sMenu.y }} onClose={() => setMenu(undefined)} data-testid="stages-menu">
-                    <ContextMenu.Item
-                        onClick={() => {
-                            // the item goes with its menu: the dialog gives the focus back to the row
-                            sMenu.row.focus();
-                            setMenu(undefined);
-                            setDropping(sMenu.stage);
-                        }}
-                        data-testid="stages-menu-drop"
-                    >
+                    <ContextMenu.Item onClick={ask('give')} data-testid="stages-menu-give">
+                        <LuUserPlus size={14} />
+                        <span>{t('workspace.stages.give.label')}</span>
+                    </ContextMenu.Item>
+                    <ContextMenu.Item onClick={ask('rename')} data-testid="stages-menu-rename">
+                        <LuTextCursorInput size={14} />
+                        <span>{t('workspace.stages.rename.label')}</span>
+                    </ContextMenu.Item>
+                    {isCurUserEqualAdmin() ? (
+                        <ContextMenu.Item onClick={ask('mode')} data-testid="stages-menu-mode">
+                            <LuSlidersHorizontal size={14} />
+                            <span>{t('workspace.stages.mode.label')}</span>
+                        </ContextMenu.Item>
+                    ) : null}
+                    <hr className={styles.rule} />
+                    <ContextMenu.Item onClick={ask('drop')} data-testid="stages-menu-drop">
                         <LuTrash2 size={14} />
                         <span>{t('workspace.stages.drop.label')}</span>
                     </ContextMenu.Item>
                 </ContextMenu>
             ) : null}
-            {sDropping ? <DropStageModal pStage={sDropping} pOnClose={() => setDropping(undefined)} /> : null}
+            {sAsk ? <StageDialog ask={sAsk} onClose={() => setAsk(undefined)} /> : null}
             {sIsRegistering ? (
                 <StageModal
                     pOnClose={() => setIsRegistering(false)}

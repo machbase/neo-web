@@ -3,14 +3,20 @@ import {
     createStage,
     dropStage,
     formatOfFile,
+    giveStage,
     hasStage,
     isInstant,
     isLocalTime,
     listStageEntries,
     listStageFiles,
+    listStageGrants,
+    listStageLevel,
     listStages,
     readStageEntry,
     readStageHead,
+    renameStage,
+    revokeStage,
+    setStageMode,
     stageFileQuery,
     stageSource,
 } from './stages';
@@ -23,10 +29,10 @@ const rows = (...aRows: unknown[][]) => ({ success: true, data: { rows: aRows } 
 const refused = (reason: string) => ({ status: 500, data: { success: false, reason } });
 const answers = (aAnswers: Record<string, unknown>) =>
     mockRequest.mockImplementation(async (aConfig) => aAnswers[Object.keys(aAnswers).find((aStart) => sqlOf(aConfig).startsWith(aStart))!]);
-const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT, LOCATION FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
+const STAGES_SQL = 'SELECT OWNER_NAME, NAME, PROVIDER, ACCESS_MODE, CAN_READ, CAN_WRITE, COMMENT, LOCATION, CREATED_TIME FROM M$SYS_STAGES ORDER BY OWNER_NAME, NAME';
 const entriesSql = (aStage: string) =>
     `SELECT RELATIVE_PATH, SIZE_BYTES, LAST_MODIFIED FROM READ('@${aStage}/', 'stage.recursive=true') WHERE ENTRY_TYPE = 'FILE' ORDER BY RELATIVE_PATH LIMIT 501`;
-const stage = (aName: string, aCanRead = 1) => ['SYS', aName, 'LOCAL', 'READ ONLY', aCanRead, 0, null, `/data/${aName}`];
+const stage = (aName: string, aCanRead = 1) => ['SYS', aName, 'LOCAL', 'READ ONLY', aCanRead, 0, null, `/data/${aName}`, 1_700_000_000_000_000_000];
 
 beforeEach(() => mockRequest.mockReset());
 
@@ -68,6 +74,8 @@ it('registers a folder, and finds a name that is taken', async () => {
     await expect(hasStage('LAB', 'sys')).resolves.toEqual({ ok: true, data: false });
     await expect(createStage('LAB', "/data/o'k", false)).resolves.toMatchObject({ ok: true });
     expect(sqlOf(mockRequest.mock.lastCall![0])).toBe("CREATE STAGE LAB LOCATION '/data/o''k' READ ONLY");
+    await createStage('OUT', '/data/out', true, "the line's");
+    expect(sqlOf(mockRequest.mock.lastCall![0])).toBe("CREATE STAGE OUT LOCATION '/data/out' READ WRITE COMMENT 'the line''s'");
 });
 
 it('lists the stages and files that cannot be read too, for the screen that shows them', async () => {
@@ -75,7 +83,7 @@ it('lists the stages and files that cannot be read too, for the screen that show
     await expect(listStages()).resolves.toMatchObject({
         ok: true,
         data: [
-            { stage: 'SYS.PLC', canRead: true },
+            { stage: 'SYS.PLC', owner: 'SYS', canRead: true, isWritable: false, comment: '', folder: '/data/PLC', createdAt: 1_700_000_000_000 },
             { stage: 'SYS.LOCKED', name: 'LOCKED', canRead: false },
         ],
     });
@@ -171,4 +179,65 @@ describe('dropping a stage', () => {
         answers({ [STAGES_SQL]: rows(stage('PLC')) });
         await expect(dropStage('SYS.PLC')).resolves.toMatchObject({ ok: false, cause: 'no-response' });
     });
+});
+
+describe('one folder of a stage', () => {
+    const levelSql = (aFolder: string) => `SELECT RELATIVE_PATH, ENTRY_TYPE, SIZE_BYTES, LAST_MODIFIED FROM READ('@SYS.PLC/${aFolder}', 'stage.recursive=false')`;
+
+    it('lists what is right in it, and only when there is more than 500 says so', async () => {
+        answers({ [levelSql("o''k/")]: rows(["o'k/2026/", 'DIRECTORY', null, null], ["o'k/a.csv", 'FILE', 12, 1_700_000_000_000_000_000]) });
+        await expect(listStageLevel('SYS.PLC', "o'k/")).resolves.toEqual({
+            ok: true,
+            data: {
+                folders: ["o'k/2026/"],
+                files: [{ stage: 'SYS.PLC', path: "o'k/a.csv", size: 12, modified: 1_700_000_000_000, format: 'CSV' }],
+                isCut: false,
+            },
+        });
+        answers({ [levelSql('')]: rows(...Array.from({ length: 501 }, (_, i) => [`${i}.csv`, 'FILE', 1, 0])) });
+        const sCut = await listStageLevel('SYS.PLC', '');
+        expect(sCut).toMatchObject({ ok: true, data: { isCut: true } });
+        if (sCut.ok) expect(sCut.data.files).toHaveLength(500);
+    });
+
+    it('tells one that is gone from one that cannot be read by the folder over it', async () => {
+        const sAsked = { [`${levelSql('a/b/')} ORDER`]: refused('IO_ERROR') };
+        answers({ ...sAsked, [`${levelSql('a/')} WHERE RELATIVE_PATH = 'a/b/'`]: rows() });
+        await expect(listStageLevel('SYS.PLC', 'a/b/')).resolves.toMatchObject({ ok: true, data: { isMissing: true } });
+        answers({ ...sAsked, [`${levelSql('a/')} WHERE`]: rows(['a/b/', 'DIRECTORY', null, null]) });
+        await expect(listStageLevel('SYS.PLC', 'a/b/')).resolves.toMatchObject({ ok: false, reason: 'IO_ERROR' });
+        // the stage's own folder has none over it, and silence says nothing of a folder
+        answers({ [levelSql('')]: refused('IO_ERROR') });
+        await expect(listStageLevel('SYS.PLC', '')).resolves.toMatchObject({ ok: false, reason: 'IO_ERROR' });
+        answers({});
+        await expect(listStageLevel('SYS.PLC', 'a/b/')).resolves.toMatchObject({ ok: false, unanswered: true });
+    });
+});
+
+it('changes a stage and who may use it, and says why it did not', async () => {
+    answers({ ALTER: { success: true }, GRANT: { success: true }, REVOKE: { success: true } });
+    await renameStage('SYS.PLC', 'LINE');
+    await setStageMode('SYS.PLC', true);
+    await setStageMode('SYS.PLC', false);
+    await giveStage('SYS.PLC', 'BOB', ['READ', 'WRITE']);
+    await expect(revokeStage('SYS.PLC', 'BOB', 'WRITE')).resolves.toEqual({ ok: true });
+    expect(mockRequest.mock.calls.map(([aConfig]) => sqlOf(aConfig))).toEqual([
+        'ALTER STAGE SYS.PLC RENAME TO LINE',
+        'ALTER STAGE SYS.PLC SET READ WRITE',
+        'ALTER STAGE SYS.PLC SET READ ONLY',
+        'GRANT READ, WRITE ON STAGE SYS.PLC TO BOB',
+        'REVOKE WRITE ON STAGE SYS.PLC FROM BOB',
+    ]);
+    answers({ ALTER: refused('MACHCLI-ERR-2031, Resource busy (DDL).') });
+    await expect(renameStage('SYS.PLC', 'LINE')).resolves.toMatchObject({ ok: false, cause: 'in-use' });
+    answers({ ALTER: refused('MACHCLI-ERR-2080, no user') });
+    await expect(renameStage('SYS.PLC', 'LINE')).resolves.toEqual({ ok: false, cause: 'refused', reason: 'MACHCLI-ERR-2080, no user' });
+    answers({});
+    await expect(renameStage('SYS.PLC', 'LINE')).resolves.toMatchObject({ ok: false, cause: 'no-response' });
+});
+
+it('lists who was given what', async () => {
+    answers({ 'SELECT GRANTOR_NAME': rows(['SYS', 'BOB', 'READ', '1700000000000000000']) });
+    await expect(listStageGrants('AMY.LINE')).resolves.toEqual({ ok: true, data: [{ grantor: 'SYS', grantee: 'BOB', permission: 'READ', at: 1_700_000_000_000 }] });
+    expect(sqlOf(mockRequest.mock.lastCall![0])).toContain("WHERE OWNER_NAME = 'AMY' AND STAGE_NAME = 'LINE'");
 });

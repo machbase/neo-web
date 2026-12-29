@@ -5,22 +5,18 @@ import { dropStage, type DropFailure, type Stage } from '@/api/repository/stages
 import { Alert, Button, Toast } from '@/design-system/components';
 import { showTranslatedToast } from '@/i18n/LiveText';
 import { TaggedText } from '@/i18n/TaggedText';
-import { isCurUserEqualAdmin } from '@/utils';
 import { DocumentDialog } from '../library/DocumentDialog';
 import catalog from '../catalog/Catalog.module.scss';
 import dialog from '../shared/Dialog.module.scss';
-import { stageLabel } from './stageModel';
+import { canManageStage, stageLabel } from './stageModel';
 import { useStages } from './useStages';
 
 export type DroppedStage = Pick<Stage, 'stage' | 'folder'>;
 
-/** The server lets SYS alone drop a stage, whoever's it is. */
-export const canDropStages = isCurUserEqualAdmin;
-
 /** For a screen's state that a stage is at the bottom of: beside its first button. */
-export const DropStageButton = ({ onClick }: { onClick: () => void }) => {
+export const DropStageButton = ({ stage, onClick }: { stage: string; onClick: () => void }) => {
     const { t } = useTranslation();
-    return canDropStages() ? (
+    return canManageStage(stage) ? (
         <Button variant="secondary" className={catalog.button} icon={<LuTrash2 size={15} />} onClick={onClick} data-testid="stage-drop">
             {t('workspace.stages.drop.label')}
         </Button>

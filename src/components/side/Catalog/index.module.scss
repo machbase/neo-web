@@ -104,10 +104,10 @@
     }
 }
 
-// a stage's row, whose count makes way for the button that drops it. Twice: over Side.ItemAction's own layout
-.droppable.droppable {
+// a stage's row, whose count makes way for the button of its menu. Twice: over Side.ItemAction's own layout
+.managed.managed {
     // out of sight, but still the row's next Tab and what a closed dialog gives the focus back to
-    > :has(> .drop) {
+    > :has(> .menu) {
         position: absolute;
         opacity: 0;
         pointer-events: none;
@@ -118,10 +118,17 @@
             display: none;
         }
 
-        > :has(> .drop) {
+        > :has(> .menu) {
             position: static;
             opacity: 1;
             pointer-events: auto;
         }
     }
+}
+
+.rule {
+    height: 1px;
+    margin: 4px 0;
+    background: t.$border-color-default;
+    border: 0;
 }

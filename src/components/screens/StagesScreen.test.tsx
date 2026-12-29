@@ -20,13 +20,20 @@ jest.mock('./catalog/DataGrid', () => ({ DataGrid: ({ rows }: any) => <pre data-
 const mockIsAdmin = jest.fn(() => true);
 jest.mock('@/utils', () => ({ ...jest.requireActual('@/utils'), getUserName: () => 'sys', isCurUserEqualAdmin: () => mockIsAdmin() }));
 jest.mock('@/api/repository/importJobs', () => ({ ...jest.requireActual('@/api/repository/importJobs'), listImportJobs: jest.fn() }));
-jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn(), dropStage: jest.fn() }));
+jest.mock('@/api/repository/stages', () => ({ ...jest.requireActual('@/api/repository/stages'), listStages: jest.fn(), listStageEntries: jest.fn(), dropStage: jest.fn(), listStageLevel: jest.fn(), listStageGrants: jest.fn() }));
 jest.mock('@/api/repository/catalog', () => ({ ...jest.requireActual('@/api/repository/catalog'), readFileHead: jest.fn() }));
 
 const mockStages = stages.listStages as jest.Mock;
 const mockEntries = stages.listStageEntries as jest.Mock;
 const mockRows = catalog.readFileHead as jest.Mock;
 const mockDrop = stages.dropStage as jest.Mock;
+
+/** Takes the item of a stage's menu that removes it. */
+const askToDrop = (aStage: string) => {
+    fireEvent.click(screen.getByTestId(`stages-menu-${aStage}`));
+    fireEvent.click(screen.getByTestId('stages-menu-drop'));
+};
+const fold = (aStage: string) => fireEvent.click(screen.getByTestId(`stages-folder-${aStage}`).querySelector('[data-side-fold]')!);
 
 const entry = (path: string, stage = 'SYS.PLC') => ({ stage, path, size: 2048, modified: Date.UTC(2026, 11, 22), format: stages.formatOfFile(path) });
 const FILES = [entry('readme.txt'), entry('motor.csv'), entry('b/press.parquet')];
@@ -46,7 +53,7 @@ const show = () =>
 beforeEach(() => {
     jest.clearAllMocks();
     mockIsAdmin.mockReturnValue(true);
-    mockStages.mockResolvedValue({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: false }] });
+    mockStages.mockResolvedValue({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: false, isWritable: false }] });
     mockEntries.mockResolvedValue({ ok: true, data: { files: FILES, isCut: false } });
     (listImportJobs as jest.Mock).mockResolvedValue({
         status: 'ok',
@@ -117,9 +124,9 @@ it('keeps the other stages when one could not be listed, and tries that one agai
     mockStages.mockResolvedValue({
         ok: true,
         data: [
-            { stage: 'SYS.LAB', canRead: true, canWrite: false },
+            { stage: 'SYS.LAB', canRead: true, canWrite: false, isWritable: false },
             { stage: 'KEV.OWN', canRead: false, canWrite: false },
-            { stage: 'SYS.PLC', canRead: true, canWrite: false },
+            { stage: 'SYS.PLC', canRead: true, canWrite: false, isWritable: false },
         ],
     });
     mockEntries.mockImplementation(async (aStage: string) =>
@@ -141,8 +148,8 @@ it('marks a stage this account only reads, in the list and over its file', async
     mockStages.mockResolvedValue({
         ok: true,
         data: [
-            { stage: 'SYS.PLC', canRead: true, canWrite: false },
-            { stage: 'SYS.OUT', canRead: true, canWrite: true },
+            { stage: 'SYS.PLC', canRead: true, canWrite: false, isWritable: false },
+            { stage: 'SYS.OUT', canRead: true, canWrite: false, isWritable: true },
             { stage: 'KEV.OWN', canRead: false, canWrite: false },
         ],
     });
@@ -161,7 +168,8 @@ it('marks a stage this account only reads, in the list and over its file', async
 
 it('finds files in every stage, folded or not', async () => {
     show();
-    fireEvent.click(await screen.findByTestId('stages-folder-SYS.PLC'));
+    await screen.findByTestId('stages-folder-SYS.PLC');
+    fold('SYS.PLC');
     expect(screen.queryByTestId('stages-file-SYS.PLC/motor.csv')).toBeNull();
     fireEvent.change(screen.getByTestId('stages-search'), { target: { value: 'PRESS' } });
     expect(screen.getByTestId('stages-file-SYS.PLC/b/press.parquet')).toBeTruthy();
@@ -189,13 +197,13 @@ it('folds a stage in what was found without folding it for good', async () => {
     await screen.findByTestId('stages-file-SYS.PLC/motor.csv');
     const look = (value: string) => fireEvent.change(screen.getByTestId('stages-search'), { target: { value } });
     look('motor');
-    fireEvent.click(folder());
+    fold('SYS.PLC');
     expect(folder()).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('stages-file-SYS.PLC/motor.csv')).toBeNull();
     // looking for something else starts over
     look('press');
     expect(screen.getByTestId('stages-file-SYS.PLC/b/press.parquet')).toBeTruthy();
-    fireEvent.click(folder());
+    fold('SYS.PLC');
     fireEvent.click(screen.getByTestId('stages-search-clear'));
     expect(screen.getByTestId('stages-search')).toHaveValue('');
     expect(screen.getByTestId('stages-search')).toHaveFocus();
@@ -240,7 +248,7 @@ it('draws lines while the list, its files or a file is read', async () => {
     show();
     const lines = () => within(screen.getByTestId('screen-stages')).queryByRole('status');
     await waitFor(() => expect(lines()).toHaveAccessibleName('Loading'));
-    await act(async () => list({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: false }] }));
+    await act(async () => list({ ok: true, data: [{ stage: 'SYS.PLC', canRead: true, canWrite: false, isWritable: false }] }));
     expect(screen.getByRole('heading', { name: 'Stages' })).toBeTruthy();
     expect(lines()).toHaveAccessibleName('Loading');
     await act(async () => files({ ok: true, data: { files: FILES, isCut: false } }));
@@ -294,7 +302,7 @@ describe('dropping a stage', () => {
         show();
         fireEvent.click(await screen.findByTestId('stages-file-SYS.PLC/motor.csv'));
         await screen.findByRole('heading', { name: 'motor.csv' });
-        fireEvent.click(screen.getByTestId('stages-drop-SYS.PLC'));
+        askToDrop('SYS.PLC');
         // the row does not fold under it
         expect(screen.getByTestId('stages-folder-SYS.PLC')).toHaveAttribute('aria-expanded', 'true');
         expect(dialog()).toHaveTextContent("This removes the PLC stage. The server's /data/plc folder and its files stay as they are.");
@@ -339,7 +347,8 @@ describe('dropping a stage', () => {
             .mockResolvedValueOnce({ ok: false, cause: 'refused', reason: 'ACCESS_DENIED' })
             .mockResolvedValueOnce({ ok: false, cause: 'unsure', reason: 'Network Error' });
         show();
-        fireEvent.click(await screen.findByTestId('stages-drop-SYS.PLC'));
+        await screen.findByTestId('stages-menu-SYS.PLC');
+        askToDrop('SYS.PLC');
         await confirm();
         expect(within(dialog()!).getByRole('alert')).toHaveTextContent('Something is reading this stage, or a view is made of it.');
         expect(screen.getByTestId('stage-drop-confirm')).toHaveFocus();
@@ -362,7 +371,7 @@ describe('dropping a stage', () => {
         await screen.findByTestId('stages-file-SYS.D/motor.csv');
         fireEvent.change(screen.getByPlaceholderText('Search files'), { target: { value: 'motor' } });
         expect(screen.queryByTestId('stages-folder-SYS.A')).toBeNull();
-        fireEvent.click(screen.getByTestId('stages-drop-SYS.B'));
+        askToDrop('SYS.B');
         await confirm();
         await waitFor(() => expect(screen.getByTestId('stages-folder-SYS.C')).toHaveFocus());
     });
@@ -421,18 +430,23 @@ describe('dropping a stage', () => {
         show();
         expect(await pane().findByText('No files in the stages')).toBeTruthy();
         expect(pane().queryByTestId('stage-drop')).toBeNull();
-        expect(screen.getByTestId('stages-drop-SYS.IN')).toBeTruthy();
+        expect(screen.getByTestId('stages-menu-SYS.IN')).toBeTruthy();
     });
 
-    it('is for SYS alone', async () => {
+    it('is for SYS and the owner of the stage alone', async () => {
         mockIsAdmin.mockReturnValue(false);
-        serve({ 'SYS.GONE': undefined });
+        serve({ 'KEV.GONE': undefined, 'SYS.MINE': undefined });
         show();
-        expect(await pane().findByText('Could not read GONE')).toBeTruthy();
+        expect(await pane().findByText('Could not read KEV.GONE')).toBeTruthy();
         expect(pane().getByRole('alert')).not.toHaveTextContent('remove this stage');
-        fireEvent.contextMenu(screen.getByTestId('stages-folder-SYS.GONE'));
-        expect(screen.queryByText('Remove stage')).toBeNull();
-        expect(screen.queryByTestId('stages-drop-SYS.GONE')).toBeNull();
+        expect(pane().queryByTestId('stage-drop')).toBeNull();
+        fireEvent.contextMenu(screen.getByTestId('stages-folder-KEV.GONE'));
+        expect(screen.queryByTestId('stages-menu')).toBeNull();
+        expect(screen.queryByTestId('stages-menu-KEV.GONE')).toBeNull();
+        // the owner: all but the mode, which is SYS's
+        fireEvent.click(screen.getByTestId('stages-menu-SYS.MINE'));
+        expect(within(screen.getByTestId('stages-menu')).getByText('Remove stage')).toBeTruthy();
+        expect(screen.queryByTestId('stages-menu-mode')).toBeNull();
     });
 
     it('is offered for the stage of a file another screen asked for', async () => {

@@ -13419,10 +13419,10 @@
                     "label": "서버 폴더"
                 },
                 "access": {
-                    "label": "권한"
+                    "label": "모드"
                 },
                 "read": {
-                    "label": "읽기만"
+                    "label": "읽기 전용"
                 },
                 "write": {
                     "label": "읽기와 쓰기"
@@ -13446,6 +13446,13 @@
                 },
                 "refused": {
                     "hint": "서버에 {{folder}} 폴더가 있고 서버가 읽을 수 있는지, 이 계정에 스테이지를 등록할 권한이 있는지 확인하세요."
+                },
+                "comment": {
+                    "label": "설명(선택)",
+                    "placeholder": "예: 라인 A 모터 진동 원본"
+                },
+                "fixed": {
+                    "hint": "등록한 뒤에는 폴더와 설명을 바꿀 수 없습니다."
                 }
             }
         },
@@ -13693,6 +13700,224 @@
             },
             "no-answer": {
                 "hint": "서버가 응답하지 않습니다. 연결을 확인한 뒤 다시 시도하세요."
+            },
+            "info": {
+                "aria-label": "스테이지 정보",
+                "none": {
+                    "message": "설명 없음"
+                },
+                "owner": {
+                    "label": "소유자"
+                },
+                "permissions": {
+                    "label": "내 권한"
+                },
+                "mode": {
+                    "label": "모드"
+                },
+                "registered": {
+                    "label": "등록한 시각"
+                },
+                "folder": {
+                    "label": "서버 폴더"
+                },
+                "sys": {
+                    "label": "SYS 계정"
+                },
+                "given": {
+                    "label": "{{account}} 계정이 줌 · {{time}}"
+                },
+                "not-now": {
+                    "label": "읽기 전용이라 지금은 쓸 수 없음"
+                }
+            },
+            "permission": {
+                "read": {
+                    "label": "읽기"
+                },
+                "write": {
+                    "label": "쓰기"
+                }
+            },
+            "menu": {
+                "aria-label": "{{stage}} 메뉴"
+            },
+            "tab": {
+                "aria-label": "스테이지",
+                "files": {
+                    "label": "파일"
+                },
+                "accounts": {
+                    "label": "권한 받은 계정"
+                }
+            },
+            "level": {
+                "aria-label": "폴더 위치",
+                "modified": {
+                    "label": "수정한 시각"
+                },
+                "folder": {
+                    "label": "폴더"
+                },
+                "folders": {
+                    "label_other": "폴더 {{count}}개"
+                },
+                "files": {
+                    "label_other": "파일 {{count}}개"
+                },
+                "more": {
+                    "message": "더 있습니다. 처음 500개만 보입니다."
+                },
+                "write-only": {
+                    "title": "파일 목록을 볼 수 없습니다",
+                    "body": "쓰기 권한만 있어서 목록과 파일 내용은 볼 수 없습니다. 소유자 {{owner}} 계정이나 SYS 계정에 읽기 권한을 요청하세요."
+                },
+                "write-only-sys": {
+                    "body": "쓰기 권한만 있어서 목록과 파일 내용은 볼 수 없습니다. SYS 계정에 읽기 권한을 요청하세요."
+                },
+                "unread": {
+                    "title": "파일 목록을 읽지 못했습니다"
+                },
+                "empty": {
+                    "body": "파일이 들어오면 여기에 나옵니다."
+                },
+                "missing": {
+                    "title": "폴더를 찾을 수 없습니다",
+                    "body": "{{folder}} 폴더가 없습니다. 지워졌거나 주소가 잘못됐습니다."
+                },
+                "back": {
+                    "label": "스테이지로 돌아가기"
+                }
+            },
+            "gone": {
+                "title": "스테이지를 찾을 수 없습니다",
+                "body": "{{stage}} 스테이지가 없거나 볼 권한이 없습니다. 옆 목록에서 다른 스테이지를 고르세요."
+            },
+            "grants": {
+                "account": {
+                    "label": "계정"
+                },
+                "permission": {
+                    "label": "권한"
+                },
+                "grantor": {
+                    "label": "준 계정"
+                },
+                "at": {
+                    "label": "준 시각"
+                },
+                "scope": {
+                    "message": "권한은 스테이지의 모든 파일에 적용됩니다."
+                },
+                "empty": {
+                    "title": "권한을 받은 계정이 없습니다",
+                    "body": "지금은 소유자 {{owner}} 계정과 SYS 계정만 이 스테이지를 볼 수 있습니다."
+                },
+                "empty-sys": {
+                    "body": "지금은 SYS 계정만 이 스테이지를 볼 수 있습니다."
+                },
+                "error": "권한을 받은 계정을 불러오지 못했습니다"
+            },
+            "give": {
+                "label": "권한 주기",
+                "scope": {
+                    "body": "<name>{{stage}}</name> 스테이지의 모든 파일에 적용됩니다."
+                },
+                "account": {
+                    "placeholder": "계정 고르기"
+                },
+                "group": {
+                    "aria-label": "줄 권한"
+                },
+                "already": {
+                    "label": "이미 줌"
+                },
+                "read": {
+                    "hint": "파일 목록과 내용을 봅니다."
+                },
+                "write": {
+                    "hint": "새 파일을 씁니다. 목록과 내용은 읽기 권한이 있어야 보입니다."
+                },
+                "read-only": {
+                    "hint": "읽기 전용 스테이지에는 쓰기 권한을 줄 수 없습니다."
+                },
+                "accounts": {
+                    "error": "계정 목록을 불러오지 못했습니다."
+                },
+                "error": "권한을 주지 못했습니다.",
+                "success": "{{account}} 계정에 {{permissions}} 권한을 줬습니다"
+            },
+            "revoke": {
+                "label": "거두기",
+                "read": {
+                    "title": "읽기 권한 거두기",
+                    "aria-label": "{{account}} 계정의 읽기 권한 거두기",
+                    "body": "<account>{{account}}</account> 계정에 준 <name>{{stage}}</name> 스테이지의 읽기 권한을 거둡니다."
+                },
+                "write": {
+                    "title": "쓰기 권한 거두기",
+                    "aria-label": "{{account}} 계정의 쓰기 권한 거두기",
+                    "body": "<account>{{account}}</account> 계정에 준 <name>{{stage}}</name> 스테이지의 쓰기 권한을 거둡니다."
+                },
+                "read-effect": {
+                    "body": "이 스테이지의 파일을 읽는 이 계정의 SQL과 분석은 실행되지 않습니다."
+                },
+                "write-effect": {
+                    "body": "이 계정은 새 파일을 쓸 수 없습니다. 이미 쓴 파일은 그대로 남습니다."
+                },
+                "read-stays": {
+                    "body": "읽기 권한은 그대로입니다."
+                },
+                "write-stays": {
+                    "body": "쓰기 권한은 그대로입니다."
+                },
+                "none-left": {
+                    "body": "이 계정의 목록에서 스테이지가 사라집니다."
+                },
+                "error": "권한을 거두지 못했습니다.",
+                "success": "{{account}} 계정의 {{permission}} 권한을 거뒀습니다"
+            },
+            "rename": {
+                "label": "이름 바꾸기",
+                "title": "스테이지 이름 바꾸기",
+                "new-name": {
+                    "placeholder": "새_이름"
+                },
+                "address": {
+                    "body": "SQL에서 쓰는 주소가 <old>{{old}}</old>에서 <new>{{new}}</new>로 바뀝니다. <b>옛 이름을 쓰는 SQL과 분석은 실행되지 않으니</b> 직접 고쳐야 합니다."
+                },
+                "stays": {
+                    "body": "다른 계정에 준 권한과 서버의 파일은 그대로입니다."
+                },
+                "error": "이름을 바꾸지 못했습니다.",
+                "success": "스테이지 이름을 바꿨습니다: {{name}}"
+            },
+            "mode": {
+                "change": {
+                    "label": "바꾸기"
+                },
+                "label": "모드 바꾸기",
+                "title": "스테이지 모드 바꾸기",
+                "current": {
+                    "label": "지금 모드"
+                },
+                "read": {
+                    "hint": "SYS와 소유자를 포함해 아무도 새 파일을 쓸 수 없습니다."
+                },
+                "write": {
+                    "hint": "SYS와 소유자, 쓰기 권한을 받은 계정이 새 파일을 쓸 수 있습니다."
+                },
+                "kept": {
+                    "body_other": "{{count}}개 계정에 준 쓰기 권한은 지워지지 않습니다. 읽기와 쓰기로 되돌리면 다시 쓸 수 있습니다."
+                },
+                "back": {
+                    "body_other": "전에 쓰기 권한을 받은 {{count}}개 계정도 바로 쓸 수 있게 됩니다."
+                },
+                "error": "모드를 바꾸지 못했습니다.",
+                "success": "{{mode}} 모드로 바꿨습니다"
+            },
+            "busy": {
+                "message": "서버가 이 스테이지의 다른 작업을 처리하고 있습니다. 잠시 뒤 다시 시도하세요."
             }
         },
         "studio": {

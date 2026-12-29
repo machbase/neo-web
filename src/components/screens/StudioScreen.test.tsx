@@ -39,7 +39,7 @@ const TABLE: CatalogTable = { database: 'MACHBASEDB', databaseId: '-1', user: 'S
 const TAG = { database: TABLE.database, user: TABLE.user, table: TABLE.name, tag: 'motor', value: 'RPM' };
 const LOG = { database: TABLE.database, user: TABLE.user, table: 'METER', time: '_ARRIVAL_TIME', value: 'POWER' };
 const FILE = { stage: 'SYS.RAW', path: 'run/levels.csv', time: 'TIME', value: 'LEVEL' };
-const stageOf = (stage: string) => ({ stage, name: stage.slice(4), canRead: true, canWrite: false, comment: '', folder: '/data' });
+const stageOf = (stage: string) => ({ stage, name: stage.slice(4), owner: 'SYS', canRead: true, canWrite: false, isWritable: false, comment: '', folder: '/data', createdAt: 0 });
 const DOC = { id: 'd1', name: 'daily.studio', version: 1, kind: 'analysis', updated: 0, workspace: 'default' };
 const UNKNOWN: WorkspaceFailure = { ok: false, cause: 'failed', code: 'no-response', reason: 'The server did not answer.' };
 const saved = (name: string, content: string) => ({ ok: true as const, data: { ...DOC, id: 'd2', name, content, changes: [] } });

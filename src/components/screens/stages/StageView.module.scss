@@ -1,0 +1,234 @@
+@use '@/design-system/tokens' as t;
+
+// A stage itself (#1610), as the mockup's (neo-web-1610-시안소스/v3, stg.css). Its tables are the Data explorer's (.flow).
+
+$edge: 16px;
+
+.quiet.quiet {
+    color: t.$text-tertiary;
+}
+
+// in a low window it scrolls as one, rather than its list be a line high
+.view {
+    overflow-y: auto;
+
+    > * {
+        flex-shrink: 0;
+    }
+}
+
+.info {
+    flex: none;
+    margin: 12px $edge 4px;
+    padding: 14px 16px;
+    color: t.$text-soft;
+    line-height: 20px;
+    background: t.$bg-well;
+    border-radius: t.rounded(10px);
+
+    > p {
+        margin: 0 0 12px;
+        overflow-wrap: anywhere;
+    }
+
+    dl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        margin: 0;
+
+        > div {
+            min-width: 0;
+        }
+    }
+
+    dt {
+        color: t.$text-tertiary;
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    dd {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        min-width: 0;
+        margin: 0;
+    }
+
+    small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    .lines {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .folder {
+        max-width: 100%;
+
+        span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+// what is under the tabs, or right under what the stage is
+.box {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 240px;
+    padding: 12px $edge 6px;
+}
+
+.table.table {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+
+    th {
+        position: sticky;
+        z-index: 1;
+        top: 0;
+        text-align: left;
+    }
+
+    td small {
+        margin-left: 8px;
+        color: t.$text-tertiary;
+        font-size: 12px;
+    }
+
+    b {
+        font-weight: 500;
+    }
+}
+
+.level.level {
+    td:first-child {
+        width: 46%;
+        max-width: 0;
+        min-width: 180px;
+    }
+
+    :is(th, td):last-child {
+        padding-left: 32px;
+    }
+
+    th:nth-child(3) {
+        text-align: right;
+    }
+
+    tbody tr {
+        position: relative;
+
+        &:hover td {
+            background: t.$hover-bg;
+        }
+    }
+}
+
+// the whole row is its button
+.name {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    max-width: 100%;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+    cursor: pointer;
+
+    &::after {
+        position: absolute;
+        content: '';
+        inset: 0;
+    }
+
+    &:focus-visible {
+        outline: none;
+
+        &::after {
+            outline: 2px solid t.$border-color-focus;
+            outline-offset: -2px;
+        }
+    }
+
+    > i {
+        display: flex;
+        flex: none;
+
+        svg {
+            width: 16px;
+            height: 16px;
+        }
+    }
+
+    > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.accounts.accounts {
+    td:first-child {
+        width: 22%;
+    }
+
+    // the lines of one account are not parted
+    .joined > td {
+        box-shadow: none;
+    }
+}
+
+.unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.crumbs {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 0 0 10px;
+    color: t.$text-soft;
+
+    i {
+        color: t.$text-tertiary;
+        font-style: normal;
+    }
+
+    b {
+        font-weight: 500;
+    }
+}
+
+.bar {
+    display: flex;
+    flex: none;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 10px;
+    color: t.$text-tertiary;
+    font-size: 12px;
+}
+
+.more {
+    color: t.$text-secondary;
+}
