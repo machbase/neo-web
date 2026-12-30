@@ -25,18 +25,19 @@ import icons from '@/utils/icons';
 import { useFolds } from '../Catalog/useFolds';
 import { KindFilterMenu } from './KindFilterMenu';
 import { useDragMove } from './useDragMove';
+import { usePicked } from './usePicked';
 import { moveInMenu, VIEW_ICONS, ViewMenu } from './ViewMenu';
 import styles from './index.module.scss';
 
 type Place = { x: number; y: number };
 
-/** A menu: of a document, of a workspace or folder, or (`add`) of what is put in one. */
-type OpenMenu = Place & ({ kind: 'doc'; doc: WorkspaceDoc } | { kind: 'workspace' | 'add'; workspace: Workspace });
+/** A menu: of a document, of a workspace or folder, of all that is picked, or (`add`) of what is put in one. */
+type OpenMenu = Place & ({ kind: 'many' } | { kind: 'doc'; doc: WorkspaceDoc } | { kind: 'workspace' | 'add'; workspace: Workspace });
 type OpenDialog =
     | { kind: 'add'; workspace: string }
     | { kind: 'name'; workspace?: Workspace; parent?: string }
     | { kind: 'delete'; workspace: Workspace }
-    | { kind: 'move'; moved: Moved; name: string };
+    | { kind: 'move'; moved: readonly Moved[] };
 
 /** Under the button pressed, at its left edge. */
 const under = (aButton: HTMLElement): Place => {
@@ -54,6 +55,14 @@ const focusSoon = (aTestId: string) =>
     requestAnimationFrame(() => {
         if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-testid="${aTestId}"]`)?.focus();
     });
+const docOf = ({ id }: WorkspaceDoc): Moved => ({ kind: 'doc', id });
+const folderOf = ({ id }: Workspace): Moved => ({ kind: 'folder', id });
+/** The row of one, in any of the views. */
+const focusRowSoon = ({ kind, id }: Moved) => {
+    if (kind === 'doc') return focusSoon(`library-item-${id}`);
+    focusSoon(`library-workspace-${id}`);
+    focusSoon(`library-folder-${id}`);
+};
 /** Every document in a branch, newest first. */
 const allIn = ({ docs, folders }: Branch): WorkspaceDoc[] => [...docs, ...folders.flatMap(allIn)].sort((a, b) => b.updated - a.updated);
 
@@ -109,7 +118,6 @@ export const LibrarySide = () => {
     useEffect(() => setFilter({ text: sQuery, kinds: [...sKinds] }), [sQuery, sKinds, setFilter]);
     useEffect(() => () => setFilter(NO_FILTER), [setFilter]);
     const { isFolded, toggle, unfold } = useFolds(sIsLooking ? `${sText}\n${[...sKinds].sort().join()}` : '', undefined, startsShut);
-    const { moved, over, rowProps, listProps } = useDragMove(unfold);
     /** `aIsWhole`: with all that is in it, found or not, as what it is in was found by its own name. */
     const branchOf = (aOne: Workspace, aIsWhole = false): Branch | undefined => {
         const name = workspaceName(aOne, t);
@@ -140,6 +148,33 @@ export const LibrarySide = () => {
     const sFolder = sView === 'icon' && !sIsLooking ? workspaces.find(({ id, parent }) => id === sInFolder && parent) : undefined;
     const sShown = sView === 'recent' || sView === 'kind' ? [] : (sFolder ? [sFolder] : sView === 'one' ? [sOne] : sTops).flatMap((aOne) => branchOf(aOne) ?? []);
     const sHasMatch = sShown.length || ((sView === 'recent' || sView === 'kind') && sFound.length);
+    /** The documents of each kind there is. */
+    const sByKind = [...new Set([...NEW_KINDS, ...sFound.map(({ kind }) => kind)])]
+        .map((aKind) => ({ kind: aKind, docs: sFound.filter(({ kind }) => kind === aKind) }))
+        .filter(({ docs: aDocs }) => aDocs.length);
+    /** What can be picked, as it is on screen from top to bottom: no workspace, and nothing folded away. */
+    const shownIn = (aBranch: Branch): Moved[] => {
+        const { workspace, folders, docs: aDocs } = aBranch;
+        if (isFolded(workspace.id) && sView !== 'one' && !sFolder) return [];
+        if (sView !== 'icon') return [...folders.flatMap((aFolder) => [folderOf(aFolder.workspace), ...rowsUnder(aFolder)]), ...aDocs.map(docOf)];
+        return sIsLooking ? allIn(aBranch).map(docOf) : [...folders.map((aFolder) => folderOf(aFolder.workspace)), ...aDocs.map(docOf)];
+    };
+    const rowsUnder = (aFolder: Branch): Moved[] =>
+        isFolded(aFolder.workspace.id) ? [] : [...aFolder.folders.flatMap((aOne) => [folderOf(aOne.workspace), ...rowsUnder(aOne)]), ...aFolder.docs.map(docOf)];
+    const sItems =
+        sView === 'recent'
+            ? byAge(sFound).flatMap(({ docs: aDocs }) => aDocs.map(docOf))
+            : sView === 'kind'
+              ? sByKind.flatMap(({ kind, docs: aDocs }) => (isFolded(kindFold(kind)) ? [] : aDocs.map(docOf)))
+              : sShown.flatMap(shownIn);
+    const { picked, isPicked, clear, drop, pickProps, listPickProps } = usePicked(sItems, !!(sMenu || sDialog || sFilterAt || sViewAt || sOneAt));
+    /** All that is picked when this is of it, else this alone, and then nothing is picked. */
+    const allWith = (aOne: Moved): readonly Moved[] => {
+        if (isPicked(aOne)) return picked;
+        clear();
+        return [aOne];
+    };
+    const { moved, over, rowProps, listProps } = useDragMove({ unfold, allWith, onMoved: drop });
     // the kinds there are, and any still picked after its last document went
     const sAllKinds = [...new Set([...docs.map(({ kind }) => kind), ...sKinds])].sort((a, b) => kindName(a, t).localeCompare(kindName(b, t)));
     // once read there is always a workspace to show: the default one at least, empty or not
@@ -194,7 +229,17 @@ export const LibrarySide = () => {
             setAsk({ kind, id });
         });
 
+    const askWhere = (aMoved: readonly Moved[]) => fromMenu(() => setDialog({ kind: 'move', moved: aMoved }));
+    const manyTitle = t('workspace.library.move-many.title', { count: picked.length, countText: formatCount(picked.length) });
     const menuItems = (aMenu: OpenMenu) => {
+        // nothing here that would do for one of them alone
+        if (aMenu.kind === 'many')
+            return (
+                <ContextMenu.Item disabled={workspaces.length < 2} onClick={askWhere(picked)} data-testid="library-menu-move-many">
+                    <LuFolderInput size={14} />
+                    <span>{manyTitle}</span>
+                </ContextMenu.Item>
+            );
         if (aMenu.kind === 'doc') {
             const { doc } = aMenu;
             return (
@@ -208,7 +253,7 @@ export const LibrarySide = () => {
                         <span>{t('explorer.rename.label')}</span>
                     </ContextMenu.Item>
                     {workspaces.length > 1 ? (
-                        <ContextMenu.Item onClick={fromMenu(() => setDialog({ kind: 'move', moved: { kind: 'doc', id: doc.id }, name: doc.name }))} data-testid="library-menu-move">
+                        <ContextMenu.Item onClick={askWhere([docOf(doc)])} data-testid="library-menu-move">
                             <LuFolderInput size={14} />
                             <span>{t('workspace.library.workspace.move.title')}</span>
                         </ContextMenu.Item>
@@ -255,10 +300,7 @@ export const LibrarySide = () => {
                     <span>{t('explorer.rename.label')}</span>
                 </ContextMenu.Item>
                 {sHasOtherPlace ? (
-                    <ContextMenu.Item
-                        onClick={fromMenu(() => setDialog({ kind: 'move', moved: { kind: 'folder', id: workspace.id }, name: workspaceName(workspace, t) }))}
-                        data-testid="library-menu-move-workspace"
-                    >
+                    <ContextMenu.Item onClick={askWhere([folderOf(workspace)])} data-testid="library-menu-move-workspace">
                         <LuFolderInput size={14} />
                         <span>{t('workspace.library.workspace.move.title')}</span>
                     </ContextMenu.Item>
@@ -296,13 +338,23 @@ export const LibrarySide = () => {
         if (sDialog.kind === 'add') return <AddDocumentModal workspace={sDialog.workspace} onClose={close} />;
         if (sDialog.kind === 'name') return <WorkspaceNameModal workspace={sDialog.workspace} parent={sDialog.parent ?? sDialog.workspace?.parent} onClose={close} onCreated={handleCreated} />;
         if (sDialog.kind === 'delete') return <WorkspaceDeleteModal workspace={sDialog.workspace} onClose={close} />;
-        return <MoveModal moved={sDialog.moved} name={sDialog.name} onClose={close} />;
+        return (
+            <MoveModal
+                moved={sDialog.moved}
+                onClose={close}
+                onMoved={(aMoved) => {
+                    drop(aMoved);
+                    focusRowSoon(aMoved[0]);
+                }}
+            />
+        );
     };
 
     /** What a row's button opens is under it. */
     const openUnder = (kind: 'workspace' | 'add', workspace: Workspace) => (aEvent: React.MouseEvent<HTMLElement>) => {
         aEvent.stopPropagation();
-        setMenu({ kind, workspace, ...under(aEvent.currentTarget) });
+        const sIsMany = kind === 'workspace' && allWith(folderOf(workspace)).length > 1;
+        setMenu({ ...(sIsMany ? { kind: 'many' } : { kind, workspace }), ...under(aEvent.currentTarget) });
     };
     // a button's tooltip goes with the press: it would stay over what opens
     const isOpenMenu = (kind: 'workspace' | 'add', { id }: Workspace) => sMenu?.kind === kind && sMenu.workspace.id === id;
@@ -344,10 +396,16 @@ export const LibrarySide = () => {
         sIsLooking && aFound ? `${formatCount(aFound)}/${formatCount(aCount)}` : t('workspace.library.workspace.count.label', { count: aCount, countText: formatCount(aCount) });
     /** How what is dragged would be taken there. */
     const overClass = (aId: string) => (over?.id !== aId ? '' : over.refused ? styles.refused : styles.target);
-    const movedClass = (aId: string) => (moved?.id === aId ? styles.moved : undefined);
+    /** Of what holds a row that can be picked, and dragged where there is somewhere to drag it. */
+    const holderProps = (aOne: Moved, aIsDragged = true) => ({
+        ...(aIsDragged ? rowProps(aOne) : {}),
+        ...pickProps(aOne),
+        className: [isPicked(aOne) ? styles.marked : '', moved.some(({ kind, id }) => kind === aOne.kind && id === aOne.id) ? styles.moved : ''].filter(Boolean).join(' ') || undefined,
+    });
     const openMenuAt = (aMenu: { kind: 'doc'; doc: WorkspaceDoc } | { kind: 'workspace'; workspace: Workspace }) => (aEvent: React.MouseEvent) => {
         aEvent.preventDefault();
-        setMenu({ ...aMenu, x: aEvent.clientX, y: aEvent.clientY });
+        const sAll = allWith(aMenu.kind === 'doc' ? docOf(aMenu.doc) : folderOf(aMenu.workspace));
+        setMenu({ ...(sAll.length > 1 ? { kind: 'many' } : aMenu), x: aEvent.clientX, y: aEvent.clientY });
     };
     /** What a document's row, or its icon, does. */
     const docProps = (aDoc: WorkspaceDoc) => ({
@@ -367,7 +425,7 @@ export const LibrarySide = () => {
         return sAge === 'yesterday' ? ageLabel(sAge) : formatMonthDay(aAt, getLanguage(i18n.resolvedLanguage)?.locale ?? 'en-US');
     };
     const docRow = (aDoc: WorkspaceDoc, aDepth: number) => (
-        <div key={aDoc.id} {...rowProps({ kind: 'doc', id: aDoc.id })} className={movedClass(aDoc.id)}>
+        <div key={aDoc.id} {...holderProps(docOf(aDoc))}>
             <Side.Item depth={aDepth} active={isCurrent(aDoc)} {...docProps(aDoc)}>
                 <Side.ItemContent>
                     <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>
@@ -381,12 +439,14 @@ export const LibrarySide = () => {
     const placedRow = (aDoc: WorkspaceDoc, aTime: string, aIsOfKind = false) => {
         const sIn = workspaces.find(({ id }) => id === aDoc.workspace);
         return (
-            <Side.Item key={aDoc.id} active={isCurrent(aDoc)} depth={aIsOfKind ? 1 : 0} className={aIsOfKind ? styles.ofKind : undefined} {...docProps(aDoc)}>
-                <Side.ItemContent>
-                    {aIsOfKind ? null : <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>}
-                    <Side.ItemText description={<span title={pathName(workspaces, aDoc.workspace, t)}>{`${aTime} · ${sIn ? workspaceName(sIn, t) : ''}`}</span>}>{aDoc.name}</Side.ItemText>
-                </Side.ItemContent>
-            </Side.Item>
+            <div key={aDoc.id} {...holderProps(docOf(aDoc), false)}>
+                <Side.Item active={isCurrent(aDoc)} depth={aIsOfKind ? 1 : 0} className={aIsOfKind ? styles.ofKind : undefined} {...docProps(aDoc)}>
+                    <Side.ItemContent>
+                        {aIsOfKind ? null : <Side.ItemIcon>{icons(kindIcon(aDoc.kind))}</Side.ItemIcon>}
+                        <Side.ItemText description={<span title={pathName(workspaces, aDoc.workspace, t)}>{`${aTime} · ${sIn ? workspaceName(sIn, t) : ''}`}</span>}>{aDoc.name}</Side.ItemText>
+                    </Side.ItemContent>
+                </Side.Item>
+            </div>
         );
     };
     const ageLabel = (aAge: Age) => t(aAge === 'today' || aAge === 'yesterday' ? `workspace.history.${aAge}.label` : `workspace.library.list-view.${aAge}.label`);
@@ -398,10 +458,7 @@ export const LibrarySide = () => {
             </section>
         ));
     const kinds = () =>
-        [...new Set([...NEW_KINDS, ...sFound.map(({ kind }) => kind)])]
-            .map((aKind) => ({ kind: aKind, docs: sFound.filter(({ kind }) => kind === aKind) }))
-            .filter(({ docs: aDocs }) => aDocs.length)
-            .map(({ kind, docs: aDocs }) => {
+        sByKind.map(({ kind, docs: aDocs }) => {
                 const sIsOpen = !isFolded(kindFold(kind));
                 return (
                     <div key={kind} role="group" aria-label={kindName(kind, t)}>
@@ -419,17 +476,21 @@ export const LibrarySide = () => {
             });
 
     /** What an icon is of, whole when it is cut short. */
-    const tile = (aIcon: string, aName: string) => (
+    const tile = (aIcon: string, aName: string, aExtension = '') => (
         <>
             <i aria-hidden>{icons(aIcon)}</i>
-            <span>{aName}</span>
+            <span>
+                {aName.slice(0, aName.length - aExtension.length)}
+                {aExtension ? <wbr /> : null}
+                {aExtension}
+            </span>
         </>
     );
     /** The folders and documents right in a branch, as icons; while something is looked for, every document in it. */
     const tiles = (aBranch: Branch) => (
         <div className={styles.tiles}>
             {(sIsLooking ? [] : aBranch.folders).map(({ workspace, name }) => (
-                <div key={workspace.id} {...rowProps({ kind: 'folder', id: workspace.id })} className={movedClass(workspace.id)}>
+                <div key={workspace.id} {...holderProps(folderOf(workspace))}>
                     <button
                         type="button"
                         tabIndex={-1}
@@ -449,9 +510,9 @@ export const LibrarySide = () => {
                 </div>
             ))}
             {(sIsLooking ? allIn(aBranch) : aBranch.docs).map((aDoc) => (
-                <div key={aDoc.id} {...rowProps({ kind: 'doc', id: aDoc.id })} className={movedClass(aDoc.id)}>
+                <div key={aDoc.id} {...holderProps(docOf(aDoc))}>
                     <button type="button" tabIndex={-1} title={aDoc.name} data-side-row="" aria-current={isCurrent(aDoc) || undefined} {...docProps(aDoc)}>
-                        {tile(kindIcon(aDoc.kind), aDoc.name)}
+                        {tile(kindIcon(aDoc.kind), aDoc.name, /.\.[^.]+$/.exec(aDoc.name)?.[0].slice(1))}
                     </button>
                 </div>
             ))}
@@ -531,9 +592,7 @@ export const LibrarySide = () => {
         return (
             <div key={id} role="group" aria-label={name} data-workspace={id} className={overClass(id) || undefined}>
                 {workspace.parent ? (
-                    <div {...rowProps({ kind: 'folder', id })} className={movedClass(id)}>
-                        {sRow}
-                    </div>
+                    <div {...holderProps(folderOf(workspace))}>{sRow}</div>
                 ) : (
                     sRow
                 )}
@@ -553,6 +612,12 @@ export const LibrarySide = () => {
         if (sView === 'kind') return kinds();
         return sShown.map((aOne) => (sFolder ? folderIcons(aOne) : sView === 'one' ? oneInside(aOne) : branch(aOne)));
     };
+    /** The number alone: a name needs the room. */
+    const countIn = ({ id }: Workspace) => {
+        const sInside = withFolders(workspaces, id);
+        const sAll = docs.filter(({ workspace }) => sInside.has(workspace));
+        return t('workspace.library.versions.total.label', { countText: `${sIsLooking ? `${formatCount(sAll.filter(isFound).length)}/` : ''}${formatCount(sAll.length)}` });
+    };
     const picker = () => (
         <div className={styles.one} {...listProps}>
             <button
@@ -569,7 +634,6 @@ export const LibrarySide = () => {
             >
                 <i aria-hidden>{icons('closedDirectory')}</i>
                 <span title={workspaceName(sOne, t)}>{workspaceName(sOne, t)}</span>
-                <small>{t('workspace.library.versions.total.label', { countText: `${sIsLooking ? `${formatCount(sFound.length)}/` : ''}${formatCount(sScope.length)}` })}</small>
                 <LuChevronsUpDown size={14} aria-hidden />
             </button>
             {buttons(sOne)}
@@ -592,6 +656,7 @@ export const LibrarySide = () => {
                             >
                                 <i aria-hidden>{icons('closedDirectory')}</i>
                                 <span title={workspaceName(aOne, t)}>{workspaceName(aOne, t)}</span>
+                                <small>{countIn(aOne)}</small>
                                 {aOne === sOne ? <LuCheck size={16} className={styles.chosen} aria-hidden /> : null}
                             </button>
                         ))}
@@ -699,13 +764,31 @@ export const LibrarySide = () => {
                         pOnRetry={() => void reload()}
                     />
                     <Side.List>
-                        <div ref={sList} {...listProps}>
+                        <div ref={sList} className={styles.items} {...listProps} {...listPickProps}>
                             {sIsUnread ? null : listed()}
                             {sHasMatch || sIsUnread ? null : <p className={styles.none}>{t(sIsLooking ? 'workspace.library.no-match.message' : 'workspace.library.workspace.empty.message')}</p>}
                         </div>
                     </Side.List>
                 </Side.Section>
             </Side.Container>
+            {picked.length ? (
+                <div className={styles.picks} data-testid="library-picked">
+                    <span role="status">{t('workspace.library.picked.summary', { count: picked.length, countText: formatCount(picked.length) })}</span>
+                    <button type="button" disabled={workspaces.length < 2} onClick={() => setDialog({ kind: 'move', moved: picked })} data-testid="library-picked-move">
+                        {t('workspace.library.workspace.move.label')}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            focusRowSoon(picked[0]);
+                            clear();
+                        }}
+                        data-testid="library-picked-clear"
+                    >
+                        {t('workspace.library.picked.clear.label')}
+                    </button>
+                </div>
+            ) : null}
             {sMenu ? (
                 <ContextMenu
                     // its place is worked out as it opens

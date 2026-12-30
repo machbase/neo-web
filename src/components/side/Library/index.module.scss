@@ -261,6 +261,86 @@
     opacity: 0.5;
 }
 
+// Shift with a click picks rows, and no text
+.items {
+    user-select: none;
+}
+
+// one of those picked together. The open document keeps its bold name and coloured icon over it
+.marked > [data-side-row][data-side-row] {
+    background: t.alpha(t.$accent-main, 0.18);
+
+    &:hover {
+        background: t.alpha(t.$accent-main, 0.26);
+    }
+}
+
+// how many are picked, and what is done with them: under the list, which stays where it is
+.picks {
+    display: flex;
+    flex: none;
+    gap: 12px;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 17px;
+    color: t.$side-text-muted;
+    font-size: 12px;
+    border-top: 1px solid t.$border-color-default;
+
+    span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    button {
+        flex: none;
+        padding: 2px 0;
+        color: t.$accent-text;
+        font: inherit;
+        background: none;
+        border: 0;
+        border-radius: t.rounded(4px);
+        cursor: pointer;
+
+        &:hover {
+            text-decoration: underline;
+        }
+
+        &:disabled {
+            color: t.$text-muted;
+            text-decoration: none;
+            cursor: default;
+        }
+
+        &:focus-visible {
+            outline: 2px solid t.$border-color-focus;
+        }
+    }
+}
+
+// beside the pointer while several are dragged: out of sight but drawn, for the browser to take its picture
+.badge {
+    position: fixed;
+    top: -200px;
+    left: 0;
+    padding: 14px 0 0 14px;
+
+    span {
+        display: block;
+        padding: 4px 10px;
+        color: t.$text-on-accent;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 16px;
+        white-space: nowrap;
+        background: t.$accent-main;
+        border-radius: 999px;
+    }
+}
+
 // ---------- the other ways to list ----------
 
 // the picked one of a menu

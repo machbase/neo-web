@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { getRequestSession } from '@/api/core/requestSession';
-import { moveAnswerText, moveRefusal, placeOf, useMove, type Moved } from '@/components/screens/library/useMove';
+import { judgeMove, moveAnswerText, useMove, type Moved } from '@/components/screens/library/useMove';
 import { pathName, useLibrary } from '@/components/screens/library/useLibrary';
 import { Toast } from '@/design-system/components';
+import { formatCount } from '@/components/screens/history/historyModel';
 import { showTranslatedToast } from '@/i18n/LiveText';
+import styles from './index.module.scss';
 
 /** The drag's own type of data: nothing else on the page takes it, and files dragged in do not have it. */
 const DRAG_TYPE = 'application/x-neo-workspace';
@@ -14,69 +17,91 @@ const isOurs = (aEvent: DragEvent) => Array.from(aEvent.dataTransfer?.types ?? [
 /** The workspace or folder under the pointer: on a document, the one that is in. */
 const placeUnder = (aEvent: DragEvent) => (aEvent.target as HTMLElement).closest<HTMLElement>('[data-workspace]')?.dataset.workspace ?? '';
 
-/** Documents and folders dragged onto a workspace or a folder of the list. `aUnfold` is to be a stable function. */
-export const useDragMove = (aUnfold: (aId: string) => void) => {
+/** How many are dragged, by the pointer in place of the one row. */
+const showCount = (aEvent: DragEvent, aText: string) => {
+    const sBadge = document.createElement('div');
+    sBadge.className = styles.badge;
+    sBadge.appendChild(document.createElement('span')).textContent = aText;
+    document.body.appendChild(sBadge);
+    aEvent.dataTransfer.setDragImage(sBadge, 0, 0);
+    // the browser has its picture by then
+    setTimeout(() => sBadge.remove());
+};
+
+interface DragMoveProps {
+    /** A stable function. */
+    unfold: (aId: string) => void;
+    /** What goes with the one dragged, itself included. */
+    allWith: (aOne: Moved) => readonly Moved[];
+    onMoved: (aMoved: Moved[]) => void;
+}
+/** Documents and folders dragged onto a workspace or a folder of the list. */
+export const useDragMove = ({ unfold, allWith, onMoved }: DragMoveProps) => {
+    const { t } = useTranslation();
     const { docs, workspaces } = useLibrary();
     const move = useMove();
-    const [sMoved, setMoved] = useState<Moved>();
+    const [sMoved, setMoved] = useState<readonly Moved[]>([]);
     const [sOver, setOver] = useState('');
     /** One move after another: each is checked against what the one before it left. */
     const sQueue = useRef<Promise<void>>(Promise.resolve());
 
-    const sList = { docs, workspaces };
-    const sRefusal = sMoved && sOver ? moveRefusal(sList, sMoved, sOver) : undefined;
-    const sOpens = sRefusal === 'inside' ? '' : sOver;
+    /** Whether they go there, all of them or some; undefined where they all are already. */
+    const judge = (aTo: string) => {
+        if (!sMoved.length || !aTo) return;
+        const { going, refused } = judgeMove({ docs, workspaces }, sMoved, aTo);
+        if (going.length || refused.length) return { isRefused: !going.length, isInside: refused.some((aOne) => 'refusal' in aOne && aOne.refusal === 'inside') };
+    };
+    const sVerdict = judge(sOver);
+    // what is dragged does not open under itself
+    const sOpens = sVerdict?.isInside ? '' : sOver;
     useEffect(() => {
         if (!sOpens) return;
-        const sTimer = setTimeout(() => aUnfold(sOpens), OPEN_AFTER);
+        const sTimer = setTimeout(() => unfold(sOpens), OPEN_AFTER);
         return () => clearTimeout(sTimer);
-    }, [sOpens, aUnfold]);
+    }, [sOpens, unfold]);
 
     const end = () => {
-        setMoved(undefined);
+        setMoved([]);
         setOver('');
     };
-    const isHere = (aTo: string) => !!sMoved && placeOf(sList, sMoved) === aTo;
 
-    const drop = (aMoved: Moved, aTo: string) => {
+    const drop = (aMoved: readonly Moved[], aTo: string) => {
         const sSession = getRequestSession();
         sQueue.current = sQueue.current.then(async () => {
             // another account signed in while it waited
             if (sSession !== getRequestSession()) return;
             const sAnswer = await move(aMoved, aTo);
             if (!sAnswer) return;
-            const id = `library-move-${aMoved.id}`;
-            if (sAnswer.ok) return void showTranslatedToast(Toast.success, (t) => t('workspace.library.workspace.move.success', { name: pathName(workspaces, aTo, t) }), { id });
-            showTranslatedToast(
-                Toast.error,
-                (t) => `${t(aMoved.kind === 'doc' ? 'workspace.library.workspace.move.error' : 'workspace.library.folder.move.error')} ${moveAnswerText(sAnswer, aMoved, t)}`,
-                { id },
-            );
+            onMoved(sAnswer.moved);
+            const sShow = !sAnswer.refused.length ? Toast.success : sAnswer.moved.length ? Toast.warning : Toast.error;
+            showTranslatedToast(sShow, (aT) => moveAnswerText(sAnswer, pathName(workspaces, aTo, aT), aT), { id: `library-move-${aMoved[0].id}` });
         });
     };
 
     return {
-        /** What the row dragged is, for it to be drawn as such. */
+        /** What is dragged, for its rows to be drawn as such. */
         moved: sMoved,
         /** Where it would go, and whether it may; none where it is already. */
-        over: sOver && !isHere(sOver) ? { id: sOver, refused: !!sRefusal } : undefined,
+        over: sVerdict ? { id: sOver, refused: sVerdict.isRefused } : undefined,
         /** Of what holds the row of a document or a folder. */
-        rowProps: (aMoved: Moved) => ({
+        rowProps: (aOne: Moved) => ({
             draggable: true,
             onDragStart: (aEvent: DragEvent) => {
-                aEvent.dataTransfer.setData(DRAG_TYPE, aMoved.id);
+                const sAll = allWith(aOne);
+                aEvent.dataTransfer.setData(DRAG_TYPE, aOne.id);
                 aEvent.dataTransfer.effectAllowed = 'move';
-                setMoved(aMoved);
+                if (sAll.length > 1) showCount(aEvent, t('workspace.library.picked.label', { count: sAll.length, countText: formatCount(sAll.length) }));
+                setMoved(sAll);
             },
             onDragEnd: end,
         }),
         /** Of the list. */
         listProps: {
             onDragOver: (aEvent: DragEvent) => {
-                if (!sMoved || !isOurs(aEvent)) return;
+                if (!sMoved.length || !isOurs(aEvent)) return;
                 const sPlace = placeUnder(aEvent);
                 setOver(sPlace);
-                if (!sPlace || isHere(sPlace)) return;
+                if (!(sPlace === sOver ? sVerdict : judge(sPlace))) return;
                 aEvent.preventDefault();
                 aEvent.dataTransfer.dropEffect = 'move';
             },
@@ -84,11 +109,11 @@ export const useDragMove = (aUnfold: (aId: string) => void) => {
                 if (!aEvent.currentTarget.contains(aEvent.relatedTarget as Node | null)) setOver('');
             },
             onDrop: (aEvent: DragEvent) => {
-                if (!sMoved || !isOurs(aEvent)) return;
+                if (!sMoved.length || !isOurs(aEvent)) return;
                 aEvent.preventDefault();
                 const sPlace = placeUnder(aEvent);
                 end();
-                if (sPlace && !isHere(sPlace)) drop(sMoved, sPlace);
+                if (judge(sPlace)) drop(sMoved, sPlace);
             },
         },
     };

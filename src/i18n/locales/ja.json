@@ -11017,6 +11017,31 @@
                 "one-pick": {
                     "aria-label": "ワークスペースを選択: {{name}}"
                 }
+            },
+            "move-many": {
+                "title_other": "別の場所へ移動 ({{countText}}件)",
+                "hint": "保存したバージョンとフォルダーの中身も一緒に移動します。",
+                "success_other": "{{countText}}件を移動しました: {{name}}",
+                "error_other": "{{totalText}}件を移動できませんでした。",
+                "part": {
+                    "message_other": "{{totalText}}件中{{countText}}件を移動しました。"
+                },
+                "stay": {
+                    "message_other": "{{countText}}件はこの場所へ移動できません。"
+                },
+                "more": {
+                    "message_other": "{{names}} 他{{countText}}件"
+                },
+                "reason": {
+                    "message": "{{names}}: {{reason}}"
+                }
+            },
+            "picked": {
+                "summary_other": "{{countText}}件を選択",
+                "label_other": "{{countText}}件",
+                "clear": {
+                    "label": "選択を解除"
+                }
             }
         },
         "loads": {

@@ -20,7 +20,7 @@ import icons from '@/utils/icons';
 import { docLinkOf } from './docTab';
 import { DocumentDialog } from './DocumentDialog';
 import { pathName, pathOf, useLibrary, workspaceName } from './useLibrary';
-import { moveRefusal, moveRefusalText, placeOf, useMove, type Moved } from './useMove';
+import { judgeMove, moveAnswerText, nameOf, placeOf, refusedLines, refusedText, someNames, useMove, type Moved } from './useMove';
 import { MAX_WORKSPACE_NAME, workspaceNameError } from './WorkspaceField';
 import { workspaceFailureText } from './workspaceFailure';
 import dialog from '../shared/Dialog.module.scss';
@@ -236,21 +236,32 @@ export const WorkspaceDeleteModal = ({ workspace, onClose }: { workspace: Worksp
     );
 };
 
-/** Puts a document, its versions with it, or a folder with all that is in it, in another workspace or folder. */
-export const MoveModal = ({ moved, name, onClose }: { moved: Moved; name: string; onClose: () => void }) => {
+interface MoveModalProps {
+    moved: readonly Moved[];
+    onClose: () => void;
+    onMoved?: (aMoved: Moved[]) => void;
+}
+/** Puts documents, the versions of each with it, and folders with all that is in them, in another workspace or folder. */
+export const MoveModal = ({ moved, onClose, onMoved }: MoveModalProps) => {
     const { t } = useTranslation();
     const { docs, workspaces } = useLibrary();
     const move = useMove();
-    const sFrom = placeOf({ docs, workspaces }, moved);
+    const sLibrary = { docs, workspaces };
+    // still told once one is gone
+    const [sNames] = useState(() => moved.map((aOne) => nameOf(sLibrary, aOne)));
+    const sFroms = new Set(moved.map((aOne) => placeOf(sLibrary, aOne)));
+    /** Where they all are. */
+    const sFrom = sFroms.size === 1 ? [...sFroms][0] : undefined;
     const [sPicked, setPicked] = useState(sFrom ?? '');
     const [sFailure, setFailure] = useState<WorkspaceFailure>();
     const [sIsMoving, setIsMoving] = useState(false);
     const sList = useRef<HTMLDivElement>(null);
-    const sIsFolder = moved.kind === 'folder';
+    const sIsMany = moved.length > 1;
+    const sIsFolder = moved[0].kind === 'folder';
     // a folder is not offered itself, nor what is in it
-    const sInside = sIsFolder ? withFolders(workspaces, moved.id) : undefined;
-    const sPlaces = workspaces.filter(({ id }) => !sInside?.has(id));
-    const sRefusal = moveRefusal({ docs, workspaces }, moved, sPicked);
+    const sInside = new Set(moved.flatMap(({ kind, id }) => (kind === 'folder' ? [...withFolders(workspaces, id)] : [])));
+    const sPlaces = workspaces.filter(({ id }) => !sInside.has(id));
+    const { going, refused } = sPicked || !sIsMany ? judgeMove(sLibrary, moved, sPicked) : { going: [], refused: [] };
     const sTarget = sPlaces.find(({ id }) => id === sPicked);
 
     const handleMove = async () => {
@@ -260,9 +271,14 @@ export const MoveModal = ({ moved, name, onClose }: { moved: Moved; name: string
         const sAnswer = await move(moved, sPicked);
         setIsMoving(false);
         if (!sAnswer) return;
-        // a refusal is told from the list, which was read again
-        if (!sAnswer.ok) return 'failure' in sAnswer ? setFailure(sAnswer.failure) : undefined;
-        showTranslatedToast(Toast.success, (aT) => aT('workspace.library.workspace.move.success', { name: pathName(workspaces, sPicked, aT) }), { id: 'library-workspace' });
+        // why none can go is told from the list, which was read again
+        if (!sAnswer.moved.length) {
+            const [sFirst] = sAnswer.refused;
+            return 'failure' in sFirst ? setFailure(sFirst.failure) : undefined;
+        }
+        const sIsWhole = !sAnswer.refused.length;
+        showTranslatedToast(sIsWhole ? Toast.success : Toast.warning, (aT) => moveAnswerText(sAnswer, pathName(workspaces, sPicked, aT), aT), { id: 'library-workspace' });
+        onMoved?.(sAnswer.moved);
         onClose();
     };
 
@@ -278,7 +294,7 @@ export const MoveModal = ({ moved, name, onClose }: { moved: Moved; name: string
 
     return (
         <DocumentDialog
-            title={t('workspace.library.workspace.move.title')}
+            title={sIsMany ? t('workspace.library.move-many.title', { count: moved.length, countText: formatCount(moved.length) }) : t('workspace.library.workspace.move.title')}
             isWide
             isBusy={sIsMoving}
             onClose={onClose}
@@ -289,7 +305,7 @@ export const MoveModal = ({ moved, name, onClose }: { moved: Moved; name: string
                     <Modal.Cancel className={dialog.plain}>{t('common.cancel.label')}</Modal.Cancel>
                     <Button
                         loading={sIsMoving}
-                        disabled={!sTarget || sPicked === sFrom || !!sRefusal}
+                        disabled={!sTarget || !going.length}
                         onClick={() => void handleMove()}
                         data-testid="library-move-confirm"
                     >
@@ -299,7 +315,7 @@ export const MoveModal = ({ moved, name, onClose }: { moved: Moved; name: string
             }
         >
             <p>
-                <b>{name}</b>
+                <b>{someNames(sNames, t)}</b>
             </p>
             <div
                 ref={sList}
@@ -338,14 +354,27 @@ export const MoveModal = ({ moved, name, onClose }: { moved: Moved; name: string
                     );
                 })}
             </div>
-            {sRefusal ? (
+            {refused.length ? (
                 <p className={styles.refused} role="alert">
-                    {moveRefusalText(sRefusal, moved, t)}
+                    {sIsMany
+                        ? [t('workspace.library.move-many.stay.message', { count: refused.length, countText: formatCount(refused.length) }), ...refusedLines(refused, t)].map((aLine) => (
+                              <span key={aLine}>{aLine}</span>
+                          ))
+                        : refusedText(refused[0], t)}
                 </p>
             ) : (
-                <p>{t(sIsFolder ? 'workspace.library.folder.move.hint' : 'workspace.library.workspace.move.hint')}</p>
+                <p>{t(sIsMany ? 'workspace.library.move-many.hint' : sIsFolder ? 'workspace.library.folder.move.hint' : 'workspace.library.workspace.move.hint')}</p>
             )}
-            {sFailure ? <Alert title={t(sIsFolder ? 'workspace.library.folder.move.error' : 'workspace.library.workspace.move.error')} message={workspaceFailureText(sFailure, t)} /> : null}
+            {sFailure ? (
+                <Alert
+                    title={
+                        sIsMany
+                            ? t('workspace.library.move-many.error', { count: moved.length, totalText: formatCount(moved.length) })
+                            : t(sIsFolder ? 'workspace.library.folder.move.error' : 'workspace.library.workspace.move.error')
+                    }
+                    message={workspaceFailureText(sFailure, t)}
+                />
+            ) : null}
         </DocumentDialog>
     );
 };

@@ -11019,6 +11019,31 @@
                 "one-pick": {
                     "aria-label": "작업 공간 고르기: {{name}}"
                 }
+            },
+            "move-many": {
+                "title_other": "다른 위치로 옮기기 ({{countText}}개)",
+                "hint": "저장한 버전과 폴더 안의 내용도 함께 옮겨집니다.",
+                "success_other": "{{countText}}개를 옮겼습니다: {{name}}",
+                "error_other": "{{totalText}}개를 옮기지 못했습니다.",
+                "part": {
+                    "message_other": "{{totalText}}개 중 {{countText}}개를 옮겼습니다."
+                },
+                "stay": {
+                    "message_other": "{{countText}}개는 이 위치로 옮길 수 없습니다."
+                },
+                "more": {
+                    "message_other": "{{names}} 외 {{countText}}개"
+                },
+                "reason": {
+                    "message": "{{names}}: {{reason}}"
+                }
+            },
+            "picked": {
+                "summary_other": "{{countText}}개 선택",
+                "label_other": "{{countText}}개",
+                "clear": {
+                    "label": "선택 해제"
+                }
             }
         },
         "loads": {

@@ -1,4 +1,4 @@
-import { createWorkspace, createWorkspaceDoc, deleteWorkspace, deleteWorkspaceDoc, DOCUMENT_TABLE, getWorkspaceContents, getWorkspaceDoc, listWorkspaceDocs, moveWorkspace, moveWorkspaceDoc, renameWorkspace, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc } from './workspaceDocs';
+import { createWorkspace, createWorkspaceDoc, deleteWorkspace, deleteWorkspaceDoc, DOCUMENT_TABLE, getWorkspaceContents, getWorkspaceDoc, listWorkspaceDocs, moveToWorkspace, renameWorkspace, renameWorkspaceDoc, restoreWorkspaceDoc, saveWorkspaceDoc } from './workspaceDocs';
 
 const mockRequest = jest.fn();
 let mockAccount = 'sys';
@@ -352,14 +352,13 @@ describe('workspaces', () => {
     });
 
     it('take a document made in them, and one moved with all its versions', async () => {
-        server({});
+        server({ spaces: rows(['w2']) });
         await createWorkspaceDoc('a.sql', 'sql', 'x', 'w2');
         expect(writes().at(-1)).toMatch(/IS_LATEST, WORKSPACE_ID\) VALUES .*, 1, 'w2'\)$/);
         mockRequest.mockClear();
-        await expect(moveWorkspaceDoc('d1', 'w2')).resolves.toMatchObject({ ok: true });
-        expect(writes()).toEqual(["UPDATE MACHBASEDB.SYS._NEO_WORKSPACE SET WORKSPACE_ID = 'w2' WHERE DOC_ID = 'd1'"]);
-        server({ latest: [null] });
-        await expect(moveWorkspaceDoc('d1', 'w2')).resolves.toMatchObject({ cause: 'missing' });
+        await expect(moveToWorkspace(['d1'], 'w2')).resolves.toMatchObject({ ok: true });
+        expect(writes()).toEqual(["UPDATE MACHBASEDB.SYS._NEO_WORKSPACE SET WORKSPACE_ID = 'w2' WHERE DOC_ID IN ('d1')"]);
+        await expect(moveToWorkspace(['d1'], 'gone')).resolves.toMatchObject({ cause: 'missing' });
     });
 
     it('take a new name in their own row, which the default one is given then', async () => {
@@ -425,17 +424,15 @@ describe('workspaces', () => {
         expect(writes().filter((aSql) => aSql.startsWith('INSERT'))).toEqual([expect.stringContaining("VALUES ('default', 1,"), expect.stringMatching(/'default'\)$/)]);
     });
 
-    it('have a folder moved to them by its own row alone, while both are there', async () => {
+    it('have documents and folders moved to them in one statement, while they are there', async () => {
         server({ spaces: rows(['w1'], ['f1']) });
-        await expect(moveWorkspace('f1', 'w1')).resolves.toEqual({ ok: true, data: undefined });
-        expect(writes()).toEqual(["UPDATE MACHBASEDB.SYS._NEO_WORKSPACE SET WORKSPACE_ID = 'w1' WHERE DOC_ID = 'f1' AND KIND = 'workspace'"]);
+        await expect(moveToWorkspace(['f1', "o'k"], 'w1')).resolves.toEqual({ ok: true, data: undefined });
+        expect(writes()).toEqual(["UPDATE MACHBASEDB.SYS._NEO_WORKSPACE SET WORKSPACE_ID = 'w1' WHERE DOC_ID IN ('f1', 'o''k')"]);
         mockRequest.mockClear();
-        await expect(moveWorkspace('f1', 'gone')).resolves.toMatchObject({ cause: 'missing' });
-        await expect(moveWorkspace('gone', 'w1')).resolves.toMatchObject({ cause: 'missing' });
+        await expect(moveToWorkspace(['f1'], 'gone')).resolves.toMatchObject({ cause: 'missing' });
         expect(writes()).toEqual([]);
-        // the default one is given its row
-        await moveWorkspace('f1', 'default');
-        expect(writes()).toEqual([expect.stringMatching(/^INSERT .*'default', 1,/), expect.stringMatching(/^UPDATE .*'default' WHERE DOC_ID = 'f1'/)]);
+        // the default one needs no row
+        await expect(moveToWorkspace(['f1'], 'default')).resolves.toMatchObject({ ok: true });
     });
 
     it('show folders that two windows put in each other', async () => {

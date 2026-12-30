@@ -567,7 +567,7 @@ export const LibraryScreen = () => {
             </section>
             {sHasVersions && view ? <VersionList kind={sKind} changes={view.changes} amounts={sAmounts} revision={revision} onSelect={pickVersion} onClose={closeVersions} /> : null}
             {view && sDialog?.kind === 'delete' && sDialog.id === view.id ? <DeleteModal pDoc={view} pOnDelete={() => handleDelete(view)} pOnClose={() => setDialog(undefined)} /> : null}
-            {sSummary && sDialog?.kind === 'move' && sDialog.id === sSummary.id ? <MoveModal moved={{ kind: 'doc', id: sSummary.id }} name={sSummary.name} onClose={() => setDialog(undefined)} /> : null}
+            {sSummary && sDialog?.kind === 'move' && sDialog.id === sSummary.id ? <MoveModal moved={[{ kind: 'doc', id: sSummary.id }]} onClose={() => setDialog(undefined)} /> : null}
             {sDialog?.kind === 'export' && sDialog.id === currentId ? <SaveResultModal source={sDialog.source} onClose={() => setDialog(undefined)} /> : null}
             {view && saving.newer?.id === view.id ? (
                 <NewerModal

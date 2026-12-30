@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { createWorkspace, createWorkspaceDoc, deleteWorkspace, getWorkspaceContents, listWorkspaceDocs, moveWorkspace, moveWorkspaceDoc } from '@/api/repository/workspaceDocs';
+import { createWorkspace, createWorkspaceDoc, deleteWorkspace, getWorkspaceContents, listWorkspaceDocs, moveToWorkspace } from '@/api/repository/workspaceDocs';
 import { Toast } from '@/design-system/components';
 import { TabsStateObserver, TabsTestRoot } from '@/features/tabs/runtime/testUtils';
 import { LibrarySide } from './index';
@@ -11,8 +11,7 @@ jest.mock('@/api/repository/workspaceDocs', () => ({
     deleteWorkspace: jest.fn(),
     getWorkspaceContents: jest.fn(),
     listWorkspaceDocs: jest.fn(),
-    moveWorkspace: jest.fn(),
-    moveWorkspaceDoc: jest.fn(),
+    moveToWorkspace: jest.fn(),
 }));
 
 const mock = (aFunction: unknown) => aFunction as jest.Mock;
@@ -106,7 +105,7 @@ it('makes a workspace of a name that no other has', async () => {
 });
 
 it('moves a document where none has its name', async () => {
-    mock(moveWorkspaceDoc).mockResolvedValue({ ok: true, data: undefined });
+    mock(moveToWorkspace).mockResolvedValue({ ok: true, data: undefined });
     await show();
     await menu('library-item-d1');
     await click('library-menu-move');
@@ -118,7 +117,7 @@ it('moves a document where none has its name', async () => {
     // taken in another window meanwhile
     list([...DOCS, doc('d4', 'press.sql', 'w2')]);
     await click('library-move-confirm');
-    expect(moveWorkspaceDoc).not.toHaveBeenCalled();
+    expect(moveToWorkspace).not.toHaveBeenCalled();
     expect(screen.getByText('There is a document with this name there.')).toBeInTheDocument();
     list();
     await click('library-move-default');
@@ -128,7 +127,7 @@ it('moves a document where none has its name', async () => {
     await click('library-menu-move');
     await click('library-move-w2');
     await click('library-move-confirm');
-    expect(moveWorkspaceDoc).toHaveBeenCalledWith('d1', 'w2');
+    expect(moveToWorkspace).toHaveBeenCalledWith(['d1'], 'w2');
     expect(screen.queryByTestId('library-move-modal')).toBeNull();
 });
 
@@ -249,7 +248,7 @@ describe('folders', () => {
     it('take a document moved to them, and go though their workspace is the only one, with the folders in them told', async () => {
         const sOnly = [{ id: 'default' }, { id: 'f1', name: 'Checks', parent: 'default' }, { id: 'f2', name: 'Old', parent: 'f1' }];
         list([DOCS[0]], sOnly);
-        mock(moveWorkspaceDoc).mockResolvedValue({ ok: true, data: undefined });
+        mock(moveToWorkspace).mockResolvedValue({ ok: true, data: undefined });
         mock(getWorkspaceContents).mockResolvedValue({ ok: true, data: { docs: [], versions: 0, folders: 1 } });
         mock(deleteWorkspace).mockResolvedValue({ ok: true, data: undefined });
         await show([], false);
@@ -259,7 +258,7 @@ describe('folders', () => {
         expect(within(screen.getByTestId('library-move-f2')).getByTitle('Default workspace / Checks / Old')).toBeInTheDocument();
         await click('library-move-f2');
         await click('library-move-confirm');
-        expect(moveWorkspaceDoc).toHaveBeenCalledWith('d1', 'f2');
+        expect(moveToWorkspace).toHaveBeenCalledWith(['d1'], 'f2');
         await click('library-workspace-menu-f1');
         await click('library-menu-delete-workspace');
         expect(screen.getByTestId('library-workspace-delete-modal')).toHaveTextContent('There are no documents in this folder. The 1 folder in it will be deleted too.');
@@ -294,19 +293,18 @@ describe('a drag', () => {
     const said = () => render(<>{error.mock.calls.at(-1)![0]}</>).container.textContent;
     beforeEach(async () => {
         list(FILES, FOLDERS);
-        mock(moveWorkspace).mockResolvedValue({ ok: true, data: undefined });
-        mock(moveWorkspaceDoc).mockResolvedValue({ ok: true, data: undefined });
+        mock(moveToWorkspace).mockResolvedValue({ ok: true, data: undefined });
         await show([], false);
         for (const sId of ['default', 'w1', 'f1', 'w2']) await click(`library-workspace-${sId}`);
     });
 
     it('moves a document, or a folder, to the workspace or folder it is let go on, or on a document in it', async () => {
         await drag(item('d1'), place('f2'));
-        expect(moveWorkspaceDoc).toHaveBeenLastCalledWith('d1', 'f2');
+        expect(moveToWorkspace).toHaveBeenLastCalledWith(['d1'], 'f2');
         await drag(item('d1'), item('d5'));
-        expect(moveWorkspaceDoc).toHaveBeenLastCalledWith('d1', 'f1');
+        expect(moveToWorkspace).toHaveBeenLastCalledWith(['d1'], 'f1');
         await drag(place('f2'), place('w2'));
-        expect(moveWorkspace).toHaveBeenLastCalledWith('f2', 'w2');
+        expect(moveToWorkspace).toHaveBeenLastCalledWith(['f2'], 'w2');
         expect(error).not.toHaveBeenCalled();
     });
 
@@ -330,8 +328,7 @@ describe('a drag', () => {
         list(FILES, FOLDERS.slice(0, 5));
         await drag(item('d1'), place('f3'));
         expect(said()).toMatch(/^The document was not moved\. The place you chose has been deleted/);
-        expect(moveWorkspace).not.toHaveBeenCalled();
-        expect(moveWorkspaceDoc).not.toHaveBeenCalled();
+        expect(moveToWorkspace).not.toHaveBeenCalled();
     });
 
     it('counts the folders in a folder to the five levels', async () => {
@@ -341,13 +338,13 @@ describe('a drag', () => {
         for (const sId of ['s1', 's2', 's3']) await click(`library-workspace-${sId}`);
         await drag(place('f1'), place('s4'));
         expect(said()).toMatch(/Folders go 5 levels deep/);
-        expect(moveWorkspace).not.toHaveBeenCalled();
+        expect(moveToWorkspace).not.toHaveBeenCalled();
         await drag(place('f1'), place('s3'));
-        expect(moveWorkspace).toHaveBeenCalledWith('f1', 's3');
+        expect(moveToWorkspace).toHaveBeenCalledWith(['f1'], 's3');
     });
 
     it('is told by the list when the answer to the move is lost', async () => {
-        mock(moveWorkspaceDoc).mockImplementation(async () => {
+        mock(moveToWorkspace).mockImplementation(async () => {
             list([{ ...FILES[0], workspace: 'f2' }, ...FILES.slice(1)], FOLDERS);
             return { ok: false, cause: 'failed', code: 'no-response', reason: '' };
         });
@@ -357,14 +354,14 @@ describe('a drag', () => {
 
     it('waits for the move before it', async () => {
         let answerFirst!: (aAnswer: object) => void;
-        mock(moveWorkspaceDoc).mockImplementationOnce(() => new Promise((aResolve) => (answerFirst = aResolve)));
+        mock(moveToWorkspace).mockImplementationOnce(() => new Promise((aResolve) => (answerFirst = aResolve)));
         await drag(item('d1'), place('f2'));
         await drag(item('d3'), place('f2'));
-        expect(moveWorkspaceDoc).toHaveBeenCalledTimes(1);
+        expect(moveToWorkspace).toHaveBeenCalledTimes(1);
         // the first took the name there
         list([{ ...FILES[0], workspace: 'f2' }, ...FILES.slice(1)], FOLDERS);
         await act(async () => answerFirst({ ok: true, data: undefined }));
-        expect(moveWorkspaceDoc).toHaveBeenCalledTimes(1);
+        expect(moveToWorkspace).toHaveBeenCalledTimes(1);
         expect(said()).toMatch(/There is a document with this name there/);
     });
 
@@ -381,9 +378,191 @@ describe('a drag', () => {
     });
 });
 
+describe('several picked together', () => {
+    const FOLDERS = [WORKSPACES[0], WORKSPACES[1], { id: 'f1', name: 'Checks', parent: 'w1' }, { id: 'f2', name: 'Old', parent: 'f1' }, WORKSPACES[2]];
+    const FILES = [doc('d1', 'press.sql', 'default'), doc('d2', 'daily.sql', 'w1'), doc('d3', 'press.sql', 'w1'), doc('d5', 'pump.sql', 'f1')];
+    const item = (aId: string) => screen.getByTestId(`library-item-${aId}`);
+    const place = (aId: string) => screen.getByTestId(`library-workspace-${aId}`);
+    const press = (aRow: HTMLElement, aKeys: object = { ctrlKey: true }) => act(async () => void fireEvent.click(aRow, aKeys));
+    const key = (aNode: Element | Document, aKeys: object) => act(async () => void fireEvent.keyDown(aNode, aKeys));
+    const picked = () => [...document.querySelectorAll('.marked [data-side-row]')].map((aRow) => aRow.getAttribute('data-testid')!.replace(/^library-(item|workspace|folder)-/, ''));
+    const setDragImage = jest.fn();
+    const data = () => ({ dataTransfer: { types: ['application/x-neo-workspace'], setData: jest.fn(), setDragImage, effectAllowed: '', dropEffect: '' } });
+    const drag = async (aRow: HTMLElement, aTo: HTMLElement) => {
+        await act(async () => void fireEvent.dragStart(aRow, data()));
+        await act(async () => void fireEvent.dragOver(aTo, data()));
+        await act(async () => void fireEvent.drop(aTo, data()));
+        await act(async () => void fireEvent.dragEnd(aRow));
+    };
+    const text = (aToast: jest.SpyInstance) => render(<>{aToast.mock.calls.at(-1)![0]}</>).container.textContent;
+    let success: jest.SpyInstance, warning: jest.SpyInstance, error: jest.SpyInstance;
+    beforeEach(async () => {
+        [success, warning, error] = (['success', 'warning', 'error'] as const).map((aKind) => jest.spyOn(Toast, aKind).mockImplementation(() => ''));
+        list(FILES, FOLDERS);
+        mock(moveToWorkspace).mockResolvedValue({ ok: true, data: undefined });
+        await show([], false);
+        for (const sId of ['default', 'w1', 'f1']) await click(`library-workspace-${sId}`);
+    });
+
+    it('are added and taken away one by one, or all up to one, and no workspace is', async () => {
+        await press(item('d1'));
+        await press(place('f2'));
+        await press(place('w1'));
+        expect(picked()).toEqual(['d1', 'f2']);
+        await press(item('d1'));
+        // on screen: d1, f1, f2, d5, d2, d3
+        await press(item('d2'), { shiftKey: true });
+        expect(picked()).toEqual(['d1', 'f1', 'f2', 'd5', 'd2']);
+        await press(place('f1'), { shiftKey: true });
+        expect(picked()).toEqual(['d1', 'f1']);
+        await press(item('d3'));
+        expect(screen.getByRole('status')).toHaveTextContent('3 selected');
+        expect(place('f1')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('are let go by a plain click on a document, by Escape, and by their button', async () => {
+        await press(item('d1'));
+        await press(place('f2'), {});
+        expect(picked()).toEqual(['d1']);
+        await press(item('d2'), {});
+        expect(picked()).toEqual([]);
+        await press(item('d3'), { shiftKey: true });
+        expect(picked()).toEqual(['d2', 'd3']);
+        await key(screen.getByTestId('library-search'), { key: 'Escape' });
+        expect(picked()).toHaveLength(2);
+        await key(document.body, { key: 'Escape' });
+        expect(picked()).toEqual([]);
+        await press(item('d1'));
+        await click('library-picked-clear');
+        expect(screen.queryByTestId('library-picked')).toBeNull();
+    });
+
+    it('are picked from the keyboard', async () => {
+        await key(item('d2'), { key: 'Enter', ctrlKey: true });
+        await key(item('d3'), { key: 'Enter', ctrlKey: true, shiftKey: true });
+        expect(picked()).toEqual(['d2', 'd3']);
+        await key(item('d3'), { key: 'Enter', ctrlKey: true });
+        expect(picked()).toEqual(['d2']);
+    });
+
+    it('are no longer picked once out of sight, or gone', async () => {
+        await press(item('d5'));
+        await press(item('d1'));
+        await click('library-workspace-f1');
+        expect(picked()).toEqual(['d1']);
+        await click('library-workspace-f1');
+        expect(picked()).toEqual(['d1']);
+        await press(item('d2'));
+        await type('library-search', 'press');
+        await type('library-search', '');
+        expect(picked()).toEqual(['d1']);
+        list(FILES.slice(1), FOLDERS);
+        await click('library-refresh');
+        expect(screen.queryByTestId('library-picked')).toBeNull();
+    });
+
+    it('go together in one statement, a folder with what is in it once', async () => {
+        await press(place('f1'));
+        await press(item('d5'));
+        await press(item('d2'));
+        await drag(item('d2'), place('w2'));
+        expect(setDragImage).toHaveBeenCalledTimes(1);
+        expect(mock(moveToWorkspace).mock.calls).toEqual([[['f1', 'd2'], 'w2']]);
+        expect(listWorkspaceDocs).toHaveBeenCalledTimes(3);
+        expect(text(success)).toBe('Moved 3 items to Weekly.');
+        expect(picked()).toEqual([]);
+    });
+
+    it('leave alone one dragged that is not of them', async () => {
+        await press(item('d1'));
+        await press(item('d2'));
+        await drag(item('d3'), place('w2'));
+        expect(mock(moveToWorkspace).mock.calls).toEqual([[['d3'], 'w2']]);
+        expect(setDragImage).not.toHaveBeenCalled();
+        expect(picked()).toEqual([]);
+    });
+
+    it('go but for those that cannot, which stay picked and are told', async () => {
+        await press(item('d1'));
+        await press(item('d2'));
+        await press(item('d3'));
+        // two of one name: the first takes it
+        await drag(item('d1'), place('w2'));
+        expect(mock(moveToWorkspace).mock.calls).toEqual([[['d1', 'd2'], 'w2']]);
+        expect(text(warning)).toBe('Moved 2 of 3 items.\npress.sql: There is a document with this name there.');
+        expect(picked()).toEqual(['d3']);
+        await press(place('f1'));
+        await press(item('d3'));
+        await press(place('f2'));
+        await drag(place('f1'), place('f2'));
+        expect(text(error)).toMatch(/^2 items were not moved\.\nChecks: A folder cannot go in itself/);
+    });
+
+    it('are told by the list when the answer is lost', async () => {
+        await press(item('d1'));
+        await press(item('d2'));
+        mock(moveToWorkspace).mockImplementation(async () => {
+            list(
+                FILES.map((aDoc) => (aDoc.id === 'd1' ? { ...aDoc, workspace: 'w2' } : aDoc)),
+                FOLDERS,
+            );
+            return { ok: false, cause: 'failed', code: 'no-response', reason: '' };
+        });
+        await drag(item('d1'), place('w2'));
+        expect(text(warning)).toMatch(/^Moved 1 of 2 items\.\ndaily\.sql: /);
+    });
+
+    it('have one menu, of nothing that is for one alone', async () => {
+        await press(item('d2'));
+        await press(place('f2'));
+        await menu('library-item-d2');
+        expect(screen.getByTestId('library-menu-move-many')).toHaveTextContent('Move 2 items to another place');
+        expect(screen.queryByTestId('library-menu-delete')).toBeNull();
+        await click('library-workspace-menu-f2');
+        expect(screen.queryByTestId('library-menu-delete-workspace')).toBeNull();
+        await click('library-menu-move-many');
+        expect(screen.queryByTestId('library-move-f2')).toBeNull();
+        expect(screen.queryByText('It is here now')).toBeNull();
+        expect(screen.getByTestId('library-move-confirm')).toBeDisabled();
+        await click('library-move-w1');
+        await click('library-move-confirm');
+        expect(mock(moveToWorkspace).mock.calls).toEqual([[['f2'], 'w1']]);
+        // another one's menu is its own
+        await press(item('d1'));
+        await press(item('d2'));
+        await menu('library-item-d3');
+        expect(screen.getByTestId('library-menu-delete')).toBeInTheDocument();
+        expect(picked()).toEqual([]);
+    });
+
+    it('say before the move which of them cannot go', async () => {
+        await press(item('d1'));
+        await press(item('d2'));
+        await click('library-picked-move');
+        await click('library-move-w1');
+        expect(screen.getByRole('alert')).toHaveTextContent('1 item cannot go there.press.sql: There is a document with this name there.');
+        expect(screen.getByTestId('library-move-confirm')).toBeDisabled();
+        await click('library-move-f1');
+        expect(screen.getByTestId('library-move-confirm')).toBeEnabled();
+    });
+
+    it('are picked in the views away from the tree too, and not dragged where there is nowhere to', async () => {
+        await click('library-view');
+        await click('library-view-recent');
+        await press(item('d1'));
+        await press(item('d3'), { shiftKey: true });
+        expect(picked()).toEqual(['d1', 'd2', 'd3']);
+        expect(item('d1').closest('[draggable]')).toBeNull();
+        await click('library-view');
+        await click('library-view-icon');
+        await press(screen.getByTestId('library-folder-f1'));
+        expect(picked()).toContain('f1');
+    });
+});
+
 it('moves a folder from its menu, which does not offer it itself or what is in it', async () => {
     list([], [WORKSPACES[0], { id: 'f1', name: 'Checks', parent: 'default' }, { id: 'f2', name: 'Old', parent: 'f1' }, WORKSPACES[1]]);
-    mock(moveWorkspace).mockResolvedValue({ ok: true, data: undefined });
+    mock(moveToWorkspace).mockResolvedValue({ ok: true, data: undefined });
     await show([], false);
     await click('library-workspace-menu-default');
     expect(screen.queryByTestId('library-menu-move-workspace')).toBeNull();
@@ -395,7 +574,7 @@ it('moves a folder from its menu, which does not offer it itself or what is in i
     expect(screen.getByTestId('library-move-confirm')).toBeDisabled();
     await click('library-move-w1');
     await click('library-move-confirm');
-    expect(moveWorkspace).toHaveBeenCalledWith('f1', 'w1');
+    expect(moveToWorkspace).toHaveBeenCalledWith(['f1'], 'w1');
     expect(screen.queryByTestId('library-move-modal')).toBeNull();
 });
 
@@ -468,7 +647,7 @@ describe('the ways to list', () => {
         await click('library-one');
         await click('library-one-w1');
         expect(items()).toEqual(['b']);
-        expect(screen.getByTestId('library-one')).toHaveTextContent('Line A3');
+        expect(screen.getByTestId('library-one')).toHaveTextContent(/^Line A$/);
         expect(screen.getByTestId('library-item-b')).toHaveTextContent('eve.tqlYesterday');
         await click('library-workspace-f1');
         expect(items()).toEqual(['c', 'b']);

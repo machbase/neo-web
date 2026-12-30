@@ -392,15 +392,6 @@ export const deleteWorkspaceDoc = (aId: string, aExpected: number) =>
         return { ok: true, data: undefined };
     });
 
-/** Puts the document, with every version of it, in another workspace. It makes no new version. */
-export const moveWorkspaceDoc = (aId: string, aWorkspace: string) =>
-    answer<undefined>(async () => {
-        if ((await latestOf(aId)) === undefined) return MISSING;
-        if (!(await hasWorkspaceColumn())) return NO_WORKSPACES;
-        await write(`UPDATE ${table()} SET ${WORKSPACE_COLUMN} = ${sqlString(aWorkspace)} WHERE DOC_ID = ${sqlString(aId)}`);
-        return { ok: true, data: undefined };
-    });
-
 const workspaceIds = async (): Promise<string[]> => (await read(`SELECT DOC_ID FROM ${table()} WHERE KIND = '${WORKSPACE_KIND}'`)).map(([aId]) => aId);
 const insertWorkspace = (aId: string, aName: string, aParent?: string) =>
     write(
@@ -455,16 +446,16 @@ export const renameWorkspace = (aId: string, aName: string) =>
         return sDone.data ? { ok: true, data: undefined } : MISSING;
     });
 
-/** Puts the folder, with all that is in it, in another workspace or folder: only its own row says where it is. */
-export const moveWorkspace = (aId: string, aParent: string) =>
+/**
+ * Puts documents, with every version of each, and folders in another workspace or folder, all or none. What is in a folder goes
+ * with it: only its own row says where it is. No new version is made. One deleted since is passed over: the list tells.
+ */
+export const moveToWorkspace = (aIds: readonly string[], aTo: string) =>
     answer<undefined>(async () => {
-        const sIds = await workspaceIds();
-        if (!sIds.includes(aId)) return MISSING;
-        if (!sIds.includes(aParent)) {
-            if (aParent !== DEFAULT_WORKSPACE) return MISSING;
-            await insertDefault();
-        }
-        await write(`UPDATE ${table()} SET ${WORKSPACE_COLUMN} = ${sqlString(aParent)} WHERE DOC_ID = ${sqlString(aId)} AND KIND = '${WORKSPACE_KIND}'`);
+        if (!(await hasWorkspaceColumn())) return NO_WORKSPACES;
+        // the default one may have no row of its own
+        if (aTo !== DEFAULT_WORKSPACE && !(await workspaceIds()).includes(aTo)) return MISSING;
+        await write(`UPDATE ${table()} SET ${WORKSPACE_COLUMN} = ${sqlString(aTo)} WHERE DOC_ID IN (${aIds.map(sqlString).join(', ')})`);
         return { ok: true, data: undefined };
     });
 

@@ -11026,6 +11026,31 @@
                 "one-pick": {
                     "aria-label": "选择工作区：{{name}}"
                 }
+            },
+            "move-many": {
+                "title_other": "移动到其他位置（{{countText}} 项）",
+                "hint": "已保存的版本和文件夹中的内容会一起移动。",
+                "success_other": "已移动 {{countText}} 项：{{name}}",
+                "error_other": "{{totalText}} 项未能移动。",
+                "part": {
+                    "message_other": "{{totalText}} 项中已移动 {{countText}} 项。"
+                },
+                "stay": {
+                    "message_other": "{{countText}} 项不能移动到此位置。"
+                },
+                "more": {
+                    "message_other": "{{names}} 等另外 {{countText}} 项"
+                },
+                "reason": {
+                    "message": "{{names}}：{{reason}}"
+                }
+            },
+            "picked": {
+                "summary_other": "已选择 {{countText}} 项",
+                "label_other": "{{countText}} 项",
+                "clear": {
+                    "label": "取消选择"
+                }
             }
         },
         "loads": {

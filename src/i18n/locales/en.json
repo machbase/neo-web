@@ -11057,6 +11057,39 @@
                 "one-pick": {
                     "aria-label": "Choose a workspace: {{name}}"
                 }
+            },
+            "move-many": {
+                "title_one": "Move {{countText}} items to another place",
+                "title_other": "Move {{countText}} items to another place",
+                "hint": "Saved versions and what is in the folders move with them.",
+                "success_one": "Moved {{countText}} items to {{name}}.",
+                "success_other": "Moved {{countText}} items to {{name}}.",
+                "error_one": "{{totalText}} items were not moved.",
+                "error_other": "{{totalText}} items were not moved.",
+                "part": {
+                    "message_one": "Moved {{countText}} of {{totalText}} items.",
+                    "message_other": "Moved {{countText}} of {{totalText}} items."
+                },
+                "stay": {
+                    "message_one": "{{countText}} item cannot go there.",
+                    "message_other": "{{countText}} items cannot go there."
+                },
+                "more": {
+                    "message_one": "{{names}} and {{countText}} more",
+                    "message_other": "{{names}} and {{countText}} more"
+                },
+                "reason": {
+                    "message": "{{names}}: {{reason}}"
+                }
+            },
+            "picked": {
+                "summary_one": "{{countText}} selected",
+                "summary_other": "{{countText}} selected",
+                "label_one": "{{countText}} items",
+                "label_other": "{{countText}} items",
+                "clear": {
+                    "label": "Clear selection"
+                }
             }
         },
         "loads": {
