@@ -84,11 +84,9 @@ export const useLibrary = () => {
     /** Whether the document has been deleted, as far as the list tells: one that is not read yet does not. */
     const isGone = (aId: string) => sState.loadedAt !== undefined && !sState.loading && !sState.docs.some(({ id }) => id === aId);
 
-    // with none picked yet, the list's first
-    const currentId = sPicked || sState.docs[0]?.id || '';
     const has = (aId?: string) => sState.workspaces.some(({ id }) => id === aId);
-    const sSeenIn = sState.docs.find(({ id }) => id === currentId)?.workspace;
-    /** Where the next document is offered to go: with the one looked at last, or saved last. */
+    const sSeenIn = sState.docs.find(({ id }) => id === sPicked)?.workspace;
+    /** Where the next document is offered to go: with the one looked at, or saved last; with neither, the list's first workspace. */
     const currentWorkspace = sSavedIn.after === sPicked && has(sSavedIn.id) ? sSavedIn.id : has(sSeenIn) ? sSeenIn! : sState.workspaces[0].id;
     /** The name of the workspace the document is in; undefined for one the list does not have. */
     const workspaceNameOf = (aId: string) => {
@@ -99,7 +97,8 @@ export const useLibrary = () => {
     return {
         ...sState,
         error: sState.error && workspaceFailureText(sState.error, t),
-        currentId,
+        /** The picked one; '' while none is. */
+        currentId: sPicked,
         currentWorkspace,
         workspaceNameOf,
         pick,

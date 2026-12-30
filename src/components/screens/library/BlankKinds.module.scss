@@ -1,0 +1,83 @@
+@use '@/design-system/tokens' as t;
+
+// The kinds a blank document can be made of (#1610), in a dialog or under an empty screen's words. Three times: a button
+// is the same in both, over the size an empty screen gives its buttons.
+.blank.blank.blank {
+    h4 {
+        margin: 0;
+        color: t.$text-secondary;
+        font-size: 12.5px;
+        font-weight: 400;
+    }
+
+    > div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+
+        > button {
+            display: inline-flex;
+            gap: 6px;
+            align-items: center;
+            height: 30px;
+            padding: 0 10px;
+            color: t.$text-primary;
+            font: inherit;
+            font-size: 13px;
+            background: t.$bg-primary;
+            border: 1px solid t.$border-color-default;
+            border-radius: t.rounded(6px);
+            cursor: pointer;
+
+            &:hover:not(:disabled) {
+                background: t.$hover-bg;
+            }
+
+            &:focus-visible {
+                outline: 2px solid t.$border-color-focus;
+                outline-offset: 1px;
+            }
+
+            &:disabled {
+                cursor: default;
+                opacity: 0.55;
+            }
+
+            > i {
+                display: grid;
+                place-items: center;
+                width: 16px;
+            }
+
+            > i > svg {
+                width: 16px;
+                height: 16px;
+
+                // drawn as a letter is
+                &[width='1em'] {
+                    width: 1em;
+                    height: 1em;
+                }
+            }
+        }
+    }
+
+    // in the middle of an empty screen: four to a line, all as wide, and fewer where there is no room
+    &.tiles {
+        width: 546px;
+        max-width: 100%;
+        // the whole line is taken: what comes after goes under it
+        margin: 0 max(0px, (100% - 546px) / 2) 6px;
+
+        > div {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+        }
+    }
+}
+
+// what holds the tiles is as wide as the screen, or it would not get narrower than they are
+div:has(> .tiles) {
+    align-self: stretch;
+}

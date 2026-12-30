@@ -9966,6 +9966,10 @@
             "empty": {
                 "title": "No saved documents"
             },
+            "unpicked": {
+                "title": "No document selected",
+                "body": "Pick a document from the list, or create one here."
+            },
             "missing": {
                 "title": "This document is not here",
                 "body": "It has been deleted."
@@ -10912,14 +10916,11 @@
                 "name": {
                     "label": "Untitled"
                 },
-                "kind": {
-                    "label": "New {{kind}}"
-                },
                 "blank": {
                     "title": "Create a blank document"
                 },
-                "more": {
-                    "label": "Other formats, open tabs"
+                "from-tab": {
+                    "label": "Add an open tab"
                 },
                 "create": {
                     "error": "Could not create the document: {{reason}}"

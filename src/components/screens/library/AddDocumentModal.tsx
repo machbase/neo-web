@@ -8,8 +8,9 @@ import { useManagementTabs, useReadTabsTransaction, useTabRuntimeCommands, useTa
 import { isBoardSaved } from '@/utils/boardSaveStatus';
 import icons from '@/utils/icons';
 import { formatCount } from '../history/historyModel';
+import { BlankKinds } from './BlankKinds';
 import { docLinkOf } from './docTab';
-import { canSaveTab, kindIcon, kindName, NEW_KINDS, suggestName, tabSummary } from './documentKinds';
+import { canSaveTab, suggestName, tabSummary } from './documentKinds';
 import { AddDocumentDialog, useAddDocument, type AddSource } from './useAddDocument';
 import { useLibrary } from './useLibrary';
 import { useNewDocument } from './useNewDocument';
@@ -142,23 +143,11 @@ export const AddDocumentModal = ({ workspace, onClose }: { /** The workspace it 
     if (blank.dialog) return blank.dialog;
     return (
         <AddDocumentDialog add={add} isWide onClose={onClose} className={list.dialog} ground={dialog.ground}>
-            <section className={styles.blank} aria-label={t('workspace.library.new.blank.title')}>
-                <h4>{t('workspace.library.new.blank.title')}</h4>
-                <div>
-                    {NEW_KINDS.map((aKind) => (
-                        <button
-                            key={aKind}
-                            type="button"
-                            disabled={blank.isBusy || add.isSaving}
-                            onClick={() => void blank.create(aKind, add.choice.isNew ? workspace : add.choice.value)}
-                            data-testid={`library-new-${aKind}`}
-                        >
-                            <i aria-hidden>{icons(kindIcon(aKind))}</i>
-                            {kindName(aKind, t)}
-                        </button>
-                    ))}
-                </div>
-            </section>
+            <BlankKinds
+                disabled={blank.isBusy || add.isSaving}
+                onPick={(aKind) => void blank.create(aKind, add.choice.isNew ? workspace : add.choice.value)}
+                testId="library-new"
+            />
             <h4 className={styles.tabs}>{t('workspace.library.add.tabs.label')}</h4>
             <div className={list.head}>
                 <label className={list.search}>

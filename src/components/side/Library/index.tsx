@@ -37,6 +37,9 @@ const under = (aButton: HTMLElement): Place => {
     return { x: left, y: bottom + 2 };
 };
 
+/** Every workspace starts folded. */
+const startsShut = () => true;
+
 /** My workspace (#1610): each workspace as a folder, with its documents, the one changed last first. The picked one opens in the screen. */
 export const LibrarySide = () => {
     const { t } = useTranslation();
@@ -61,7 +64,7 @@ export const LibrarySide = () => {
     const sNamed = docs.filter((aDoc) => aDoc.name.toLowerCase().includes(sText));
     const isFound = (aDoc: WorkspaceDoc) => aDoc.name.toLowerCase().includes(sText) && (!sKinds.size || sKinds.has(aDoc.kind));
     const sIsLooking = !!sText || sKinds.size > 0;
-    const { isFolded, toggle, unfold } = useFolds(sIsLooking ? `${sText}\n${[...sKinds].sort().join()}` : '');
+    const { isFolded, toggle, unfold } = useFolds(sIsLooking ? `${sText}\n${[...sKinds].sort().join()}` : '', undefined, startsShut);
     const sRows = workspaces.map((aOne) => {
         const sAll = docs.filter(({ workspace }) => workspace === aOne.id);
         const sFound = sAll.filter(isFound);

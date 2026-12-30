@@ -9950,6 +9950,10 @@
             "empty": {
                 "title": "没有已保存的文档"
             },
+            "unpicked": {
+                "title": "未选择文档",
+                "body": "请从列表中选择文档，或新建一个。"
+            },
             "missing": {
                 "title": "找不到此文档",
                 "body": "此文档已删除。"
@@ -10882,14 +10886,11 @@
                 "name": {
                     "label": "新建文档"
                 },
-                "kind": {
-                    "label": "新建 {{kind}}"
-                },
                 "blank": {
                     "title": "创建空白文档"
                 },
-                "more": {
-                    "label": "其他格式、已打开的标签页"
+                "from-tab": {
+                    "label": "添加已打开的标签页"
                 },
                 "create": {
                     "error": "无法创建文档：{{reason}}"

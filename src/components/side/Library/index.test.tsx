@@ -21,7 +21,11 @@ const list = (docs: object[] = DOCS, workspaces: object[] = WORKSPACES) => mock(
 const TAB = { id: 't1', type: 'sql', name: 'press.sql', code: 'SELECT 9;', savedCode: 'SELECT 1;', path: '', templateKey: 'workspace:d2@1' };
 
 let sTabs: string[] = [];
-const show = async (aBoards: object[] = []) => {
+/** Every workspace starts folded. */
+const openAll = async () => {
+    for (const aRow of document.querySelectorAll('[data-workspace] > :first-child')) await act(async () => void fireEvent.click(aRow));
+};
+const show = async (aBoards: object[] = [], aIsOpened = true) => {
     render(
         <TabsTestRoot initialBoards={aBoards as any}>
             <TabsStateObserver onChange={({ boards }) => (sTabs = boards.map(({ id }) => id))} />
@@ -29,6 +33,7 @@ const show = async (aBoards: object[] = []) => {
         </TabsTestRoot>,
     );
     await act(async () => {});
+    if (aIsOpened) await openAll();
 };
 const click = (aId: string) => act(async () => void fireEvent.click(screen.getByTestId(aId)));
 const type = (aId: string, value: string) => act(async () => void fireEvent.change(screen.getByTestId(aId), { target: { value } }));
@@ -42,8 +47,11 @@ beforeEach(() => {
     list();
 });
 
-it('lists each workspace with its documents, and folds one', async () => {
-    await show();
+it('lists each workspace folded, and opens and folds one with its documents', async () => {
+    await show([], false);
+    expect(tree()).toEqual([['Default workspace'], ['Line A'], ['Weekly']]);
+    expect(screen.getByTestId('library-workspace-w1')).toHaveTextContent('2 documents');
+    await openAll();
     expect(tree()).toEqual([['Default workspace', 'd1'], ['Line A', 'd2', 'd3'], ['Weekly']]);
     expect(screen.getByTestId('library-workspace-w1')).toHaveTextContent('2 documents');
     expect(screen.getAllByText('No documents.')).toHaveLength(1);
@@ -57,6 +65,14 @@ it('shows the default workspace from the start, with nothing in it', async () =>
     expect(tree()).toEqual([['Default workspace']]);
     expect(screen.getByText('No documents.')).toBeInTheDocument();
     expect(screen.queryByText('No saved documents')).toBeNull();
+});
+
+it('opens the workspace of the document that is picked, and of no other', async () => {
+    mock(createWorkspaceDoc).mockResolvedValue({ ok: true, data: { ...doc('d9', 'Untitled.sql', 'w1'), content: '', changes: [] } });
+    await show([], false);
+    await click('library-workspace-add-w1');
+    await click('library-new-sql');
+    expect(tree()).toEqual([['Default workspace'], ['Line A', 'd9', 'd2', 'd3'], ['Weekly']]);
 });
 
 it('finds documents by name, or a workspace by its own with all that is in it', async () => {

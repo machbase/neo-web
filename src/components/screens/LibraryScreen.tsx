@@ -13,6 +13,7 @@ import { ClipboardCopy } from '@/utils/ClipboardCopy';
 import icons from '@/utils/icons';
 import { useShortTime } from '@/utils/shortTime';
 import { AddDocumentModal } from './library/AddDocumentModal';
+import { BlankKinds } from './library/BlankKinds';
 import { ConflictModal, DeleteModal, NewerModal, type Conflict } from './library/DocumentDialogs';
 import { DocumentEditor } from './library/DocumentEditor';
 import { isParted } from './library/documentParts';
@@ -102,11 +103,10 @@ export const LibraryScreen = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // the first is shown until one is picked, and stays when another comes before it. A dialog goes with its document
+    // a dialog goes with its document
     useEffect(() => {
-        if (currentId) pick((aPicked) => aPicked || currentId);
         setDialog((aDialog) => (aDialog && 'id' in aDialog && aDialog.id !== currentId ? undefined : aDialog));
-    }, [currentId, pick]);
+    }, [currentId]);
 
     const { view, revision, content, latest, contents, unread } = doc;
     // the list it was picked from may be of an older version, with the name it had
@@ -216,27 +216,24 @@ export const LibraryScreen = () => {
             ) : null,
         );
 
+    // none is opened by itself: one is picked, or made
     if (!currentId) {
+        const sHasDocs = docs.length > 0;
         return page(
             header(t('workspace.library.title')),
             <Screen.State
                 variant="empty"
-                title={t('workspace.library.empty.title')}
+                title={t(sHasDocs ? 'workspace.library.unpicked.title' : 'workspace.library.empty.title')}
                 actions={
                     <>
-                        <Button size="sm" className={styles.action} icon={<LuPlus size={15} />} disabled={blank.isBusy} onClick={() => void blank.create('sql')} data-testid="library-empty-sql">
-                            {t('workspace.library.new.kind.label', { kind: 'SQL' })}
-                        </Button>
-                        <Button size="sm" className={styles.action} icon={<LuPlus size={15} />} disabled={blank.isBusy} onClick={() => void blank.create('tql')} data-testid="library-empty-tql">
-                            {t('workspace.library.new.kind.label', { kind: 'TQL' })}
-                        </Button>
-                        <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} onClick={() => setDialog({ kind: 'add' })} data-testid="library-empty-add">
-                            {t('workspace.library.new.more.label')}
+                        <BlankKinds disabled={blank.isBusy} onPick={(aKind) => void blank.create(aKind)} testId="library-empty" isTiled />
+                        <Button variant="secondary" size="sm" className={`${styles.action} ${styles.outlined}`} icon={<LuPlus size={15} />} disabled={blank.isBusy} onClick={() => setDialog({ kind: 'add' })} data-testid="library-empty-add">
+                            {t('workspace.library.new.from-tab.label')}
                         </Button>
                     </>
                 }
             >
-                {t('workspace.library.add.empty.body')}
+                {t(sHasDocs ? 'workspace.library.unpicked.body' : 'workspace.library.add.empty.body')}
             </Screen.State>,
         );
     }

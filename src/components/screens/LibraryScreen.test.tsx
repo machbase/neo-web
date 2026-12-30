@@ -7,6 +7,7 @@ import { deleteWorkspaceDoc, getWorkspaceDoc, getWorkspaceDocContent, isNameTooL
 import { DocumentBand, DocumentVersion } from './library/DocumentTab';
 import { DocumentTabDialogs } from './library/DocumentTabDialogs';
 import { useDocTab } from './library/useDocTab';
+import { isBoardSaved } from '@/utils/boardSaveStatus';
 import { getRecentDocuments } from '@/utils/recentFiles';
 import { getTqlChart } from '@/api/repository/machiot';
 import { postSplitter } from '@/api/repository/api';
@@ -59,7 +60,12 @@ const listed = (docs: object[], workspaces: object[] = [{ id: 'default' }]) => g
 const bad = (cause: string, reason = 'disk is full') => ({ ok: false, cause, reason });
 
 const SQL_TAB = { id: 't1', type: 'sql', name: 'daily', code: 'SELECT 9;', savedCode: false, path: '' };
-const show = async (aBoards: any[] = []) => {
+/** Every workspace starts folded. */
+const openAll = async () => {
+    for (const aRow of document.querySelectorAll('[data-workspace] > :first-child')) await act(async () => void fireEvent.click(aRow));
+};
+/** With the first document picked, unless `aIsOpened` is false. */
+const show = async (aBoards: any[] = [], aIsOpened = true) => {
     render(
         <TabsTestRoot initialBoards={aBoards}>
             <LibrarySide />
@@ -67,6 +73,10 @@ const show = async (aBoards: any[] = []) => {
         </TabsTestRoot>,
     );
     await act(async () => {});
+    if (!aIsOpened) return;
+    await openAll();
+    const [sFirst] = screen.queryAllByTestId(/^library-item-/);
+    if (sFirst) await act(async () => void fireEvent.click(sFirst));
 };
 const click = async (aId: string) => {
     await act(async () => {
@@ -242,6 +252,22 @@ it('restores an older version as a new one', async () => {
     await click('library-restore');
     expect(restoreWorkspaceDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', version: 2 }), 1);
     expect(await screen.findByTestId('library-version-3')).toHaveAttribute('aria-current', 'true');
+    expect(getWorkspaceDoc).toHaveBeenCalledTimes(1);
+});
+
+it('opens no document by itself, on coming in or once the one shown is deleted', async () => {
+    mock(listWorkspaceDocs).mockResolvedValue(listed([doc(2), { ...doc(1), id: 'd2', name: 'b.sql' }]));
+    mock(deleteWorkspaceDoc).mockResolvedValue(good(undefined));
+    await show([], false);
+    expect(screen.getByText('No document selected')).toBeInTheDocument();
+    expect(screen.queryByTestId('library-item-d1')).toBeNull();
+    expect(getWorkspaceDoc).not.toHaveBeenCalled();
+    await openAll();
+    await click('library-item-d1');
+    expect(code()).toBe('SELECT 2;');
+    await click('library-delete');
+    await click('library-delete-confirm');
+    expect(screen.getByText('No document selected')).toBeInTheDocument();
     expect(getWorkspaceDoc).toHaveBeenCalledTimes(1);
 });
 
@@ -591,6 +617,48 @@ describe('a blank document', () => {
         expect(screen.getByTestId('editor')).toHaveValue('');
     });
 
+    it.each([['no document', []], ['none picked', [doc(2)]]])('is offered in every kind the add dialog has, and made once, with %s', async (_, aDocs) => {
+        mock(listWorkspaceDocs).mockResolvedValue(listed(aDocs));
+        await show([], false);
+        const sHere = within(screen.getByRole('region', { name: 'Create a blank document' })).getAllByRole('button').map((aButton) => aButton.textContent);
+        expect(sHere.length).toBeGreaterThan(10);
+        await click('library-empty-add');
+        const sDialog = within(screen.getByTestId('library-add-modal'));
+        expect(within(sDialog.getByRole('region', { name: 'Create a blank document' })).getAllByRole('button').map((aButton) => aButton.textContent)).toEqual(sHere);
+        await act(async () => void fireEvent.click(sDialog.getByText('Cancel')));
+        const sButton = screen.getByTestId('library-empty-md');
+        await act(async () => {
+            fireEvent.click(sButton);
+            fireEvent.click(sButton);
+        });
+        expect(mock(createWorkspaceDoc).mock.calls.map((aCall) => aCall.slice(0, 4))).toEqual([['Untitled.md', 'md', '', 'default']]);
+        expect(screen.getByRole('heading', { name: 'Untitled.md' })).toBeInTheDocument();
+    });
+
+    it.each(['wrk', 'dsh', 'taz'])('that is a %s has what its editor starts with, and opens there with nothing to save', async (aKind) => {
+        mock(listWorkspaceDocs).mockResolvedValue(listed([]));
+        let read: ReturnType<typeof useReadTabsTransaction>;
+        const Tabs = () => {
+            read = useReadTabsTransaction();
+            return null;
+        };
+        render(
+            <TabsTestRoot initialBoards={[]}>
+                <Tabs />
+                <LibraryScreen />
+            </TabsTestRoot>,
+        );
+        await act(async () => {});
+        await click(`library-empty-${aKind}`);
+        const [sName, sKind, sContent] = mock(createWorkspaceDoc).mock.calls[0];
+        expect([sName, sKind]).toEqual([`Untitled.${aKind}`, aKind]);
+        expect(JSON.parse(sContent)).toEqual(expect.any(Object));
+        const sTab = read!.getBoards().find(({ id }) => id === read!.getSelectedTabId())!;
+        expect(sTab).toMatchObject({ type: aKind, name: `Untitled.${aKind}`, templateKey: 'workspace:new@1' });
+        expect(isBoardSaved(sTab)).toBe(true);
+        expect(screen.queryByTestId('library-add-modal')).toBeNull();
+    });
+
     it('is tried again where the first save stopped', async () => {
         mock(listWorkspaceDocs).mockResolvedValue(listed([]));
         const setup = { steps: ['ok', 'fail', 'wait', 'wait', 'wait'].map((state) => ({ state, ms: 0 })), failure: { at: 1, cause: 'refused', reason: 'disk is full', diffs: [] } };
@@ -700,6 +768,8 @@ describe("a document's tab", () => {
     it('takes the new name and version of its document, and stays edited', async () => {
         mock(renameWorkspaceDoc).mockResolvedValue(good({ ...view(3, 'SELECT 2;'), name: 'weekly.sql' }));
         await edit();
+        await openAll();
+        await click('library-item-d1');
         await click('library-rename');
         fireEvent.change(screen.getByTestId('library-rename-field'), { target: { value: 'weekly' } });
         await act(async () => void fireEvent.keyDown(screen.getByTestId('library-rename-field'), { key: 'Enter' }));

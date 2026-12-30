@@ -9943,6 +9943,10 @@
             "empty": {
                 "title": "저장한 문서가 없습니다"
             },
+            "unpicked": {
+                "title": "선택한 문서가 없습니다",
+                "body": "목록에서 문서를 고르거나 새로 만드세요."
+            },
             "missing": {
                 "title": "문서를 찾을 수 없습니다",
                 "body": "삭제된 문서입니다."
@@ -10875,14 +10879,11 @@
                 "name": {
                     "label": "새 문서"
                 },
-                "kind": {
-                    "label": "새 {{kind}}"
-                },
                 "blank": {
                     "title": "빈 문서 만들기"
                 },
-                "more": {
-                    "label": "다른 형식, 열린 탭"
+                "from-tab": {
+                    "label": "열린 탭 추가"
                 },
                 "create": {
                     "error": "문서를 만들지 못했습니다: {{reason}}"
